@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_GIT_RUN_H
 #define CTUI_WM_GIT_RUN_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -22,7 +22,7 @@ struct CTUI_WM_GIT_JOB {
   int fd, err_fd;
   CTUI_IO_WATCH *w, *ew;
   CTUI_WIDGET self; /* the watches' widget: widget_data = the job */
-  CTUI_WM_BUF out;  /* stdout not yet taken (on_data takes from it) */
+  CTUI_BUF out;     /* stdout not yet taken (on_data takes from it) */
   size_t out_max;   /* > 0: stop reading past it (the rest is cut) */
   int cut;
   char err[512]; /* stderr's start */
@@ -55,7 +55,6 @@ void ctui_wm_git_clear(CTUI_WM_GIT_JOB *j);
 /* the same call, waited for: stdout into out (NUL-terminated, the
  * caller's to free). The exit status, or -1 if git couldn't run. For
  * small things before the UI is up (where a repo's top is). */
-int ctui_wm_git_run(const char *repo, const char *const *args,
-                    CTUI_WM_BUF *out);
+int ctui_wm_git_run(const char *repo, const char *const *args, CTUI_BUF *out);
 
 #endif

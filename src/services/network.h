@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_NETWORK_H
 #define CTUI_WM_NETWORK_H
 
-#include "base/buf.h"
 #include "base/bus.h"
+#include "json/buf.h"
 
 /* The network, followed by the supervisor through NetworkManager on the
  * system bus: its overall state, the Wi-Fi switch, wired devices, the
@@ -115,7 +115,7 @@ char *ctui_wm_network_ssid(const unsigned char *bytes, size_t len);
  * network's state: "active", "connecting" or "". Networks are the visible
  * SSIDs (one entry per SSID: its strongest access point, or the one in use),
  * the one in use first, then the saved ones, then by strength. */
-void ctui_wm_network_json(const CTUI_WM_NETWORK *n, CTUI_WM_BUF *out);
+void ctui_wm_network_json(const CTUI_WM_NETWORK *n, CTUI_BUF *out);
 
 /* follows NetworkManager on bus. 0 on success. */
 int ctui_wm_network_bus(CTUI_WM_NETWORK *n, sd_bus *bus);

@@ -1,20 +1,20 @@
 /* Where ctui-web's saved logins come from (passwords.h). */
 #include "passwords.h"
 
-#include "base/buf.h"
-#include "base/json.h"
+#include "json/buf.h"
+#include "json/json.h"
 
 #include <stdio.h>
 #include <string.h>
 
 int ctui_wm_web_pass_from(const char *json, char *out, size_t cap) {
   char err[128];
-  CTUI_WM_JSON *root = json ? ctui_wm_json_parse(json, err, sizeof err) : NULL;
+  CTUI_JSON *root = json ? ctui_json_parse(json, err, sizeof err) : NULL;
   const char *from =
-      root ? ctui_wm_json_str(ctui_wm_json_get(root, "from"), NULL) : NULL;
+      root ? ctui_json_str(ctui_json_get(root, "from"), NULL) : NULL;
   int ok = from && *from && strcmp(from, "off") != 0 &&
            (size_t)snprintf(out, cap, "%s", from) < cap;
-  ctui_wm_json_free(root);
+  ctui_json_free(root);
   return ok;
 }
 
@@ -68,17 +68,17 @@ int ctui_wm_web_pass_open(const CTUI_WM_PASS_OPS *ops, const char *from,
 }
 
 char *ctui_wm_web_pass_text(const char *from) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\n  \"from\": \"");
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\n  \"from\": \"");
   for (const char *c = from; *c; c++) {
     if (*c == '"' || *c == '\\') {
-      ctui_wm_buf_printf(&b, "\\%c", *c);
+      ctui_buf_printf(&b, "\\%c", *c);
     } else if ((unsigned char)*c < 0x20) {
-      ctui_wm_buf_printf(&b, "\\u%04x", (unsigned char)*c);
+      ctui_buf_printf(&b, "\\u%04x", (unsigned char)*c);
     } else {
-      ctui_wm_buf_printf(&b, "%c", *c);
+      ctui_buf_printf(&b, "%c", *c);
     }
   }
-  ctui_wm_buf_printf(&b, "\"\n}\n");
+  ctui_buf_printf(&b, "\"\n}\n");
   return b.s;
 }

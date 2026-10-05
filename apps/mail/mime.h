@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_MAIL_MIME_H
 #define CTUI_WM_MAIL_MIME_H
 
-#include "base/buf.h" /* CTUI_WM_BUF */
+#include "json/buf.h" /* CTUI_BUF */
 
 #include <stddef.h>
 
@@ -16,25 +16,25 @@
  * dropped. Raw 8-bit text is taken as UTF-8; the result is always valid
  * UTF-8, with no control characters (a tab or line break becomes a
  * space). */
-void ctui_wm_mail_header_text(const char *s, size_t n, CTUI_WM_BUF *out);
+void ctui_wm_mail_header_text(const char *s, size_t n, CTUI_BUF *out);
 
 /* a part's bytes (s, n) undone from its Content-Transfer-Encoding enc
  * ("base64", "quoted-printable"; anything else, NULL too: as they are)
  * appended to out */
 void ctui_wm_mail_decode(const char *enc, const char *s, size_t n,
-                         CTUI_WM_BUF *out);
+                         CTUI_BUF *out);
 
 /* a text part's bytes decoded (as above), then from charset (NULL: UTF-8)
  * to UTF-8 appended to out: line ends as LF, NULs dropped; format=flowed
  * (RFC 3676; delsp its DelSp=yes) unflowed -- soft line breaks joined,
  * space-stuffing gone -- so the text wraps to the reader's width */
 void ctui_wm_mail_text(const char *enc, const char *charset, int flowed,
-                       int delsp, const char *s, size_t n, CTUI_WM_BUF *out);
+                       int delsp, const char *s, size_t n, CTUI_BUF *out);
 
 /* RFC 2231's extended value (charset'language'percent-encoded) as UTF-8
  * appended to out; without the two quotes, the value percent-decoded as
  * UTF-8 */
-void ctui_wm_mail_ext_value(const char *s, size_t n, CTUI_WM_BUF *out);
+void ctui_wm_mail_ext_value(const char *s, size_t n, CTUI_BUF *out);
 
 /* an RFC 5322 date ("Mon, 29 Sep 2026 10:42:00 +0200 (CEST)", with the
  * obsolete forms: two-digit years, zone names, no seconds, no weekday) or

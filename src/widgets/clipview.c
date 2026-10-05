@@ -95,25 +95,25 @@ static unsigned selected_id(const CTUI_WM_CLIPVIEW *cv) {
                                               : 0;
 }
 
-int ctui_wm_clipview_load(CTUI_WM_CLIPVIEW *cv, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *c = ctui_wm_json_get(msg, "clipboard");
-  if (!c || c->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_clipview_load(CTUI_WM_CLIPVIEW *cv, const CTUI_JSON *msg) {
+  const CTUI_JSON *c = ctui_json_get(msg, "clipboard");
+  if (!c || c->type != CTUI_JSON_OBJECT) {
     return 0;
   }
   unsigned keep = selected_id(cv);
   items_free(cv);
   cv->loaded = 1;
-  cv->current = ctui_wm_json_uint(ctui_wm_json_get(c, "current"), 0);
-  const CTUI_WM_JSON *items = ctui_wm_json_get(c, "items");
-  if (items && items->type == CTUI_WM_JSON_ARRAY) {
+  cv->current = ctui_json_uint(ctui_json_get(c, "current"), 0);
+  const CTUI_JSON *items = ctui_json_get(c, "items");
+  if (items && items->type == CTUI_JSON_ARRAY) {
     cv->items =
         calloc((size_t)(items->count ? items->count : 1), sizeof *cv->items);
     for (int i = 0; i < items->count; i++) {
-      const CTUI_WM_JSON *j = &items->items[i];
+      const CTUI_JSON *j = &items->items[i];
       cv->items[cv->count++] = (CTUI_WM_CLIPVIEW_ITEM){
-          .id = ctui_wm_json_uint(ctui_wm_json_get(j, "id"), 0),
-          .text = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "text"), "")),
-          .lines = ctui_wm_json_int(ctui_wm_json_get(j, "lines"), 1),
+          .id = ctui_json_uint(ctui_json_get(j, "id"), 0),
+          .text = strdup(ctui_json_str(ctui_json_get(j, "text"), "")),
+          .lines = ctui_json_int(ctui_json_get(j, "lines"), 1),
       };
     }
   }
@@ -453,7 +453,7 @@ static int handle_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_CLIPVIEW *cv = conn->widget->widget_data;
   if (!msg) {
     if (cv->popup) {
@@ -463,7 +463,7 @@ static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
     ctui_wm_clipview_clear(cv);
     return 1;
   }
-  if (cv->popup && ctui_wm_json_get(msg, "clipboard_close")) {
+  if (cv->popup && ctui_json_get(msg, "clipboard_close")) {
     ctui_logf(E_INF,
               "[CTUI_WM:CLIP] - popup closed by the supervisor @ "
               "tick %d\n",

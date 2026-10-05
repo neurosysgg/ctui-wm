@@ -9,7 +9,7 @@
 #define CTUI_WM_PROMPT_RELAUNCH_MS 1000
 
 void ctui_wm_super_prompt_send(SUPER *sv, int client) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_prompts_json(&sv->prompts, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "prompt", b.s);
@@ -91,11 +91,10 @@ void ctui_wm_super_agents_stop(SUPER *sv) {
 
 /* {"cmd":"prompt","action":"answer","id","round","values":[...]} or
  * "action":"cancel" from the popup */
-void ctui_wm_super_prompt_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg) {
+void ctui_wm_super_prompt_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
-  unsigned id = ctui_wm_json_uint(ctui_wm_json_get(msg, "id"), 0);
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
+  unsigned id = ctui_json_uint(ctui_json_get(msg, "id"), 0);
   if (strcmp(action, "cancel") == 0) {
     ctui_wm_prompts_cancel(&sv->prompts, id);
     return;
@@ -103,18 +102,18 @@ void ctui_wm_super_prompt_command(SUPER *sv, int client,
   if (strcmp(action, "answer") != 0) {
     return;
   }
-  const CTUI_WM_JSON *list = ctui_wm_json_get(msg, "values");
+  const CTUI_JSON *list = ctui_json_get(msg, "values");
   const char *values[CTUI_WM_PROMPT_MAX_FIELDS];
-  int n = list && list->type == CTUI_WM_JSON_ARRAY ? list->count : 0;
+  int n = list && list->type == CTUI_JSON_ARRAY ? list->count : 0;
   if (n > CTUI_WM_PROMPT_MAX_FIELDS) {
     return;
   }
   for (int i = 0; i < n; i++) {
-    values[i] = ctui_wm_json_str(&list->items[i], "");
+    values[i] = ctui_json_str(&list->items[i], "");
   }
   ctui_wm_prompts_answer(&sv->prompts, id,
-                         ctui_wm_json_int(ctui_wm_json_get(msg, "round"), -1),
-                         values, n);
+                         ctui_json_int(ctui_json_get(msg, "round"), -1), values,
+                         n);
   /* the parsed message is ours to wipe (the answer may be a password) */
   for (int i = 0; i < n; i++) {
     char *s = list->items[i].string;

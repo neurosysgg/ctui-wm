@@ -39,7 +39,7 @@ int ctui_wm_mail_summary(long long seq, const CTUI_WM_IMAP_VAL *fetch,
  * ", " between: "Name <a@b>" (names_only: the name, else the address);
  * group markers left out. How many addresses. */
 int ctui_wm_mail_addresses(const CTUI_WM_IMAP_VAL *list, int names_only,
-                           CTUI_WM_BUF *out);
+                           CTUI_BUF *out);
 
 typedef struct {
   unsigned uid;

@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_SETTINGS_H
 #define CTUI_WM_SETTINGS_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "widgets/form.h" /* ctui's */
 
@@ -89,7 +89,7 @@ extern const int ctui_wm_settings_page_count;
 
 /* the SCREEN rows' choices from now on: doc's "screens" (the rows made
  * before keep theirs) */
-void ctui_wm_settings_screens(const CTUI_WM_JSON *doc);
+void ctui_wm_settings_screens(const CTUI_JSON *doc);
 
 /* an entry's buffer per text row */
 #define CTUI_WM_SET_TEXT_CAP 256
@@ -102,15 +102,15 @@ void ctui_wm_settings_rows(const CTUI_WM_SETTING *s, int n, CTUI_FORM_ROW *rows,
                            char (*texts)[CTUI_WM_SET_TEXT_CAP]);
 
 /* row shows s's value in doc (the parsed config) */
-void ctui_wm_settings_show(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s,
+void ctui_wm_settings_show(const CTUI_JSON *doc, const CTUI_WM_SETTING *s,
                            CTUI_FORM_ROW *row);
 
 /* 0 if s is `inside` and the object holding it isn't in doc; else 1 */
-int ctui_wm_settings_there(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s);
+int ctui_wm_settings_there(const CTUI_JSON *doc, const CTUI_WM_SETTING *s);
 
 /* how many members the object at s's path has in doc (a SECTION's: what
  * turning it off takes with it); 0 if it isn't there */
-int ctui_wm_settings_members(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s);
+int ctui_wm_settings_members(const CTUI_JSON *doc, const CTUI_WM_SETTING *s);
 
 /* a text row's own check (CTUI_WM_CHECK_RGB; the xkb ones are the app's):
  * 0, or -1 with the problem in out */
@@ -120,7 +120,7 @@ int ctui_wm_settings_check(const CTUI_WM_SETTING *s, const char *text,
 /* row's value for the config: 1 with it in out (a string points into the
  * row's entry), or 0 = unset (the key goes) */
 int ctui_wm_settings_value(const CTUI_WM_SETTING *s, const CTUI_FORM_ROW *row,
-                           CTUI_WM_JSON *out);
+                           CTUI_JSON *out);
 
 /* text with rows i where dirty[i] written into it, in order: a new
  * string, or NULL with err */

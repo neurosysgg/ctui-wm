@@ -2,7 +2,7 @@
 
 #include <stdlib.h>
 
-uint32_t ctui_wm_pagelook_rgb(const CTUI_WM_LOOK *l, int r) {
+uint32_t ctui_wm_pagelook_rgb(const CTUI_LOOK *l, int r) {
   const unsigned char *c = l->color[r];
   return (uint32_t)c[0] << 16 | (uint32_t)c[1] << 8 | c[2];
 }
@@ -35,12 +35,12 @@ static int luma(uint32_t c) {
          1000;
 }
 
-void ctui_wm_pagelook_roles(const CTUI_WM_LOOK *l,
+void ctui_wm_pagelook_roles(const CTUI_LOOK *l,
                             CTUI_CELL roles[CTUI_WM_MARKUP_ROLES]) {
-  uint32_t paper = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_GROOVE);
-  uint32_t text = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_TEXT);
-  uint32_t accent = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_ACCENT);
-  uint32_t face = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_FACE);
+  uint32_t paper = ctui_wm_pagelook_rgb(l, CTUI_LOOK_GROOVE);
+  uint32_t text = ctui_wm_pagelook_rgb(l, CTUI_LOOK_TEXT);
+  uint32_t accent = ctui_wm_pagelook_rgb(l, CTUI_LOOK_ACCENT);
+  uint32_t face = ctui_wm_pagelook_rgb(l, CTUI_LOOK_FACE);
   int dark = luma(paper) < 128;
   /* the accent moved toward the text until it reads on the paper (a
    * purple on near-black is too dim as text) */
@@ -95,5 +95,5 @@ void ctui_wm_pagelook_roles(const CTUI_WM_LOOK *l,
   /* a control's label: on the face, in the field (pagectl.h) */
   roles[CTUI_WM_MARKUP_CONTROL] = ctui_wm_pagelook_cell(text, paper, 0);
   roles[CTUI_WM_MARKUP_SEL] = ctui_wm_pagelook_cell(
-      ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_ACCENT_TEXT), accent, 0);
+      ctui_wm_pagelook_rgb(l, CTUI_LOOK_ACCENT_TEXT), accent, 0);
 }

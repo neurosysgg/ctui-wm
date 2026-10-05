@@ -4,8 +4,8 @@
 
 #include "web/page_internal.h"
 
-#include "base/buf.h"
 #include "web/url.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -127,7 +127,7 @@ void ctui_wm_page_computed_free(CTUI_WM_PAGE *p) {
   }
 }
 
-int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out) {
+int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_BUF *out) {
   const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
   if (!d || node <= 0 || node >= d->nnodes ||
       d->nodes[node].type != CTUI_WM_DOM_ELEM) {
@@ -181,11 +181,11 @@ int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out) {
            st->attr & CTUI_ATTR_BOLD ? "700" : "400",
            st->attr & CTUI_ATTR_ITALIC ? "italic" : "normal",
            WS[st->ws < 4 ? st->ws : 0], ALIGN[st->align < 3 ? st->align : 0]);
-  ctui_wm_buf_add(out, line, strlen(line));
+  ctui_buf_add(out, line, strlen(line));
   return 0;
 }
 
-int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out) {
+int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_BUF *out) {
   const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
   if (!d) {
     return -1;

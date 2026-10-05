@@ -3,7 +3,7 @@
 
 #include "xdg/mime.h"
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -389,8 +389,8 @@ static const CTUI_WM_APP *default_of(const CTUI_WM_APPS *apps,
     free(list);
   }
   /* an association: each file's removals hide it in the files after it */
-  CTUI_WM_BUF removed = {0};
-  ctui_wm_buf_add(&removed, "", 0);
+  CTUI_BUF removed = {0};
+  ctui_buf_add(&removed, "", 0);
   for (int i = 0; !app && i < files.n; i++) {
     if (!texts[i]) {
       continue;
@@ -400,8 +400,8 @@ static const CTUI_WM_APP *default_of(const CTUI_WM_APPS *apps,
     free(list);
     list = ini_get(texts[i], "Removed Associations", type);
     if (list) {
-      ctui_wm_buf_add(&removed, ";", 1);
-      ctui_wm_buf_add(&removed, list, strlen(list));
+      ctui_buf_add(&removed, ";", 1);
+      ctui_buf_add(&removed, list, strlen(list));
       free(list);
     }
   }

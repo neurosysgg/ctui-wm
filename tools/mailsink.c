@@ -21,7 +21,7 @@
 #include "httpd.h"
 #include "listen.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -120,25 +120,25 @@ static int keep(const ENVELOPE *e, const char *data, size_t n) {
   if (write_file(path, data, n) != 0) {
     return -1;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"n\": %d, \"time\": %lld, \"size\": %zu, ", num,
-                     (long long)time(NULL), n);
-  ctui_wm_buf_add(&b, "\"from\": ", 8);
-  ctui_wm_json_quote(&b, e->from);
-  ctui_wm_buf_add(&b, ", \"to\": [", 9);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"n\": %d, \"time\": %lld, \"size\": %zu, ", num,
+                  (long long)time(NULL), n);
+  ctui_buf_add(&b, "\"from\": ", 8);
+  ctui_json_quote(&b, e->from);
+  ctui_buf_add(&b, ", \"to\": [", 9);
   for (int i = 0; i < e->nto; i++) {
     if (i) {
-      ctui_wm_buf_add(&b, ", ", 2);
+      ctui_buf_add(&b, ", ", 2);
     }
-    ctui_wm_json_quote(&b, e->to[i]);
+    ctui_json_quote(&b, e->to[i]);
   }
-  ctui_wm_buf_add(&b, "], \"auth\": ", 11);
-  ctui_wm_json_quote(&b, e->auth);
-  ctui_wm_buf_add(&b, ", \"helo\": ", 10);
-  ctui_wm_json_quote(&b, e->helo);
-  ctui_wm_buf_add(&b, ", \"peer\": ", 10);
-  ctui_wm_json_quote(&b, e->peer);
-  ctui_wm_buf_printf(&b, ", \"tls\": %s}\n", e->tls ? "true" : "false");
+  ctui_buf_add(&b, "], \"auth\": ", 11);
+  ctui_json_quote(&b, e->auth);
+  ctui_buf_add(&b, ", \"helo\": ", 10);
+  ctui_json_quote(&b, e->helo);
+  ctui_buf_add(&b, ", \"peer\": ", 10);
+  ctui_json_quote(&b, e->peer);
+  ctui_buf_printf(&b, ", \"tls\": %s}\n", e->tls ? "true" : "false");
   snprintf(path, sizeof path, "%s/%d.json", G.dir, num);
   int ok = write_file(path, b.s, b.len);
   free(b.s);
@@ -314,7 +314,7 @@ static int do_data(SESSION *s) {
   if (reply(s, "354 End data with <CR><LF>.<CR><LF>") != 0) {
     return -1;
   }
-  CTUI_WM_BUF m = {0};
+  CTUI_BUF m = {0};
   int big = 0;
   for (;;) {
     const char *line;
@@ -334,8 +334,8 @@ static int do_data(SESSION *s) {
       big = 1;
       continue;
     }
-    ctui_wm_buf_add(&m, line, (size_t)n);
-    ctui_wm_buf_add(&m, "\r\n", 2);
+    ctui_buf_add(&m, line, (size_t)n);
+    ctui_buf_add(&m, "\r\n", 2);
   }
   int r;
   if (big) {
@@ -363,15 +363,15 @@ static int ehlo(SESSION *s, const char *name) {
   snprintf(s->e.helo, sizeof s->e.helo, "%s", name);
   s->helo = 1;
   envelope_reset(&s->e);
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "250-mailsink greets %s\r\n", name);
-  ctui_wm_buf_printf(&b, "250-SIZE %lld\r\n", G.max_size);
-  ctui_wm_buf_add(&b, "250-8BITMIME\r\n250-SMTPUTF8\r\n", 28);
-  ctui_wm_buf_add(&b, "250-ENHANCEDSTATUSCODES\r\n", 25);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "250-mailsink greets %s\r\n", name);
+  ctui_buf_printf(&b, "250-SIZE %lld\r\n", G.max_size);
+  ctui_buf_add(&b, "250-8BITMIME\r\n250-SMTPUTF8\r\n", 28);
+  ctui_buf_add(&b, "250-ENHANCEDSTATUSCODES\r\n", 25);
   if (G.tls && !ctui_wm_conn_tls(s->c)) {
-    ctui_wm_buf_add(&b, "250-STARTTLS\r\n", 14);
+    ctui_buf_add(&b, "250-STARTTLS\r\n", 14);
   }
-  ctui_wm_buf_add(&b, "250 AUTH PLAIN LOGIN XOAUTH2\r\n", 30);
+  ctui_buf_add(&b, "250 AUTH PLAIN LOGIN XOAUTH2\r\n", 30);
   int r = ctui_wm_conn_write(s->c, b.s, b.len, s->err, sizeof s->err);
   free(b.s);
   return r;
@@ -637,28 +637,28 @@ static void page_list(CTUI_WM_HTTPD_REPLY *rep) {
     closedir(d);
   }
   qsort(nums, (size_t)n, sizeof *nums, cmp_desc);
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b,
-                     "<!doctype html><meta charset=utf-8>"
-                     "<meta name=viewport content='width=device-width'>"
-                     "<meta http-equiv=refresh content=5>"
-                     "<title>mailsink (%d)</title>%s<h1>mailsink</h1>"
-                     "<p class=dim>%d caught in ",
-                     n, STYLE, n);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b,
+                  "<!doctype html><meta charset=utf-8>"
+                  "<meta name=viewport content='width=device-width'>"
+                  "<meta http-equiv=refresh content=5>"
+                  "<title>mailsink (%d)</title>%s<h1>mailsink</h1>"
+                  "<p class=dim>%d caught in ",
+                  n, STYLE, n);
   ctui_wm_httpd_escape(&b, G.dir);
-  ctui_wm_buf_add(&b, " &middot; refreshes every 5 s</p>", 33);
+  ctui_buf_add(&b, " &middot; refreshes every 5 s</p>", 33);
   if (n) {
-    ctui_wm_buf_printf(&b, "%s",
-                       "<form method=post action=/clear><button>Clear all"
-                       "</button></form><table><tr><th>#<th>When<th>From"
-                       "<th>To<th>Subject<th>Size<th>Via</tr>");
+    ctui_buf_printf(&b, "%s",
+                    "<form method=post action=/clear><button>Clear all"
+                    "</button></form><table><tr><th>#<th>When<th>From"
+                    "<th>To<th>Subject<th>Size<th>Via</tr>");
   }
   for (int i = 0; i < n; i++) {
     char path[4200];
     snprintf(path, sizeof path, "%s/%d.json", G.dir, nums[i]);
     char *js = slurp(path, 1 << 16, NULL);
     char jerr[128];
-    CTUI_WM_JSON *j = js ? ctui_wm_json_parse(js, jerr, sizeof jerr) : NULL;
+    CTUI_JSON *j = js ? ctui_json_parse(js, jerr, sizeof jerr) : NULL;
     free(js);
     snprintf(path, sizeof path, "%s/%d.eml", G.dir, nums[i]);
     char *mail = slurp(path, 1 << 16, NULL);
@@ -667,35 +667,35 @@ static void page_list(CTUI_WM_HTTPD_REPLY *rep) {
       header(mail, "Subject", subject, sizeof subject);
     }
     free(mail);
-    time_t t = (time_t)ctui_wm_json_num(ctui_wm_json_get(j, "time"), 0);
+    time_t t = (time_t)ctui_json_num(ctui_json_get(j, "time"), 0);
     struct tm tm;
     localtime_r(&t, &tm);
     strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tm);
-    ctui_wm_buf_printf(&b, "<tr><td><a href=/m/%d>%d</a><td>%s<td>", nums[i],
-                       nums[i], when);
-    ctui_wm_httpd_escape(&b, ctui_wm_json_str(ctui_wm_json_get(j, "from"), ""));
-    ctui_wm_buf_add(&b, "<td>", 4);
-    const CTUI_WM_JSON *to = ctui_wm_json_get(j, "to");
+    ctui_buf_printf(&b, "<tr><td><a href=/m/%d>%d</a><td>%s<td>", nums[i],
+                    nums[i], when);
+    ctui_wm_httpd_escape(&b, ctui_json_str(ctui_json_get(j, "from"), ""));
+    ctui_buf_add(&b, "<td>", 4);
+    const CTUI_JSON *to = ctui_json_get(j, "to");
     for (int k = 0; to && k < to->count; k++) {
       if (k) {
-        ctui_wm_buf_add(&b, "<br>", 4);
+        ctui_buf_add(&b, "<br>", 4);
       }
-      ctui_wm_httpd_escape(&b, ctui_wm_json_str(&to->items[k], ""));
+      ctui_wm_httpd_escape(&b, ctui_json_str(&to->items[k], ""));
     }
-    ctui_wm_buf_printf(&b, "<td><a href=/m/%d>", nums[i]);
+    ctui_buf_printf(&b, "<td><a href=/m/%d>", nums[i]);
     ctui_wm_httpd_escape(&b, subject[0] ? subject : "(no subject)");
-    const char *auth = ctui_wm_json_str(ctui_wm_json_get(j, "auth"), "");
-    ctui_wm_buf_printf(
-        &b, "</a><td>%.0f B<td>%s%s",
-        ctui_wm_json_num(ctui_wm_json_get(j, "size"), 0),
-        ctui_wm_json_bool(ctui_wm_json_get(j, "tls"), 0) ? "TLS" : "plain",
-        auth[0] ? ", AUTH " : "");
+    const char *auth = ctui_json_str(ctui_json_get(j, "auth"), "");
+    ctui_buf_printf(&b, "</a><td>%.0f B<td>%s%s",
+                    ctui_json_num(ctui_json_get(j, "size"), 0),
+                    ctui_json_bool(ctui_json_get(j, "tls"), 0) ? "TLS"
+                                                               : "plain",
+                    auth[0] ? ", AUTH " : "");
     ctui_wm_httpd_escape(&b, auth);
-    ctui_wm_buf_add(&b, "</tr>", 5);
-    ctui_wm_json_free(j);
+    ctui_buf_add(&b, "</tr>", 5);
+    ctui_json_free(j);
   }
   if (n) {
-    ctui_wm_buf_add(&b, "</table>", 8);
+    ctui_buf_add(&b, "</table>", 8);
   }
   ctui_wm_httpd_take(rep, 200, "text/html; charset=utf-8", &b);
 }
@@ -723,39 +723,37 @@ static void page_mail(int num, int raw, CTUI_WM_HTTPD_REPLY *rep) {
   snprintf(path, sizeof path, "%s/%d.json", G.dir, num);
   char *js = slurp(path, 1 << 16, NULL);
   char jerr[128];
-  CTUI_WM_JSON *j = js ? ctui_wm_json_parse(js, jerr, sizeof jerr) : NULL;
+  CTUI_JSON *j = js ? ctui_json_parse(js, jerr, sizeof jerr) : NULL;
   free(js);
   char subject[512];
   header(mail, "Subject", subject, sizeof subject);
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b,
-                     "<!doctype html><meta charset=utf-8>"
-                     "<meta name=viewport content='width=device-width'>"
-                     "<title>mailsink #%d</title>%s<p><a href=/>&larr; all</a>"
-                     " &middot; <a href=/m/%d.eml>raw</a></p><h2>",
-                     num, STYLE, num);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b,
+                  "<!doctype html><meta charset=utf-8>"
+                  "<meta name=viewport content='width=device-width'>"
+                  "<title>mailsink #%d</title>%s<p><a href=/>&larr; all</a>"
+                  " &middot; <a href=/m/%d.eml>raw</a></p><h2>",
+                  num, STYLE, num);
   ctui_wm_httpd_escape(&b, subject[0] ? subject : "(no subject)");
-  ctui_wm_buf_add(&b, "</h2><table>", 12);
+  ctui_buf_add(&b, "</h2><table>", 12);
   static const char *const KEYS[] = {"from", "auth", "helo", "peer"};
   for (size_t k = 0; k < sizeof KEYS / sizeof *KEYS; k++) {
-    ctui_wm_buf_printf(&b, "<tr><th>envelope %s<td>", KEYS[k]);
-    ctui_wm_httpd_escape(&b,
-                         ctui_wm_json_str(ctui_wm_json_get(j, KEYS[k]), ""));
+    ctui_buf_printf(&b, "<tr><th>envelope %s<td>", KEYS[k]);
+    ctui_wm_httpd_escape(&b, ctui_json_str(ctui_json_get(j, KEYS[k]), ""));
   }
-  ctui_wm_buf_add(&b, "<tr><th>envelope to<td>", 23);
-  const CTUI_WM_JSON *to = ctui_wm_json_get(j, "to");
+  ctui_buf_add(&b, "<tr><th>envelope to<td>", 23);
+  const CTUI_JSON *to = ctui_json_get(j, "to");
   for (int k = 0; to && k < to->count; k++) {
     if (k) {
-      ctui_wm_buf_add(&b, "<br>", 4);
+      ctui_buf_add(&b, "<br>", 4);
     }
-    ctui_wm_httpd_escape(&b, ctui_wm_json_str(&to->items[k], ""));
+    ctui_wm_httpd_escape(&b, ctui_json_str(&to->items[k], ""));
   }
-  ctui_wm_buf_printf(
-      &b, "<tr><th>via<td>%s</table><pre>",
-      ctui_wm_json_bool(ctui_wm_json_get(j, "tls"), 0) ? "TLS" : "plain");
+  ctui_buf_printf(&b, "<tr><th>via<td>%s</table><pre>",
+                  ctui_json_bool(ctui_json_get(j, "tls"), 0) ? "TLS" : "plain");
   ctui_wm_httpd_escape(&b, mail);
-  ctui_wm_buf_add(&b, "</pre>", 6);
-  ctui_wm_json_free(j);
+  ctui_buf_add(&b, "</pre>", 6);
+  ctui_json_free(j);
   free(mail);
   ctui_wm_httpd_take(rep, 200, "text/html; charset=utf-8", &b);
 }

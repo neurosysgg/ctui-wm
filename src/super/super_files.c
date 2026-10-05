@@ -175,21 +175,21 @@ void ctui_wm_super_chooser_gone(SUPER *sv, const char *role) {
 }
 
 void ctui_wm_super_chooser_command(SUPER *sv, int client,
-                                   const CTUI_WM_JSON *msg) {
+                                   const CTUI_JSON *msg) {
   (void)client;
   if (!sv->chooser_on) {
     return;
   }
-  unsigned id = ctui_wm_json_uint(ctui_wm_json_get(msg, "id"), 0);
-  const CTUI_WM_JSON *a = ctui_wm_json_get(msg, "paths");
-  if (!a || a->type != CTUI_WM_JSON_ARRAY || !a->count) {
+  unsigned id = ctui_json_uint(ctui_json_get(msg, "id"), 0);
+  const CTUI_JSON *a = ctui_json_get(msg, "paths");
+  if (!a || a->type != CTUI_JSON_ARRAY || !a->count) {
     ctui_wm_chooser_cancel(&sv->chooser, id, CTUI_WM_CHOOSER_CANCELLED);
     return;
   }
   const char *paths[256];
   int n = 0;
   for (int i = 0; i < a->count && n < 256; i++) {
-    const char *p = ctui_wm_json_str(&a->items[i], "");
+    const char *p = ctui_json_str(&a->items[i], "");
     if (p[0] == '/') {
       paths[n++] = p;
     }

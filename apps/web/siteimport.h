@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_WEB_SITEIMPORT_H
 #define CTUI_WM_WEB_SITEIMPORT_H
 
-#include "base/buf.h"
 #include "base/sites.h"
+#include "json/buf.h"
 
 #include <stddef.h>
 
@@ -32,7 +32,7 @@ int ctui_wm_siteimport_bangs(const char *json, const char *const *keys,
                              CTUI_WM_SITES *out, char *err, size_t err_cap);
 
 /* site as its sites.json value ({"name":..,"url":..,...}) appended to b */
-void ctui_wm_siteimport_entry(CTUI_WM_BUF *b, const CTUI_WM_SITE *site);
+void ctui_wm_siteimport_entry(CTUI_BUF *b, const CTUI_WM_SITE *site);
 
 /* the user's file text (NULL: there's none yet) with site set under its
  * key -- only that member's bytes change: a new string, or NULL with err */

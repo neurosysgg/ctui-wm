@@ -151,8 +151,10 @@ gen/%-protocol.c: %.xml
 	@mkdir -p gen
 	wayland-scanner private-code $< $@
 
-CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c)
-CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h)
+CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c \
+	$(CTUI_DIR)/src/json/*.c $(CTUI_DIR)/src/look/*.c)
+CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h \
+	$(CTUI_DIR)/src/json/*.h $(CTUI_DIR)/src/look/*.h)
 # src/app/ is the built-in apps' shell (app/appshell.h), src/webview/ the page
 # view the apps showing HTML draw through: theirs, not ctui-wm's;
 # app/tray.c (sd-bus) only for the apps with a tray item (APP_EXTRA_*)
@@ -168,12 +170,11 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 # APP_EXTRA_NAME.
 APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
-APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/webview/*.c src/markup/*.c src/web/*.c) src/base/json.c src/base/buf.c src/base/jsonedit.c src/base/sha2.c \
+APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/webview/*.c src/markup/*.c src/web/*.c) src/base/jsonedit.c src/base/sha2.c \
 	src/base/charset.c src/base/plugin.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
 	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c \
-	$(wildcard src/look/*.c) src/base/resample.c src/widgets/drawn.c \
-	src/widgets/icon.c \
+	src/widgets/lookicons.c \
 	src/xdg/icons.c src/xdg/icontheme.c src/xdg/png.c
 # ctui-files: the clipboard (copying and pasting files), the plugin loader
 # (archives: plugins/archive.so), zsh's completion for "Go to" (the
@@ -277,8 +278,8 @@ ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 # what an app hands the plugins it loads (not -rdynamic: the rest of it
-# stays its own): base/json.c, for moz.so's pass slot (logins.json)
-APP_EXPORTS = -Wl,--export-dynamic-symbol='ctui_wm_json_*'
+# stays its own): ctui's json/json.c, for moz.so's pass slot (logins.json)
+APP_EXPORTS = -Wl,--export-dynamic-symbol='ctui_json_*'
 
 $(foreach a,$(APPS),$(eval $(B)/apps/$(a)/%.o: OBJ_CFLAGS = $$(APP_CFLAGS_$(a)) -Iapps/$(a)))
 
@@ -367,7 +368,7 @@ plugins/net.so: $(call obj,$(filter-out $(NET_SERVE_SRC),$(NET_SRC)))
 # saved logins (ctui-mail), SQLite only in what reads bookmarks and history
 # (ctui-web's import); logins.c and profile.c are linked by ctui-mail and
 # the .so (the places slot hands out the finder, the pass slot reads
-# logins.json with the binary's base/json.c: APP_EXPORTS)
+# logins.json with the binary's json/json.c: APP_EXPORTS)
 MOZ_PKGS = nss sqlite3
 MOZ_CFLAGS = -Iplugins/moz $(shell pkg-config --cflags $(MOZ_PKGS))
 MOZ_LIBS = $(shell pkg-config --libs $(MOZ_PKGS))
@@ -389,7 +390,7 @@ IMG_SRC = $(wildcard plugins/img/*.c)
 IMG_HDR = $(wildcard plugins/img/*.h)
 
 $(B)/plugins/img/%.o: OBJ_CFLAGS = $(IMG_CFLAGS)
-plugins/img.so: $(call obj,$(IMG_SRC) src/base/resample.c)
+plugins/img.so: $(call obj,$(IMG_SRC)) $(call ctui_obj,$(CTUI_DIR)/src/look/resample.c)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(IMG_LIBS)
 
 # a web page's SVG pictures (plugins/svg/): librsvg (cairo, glib, pango:
@@ -652,14 +653,14 @@ tools/vptr: tools/vptr.c gen/wlr-virtual-pointer-unstable-v1-client-protocol.h \
 
 # every remote-control command against a real kitty
 # (tools/check_kitty_rc.py runs it)
-tools/kitty_rc_live: tools/kitty_rc_live.c src/base/kittyctl.c src/base/json.c src/base/buf.c \
+tools/kitty_rc_live: tools/kitty_rc_live.c src/base/kittyctl.c \
 		src/base/config.c $(CTUI_SRC)
 	$(CC) $(CFLAGS) -o $@ $^ -lm
 
 # a dev mail server: SMTP in, the caught mails over HTTP (tools/mailsink.c;
 # ctui-mail's sending against nothing real), on plugins/net's server side
 tools/mailsink: tools/mailsink.c $(NET_CLIENT_SRC) $(NET_SERVE_SRC) \
-		apps/mail/b64.c src/base/json.c src/base/buf.c $(CTUI_SRC)
+		apps/mail/b64.c $(CTUI_SRC)
 	$(CC) $(CFLAGS) $(NET_CFLAGS) -Iapps/mail -o $@ $^ $(NET_LIBS) -lpthread -lm
 
 # one ctui-audio waveform redraw on a long take, stage by stage

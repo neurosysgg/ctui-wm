@@ -146,21 +146,21 @@ static int host_ready(HOST *h) {
 
 /* the pid of the process in window id of k's kitty, -1 if not found */
 static pid_t window_pid(const CTUI_WM_KITTY *k, int id) {
-  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(k);
+  CTUI_JSON *ls = ctui_wm_kitty_ls(k);
   pid_t pid = -1;
   for (int o = 0; ls && o < ls->count; o++) {
-    const CTUI_WM_JSON *tabs = ctui_wm_json_get(&ls->items[o], "tabs");
+    const CTUI_JSON *tabs = ctui_json_get(&ls->items[o], "tabs");
     for (int t = 0; tabs && t < tabs->count; t++) {
-      const CTUI_WM_JSON *wins = ctui_wm_json_get(&tabs->items[t], "windows");
+      const CTUI_JSON *wins = ctui_json_get(&tabs->items[t], "windows");
       for (int w = 0; wins && w < wins->count; w++) {
-        const CTUI_WM_JSON *win = &wins->items[w];
-        if (ctui_wm_json_int(ctui_wm_json_get(win, "id"), 0) == id) {
-          pid = (pid_t)ctui_wm_json_int(ctui_wm_json_get(win, "pid"), -1);
+        const CTUI_JSON *win = &wins->items[w];
+        if (ctui_json_int(ctui_json_get(win, "id"), 0) == id) {
+          pid = (pid_t)ctui_json_int(ctui_json_get(win, "pid"), -1);
         }
       }
     }
   }
-  ctui_wm_json_free(ls);
+  ctui_json_free(ls);
   return pid;
 }
 

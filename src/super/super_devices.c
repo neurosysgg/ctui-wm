@@ -8,7 +8,7 @@
 static void devices_open(SUPER *sv, const char *id);
 
 void ctui_wm_super_devices_send(SUPER *sv, int client) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_devices_json(&sv->devices, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "devices", b.s);
@@ -210,10 +210,10 @@ void ctui_wm_super_dev_note_action(SUPER *sv, unsigned note, const char *key) {
 
 /* {"cmd":"devices","action","id"}: "open" is ours, the rest udisks' */
 void ctui_wm_super_devices_command(SUPER *sv, int client,
-                                   const CTUI_WM_JSON *msg) {
+                                   const CTUI_JSON *msg) {
   (void)client;
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
-  const char *id = ctui_wm_json_str(ctui_wm_json_get(msg, "id"), "");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
+  const char *id = ctui_json_str(ctui_json_get(msg, "id"), "");
   if (sv->devices_on && strcmp(action, "open") == 0) {
     devices_open(sv, id);
   } else if (sv->devices_on) {

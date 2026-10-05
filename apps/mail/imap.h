@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_MAIL_IMAP_H
 #define CTUI_WM_MAIL_IMAP_H
 
-#include "base/buf.h" /* CTUI_WM_BUF */
+#include "json/buf.h" /* CTUI_BUF */
 
 #include <stddef.h>
 
@@ -56,7 +56,7 @@ const char *ctui_wm_imap_str(const CTUI_WM_IMAP_VAL *v);
 /* s as an IMAP string into b: an atom-safe word as it is, else quoted
  * (\ and " escaped): 0, or -1 if it can't be quoted (CR, LF, NUL, 8-bit:
  * those need a literal) */
-int ctui_wm_imap_quote(CTUI_WM_BUF *b, const char *s);
+int ctui_wm_imap_quote(CTUI_BUF *b, const char *s);
 
 /* the "{N}" / "{N+}" a line ends with (a literal follows): N, else -1 */
 long long ctui_wm_imap_literal(const char *line, size_t n);
@@ -65,10 +65,10 @@ long long ctui_wm_imap_literal(const char *line, size_t n);
 
 /* lo:hi as a set's next piece appended to b ("lo" alone when equal), a ','
  * first unless b is empty */
-void ctui_wm_imap_set_add(CTUI_WM_BUF *b, unsigned lo, unsigned hi);
+void ctui_wm_imap_set_add(CTUI_BUF *b, unsigned lo, unsigned hi);
 /* uids[0..n) (ascending) as a set appended to b, runs of consecutive
  * numbers as lo:hi */
-void ctui_wm_imap_set_of(CTUI_WM_BUF *b, const unsigned *uids, int n);
+void ctui_wm_imap_set_of(CTUI_BUF *b, const unsigned *uids, int n);
 /* a set's numbers (0 and '*' refused: a server's sets name real ones),
  * ascending, each once, into *out (malloc'd, NULL if none): 0, or -1 if s
  * isn't a set or it names more than limit numbers */

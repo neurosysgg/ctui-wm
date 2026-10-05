@@ -48,7 +48,7 @@ static const char OUTPUTS[] =
 
 static void test_tree(void) {
   char err[128] = "";
-  CTUI_WM_JSON *tree = ctui_wm_json_parse(TREE, err, sizeof err);
+  CTUI_JSON *tree = ctui_json_parse(TREE, err, sizeof err);
   CTUI_TEST_ASSERT(tree != NULL, "the tree parses: %s", tree ? "" : err);
   CTUI_TEST_ASSERT(ctui_wm_sway_find(tree, "kitty", "zsh") == 4,
                    "a tiled window by app_id and title");
@@ -62,18 +62,18 @@ static void test_tree(void) {
                    "an X11 window by its class");
   CTUI_TEST_ASSERT(ctui_wm_sway_find(tree, "nope", "") == -1,
                    "an app with no window: -1");
-  ctui_wm_json_free(tree);
+  ctui_json_free(tree);
 
-  CTUI_WM_JSON *outs = ctui_wm_json_parse(OUTPUTS, err, sizeof err);
+  CTUI_JSON *outs = ctui_json_parse(OUTPUTS, err, sizeof err);
   int x = -1, y = -1;
   CTUI_TEST_ASSERT(ctui_wm_sway_output_origin(outs, "DP-1", &x, &y) == 0 &&
                        x == 2560 && y == 0,
                    "an output's origin");
   CTUI_TEST_ASSERT(ctui_wm_sway_output_origin(outs, "WL-1", &x, &y) == -1,
                    "an unknown output: -1");
-  ctui_wm_json_free(outs);
+  ctui_json_free(outs);
 
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_sway_place_cmd(&b, 7, 2995, 40, 2115, 1360);
   CTUI_TEST_ASSERT(strcmp(b.s, "[con_id=7] floating enable, resize set "
                                "width 2115 px height 1360 px, move absolute "
@@ -213,7 +213,7 @@ static void test_store(void) {
           ctui_wm_windows_place(&ws, "wlr-1", "DP-1", 0, 0, 1, 1) == -1 &&
           ctui_wm_windows_next_ms(&ws, 0) == -1,
       "no backend: commands refused, no deadline");
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_windows_json(&ws, &b);
   CTUI_TEST_ASSERT(strstr(b.s, "\"desktops\":[]") &&
                        strstr(b.s, "\"active\":\"wlr-1\",\"desktop\":\"\"}"),

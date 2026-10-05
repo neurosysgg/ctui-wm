@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_APPSHELL_H
 #define CTUI_WM_APPSHELL_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 #include "look/look.h"
@@ -41,7 +41,7 @@ typedef struct {
    * is ours, so the app widgets' toggles, sliders and progress bars are
    * drawn in it (widgets/drawn.h) -- in kitty, else their glyphs */
   CTUI_STYLE style;
-  CTUI_WM_LOOK look; /* the config's "look" (look/lookconf.h) */
+  CTUI_LOOK look; /* the config's "look" (look/lookconf.h) */
   int has_look;
   char config[CTUI_WM_APPSHELL_PATH];
   char log[CTUI_WM_APPSHELL_PATH];
@@ -138,8 +138,8 @@ char **ctui_wm_appshell_choose_argv(const CTUI_WM_APPSHELL *sh,
 
 /* the hub messages the two above send (for the tests): 0, or -1 if a
  * path can't be made absolute. out is freed by the caller. */
-int ctui_wm_appshell_open_msg(const char *path, CTUI_WM_BUF *out);
+int ctui_wm_appshell_open_msg(const char *path, CTUI_BUF *out);
 int ctui_wm_appshell_tab_msg(const char *cwd, char *const argv[],
-                             CTUI_WM_BUF *out);
+                             CTUI_BUF *out);
 
 #endif

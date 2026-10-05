@@ -3,7 +3,7 @@
 
 #include "services/clipboard.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -186,9 +186,9 @@ static size_t utf8_cut(const char *s, size_t len, size_t max) {
   return n;
 }
 
-void ctui_wm_clipboard_json(const CTUI_WM_CLIPBOARD *c, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(out, "{\"clipboard\":{\"current\":%u,\"items\":[",
-                     c->current);
+void ctui_wm_clipboard_json(const CTUI_WM_CLIPBOARD *c, CTUI_BUF *out) {
+  ctui_buf_printf(out, "{\"clipboard\":{\"current\":%u,\"items\":[",
+                  c->current);
   for (int i = 0; i < c->count; i++) {
     const CTUI_WM_CLIP *item = &c->items[i];
     int lines = 1;
@@ -198,13 +198,13 @@ void ctui_wm_clipboard_json(const CTUI_WM_CLIPBOARD *c, CTUI_WM_BUF *out) {
     }
     size_t n = utf8_cut(item->text, item->len, CTUI_WM_CLIPBOARD_PREVIEW);
     char *preview = strndup(item->text, n);
-    ctui_wm_buf_printf(out, "%s{\"id\":%u,\"lines\":%d,\"size\":%zu,\"text\":",
-                       i ? "," : "", item->id, lines, item->len);
-    ctui_wm_json_quote(out, preview);
-    ctui_wm_buf_add(out, "}", 1);
+    ctui_buf_printf(out, "%s{\"id\":%u,\"lines\":%d,\"size\":%zu,\"text\":",
+                    i ? "," : "", item->id, lines, item->len);
+    ctui_json_quote(out, preview);
+    ctui_buf_add(out, "}", 1);
     free(preview);
   }
-  ctui_wm_buf_add(out, "]}}", 3);
+  ctui_buf_add(out, "]}}", 3);
 }
 
 /* --- the save file --- */
@@ -214,13 +214,13 @@ int ctui_wm_clipboard_save(CTUI_WM_CLIPBOARD *c) {
   if (!c->path) {
     return 0;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "{\"items\":[", 10);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "{\"items\":[", 10);
   for (int i = 0; i < c->count; i++) {
-    ctui_wm_buf_add(&b, i ? ",\n" : "\n", i ? 2 : 1);
-    ctui_wm_json_quote(&b, c->items[i].text);
+    ctui_buf_add(&b, i ? ",\n" : "\n", i ? 2 : 1);
+    ctui_json_quote(&b, c->items[i].text);
   }
-  ctui_wm_buf_add(&b, "\n]}\n", 4);
+  ctui_buf_add(&b, "\n]}\n", 4);
 
   size_t plen = strlen(c->path);
   char tmp[plen + 5];
@@ -259,21 +259,21 @@ int ctui_wm_clipboard_load(CTUI_WM_CLIPBOARD *c) {
   if (!f) {
     return errno == ENOENT ? 0 : -1;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   char chunk[65536];
   size_t n;
   while ((n = fread(chunk, 1, sizeof chunk, f)) > 0) {
-    ctui_wm_buf_add(&b, chunk, n);
+    ctui_buf_add(&b, chunk, n);
   }
   fclose(f);
   char err[256];
-  CTUI_WM_JSON *doc = b.s ? ctui_wm_json_parse(b.s, err, sizeof err) : NULL;
+  CTUI_JSON *doc = b.s ? ctui_json_parse(b.s, err, sizeof err) : NULL;
   free(b.s);
-  const CTUI_WM_JSON *items = ctui_wm_json_get(doc, "items");
-  if (!items || items->type != CTUI_WM_JSON_ARRAY) {
+  const CTUI_JSON *items = ctui_json_get(doc, "items");
+  if (!items || items->type != CTUI_JSON_ARRAY) {
     ctui_logf(E_WRN, "[CTUI_WM:CLIP] - %s: not a saved history, ignored\n",
               c->path);
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return -1;
   }
   for (int i = 0; i < c->count; i++) {
@@ -283,13 +283,13 @@ int ctui_wm_clipboard_load(CTUI_WM_CLIPBOARD *c) {
   c->current = 0;
   /* oldest first, so the newest ends up on top */
   for (int i = items->count - 1; i >= 0; i--) {
-    const char *text = ctui_wm_json_str(&items->items[i], "");
+    const char *text = ctui_json_str(&items->items[i], "");
     if (*text) {
       push(c, text, strlen(text));
     }
   }
   trim(c);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   c->dirty = 0;
   return 0;
 }

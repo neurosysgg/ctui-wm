@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_BLUETOOTH_H
 #define CTUI_WM_BLUETOOTH_H
 
-#include "base/buf.h"
 #include "base/bus.h"
+#include "json/buf.h"
 
 /* Bluetooth, followed by the supervisor through bluez on the system bus:
  * the adapter (on/off, discovering), the paired devices (connected or not,
@@ -79,7 +79,7 @@ const CTUI_WM_BT_ADAPTER *ctui_wm_bluetooth_main(const CTUI_WM_BLUETOOTH *bt);
  * signal. kind: "audio", "mouse", "keyboard", "phone", "gaming",
  * "computer", ... (from bluez's icon), "" if unknown; state: "connected",
  * "connecting", "paired", "new"; battery -1 when not known. */
-void ctui_wm_bluetooth_json(const CTUI_WM_BLUETOOTH *bt, CTUI_WM_BUF *out);
+void ctui_wm_bluetooth_json(const CTUI_WM_BLUETOOTH *bt, CTUI_BUF *out);
 
 /* follows bluez on bus. 0 on success. */
 int ctui_wm_bluetooth_bus(CTUI_WM_BLUETOOTH *bt, sd_bus *bus);

@@ -295,7 +295,7 @@ void ctui_wm_super_remember_outputs(SUPER *sv, const CTUI_WM_OUTPUT *outs,
 }
 
 static int is_terminal(const CTUI_WM_ZONE *z) {
-  return strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"), ""),
+  return strcmp(ctui_json_str(ctui_json_get(z->content, "widget"), ""),
                 "terminal") == 0;
 }
 
@@ -449,20 +449,20 @@ static const char *const DEFAULT_KEYS[][2] = {
 
 /* s as one word for kitty's shlex split of a `launch` line: as is if it
  * has nothing to split on, else single-quoted ('\'' for a quote) */
-static void kitty_word(CTUI_WM_BUF *b, const char *s) {
+static void kitty_word(CTUI_BUF *b, const char *s) {
   if (!s[strcspn(s, " \t\n'\"\\")]) {
-    ctui_wm_buf_add(b, s, strlen(s));
+    ctui_buf_add(b, s, strlen(s));
     return;
   }
-  ctui_wm_buf_add(b, "'", 1);
+  ctui_buf_add(b, "'", 1);
   for (; *s; s++) {
     if (*s == '\'') {
-      ctui_wm_buf_add(b, "'\\''", 4);
+      ctui_buf_add(b, "'\\''", 4);
     } else {
-      ctui_wm_buf_add(b, s, 1);
+      ctui_buf_add(b, s, 1);
     }
   }
-  ctui_wm_buf_add(b, "'", 1);
+  ctui_buf_add(b, "'", 1);
 }
 
 /* the ctl words stay unquoted: they're meant to split ("layout halves") */
@@ -471,9 +471,9 @@ static void map_key(const SUPER *sv, const CHILD *c, ARGV *a, const char *key,
   if (!*ctl) {
     return;
   }
-  CTUI_WM_BUF exe = {0}, to = {0};
+  CTUI_BUF exe = {0}, to = {0};
   kitty_word(&exe, sv->self_exe);
-  ctui_wm_buf_add(&to, "--to=unix:", 10);
+  ctui_buf_add(&to, "--to=unix:", 10);
   kitty_word(&to, ctui_wm_zone_socket(c->screen, c->zone));
   ctui_wm_super_arg(a, "-o");
   ctui_wm_super_arg(a, "map=%s launch --type=background %s ctl %s %s", key,
@@ -491,27 +491,27 @@ static void terminal_args(const SUPER *sv, const CHILD *c, ARGV *a) {
   ctui_wm_super_arg(a, "tab_bar_style=hidden");
   ctui_wm_super_arg(a, "-o");
   ctui_wm_super_arg(a, "watcher=%s", sv->watcher);
-  const CTUI_WM_JSON *keys = ctui_wm_json_get(c->cfg->content, "keys");
+  const CTUI_JSON *keys = ctui_json_get(c->cfg->content, "keys");
   for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
-    if (!ctui_wm_json_get(keys, DEFAULT_KEYS[i][0])) {
+    if (!ctui_json_get(keys, DEFAULT_KEYS[i][0])) {
       map_key(sv, c, a, DEFAULT_KEYS[i][0], DEFAULT_KEYS[i][1]);
     }
   }
-  for (int i = 0; keys && keys->type == CTUI_WM_JSON_OBJECT && i < keys->count;
+  for (int i = 0; keys && keys->type == CTUI_JSON_OBJECT && i < keys->count;
        i++) {
-    map_key(sv, c, a, keys->keys[i], ctui_wm_json_str(&keys->items[i], ""));
+    map_key(sv, c, a, keys->keys[i], ctui_json_str(&keys->items[i], ""));
   }
 }
 
 /* the zone's "kitty" option overrides, as `-o name=value` pairs */
-void ctui_wm_super_kitty_opt(const char *key, const CTUI_WM_JSON *v, char sep,
+void ctui_wm_super_kitty_opt(const char *key, const CTUI_JSON *v, char sep,
                              char *out, size_t cap) {
-  if (v->type == CTUI_WM_JSON_NUMBER) {
+  if (v->type == CTUI_JSON_NUMBER) {
     snprintf(out, cap, "%s%c%g", key, sep, v->number);
-  } else if (v->type == CTUI_WM_JSON_BOOL) {
+  } else if (v->type == CTUI_JSON_BOOL) {
     snprintf(out, cap, "%s%c%s", key, sep, v->boolean ? "yes" : "no");
   } else {
-    snprintf(out, cap, "%s%c%s", key, sep, ctui_wm_json_str(v, ""));
+    snprintf(out, cap, "%s%c%s", key, sep, ctui_json_str(v, ""));
   }
 }
 
@@ -525,14 +525,14 @@ static void kitty_opts(const CTUI_WM_ZONE *z, ARGV *a) {
   }
 }
 
-int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_WM_BUF *report) {
+int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_BUF *report) {
   int n = 0, cap = 0;
   char **lines = NULL;
   const char **names = NULL; /* "screen/zone" per line */
   for (int s = 0; s < cfg->screen_count; s++) {
     const CTUI_WM_SCREEN *scr = &cfg->screens[s];
     for (int z = 0; z < scr->zone_count; z++) {
-      const CTUI_WM_JSON *k = scr->zones[z].kitty;
+      const CTUI_JSON *k = scr->zones[z].kitty;
       for (int i = 0; k && i < k->count; i++) {
         if (n == cap) {
           cap = cap ? cap * 2 : 16;
@@ -557,8 +557,8 @@ int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_WM_BUF *report) {
     }
     for (int i = 0; i < n; i++) {
       if (why[i]) {
-        ctui_wm_buf_printf(report, "%s/%s: kitty option \"%s\": %s\n",
-                           names[2 * i], names[2 * i + 1], lines[i], why[i]);
+        ctui_buf_printf(report, "%s/%s: kitty option \"%s\": %s\n",
+                        names[2 * i], names[2 * i + 1], lines[i], why[i]);
         bad++;
       }
       free(why[i]);
@@ -572,7 +572,7 @@ int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_WM_BUF *report) {
 }
 
 void ctui_wm_super_kitty_warn(SUPER *sv, const CTUI_WM_CONFIG *cfg) {
-  CTUI_WM_BUF report = {0};
+  CTUI_BUF report = {0};
   if (ctui_wm_super_kitty_check(cfg, &report) > 0) {
     ctui_logf(E_ERR,
               "[CTUI_WM:SUPER] - kitty refuses zone options (those zones "
@@ -706,7 +706,7 @@ void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
   ctui_wm_super_arg(a, "auto_reload_config=-1");
   ctui_wm_super_arg(a, "-o");
   ctui_wm_super_arg(a, "watcher=%s", ctui_wm_super_atexit_watcher());
-  if (strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"), ""),
+  if (strcmp(ctui_json_str(ctui_json_get(z->content, "widget"), ""),
              "terminal") == 0) {
     terminal_args(sv, c, a);
   }
@@ -810,8 +810,8 @@ int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
 
 #define STRIP_REPAIR_GAP_MS 3000
 
-void ctui_wm_super_strip_repair(SUPER *sv, const CTUI_WM_JSON *msg) {
-  const char *on = ctui_wm_json_str(ctui_wm_json_get(msg, "listen_on"), "");
+void ctui_wm_super_strip_repair(SUPER *sv, const CTUI_JSON *msg) {
+  const char *on = ctui_json_str(ctui_json_get(msg, "listen_on"), "");
   if (strncmp(on, "unix:", 5) == 0) {
     on += 5;
   }

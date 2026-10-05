@@ -21,16 +21,16 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static CTUI_WM_JSON *parse(const char *text) {
+static CTUI_JSON *parse(const char *text) {
   char err[128] = "";
-  return ctui_wm_json_parse(text, err, sizeof err);
+  return ctui_json_parse(text, err, sizeof err);
 }
 
 static int init_with(CTUI_WM_WIZ *w, const char *json) {
   char err[256] = "";
-  CTUI_WM_JSON *s = parse(json);
+  CTUI_JSON *s = parse(json);
   int rc = ctui_wm_wiz_init(w, s, err, sizeof err);
-  ctui_wm_json_free(s);
+  ctui_json_free(s);
   return rc;
 }
 
@@ -89,7 +89,7 @@ static void test_store(void) {
                        w.count == 3,
                    "setPilot replies and garbage are ignored");
 
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   int n = 0;
   ctui_wm_wiz_displays(&w, &b, &n);
   CTUI_TEST_ASSERT(
@@ -114,8 +114,8 @@ static void test_store(void) {
   /* commands */
   char out[512];
   const char *host = NULL;
-  CTUI_WM_JSON *m = parse("{\"cmd\":\"battery\",\"action\":\"brightness\","
-                          "\"display\":\"wiz:a8bb50aabbcc\",\"value\":55}");
+  CTUI_JSON *m = parse("{\"cmd\":\"battery\",\"action\":\"brightness\","
+                       "\"display\":\"wiz:a8bb50aabbcc\",\"value\":55}");
   CTUI_TEST_ASSERT(ctui_wm_wiz_command(&w, m, &host, out, sizeof out) &&
                        strcmp(host, "192.168.3.20") == 0 &&
                        strcmp(out, "{\"id\":1,\"method\":\"setPilot\","
@@ -123,26 +123,26 @@ static void test_store(void) {
                                    "\"dimming\":55}}") == 0 &&
                        w.lights[0].dimming == 55,
                    "a brightness row's value: setPilot, applied at once");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse("{\"cmd\":\"battery\",\"action\":\"brightness\","
             "\"display\":\"wiz:a8bb50aabbcc\",\"delta\":-60}");
   CTUI_TEST_ASSERT(ctui_wm_wiz_command(&w, m, &host, out, sizeof out) &&
                        strstr(out, "{\"state\":false}") && !w.lights[0].on,
                    "down to 0: off");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse("{\"cmd\":\"battery\",\"action\":\"brightness\","
             "\"display\":\"wiz:a8bb50aabbcc\",\"delta\":5}");
   CTUI_TEST_ASSERT(ctui_wm_wiz_command(&w, m, &host, out, sizeof out) &&
                        strstr(out, "\"state\":true,\"dimming\":10") &&
                        w.lights[0].on,
                    "a step up from off: on at the bulbs' floor");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse("{\"cmd\":\"lights\",\"action\":\"toggle\","
             "\"id\":\"wiz:a8bb50aabbcc\"}");
   CTUI_TEST_ASSERT(ctui_wm_wiz_command(&w, m, &host, out, sizeof out) &&
                        strstr(out, "{\"state\":false}"),
                    "toggle");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse(
       "{\"cmd\":\"lights\",\"action\":\"set\",\"id\":\"wiz:a8bb50aabbcc\","
       "\"temp\":9000}");
@@ -150,7 +150,7 @@ static void test_store(void) {
                        strstr(out, "\"state\":true,\"temp\":6500") &&
                        w.lights[0].temp == 6500,
                    "a white, clamped to what the bulbs take");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse(
       "{\"cmd\":\"lights\",\"action\":\"set\",\"id\":\"wiz:a8bb50aabbcc\","
       "\"rgb\":\"#00ff80\",\"dimming\":3}");
@@ -159,23 +159,23 @@ static void test_store(void) {
                                    "\"b\":128") &&
                        w.lights[0].temp == 0,
                    "a colour (and a level, floored at 10)");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse(
       "{\"cmd\":\"lights\",\"action\":\"set\",\"id\":\"wiz:a8bb50aabbcc\","
       "\"scene\":6}");
   CTUI_TEST_ASSERT(ctui_wm_wiz_command(&w, m, &host, out, sizeof out) &&
                        strstr(out, "\"sceneId\":6") && w.lights[0].scene == 6,
                    "a scene");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse("{\"cmd\":\"battery\",\"action\":\"brightness\","
             "\"display\":\"DP-1\",\"value\":5}");
-  CTUI_WM_JSON *m2 = parse("{\"cmd\":\"lights\",\"action\":\"toggle\","
-                           "\"id\":\"wiz:000000000000\"}");
+  CTUI_JSON *m2 = parse("{\"cmd\":\"lights\",\"action\":\"toggle\","
+                        "\"id\":\"wiz:000000000000\"}");
   CTUI_TEST_ASSERT(!ctui_wm_wiz_command(&w, m, &host, out, sizeof out) &&
                        !ctui_wm_wiz_command(&w, m2, &host, out, sizeof out),
                    "a monitor's row and an unknown light aren't ours");
-  ctui_wm_json_free(m);
-  ctui_wm_json_free(m2);
+  ctui_json_free(m);
+  ctui_json_free(m2);
   ctui_wm_wiz_free(&w);
 }
 
@@ -219,10 +219,10 @@ static void test_socket(void) {
   CTUI_TEST_ASSERT(ctui_wm_wiz_next_ms(&w, 0) == 1000,
                    "the next poll is due in \"poll\" s");
 
-  CTUI_WM_JSON *m = parse("{\"cmd\":\"lights\",\"action\":\"toggle\","
-                          "\"id\":\"wiz:a8bb50aabbcc\"}");
+  CTUI_JSON *m = parse("{\"cmd\":\"lights\",\"action\":\"toggle\","
+                       "\"id\":\"wiz:a8bb50aabbcc\"}");
   CTUI_TEST_ASSERT(ctui_wm_wiz_send_command(&w, m) == 1, "a toggle is sent");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   n = poll(&p, 1, 1000) > 0 ? recv(bulb, buf, sizeof buf - 1, 0) : -1;
   buf[n > 0 ? n : 0] = '\0';
   CTUI_TEST_ASSERT(strstr(buf, "\"setPilot\"") &&
@@ -236,7 +236,7 @@ static void test_socket(void) {
       recv(bulb, buf, sizeof buf, 0);
     }
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   int k = 0;
   ctui_wm_wiz_displays(&w, &b, &k);
   CTUI_TEST_ASSERT(strstr(b.s, "\"online\":false"),
@@ -267,12 +267,12 @@ static const char SNAPSHOT[] =
 static void test_batview(void) {
   CTUI_WM_BATVIEW bv = ctui_wm_batview_make();
   bv.zone = "DP-1/widgets";
-  CTUI_WM_JSON *msg = parse(SNAPSHOT);
+  CTUI_JSON *msg = parse(SNAPSHOT);
   CTUI_TEST_ASSERT(ctui_wm_batview_load(&bv, msg) && bv.display_count == 4 &&
                        bv.displays[1].light && !bv.displays[2].on &&
                        !bv.displays[3].online,
                    "light rows load with the monitors'");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   int rows = 6, cols = 36;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   CTUI_WIDGET w =
@@ -321,7 +321,7 @@ static void test_batview(void) {
 static void test_wizview(void) {
   CTUI_WM_WIZVIEW v = ctui_wm_wizview_make();
   v.want = strdup("wiz:bb");
-  CTUI_WM_JSON *msg = parse(SNAPSHOT);
+  CTUI_JSON *msg = parse(SNAPSHOT);
   CTUI_TEST_ASSERT(ctui_wm_wizview_load(&v, msg) && v.count == 3 && v.at == 1 &&
                        !v.want,
                    "only the lights; \"arg\" picks the one shown");
@@ -393,7 +393,7 @@ static void test_wizview(void) {
   CTUI_TEST_ASSERT(v.at == 1, "tab: the next light");
   ctui_app_free(&app);
   ctui_screen_free(screen);
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   ctui_wm_wizview_clear(&v);
 }
 

@@ -7,6 +7,7 @@
 
 #include "zone/zone_internal.h"
 
+#include "look/icon.h"
 #include "widgets/art.h"
 #include "widgets/backdrop.h"
 #include "widgets/batview.h"
@@ -14,7 +15,6 @@
 #include "widgets/clipview.h"
 #include "widgets/clock.h"
 #include "widgets/devview.h"
-#include "widgets/icon.h"
 #include "widgets/label.h"
 #include "widgets/launchview.h"
 #include "widgets/layoutview.h"
@@ -40,23 +40,22 @@
 #include <stdlib.h>
 #include <string.h>
 
-static CTUI_WIDGET *build_text(const CTUI_WM_JSON *s, char *err, size_t cap) {
-  const char *text = ctui_wm_json_str(ctui_wm_json_get(s, "text"), NULL);
+static CTUI_WIDGET *build_text(const CTUI_JSON *s, char *err, size_t cap) {
+  const char *text = ctui_json_str(ctui_json_get(s, "text"), NULL);
   if (!text) {
     snprintf(err, cap, "text: missing \"text\"");
     return NULL;
   }
   return ctui_wm_zone_make_text(
-      text, ctui_wm_color(ctui_wm_json_get(s, "fg"), CTUI_COLOR_DEFAULT),
-      ctui_wm_color(ctui_wm_json_get(s, "bg"), CTUI_COLOR_DEFAULT),
-      strcmp(ctui_wm_json_str(ctui_wm_json_get(s, "align"), "left"),
-             "center") == 0);
+      text, ctui_wm_color(ctui_json_get(s, "fg"), CTUI_COLOR_DEFAULT),
+      ctui_wm_color(ctui_json_get(s, "bg"), CTUI_COLOR_DEFAULT),
+      strcmp(ctui_json_str(ctui_json_get(s, "align"), "left"), "center") == 0);
 }
 
 /* --- "label": one centered line (ctui's CTUI_LABEL) --- */
 
-static CTUI_WIDGET *build_label(const CTUI_WM_JSON *s, char *err, size_t cap) {
-  const char *text = ctui_wm_json_str(ctui_wm_json_get(s, "text"), NULL);
+static CTUI_WIDGET *build_label(const CTUI_JSON *s, char *err, size_t cap) {
+  const char *text = ctui_json_str(ctui_json_get(s, "text"), NULL);
   if (!text) {
     snprintf(err, cap, "label: missing \"text\"");
     return NULL;
@@ -64,8 +63,8 @@ static CTUI_WIDGET *build_label(const CTUI_WM_JSON *s, char *err, size_t cap) {
   CTUI_LABEL *label = malloc(sizeof(*label));
   *label = (CTUI_LABEL){
       .text = (char *)text,
-      .fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), CTUI_COLOR_DEFAULT),
-      .bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), CTUI_COLOR_DEFAULT)};
+      .fg = ctui_wm_color(ctui_json_get(s, "fg"), CTUI_COLOR_DEFAULT),
+      .bg = ctui_wm_color(ctui_json_get(s, "bg"), CTUI_COLOR_DEFAULT)};
   return ctui_wm_zone_new_widget(label, ctui_label_render);
 }
 
@@ -76,14 +75,14 @@ static void clock_setup(CTUI_WIDGET *w) {
   ctui_timer_register(1000, w, ctui_clock_handle_tick);
 }
 
-static CTUI_WIDGET *build_clock(const CTUI_WM_JSON *s, char *err, size_t cap) {
+static CTUI_WIDGET *build_clock(const CTUI_JSON *s, char *err, size_t cap) {
   (void)err;
   (void)cap;
   CTUI_CLOCK *clock = malloc(sizeof(*clock));
   *clock = ctui_clock_make(
-      ctui_wm_color(ctui_wm_json_get(s, "fg"), CTUI_COLOR_DEFAULT),
-      ctui_wm_color(ctui_wm_json_get(s, "bg"), CTUI_COLOR_DEFAULT));
-  clock->format = ctui_wm_json_str(ctui_wm_json_get(s, "format"), NULL);
+      ctui_wm_color(ctui_json_get(s, "fg"), CTUI_COLOR_DEFAULT),
+      ctui_wm_color(ctui_json_get(s, "bg"), CTUI_COLOR_DEFAULT));
+  clock->format = ctui_json_str(ctui_json_get(s, "format"), NULL);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(clock, ctui_clock_render);
   ctui_wm_after_init(w, clock_setup);
   return w;
@@ -102,11 +101,10 @@ static void spacer_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
  * for a row), absent shares whatever's left evenly with the other
  * absent ones. "gap": N blank cells between neighbours, as fixed-size
  * spacers */
-static CTUI_WIDGET *build_split(const CTUI_WM_JSON *s, CTUI_SPLIT_MODE mode,
+static CTUI_WIDGET *build_split(const CTUI_JSON *s, CTUI_SPLIT_MODE mode,
                                 char *err, size_t cap) {
-  const CTUI_WM_JSON *children = ctui_wm_json_get(s, "children");
-  if (!children || children->type != CTUI_WM_JSON_ARRAY ||
-      children->count == 0) {
+  const CTUI_JSON *children = ctui_json_get(s, "children");
+  if (!children || children->type != CTUI_JSON_ARRAY || children->count == 0) {
     snprintf(err, cap, "%s: needs a non-empty \"children\" array",
              mode == CTUI_SPLIT_V ? "column" : "row");
     return NULL;
@@ -117,7 +115,7 @@ static CTUI_WIDGET *build_split(const CTUI_WM_JSON *s, CTUI_SPLIT_MODE mode,
 
   int pct_total = 0, unsized = 0;
   for (int i = 0; i < n; i++) {
-    const CTUI_WM_JSON *size = ctui_wm_json_get(&children->items[i], "size");
+    const CTUI_JSON *size = ctui_json_get(&children->items[i], "size");
     CTUI_WM_LEN len;
     if (!size) {
       unsized++;
@@ -138,12 +136,12 @@ static CTUI_WIDGET *build_split(const CTUI_WM_JSON *s, CTUI_SPLIT_MODE mode,
   }
   int share = pct_total ? (10000 - pct_total) / (unsized ? unsized : 1) : 100;
   for (int i = 0; i < n; i++) {
-    if (!ctui_wm_json_get(&children->items[i], "size")) {
+    if (!ctui_json_get(&children->items[i], "size")) {
       weights[i] = share > 0 ? share : 1;
     }
   }
 
-  int gap = ctui_wm_json_int(ctui_wm_json_get(s, "gap"), 0);
+  int gap = ctui_json_int(ctui_json_get(s, "gap"), 0);
   if (gap < 0) {
     snprintf(err, cap, "%s: \"gap\" can't be negative",
              mode == CTUI_SPLIT_V ? "column" : "row");
@@ -176,41 +174,38 @@ static CTUI_WIDGET *build_split(const CTUI_WM_JSON *s, CTUI_SPLIT_MODE mode,
   return w;
 }
 
-static CTUI_WIDGET *build_column(const CTUI_WM_JSON *s, char *err, size_t cap) {
+static CTUI_WIDGET *build_column(const CTUI_JSON *s, char *err, size_t cap) {
   return build_split(s, CTUI_SPLIT_V, err, cap);
 }
 
-static CTUI_WIDGET *build_row(const CTUI_WM_JSON *s, char *err, size_t cap) {
+static CTUI_WIDGET *build_row(const CTUI_JSON *s, char *err, size_t cap) {
   return build_split(s, CTUI_SPLIT_H, err, cap);
 }
 
 /* --- "terminal": the kitty-window multiplexer's tab strip (mux.h) --- */
 
-static CTUI_WIDGET *build_terminal(const CTUI_WM_JSON *s, char *err,
-                                   size_t cap) {
+static CTUI_WIDGET *build_terminal(const CTUI_JSON *s, char *err, size_t cap) {
   CTUI_WM_TABSTRIP *ts = malloc(sizeof(*ts));
   *ts = ctui_wm_tabstrip_make();
-  ts->rows = ctui_wm_json_int(ctui_wm_json_get(s, "rows"), ts->rows);
+  ts->rows = ctui_json_int(ctui_json_get(s, "rows"), ts->rows);
   if (ts->rows < 1) {
     snprintf(err, cap, "terminal: \"rows\" must be at least 1");
     free(ts);
     return NULL;
   }
-  ts->shell = ctui_wm_json_str(ctui_wm_json_get(s, "shell"), NULL);
+  ts->shell = ctui_json_str(ctui_json_get(s, "shell"), NULL);
   ts->socket = strdup(
       ctui_wm_zone_socket(ctui_wm_zone_here.screen, ctui_wm_zone_here.zone));
   char zone[160];
   snprintf(zone, sizeof zone, "%s/%s", ctui_wm_zone_here.screen,
            ctui_wm_zone_here.zone);
   ts->zone = strdup(zone);
-  ts->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), ts->fg);
-  ts->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), ts->bg);
-  ts->active_fg =
-      ctui_wm_color(ctui_wm_json_get(s, "active_fg"), ts->active_fg);
-  ts->active_bg =
-      ctui_wm_color(ctui_wm_json_get(s, "active_bg"), ts->active_bg);
-  ts->idle_fg = ctui_wm_color(ctui_wm_json_get(s, "idle_fg"), ts->idle_fg);
-  ts->idle_bg = ctui_wm_color(ctui_wm_json_get(s, "idle_bg"), ts->idle_bg);
+  ts->fg = ctui_wm_color(ctui_json_get(s, "fg"), ts->fg);
+  ts->bg = ctui_wm_color(ctui_json_get(s, "bg"), ts->bg);
+  ts->active_fg = ctui_wm_color(ctui_json_get(s, "active_fg"), ts->active_fg);
+  ts->active_bg = ctui_wm_color(ctui_json_get(s, "active_bg"), ts->active_bg);
+  ts->idle_fg = ctui_wm_color(ctui_json_get(s, "idle_fg"), ts->idle_fg);
+  ts->idle_bg = ctui_wm_color(ctui_json_get(s, "idle_bg"), ts->idle_bg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(ts, ctui_wm_tabstrip_render);
   ctui_wm_after_init(w, ctui_wm_tabstrip_setup);
   return w;
@@ -218,31 +213,28 @@ static CTUI_WIDGET *build_terminal(const CTUI_WM_JSON *s, char *err,
 
 /* --- "notifications": the notification history (widgets/notelist.h) --- */
 
-CTUI_WIDGET *ctui_wm_zone_make_notelist(const CTUI_WM_JSON *s, int popup) {
+CTUI_WIDGET *ctui_wm_zone_make_notelist(const CTUI_JSON *s, int popup) {
   CTUI_WM_NOTELIST *nl = malloc(sizeof(*nl));
   *nl = ctui_wm_notelist_make(popup);
   nl->body_lines =
-      ctui_wm_json_int(ctui_wm_json_get(s, "body_lines"), nl->body_lines);
-  nl->max_lines =
-      ctui_wm_json_int(ctui_wm_json_get(s, "max_lines"), nl->max_lines);
+      ctui_json_int(ctui_json_get(s, "body_lines"), nl->body_lines);
+  nl->max_lines = ctui_json_int(ctui_json_get(s, "max_lines"), nl->max_lines);
   if (nl->body_lines < 0) {
     nl->body_lines = 0;
   }
   if (nl->max_lines < 1) {
     nl->max_lines = 1;
   }
-  nl->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), nl->fg);
-  nl->meta_fg = ctui_wm_color(ctui_wm_json_get(s, "meta_fg"), nl->meta_fg);
-  nl->button_fg =
-      ctui_wm_color(ctui_wm_json_get(s, "button_fg"), nl->button_fg);
-  nl->button_bg =
-      ctui_wm_color(ctui_wm_json_get(s, "button_bg"), nl->button_bg);
+  nl->fg = ctui_wm_color(ctui_json_get(s, "fg"), nl->fg);
+  nl->meta_fg = ctui_wm_color(ctui_json_get(s, "meta_fg"), nl->meta_fg);
+  nl->button_fg = ctui_wm_color(ctui_json_get(s, "button_fg"), nl->button_fg);
+  nl->button_bg = ctui_wm_color(ctui_json_get(s, "button_bg"), nl->button_bg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(nl, ctui_wm_notelist_render);
   ctui_wm_after_init(w, ctui_wm_notelist_setup);
   return w;
 }
 
-static CTUI_WIDGET *build_notifications(const CTUI_WM_JSON *s, char *err,
+static CTUI_WIDGET *build_notifications(const CTUI_JSON *s, char *err,
                                         size_t cap) {
   (void)err;
   (void)cap;
@@ -251,31 +243,29 @@ static CTUI_WIDGET *build_notifications(const CTUI_WM_JSON *s, char *err,
 
 /* --- "tray": the system tray (widgets/traybar.h) --- */
 
-static CTUI_WIDGET *build_tray(const CTUI_WM_JSON *s, char *err, size_t cap) {
+static CTUI_WIDGET *build_tray(const CTUI_JSON *s, char *err, size_t cap) {
   CTUI_WM_TRAYBAR *tb = malloc(sizeof(*tb));
   *tb = ctui_wm_traybar_make();
-  tb->max_width =
-      ctui_wm_json_int(ctui_wm_json_get(s, "max_width"), tb->max_width);
+  tb->max_width = ctui_json_int(ctui_json_get(s, "max_width"), tb->max_width);
   if (tb->max_width < 1) {
     snprintf(err, cap, "tray: \"max_width\" must be at least 1");
     free(tb);
     return NULL;
   }
-  tb->show_passive = ctui_wm_json_bool(ctui_wm_json_get(s, "passive"), 0);
-  tb->icons = ctui_wm_json_bool(ctui_wm_json_get(s, "icons"), tb->icons);
-  tb->labels = ctui_wm_json_get(s, "labels");
-  if (tb->labels && tb->labels->type != CTUI_WM_JSON_OBJECT) {
+  tb->show_passive = ctui_json_bool(ctui_json_get(s, "passive"), 0);
+  tb->icons = ctui_json_bool(ctui_json_get(s, "icons"), tb->icons);
+  tb->labels = ctui_json_get(s, "labels");
+  if (tb->labels && tb->labels->type != CTUI_JSON_OBJECT) {
     snprintf(err, cap, "tray: \"labels\" must be {\"<item id>\": \"text\"}");
     free(tb);
     return NULL;
   }
   tb->align_right =
-      strcmp(ctui_wm_json_str(ctui_wm_json_get(s, "align"), "left"), "right") ==
-      0;
-  tb->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), tb->fg);
-  tb->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), tb->bg);
+      strcmp(ctui_json_str(ctui_json_get(s, "align"), "left"), "right") == 0;
+  tb->fg = ctui_wm_color(ctui_json_get(s, "fg"), tb->fg);
+  tb->bg = ctui_wm_color(ctui_json_get(s, "bg"), tb->bg);
   tb->attention_fg =
-      ctui_wm_color(ctui_wm_json_get(s, "attention_fg"), tb->attention_fg);
+      ctui_wm_color(ctui_json_get(s, "attention_fg"), tb->attention_fg);
   static char where[160];
   snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
            ctui_wm_zone_here.zone);
@@ -287,23 +277,22 @@ static CTUI_WIDGET *build_tray(const CTUI_WM_JSON *s, char *err, size_t cap) {
 
 /* --- "windowlist": KWin's taskbar windows (widgets/winlist.h) --- */
 
-static CTUI_WIDGET *make_winlist(const CTUI_WM_JSON *s, int row_mode, char *err,
+static CTUI_WIDGET *make_winlist(const CTUI_JSON *s, int row_mode, char *err,
                                  size_t cap) {
   const char *name = row_mode ? "tasks" : "windowlist";
   CTUI_WM_WINLIST *wl = malloc(sizeof(*wl));
   *wl = ctui_wm_winlist_make(row_mode);
-  const char *screen = ctui_wm_json_str(ctui_wm_json_get(s, "screen"), "all");
+  const char *screen = ctui_json_str(ctui_json_get(s, "screen"), "all");
   wl->screen = strcmp(screen, "all") == 0    ? NULL
                : strcmp(screen, "this") == 0 ? ctui_wm_zone_here.screen
                                              : screen;
-  const char *desktop =
-      ctui_wm_json_str(ctui_wm_json_get(s, "desktop"), "current");
+  const char *desktop = ctui_json_str(ctui_json_get(s, "desktop"), "current");
   if (strcmp(desktop, "current") != 0 && strcmp(desktop, "all") != 0) {
     snprintf(err, cap, "%s: \"desktop\" is \"current\" or \"all\"", name);
     free(wl);
     return NULL;
   }
-  const char *label = ctui_wm_json_str(ctui_wm_json_get(s, "label"), "caption");
+  const char *label = ctui_json_str(ctui_json_get(s, "label"), "caption");
   if (strcmp(label, "caption") != 0 && strcmp(label, "class") != 0 &&
       strcmp(label, "icon") != 0) {
     snprintf(err, cap, "%s: \"label\" is \"caption\", \"class\" or \"icon\"",
@@ -313,30 +302,27 @@ static CTUI_WIDGET *make_winlist(const CTUI_WM_JSON *s, int row_mode, char *err,
   }
   wl->use_class = strcmp(label, "class") == 0;
   wl->icon_only = strcmp(label, "icon") == 0;
-  wl->icons = ctui_wm_json_bool(ctui_wm_json_get(s, "icons"), wl->icons);
+  wl->icons = ctui_json_bool(ctui_json_get(s, "icons"), wl->icons);
   wl->pinned =
-      row_mode && ctui_wm_json_bool(ctui_wm_json_get(s, "pinned"), wl->pinned);
-  const CTUI_WM_JSON *max_width = ctui_wm_json_get(s, "max_width");
-  wl->max_width = ctui_wm_json_int(max_width, wl->max_width);
+      row_mode && ctui_json_bool(ctui_json_get(s, "pinned"), wl->pinned);
+  const CTUI_JSON *max_width = ctui_json_get(s, "max_width");
+  wl->max_width = ctui_json_int(max_width, wl->max_width);
   if (max_width && wl->max_width < 1) {
     snprintf(err, cap, "%s: \"max_width\" must be at least 1", name);
     free(wl);
     return NULL;
   }
   wl->all_desktops = strcmp(desktop, "all") == 0;
-  wl->title = ctui_wm_json_str(ctui_wm_json_get(s, "title"), wl->title);
-  wl->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), wl->fg);
-  wl->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), wl->bg);
-  wl->active_fg =
-      ctui_wm_color(ctui_wm_json_get(s, "active_fg"), wl->active_fg);
-  wl->active_bg =
-      ctui_wm_color(ctui_wm_json_get(s, "active_bg"), wl->active_bg);
-  wl->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), wl->dim_fg);
-  wl->title_fg = ctui_wm_color(ctui_wm_json_get(s, "title_fg"), wl->title_fg);
-  wl->idle_fg = ctui_wm_color(ctui_wm_json_get(s, "idle_fg"), wl->idle_fg);
-  wl->idle_bg = ctui_wm_color(ctui_wm_json_get(s, "idle_bg"), wl->idle_bg);
-  wl->kitties =
-      !row_mode && ctui_wm_json_bool(ctui_wm_json_get(s, "kitties"), 1);
+  wl->title = ctui_json_str(ctui_json_get(s, "title"), wl->title);
+  wl->fg = ctui_wm_color(ctui_json_get(s, "fg"), wl->fg);
+  wl->bg = ctui_wm_color(ctui_json_get(s, "bg"), wl->bg);
+  wl->active_fg = ctui_wm_color(ctui_json_get(s, "active_fg"), wl->active_fg);
+  wl->active_bg = ctui_wm_color(ctui_json_get(s, "active_bg"), wl->active_bg);
+  wl->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), wl->dim_fg);
+  wl->title_fg = ctui_wm_color(ctui_json_get(s, "title_fg"), wl->title_fg);
+  wl->idle_fg = ctui_wm_color(ctui_json_get(s, "idle_fg"), wl->idle_fg);
+  wl->idle_bg = ctui_wm_color(ctui_json_get(s, "idle_bg"), wl->idle_bg);
+  wl->kitties = !row_mode && ctui_json_bool(ctui_json_get(s, "kitties"), 1);
   static char where[160];
   snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
            ctui_wm_zone_here.zone);
@@ -346,25 +332,24 @@ static CTUI_WIDGET *make_winlist(const CTUI_WM_JSON *s, int row_mode, char *err,
   return w;
 }
 
-static CTUI_WIDGET *build_windowlist(const CTUI_WM_JSON *s, char *err,
+static CTUI_WIDGET *build_windowlist(const CTUI_JSON *s, char *err,
                                      size_t cap) {
   return make_winlist(s, 0, err, cap);
 }
 
 /* --- "media": MPRIS players (widgets/mediaview.h) --- */
 
-static CTUI_WIDGET *build_media(const CTUI_WM_JSON *s, char *err, size_t cap) {
+static CTUI_WIDGET *build_media(const CTUI_JSON *s, char *err, size_t cap) {
   (void)err;
   (void)cap;
   CTUI_WM_MEDIAVIEW *mv = malloc(sizeof(*mv));
   *mv = ctui_wm_mediaview_make();
-  mv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), mv->empty);
-  mv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), mv->fg);
-  mv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), mv->bg);
-  mv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), mv->dim_fg);
-  mv->bar_fg = ctui_wm_color(ctui_wm_json_get(s, "bar_fg"), mv->bar_fg);
-  mv->button_fg =
-      ctui_wm_color(ctui_wm_json_get(s, "button_fg"), mv->button_fg);
+  mv->empty = ctui_json_str(ctui_json_get(s, "empty"), mv->empty);
+  mv->fg = ctui_wm_color(ctui_json_get(s, "fg"), mv->fg);
+  mv->bg = ctui_wm_color(ctui_json_get(s, "bg"), mv->bg);
+  mv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), mv->dim_fg);
+  mv->bar_fg = ctui_wm_color(ctui_json_get(s, "bar_fg"), mv->bar_fg);
+  mv->button_fg = ctui_wm_color(ctui_json_get(s, "button_fg"), mv->button_fg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(mv, ctui_wm_mediaview_render);
   ctui_wm_after_init(w, ctui_wm_mediaview_setup);
   return w;
@@ -372,25 +357,24 @@ static CTUI_WIDGET *build_media(const CTUI_WM_JSON *s, char *err, size_t cap) {
 
 /* --- "clipboard": the clipboard history (widgets/clipview.h) --- */
 
-CTUI_WIDGET *ctui_wm_zone_make_clipview(const CTUI_WM_JSON *s, int popup) {
+CTUI_WIDGET *ctui_wm_zone_make_clipview(const CTUI_JSON *s, int popup) {
   CTUI_WM_CLIPVIEW *cv = malloc(sizeof(*cv));
   *cv = ctui_wm_clipview_make();
   cv->popup = popup;
-  cv->title = ctui_wm_json_str(ctui_wm_json_get(s, "title"), cv->title);
-  cv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), cv->empty);
-  cv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), cv->fg);
-  cv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), cv->bg);
-  cv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), cv->dim_fg);
-  cv->cur_fg = ctui_wm_color(ctui_wm_json_get(s, "cur_fg"), cv->cur_fg);
-  cv->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), cv->sel_fg);
-  cv->sel_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), cv->sel_bg);
+  cv->title = ctui_json_str(ctui_json_get(s, "title"), cv->title);
+  cv->empty = ctui_json_str(ctui_json_get(s, "empty"), cv->empty);
+  cv->fg = ctui_wm_color(ctui_json_get(s, "fg"), cv->fg);
+  cv->bg = ctui_wm_color(ctui_json_get(s, "bg"), cv->bg);
+  cv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), cv->dim_fg);
+  cv->cur_fg = ctui_wm_color(ctui_json_get(s, "cur_fg"), cv->cur_fg);
+  cv->sel_fg = ctui_wm_color(ctui_json_get(s, "sel_fg"), cv->sel_fg);
+  cv->sel_bg = ctui_wm_color(ctui_json_get(s, "sel_bg"), cv->sel_bg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(cv, ctui_wm_clipview_render);
   ctui_wm_after_init(w, ctui_wm_clipview_setup);
   return w;
 }
 
-static CTUI_WIDGET *build_clipboard(const CTUI_WM_JSON *s, char *err,
-                                    size_t cap) {
+static CTUI_WIDGET *build_clipboard(const CTUI_JSON *s, char *err, size_t cap) {
   (void)err;
   (void)cap;
   return ctui_wm_zone_make_clipview(s, 0);
@@ -398,16 +382,16 @@ static CTUI_WIDGET *build_clipboard(const CTUI_WM_JSON *s, char *err,
 
 /* --- "volume": audio devices and streams (widgets/volview.h) --- */
 
-static CTUI_WIDGET *build_volume(const CTUI_WM_JSON *s, char *err, size_t cap) {
+static CTUI_WIDGET *build_volume(const CTUI_JSON *s, char *err, size_t cap) {
   CTUI_WM_VOLVIEW *vv = malloc(sizeof(*vv));
   *vv = ctui_wm_volview_make();
-  const CTUI_WM_JSON *show = ctui_wm_json_get(s, "show");
+  const CTUI_JSON *show = ctui_json_get(s, "show");
   if (show) {
-    int ok = show->type == CTUI_WM_JSON_ARRAY &&
+    int ok = show->type == CTUI_JSON_ARRAY &&
              show->count <= CTUI_WM_VOLVIEW_MAX_SHOW;
     vv->show_count = 0;
     for (int i = 0; ok && i < show->count; i++) {
-      const char *what = ctui_wm_json_str(&show->items[i], "");
+      const char *what = ctui_json_str(&show->items[i], "");
       ok = strcmp(what, "output") == 0 || strcmp(what, "input") == 0 ||
            strcmp(what, "streams") == 0;
       vv->show[vv->show_count++] = what;
@@ -420,19 +404,19 @@ static CTUI_WIDGET *build_volume(const CTUI_WM_JSON *s, char *err, size_t cap) {
       return NULL;
     }
   }
-  vv->step = ctui_wm_json_int(ctui_wm_json_get(s, "step"), vv->step);
-  vv->max = ctui_wm_json_int(ctui_wm_json_get(s, "max"), vv->max);
+  vv->step = ctui_json_int(ctui_json_get(s, "step"), vv->step);
+  vv->max = ctui_json_int(ctui_json_get(s, "max"), vv->max);
   if (vv->step < 1 || vv->max < 1) {
     snprintf(err, cap, "volume: \"step\" and \"max\" must be at least 1");
     free(vv);
     return NULL;
   }
-  vv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), vv->empty);
-  vv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), vv->fg);
-  vv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), vv->bg);
-  vv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), vv->dim_fg);
-  vv->bar_fg = ctui_wm_color(ctui_wm_json_get(s, "bar_fg"), vv->bar_fg);
-  vv->mute_fg = ctui_wm_color(ctui_wm_json_get(s, "mute_fg"), vv->mute_fg);
+  vv->empty = ctui_json_str(ctui_json_get(s, "empty"), vv->empty);
+  vv->fg = ctui_wm_color(ctui_json_get(s, "fg"), vv->fg);
+  vv->bg = ctui_wm_color(ctui_json_get(s, "bg"), vv->bg);
+  vv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), vv->dim_fg);
+  vv->bar_fg = ctui_wm_color(ctui_json_get(s, "bar_fg"), vv->bar_fg);
+  vv->mute_fg = ctui_wm_color(ctui_json_get(s, "mute_fg"), vv->mute_fg);
   static char where[160];
   snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
            ctui_wm_zone_here.zone);
@@ -444,19 +428,18 @@ static CTUI_WIDGET *build_volume(const CTUI_WM_JSON *s, char *err, size_t cap) {
 
 /* --- "network": NetworkManager (widgets/netview.h) --- */
 
-static CTUI_WIDGET *build_network(const CTUI_WM_JSON *s, char *err,
-                                  size_t cap) {
+static CTUI_WIDGET *build_network(const CTUI_JSON *s, char *err, size_t cap) {
   (void)err;
   (void)cap;
   CTUI_WM_NETVIEW *nv = malloc(sizeof(*nv));
   *nv = ctui_wm_netview_make();
-  nv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), nv->empty);
-  nv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), nv->fg);
-  nv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), nv->bg);
-  nv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), nv->dim_fg);
-  nv->good_fg = ctui_wm_color(ctui_wm_json_get(s, "good_fg"), nv->good_fg);
-  nv->warn_fg = ctui_wm_color(ctui_wm_json_get(s, "warn_fg"), nv->warn_fg);
-  nv->bad_fg = ctui_wm_color(ctui_wm_json_get(s, "bad_fg"), nv->bad_fg);
+  nv->empty = ctui_json_str(ctui_json_get(s, "empty"), nv->empty);
+  nv->fg = ctui_wm_color(ctui_json_get(s, "fg"), nv->fg);
+  nv->bg = ctui_wm_color(ctui_json_get(s, "bg"), nv->bg);
+  nv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), nv->dim_fg);
+  nv->good_fg = ctui_wm_color(ctui_json_get(s, "good_fg"), nv->good_fg);
+  nv->warn_fg = ctui_wm_color(ctui_json_get(s, "warn_fg"), nv->warn_fg);
+  nv->bad_fg = ctui_wm_color(ctui_json_get(s, "bad_fg"), nv->bad_fg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(nv, ctui_wm_netview_render);
   ctui_wm_after_init(w, ctui_wm_netview_setup);
   return w;
@@ -464,23 +447,22 @@ static CTUI_WIDGET *build_network(const CTUI_WM_JSON *s, char *err,
 
 /* --- "battery": UPower and power profiles (widgets/batview.h) --- */
 
-static CTUI_WIDGET *build_battery(const CTUI_WM_JSON *s, char *err,
-                                  size_t cap) {
+static CTUI_WIDGET *build_battery(const CTUI_JSON *s, char *err, size_t cap) {
   CTUI_WM_BATVIEW *bv = malloc(sizeof(*bv));
   *bv = ctui_wm_batview_make();
-  bv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), bv->empty);
-  bv->step = ctui_wm_json_int(ctui_wm_json_get(s, "step"), bv->step);
+  bv->empty = ctui_json_str(ctui_json_get(s, "empty"), bv->empty);
+  bv->step = ctui_json_int(ctui_json_get(s, "step"), bv->step);
   if (bv->step < 1) {
     snprintf(err, cap, "battery: \"step\" must be at least 1");
     free(bv);
     return NULL;
   }
-  bv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), bv->fg);
-  bv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), bv->bg);
-  bv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), bv->dim_fg);
-  bv->good_fg = ctui_wm_color(ctui_wm_json_get(s, "good_fg"), bv->good_fg);
-  bv->warn_fg = ctui_wm_color(ctui_wm_json_get(s, "warn_fg"), bv->warn_fg);
-  bv->bad_fg = ctui_wm_color(ctui_wm_json_get(s, "bad_fg"), bv->bad_fg);
+  bv->fg = ctui_wm_color(ctui_json_get(s, "fg"), bv->fg);
+  bv->bg = ctui_wm_color(ctui_json_get(s, "bg"), bv->bg);
+  bv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), bv->dim_fg);
+  bv->good_fg = ctui_wm_color(ctui_json_get(s, "good_fg"), bv->good_fg);
+  bv->warn_fg = ctui_wm_color(ctui_json_get(s, "warn_fg"), bv->warn_fg);
+  bv->bad_fg = ctui_wm_color(ctui_json_get(s, "bad_fg"), bv->bad_fg);
   static char where[160];
   snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
            ctui_wm_zone_here.zone);
@@ -492,18 +474,17 @@ static CTUI_WIDGET *build_battery(const CTUI_WM_JSON *s, char *err,
 
 /* --- "bluetooth": bluez (widgets/btview.h) --- */
 
-static CTUI_WIDGET *build_bluetooth(const CTUI_WM_JSON *s, char *err,
-                                    size_t cap) {
+static CTUI_WIDGET *build_bluetooth(const CTUI_JSON *s, char *err, size_t cap) {
   (void)err;
   (void)cap;
   CTUI_WM_BTVIEW *bv = malloc(sizeof(*bv));
   *bv = ctui_wm_btview_make();
-  bv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), bv->empty);
-  bv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), bv->fg);
-  bv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), bv->bg);
-  bv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), bv->dim_fg);
-  bv->good_fg = ctui_wm_color(ctui_wm_json_get(s, "good_fg"), bv->good_fg);
-  bv->warn_fg = ctui_wm_color(ctui_wm_json_get(s, "warn_fg"), bv->warn_fg);
+  bv->empty = ctui_json_str(ctui_json_get(s, "empty"), bv->empty);
+  bv->fg = ctui_wm_color(ctui_json_get(s, "fg"), bv->fg);
+  bv->bg = ctui_wm_color(ctui_json_get(s, "bg"), bv->bg);
+  bv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), bv->dim_fg);
+  bv->good_fg = ctui_wm_color(ctui_json_get(s, "good_fg"), bv->good_fg);
+  bv->warn_fg = ctui_wm_color(ctui_json_get(s, "warn_fg"), bv->warn_fg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(bv, ctui_wm_btview_render);
   ctui_wm_after_init(w, ctui_wm_btview_setup);
   return w;
@@ -511,19 +492,18 @@ static CTUI_WIDGET *build_bluetooth(const CTUI_WM_JSON *s, char *err,
 
 /* --- "devices": UDisks2 (widgets/devview.h) --- */
 
-static CTUI_WIDGET *build_devices(const CTUI_WM_JSON *s, char *err,
-                                  size_t cap) {
+static CTUI_WIDGET *build_devices(const CTUI_JSON *s, char *err, size_t cap) {
   (void)err;
   (void)cap;
   CTUI_WM_DEVVIEW *dv = malloc(sizeof(*dv));
   *dv = ctui_wm_devview_make();
-  dv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), dv->empty);
-  dv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), dv->fg);
-  dv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), dv->bg);
-  dv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), dv->dim_fg);
-  dv->good_fg = ctui_wm_color(ctui_wm_json_get(s, "good_fg"), dv->good_fg);
-  dv->warn_fg = ctui_wm_color(ctui_wm_json_get(s, "warn_fg"), dv->warn_fg);
-  dv->bad_fg = ctui_wm_color(ctui_wm_json_get(s, "bad_fg"), dv->bad_fg);
+  dv->empty = ctui_json_str(ctui_json_get(s, "empty"), dv->empty);
+  dv->fg = ctui_wm_color(ctui_json_get(s, "fg"), dv->fg);
+  dv->bg = ctui_wm_color(ctui_json_get(s, "bg"), dv->bg);
+  dv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), dv->dim_fg);
+  dv->good_fg = ctui_wm_color(ctui_json_get(s, "good_fg"), dv->good_fg);
+  dv->warn_fg = ctui_wm_color(ctui_json_get(s, "warn_fg"), dv->warn_fg);
+  dv->bad_fg = ctui_wm_color(ctui_json_get(s, "bad_fg"), dv->bad_fg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(dv, ctui_wm_devview_render);
   ctui_wm_after_init(w, ctui_wm_devview_setup);
   return w;
@@ -531,16 +511,16 @@ static CTUI_WIDGET *build_devices(const CTUI_WM_JSON *s, char *err,
 
 /* --- "start": the start button (widgets/startview.h) --- */
 
-static CTUI_WIDGET *build_start(const CTUI_WM_JSON *s, char *err, size_t cap) {
+static CTUI_WIDGET *build_start(const CTUI_JSON *s, char *err, size_t cap) {
   (void)err;
   (void)cap;
   CTUI_WM_STARTVIEW *sv = malloc(sizeof(*sv));
   *sv = ctui_wm_startview_make();
-  sv->label = ctui_wm_json_str(ctui_wm_json_get(s, "label"), sv->label);
-  sv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), sv->fg);
-  sv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), sv->bg);
-  sv->open_fg = ctui_wm_color(ctui_wm_json_get(s, "open_fg"), sv->open_fg);
-  sv->open_bg = ctui_wm_color(ctui_wm_json_get(s, "open_bg"), sv->open_bg);
+  sv->label = ctui_json_str(ctui_json_get(s, "label"), sv->label);
+  sv->fg = ctui_wm_color(ctui_json_get(s, "fg"), sv->fg);
+  sv->bg = ctui_wm_color(ctui_json_get(s, "bg"), sv->bg);
+  sv->open_fg = ctui_wm_color(ctui_json_get(s, "open_fg"), sv->open_fg);
+  sv->open_bg = ctui_wm_color(ctui_json_get(s, "open_bg"), sv->open_bg);
   static char where[160];
   snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
            ctui_wm_zone_here.zone);
@@ -552,54 +532,52 @@ static CTUI_WIDGET *build_start(const CTUI_WM_JSON *s, char *err, size_t cap) {
 
 /* --- "weather": open-meteo via a curl child (widgets/weather.h) --- */
 
-static CTUI_WIDGET *build_weather(const CTUI_WM_JSON *s, char *err,
-                                  size_t cap) {
+static CTUI_WIDGET *build_weather(const CTUI_JSON *s, char *err, size_t cap) {
   CTUI_WM_WEATHER *w = malloc(sizeof(*w));
   *w = ctui_wm_weather_make();
-  w->location = ctui_wm_json_str(ctui_wm_json_get(s, "location"), NULL);
-  w->title = ctui_wm_json_str(ctui_wm_json_get(s, "title"), NULL);
-  const CTUI_WM_JSON *lat = ctui_wm_json_get(s, "lat");
-  const CTUI_WM_JSON *lon = ctui_wm_json_get(s, "lon");
-  w->have_coords = lat && lat->type == CTUI_WM_JSON_NUMBER && lon &&
-                   lon->type == CTUI_WM_JSON_NUMBER;
-  w->lat = ctui_wm_json_num(lat, 0);
-  w->lon = ctui_wm_json_num(lon, 0);
+  w->location = ctui_json_str(ctui_json_get(s, "location"), NULL);
+  w->title = ctui_json_str(ctui_json_get(s, "title"), NULL);
+  const CTUI_JSON *lat = ctui_json_get(s, "lat");
+  const CTUI_JSON *lon = ctui_json_get(s, "lon");
+  w->have_coords = lat && lat->type == CTUI_JSON_NUMBER && lon &&
+                   lon->type == CTUI_JSON_NUMBER;
+  w->lat = ctui_json_num(lat, 0);
+  w->lon = ctui_json_num(lon, 0);
   if (!w->have_coords && (!w->location || !w->location[0])) {
     snprintf(err, cap, "weather: needs a \"location\" or \"lat\"/\"lon\"");
     free(w);
     return NULL;
   }
-  const char *units = ctui_wm_json_str(ctui_wm_json_get(s, "units"), "metric");
+  const char *units = ctui_json_str(ctui_json_get(s, "units"), "metric");
   if (strcmp(units, "metric") != 0 && strcmp(units, "imperial") != 0) {
     snprintf(err, cap, "weather: \"units\" is \"metric\" or \"imperial\"");
     free(w);
     return NULL;
   }
   w->imperial = strcmp(units, "imperial") == 0;
-  w->days = ctui_wm_json_int(ctui_wm_json_get(s, "days"), w->days);
+  w->days = ctui_json_int(ctui_json_get(s, "days"), w->days);
   if (w->days < 0 || w->days > CTUI_WM_WEATHER_MAX_DAYS) {
     snprintf(err, cap, "weather: \"days\" goes from 0 to %d",
              CTUI_WM_WEATHER_MAX_DAYS);
     free(w);
     return NULL;
   }
-  w->refresh_min =
-      ctui_wm_json_int(ctui_wm_json_get(s, "refresh"), w->refresh_min);
+  w->refresh_min = ctui_json_int(ctui_json_get(s, "refresh"), w->refresh_min);
   if (w->refresh_min < 5) {
     snprintf(err, cap, "weather: \"refresh\" is at least 5 (minutes)");
     free(w);
     return NULL;
   }
-  const char *graph = ctui_wm_json_str(ctui_wm_json_get(s, "graph"), "text");
+  const char *graph = ctui_json_str(ctui_json_get(s, "graph"), "text");
   if (strcmp(graph, "text") != 0 && strcmp(graph, "pixels") != 0) {
     snprintf(err, cap, "weather: \"graph\" is \"text\" or \"pixels\"");
     free(w);
     return NULL;
   }
   w->pixels = strcmp(graph, "pixels") == 0;
-  w->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), w->fg);
-  w->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), w->bg);
-  w->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), w->dim_fg);
+  w->fg = ctui_wm_color(ctui_json_get(s, "fg"), w->fg);
+  w->bg = ctui_wm_color(ctui_json_get(s, "bg"), w->bg);
+  w->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), w->dim_fg);
   CTUI_WIDGET *widget = ctui_wm_zone_new_widget(w, ctui_wm_weather_render);
   ctui_wm_after_init(widget, ctui_wm_weather_setup);
   return widget;
@@ -632,17 +610,17 @@ static char *read_file(const char *path, size_t max) {
   return buf;
 }
 
-static CTUI_WIDGET *build_art(const CTUI_WM_JSON *s, char *err, size_t cap) {
-  const char *image = ctui_wm_json_str(ctui_wm_json_get(s, "image"), NULL);
-  const char *file = ctui_wm_json_str(ctui_wm_json_get(s, "file"), NULL);
-  const char *text = ctui_wm_json_str(ctui_wm_json_get(s, "text"), NULL);
+static CTUI_WIDGET *build_art(const CTUI_JSON *s, char *err, size_t cap) {
+  const char *image = ctui_json_str(ctui_json_get(s, "image"), NULL);
+  const char *file = ctui_json_str(ctui_json_get(s, "file"), NULL);
+  const char *text = ctui_json_str(ctui_json_get(s, "text"), NULL);
   if ((image != NULL) + (file != NULL) + (text != NULL) != 1) {
     snprintf(err, cap, "art: give one of \"image\", \"file\" or \"text\"");
     return NULL;
   }
   CTUI_WM_ART *art = calloc(1, sizeof(*art));
-  art->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), CTUI_COLOR_DEFAULT);
-  art->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), CTUI_COLOR_DEFAULT);
+  art->fg = ctui_wm_color(ctui_json_get(s, "fg"), CTUI_COLOR_DEFAULT);
+  art->bg = ctui_wm_color(ctui_json_get(s, "bg"), CTUI_COLOR_DEFAULT);
   char path[4096];
   if (image) {
     char png[4200], cache[4096];
@@ -657,7 +635,7 @@ static CTUI_WIDGET *build_art(const CTUI_WM_JSON *s, char *err, size_t cap) {
       snprintf(err, cap, "art: \"image\" needs an absolute or ~/ path");
     } else if (ctui_wm_art_png(path, cache, png, sizeof png, err, cap) == 0) {
       art->png = strdup(png);
-      art->image_id = ctui_wm_icon_enabled() ? ctui_wm_art_next_id() : 0;
+      art->image_id = ctui_icon_enabled() ? ctui_wm_art_next_id() : 0;
     }
     if (!art->png) {
       free(art);
@@ -684,7 +662,7 @@ static CTUI_WIDGET *build_art(const CTUI_WM_JSON *s, char *err, size_t cap) {
 
 /* --- "tasks": the same windows as a dock row --- */
 
-static CTUI_WIDGET *build_tasks(const CTUI_WM_JSON *s, char *err, size_t cap) {
+static CTUI_WIDGET *build_tasks(const CTUI_JSON *s, char *err, size_t cap) {
   return make_winlist(s, 1, err, cap);
 }
 
@@ -725,7 +703,7 @@ static struct {
   CTUI_WM_HUBCONN conn;
 } g_backdrop;
 
-static int backdrop_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int backdrop_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   (void)conn;
   static CTUI_WM_LAYOUT_STATE st;
   CTUI_WM_BACKDROP *bd = g_backdrop.bd;
@@ -764,15 +742,15 @@ CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
                                          const char *screen,
                                          const CTUI_WM_ZONE *zone, char *err,
                                          size_t cap) {
-  const CTUI_WM_JSON *s = zone->content;
+  const CTUI_JSON *s = zone->content;
   const CTUI_WM_SCREEN *scr = NULL;
   for (int i = 0; i < cfg->screen_count && !scr; i++) {
     scr = strcmp(cfg->screens[i].name, screen) == 0 ? &cfg->screens[i] : NULL;
   }
   CTUI_WM_BACKDROP *bd = calloc(1, sizeof(*bd));
-  bd->width = ctui_wm_json_int(ctui_wm_json_get(s, "width"), 1);
-  int gap = ctui_wm_json_int(ctui_wm_json_get(s, "gap"), 64);
-  const char *color = ctui_wm_json_str(ctui_wm_json_get(s, "color"), NULL);
+  bd->width = ctui_json_int(ctui_json_get(s, "width"), 1);
+  int gap = ctui_json_int(ctui_json_get(s, "gap"), 64);
+  const char *color = ctui_json_str(ctui_json_get(s, "color"), NULL);
   if (bd->width < 1 || gap < 0 ||
       (color && ctui_wm_parse_rgb(color, bd->rgb) != 0)) {
     snprintf(err, cap,
@@ -798,7 +776,7 @@ CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
       }
     }
   }
-  if (scr && w && h && ctui_wm_json_bool(ctui_wm_json_get(s, "borders"), 1)) {
+  if (scr && w && h && ctui_json_bool(ctui_json_get(s, "borders"), 1)) {
     CTUI_WM_RECT rects[64];
     int n = 0;
     for (int i = 0; i < scr->zone_count && n < 64; i++) {
@@ -813,7 +791,7 @@ CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
   snprintf(bd->name, sizeof bd->name, "backdrop-%s", screen);
   g_backdrop.bd = bd;
   g_backdrop.gap = gap;
-  g_backdrop.borders = ctui_wm_json_bool(ctui_wm_json_get(s, "borders"), 1);
+  g_backdrop.borders = ctui_json_bool(ctui_json_get(s, "borders"), 1);
   snprintf(g_backdrop.role, sizeof g_backdrop.role, "backdrop:%s", screen);
   CTUI_WIDGET *self = ctui_wm_zone_new_widget(bd, ctui_wm_backdrop_render);
   ctui_wm_after_init(self, backdrop_setup);

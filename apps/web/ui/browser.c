@@ -33,7 +33,7 @@ CTUI_WM_WEB_MENUBAR g_menus;
 CTUI_WIDGET g_menu_w;
 CTUI_WIDGET g_sub_w[CTUI_WM_WEB_SUBMENUS];
 static int g_levels[1 + CTUI_WM_WEB_SUBMENUS] = {0, 1, 2, 3, 4};
-CTUI_WM_DRAWN_UNDER g_menu_under[1 + CTUI_WM_WEB_SUBMENUS];
+CTUI_DRAWN_UNDER g_menu_under[1 + CTUI_WM_WEB_SUBMENUS];
 CTUI_WM_BOOKMARKS g_bookmarks;
 CTUI_WM_WEB_RECENT g_recent;
 static CTUI_WM_FETCH *g_fx;
@@ -65,7 +65,7 @@ static const CTUI_WM_PAGE_SOURCE g_source = {.resolve = source_resolve,
                                              .real = ctui_wm_results_article};
 int g_look;
 uint32_t g_face, g_field, g_text, g_dim, g_accent, g_accent_text;
-CTUI_WM_DRAWN_UNDER g_bar_under, g_status_under;
+CTUI_DRAWN_UNDER g_bar_under, g_status_under;
 int g_pressed = -1;
 unsigned g_frame;
 int g_loading;
@@ -313,7 +313,7 @@ void ctui_wm_web_br_go_home(void) {
 /* ctui-web's own pages (page.h's local): about:home (the user's
  * home.html, else the shipped one), about:home-90s, about:search (a
  * search sent from the home page), about:keys, about:ctui-web */
-static int local_page(void *ctx, const char *url, CTUI_WM_BUF *html, char *to,
+static int local_page(void *ctx, const char *url, CTUI_BUF *html, char *to,
                       size_t cap) {
   (void)ctx;
   if (!strncasecmp(url, "about:search", 12)) {
@@ -323,7 +323,7 @@ static int local_page(void *ctx, const char *url, CTUI_WM_BUF *html, char *to,
   snprintf(u, sizeof u, "%.*s", (int)strcspn(url, "?#"), url);
   if (!strcasecmp(u, "about:keys") || !strcasecmp(u, "about:ctui-web")) {
     const char *p = !strcasecmp(u, "about:keys") ? KEYS_PAGE : ABOUT_PAGE;
-    ctui_wm_buf_add(html, p, strlen(p));
+    ctui_buf_add(html, p, strlen(p));
     return 0;
   }
   int own = !strcasecmp(u, "about:home");
@@ -455,7 +455,7 @@ static void look_colours(void) {
   g_field = g_wv.paper;
   g_text = g_wv.text;
   g_accent = g_wv.accent;
-  g_accent_text = ctui_wm_pagelook_rgb(&g_sh->look, CTUI_WM_LOOK_ACCENT_TEXT);
+  g_accent_text = ctui_wm_pagelook_rgb(&g_sh->look, CTUI_LOOK_ACCENT_TEXT);
   g_dim = g_wv.dim;
 }
 

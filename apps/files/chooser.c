@@ -3,7 +3,7 @@
 
 #include "chooser.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <fnmatch.h>
 #include <stdio.h>
@@ -148,14 +148,14 @@ void ctui_wm_files_filter_free(CTUI_WM_FILES_FILTER *f) {
 }
 
 char *ctui_wm_files_choose_msg(unsigned id, char *const *paths, int n) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"chooser\",\"id\":%u,\"paths\":[", id);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"chooser\",\"id\":%u,\"paths\":[", id);
   for (int i = 0; i < n; i++) {
     if (i) {
-      ctui_wm_buf_add(&b, ",", 1);
+      ctui_buf_add(&b, ",", 1);
     }
-    ctui_wm_json_quote(&b, paths[i]);
+    ctui_json_quote(&b, paths[i]);
   }
-  ctui_wm_buf_add(&b, "]}", 2);
+  ctui_buf_add(&b, "]}", 2);
   return b.s;
 }

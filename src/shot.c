@@ -5,7 +5,7 @@
 
 #include "base/config.h"
 #include "base/hub.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -15,24 +15,24 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-void ctui_wm_shot_settings(const CTUI_WM_JSON *s, CTUI_WM_SHOT_CFG *out) {
+void ctui_wm_shot_settings(const CTUI_JSON *s, CTUI_WM_SHOT_CFG *out) {
   const char *home = getenv("HOME");
   const char *dir =
-      ctui_wm_json_str(ctui_wm_json_get(s, "dir"), "~/Pictures/Screenshots");
+      ctui_json_str(ctui_json_get(s, "dir"), "~/Pictures/Screenshots");
   if (dir[0] == '~' && (dir[1] == '/' || !dir[1])) {
     snprintf(out->dir, sizeof out->dir, "%s%s", home ? home : "", dir + 1);
   } else {
     snprintf(out->dir, sizeof out->dir, "%s", dir);
   }
   snprintf(out->name, sizeof out->name, "%s",
-           ctui_wm_json_str(ctui_wm_json_get(s, "name"),
-                            "Screenshot_%Y-%m-%d_%H-%M-%S.png"));
-  out->autosave = ctui_wm_json_bool(ctui_wm_json_get(s, "autosave"), 1);
+           ctui_json_str(ctui_json_get(s, "name"),
+                         "Screenshot_%Y-%m-%d_%H-%M-%S.png"));
+  out->autosave = ctui_json_bool(ctui_json_get(s, "autosave"), 1);
   snprintf(out->select, sizeof out->select, "%s",
-           ctui_wm_json_str(ctui_wm_json_get(s, "select"), "slurp"));
+           ctui_json_str(ctui_json_get(s, "select"), "slurp"));
   snprintf(out->capture, sizeof out->capture, "%s",
-           ctui_wm_json_str(ctui_wm_json_get(s, "capture"),
-                            "grim -g \"$GEOMETRY\" \"$FILE\""));
+           ctui_json_str(ctui_json_get(s, "capture"),
+                         "grim -g \"$GEOMETRY\" \"$FILE\""));
 }
 
 int ctui_wm_shot_geometry(const char *text, int *x, int *y, int *w, int *h) {
@@ -136,14 +136,13 @@ int ctui_wm_shot_capture_main(const CTUI_WM_CONFIG *cfg) {
     return 1;
   }
   fclose(f);
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"screenshot\",\"action\":\"captured\","
-                         "\"file\":");
-  ctui_wm_json_quote(&b, file);
-  ctui_wm_buf_add(&b, ",\"output\":", 10);
-  ctui_wm_json_quote(&b, outs[at].name);
-  ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", lx, ly, lw,
-                     lh);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"screenshot\",\"action\":\"captured\","
+                      "\"file\":");
+  ctui_json_quote(&b, file);
+  ctui_buf_add(&b, ",\"output\":", 10);
+  ctui_json_quote(&b, outs[at].name);
+  ctui_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", lx, ly, lw, lh);
   int rc = tell(b.s);
   free(b.s);
   return rc;

@@ -105,20 +105,20 @@ static void test_merge(void) {
 }
 
 static void test_charset(void) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   int rc = ctui_wm_charset_from_utf8("latin1", "caf\xc3\xa9", 5, &b);
   CTUI_TEST_ASSERT(rc == 0 && b.len == 4 && (unsigned char)b.s[3] == 0xe9,
                    "UTF-8 -> latin-1 (as windows-1252)");
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   rc = ctui_wm_charset_from_utf8("no-such-charset", "x", 1, &b);
   CTUI_TEST_ASSERT(rc == -1 && b.len == 1, "unknown: -1, copied");
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   rc = ctui_wm_charset_from_utf8("", "\xc3", 1, &b);
   CTUI_TEST_ASSERT(rc == 0 && b.len == 1, "UTF-8: copied as it is");
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   rc = ctui_wm_charset_from_utf8("windows-1252", "a\xc3", 2, &b);
   CTUI_TEST_ASSERT(rc == 0 && b.len == 2 && strcmp(b.s, "a?") == 0,
                    "a cut sequence at the end: ? (%s)", b.s ? b.s : "");

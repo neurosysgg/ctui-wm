@@ -19,7 +19,7 @@
  * it (NULL none) */
 void ctui_wm_web_br_field_edit(const CTUI_KEYPRESS_EVENT_DATA *first) {
   CTUI_WM_PAGE *p = ctui_wm_web_br_pg();
-  CTUI_WM_BUF v = {0}, label = {0};
+  CTUI_BUF v = {0}, label = {0};
   ctui_wm_markup_control_value(p->view.doc, p->field, &v, &label);
   snprintf(g_field_label, sizeof g_field_label, "%s",
            label.s && label.len ? label.s : "Text:");

@@ -72,10 +72,9 @@ typedef struct {
   int count;
 } CTUI_WM_LAYOUT_STATE;
 
-void ctui_wm_layout_state_write(CTUI_WM_BUF *b, const CTUI_WM_LAYOUT_STATE *st);
+void ctui_wm_layout_state_write(CTUI_BUF *b, const CTUI_WM_LAYOUT_STATE *st);
 /* msg's "layout" into st: 0, or -1 if it has none */
-int ctui_wm_layout_state_read(const CTUI_WM_JSON *msg,
-                              CTUI_WM_LAYOUT_STATE *st);
+int ctui_wm_layout_state_read(const CTUI_JSON *msg, CTUI_WM_LAYOUT_STATE *st);
 
 /* text (the config) with the rects of screen's zones set to zones':
  * only the values that resolve differently are rewritten, each in the

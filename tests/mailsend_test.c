@@ -108,11 +108,11 @@ static void test_addrs(void) {
   CTUI_TEST_ASSERT(ctui_wm_mail_addrs("  ", &v, &n, g_err, sizeof g_err) == 0 &&
                        n == 0 && !v,
                    "blank: no addresses");
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   CTUI_WM_MAIL_ADDR a = {"Berg, Anna", "a@x.org"};
   ctui_wm_mail_addr_format(&a, &b);
   CTUI_WM_MAIL_ADDR u = {"Jürgen", "j@x.de"};
-  ctui_wm_buf_add(&b, " | ", 3);
+  ctui_buf_add(&b, " | ", 3);
   ctui_wm_mail_addr_format(&u, &b);
   CTUI_TEST_ASSERT(!strcmp(b.s, "\"Berg, Anna\" <a@x.org> | "
                                 "=?UTF-8?B?SsO8cmdlbg==?= <j@x.de>"),
@@ -268,27 +268,27 @@ static void test_replies_forwards(void) {
                          .reply_to = "",
                          .subject = "Termin",
                          .date = 1790000000};
-  CTUI_WM_BUF to = {0}, cc = {0};
+  CTUI_BUF to = {0}, cc = {0};
   ctui_wm_mail_reply_to(&h, "me@example.test", 0, &to, &cc);
   CTUI_TEST_ASSERT(to.s && !strcmp(to.s, "Anna Berg <anna@example.org>") &&
                        !cc.s,
                    "reply: the sender");
   free(to.s);
-  to = (CTUI_WM_BUF){0};
+  to = (CTUI_BUF){0};
   ctui_wm_mail_reply_to(&h, "me@example.test", 1, &to, &cc);
   CTUI_TEST_ASSERT(cc.s && !strcmp(cc.s, "bob@example.org, Carl "
                                          "<carl@example.org>"),
                    "reply all: the others, us left out (%s)", cc.s ? cc.s : "");
   free(to.s);
   free(cc.s);
-  to = cc = (CTUI_WM_BUF){0};
+  to = cc = (CTUI_BUF){0};
   h.reply_to = "List <list@example.org>";
   ctui_wm_mail_reply_to(&h, "me@example.test", 0, &to, &cc);
   CTUI_TEST_ASSERT(to.s && !strcmp(to.s, "List <list@example.org>"),
                    "Reply-To wins");
   free(to.s);
-  to = (CTUI_WM_BUF){0};
-  to = (CTUI_WM_BUF){0};
+  to = (CTUI_BUF){0};
+  to = (CTUI_BUF){0};
   CTUI_WM_MAIL_HEAD jm = {.from = "Jürgen Müller <jm@example.de>",
                           .to = "\"Berg, Anna\" <anna@example.org>",
                           .cc = "",
@@ -303,7 +303,7 @@ static void test_replies_forwards(void) {
                    to.s ? to.s : "", cc.s ? cc.s : "");
   free(to.s);
   free(cc.s);
-  to = cc = (CTUI_WM_BUF){0};
+  to = cc = (CTUI_BUF){0};
   CTUI_WM_MAIL_HEAD mine = {.from = "Me <me@example.test>",
                             .to = "Anna <anna@example.org>",
                             .cc = "",

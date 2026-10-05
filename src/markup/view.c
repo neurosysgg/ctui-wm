@@ -550,7 +550,7 @@ static int selected(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
          (x->span >= v->mark_from && x->span < v->mark_to);
 }
 
-/* c's background rgb (CTUI_WM_CTL_TINT-style: 0x1000000 | 0xRRGGBB, 0
+/* c's background rgb (CTUI_LOOK_CTL_TINT-style: 0x1000000 | 0xRRGGBB, 0
  * leaves it): only over an RGB cell's */
 static void paint_bg(CTUI_CELL *c, uint32_t rgb) {
   if (!(rgb & 0x1000000u) || (c->color_mode != CTUI_COLOR_MODE_RGB &&

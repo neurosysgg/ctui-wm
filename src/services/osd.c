@@ -3,7 +3,7 @@
 
 #include "services/osd.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -139,16 +139,16 @@ long ctui_wm_osd_next_ms(const CTUI_WM_OSD *o, long now_ms) {
   return o->until_ms > now_ms ? o->until_ms - now_ms : 0;
 }
 
-void ctui_wm_osd_json(const CTUI_WM_OSD *o, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(
+void ctui_wm_osd_json(const CTUI_WM_OSD *o, CTUI_BUF *out) {
+  ctui_buf_printf(
       out, "{\"osd\":{\"visible\":%s,\"icon\":", o->visible ? "true" : "false");
-  ctui_wm_json_quote(out, o->icon);
-  ctui_wm_buf_add(out, ",\"label\":", 9);
-  ctui_wm_json_quote(out, o->label);
-  ctui_wm_buf_add(out, ",\"text\":", 8);
-  ctui_wm_json_quote(out, o->text);
-  ctui_wm_buf_printf(out, ",\"value\":%d,\"max\":%d,\"seq\":%u}}", o->value,
-                     o->max, o->seq);
+  ctui_json_quote(out, o->icon);
+  ctui_buf_add(out, ",\"label\":", 9);
+  ctui_json_quote(out, o->label);
+  ctui_buf_add(out, ",\"text\":", 8);
+  ctui_json_quote(out, o->text);
+  ctui_buf_printf(out, ",\"value\":%d,\"max\":%d,\"seq\":%u}}", o->value,
+                  o->max, o->seq);
 }
 
 /* --- DBus: the service --- */

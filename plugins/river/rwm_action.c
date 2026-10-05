@@ -1,7 +1,7 @@
 /* The river window manager: key actions, Alt+Tab */
 
-#include "base/json.h"
 #include "rwm_internal.h"
+#include "json/json.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,21 +46,21 @@ static void focus_entry(SEAT *s, WIN *w) {
 
 /* {"cmd":"switcher","action",...} to the supervisor, which shows the list */
 void ctui_wm_rwm_switch_send(RWM *r, SEAT *s, const char *action) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"switcher\",\"action\":\"%s\"", action);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"switcher\",\"action\":\"%s\"", action);
   if (s->sw_count) {
-    ctui_wm_buf_printf(&b, ",\"sel\":%d,\"ids\":[", s->sw_sel);
+    ctui_buf_printf(&b, ",\"sel\":%d,\"ids\":[", s->sw_sel);
     for (int i = 0; i < s->sw_count; i++) {
-      ctui_wm_buf_add(&b, ",", i ? 1 : 0);
-      ctui_wm_json_quote(&b, s->sw[i] ? s->sw[i]->ident : TERMINAL_ID);
+      ctui_buf_add(&b, ",", i ? 1 : 0);
+      ctui_json_quote(&b, s->sw[i] ? s->sw[i]->ident : TERMINAL_ID);
     }
     OUT *out = s->focused && s->focused->out
                    ? s->focused->out
                    : ctui_wm_rwm_out_at(r, s->px, s->py);
-    ctui_wm_buf_printf(&b, "],\"output\":");
-    ctui_wm_json_quote(&b, out ? out->name : "");
+    ctui_buf_printf(&b, "],\"output\":");
+    ctui_json_quote(&b, out ? out->name : "");
   }
-  ctui_wm_buf_add(&b, "}", 1);
+  ctui_buf_add(&b, "}", 1);
   ctui_wm_rwm_hub_send(r, b.s);
   free(b.s);
 }
@@ -228,13 +228,13 @@ void ctui_wm_rwm_seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_START: {
     /* on the monitor the focus (else the pointer) is on */
     OUT *out = f && f->out ? f->out : ctui_wm_rwm_out_at(r, s->px, s->py);
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, k->action == CTUI_WM_RWM_START
-                               ? "{\"cmd\":\"start\",\"output\":"
-                               : "{\"cmd\":\"session\",\"action\":\"menu\","
-                                 "\"output\":");
-    ctui_wm_json_quote(&b, out ? out->name : "");
-    ctui_wm_buf_add(&b, "}", 1);
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b, k->action == CTUI_WM_RWM_START
+                            ? "{\"cmd\":\"start\",\"output\":"
+                            : "{\"cmd\":\"session\",\"action\":\"menu\","
+                              "\"output\":");
+    ctui_json_quote(&b, out ? out->name : "");
+    ctui_buf_add(&b, "}", 1);
     ctui_wm_rwm_hub_send(r, b.s);
     free(b.s);
     break;
@@ -243,10 +243,10 @@ void ctui_wm_rwm_seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
     ctui_wm_rwm_hub_send(r, "{\"cmd\":\"session\",\"action\":\"lock\"}");
     break;
   case CTUI_WM_RWM_MEDIA: {
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"cmd\":\"media\",\"action\":");
-    ctui_wm_json_quote(&b, k->arg);
-    ctui_wm_buf_add(&b, "}", 1);
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b, "{\"cmd\":\"media\",\"action\":");
+    ctui_json_quote(&b, k->arg);
+    ctui_buf_add(&b, "}", 1);
     ctui_wm_rwm_hub_send(r, b.s);
     free(b.s);
     break;
@@ -260,14 +260,14 @@ void ctui_wm_rwm_seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
     ctui_wm_rwm_move_dir(k->arg, &dx, &dy);
     if (r->term_focused) {
       /* the terminal has the keyboard: its panes, the supervisor's */
-      CTUI_WM_BUF b = {0};
-      ctui_wm_buf_printf(&b,
-                         "{\"cmd\":\"tab\",\"action\":\"move-pane\","
-                         "\"dir\":\"%s\"}",
-                         dx < 0   ? "left"
-                         : dx > 0 ? "right"
-                         : dy < 0 ? "top"
-                                  : "bottom");
+      CTUI_BUF b = {0};
+      ctui_buf_printf(&b,
+                      "{\"cmd\":\"tab\",\"action\":\"move-pane\","
+                      "\"dir\":\"%s\"}",
+                      dx < 0   ? "left"
+                      : dx > 0 ? "right"
+                      : dy < 0 ? "top"
+                               : "bottom");
       ctui_wm_rwm_hub_send(r, b.s);
       free(b.s);
     } else if (f && f->out) {

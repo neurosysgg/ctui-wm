@@ -152,14 +152,14 @@ static void accept_one(CTUI_WM_HUB *hub) {
 
 static void handle_line(CTUI_WM_HUB *hub, int i, const char *line) {
   char err[128];
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(line, err, sizeof err);
-  if (!msg || msg->type != CTUI_WM_JSON_OBJECT) {
+  CTUI_JSON *msg = ctui_json_parse(line, err, sizeof err);
+  if (!msg || msg->type != CTUI_JSON_OBJECT) {
     ctui_logf(E_WRN, "[CTUI_WM:HUB] - client %d sent junk (%s)\n", i,
               msg ? "not an object" : err);
-    ctui_wm_json_free(msg);
+    ctui_json_free(msg);
     return;
   }
-  const char *hello = ctui_wm_json_str(ctui_wm_json_get(msg, "hello"), NULL);
+  const char *hello = ctui_json_str(ctui_json_get(msg, "hello"), NULL);
   if (hello) {
     snprintf(hub->clients[i].role, sizeof hub->clients[i].role, "%s", hello);
     ctui_logf(E_INF, "[CTUI_WM:HUB] - client %d is \"%s\" @ tick %d\n", i,
@@ -168,7 +168,7 @@ static void handle_line(CTUI_WM_HUB *hub, int i, const char *line) {
   if (hub->fn) {
     hub->fn(hub, i, msg, hub->userdata);
   }
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 }
 
 static void read_client(CTUI_WM_HUB *hub, int i) {

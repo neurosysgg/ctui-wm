@@ -140,9 +140,9 @@ void ctui_wm_files_ui_choose_accept(void) {
 }
 
 int ctui_wm_files_ui_on_choose_message(CTUI_WM_HUBCONN *conn,
-                                       const CTUI_WM_JSON *msg) {
+                                       const CTUI_JSON *msg) {
   (void)conn;
-  if (msg && ctui_wm_json_get(msg, "close")) {
+  if (msg && ctui_json_get(msg, "close")) {
     ctui_app_quit(); /* the app gave up: no answer wanted */
   }
   return 0;

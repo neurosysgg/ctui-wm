@@ -2,8 +2,8 @@
 #define CTUI_WM_SHOT_SHOTVIEW_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
 #include "shot.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -83,7 +83,7 @@ void ctui_wm_shotview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the plugin's widget slot; settings {"file": ...} plus the config's
  * "screenshot" object from cfg (NULL: defaults) */
-CTUI_WIDGET *ctui_wm_shotview_build(const CTUI_WM_JSON *settings,
+CTUI_WIDGET *ctui_wm_shotview_build(const CTUI_JSON *settings,
                                     const CTUI_WM_CONFIG *cfg, char *err,
                                     size_t cap);
 

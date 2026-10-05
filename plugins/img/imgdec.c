@@ -1,6 +1,6 @@
 #include "imgdec.h"
 
-#include "base/resample.h"
+#include "look/resample.h"
 
 #include <gif_lib.h>
 #include <png.h>
@@ -292,7 +292,7 @@ void ctui_wm_imgdec_shrink(const unsigned char *src, int sw, int sh,
                            unsigned char *dst, int dw, int dh) {
   /* what nothing opaque covers stays clear (and all of it without memory) */
   memset(dst, 0, (size_t)dw * (size_t)dh * 4);
-  ctui_wm_resample_area(src, sw, sh, dst, dw, dw, dh);
+  ctui_look_resample_area(src, sw, sh, dst, dw, dw, dh);
 }
 
 /* --- animations --- */

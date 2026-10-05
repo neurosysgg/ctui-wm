@@ -14,7 +14,7 @@ static int shot_init(const CTUI_WM_CONFIG *cfg) {
   return 0;
 }
 
-static CTUI_WIDGET *shot_widget(const CTUI_WM_JSON *settings, char *err,
+static CTUI_WIDGET *shot_widget(const CTUI_JSON *settings, char *err,
                                 size_t cap) {
   return ctui_wm_shotview_build(settings, g_cfg, err, cap);
 }

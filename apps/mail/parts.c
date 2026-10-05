@@ -46,7 +46,7 @@ static int hexv(char c) {
                                 : -1;
 }
 
-static void percent_into(const char *s, size_t n, CTUI_WM_BUF *out) {
+static void percent_into(const char *s, size_t n, CTUI_BUF *out) {
   for (size_t i = 0; i < n; i++) {
     char c = s[i];
     int h, l;
@@ -55,7 +55,7 @@ static void percent_into(const char *s, size_t n, CTUI_WM_BUF *out) {
       c = (char)(h << 4 | l);
       i += 2;
     }
-    ctui_wm_buf_add(out, &c, 1);
+    ctui_buf_add(out, &c, 1);
   }
 }
 
@@ -72,12 +72,12 @@ static const char *pair(const CTUI_WM_IMAP_VAL *params, const char *key) {
 }
 
 int ctui_wm_mail_param(const CTUI_WM_IMAP_VAL *params, const char *name,
-                       CTUI_WM_BUF *out) {
+                       CTUI_BUF *out) {
   if (!params || params->kind != CTUI_WM_IMAP_LIST) {
     return 0;
   }
   char key[96];
-  CTUI_WM_BUF raw = {0};
+  CTUI_BUF raw = {0};
   const char *v;
   if ((v = pair(params, name)) != NULL) {
     /* plain; Outlook's are sometimes RFC 2047 words anyway */
@@ -122,13 +122,13 @@ int ctui_wm_mail_param(const CTUI_WM_IMAP_VAL *params, const char *name,
     if (enc) {
       percent_into(v, n, &raw);
     } else {
-      ctui_wm_buf_add(&raw, v, n);
+      ctui_buf_add(&raw, v, n);
     }
   }
   if (!any) {
     return 0;
   }
-  CTUI_WM_BUF utf = {0};
+  CTUI_BUF utf = {0};
   ctui_wm_charset_utf8(charset[0] ? charset : NULL, raw.s ? raw.s : "", raw.len,
                        &utf);
   ctui_wm_mail_header_text(utf.s ? utf.s : "", utf.len, out);
@@ -166,7 +166,7 @@ static void disposition(const CTUI_WM_IMAP_VAL *d, CTUI_WM_MAIL_PART *p) {
   const char *kind = ctui_wm_imap_str(&d->items[0]);
   p->attachment = kind && !strcasecmp(kind, "attachment");
   if (d->n >= 2) {
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     if (ctui_wm_mail_param(&d->items[1], "filename", &b) && b.s && b.s[0]) {
       copy_utf8(p->name, sizeof p->name, b.s);
     }
@@ -217,7 +217,7 @@ static void walk(W *w, const CTUI_WM_IMAP_VAL *v, const char *section,
     lower_into(&v->items[1], p->subtype, sizeof p->subtype);
   }
   const CTUI_WM_IMAP_VAL *params = v->n >= 3 ? &v->items[2] : NULL;
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   if (ctui_wm_mail_param(params, "charset", &b) && b.s) {
     snprintf(p->charset, sizeof p->charset, "%s", b.s);
   }

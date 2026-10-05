@@ -35,13 +35,13 @@ static char g_err[256];
 
 static char *text_of(const char *enc, const char *cs, int flowed, int delsp,
                      const char *s) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_mail_text(enc, cs, flowed, delsp, s, strlen(s), &b);
   return b.s;
 }
 
 static void test_bodies(void) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   const char *qp = "Gr=C3=BC=C3=9Fe, a soft=\r\n break =  \r\nand =3D, =XY =";
   ctui_wm_mail_decode("Quoted-Printable", qp, strlen(qp), &b);
   CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "Grüße, a soft break and =, =XY "),
@@ -49,12 +49,12 @@ static void test_bodies(void) {
                    "kept: \"%s\"",
                    b.s ? b.s : "(null)");
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   ctui_wm_mail_decode("base64", "aGVs\r\nbG8=", 10, &b);
   CTUI_TEST_ASSERT(b.len == 5 && !memcmp(b.s, "hello", 5),
                    "base64 across lines");
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   ctui_wm_mail_decode("7bit", "", 0, &b);
   CTUI_TEST_ASSERT(b.s && b.len == 0, "an empty part: an empty string");
   free(b.s);
@@ -85,14 +85,14 @@ static void test_bodies(void) {
                    t ? t : "(null)");
   free(t);
 
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   const char *ext = "utf-8'de'Gr%C3%BC%C3%9Fe%20a.pdf";
   ctui_wm_mail_ext_value(ext, strlen(ext), &b);
   CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "Grüße a.pdf"),
                    "RFC 2231: charset'lang'percent: \"%s\"",
                    b.s ? b.s : "(null)");
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   ext = "iso-8859-1''%FC";
   ctui_wm_mail_ext_value(ext, strlen(ext), &b);
   CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "ü"), "RFC 2231: latin-1");
@@ -143,7 +143,7 @@ static void test_dates(void) {
 
 static const char *mutf7(const char *s) {
   static char out[256];
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_mail_mutf7(s, &b);
   snprintf(out, sizeof out, "%s", b.s ? b.s : "");
   free(b.s);
@@ -520,7 +520,7 @@ static void test_imapc_reader(void) {
                        strstr(g_err, "no such message"),
                    "head: a message gone -> said so");
   const char *secs[] = {"1", "2"};
-  CTUI_WM_BUF out[2] = {{0}};
+  CTUI_BUF out[2] = {{0}};
   rc = ctui_wm_imapc_sections(&c, 30, secs, 2, 100, out, g_err, sizeof g_err);
   CTUI_TEST_ASSERT(rc == 0 && out[0].len == 7 &&
                        !memcmp(out[0].s, "hel\r\nlo", 7) && out[1].s &&
@@ -694,7 +694,7 @@ static void test_sets(void) {
                    "set: the biggest UID");
   free(u);
   static const unsigned w2[] = {1, 2, 3, 5, 7, 8};
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_imap_set_of(&b, w2, 6);
   CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "1:3,5,7:8"), "set: written as runs");
   free(b.s);
@@ -737,7 +737,7 @@ static void test_store(void) {
   CTUI_WM_MAIL_SUMMARY sums[2] = {sum(4, CTUI_WM_MAIL_SEEN, "hi\nthere"),
                                   sum(9, 0, "Grüße")};
   CTUI_WM_MAIL_BOX b = {9, 120, 10, uids, 4, sums, 2};
-  CTUI_WM_BUF t = {0};
+  CTUI_BUF t = {0};
   ctui_wm_mail_hcache_box_format("Entw&APw-rfe", &b, &t);
   CTUI_TEST_ASSERT(t.s && strstr(t.s, "uids 3:5,9\n") &&
                        strstr(t.s, "\thi there\n") &&

@@ -21,10 +21,10 @@ static struct {
 } g_saved[MAX_SAVED];
 static int g_saved_count;
 
-void ctui_wm_settings_saved_load(const CTUI_WM_JSON *doc) {
+void ctui_wm_settings_saved_load(const CTUI_JSON *doc) {
   g_saved_count = 0;
-  const CTUI_WM_JSON *o = ctui_wm_json_get(doc, "outputs");
-  for (int i = 0; o && o->type == CTUI_WM_JSON_OBJECT && i < o->count &&
+  const CTUI_JSON *o = ctui_json_get(doc, "outputs");
+  for (int i = 0; o && o->type == CTUI_JSON_OBJECT && i < o->count &&
                   g_saved_count < MAX_SAVED;
        i++) {
     char err[128];
@@ -135,48 +135,47 @@ static char *disp_write(const char *text, char *err, size_t cap) {
   if (!c) {
     char *out = ctui_wm_jsonedit_remove(text, path, err, cap);
     /* the last one gone: the section too */
-    CTUI_WM_JSON *doc = out ? ctui_wm_json_parse(out, NULL, 0) : NULL;
-    const CTUI_WM_JSON *o = ctui_wm_json_get(doc, "outputs");
-    if (o && o->type == CTUI_WM_JSON_OBJECT && o->count == 0) {
+    CTUI_JSON *doc = out ? ctui_json_parse(out, NULL, 0) : NULL;
+    const CTUI_JSON *o = ctui_json_get(doc, "outputs");
+    if (o && o->type == CTUI_JSON_OBJECT && o->count == 0) {
       const char *top[] = {"outputs", NULL};
       char *less = ctui_wm_jsonedit_remove(out, top, err, cap);
       free(out);
       out = less;
     }
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return out;
   }
-  CTUI_WM_JSON v[7];
+  CTUI_JSON v[7];
   char *k[7];
   char mode[64];
   int n = 0;
   if (!c->enabled) {
     k[n] = "enabled";
-    v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL, .boolean = 0};
+    v[n++] = (CTUI_JSON){.type = CTUI_JSON_BOOL, .boolean = 0};
   } else {
     ctui_wm_outman_mode_text(c->width, c->height, c->refresh, mode,
                              sizeof mode);
     k[n] = "mode";
-    v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING, .string = mode};
+    v[n++] = (CTUI_JSON){.type = CTUI_JSON_STRING, .string = mode};
     k[n] = "x";
-    v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_NUMBER, .number = c->x};
+    v[n++] = (CTUI_JSON){.type = CTUI_JSON_NUMBER, .number = c->x};
     k[n] = "y";
-    v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_NUMBER, .number = c->y};
+    v[n++] = (CTUI_JSON){.type = CTUI_JSON_NUMBER, .number = c->y};
     k[n] = "scale";
-    v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_NUMBER, .number = c->scale};
+    v[n++] = (CTUI_JSON){.type = CTUI_JSON_NUMBER, .number = c->scale};
     if (c->transform > 0) {
       k[n] = "transform";
-      v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
-                              .string =
-                                  (char *)ctui_wm_transform_name(c->transform)};
+      v[n++] =
+          (CTUI_JSON){.type = CTUI_JSON_STRING,
+                      .string = (char *)ctui_wm_transform_name(c->transform)};
     }
     if (c->adaptive_sync == 1) {
       k[n] = "adaptive_sync";
-      v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL, .boolean = 1};
+      v[n++] = (CTUI_JSON){.type = CTUI_JSON_BOOL, .boolean = 1};
     }
   }
-  CTUI_WM_JSON obj = {
-      .type = CTUI_WM_JSON_OBJECT, .items = v, .keys = k, .count = n};
+  CTUI_JSON obj = {.type = CTUI_JSON_OBJECT, .items = v, .keys = k, .count = n};
   return ctui_wm_jsonedit_set(text, path, &obj, err, cap);
 }
 

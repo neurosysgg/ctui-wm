@@ -618,7 +618,7 @@ static int search(W *w, const CTUI_WM_MAIL_REQ *r, char *err, size_t err_cap) {
       e->messages = n;
       int from = r->max > 0 && n > r->max ? n - (int)r->max : 0;
       if (n > from) {
-        CTUI_WM_BUF set = {0};
+        CTUI_BUF set = {0};
         ctui_wm_imap_set_of(&set, uids + from, n - from);
         SUMS sm = {0};
         ok = set.s && ctui_wm_imapc_summaries(&w->c, set.s, on_summary, &sm,

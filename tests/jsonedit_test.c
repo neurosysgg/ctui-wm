@@ -27,12 +27,12 @@ static const char *CONFIG =
     "  }\n"
     "}\n";
 
-static CTUI_WM_JSON str(const char *s) {
-  return (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING, .string = (char *)s};
+static CTUI_JSON str(const char *s) {
+  return (CTUI_JSON){.type = CTUI_JSON_STRING, .string = (char *)s};
 }
 
-static CTUI_WM_JSON num(double n) {
-  return (CTUI_WM_JSON){.type = CTUI_WM_JSON_NUMBER, .number = n};
+static CTUI_JSON num(double n) {
+  return (CTUI_JSON){.type = CTUI_JSON_NUMBER, .number = n};
 }
 
 /* one edit's result against the text expected; frees it */
@@ -49,7 +49,7 @@ static int same(char *got, const char *want) {
 
 static void test_set(void) {
   char err[256] = "";
-  CTUI_WM_JSON v = str("us");
+  CTUI_JSON v = str("us");
   check(ctui_wm_jsonedit_set(CONFIG,
                              (const char *[]){"wm", "keyboard", "layout", NULL},
                              &v, err, sizeof err),
@@ -94,7 +94,7 @@ static void test_set(void) {
         "}\n",
         "a member added to a one-line object stays on its line");
 
-  v = (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL, .boolean = 1};
+  v = (CTUI_JSON){.type = CTUI_JSON_BOOL, .boolean = 1};
   check(ctui_wm_jsonedit_set(CONFIG,
                              (const char *[]){"wm", "touchpad", "tap", NULL},
                              &v, err, sizeof err),
@@ -156,10 +156,10 @@ static void test_set(void) {
         "an empty object gets its first member");
 
   /* a long value: a member per line, indented from its key's line */
-  CTUI_WM_JSON items[3] = {str("a long string number one"),
-                           str("a long string number two"),
-                           str("and a third, ünïcode kept")};
-  CTUI_WM_JSON arr = {.type = CTUI_WM_JSON_ARRAY, .items = items, .count = 3};
+  CTUI_JSON items[3] = {str("a long string number one"),
+                        str("a long string number two"),
+                        str("and a third, ünïcode kept")};
+  CTUI_JSON arr = {.type = CTUI_JSON_ARRAY, .items = items, .count = 3};
   check(ctui_wm_jsonedit_set(CONFIG, (const char *[]){"idle", "lock", NULL},
                              &arr, err, sizeof err),
         "// my config\n"
@@ -330,7 +330,7 @@ static const char *LIST = "{\n"
 static void test_arrays(void) {
   char err[256] = "";
   const char *kids[] = {"children", NULL};
-  CTUI_WM_JSON v = num(12);
+  CTUI_JSON v = num(12);
   check(ctui_wm_jsonedit_set(LIST,
                              (const char *[]){"children", "[1]", "size", NULL},
                              &v, err, sizeof err),
@@ -379,8 +379,8 @@ static void test_arrays(void) {
         "  \"none\": [],\n"
         "}\n",
         "swapped, each with its comments, the commas in place");
-  CTUI_WM_JSON w = {.type = CTUI_WM_JSON_OBJECT, .count = 1};
-  CTUI_WM_JSON wv = str("viz");
+  CTUI_JSON w = {.type = CTUI_JSON_OBJECT, .count = 1};
+  CTUI_JSON wv = str("viz");
   char *wk = "widget";
   w.items = &wv;
   w.keys = &wk;
@@ -407,7 +407,7 @@ static void test_arrays(void) {
                                    "doc\n    { \"widget\": \"viz\" },\n  ],"),
                    "appended after the last, the trailing comma style kept");
   free(got);
-  CTUI_WM_JSON four = num(4), zero = num(0);
+  CTUI_JSON four = num(4), zero = num(0);
   got = ctui_wm_jsonedit_insert(LIST, (const char *[]){"inline", NULL}, 3,
                                 &four, err, sizeof err);
   char *got2 = ctui_wm_jsonedit_insert(LIST, (const char *[]){"inline", NULL},
@@ -426,8 +426,8 @@ static void test_arrays(void) {
                    "an inline list: the last removed, two swapped");
   free(got);
   free(got2);
-  CTUI_WM_JSON three = {.type = CTUI_WM_JSON_OBJECT, .count = 1};
-  CTUI_WM_JSON tv = num(3);
+  CTUI_JSON three = {.type = CTUI_JSON_OBJECT, .count = 1};
+  CTUI_JSON tv = num(3);
   char *ak = "a";
   three.items = &tv;
   three.keys = &ak;

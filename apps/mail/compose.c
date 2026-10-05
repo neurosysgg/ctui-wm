@@ -153,7 +153,7 @@ int ctui_wm_mail_addrs(const char *typed, CTUI_WM_MAIL_ADDR **out, int *n,
 
 /* s as RFC 2047 encoded words (UTF-8, base64), none past FOLD with its
  * line's start at col; words split between characters, "\r\n " between */
-static void encoded(CTUI_WM_BUF *b, const char *s, size_t col) {
+static void encoded(CTUI_BUF *b, const char *s, size_t col) {
   size_t n = strlen(s);
   size_t i = 0;
   while (i < n) {
@@ -171,39 +171,39 @@ static void encoded(CTUI_WM_BUF *b, const char *s, size_t col) {
     if (!e) {
       return;
     }
-    ctui_wm_buf_printf(b, "=?UTF-8?B?%s?=", e);
+    ctui_buf_printf(b, "=?UTF-8?B?%s?=", e);
     free(e);
     i += k;
     if (i < n) {
-      ctui_wm_buf_add(b, "\r\n ", 3);
+      ctui_buf_add(b, "\r\n ", 3);
       col = 1;
     }
   }
 }
 
-void ctui_wm_mail_addr_format(const CTUI_WM_MAIL_ADDR *a, CTUI_WM_BUF *b) {
+void ctui_wm_mail_addr_format(const CTUI_WM_MAIL_ADDR *a, CTUI_BUF *b) {
   char *name = one_line(a->name);
   if (!name || !name[0]) {
     free(name);
-    ctui_wm_buf_add(b, a->addr, strlen(a->addr));
+    ctui_buf_add(b, a->addr, strlen(a->addr));
     return;
   }
   if (!ascii(name)) {
     encoded(b, name, 12);
   } else if (strpbrk(name, "()<>[]:;@\\,.\"")) {
-    ctui_wm_buf_add(b, "\"", 1);
+    ctui_buf_add(b, "\"", 1);
     for (const char *c = name; *c; c++) {
       if (*c == '"' || *c == '\\') {
-        ctui_wm_buf_add(b, "\\", 1);
+        ctui_buf_add(b, "\\", 1);
       }
-      ctui_wm_buf_add(b, c, 1);
+      ctui_buf_add(b, c, 1);
     }
-    ctui_wm_buf_add(b, "\"", 1);
+    ctui_buf_add(b, "\"", 1);
   } else {
-    ctui_wm_buf_add(b, name, strlen(name));
+    ctui_buf_add(b, name, strlen(name));
   }
   free(name);
-  ctui_wm_buf_printf(b, " <%s>", a->addr);
+  ctui_buf_printf(b, " <%s>", a->addr);
 }
 
 /* whether id (k bytes) is a message id to pass on: "<...>", no blanks,
@@ -220,31 +220,31 @@ static int msgid_ok(const char *id, size_t k) {
   return 1;
 }
 
-void ctui_wm_mail_addr_typed(const CTUI_WM_MAIL_ADDR *a, CTUI_WM_BUF *b) {
+void ctui_wm_mail_addr_typed(const CTUI_WM_MAIL_ADDR *a, CTUI_BUF *b) {
   char *name = one_line(a->name);
   if (!name || !name[0]) {
     free(name);
-    ctui_wm_buf_add(b, a->addr, strlen(a->addr));
+    ctui_buf_add(b, a->addr, strlen(a->addr));
     return;
   }
   if (strpbrk(name, ",;<>\"()@")) {
-    ctui_wm_buf_add(b, "\"", 1);
+    ctui_buf_add(b, "\"", 1);
     for (const char *c = name; *c; c++) {
       if (*c == '"' || *c == '\\') {
-        ctui_wm_buf_add(b, "\\", 1);
+        ctui_buf_add(b, "\\", 1);
       }
-      ctui_wm_buf_add(b, c, 1);
+      ctui_buf_add(b, c, 1);
     }
-    ctui_wm_buf_add(b, "\"", 1);
+    ctui_buf_add(b, "\"", 1);
   } else {
-    ctui_wm_buf_add(b, name, strlen(name));
+    ctui_buf_add(b, name, strlen(name));
   }
   free(name);
-  ctui_wm_buf_printf(b, " <%s>", a->addr);
+  ctui_buf_printf(b, " <%s>", a->addr);
 }
 
 /* the length of b's last line */
-static size_t line_len(const CTUI_WM_BUF *b) {
+static size_t line_len(const CTUI_BUF *b) {
   if (!b->s) {
     return 0;
   }
@@ -256,37 +256,37 @@ static size_t line_len(const CTUI_WM_BUF *b) {
 }
 
 /* "Name: a, b" with a fold before an address that wouldn't fit */
-static void addr_header(CTUI_WM_BUF *b, const char *name,
+static void addr_header(CTUI_BUF *b, const char *name,
                         const CTUI_WM_MAIL_ADDR *v, int n) {
   if (!n) {
     return;
   }
-  ctui_wm_buf_printf(b, "%s: ", name);
+  ctui_buf_printf(b, "%s: ", name);
   for (int i = 0; i < n; i++) {
-    CTUI_WM_BUF one = {0};
+    CTUI_BUF one = {0};
     ctui_wm_mail_addr_format(&v[i], &one);
     if (i) {
-      ctui_wm_buf_add(b, ",", 1);
+      ctui_buf_add(b, ",", 1);
       if (line_len(b) + 1 + one.len > FOLD) {
-        ctui_wm_buf_add(b, "\r\n", 2);
+        ctui_buf_add(b, "\r\n", 2);
       }
-      ctui_wm_buf_add(b, " ", 1);
+      ctui_buf_add(b, " ", 1);
     }
-    ctui_wm_buf_add(b, one.s ? one.s : "", one.len);
+    ctui_buf_add(b, one.s ? one.s : "", one.len);
     free(one.s);
   }
-  ctui_wm_buf_add(b, "\r\n", 2);
+  ctui_buf_add(b, "\r\n", 2);
 }
 
 /* an unstructured header (the subject): encoded words when it isn't
  * ASCII or has a word too long for a line (they split anywhere), else
  * folded at blanks */
-static void text_header(CTUI_WM_BUF *b, const char *name, const char *text) {
+static void text_header(CTUI_BUF *b, const char *name, const char *text) {
   char *v = one_line(text);
   if (!v) {
     return;
   }
-  ctui_wm_buf_printf(b, "%s: ", name);
+  ctui_buf_printf(b, "%s: ", name);
   size_t word = 0;
   for (const char *c = v; *c; c++) {
     size_t k = strcspn(c, " ");
@@ -303,13 +303,13 @@ static void text_header(CTUI_WM_BUF *b, const char *name, const char *text) {
     while (*w) {
       size_t k = strcspn(w + 1, " ") + 1; /* a word and the blank before */
       if (line_len(b) + k > FOLD && w != v && *w == ' ') {
-        ctui_wm_buf_add(b, "\r\n", 2);
+        ctui_buf_add(b, "\r\n", 2);
       }
-      ctui_wm_buf_add(b, w, k);
+      ctui_buf_add(b, w, k);
       w += k;
     }
   }
-  ctui_wm_buf_add(b, "\r\n", 2);
+  ctui_buf_add(b, "\r\n", 2);
   free(v);
 }
 
@@ -330,23 +330,23 @@ void ctui_wm_mail_rfc_date(long long t, char *out, size_t cap) {
 
 /* the body as text/plain: 7bit when it can go as it is (ASCII, lines of
  * 998 at most), else quoted-printable (lines of 76) */
-static void body(CTUI_WM_BUF *b, const char *text) {
+static void body(CTUI_BUF *b, const char *text) {
   size_t line = 0, longest = 0;
   for (const char *c = text; *c; c++) {
     line = *c == '\n' ? 0 : line + 1;
     longest = line > longest ? line : longest;
   }
   int plain = ascii(text) && longest <= 998;
-  ctui_wm_buf_printf(b,
-                     "Content-Type: text/plain; charset=utf-8\r\n"
-                     "Content-Transfer-Encoding: %s\r\n\r\n",
-                     plain ? "7bit" : "quoted-printable");
+  ctui_buf_printf(b,
+                  "Content-Type: text/plain; charset=utf-8\r\n"
+                  "Content-Transfer-Encoding: %s\r\n\r\n",
+                  plain ? "7bit" : "quoted-printable");
   if (plain) {
     for (const char *c = text; *c; c++) {
       if (*c == '\n') {
-        ctui_wm_buf_add(b, "\r\n", 2);
+        ctui_buf_add(b, "\r\n", 2);
       } else if (*c != '\r') {
-        ctui_wm_buf_add(b, c, 1);
+        ctui_buf_add(b, c, 1);
       }
     }
   } else {
@@ -357,7 +357,7 @@ static void body(CTUI_WM_BUF *b, const char *text) {
         continue;
       }
       if (u == '\n') {
-        ctui_wm_buf_add(b, "\r\n", 2);
+        ctui_buf_add(b, "\r\n", 2);
         col = 0;
         continue;
       }
@@ -367,19 +367,19 @@ static void body(CTUI_WM_BUF *b, const char *text) {
           u >= 0x80 || u == '=' || u < 0x20 || ((u == ' ' || u == '\t') && end);
       size_t w = esc ? 3 : 1;
       if (col + w > 75) {
-        ctui_wm_buf_add(b, "=\r\n", 3);
+        ctui_buf_add(b, "=\r\n", 3);
         col = 0;
       }
       if (esc) {
-        ctui_wm_buf_printf(b, "=%02X", u);
+        ctui_buf_printf(b, "=%02X", u);
       } else {
-        ctui_wm_buf_add(b, c, 1);
+        ctui_buf_add(b, c, 1);
       }
       col += w;
     }
   }
   if (b->len < 2 || memcmp(b->s + b->len - 2, "\r\n", 2) != 0) {
-    ctui_wm_buf_add(b, "\r\n", 2);
+    ctui_buf_add(b, "\r\n", 2);
   }
 }
 
@@ -459,10 +459,10 @@ int ctui_wm_mail_build(const CTUI_WM_MAIL_OUT *o, CTUI_WM_MAIL_BUILT *b,
     snprintf(b->msgid, sizeof b->msgid, "<%lld.%s@%s>", when, hex,
              strchr(o->from_addr, '@') + 1);
   }
-  CTUI_WM_BUF m = {0};
+  CTUI_BUF m = {0};
   char date[64];
   ctui_wm_mail_rfc_date(when, date, sizeof date);
-  ctui_wm_buf_printf(&m, "Date: %s\r\n", date);
+  ctui_buf_printf(&m, "Date: %s\r\n", date);
   CTUI_WM_MAIL_ADDR from = {0};
   snprintf(from.name, sizeof from.name, "%s", o->from_name ? o->from_name : "");
   snprintf(from.addr, sizeof from.addr, "%s", o->from_addr);
@@ -470,11 +470,11 @@ int ctui_wm_mail_build(const CTUI_WM_MAIL_OUT *o, CTUI_WM_MAIL_BUILT *b,
   addr_header(&m, "To", to, nto);
   addr_header(&m, "Cc", cc, ncc);
   text_header(&m, "Subject", o->subject ? o->subject : "");
-  ctui_wm_buf_printf(&m, "Message-ID: %s\r\n", b->msgid);
+  ctui_buf_printf(&m, "Message-ID: %s\r\n", b->msgid);
   if (o->in_reply_to && msgid_ok(o->in_reply_to, strlen(o->in_reply_to))) {
-    ctui_wm_buf_printf(&m, "In-Reply-To: %s\r\n", o->in_reply_to);
+    ctui_buf_printf(&m, "In-Reply-To: %s\r\n", o->in_reply_to);
     /* the chain, then the one answered; folded between ids */
-    ctui_wm_buf_add(&m, "References:", 11);
+    ctui_buf_add(&m, "References:", 11);
     const char *r = o->references ? o->references : "";
     int again = 0;
     while (*r) {
@@ -483,22 +483,22 @@ int ctui_wm_mail_build(const CTUI_WM_MAIL_OUT *o, CTUI_WM_MAIL_BUILT *b,
       if (msgid_ok(r, k)) {
         again |= k == strlen(o->in_reply_to) && !strncmp(r, o->in_reply_to, k);
         if (line_len(&m) + 1 + k > FOLD) {
-          ctui_wm_buf_add(&m, "\r\n", 2);
+          ctui_buf_add(&m, "\r\n", 2);
         }
-        ctui_wm_buf_add(&m, " ", 1);
-        ctui_wm_buf_add(&m, r, k);
+        ctui_buf_add(&m, " ", 1);
+        ctui_buf_add(&m, r, k);
       }
       r += k;
     }
     if (!again) {
       if (line_len(&m) + 1 + strlen(o->in_reply_to) > FOLD) {
-        ctui_wm_buf_add(&m, "\r\n", 2);
+        ctui_buf_add(&m, "\r\n", 2);
       }
-      ctui_wm_buf_printf(&m, " %s", o->in_reply_to);
+      ctui_buf_printf(&m, " %s", o->in_reply_to);
     }
-    ctui_wm_buf_add(&m, "\r\n", 2);
+    ctui_buf_add(&m, "\r\n", 2);
   }
-  ctui_wm_buf_printf(&m, "MIME-Version: 1.0\r\nUser-Agent: ctui-mail\r\n");
+  ctui_buf_printf(&m, "MIME-Version: 1.0\r\nUser-Agent: ctui-mail\r\n");
   body(&m, o->body ? o->body : "");
   free(to);
   free(cc);
@@ -559,7 +559,7 @@ static int has_addr(const CTUI_WM_MAIL_ADDR *v, int n, const char *addr) {
   return 0;
 }
 
-static void add_list(CTUI_WM_BUF *b, const CTUI_WM_MAIL_ADDR *v, int n,
+static void add_list(CTUI_BUF *b, const CTUI_WM_MAIL_ADDR *v, int n,
                      const char *me, const CTUI_WM_MAIL_ADDR *skip, int nskip) {
   for (int i = 0; i < n; i++) {
     if ((me && !strcasecmp(v[i].addr, me)) ||
@@ -574,14 +574,14 @@ static void add_list(CTUI_WM_BUF *b, const CTUI_WM_MAIL_ADDR *v, int n,
       continue;
     }
     if (b->len) {
-      ctui_wm_buf_add(b, ", ", 2);
+      ctui_buf_add(b, ", ", 2);
     }
     ctui_wm_mail_addr_typed(&v[i], b);
   }
 }
 
 void ctui_wm_mail_reply_to(const CTUI_WM_MAIL_HEAD *h, const char *me, int all,
-                           CTUI_WM_BUF *to, CTUI_WM_BUF *cc) {
+                           CTUI_BUF *to, CTUI_BUF *cc) {
   char err[64];
   CTUI_WM_MAIL_ADDR *from = NULL, *rt = NULL, *ht = NULL, *hc = NULL;
   int nfrom = 0, nrt = 0, nht = 0, nhc = 0;
@@ -597,13 +597,13 @@ void ctui_wm_mail_reply_to(const CTUI_WM_MAIL_HEAD *h, const char *me, int all,
     if (!mine) {
       add_list(cc, ht, nht, me, first, nfirst);
     }
-    CTUI_WM_BUF more = {0};
+    CTUI_BUF more = {0};
     add_list(&more, hc, nhc, me, first, nfirst);
     if (more.len) {
       if (cc->len) {
-        ctui_wm_buf_add(cc, ", ", 2);
+        ctui_buf_add(cc, ", ", 2);
       }
-      ctui_wm_buf_add(cc, more.s, more.len);
+      ctui_buf_add(cc, more.s, more.len);
     }
     free(more.s);
   }
@@ -614,7 +614,7 @@ void ctui_wm_mail_reply_to(const CTUI_WM_MAIL_HEAD *h, const char *me, int all,
 }
 
 /* text's lines each prefixed ("> ", or ">" before a quoted one) into b */
-static void quoted(CTUI_WM_BUF *b, const char *text) {
+static void quoted(CTUI_BUF *b, const char *text) {
   const char *l = text;
   size_t n = strlen(l);
   while (n && (l[n - 1] == '\n' || l[n - 1] == ' ')) {
@@ -627,56 +627,55 @@ static void quoted(CTUI_WM_BUF *b, const char *text) {
     if (k && l[k - 1] == '\r') {
       k--;
     }
-    ctui_wm_buf_add(b,
-                    k && l[0] == '>' ? ">"
-                    : k              ? "> "
-                                     : ">",
-                    k && l[0] == '>' ? 1
-                    : k              ? 2
-                                     : 1);
-    ctui_wm_buf_add(b, l, k);
-    ctui_wm_buf_add(b, "\n", 1);
+    ctui_buf_add(b,
+                 k && l[0] == '>' ? ">"
+                 : k              ? "> "
+                                  : ">",
+                 k && l[0] == '>' ? 1
+                 : k              ? 2
+                                  : 1);
+    ctui_buf_add(b, l, k);
+    ctui_buf_add(b, "\n", 1);
     l = nl ? nl + 1 : end;
   }
 }
 
 char *ctui_wm_mail_quote(const char *text, const char *who, long long date) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "\n\n", 2);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "\n\n", 2);
   if (date > 0) {
     time_t t = (time_t)date;
     struct tm tm;
     localtime_r(&t, &tm);
     char when[64];
     strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm);
-    ctui_wm_buf_printf(&b, "On %s, %s wrote:\n", when,
-                       who && *who ? who : "you");
+    ctui_buf_printf(&b, "On %s, %s wrote:\n", when, who && *who ? who : "you");
   } else {
-    ctui_wm_buf_printf(&b, "%s wrote:\n", who && *who ? who : "You");
+    ctui_buf_printf(&b, "%s wrote:\n", who && *who ? who : "You");
   }
   quoted(&b, text ? text : "");
   return b.s;
 }
 
 char *ctui_wm_mail_forward_body(const CTUI_WM_MAIL_HEAD *h, const char *text) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "\n\n-------- Forwarded Message --------\n", 38);
-  ctui_wm_buf_printf(&b, "Subject: %s\n", h->subject ? h->subject : "");
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "\n\n-------- Forwarded Message --------\n", 38);
+  ctui_buf_printf(&b, "Subject: %s\n", h->subject ? h->subject : "");
   if (h->date > 0) {
     char date[64];
     ctui_wm_mail_rfc_date(h->date, date, sizeof date);
-    ctui_wm_buf_printf(&b, "Date: %s\n", date);
+    ctui_buf_printf(&b, "Date: %s\n", date);
   }
-  ctui_wm_buf_printf(&b, "From: %s\n", h->from ? h->from : "");
+  ctui_buf_printf(&b, "From: %s\n", h->from ? h->from : "");
   if (h->to && h->to[0]) {
-    ctui_wm_buf_printf(&b, "To: %s\n", h->to);
+    ctui_buf_printf(&b, "To: %s\n", h->to);
   }
   if (h->cc && h->cc[0]) {
-    ctui_wm_buf_printf(&b, "Cc: %s\n", h->cc);
+    ctui_buf_printf(&b, "Cc: %s\n", h->cc);
   }
-  ctui_wm_buf_add(&b, "\n", 1);
+  ctui_buf_add(&b, "\n", 1);
   if (text) {
-    ctui_wm_buf_add(&b, text, strlen(text));
+    ctui_buf_add(&b, text, strlen(text));
   }
   return b.s;
 }

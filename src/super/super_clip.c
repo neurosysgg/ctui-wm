@@ -9,7 +9,7 @@
 #define CTUI_WM_CLIP_SAVE_MS 1000
 
 void ctui_wm_super_clip_send(SUPER *sv, int client) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_clipboard_json(&sv->clip, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "clipboard", b.s);
@@ -124,14 +124,13 @@ void ctui_wm_super_clip_apply(SUPER *sv) {
   }
 }
 
-void ctui_wm_super_clip_command(SUPER *sv, int client,
-                                const CTUI_WM_JSON *msg) {
+void ctui_wm_super_clip_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   if (!sv->clip_on) {
     return;
   }
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
-  unsigned id = ctui_wm_json_uint(ctui_wm_json_get(msg, "id"), 0);
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
+  unsigned id = ctui_json_uint(ctui_json_get(msg, "id"), 0);
   if (strcmp(action, "select") == 0) {
     ctui_wm_clipboard_select(&sv->clip, id);
   } else if (strcmp(action, "remove") == 0) {

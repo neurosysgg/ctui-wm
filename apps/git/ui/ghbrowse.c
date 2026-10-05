@@ -240,7 +240,7 @@ static void file_done(CTUI_WM_GIT_JOB *j) {
   }
   char *data = j->out.s ? j->out.s : strdup("");
   size_t len = j->out.len;
-  j->out = (CTUI_WM_BUF){0}; /* the cache's now */
+  j->out = (CTUI_BUF){0}; /* the cache's now */
   ctui_wm_git_clear(j);
   const CACHED *c = data ? cache_put(e->sha, data, len) : NULL;
   if (!c) {

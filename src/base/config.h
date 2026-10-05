@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_CONFIG_H
 #define CTUI_WM_CONFIG_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "widgets/style.h" /* ctui's */
 
@@ -43,7 +43,7 @@ typedef struct {
 
 /* "outputs" "NAME" o into out (name pointing at name): 0, or -1 with why
  * in err */
-int ctui_wm_output_cfg_parse(const CTUI_WM_JSON *o, const char *name,
+int ctui_wm_output_cfg_parse(const CTUI_JSON *o, const char *name,
                              CTUI_WM_OUTPUT_CFG *out, char *err,
                              size_t err_cap);
 /* wl_output's transform by the config's name ("normal", "90", ...,
@@ -56,19 +56,19 @@ typedef struct {
   const char *name;
   CTUI_WM_EDGE edge;
   CTUI_WM_LEN x, y, w, h;
-  const char *layer;           /* background | bottom | top | overlay */
-  int reserve;                 /* exclusive zone; edge-anchored zones only */
-  const char *type;            /* desktop | dock | normal: what KWin treats the
-                                * surface as (layer-shell namespace). Show Desktop
-                                * hides "normal" ones. Default: desktop below
-                                * windows, dock above them */
-  const CTUI_WM_JSON *content; /* {"widget": ..., settings...} */
-  const CTUI_WM_JSON *kitty;   /* optional {"option": value} -> -o */
+  const char *layer;        /* background | bottom | top | overlay */
+  int reserve;              /* exclusive zone; edge-anchored zones only */
+  const char *type;         /* desktop | dock | normal: what KWin treats the
+                             * surface as (layer-shell namespace). Show Desktop
+                             * hides "normal" ones. Default: desktop below
+                             * windows, dock above them */
+  const CTUI_JSON *content; /* {"widget": ..., settings...} */
+  const CTUI_JSON *kitty;   /* optional {"option": value} -> -o */
   /* "padding": room between the zone's edges and its cells, in pt like
    * kitty's window_padding_width: a number (every side) or {"top",
    * "right", "bottom", "left"}. The zone sets it on its own kitty window
    * (the shared kitty's options are every shared zone's). NULL = none */
-  const CTUI_WM_JSON *padding;
+  const CTUI_JSON *padding;
   double pad[4]; /* top, right, bottom, left */
   int backdrop;  /* the screen's "backdrop" (content = its settings, no
                   * "widget"): the whole output on the background layer,
@@ -100,18 +100,18 @@ typedef struct {
   CTUI_WM_LEN margin; /* popup distance from the top-right corner, 12px */
   int timeout_ms;     /* default popup time, 5000 */
   int history;        /* notes kept, 50 */
-  const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
+  const CTUI_JSON *settings; /* the whole object, for the popup widget */
 } CTUI_WM_NOTIFY_CFG;
 
 /* the top-level "osd" object: present = ctui-wm shows the on-screen
  * display (osd.h) */
 typedef struct {
   int enabled;
-  const char *screen; /* NULL = the first screen with a running zone */
-  CTUI_WM_LEN width;  /* 400px */
-  CTUI_WM_LEN margin; /* distance from the bottom, 12% */
-  int timeout_ms;     /* 1500 */
-  const CTUI_WM_JSON *settings; /* the whole object, for the osd widget */
+  const char *screen;        /* NULL = the first screen with a running zone */
+  CTUI_WM_LEN width;         /* 400px */
+  CTUI_WM_LEN margin;        /* distance from the bottom, 12% */
+  int timeout_ms;            /* 1500 */
+  const CTUI_JSON *settings; /* the whole object, for the osd widget */
   /* "volume": show volume and microphone changes without being asked
    * (nothing calls the OSD outside KDE): 1, 0, or -1 = unless the desktop
    * is KDE ($XDG_CURRENT_DESKTOP), whose plasma-pa asks */
@@ -128,7 +128,7 @@ typedef struct {
                          a running zone */
   CTUI_WM_LEN width;  /* popup width, 600px */
   int lines;          /* popup height in rows, 16 */
-  const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
+  const CTUI_JSON *settings; /* the whole object, for the popup widget */
 } CTUI_WM_CLIPBOARD_CFG;
 
 /* a top-level "launcher" object: the launcher popup (launcher.h) on
@@ -145,9 +145,9 @@ typedef struct {
   const char **pinned; /* app ids, NULL-terminated (never NULL itself) */
   /* "actions": {"<app id>": [{"name", "exec"}]}: the user's own entries in
    * an app's menu in the tasks row, after its desktop file's; NULL = none */
-  const CTUI_WM_JSON *actions;
-  int history;                  /* entries kept, 200 */
-  const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
+  const CTUI_JSON *actions;
+  int history;               /* entries kept, 200 */
+  const CTUI_JSON *settings; /* the whole object, for the popup widget */
 } CTUI_WM_LAUNCHER_CFG;
 
 /* the top-level "agents" object: which of the agents run -- the questions
@@ -164,7 +164,7 @@ typedef struct {
   int lines;          /* the popup's first height in rows (it then fits
                          itself to the question), 8 */
   int max_lines;      /* the most it grows to, 20 */
-  const CTUI_WM_JSON *settings; /* the whole object, for its colors */
+  const CTUI_JSON *settings; /* the whole object, for its colors */
 } CTUI_WM_AGENTS_CFG;
 
 /* the frame's content inset (widgets/frame.h): the border ring plus a
@@ -194,8 +194,8 @@ typedef struct {
   /* the screen locker, NULL-terminated argv ("swaylock -f": it forks once
    * the screen is locked); NULL = our own, `ctui-wm lock` */
   const char **lock_command;
-  int lock_before_sleep;        /* lock (and hold sleep until it is) first */
-  const CTUI_WM_JSON *settings; /* the whole object, to spot a change */
+  int lock_before_sleep;     /* lock (and hold sleep until it is) first */
+  const CTUI_JSON *settings; /* the whole object, to spot a change */
 } CTUI_WM_IDLE_CFG;
 
 /* "lock": the lock screen (`ctui-wm lock`, lock.h) */
@@ -208,10 +208,10 @@ typedef struct {
 } CTUI_WM_LOCK_CFG;
 
 typedef struct {
-  CTUI_WM_JSON *doc; /* owns every string/pointer above */
+  CTUI_JSON *doc; /* owns every string/pointer above */
   CTUI_WM_NOTIFY_CFG notifications;
   int tray; /* a top-level "tray" object: be a system tray host (tray.h) */
-  const CTUI_WM_JSON *tray_menu; /* its "menu" object (the popup's colors) */
+  const CTUI_JSON *tray_menu; /* its "menu" object (the popup's colors) */
   CTUI_WM_OSD_CFG osd;
   /* a top-level "windows" object: follow the windows (windows.h), through
    * its "backend": "auto" (wlr where the compositor offers it, else
@@ -245,34 +245,34 @@ typedef struct {
   CTUI_WM_POPUPS_CFG popups;
   /* the top-level "wm" object, read by the river plugin (its keys,
    * borders, padding: plugins/river/rules.h); NULL = its defaults */
-  const CTUI_WM_JSON *wm;
+  const CTUI_JSON *wm;
   /* the top-level "lights" object: smart lights, run by the wiz plugin's
    * service (plugins/wiz/wiz.h) as brightness rows; NULL = none */
-  const CTUI_WM_JSON *lights;
+  const CTUI_JSON *lights;
   /* the top-level "mouse" object: Logitech mice (sensitivity, report
    * rate), run by the hidpp plugin's service (plugins/hidpp/hidpp.h) as
    * the battery widget's extras; NULL = none */
-  const CTUI_WM_JSON *mouse;
+  const CTUI_JSON *mouse;
   /* the top-level "keyboard" object: the SteelSeries Apex Pro's OLED and
    * colours, run by the apex plugin's service (plugins/apex/apex.h);
    * NULL = none */
-  const CTUI_WM_JSON *keyboard;
+  const CTUI_JSON *keyboard;
   /* the top-level "look": how drawn controls look (look/lookconf.h, which
    * checks it: base can't); NULL = none, the widgets draw text */
-  const CTUI_WM_JSON *look;
+  const CTUI_JSON *look;
   /* the top-level "start": the start menu's items (checked by `ctui-wm
    * check`, the supervisor's super_start.c); NULL = the default menu */
-  const CTUI_WM_JSON *start;
+  const CTUI_JSON *start;
   /* the top-level "screenshot" object: where shots go, autosave, the
    * programs that select and capture (read by the shot plugin and the
    * supervisor); NULL = the defaults */
-  const CTUI_WM_JSON *screenshot;
+  const CTUI_JSON *screenshot;
   /* the top-level "vms" object: ctui-vms' connection and viewers
    * (apps/vms/viewer.h); NULL = its defaults */
-  const CTUI_WM_JSON *vms;
+  const CTUI_JSON *vms;
   /* the top-level "git" object: ctui-git's repos ("scan", "depth",
    * "repos"); NULL = its defaults */
-  const CTUI_WM_JSON *git;
+  const CTUI_JSON *git;
   /* the top-level "outputs": each monitor's mode, position, scale, ...,
    * applied by the supervisor (compositor/outman.h); none = the
    * compositor's own */
@@ -345,12 +345,12 @@ const CTUI_WM_ZONE *ctui_wm_config_find(const CTUI_WM_CONFIG *cfg,
  * depth-first in the order ctui_wm_build() builds them (a split, then its
  * "children"); NULL past the end. How a widget in a zone is named from
  * outside (the widget popups: "SCREEN/ZONE/N") */
-const CTUI_WM_JSON *ctui_wm_content_nth(const CTUI_WM_JSON *content, int n);
+const CTUI_JSON *ctui_wm_content_nth(const CTUI_JSON *content, int n);
 
 /* resolves zone's lengths against an output of out_w x out_h logical px */
 CTUI_WM_RECT ctui_wm_zone_rect(const CTUI_WM_ZONE *zone, int out_w, int out_h);
 
 /* parses a length string/number; 0 on success, -1 if malformed */
-int ctui_wm_len_parse(const CTUI_WM_JSON *v, CTUI_WM_LEN *out);
+int ctui_wm_len_parse(const CTUI_JSON *v, CTUI_WM_LEN *out);
 
 #endif

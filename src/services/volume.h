@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_VOLUME_H
 #define CTUI_WM_VOLUME_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include <poll.h>
 #include <sys/types.h>
@@ -69,12 +69,12 @@ struct CTUI_WM_VOLUME {
   int sub_pidfd; /* pactl subscribe (a pidfd: the supervisor's
                   * waitpid(-1) may reap it, and its pid be reused) */
   int sub_fd;
-  CTUI_WM_BUF sub_line; /* its partial line */
-  long sub_restart_ms;  /* respawn it at (0 = not scheduled) */
+  CTUI_BUF sub_line;   /* its partial line */
+  long sub_restart_ms; /* respawn it at (0 = not scheduled) */
   int sub_fails;
   int fetch_pidfd; /* the pactl -f json round */
   int fetch_fd;
-  CTUI_WM_BUF fetch_out;
+  CTUI_BUF fetch_out;
   unsigned fetch_gen; /* action_gen when it started */
   long fetch_at_ms;   /* start a fetch at (0 = none wanted) */
   int act_pidfd;      /* the pactl set-* running; its stdout EOFs on exit */
@@ -104,7 +104,7 @@ CTUI_WM_AUDIO *ctui_wm_volume_find(CTUI_WM_VOLUME *v, const char *kind,
 /* the store as one JSON object for the hub: {"volume":{"loaded",
  * "sinks":[{"name","label","percent","mute","default"}],"sources":[...],
  * "streams":[{"index","label","detail","percent","mute","sink"}]}} */
-void ctui_wm_volume_json(const CTUI_WM_VOLUME *v, CTUI_WM_BUF *out);
+void ctui_wm_volume_json(const CTUI_WM_VOLUME *v, CTUI_BUF *out);
 
 /* the loudest any "set"/"step" goes, in % (pavucontrol's slider ends at
  * 153) */

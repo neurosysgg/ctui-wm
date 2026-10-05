@@ -44,7 +44,7 @@ static void test_block_state(void) {
   CTUI_TEST_ASSERT(ctui_wm_battery_set_block(&b, 1) == -1 && !b.block,
                    "the switch is refused before powerdevil/logind is known");
   ctui_wm_battery_want_block(&b);
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   ctui_wm_battery_json(&b, &out);
   CTUI_TEST_ASSERT(b.block && strstr(out.s, "\"available\":false,\"on\":true"),
                    "wanting it back holds it as wanted until then");
@@ -57,11 +57,11 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = comp->rows;
 }
 
-static CTUI_WM_JSON *snapshot(const CTUI_WM_BATTERY *b) {
-  CTUI_WM_BUF buf = {0};
+static CTUI_JSON *snapshot(const CTUI_WM_BATTERY *b) {
+  CTUI_BUF buf = {0};
   ctui_wm_battery_json(b, &buf);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(buf.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(buf.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(buf.s, '\n'),
                    "battery JSON parses and is one line");
   free(buf.s);
@@ -69,9 +69,9 @@ static CTUI_WM_JSON *snapshot(const CTUI_WM_BATTERY *b) {
 }
 
 static void load(const CTUI_WM_BATTERY *b, CTUI_WM_BATVIEW *bv) {
-  CTUI_WM_JSON *msg = snapshot(b);
+  CTUI_JSON *msg = snapshot(b);
   CTUI_TEST_ASSERT(ctui_wm_batview_load(bv, msg), "widget takes the snapshot");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 }
 
 static CTUI_SCREEN *render(CTUI_WM_BATVIEW *bv, int rows, int cols) {
@@ -101,8 +101,8 @@ static CTUI_WM_BATTERY_DEV *device(CTUI_WM_BATTERY *b, const char *path,
   return d;
 }
 
-static const char *field(const CTUI_WM_JSON *v, const char *key) {
-  return ctui_wm_json_str(ctui_wm_json_get(v, key), "?");
+static const char *field(const CTUI_JSON *v, const char *key) {
+  return ctui_json_str(ctui_json_get(v, key), "?");
 }
 
 int main(void) {
@@ -111,13 +111,13 @@ int main(void) {
   /* --- the store --- */
   CTUI_WM_BATTERY b;
   ctui_wm_battery_init(&b);
-  CTUI_WM_JSON *msg = snapshot(&b);
-  const CTUI_WM_JSON *j = ctui_wm_json_get(msg, "battery");
-  CTUI_TEST_ASSERT(!ctui_wm_json_bool(ctui_wm_json_get(j, "loaded"), 1) &&
-                       ctui_wm_json_get(j, "devices")->count == 0 &&
+  CTUI_JSON *msg = snapshot(&b);
+  const CTUI_JSON *j = ctui_json_get(msg, "battery");
+  CTUI_TEST_ASSERT(!ctui_json_bool(ctui_json_get(j, "loaded"), 1) &&
+                       ctui_json_get(j, "devices")->count == 0 &&
                        strcmp(field(j, "profile"), "") == 0,
                    "empty: not loaded, no devices, no profile daemon");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 
   b.loaded = 1;
   device(&b, "/d/mouse", "Logitech PRO X 2", "hidpp_battery_0", 5, 2, 55.4);
@@ -141,8 +141,8 @@ int main(void) {
   b.degraded = strdup("");
 
   msg = snapshot(&b);
-  j = ctui_wm_json_get(msg, "battery");
-  const CTUI_WM_JSON *devs = ctui_wm_json_get(j, "devices");
+  j = ctui_json_get(msg, "battery");
+  const CTUI_JSON *devs = ctui_json_get(j, "devices");
   CTUI_TEST_ASSERT(devs->count == 3,
                    "no line power, nothing absent, nothing unloaded");
   CTUI_TEST_ASSERT(
@@ -154,36 +154,34 @@ int main(void) {
   CTUI_TEST_ASSERT(
       strcmp(field(&devs->items[0], "kind"), "battery") == 0 &&
           strcmp(field(&devs->items[0], "state"), "charging") == 0 &&
-          ctui_wm_json_num(ctui_wm_json_get(&devs->items[0], "time"), 0) ==
-              3000 &&
-          ctui_wm_json_num(ctui_wm_json_get(&devs->items[0], "percent"), 0) ==
-              80 &&
-          ctui_wm_json_bool(ctui_wm_json_get(&devs->items[0], "supply"), 0),
+          ctui_json_num(ctui_json_get(&devs->items[0], "time"), 0) == 3000 &&
+          ctui_json_num(ctui_json_get(&devs->items[0], "percent"), 0) == 80 &&
+          ctui_json_bool(ctui_json_get(&devs->items[0], "supply"), 0),
       "charging: time to full, percent rounded");
   CTUI_TEST_ASSERT(
       strcmp(field(&devs->items[1], "kind"), "keyboard") == 0 &&
           strcmp(field(&devs->items[1], "level"), "high") == 0 &&
           strcmp(field(&devs->items[2], "level"), "") == 0 &&
-          ctui_wm_json_num(ctui_wm_json_get(&devs->items[2], "time"), 1) == 0,
+          ctui_json_num(ctui_json_get(&devs->items[2], "time"), 1) == 0,
       "a coarse level by name, none for exact percentages; no time known");
-  const CTUI_WM_JSON *pl = ctui_wm_json_get(j, "profiles");
+  const CTUI_JSON *pl = ctui_json_get(j, "profiles");
   CTUI_TEST_ASSERT(
       strcmp(field(j, "profile"), "balanced") == 0 && pl->count == 3 &&
-          strcmp(ctui_wm_json_str(&pl->items[0], ""), "power-saver") == 0,
+          strcmp(ctui_json_str(&pl->items[0], ""), "power-saver") == 0,
       "the profile and its choices");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 
   /* adding devices moves them: look it up again */
   bat = ctui_wm_battery_device(&b, "/d/bat");
   bat->state = 2;
   bat->warning = 3;
   msg = snapshot(&b);
-  devs = ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "devices");
-  CTUI_TEST_ASSERT(
-      ctui_wm_json_num(ctui_wm_json_get(&devs->items[0], "time"), 0) == 9999 &&
-          strcmp(field(&devs->items[0], "warning"), "low") == 0,
-      "discharging: time to empty; a low warning");
-  ctui_wm_json_free(msg);
+  devs = ctui_json_get(ctui_json_get(msg, "battery"), "devices");
+  CTUI_TEST_ASSERT(ctui_json_num(ctui_json_get(&devs->items[0], "time"), 0) ==
+                           9999 &&
+                       strcmp(field(&devs->items[0], "warning"), "low") == 0,
+                   "discharging: time to empty; a low warning");
+  ctui_json_free(msg);
   CTUI_TEST_ASSERT(ctui_wm_battery_remove(&b, "/d/gone") == 0 &&
                        ctui_wm_battery_remove(&b, "/d/gone") == -1 &&
                        b.count == 5,
@@ -247,23 +245,22 @@ int main(void) {
 
   /* --- the sleep/lock block --- */
   msg = snapshot(&b);
-  const CTUI_WM_JSON *blk =
-      ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "block");
-  CTUI_TEST_ASSERT(!ctui_wm_json_bool(ctui_wm_json_get(blk, "available"), 1) &&
-                       !ctui_wm_json_bool(ctui_wm_json_get(blk, "on"), 1) &&
-                       ctui_wm_json_get(blk, "others")->count == 0,
+  const CTUI_JSON *blk = ctui_json_get(ctui_json_get(msg, "battery"), "block");
+  CTUI_TEST_ASSERT(!ctui_json_bool(ctui_json_get(blk, "available"), 1) &&
+                       !ctui_json_bool(ctui_json_get(blk, "on"), 1) &&
+                       ctui_json_get(blk, "others")->count == 0,
                    "powerdevil not asked about yet: no block");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   CTUI_TEST_ASSERT(ctui_wm_battery_set_block(&b, 1) == -1 && !b.block,
                    "... and it can't be switched on");
   b.logind = 1;
   msg = snapshot(&b);
-  blk = ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "block");
-  CTUI_TEST_ASSERT(ctui_wm_json_bool(ctui_wm_json_get(blk, "available"), 0) &&
+  blk = ctui_json_get(ctui_json_get(msg, "battery"), "block");
+  CTUI_TEST_ASSERT(ctui_json_bool(ctui_json_get(blk, "available"), 0) &&
                        ctui_wm_battery_next_ms(&b, 5000) == 0,
                    "known to be missing: logind's block instead, its "
                    "inhibitors polled");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   b.logind = 0;
   CTUI_TEST_ASSERT(ctui_wm_battery_next_ms(&b, 5000) == -1,
                    "with powerdevil: no polling");
@@ -273,14 +270,14 @@ int main(void) {
   ctui_wm_battery_add_blocker(&b, "zen", "Playing video");
   ctui_wm_battery_add_blocker(&b, "zen", "Playing audio");
   msg = snapshot(&b);
-  blk = ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "block");
-  const CTUI_WM_JSON *others = ctui_wm_json_get(blk, "others");
+  blk = ctui_json_get(ctui_json_get(msg, "battery"), "block");
+  const CTUI_JSON *others = ctui_json_get(blk, "others");
   CTUI_TEST_ASSERT(
-      ctui_wm_json_bool(ctui_wm_json_get(blk, "on"), 0) && others->count == 2 &&
+      ctui_json_bool(ctui_json_get(blk, "on"), 0) && others->count == 2 &&
           strcmp(field(&others->items[0], "app"), "zen") == 0 &&
           strcmp(field(&others->items[1], "reason"), "Playing audio") == 0,
       "on; the others, once per app and reason (sleep + idle are one)");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   load(&b, &bv);
   screen = render(&bv, 8, 40);
   CTUI_TEST_ASSERT(
@@ -317,15 +314,14 @@ int main(void) {
   mon->loaded = 1;
   ctui_wm_brightness_display(&b.brightness, "display0"); /* not loaded */
   msg = snapshot(&b);
-  const CTUI_WM_JSON *mons =
-      ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "displays");
+  const CTUI_JSON *mons =
+      ctui_json_get(ctui_json_get(msg, "battery"), "displays");
   CTUI_TEST_ASSERT(
       mons && mons->count == 1 &&
           strcmp(field(&mons->items[0], "name"), "display1") == 0 &&
-          ctui_wm_json_num(ctui_wm_json_get(&mons->items[0], "percent"), 0) ==
-              75,
+          ctui_json_num(ctui_json_get(&mons->items[0], "percent"), 0) == 75,
       "displays: the loaded ones, as a percentage");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   mon = ctui_wm_brightness_display(&b.brightness, "display1");
   CTUI_TEST_ASSERT(ctui_wm_brightness_set(&b.brightness, "display1", 130) ==
                            -1 &&

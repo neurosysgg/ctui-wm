@@ -15,10 +15,10 @@
 /* --- the launcher --- */
 
 void ctui_wm_super_launcher_send(SUPER *sv, int client) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "{\"launcher\":", 12);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "{\"launcher\":", 12);
   ctui_wm_launcher_hist_json(&sv->launcher, &b);
-  ctui_wm_buf_add(&b, "}", 1);
+  ctui_buf_add(&b, "}", 1);
   ctui_wm_hub_send(sv->hub, client, b.s);
   free(b.s);
 }
@@ -52,7 +52,7 @@ const CHILD *ctui_wm_super_terminal_zone(const SUPER *sv) {
     char name[130];
     snprintf(name, sizeof name, "%s/%s", c->screen, c->zone);
     const char *widget =
-        ctui_wm_json_str(ctui_wm_json_get(c->cfg->content, "widget"), "");
+        ctui_json_str(ctui_json_get(c->cfg->content, "widget"), "");
     if (want ? strcmp(want, name) == 0 : strcmp(widget, "terminal") == 0) {
       return c->parked ? NULL : c;
     }
@@ -99,19 +99,19 @@ static void launcher_tab(SUPER *sv, const char *cwd, const char *line) {
 /* argv as one shell line, every word single-quoted; a quote or a
  * backslash steps outside the quotes (`'\''`, `'\\'`), which reads the
  * same in POSIX shells and fish (fish escapes both inside '...') */
-static void quote_argv(char *const *argv, CTUI_WM_BUF *b) {
+static void quote_argv(char *const *argv, CTUI_BUF *b) {
   for (int i = 0; argv[i]; i++) {
-    ctui_wm_buf_add(b, i ? " '" : "'", i ? 2 : 1);
+    ctui_buf_add(b, i ? " '" : "'", i ? 2 : 1);
     for (const char *p = argv[i]; *p; p++) {
       if (*p == '\\') {
-        ctui_wm_buf_add(b, "'\\\\'", 4);
+        ctui_buf_add(b, "'\\\\'", 4);
       } else if (*p == '\'') {
-        ctui_wm_buf_add(b, "'\\''", 4);
+        ctui_buf_add(b, "'\\''", 4);
       } else {
-        ctui_wm_buf_add(b, p, 1);
+        ctui_buf_add(b, p, 1);
       }
     }
-    ctui_wm_buf_add(b, "'", 1);
+    ctui_buf_add(b, "'", 1);
   }
 }
 
@@ -241,7 +241,7 @@ static int run_app(SUPER *sv, const CTUI_WM_APP *app, int action, int tab,
     return -1;
   }
   if (app->terminal || tab) {
-    CTUI_WM_BUF line = {0};
+    CTUI_BUF line = {0};
     quote_argv(argv, &line);
     launcher_tab(sv, NULL, line.s);
     free(line.s);
@@ -266,7 +266,7 @@ static void launcher_open(SUPER *sv, const char *target) {
   if (!argv) {
     ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't open \"%s\"\n", target);
   } else if (app && app->terminal) {
-    CTUI_WM_BUF line = {0};
+    CTUI_BUF line = {0};
     quote_argv(argv, &line);
     launcher_tab(sv, NULL, line.s);
     free(line.s);
@@ -333,8 +333,8 @@ void ctui_wm_super_launcher_run(SUPER *sv, const char *kind, const char *arg,
 /* the popup's icons found since the last time:
  * {"launcher_icons":{"<Icon= name>":"<png>",...}} */
 void ctui_wm_super_launcher_icons_send(SUPER *sv) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "{\"launcher_icons\":{", 19);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "{\"launcher_icons\":{", 19);
   int n = 0;
   for (int i = 0; i < sv->launch_icon_count; i++) {
     if (sv->launch_icons[i].sent) {
@@ -349,13 +349,13 @@ void ctui_wm_super_launcher_icons_send(SUPER *sv) {
     }
     sv->launch_icons[i].sent = 1;
     if (n++) {
-      ctui_wm_buf_add(&b, ",", 1);
+      ctui_buf_add(&b, ",", 1);
     }
-    ctui_wm_json_quote(&b, sv->launch_icons[i].name);
-    ctui_wm_buf_add(&b, ":", 1);
-    ctui_wm_json_quote(&b, path);
+    ctui_json_quote(&b, sv->launch_icons[i].name);
+    ctui_buf_add(&b, ":", 1);
+    ctui_json_quote(&b, path);
   }
-  ctui_wm_buf_add(&b, "}}", 2);
+  ctui_buf_add(&b, "}}", 2);
   if (n) {
     ctui_wm_hub_send(sv->hub, sv->launch_icon_client, b.s);
   }
@@ -372,15 +372,14 @@ void ctui_wm_super_launcher_icons_clear(SUPER *sv) {
 }
 
 /* {"cmd":"launcher","action":"icons","names":[...]} from the popup */
-static void launcher_icons_want(SUPER *sv, int client,
-                                const CTUI_WM_JSON *names) {
+static void launcher_icons_want(SUPER *sv, int client, const CTUI_JSON *names) {
   if (client != sv->launch_icon_client) {
     ctui_wm_super_launcher_icons_clear(sv);
     sv->launch_icon_client = client;
   }
-  int count = names && names->type == CTUI_WM_JSON_ARRAY ? names->count : 0;
+  int count = names && names->type == CTUI_JSON_ARRAY ? names->count : 0;
   for (int i = 0; i < count; i++) {
-    const char *name = ctui_wm_json_str(&names->items[i], "");
+    const char *name = ctui_json_str(&names->items[i], "");
     int have = !*name;
     for (int k = 0; k < sv->launch_icon_count && !have; k++) {
       have = strcmp(sv->launch_icons[k].name, name) == 0;
@@ -397,21 +396,21 @@ static void launcher_icons_want(SUPER *sv, int client,
 }
 
 void ctui_wm_super_launcher_command(SUPER *sv, int client,
-                                    const CTUI_WM_JSON *msg) {
+                                    const CTUI_JSON *msg) {
   if (!sv->launcher_on) {
     return;
   }
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
   if (strcmp(action, "icons") == 0) {
-    launcher_icons_want(sv, client, ctui_wm_json_get(msg, "names"));
+    launcher_icons_want(sv, client, ctui_json_get(msg, "names"));
   } else if (strcmp(action, "popup") == 0) {
     ctui_wm_super_kbd_popup_toggle(sv, &sv->launch_pop, 1);
   } else if (strcmp(action, "run") == 0) {
-    ctui_wm_super_launcher_run(
-        sv, ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "arg"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "mode"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "line"), ""));
+    ctui_wm_super_launcher_run(sv,
+                               ctui_json_str(ctui_json_get(msg, "kind"), ""),
+                               ctui_json_str(ctui_json_get(msg, "arg"), ""),
+                               ctui_json_str(ctui_json_get(msg, "mode"), ""),
+                               ctui_json_str(ctui_json_get(msg, "line"), ""));
   }
   /* "close": the popup is going; its hangup says the same */
 }
@@ -429,7 +428,7 @@ static void open_dir(const char *path, char *dir, size_t cap) {
 }
 
 void ctui_wm_super_tab_argv(SUPER *sv, const char *cwd, char *const *argv) {
-  CTUI_WM_BUF line = {0};
+  CTUI_BUF line = {0};
   quote_argv(argv, &line);
   launcher_tab(sv, cwd, line.s);
   free(line.s);
@@ -439,11 +438,11 @@ void ctui_wm_super_tab_argv(SUPER *sv, const char *cwd, char *const *argv) {
  * {"cmd":"app","action":"open","path"}: path (absolute, or a URL) with its
  * default app, a terminal one in a tab in its directory;
  * {"cmd":"app","action":"tab","cwd","argv":[...]}: argv in a tab in cwd */
-void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
+void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
   if (strcmp(action, "open") == 0) {
-    const char *path = ctui_wm_json_str(ctui_wm_json_get(msg, "path"), "");
+    const char *path = ctui_json_str(ctui_json_get(msg, "path"), "");
     if (path[0] != '/' && !ctui_wm_mime_is_url(path)) {
       ctui_logf(E_WRN,
                 "[CTUI_WM:APP] - open wants an absolute path or a URL, not "
@@ -460,7 +459,7 @@ void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
     } else if (app && app->terminal) {
       char dir[4096];
       open_dir(path, dir, sizeof dir);
-      CTUI_WM_BUF line = {0};
+      CTUI_BUF line = {0};
       quote_argv(argv, &line);
       launcher_tab(sv, dir, line.s);
       free(line.s);
@@ -471,9 +470,9 @@ void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
     ctui_wm_apps_argv_free(argv);
     ctui_wm_apps_free(&apps);
   } else if (strcmp(action, "tab") == 0) {
-    const char *cwd = ctui_wm_json_str(ctui_wm_json_get(msg, "cwd"), "");
-    const CTUI_WM_JSON *a = ctui_wm_json_get(msg, "argv");
-    if (cwd[0] != '/' || !a || a->type != CTUI_WM_JSON_ARRAY || !a->count ||
+    const char *cwd = ctui_json_str(ctui_json_get(msg, "cwd"), "");
+    const CTUI_JSON *a = ctui_json_get(msg, "argv");
+    if (cwd[0] != '/' || !a || a->type != CTUI_JSON_ARRAY || !a->count ||
         a->count > 256) {
       ctui_log(E_WRN, "[CTUI_WM:APP] - tab wants an absolute cwd and an "
                       "argv\n");
@@ -481,14 +480,14 @@ void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
     }
     char *argv[257];
     for (int i = 0; i < a->count; i++) {
-      if (a->items[i].type != CTUI_WM_JSON_STRING) {
+      if (a->items[i].type != CTUI_JSON_STRING) {
         ctui_log(E_WRN, "[CTUI_WM:APP] - tab: argv holds strings\n");
         return;
       }
       argv[i] = a->items[i].string;
     }
     argv[a->count] = NULL;
-    CTUI_WM_BUF line = {0};
+    CTUI_BUF line = {0};
     quote_argv(argv, &line);
     launcher_tab(sv, cwd, line.s);
     free(line.s);
@@ -497,13 +496,13 @@ void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
 
 /* the pinned apps for the tasks row, appended to a windows snapshot:
  * ,"pinned":[{"id","name","icon_path","windows":[ids]}] */
-void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b) {
+void ctui_wm_super_pinned_json(SUPER *sv, CTUI_BUF *b) {
   const char *const *pinned = sv->cfg->launcher.pinned;
   if (!sv->launcher_on || !pinned || !pinned[0] || !b->len) {
     return;
   }
   b->len--; /* the snapshot's closing brace */
-  ctui_wm_buf_add(b, ",\"pinned\":[", 11);
+  ctui_buf_add(b, ",\"pinned\":[", 11);
   int n = 0;
   for (int i = 0; pinned[i]; i++) {
     const CTUI_WM_APP *app = ctui_wm_apps_find(&sv->launcher.apps, pinned[i]);
@@ -515,27 +514,27 @@ void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b) {
         *app->icon ? ctui_wm_icons_filtered(
                          ic, ctui_wm_icons_name(ic, app->icon, NULL), app->icon)
                    : NULL;
-    ctui_wm_buf_add(b, n ? ",{\"id\":" : "{\"id\":", n ? 7 : 6);
+    ctui_buf_add(b, n ? ",{\"id\":" : "{\"id\":", n ? 7 : 6);
     n++;
-    ctui_wm_json_quote(b, app->id);
-    ctui_wm_buf_add(b, ",\"name\":", 8);
-    ctui_wm_json_quote(b, app->name);
-    ctui_wm_buf_add(b, ",\"icon_path\":", 13);
-    ctui_wm_json_quote(b, icon ? icon : "");
-    ctui_wm_buf_add(b, ",\"windows\":[", 12);
+    ctui_json_quote(b, app->id);
+    ctui_buf_add(b, ",\"name\":", 8);
+    ctui_json_quote(b, app->name);
+    ctui_buf_add(b, ",\"icon_path\":", 13);
+    ctui_json_quote(b, icon ? icon : "");
+    ctui_buf_add(b, ",\"windows\":[", 12);
     int m = 0;
     for (int k = 0; k < sv->windows.count; k++) {
       const CTUI_WM_WINDOW *w = &sv->windows.windows[k];
       if (ctui_wm_apps_owns(app, w->app, w->cls)) {
         if (m++) {
-          ctui_wm_buf_add(b, ",", 1);
+          ctui_buf_add(b, ",", 1);
         }
-        ctui_wm_json_quote(b, w->id);
+        ctui_json_quote(b, w->id);
       }
     }
-    ctui_wm_buf_add(b, "]}", 2);
+    ctui_buf_add(b, "]}", 2);
   }
-  ctui_wm_buf_add(b, "]}", 2);
+  ctui_buf_add(b, "]}", 2);
 }
 
 /* --- the tasks row's app menu --- */
@@ -575,34 +574,34 @@ static int is_pinned(const SUPER *sv, const char *id) {
 char *ctui_wm_super_pin_text(const char *text, const char *id, int pin,
                              char *err, size_t err_cap) {
   static const char *const PATH[] = {"launcher", "pinned", NULL};
-  CTUI_WM_JSON *tree = ctui_wm_json_parse(text, err, err_cap);
+  CTUI_JSON *tree = ctui_json_parse(text, err, err_cap);
   if (!tree) {
     return NULL;
   }
-  const CTUI_WM_JSON *list =
-      ctui_wm_json_get(ctui_wm_json_get(tree, "launcher"), "pinned");
-  int count = list && list->type == CTUI_WM_JSON_ARRAY ? list->count : -1;
+  const CTUI_JSON *list =
+      ctui_json_get(ctui_json_get(tree, "launcher"), "pinned");
+  int count = list && list->type == CTUI_JSON_ARRAY ? list->count : -1;
   int at = -1;
   for (int i = 0; i < count && at < 0; i++) {
-    if (same_app(ctui_wm_json_str(&list->items[i], ""), id)) {
+    if (same_app(ctui_json_str(&list->items[i], ""), id)) {
       at = i;
     }
   }
   char *out = NULL;
-  CTUI_WM_JSON v = {.type = CTUI_WM_JSON_STRING, .string = (char *)id};
+  CTUI_JSON v = {.type = CTUI_JSON_STRING, .string = (char *)id};
   if (pin && at >= 0) {
     out = strdup(text);
   } else if (pin && count >= 0) {
     /* the new one last, the user's lines as they were */
     out = ctui_wm_jsonedit_insert(text, PATH, count, &v, err, err_cap);
   } else if (pin) {
-    CTUI_WM_JSON one = {.type = CTUI_WM_JSON_ARRAY, .items = &v, .count = 1};
+    CTUI_JSON one = {.type = CTUI_JSON_ARRAY, .items = &v, .count = 1};
     out = ctui_wm_jsonedit_set(text, PATH, &one, err, err_cap);
   } else {
     /* every entry naming it, from the last (the indices before stay) */
     out = strdup(text);
     for (int i = count - 1; out && i >= 0; i--) {
-      if (same_app(ctui_wm_json_str(&list->items[i], ""), id)) {
+      if (same_app(ctui_json_str(&list->items[i], ""), id)) {
         char item[16];
         snprintf(item, sizeof item, "[%d]", i);
         const char *path[] = {"launcher", "pinned", item, NULL};
@@ -612,7 +611,7 @@ char *ctui_wm_super_pin_text(const char *text, const char *id, int pin,
       }
     }
   }
-  ctui_wm_json_free(tree);
+  ctui_json_free(tree);
   return out;
 }
 
@@ -648,16 +647,16 @@ static void task_pin(SUPER *sv, const char *id, int pin) {
 
 /* the config's own actions for app ("launcher": {"actions"}), keyed by
  * its id with or without ".desktop"; NULL if none */
-static const CTUI_WM_JSON *own_actions(const SUPER *sv, const char *id) {
-  const CTUI_WM_JSON *all = sv->cfg->launcher.actions;
-  const CTUI_WM_JSON *list = ctui_wm_json_get(all, id);
+static const CTUI_JSON *own_actions(const SUPER *sv, const char *id) {
+  const CTUI_JSON *all = sv->cfg->launcher.actions;
+  const CTUI_JSON *list = ctui_json_get(all, id);
   size_t n = strlen(id);
   if (!list && n > 8 && strcmp(id + n - 8, ".desktop") == 0) {
     char bare[256];
     snprintf(bare, sizeof bare, "%.*s", (int)(n - 8), id);
-    list = ctui_wm_json_get(all, bare);
+    list = ctui_json_get(all, bare);
   }
-  return list && list->type == CTUI_WM_JSON_ARRAY ? list : NULL;
+  return list && list->type == CTUI_JSON_ARRAY ? list : NULL;
 }
 
 static void task_menu_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
@@ -685,17 +684,16 @@ static void task_menu_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
           : NULL;
   if (app && id >= TASK_OWN) {
     /* one of the config's: a command line, like the launcher's */
-    const CTUI_WM_JSON *list = own_actions(sv, app->id);
-    const CTUI_WM_JSON *a = list && id - TASK_OWN < list->count
-                                ? &list->items[id - TASK_OWN]
-                                : NULL;
-    const char *line = ctui_wm_json_str(ctui_wm_json_get(a, "exec"), "");
+    const CTUI_JSON *list = own_actions(sv, app->id);
+    const CTUI_JSON *a = list && id - TASK_OWN < list->count
+                             ? &list->items[id - TASK_OWN]
+                             : NULL;
+    const char *line = ctui_json_str(ctui_json_get(a, "exec"), "");
     if (*line) {
       const char *sh = getenv("SHELL");
       const char *argv[] = {sh && *sh ? sh : "/bin/sh", "-c", line, NULL};
-      ctui_wm_super_spawn_run(
-          sv, ctui_wm_json_str(ctui_wm_json_get(a, "name"), line), app->id,
-          argv);
+      ctui_wm_super_spawn_run(sv, ctui_json_str(ctui_json_get(a, "name"), line),
+                              app->id, argv);
     }
     return;
   }
@@ -714,9 +712,9 @@ static void task_item(CTUI_WM_MENU_NODE *root, int id, const char *label) {
   n->label = strdup(label);
 }
 
-void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
-  const char *id = ctui_wm_json_str(ctui_wm_json_get(msg, "id"), "");
-  int launcher = ctui_wm_json_bool(ctui_wm_json_get(msg, "launcher"), 0);
+void ctui_wm_super_task_menu(SUPER *sv, const CTUI_JSON *msg) {
+  const char *id = ctui_json_str(ctui_json_get(msg, "id"), "");
+  int launcher = ctui_json_bool(ctui_json_get(msg, "launcher"), 0);
   const CTUI_WM_WINDOW *win = NULL;
   for (int k = 0; !launcher && sv->windows_on && k < sv->windows.count; k++) {
     if (strcmp(sv->windows.windows[k].id, id) == 0) {
@@ -758,11 +756,10 @@ void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
     for (int i = 0; i < app->action_count; i++) {
       task_item(root, TASK_ACTION + i, app->actions[i].name);
     }
-    const CTUI_WM_JSON *own = own_actions(sv, app->id);
+    const CTUI_JSON *own = own_actions(sv, app->id);
     for (int i = 0; own && i < own->count && i < TASK_OWN; i++) {
-      task_item(
-          root, TASK_OWN + i,
-          ctui_wm_json_str(ctui_wm_json_get(&own->items[i], "name"), "?"));
+      task_item(root, TASK_OWN + i,
+                ctui_json_str(ctui_json_get(&own->items[i], "name"), "?"));
     }
     if (sv->launcher_on) {
       ctui_wm_menu_node_add(root, TASK_ACTION - 2)->separator = 1;

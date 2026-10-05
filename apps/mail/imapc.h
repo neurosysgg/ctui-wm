@@ -9,7 +9,7 @@
 
 #include "conn.h" /* plugins/net's */
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include <stddef.h>
 
@@ -29,7 +29,7 @@ struct CTUI_WM_IMAPC {
   unsigned tag;
   int timeout_ms;
   char caps[2048]; /* " CAP1 CAP2 ", upper-cased (has() looks in it) */
-  CTUI_WM_BUF in;  /* the response being read */
+  CTUI_BUF in;     /* the response being read */
   CTUI_WM_IMAPC_UNTAGGED untagged;
   void *ud;
   char idle_tag[16]; /* while idling: IDLE's tag */
@@ -37,7 +37,7 @@ struct CTUI_WM_IMAPC {
   /* the last COPYUID a response carried (RFC 4315): the destination's
    * UIDVALIDITY (-1 none), the source's and the copies' UIDs as sets */
   long long copy_validity;
-  CTUI_WM_BUF copy_src, copy_dst;
+  CTUI_BUF copy_src, copy_dst;
 };
 
 /* connected to host:port (TLS from the start, or after STARTTLS), its
@@ -161,7 +161,7 @@ int ctui_wm_imapc_head(CTUI_WM_IMAPC *s, unsigned uid, CTUI_WM_MAIL_HEAD *h,
  * 0, or -1. A section the server didn't send stays empty. */
 int ctui_wm_imapc_sections(CTUI_WM_IMAPC *s, unsigned uid,
                            const char *const *secs, int n, long long max,
-                           CTUI_WM_BUF *out, char *err, size_t err_cap);
+                           CTUI_BUF *out, char *err, size_t err_cap);
 
 /* flags (\Seen, as the server takes them) added (add 1) or taken off a message:
  * UID STORE uid +FLAGS.SILENT (...). 0, or -1 */

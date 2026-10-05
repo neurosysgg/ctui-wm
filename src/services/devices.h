@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_DEVICES_H
 #define CTUI_WM_DEVICES_H
 
-#include "base/buf.h"
 #include "base/bus.h"
+#include "json/buf.h"
 
 #include <stdint.h>
 
@@ -90,7 +90,7 @@ void ctui_wm_devices_size(uint64_t bytes, char *out, size_t cap);
  * device. name: the label, else udisks' name hint, else "<size> volume";
  * mount: "" if not mounted; state: "mounted", "unmounted", "mounting",
  * "unmounting", "removing"; error: "" or a short reason. */
-void ctui_wm_devices_json(const CTUI_WM_DEVICES *dv, CTUI_WM_BUF *out);
+void ctui_wm_devices_json(const CTUI_WM_DEVICES *dv, CTUI_BUF *out);
 
 /* the drives that got a shown volume plugged in (see "fresh") since the
  * last call, each once, into drives (paths into the store: valid until

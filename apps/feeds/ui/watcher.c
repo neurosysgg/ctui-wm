@@ -441,7 +441,7 @@ static void list_done(JOB *j, int rc) {
   if (i >= 0) {
     char label[512], err[512];
     ctui_wm_feeds_list_label(&g.s.lists[i], label, sizeof label);
-    CTUI_WM_BUF names = {0};
+    CTUI_BUF names = {0};
     int ok = rc == CTUI_WM_FEEDS_SVC_DONE;
     int added = ctui_wm_feeds_list_synced(
         &g.s, i, job.svc->follows, job.svc->nfollows, ok ? NULL : job.svc->err,
@@ -520,12 +520,12 @@ static void tell_news(void) {
       const NEWS *n = &g.news[i];
       char summary[400];
       snprintf(summary, sizeof summary, "%d new: %s", n->fresh, n->label);
-      CTUI_WM_BUF body = {0};
+      CTUI_BUF body = {0};
       for (int k = 0; k < n->ntitles; k++) {
-        ctui_wm_buf_printf(&body, "%s%s", k ? "\n" : "", n->titles[k]);
+        ctui_buf_printf(&body, "%s%s", k ? "\n" : "", n->titles[k]);
       }
       if (n->fresh > n->ntitles) {
-        ctui_wm_buf_printf(&body, "\n... and %d more", n->fresh - n->ntitles);
+        ctui_buf_printf(&body, "\n... and %d more", n->fresh - n->ntitles);
       }
       ctui_wm_tray_notify(&g.tray, "application-rss+xml", summary, body.s, NULL,
                           n->url);
@@ -533,16 +533,16 @@ static void tell_news(void) {
     }
   } else {
     int total = 0;
-    CTUI_WM_BUF body = {0};
+    CTUI_BUF body = {0};
     for (int i = 0; i < g.nnews; i++) {
       total += g.news[i].fresh;
       if (i < 8) {
-        ctui_wm_buf_printf(&body, "%s%s: %d", i ? "\n" : "", g.news[i].label,
-                           g.news[i].fresh);
+        ctui_buf_printf(&body, "%s%s: %d", i ? "\n" : "", g.news[i].label,
+                        g.news[i].fresh);
       }
     }
     if (g.nnews > 8) {
-      ctui_wm_buf_printf(&body, "\n... and %d more feeds", g.nnews - 8);
+      ctui_buf_printf(&body, "\n... and %d more feeds", g.nnews - 8);
     }
     char summary[128];
     snprintf(summary, sizeof summary, "%d new items in %d feeds", total,

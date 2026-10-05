@@ -91,60 +91,59 @@ static int box_path(const char *dir, const char *mailbox, char *out,
 /* --- writing --- */
 
 /* s with tabs, line breaks and other control bytes as spaces appended */
-static void add_clean(CTUI_WM_BUF *b, const char *s) {
+static void add_clean(CTUI_BUF *b, const char *s) {
   for (const char *p = s; *p; p++) {
     char c = (unsigned char)*p < ' ' || *p == 0x7f ? ' ' : *p;
-    ctui_wm_buf_add(b, &c, 1);
+    ctui_buf_add(b, &c, 1);
   }
 }
 
 void ctui_wm_mail_hcache_box_format(const char *mailbox,
-                                    const CTUI_WM_MAIL_BOX *b,
-                                    CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, BOX_MAGIC, strlen(BOX_MAGIC));
-  ctui_wm_buf_add(out, "mailbox ", 8);
+                                    const CTUI_WM_MAIL_BOX *b, CTUI_BUF *out) {
+  ctui_buf_add(out, BOX_MAGIC, strlen(BOX_MAGIC));
+  ctui_buf_add(out, "mailbox ", 8);
   add_clean(out, mailbox);
-  ctui_wm_buf_printf(out, "\nvalidity %lld\nmodseq %lld\nuidnext %lld\nuids ",
-                     b->validity, b->modseq, b->uidnext);
-  CTUI_WM_BUF set = {0};
+  ctui_buf_printf(out, "\nvalidity %lld\nmodseq %lld\nuidnext %lld\nuids ",
+                  b->validity, b->modseq, b->uidnext);
+  CTUI_BUF set = {0};
   ctui_wm_imap_set_of(&set, b->uids, b->n);
   if (set.s) {
-    ctui_wm_buf_add(out, set.s, set.len);
+    ctui_buf_add(out, set.s, set.len);
   }
   free(set.s);
-  ctui_wm_buf_add(out, "\n", 1);
+  ctui_buf_add(out, "\n", 1);
   for (int i = 0; i < b->nsums; i++) {
     const CTUI_WM_MAIL_SUMMARY *m = &b->sums[i];
-    ctui_wm_buf_printf(out, "m %u %u %lld %lld\t", m->uid, m->flags, m->date,
-                       m->size);
+    ctui_buf_printf(out, "m %u %u %lld %lld\t", m->uid, m->flags, m->date,
+                    m->size);
     add_clean(out, m->from);
-    ctui_wm_buf_add(out, "\t", 1);
+    ctui_buf_add(out, "\t", 1);
     add_clean(out, m->to);
-    ctui_wm_buf_add(out, "\t", 1);
+    ctui_buf_add(out, "\t", 1);
     add_clean(out, m->subject);
-    ctui_wm_buf_add(out, "\n", 1);
+    ctui_buf_add(out, "\n", 1);
   }
 }
 
 void ctui_wm_mail_hcache_folders_format(const CTUI_WM_MAIL_FOLDER *f, int n,
-                                        CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, FOLDERS_MAGIC, strlen(FOLDERS_MAGIC));
+                                        CTUI_BUF *out) {
+  ctui_buf_add(out, FOLDERS_MAGIC, strlen(FOLDERS_MAGIC));
   for (int i = 0; i < n; i++) {
     if (strpbrk(f[i].name, "\t\r\n")) {
       continue; /* a name we couldn't read back */
     }
-    ctui_wm_buf_printf(out, "f %d %d %d %d %lld %lld\t",
-                       (unsigned char)f[i].delim, f[i].depth, f[i].special,
-                       f[i].noselect, f[i].messages, f[i].unseen);
-    ctui_wm_buf_add(out, f[i].name, strlen(f[i].name));
-    ctui_wm_buf_add(out, "\t", 1);
+    ctui_buf_printf(out, "f %d %d %d %d %lld %lld\t", (unsigned char)f[i].delim,
+                    f[i].depth, f[i].special, f[i].noselect, f[i].messages,
+                    f[i].unseen);
+    ctui_buf_add(out, f[i].name, strlen(f[i].name));
+    ctui_buf_add(out, "\t", 1);
     add_clean(out, f[i].label);
-    ctui_wm_buf_add(out, "\n", 1);
+    ctui_buf_add(out, "\n", 1);
   }
 }
 
 /* text written to path through a temporary file renamed in: 0, or -1 */
-static int write_file(const char *dir, const char *path, const CTUI_WM_BUF *b) {
+static int write_file(const char *dir, const char *path, const CTUI_BUF *b) {
   if (mkdirs(dir) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:MAIL] - can't make %s: %s\n", dir,
               strerror(errno));
@@ -188,7 +187,7 @@ int ctui_wm_mail_hcache_box_save(const char *dir, const char *mailbox,
   if (box_path(dir, mailbox, path, sizeof path) != 0) {
     return -1;
   }
-  CTUI_WM_BUF t = {0};
+  CTUI_BUF t = {0};
   ctui_wm_mail_hcache_box_format(mailbox, b, &t);
   int rc = t.s ? write_file(dir, path, &t) : -1;
   free(t.s);
@@ -201,7 +200,7 @@ int ctui_wm_mail_hcache_folders_save(const char *dir,
   if (snprintf(path, sizeof path, "%s/folders", dir) >= (int)sizeof path) {
     return -1;
   }
-  CTUI_WM_BUF t = {0};
+  CTUI_BUF t = {0};
   ctui_wm_mail_hcache_folders_format(f, n, &t);
   int rc = t.s ? write_file(dir, path, &t) : -1;
   free(t.s);
@@ -322,7 +321,7 @@ int ctui_wm_mail_hcache_box_parse(const char *text, size_t n,
   }
   p += ml;
   /* the name as written (cleaned) must be mailbox's */
-  CTUI_WM_BUF want = {0};
+  CTUI_BUF want = {0};
   add_clean(&want, mailbox);
   int same = next_line(&p, end, &s, &len) == 0 &&
              (v = keyed(s, len, "mailbox", &vl)) != NULL && vl == want.len &&
@@ -443,11 +442,11 @@ static long long read_file(const char *path, char **out) {
   if (!fp) {
     return -1;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   char chunk[65536];
   for (;;) {
     size_t got = fread(chunk, 1, sizeof chunk, fp);
-    ctui_wm_buf_add(&b, chunk, got);
+    ctui_buf_add(&b, chunk, got);
     if (got < sizeof chunk || (long long)b.len >= MAX_FILE) {
       break;
     }

@@ -294,37 +294,37 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
   for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
     bind(out, DEFAULT_KEYS[i].key, DEFAULT_KEYS[i].action, err, err_cap);
   }
-  const CTUI_WM_JSON *wm = cfg ? cfg->wm : NULL;
+  const CTUI_JSON *wm = cfg ? cfg->wm : NULL;
   if (ctui_wm_rwm_input_load(wm, &out->input, err, err_cap) != 0) {
     return -1;
   }
   if (!wm) {
     return 0;
   }
-  out->border = ctui_wm_json_int(ctui_wm_json_get(wm, "border"), 2);
-  out->padding = ctui_wm_json_int(ctui_wm_json_get(wm, "padding"), 0);
-  out->frames = ctui_wm_json_bool(ctui_wm_json_get(wm, "frames"), 1);
-  const CTUI_WM_JSON *sweep = ctui_wm_json_get(wm, "sweep");
+  out->border = ctui_json_int(ctui_json_get(wm, "border"), 2);
+  out->padding = ctui_json_int(ctui_json_get(wm, "padding"), 0);
+  out->frames = ctui_json_bool(ctui_json_get(wm, "frames"), 1);
+  const CTUI_JSON *sweep = ctui_json_get(wm, "sweep");
   if (sweep) {
-    const char *cmd = ctui_wm_json_str(sweep, NULL);
+    const char *cmd = ctui_json_str(sweep, NULL);
     if (!cmd) {
       snprintf(err, err_cap, "\"wm\" \"sweep\" must be a command (\"\" = off)");
       return -1;
     }
     out->sweep = *cmd ? cmd : NULL;
   }
-  const CTUI_WM_JSON *cursor = ctui_wm_json_get(wm, "cursor");
-  const CTUI_WM_JSON *cursor_size = ctui_wm_json_get(wm, "cursor_size");
+  const CTUI_JSON *cursor = ctui_json_get(wm, "cursor");
+  const CTUI_JSON *cursor_size = ctui_json_get(wm, "cursor_size");
   if (cursor) {
-    out->cursor = ctui_wm_json_str(cursor, NULL);
+    out->cursor = ctui_json_str(cursor, NULL);
     if (!out->cursor || !*out->cursor) {
       snprintf(err, err_cap, "\"wm\" \"cursor\" must be a theme's name");
       return -1;
     }
   }
   if (cursor_size) {
-    out->cursor_size = ctui_wm_json_int(cursor_size, 0);
-    if (cursor_size->type != CTUI_WM_JSON_NUMBER || out->cursor_size < 8 ||
+    out->cursor_size = ctui_json_int(cursor_size, 0);
+    if (cursor_size->type != CTUI_JSON_NUMBER || out->cursor_size < 8 ||
         out->cursor_size > 256) {
       snprintf(err, err_cap, "\"wm\" \"cursor_size\" is px, 8 to 256");
       return -1;
@@ -337,19 +337,19 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
   const char *colors[] = {"active", "inactive"};
   uint8_t *rgba[] = {out->active, out->inactive};
   for (int i = 0; i < 2; i++) {
-    const CTUI_WM_JSON *c = ctui_wm_json_get(wm, colors[i]);
-    if (c && parse_rgb(ctui_wm_json_str(c, NULL), rgba[i]) != 0) {
+    const CTUI_JSON *c = ctui_json_get(wm, colors[i]);
+    if (c && parse_rgb(ctui_json_str(c, NULL), rgba[i]) != 0) {
       snprintf(err, err_cap, "\"wm\" \"%s\" must be \"#rrggbb\"", colors[i]);
       return -1;
     }
   }
-  const CTUI_WM_JSON *keys = ctui_wm_json_get(wm, "keys");
-  if (keys && keys->type != CTUI_WM_JSON_OBJECT) {
+  const CTUI_JSON *keys = ctui_json_get(wm, "keys");
+  if (keys && keys->type != CTUI_JSON_OBJECT) {
     snprintf(err, err_cap, "\"wm\" \"keys\" must be an object");
     return -1;
   }
   for (size_t i = 0; keys && i < (size_t)keys->count; i++) {
-    const char *action = ctui_wm_json_str(&keys->items[i], NULL);
+    const char *action = ctui_json_str(&keys->items[i], NULL);
     if (!action) {
       snprintf(err, err_cap, "\"wm\" \"keys\" \"%s\" must be a string",
                keys->keys[i]);
@@ -359,8 +359,8 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
       return -1;
     }
   }
-  const CTUI_WM_JSON *rules = ctui_wm_json_get(wm, "rules");
-  if (rules && rules->type != CTUI_WM_JSON_ARRAY) {
+  const CTUI_JSON *rules = ctui_json_get(wm, "rules");
+  if (rules && rules->type != CTUI_JSON_ARRAY) {
     snprintf(err, err_cap, "\"wm\" \"rules\" must be a list");
     return -1;
   }
@@ -371,22 +371,22 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
     }
   }
   for (int i = 0; rules && i < rules->count; i++) {
-    const CTUI_WM_JSON *o = &rules->items[i];
-    const char *app_id = ctui_wm_json_str(ctui_wm_json_get(o, "app_id"), NULL);
-    if (o->type != CTUI_WM_JSON_OBJECT || !app_id || !*app_id) {
+    const CTUI_JSON *o = &rules->items[i];
+    const char *app_id = ctui_json_str(ctui_json_get(o, "app_id"), NULL);
+    if (o->type != CTUI_JSON_OBJECT || !app_id || !*app_id) {
       snprintf(err, err_cap, "\"wm\" \"rules\" %d: needs an \"app_id\"", i + 1);
       return -1;
     }
     CTUI_WM_RWM_RULE *rule = &out->rules[out->rule_count++];
     *rule = (CTUI_WM_RWM_RULE){app_id, -1, -1, NULL, NULL};
-    const CTUI_WM_JSON *frame = ctui_wm_json_get(o, "frame");
-    const CTUI_WM_JSON *fl = ctui_wm_json_get(o, "float");
-    const CTUI_WM_JSON *zone = ctui_wm_json_get(o, "zone");
-    const CTUI_WM_JSON *output = ctui_wm_json_get(o, "output");
-    rule->frame = frame ? ctui_wm_json_bool(frame, 0) : -1;
-    rule->floating = fl ? ctui_wm_json_bool(fl, 0) : -1;
-    rule->zone = zone ? ctui_wm_json_str(zone, NULL) : NULL;
-    rule->output = output ? ctui_wm_json_str(output, NULL) : NULL;
+    const CTUI_JSON *frame = ctui_json_get(o, "frame");
+    const CTUI_JSON *fl = ctui_json_get(o, "float");
+    const CTUI_JSON *zone = ctui_json_get(o, "zone");
+    const CTUI_JSON *output = ctui_json_get(o, "output");
+    rule->frame = frame ? ctui_json_bool(frame, 0) : -1;
+    rule->floating = fl ? ctui_json_bool(fl, 0) : -1;
+    rule->zone = zone ? ctui_json_str(zone, NULL) : NULL;
+    rule->output = output ? ctui_json_str(output, NULL) : NULL;
     if ((zone && (!rule->zone || !*rule->zone)) ||
         (output && (!rule->output || !*rule->output))) {
       snprintf(err, err_cap,

@@ -68,7 +68,7 @@ static void xml(const uint8_t *data, size_t size) {
       ctui_wm_xml_attr(&x, "href", &v, &len);
       /* by turns: its content raw, as text, or looked into */
       if (++k % 3 != 0) {
-        CTUI_WM_BUF b = {0};
+        CTUI_BUF b = {0};
         ctui_wm_xml_content(&x, k % 3 == 1, &b);
         free(b.s);
         last = x.at;
@@ -91,7 +91,7 @@ static void charset(const uint8_t *data, size_t size) {
   size_t n = size - (size_t)(text - (const char *)data);
   char *buf = malloc(n ? n : 1);
   memcpy(buf, text, n);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_charset_utf8(label, buf, n, &b);
   FUZZ_CHECK(!b.s || fuzz_utf8_ok(b.s, b.len), "not UTF-8 out of %s", label);
   char cs[48];

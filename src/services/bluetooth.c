@@ -3,7 +3,7 @@
 
 #include "services/bluetooth.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -176,23 +176,23 @@ static int device_cmp(const void *pa, const void *pb) {
   return c ? c : strcmp(a->path, b->path);
 }
 
-void ctui_wm_bluetooth_json(const CTUI_WM_BLUETOOTH *bt, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(out, "{\"bluetooth\":{\"loaded\":%s,\"adapter\":",
-                     bt->loaded ? "true" : "false");
+void ctui_wm_bluetooth_json(const CTUI_WM_BLUETOOTH *bt, CTUI_BUF *out) {
+  ctui_buf_printf(out, "{\"bluetooth\":{\"loaded\":%s,\"adapter\":",
+                  bt->loaded ? "true" : "false");
   const CTUI_WM_BT_ADAPTER *a = ctui_wm_bluetooth_main(bt);
   if (!a) {
-    ctui_wm_buf_printf(out, "null,\"devices\":[]}}");
+    ctui_buf_printf(out, "null,\"devices\":[]}}");
     return;
   }
-  ctui_wm_buf_add(out, "{\"name\":", 8);
-  ctui_wm_json_quote(out, str(a->name));
-  ctui_wm_buf_printf(out,
-                     ",\"powered\":%s,\"blocked\":%s,\"discovering\":%s},"
-                     "\"devices\":[",
-                     a->powered ? "true" : "false",
-                     strcmp(str(a->power_state), "off-blocked") == 0 ? "true"
-                                                                     : "false",
-                     a->discovering ? "true" : "false");
+  ctui_buf_add(out, "{\"name\":", 8);
+  ctui_json_quote(out, str(a->name));
+  ctui_buf_printf(out,
+                  ",\"powered\":%s,\"blocked\":%s,\"discovering\":%s},"
+                  "\"devices\":[",
+                  a->powered ? "true" : "false",
+                  strcmp(str(a->power_state), "off-blocked") == 0 ? "true"
+                                                                  : "false",
+                  a->discovering ? "true" : "false");
   const CTUI_WM_BT_DEVICE *order[bt->device_count + 1];
   int n = 0;
   for (int i = 0; i < bt->device_count; i++) {
@@ -205,14 +205,14 @@ void ctui_wm_bluetooth_json(const CTUI_WM_BLUETOOTH *bt, CTUI_WM_BUF *out) {
   qsort(order, (size_t)n, sizeof *order, device_cmp);
   for (int i = 0; i < n; i++) {
     const CTUI_WM_BT_DEVICE *d = order[i];
-    ctui_wm_buf_add(out, i ? ",{\"address\":" : "{\"address\":", i ? 12 : 11);
-    ctui_wm_json_quote(out, str(d->address));
-    ctui_wm_buf_add(out, ",\"name\":", 8);
-    ctui_wm_json_quote(out, str(d->name));
-    ctui_wm_buf_printf(out, ",\"kind\":\"%s\",\"state\":\"%s\",\"battery\":%d}",
-                       kind_of(d->icon), state_of(d), d->battery);
+    ctui_buf_add(out, i ? ",{\"address\":" : "{\"address\":", i ? 12 : 11);
+    ctui_json_quote(out, str(d->address));
+    ctui_buf_add(out, ",\"name\":", 8);
+    ctui_json_quote(out, str(d->name));
+    ctui_buf_printf(out, ",\"kind\":\"%s\",\"state\":\"%s\",\"battery\":%d}",
+                    kind_of(d->icon), state_of(d), d->battery);
   }
-  ctui_wm_buf_add(out, "]}}", 3);
+  ctui_buf_add(out, "]}}", 3);
 }
 
 /* --- reading properties --- */

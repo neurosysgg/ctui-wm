@@ -39,9 +39,9 @@ static CTUI_WM_WIZVIEW_LIGHT *shown(CTUI_WM_WIZVIEW *v) {
   return v->at < v->count ? &v->lights[v->at] : NULL;
 }
 
-int ctui_wm_wizview_load(CTUI_WM_WIZVIEW *v, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *b = ctui_wm_json_get(msg, "battery");
-  if (!b || b->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_wizview_load(CTUI_WM_WIZVIEW *v, const CTUI_JSON *msg) {
+  const CTUI_JSON *b = ctui_json_get(msg, "battery");
+  if (!b || b->type != CTUI_JSON_OBJECT) {
     return 0;
   }
   /* stay on the light shown, wherever it is now */
@@ -50,28 +50,27 @@ int ctui_wm_wizview_load(CTUI_WM_WIZVIEW *v, const CTUI_WM_JSON *msg) {
     snprintf(was, sizeof was, "%s", shown(v)->id);
   }
   ctui_wm_wizview_clear(v);
-  const CTUI_WM_JSON *ds = ctui_wm_json_get(b, "displays");
-  for (int i = 0; ds && ds->type == CTUI_WM_JSON_ARRAY && i < ds->count &&
+  const CTUI_JSON *ds = ctui_json_get(b, "displays");
+  for (int i = 0; ds && ds->type == CTUI_JSON_ARRAY && i < ds->count &&
                   v->count < CTUI_WM_WIZVIEW_MAX;
        i++) {
-    const CTUI_WM_JSON *j = &ds->items[i];
-    if (strcmp(ctui_wm_json_str(ctui_wm_json_get(j, "kind"), ""), "light")) {
+    const CTUI_JSON *j = &ds->items[i];
+    if (strcmp(ctui_json_str(ctui_json_get(j, "kind"), ""), "light")) {
       continue;
     }
     CTUI_WM_WIZVIEW_LIGHT *l = &v->lights[v->count++];
-    l->id = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "name"), ""));
-    l->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
-    l->on = ctui_wm_json_bool(ctui_wm_json_get(j, "on"), 0);
-    l->online = ctui_wm_json_bool(ctui_wm_json_get(j, "online"), 0);
-    l->dimming = ctui_wm_json_int(ctui_wm_json_get(j, "percent"), 0);
-    l->temp = ctui_wm_json_int(ctui_wm_json_get(j, "temp"), 0);
-    l->temp_min = ctui_wm_json_int(ctui_wm_json_get(j, "temp_min"), 2200);
-    l->temp_max = ctui_wm_json_int(ctui_wm_json_get(j, "temp_max"), 6500);
+    l->id = strdup(ctui_json_str(ctui_json_get(j, "name"), ""));
+    l->label = strdup(ctui_json_str(ctui_json_get(j, "label"), ""));
+    l->on = ctui_json_bool(ctui_json_get(j, "on"), 0);
+    l->online = ctui_json_bool(ctui_json_get(j, "online"), 0);
+    l->dimming = ctui_json_int(ctui_json_get(j, "percent"), 0);
+    l->temp = ctui_json_int(ctui_json_get(j, "temp"), 0);
+    l->temp_min = ctui_json_int(ctui_json_get(j, "temp_min"), 2200);
+    l->temp_max = ctui_json_int(ctui_json_get(j, "temp_max"), 6500);
     snprintf(l->scene, sizeof l->scene, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(j, "scene"), ""));
+             ctui_json_str(ctui_json_get(j, "scene"), ""));
     unsigned rgb = 0xffffff;
-    sscanf(ctui_wm_json_str(ctui_wm_json_get(j, "rgb"), "#ffffff"), "#%6x",
-           &rgb);
+    sscanf(ctui_json_str(ctui_json_get(j, "rgb"), "#ffffff"), "#%6x", &rgb);
     l->rgb[0] = (unsigned char)(rgb >> 16);
     l->rgb[1] = (unsigned char)(rgb >> 8);
     l->rgb[2] = (unsigned char)rgb;
@@ -257,11 +256,11 @@ void ctui_wm_wizview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* {"cmd":"lights","id","action":"set",<what>} */
 static int set_cmd(const CTUI_WM_WIZVIEW_LIGHT *l, const char *what, char *out,
                    size_t cap) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"lights\",\"id\":");
-  ctui_wm_json_quote(&b, l->id);
-  ctui_wm_buf_printf(&b, ",\"action\":\"set\",%s}", what);
-  return ctui_wm_buf_move(&b, out, cap);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"lights\",\"id\":");
+  ctui_json_quote(&b, l->id);
+  ctui_buf_printf(&b, ",\"action\":\"set\",%s}", what);
+  return ctui_buf_move(&b, out, cap);
 }
 
 static int bar_value(const CTUI_WM_WIZVIEW_HIT *hit, int col) {
@@ -284,11 +283,11 @@ static int bar_cmd(const CTUI_WM_WIZVIEW_LIGHT *l, CTUI_WM_WIZVIEW_WHAT what,
 }
 
 static int toggle_cmd(const CTUI_WM_WIZVIEW_LIGHT *l, char *out, size_t cap) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"lights\",\"action\":\"toggle\",\"id\":");
-  ctui_wm_json_quote(&b, l->id);
-  ctui_wm_buf_add(&b, "}", 1);
-  return ctui_wm_buf_move(&b, out, cap);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"lights\",\"action\":\"toggle\",\"id\":");
+  ctui_json_quote(&b, l->id);
+  ctui_buf_add(&b, "}", 1);
+  return ctui_buf_move(&b, out, cap);
 }
 
 static int swatch_cmd(const CTUI_WM_WIZVIEW_LIGHT *l, int i, char *out,
@@ -478,7 +477,7 @@ static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 1;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_WIZVIEW *v = conn->widget->widget_data;
   if (!msg) {
     ctui_wm_wizview_clear(v);
@@ -497,18 +496,17 @@ static void setup(CTUI_WIDGET *self) {
   ctui_wm_hubconn_start(&v->conn);
 }
 
-CTUI_WIDGET *ctui_wm_wizview_build(const CTUI_WM_JSON *s, char *err,
-                                   size_t cap) {
+CTUI_WIDGET *ctui_wm_wizview_build(const CTUI_JSON *s, char *err, size_t cap) {
   (void)err;
   (void)cap;
   CTUI_WM_WIZVIEW *v = malloc(sizeof *v);
   *v = ctui_wm_wizview_make();
-  const char *arg = ctui_wm_json_str(ctui_wm_json_get(s, "arg"), "");
+  const char *arg = ctui_json_str(ctui_json_get(s, "arg"), "");
   v->want = *arg ? strdup(arg) : NULL;
-  v->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), v->fg);
-  v->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), v->bg);
-  v->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), v->dim_fg);
-  v->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), v->sel_fg);
+  v->fg = ctui_wm_color(ctui_json_get(s, "fg"), v->fg);
+  v->bg = ctui_wm_color(ctui_json_get(s, "bg"), v->bg);
+  v->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), v->dim_fg);
+  v->sel_fg = ctui_wm_color(ctui_json_get(s, "sel_fg"), v->sel_fg);
   CTUI_WIDGET *w = malloc(sizeof *w);
   *w = ctui_widget_make(0, 0, 0, 0, v, ctui_wm_wizview_render, NULL);
   ctui_wm_after_init(w, setup);

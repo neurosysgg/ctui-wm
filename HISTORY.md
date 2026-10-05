@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 154, part 3 (2026-10-05): **the overhaul's m2: JSON and the
+look moved into ctui** (`mus_overhaul.md` "m2"; ctui 7b66e9e pushed,
+committed with the submodule bump; the user's go).
+- ctui's new `src/json/` (buf, json) and `src/look/` (look, lookconf,
+  paint, control, picto, filter, resample, png, icon, drawn), renamed
+  `ctui_wm_` -> `ctui_` (`CTUI_LOOK_*` for the look's kinds), drawn's
+  cache dir a setting; json_test and look_test along. ctui 770/0 plain
+  and SAN.
+- ctui-wm: the copies gone, ~7,500 identifiers renamed by an exact table,
+  201 files reformatted; `src/widgets/lookicons.c` keeps the icon-theme
+  side (ctui-wm's runtime dir as the cache: image names unchanged).
+  Makefile, deps.py, the export for moz.so. 4742/0 plain and SAN, lint 0
+  new, fuzz json/jsonedit clean. ctui-mus compatibility: builds, 436/0,
+  screens identical.
+- Gotcha: switching SAN / plain removes the top-level binaries and
+  plugins by design (the Makefile's flavour check) -- a plain `make`
+  after a SAN run puts them back.
+
 Session 154, part 2 (2026-10-05): **the ctui-mus overhaul's m1 built**
 (ctui-mus d68895d, user-confirmed; `mus_overhaul.md` "m1" has the whole
 of it).

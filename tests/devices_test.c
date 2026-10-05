@@ -20,11 +20,11 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = comp->rows;
 }
 
-static CTUI_WM_JSON *snapshot(const CTUI_WM_DEVICES *dv) {
-  CTUI_WM_BUF b = {0};
+static CTUI_JSON *snapshot(const CTUI_WM_DEVICES *dv) {
+  CTUI_BUF b = {0};
   ctui_wm_devices_json(dv, &b);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "devices JSON parses and is one line");
   free(b.s);
@@ -32,10 +32,10 @@ static CTUI_WM_JSON *snapshot(const CTUI_WM_DEVICES *dv) {
 }
 
 static void load(const CTUI_WM_DEVICES *dv, CTUI_WM_DEVVIEW *view) {
-  CTUI_WM_JSON *msg = snapshot(dv);
+  CTUI_JSON *msg = snapshot(dv);
   CTUI_TEST_ASSERT(ctui_wm_devview_load(view, msg),
                    "widget takes the snapshot");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 }
 
 static CTUI_SCREEN *render(CTUI_WM_DEVVIEW *view, int rows, int cols) {
@@ -65,18 +65,18 @@ static CTUI_WM_DEV_VOLUME *volume(CTUI_WM_DEVICES *dv, const char *path,
   return v;
 }
 
-static const CTUI_WM_JSON *vol_at(const CTUI_WM_JSON *msg, int i) {
-  const CTUI_WM_JSON *vols =
-      ctui_wm_json_get(ctui_wm_json_get(msg, "devices"), "volumes");
+static const CTUI_JSON *vol_at(const CTUI_JSON *msg, int i) {
+  const CTUI_JSON *vols =
+      ctui_json_get(ctui_json_get(msg, "devices"), "volumes");
   return vols && i < vols->count ? &vols->items[i] : NULL;
 }
 
-static const char *field(const CTUI_WM_JSON *v, const char *key) {
-  return ctui_wm_json_str(ctui_wm_json_get(v, key), "?");
+static const char *field(const CTUI_JSON *v, const char *key) {
+  return ctui_json_str(ctui_json_get(v, key), "?");
 }
 
-static int count(const CTUI_WM_JSON *msg) {
-  return ctui_wm_json_get(ctui_wm_json_get(msg, "devices"), "volumes")->count;
+static int count(const CTUI_JSON *msg) {
+  return ctui_json_get(ctui_json_get(msg, "devices"), "volumes")->count;
 }
 
 int main(void) {
@@ -128,31 +128,30 @@ int main(void) {
   volume(&dv, "/block/loop0", "/", "/dev/loop0", "img", 1000, NULL);
   dv.loaded = 1; /* what GetManagedObjects listed */
 
-  CTUI_WM_JSON *msg = snapshot(&dv);
+  CTUI_JSON *msg = snapshot(&dv);
   CTUI_TEST_ASSERT(count(msg) == 3,
                    "removable drives only; no swap, no hidden, no loop");
   CTUI_TEST_ASSERT(
       strcmp(field(vol_at(msg, 0), "name"), "HOLIDAY") == 0 &&
-          ctui_wm_json_bool(ctui_wm_json_get(vol_at(msg, 0), "optical"), 0) &&
+          ctui_json_bool(ctui_json_get(vol_at(msg, 0), "optical"), 0) &&
           strcmp(field(vol_at(msg, 1), "name"), "STICK") == 0 &&
           strcmp(field(vol_at(msg, 1), "state"), "mounted") == 0 &&
           strcmp(field(vol_at(msg, 1), "mount"), "/run/media/me/STICK") == 0 &&
           strcmp(field(vol_at(msg, 1), "size"), "32 GB") == 0 &&
           strcmp(field(vol_at(msg, 2), "name"), "1.5 GB volume") == 0 &&
           strcmp(field(vol_at(msg, 2), "state"), "unmounted") == 0 &&
-          ctui_wm_json_bool(ctui_wm_json_get(vol_at(msg, 2), "removable"), 0),
+          ctui_json_bool(ctui_json_get(vol_at(msg, 2), "removable"), 0),
       "by drive, then device; an unlabeled one named by its size");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 
   dv.show_all = 1;
   msg = snapshot(&dv);
   CTUI_TEST_ASSERT(
       count(msg) == 5 && strcmp(field(vol_at(msg, 3), "name"), "nvme") == 0 &&
-          !ctui_wm_json_bool(ctui_wm_json_get(vol_at(msg, 3), "removable"),
-                             1) &&
+          !ctui_json_bool(ctui_json_get(vol_at(msg, 3), "removable"), 1) &&
           strcmp(field(vol_at(msg, 4), "name"), "Windows") == 0,
       "\"all\": fixed disks after, but not what the system mounted (/)");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   dv.show_all = 0;
 
   dv.volumes[1].busy = "removing";
@@ -161,7 +160,7 @@ int main(void) {
   CTUI_TEST_ASSERT(strcmp(field(vol_at(msg, 1), "state"), "removing") == 0 &&
                        strcmp(field(vol_at(msg, 2), "error"), "in use") == 0,
                    "our state and the last refusal");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   CTUI_TEST_ASSERT(ctui_wm_devices_command(&dv, "mount", "/block/sdc2") == -1,
                    "no bus: commands refused");
   CTUI_TEST_ASSERT(strcmp(ctui_wm_devices_mount_of(&dv, "/block/sdc1"),

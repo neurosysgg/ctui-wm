@@ -81,12 +81,12 @@ void ctui_wm_webview_init(CTUI_WM_WEBVIEW *w, const CTUI_WM_APPSHELL *sh,
   w->hover = -1;
   w->look = sh->has_look;
   if (w->look) {
-    const CTUI_WM_LOOK *l = &sh->look;
+    const CTUI_LOOK *l = &sh->look;
     ctui_wm_pagelook_roles(l, w->roles);
-    w->face = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_FACE);
-    w->paper = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_GROOVE);
-    w->text = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_TEXT);
-    w->accent = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_ACCENT);
+    w->face = ctui_wm_pagelook_rgb(l, CTUI_LOOK_FACE);
+    w->paper = ctui_wm_pagelook_rgb(l, CTUI_LOOK_GROOVE);
+    w->text = ctui_wm_pagelook_rgb(l, CTUI_LOOK_TEXT);
+    w->accent = ctui_wm_pagelook_rgb(l, CTUI_LOOK_ACCENT);
     w->dim = ctui_wm_pagelook_mix(w->text, w->face, 40);
   }
   ctui_wm_page_init(&w->page, fx);
@@ -117,7 +117,7 @@ void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows) {
   w->vp_rows = w->vp_want_rows = rows;
   w->vp_dark = !w->look || luma < 128;
   ctui_wm_markup_set_viewport(cols, rows, w->vp_dark);
-  if (ctui_wm_drawn_on()) {
+  if (ctui_drawn_on()) {
     /* pictures where the look draws: their decoders only then */
     char err[256];
     const CTUI_WM_PLUGIN *img =
@@ -232,7 +232,7 @@ int ctui_wm_webview_layout(CTUI_WM_WEBVIEW *w) {
   /* pictures at their own size in the cells kitty says it has (a font
    * size changed comes with a resize) */
   int cw = 0, ch = 0;
-  if (ctui_wm_drawn_on() && ctui_wm_drawn_cell_px(&cw, &ch) == 0 &&
+  if (ctui_drawn_on() && ctui_drawn_cell_px(&cw, &ch) == 0 &&
       (cw != w->cw || ch != w->ch)) {
     w->cw = cw;
     w->ch = ch;
@@ -254,7 +254,7 @@ int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
   }
   if (frames && ctui_wm_panes_count()) {
     /* a frameset: its frames in panes, the lines between */
-    ctui_wm_drawn_under_clear(&w->under);
+    ctui_drawn_under_clear(&w->under);
     const CTUI_STYLE *st = &w->sh->style;
     CTUI_CELL line = w->look ? ctui_wm_pagelook_cell(w->dim, w->face, 0)
                              : (CTUI_CELL){.fg = st->dim_fg, .bg = st->bg};
@@ -264,7 +264,7 @@ int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
     return 1;
   }
   if (!w->page.view.doc) {
-    ctui_wm_drawn_under_clear(&w->under);
+    ctui_drawn_under_clear(&w->under);
     return 0;
   }
   ctui_wm_page_settle(&w->page);
@@ -281,7 +281,7 @@ int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
 
 void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p,
                                CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                               CTUI_WM_DRAWN_UNDER *u) {
+                               CTUI_DRAWN_UNDER *u) {
   p->view.clock_ms = now_ms();
   resized(w, self, comp);
   ctui_wm_page_settle(p);
@@ -289,7 +289,7 @@ void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p,
 }
 
 void ctui_wm_webview_hide(CTUI_WM_WEBVIEW *w) {
-  ctui_wm_drawn_under_clear(&w->under);
+  ctui_drawn_under_clear(&w->under);
   if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
     /* made again (with their own unders) when the page is drawn next */
     ctui_wm_iframes_free();

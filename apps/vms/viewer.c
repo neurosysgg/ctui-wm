@@ -75,12 +75,12 @@ static int expand(const char *cmd, const char *name, const char *uuid,
   return 0;
 }
 
-int ctui_wm_vms_viewer(const CTUI_WM_JSON *viewers, const char *name,
+int ctui_wm_vms_viewer(const CTUI_JSON *viewers, const char *name,
                        const char *uuid, const char *uri, int looking_glass,
                        const char *path, char *out, size_t cap) {
-  const char *cmd = ctui_wm_json_str(ctui_wm_json_get(viewers, name), NULL);
+  const char *cmd = ctui_json_str(ctui_json_get(viewers, name), NULL);
   if (!cmd) {
-    cmd = ctui_wm_json_str(ctui_wm_json_get(viewers, "*"), NULL);
+    cmd = ctui_json_str(ctui_json_get(viewers, "*"), NULL);
   }
   if (!cmd && looking_glass && in_path("looking-glass-client", path)) {
     cmd = "looking-glass-client";

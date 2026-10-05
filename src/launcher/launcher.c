@@ -213,28 +213,28 @@ void ctui_wm_launcher_hist_add(CTUI_WM_LAUNCHER *l, int app, const char *key,
   l->hist[i].last = now;
 }
 
-void ctui_wm_launcher_hist_json(const CTUI_WM_LAUNCHER *l, CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "{\"history\":[", 12);
+void ctui_wm_launcher_hist_json(const CTUI_WM_LAUNCHER *l, CTUI_BUF *out) {
+  ctui_buf_add(out, "{\"history\":[", 12);
   for (int i = 0; i < l->hist_count; i++) {
     const CTUI_WM_HIST *h = &l->hist[i];
-    ctui_wm_buf_add(out, i ? ",{\"key\":" : "{\"key\":", i ? 8 : 7);
-    ctui_wm_json_quote(out, h->key);
-    ctui_wm_buf_printf(out, ",\"app\":%s,\"count\":%d,\"last\":%ld}",
-                       h->app ? "true" : "false", h->count, h->last);
+    ctui_buf_add(out, i ? ",{\"key\":" : "{\"key\":", i ? 8 : 7);
+    ctui_json_quote(out, h->key);
+    ctui_buf_printf(out, ",\"app\":%s,\"count\":%d,\"last\":%ld}",
+                    h->app ? "true" : "false", h->count, h->last);
   }
-  ctui_wm_buf_add(out, "]}", 2);
+  ctui_buf_add(out, "]}", 2);
 }
 
-int ctui_wm_launcher_hist_load(CTUI_WM_LAUNCHER *l, const CTUI_WM_JSON *obj) {
-  const CTUI_WM_JSON *arr = ctui_wm_json_get(obj, "history");
-  if (!arr || arr->type != CTUI_WM_JSON_ARRAY) {
+int ctui_wm_launcher_hist_load(CTUI_WM_LAUNCHER *l, const CTUI_JSON *obj) {
+  const CTUI_JSON *arr = ctui_json_get(obj, "history");
+  if (!arr || arr->type != CTUI_JSON_ARRAY) {
     return 0;
   }
   hist_clear(l);
   for (int i = 0; i < arr->count && l->hist_count < l->hist_max; i++) {
-    const CTUI_WM_JSON *h = &arr->items[i];
-    const char *key = ctui_wm_json_str(ctui_wm_json_get(h, "key"), NULL);
-    int count = ctui_wm_json_int(ctui_wm_json_get(h, "count"), 0);
+    const CTUI_JSON *h = &arr->items[i];
+    const char *key = ctui_json_str(ctui_json_get(h, "key"), NULL);
+    int count = ctui_json_int(ctui_json_get(h, "count"), 0);
     if (!key || !*key || count < 1) {
       continue;
     }
@@ -244,9 +244,9 @@ int ctui_wm_launcher_hist_load(CTUI_WM_LAUNCHER *l, const CTUI_WM_JSON *obj) {
     }
     l->hist[l->hist_count++] = (CTUI_WM_HIST){
         .key = strdup(key),
-        .app = ctui_wm_json_bool(ctui_wm_json_get(h, "app"), 0),
+        .app = ctui_json_bool(ctui_json_get(h, "app"), 0),
         .count = count,
-        .last = (long)ctui_wm_json_llong(ctui_wm_json_get(h, "last"), 0)};
+        .last = (long)ctui_json_llong(ctui_json_get(h, "last"), 0)};
   }
   return 1;
 }
@@ -256,18 +256,18 @@ int ctui_wm_launcher_hist_read(CTUI_WM_LAUNCHER *l, const char *path) {
   if (!f) {
     return 0;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   char chunk[4096];
   size_t n;
   while ((n = fread(chunk, 1, sizeof chunk, f)) > 0) {
-    ctui_wm_buf_add(&b, chunk, n);
+    ctui_buf_add(&b, chunk, n);
   }
   fclose(f);
   char err[128];
-  CTUI_WM_JSON *doc = b.s ? ctui_wm_json_parse(b.s, err, sizeof err) : NULL;
+  CTUI_JSON *doc = b.s ? ctui_json_parse(b.s, err, sizeof err) : NULL;
   free(b.s);
   int ok = doc && ctui_wm_launcher_hist_load(l, doc);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   if (!ok) {
     ctui_logf(E_WRN,
               "[CTUI_WM:LAUNCHER] - %s unreadable, history starts "
@@ -285,7 +285,7 @@ int ctui_wm_launcher_hist_write(const CTUI_WM_LAUNCHER *l, const char *path) {
   if (!f) {
     return -1;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_launcher_hist_json(l, &b);
   int ok = fwrite(b.s, 1, b.len, f) == b.len && fputc('\n', f) != EOF;
   free(b.s);

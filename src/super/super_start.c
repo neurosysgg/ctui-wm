@@ -130,13 +130,13 @@ static int session_id(void *arg, const char *action) {
   return entry(arg, CTUI_WM_START_SESSION, action, NULL);
 }
 
-static int items(BUILD *b, const CTUI_WM_JSON *list, CTUI_WM_MENU_NODE *root,
+static int items(BUILD *b, const CTUI_JSON *list, CTUI_WM_MENU_NODE *root,
                  int depth);
 
 /* one entry of "items": a word or an object */
-static int one(BUILD *b, const CTUI_WM_JSON *v, CTUI_WM_MENU_NODE *root,
+static int one(BUILD *b, const CTUI_JSON *v, CTUI_WM_MENU_NODE *root,
                int depth) {
-  if (v->type == CTUI_WM_JSON_STRING) {
+  if (v->type == CTUI_JSON_STRING) {
     const char *w = v->string;
     if (strcmp(w, "ctui-apps") == 0) {
       for (size_t i = 0; i < sizeof CTUI_APPS / sizeof *CTUI_APPS; i++) {
@@ -164,17 +164,17 @@ static int one(BUILD *b, const CTUI_WM_JSON *v, CTUI_WM_MENU_NODE *root,
     }
     return 0;
   }
-  if (v->type != CTUI_WM_JSON_OBJECT) {
+  if (v->type != CTUI_JSON_OBJECT) {
     snprintf(b->err, b->err_cap,
              "start: an item is a word or an object ({\"app\"}, {\"name\", "
              "\"exec\"}, {\"name\", \"items\"})");
     return -1;
   }
-  const CTUI_WM_JSON *app = ctui_wm_json_get(v, "app");
-  const CTUI_WM_JSON *name = ctui_wm_json_get(v, "name");
-  const CTUI_WM_JSON *exec = ctui_wm_json_get(v, "exec");
-  const CTUI_WM_JSON *icon = ctui_wm_json_get(v, "icon");
-  const CTUI_WM_JSON *sub = ctui_wm_json_get(v, "items");
+  const CTUI_JSON *app = ctui_json_get(v, "app");
+  const CTUI_JSON *name = ctui_json_get(v, "name");
+  const CTUI_JSON *exec = ctui_json_get(v, "exec");
+  const CTUI_JSON *icon = ctui_json_get(v, "icon");
+  const CTUI_JSON *sub = ctui_json_get(v, "items");
   for (int i = 0; i < v->count; i++) {
     static const char *const keys[] = {"app", "name", "exec", "icon", "items"};
     int known = 0;
@@ -182,8 +182,8 @@ static int one(BUILD *b, const CTUI_WM_JSON *v, CTUI_WM_MENU_NODE *root,
       known |= strcmp(v->keys[i], keys[k]) == 0;
     }
     if (!known || v->items[i].type != (strcmp(v->keys[i], "items") == 0
-                                           ? CTUI_WM_JSON_ARRAY
-                                           : CTUI_WM_JSON_STRING)) {
+                                           ? CTUI_JSON_ARRAY
+                                           : CTUI_JSON_STRING)) {
       snprintf(b->err, b->err_cap,
                "start: \"%s\" in an item isn't one of app, name, exec, icon "
                "(strings) or items (a list)",
@@ -221,7 +221,7 @@ static int one(BUILD *b, const CTUI_WM_JSON *v, CTUI_WM_MENU_NODE *root,
   return -1;
 }
 
-static int items(BUILD *b, const CTUI_WM_JSON *list, CTUI_WM_MENU_NODE *root,
+static int items(BUILD *b, const CTUI_JSON *list, CTUI_WM_MENU_NODE *root,
                  int depth) {
   for (int i = 0; i < list->count; i++) {
     if (one(b, &list->items[i], root, depth) != 0) {
@@ -234,8 +234,7 @@ static int items(BUILD *b, const CTUI_WM_JSON *list, CTUI_WM_MENU_NODE *root,
   return 0;
 }
 
-int ctui_wm_super_start_build(const CTUI_WM_JSON *start,
-                              const CTUI_WM_APPS *apps,
+int ctui_wm_super_start_build(const CTUI_JSON *start, const CTUI_WM_APPS *apps,
                               const CTUI_WM_HIST *hist, int hist_count,
                               int launcher, CTUI_WM_MENU_NODE *root,
                               CTUI_WM_START *out, char *err, size_t err_cap) {
@@ -249,11 +248,11 @@ int ctui_wm_super_start_build(const CTUI_WM_JSON *start,
              .err = err,
              .err_cap = err_cap};
   *out = (CTUI_WM_START){0};
-  const CTUI_WM_JSON *list = NULL;
-  if (start && start->type != CTUI_WM_JSON_NULL) {
-    list = ctui_wm_json_get(start, "items");
-    if (start->type != CTUI_WM_JSON_OBJECT ||
-        (list && list->type != CTUI_WM_JSON_ARRAY) ||
+  const CTUI_JSON *list = NULL;
+  if (start && start->type != CTUI_JSON_NULL) {
+    list = ctui_json_get(start, "items");
+    if (start->type != CTUI_JSON_OBJECT ||
+        (list && list->type != CTUI_JSON_ARRAY) ||
         (start->count > (list ? 1 : 0))) {
       snprintf(err, err_cap,
                "\"start\" is an object with \"items\": a list of words "
@@ -266,11 +265,11 @@ int ctui_wm_super_start_build(const CTUI_WM_JSON *start,
     r = items(&b, list, root, 0);
   } else {
     for (size_t i = 0; i < sizeof DEFAULT_ITEMS / sizeof *DEFAULT_ITEMS; i++) {
-      CTUI_WM_JSON w = {.type = CTUI_WM_JSON_STRING,
-                        .string = (char *)DEFAULT_ITEMS[i]};
+      CTUI_JSON w = {.type = CTUI_JSON_STRING,
+                     .string = (char *)DEFAULT_ITEMS[i]};
       one(&b, &w, root, 0);
     }
-    CTUI_WM_JSON empty = {.type = CTUI_WM_JSON_ARRAY};
+    CTUI_JSON empty = {.type = CTUI_JSON_ARRAY};
     items(&b, &empty, root, 0); /* trims a trailing separator */
   }
   if (r != 0) {
@@ -333,11 +332,10 @@ void ctui_wm_super_start_state(SUPER *sv, int client) {
   }
 }
 
-void ctui_wm_super_start_command(SUPER *sv, int client,
-                                 const CTUI_WM_JSON *msg) {
+void ctui_wm_super_start_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   static const char KEY[] = "start";
-  const char *zone = ctui_wm_json_str(ctui_wm_json_get(msg, "zone"), "");
+  const char *zone = ctui_json_str(ctui_json_get(msg, "zone"), "");
   if (*zone) {
     /* the widget's click: the menu at it */
     ctui_wm_super_menu_click_from(sv, msg);
@@ -356,7 +354,7 @@ void ctui_wm_super_start_command(SUPER *sv, int client,
         ctui_wm_super_now_ms() - sv->menu_closed_at < 500) {
       return;
     }
-    const char *output = ctui_wm_json_str(ctui_wm_json_get(msg, "output"), "");
+    const char *output = ctui_json_str(ctui_json_get(msg, "output"), "");
     sv->menu.changed = ctui_wm_super_menu_changed;
     sv->menu.userdata = sv;
     sv->menu_center = 1;

@@ -83,9 +83,9 @@ int main(int argc, char **argv) {
                      "unchecked\n");
   }
 
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *doc = ctui_json_parse(text, NULL, 0);
   ctui_wm_settings_screens(doc); /* before the rows: their choices */
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
 
   /* the sidebar: a heading per group, the pages under it */
   int items = 0;

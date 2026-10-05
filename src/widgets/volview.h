@@ -2,7 +2,7 @@
 #define CTUI_WM_VOLVIEW_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -80,7 +80,7 @@ typedef struct {
 CTUI_WM_VOLVIEW ctui_wm_volview_make(void);
 
 /* replaces the state with a {"volume": {...}} snapshot; 1 if it was one */
-int ctui_wm_volview_load(CTUI_WM_VOLVIEW *vv, const CTUI_WM_JSON *msg);
+int ctui_wm_volview_load(CTUI_WM_VOLVIEW *vv, const CTUI_JSON *msg);
 void ctui_wm_volview_clear(CTUI_WM_VOLVIEW *vv);
 
 void ctui_wm_volview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

@@ -38,7 +38,7 @@
 typedef struct {
   int (*resolve)(void *ctx, const char *url, char *out, size_t cap);
   int (*convert)(void *ctx, const char *url, const char *body, size_t len,
-                 const char *type, CTUI_WM_BUF *out, char *err, size_t err_cap);
+                 const char *type, CTUI_BUF *out, char *err, size_t err_cap);
   void *ctx;
   int (*real)(void *ctx, const char *url);
 } CTUI_WM_PAGE_SOURCE;
@@ -226,7 +226,7 @@ typedef struct {
    * into to (1: a search sent from the home page), -1 not one of its
    * own. Opened, followed, gone back to and reloaded like any page, but
    * at once, without the fetcher. NULL: only http(s). */
-  int (*local)(void *ctx, const char *url, CTUI_WM_BUF *html, char *to,
+  int (*local)(void *ctx, const char *url, CTUI_BUF *html, char *to,
                size_t cap);
   void *local_ctx;
   /* the site its requests are made for, for cookies (fetch_as()): "" the
@@ -259,13 +259,13 @@ void ctui_wm_page_msg(CTUI_WM_PAGE *p, int level, const char *fmt, ...)
 /* why the shown document's element node looks as it does
  * (ctui_wm_css_explain() over the sheets it has: none fetched for it),
  * appended to out: 0, -1 (not an element, not an HTML page) */
-int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out);
+int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_BUF *out);
 /* the shown document's element node's computed style as a page's
  * scripts see it (getComputedStyle()): what the terminal honours, as
  * CSS ("display: none; visibility: visible; color: rgb(0, 0, 0); ..."),
  * appended to out -- the cascade run over the sheets it has once per
  * change of the tree. 0, -1 (not an element, not an HTML page) */
-int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out);
+int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_BUF *out);
 
 /* p empty (nothing shown), fetching through fx */
 void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx);

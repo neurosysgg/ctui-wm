@@ -5,7 +5,7 @@
 
 #include "settings_internal.h"
 
-#include "widgets/drawn.h"
+#include "look/drawn.h"
 
 #include <fcntl.h>
 #include <stdio.h>
@@ -60,7 +60,7 @@ static unsigned char live_fg(void *ctx, int row) {
  * nothing is drawn) */
 void ctui_wm_settings_live_controls(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_TABLE *t = self->widget_data;
-  if (!ctui_wm_drawn_on() || !t || t->ctx == NULL) {
+  if (!ctui_drawn_on() || !t || t->ctx == NULL) {
     return;
   }
   const CTUI_WM_LIVE *l = t->ctx;
@@ -76,38 +76,38 @@ void ctui_wm_settings_live_controls(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       if (kind == CTUI_WM_LIVE_CTL_NONE || cells > w) {
         continue;
       }
-      CTUI_WM_CONTROL c = {.value = value, .max = max};
+      CTUI_LOOK_CONTROL c = {.value = value, .max = max};
       switch (kind) {
       case CTUI_WM_LIVE_CTL_MARK:
-        c.kind = CTUI_WM_CTL_RADIO;
-        c.flags = value ? CTUI_WM_CTL_CHECKED : 0;
+        c.kind = CTUI_LOOK_CTL_RADIO;
+        c.flags = value ? CTUI_LOOK_CTL_CHECKED : 0;
         break;
       case CTUI_WM_LIVE_CTL_BAR:
-        c.kind = CTUI_WM_CTL_SLIDER;
+        c.kind = CTUI_LOOK_CTL_SLIDER;
         break;
       case CTUI_WM_LIVE_CTL_SIGNAL:
-        c.kind = CTUI_WM_CTL_SIGNAL;
+        c.kind = CTUI_LOOK_CTL_SIGNAL;
         break;
       case CTUI_WM_LIVE_CTL_SWITCH:
-        c.kind = CTUI_WM_CTL_TOGGLE;
-        c.flags = value ? CTUI_WM_CTL_CHECKED : 0;
+        c.kind = CTUI_LOOK_CTL_TOGGLE;
+        c.flags = value ? CTUI_LOOK_CTL_CHECKED : 0;
         break;
       case CTUI_WM_LIVE_CTL_LOCK:
-        c.kind = CTUI_WM_CTL_PICTO;
-        c.picto = CTUI_WM_PICTO_LOCK;
+        c.kind = CTUI_LOOK_CTL_PICTO;
+        c.picto = CTUI_LOOK_PICTO_LOCK;
         break;
       default:
         continue;
       }
       /* the word under a switch is shorter than it: blank its cells */
-      unsigned int id = ctui_wm_drawn_id(&c, ctui_wm_drawn_look(), cells, 1);
+      unsigned int id = ctui_drawn_id(&c, ctui_drawn_look(), cells, 1);
       if (!id) {
         continue;
       }
       for (int i = 0; i < cells; i++) {
         ctui_widget_putc(self, comp, line, x + i, ' ', st->fg, bg);
       }
-      ctui_wm_drawn_put(self, comp, line, x, id, cells, 1, bg);
+      ctui_drawn_put(self, comp, line, x, id, cells, 1, bg);
     }
   }
 }
@@ -124,7 +124,7 @@ void ctui_wm_settings_live_fix(int k, int dir) {
   }
 }
 
-static int live_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int live_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   int k = 0;
   while (k < LIVE_N - 1 && conn != &g_lv[k].conn) {
     k++;
@@ -485,11 +485,11 @@ static void time_zone_pick(void) {
   free(g_zone_names_all);
   g_zone_names_all = NULL;
   FILE *f = popen("timedatectl list-timezones 2>/dev/null", "r");
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   char chunk[4096];
   size_t got;
   while (f && (got = fread(chunk, 1, sizeof chunk, f)) > 0) {
-    ctui_wm_buf_add(&b, chunk, got);
+    ctui_buf_add(&b, chunk, got);
   }
   if (f) {
     pclose(f);

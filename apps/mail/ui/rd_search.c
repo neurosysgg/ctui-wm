@@ -155,7 +155,7 @@ void ctui_wm_mail_rd_search_end(void) {
 
 /* the folders a wide search goes through: with an "All Mail" (Gmail),
  * that one and what it leaves out (Junk, Trash); else every folder */
-static int wide_boxes(CTUI_WM_BUF *names) {
+static int wide_boxes(CTUI_BUF *names) {
   const ACCT *a = &g_acc[g_cur];
   int all = -1, n = 0;
   for (int i = 0; i < a->nfolders; i++) {
@@ -171,7 +171,7 @@ static int wide_boxes(CTUI_WM_BUF *names) {
          f->special != CTUI_WM_MAIL_F_TRASH)) {
       continue;
     }
-    ctui_wm_buf_add(names, f->name, strlen(f->name) + 1);
+    ctui_buf_add(names, f->name, strlen(f->name) + 1);
     n++;
   }
   return n;
@@ -197,12 +197,12 @@ void ctui_wm_mail_rd_search_run(int wide) {
     return;
   }
   snprintf(g_qtext, sizeof g_qtext, "%s", text);
-  CTUI_WM_BUF names = {0};
+  CTUI_BUF names = {0};
   int n;
   if (wide) {
     n = wide_boxes(&names);
   } else {
-    ctui_wm_buf_add(&names, g_box, strlen(g_box) + 1);
+    ctui_buf_add(&names, g_box, strlen(g_box) + 1);
     n = 1;
   }
   if (!names.s || !n) {

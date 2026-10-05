@@ -73,7 +73,6 @@ int ctui_wm_layout_editor_run(const CTUI_WM_CONFIG *cfg, const char *screen,
 /* builds any content object by dispatching on its "widget" name; a name
  * no built-in widget has is a plugin's (plugins/NAME.so, its widget
  * slot: plugin.h) */
-CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
-                           size_t err_cap);
+CTUI_WIDGET *ctui_wm_build(const CTUI_JSON *content, char *err, size_t err_cap);
 
 #endif

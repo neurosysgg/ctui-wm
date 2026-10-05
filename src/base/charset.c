@@ -16,7 +16,7 @@ static const char REPLACEMENT[] = "\xef\xbf\xbd";
 
 /* s[0..n) checked as UTF-8: well-formed sequences copied, every byte of
  * a bad one a U+FFFD */
-static void utf8_clean(const char *s, size_t n, CTUI_WM_BUF *out) {
+static void utf8_clean(const char *s, size_t n, CTUI_BUF *out) {
   const unsigned char *u = (const unsigned char *)s;
   size_t run = 0, i = 0;
   while (i < n) {
@@ -40,12 +40,12 @@ static void utf8_clean(const char *s, size_t n, CTUI_WM_BUF *out) {
       i += len;
       continue;
     }
-    ctui_wm_buf_add(out, s + run, i - run);
-    ctui_wm_buf_add(out, REPLACEMENT, 3);
+    ctui_buf_add(out, s + run, i - run);
+    ctui_buf_add(out, REPLACEMENT, 3);
     i++;
     run = i;
   }
-  ctui_wm_buf_add(out, s + run, n - run);
+  ctui_buf_add(out, s + run, n - run);
 }
 
 /* a label as iconv should get it: lower case, trimmed; latin-1 and ASCII
@@ -82,7 +82,7 @@ static void label(const char *charset, char *out, size_t cap) {
 }
 
 int ctui_wm_charset_utf8(const char *charset, const char *s, size_t n,
-                         CTUI_WM_BUF *out) {
+                         CTUI_BUF *out) {
   char name[48];
   label(charset, name, sizeof name);
   if (!name[0]) {
@@ -100,7 +100,7 @@ int ctui_wm_charset_utf8(const char *charset, const char *s, size_t n,
   }
   /* iconv's output checked too: some sources (UCS-4, ...) give it values
    * past U+10FFFF, which it writes as UTF-8 regardless */
-  CTUI_WM_BUF raw = {0};
+  CTUI_BUF raw = {0};
   char buf[4096];
   char *in = (char *)s;
   size_t left = n;
@@ -109,12 +109,12 @@ int ctui_wm_charset_utf8(const char *charset, const char *s, size_t n,
     size_t room = sizeof buf;
     size_t r = iconv(cd, &in, &left, &o, &room);
     int e = errno;
-    ctui_wm_buf_add(&raw, buf, (size_t)(o - buf));
+    ctui_buf_add(&raw, buf, (size_t)(o - buf));
     if (r != (size_t)-1 || e == E2BIG) {
       continue;
     }
     /* EILSEQ: a byte it can't read; EINVAL: cut off at the end */
-    ctui_wm_buf_add(&raw, REPLACEMENT, 3);
+    ctui_buf_add(&raw, REPLACEMENT, 3);
     if (e != EILSEQ) {
       break;
     }
@@ -125,21 +125,21 @@ int ctui_wm_charset_utf8(const char *charset, const char *s, size_t n,
   char *o = buf;
   size_t room = sizeof buf;
   iconv(cd, NULL, NULL, &o, &room);
-  ctui_wm_buf_add(&raw, buf, (size_t)(o - buf));
+  ctui_buf_add(&raw, buf, (size_t)(o - buf));
   iconv_close(cd);
   utf8_clean(raw.s ? raw.s : "", raw.len, out);
   free(raw.s);
-  ctui_wm_buf_add(out, "", 0);
+  ctui_buf_add(out, "", 0);
   return 0;
 }
 
 int ctui_wm_charset_from_utf8(const char *charset, const char *s, size_t n,
-                              CTUI_WM_BUF *out) {
+                              CTUI_BUF *out) {
   char name[48];
   label(charset, name, sizeof name);
   iconv_t cd = name[0] ? iconv_open(name, "UTF-8") : (iconv_t)-1;
   if (cd == (iconv_t)-1) {
-    ctui_wm_buf_add(out, s, n);
+    ctui_buf_add(out, s, n);
     return name[0] ? -1 : 0;
   }
   char buf[4096];
@@ -150,13 +150,13 @@ int ctui_wm_charset_from_utf8(const char *charset, const char *s, size_t n,
     size_t room = sizeof buf;
     size_t r = iconv(cd, &in, &left, &o, &room);
     int e = errno;
-    ctui_wm_buf_add(out, buf, (size_t)(o - buf));
+    ctui_buf_add(out, buf, (size_t)(o - buf));
     if (r != (size_t)-1 || e == E2BIG) {
       continue;
     }
     /* EILSEQ: a character it can't write (or bad UTF-8); EINVAL: a
      * sequence cut off at the end. Either way one character is skipped. */
-    ctui_wm_buf_add(out, "?", 1);
+    ctui_buf_add(out, "?", 1);
     if (e != EILSEQ) {
       break;
     }
@@ -168,9 +168,9 @@ int ctui_wm_charset_from_utf8(const char *charset, const char *s, size_t n,
   char *o = buf;
   size_t room = sizeof buf;
   iconv(cd, NULL, NULL, &o, &room);
-  ctui_wm_buf_add(out, buf, (size_t)(o - buf));
+  ctui_buf_add(out, buf, (size_t)(o - buf));
   iconv_close(cd);
-  ctui_wm_buf_add(out, "", 0);
+  ctui_buf_add(out, "", 0);
   return 0;
 }
 

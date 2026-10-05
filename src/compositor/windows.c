@@ -173,31 +173,31 @@ int ctui_wm_windows_set_desktop(CTUI_WM_WINDOWS *ws, const char *id) {
 }
 
 static int event_window(CTUI_WM_WINDOWS *ws, const char *id,
-                        const CTUI_WM_JSON *ev) {
-  const CTUI_WM_JSON *list = ctui_wm_json_get(ev, "desktops");
-  int n = list && list->type == CTUI_WM_JSON_ARRAY ? list->count : 0;
+                        const CTUI_JSON *ev) {
+  const CTUI_JSON *list = ctui_json_get(ev, "desktops");
+  int n = list && list->type == CTUI_JSON_ARRAY ? list->count : 0;
   char **desktops = n ? calloc((size_t)n, sizeof *desktops) : NULL;
   for (int i = 0; i < n; i++) {
-    desktops[i] = (char *)ctui_wm_json_str(&list->items[i], "");
+    desktops[i] = (char *)ctui_json_str(&list->items[i], "");
   }
   CTUI_WM_WINDOW w = {
       .id = (char *)id,
-      .caption = (char *)ctui_wm_json_str(ctui_wm_json_get(ev, "caption"), ""),
-      .cls = (char *)ctui_wm_json_str(ctui_wm_json_get(ev, "class"), ""),
-      .app = (char *)ctui_wm_json_str(ctui_wm_json_get(ev, "app"), ""),
-      .output = (char *)ctui_wm_json_str(ctui_wm_json_get(ev, "output"), ""),
+      .caption = (char *)ctui_json_str(ctui_json_get(ev, "caption"), ""),
+      .cls = (char *)ctui_json_str(ctui_json_get(ev, "class"), ""),
+      .app = (char *)ctui_json_str(ctui_json_get(ev, "app"), ""),
+      .output = (char *)ctui_json_str(ctui_json_get(ev, "output"), ""),
       .desktops = desktops,
       .desktop_count = n,
-      .minimized = ctui_wm_json_bool(ctui_wm_json_get(ev, "minimized"), 0),
-      .pid = ctui_wm_json_int(ctui_wm_json_get(ev, "pid"), 0)};
+      .minimized = ctui_json_bool(ctui_json_get(ev, "minimized"), 0),
+      .pid = ctui_json_int(ctui_json_get(ev, "pid"), 0)};
   int c = ctui_wm_windows_set(ws, &w);
   free(desktops);
   return c;
 }
 
-int ctui_wm_windows_event(CTUI_WM_WINDOWS *ws, const CTUI_WM_JSON *ev) {
-  const char *what = ctui_wm_json_str(ctui_wm_json_get(ev, "ev"), "");
-  const char *id = ctui_wm_json_str(ctui_wm_json_get(ev, "id"), NULL);
+int ctui_wm_windows_event(CTUI_WM_WINDOWS *ws, const CTUI_JSON *ev) {
+  const char *what = ctui_json_str(ctui_json_get(ev, "ev"), "");
+  const char *id = ctui_json_str(ctui_json_get(ev, "id"), NULL);
   if (strcmp(what, "reset") == 0) {
     return ctui_wm_windows_reset(ws);
   }
@@ -225,51 +225,50 @@ int ctui_wm_windows_event(CTUI_WM_WINDOWS *ws, const CTUI_WM_JSON *ev) {
   return 0;
 }
 
-static void window_json(const CTUI_WM_WINDOW *w, CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "{\"id\":", 6);
-  ctui_wm_json_quote(out, w->id);
-  ctui_wm_buf_add(out, ",\"caption\":", 11);
-  ctui_wm_json_quote(out, w->caption);
-  ctui_wm_buf_add(out, ",\"class\":", 9);
-  ctui_wm_json_quote(out, w->cls);
-  ctui_wm_buf_add(out, ",\"app\":", 7);
-  ctui_wm_json_quote(out, w->app);
-  ctui_wm_buf_add(out, ",\"output\":", 10);
-  ctui_wm_json_quote(out, w->output);
-  ctui_wm_buf_printf(out, ",\"icon_path\":");
-  ctui_wm_json_quote(out, w->icon_path ? w->icon_path : "");
-  ctui_wm_buf_add(out, ",\"desktops\":[", 13);
+static void window_json(const CTUI_WM_WINDOW *w, CTUI_BUF *out) {
+  ctui_buf_add(out, "{\"id\":", 6);
+  ctui_json_quote(out, w->id);
+  ctui_buf_add(out, ",\"caption\":", 11);
+  ctui_json_quote(out, w->caption);
+  ctui_buf_add(out, ",\"class\":", 9);
+  ctui_json_quote(out, w->cls);
+  ctui_buf_add(out, ",\"app\":", 7);
+  ctui_json_quote(out, w->app);
+  ctui_buf_add(out, ",\"output\":", 10);
+  ctui_json_quote(out, w->output);
+  ctui_buf_printf(out, ",\"icon_path\":");
+  ctui_json_quote(out, w->icon_path ? w->icon_path : "");
+  ctui_buf_add(out, ",\"desktops\":[", 13);
   for (int d = 0; d < w->desktop_count; d++) {
     if (d) {
-      ctui_wm_buf_add(out, ",", 1);
+      ctui_buf_add(out, ",", 1);
     }
-    ctui_wm_json_quote(out, w->desktops[d]);
+    ctui_json_quote(out, w->desktops[d]);
   }
-  ctui_wm_buf_printf(out, "],\"minimized\":%s}",
-                     w->minimized ? "true" : "false");
+  ctui_buf_printf(out, "],\"minimized\":%s}", w->minimized ? "true" : "false");
 }
 
 static void json_tail(const CTUI_WM_WINDOWS *ws, const char *active,
-                      CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "],\"active\":", 11);
-  ctui_wm_json_quote(out, active ? active : "");
-  ctui_wm_buf_add(out, ",\"desktop\":", 11);
-  ctui_wm_json_quote(out, ws->desktop ? ws->desktop : "");
+                      CTUI_BUF *out) {
+  ctui_buf_add(out, "],\"active\":", 11);
+  ctui_json_quote(out, active ? active : "");
+  ctui_buf_add(out, ",\"desktop\":", 11);
+  ctui_json_quote(out, ws->desktop ? ws->desktop : "");
   if (ws->term_zone) {
-    ctui_wm_buf_printf(out, ",\"terminal\":{\"zone\":");
-    ctui_wm_json_quote(out, ws->term_zone);
-    ctui_wm_buf_printf(
+    ctui_buf_printf(out, ",\"terminal\":{\"zone\":");
+    ctui_json_quote(out, ws->term_zone);
+    ctui_buf_printf(
         out, ",\"focused\":%s,\"title\":", ws->term_focused ? "true" : "false");
-    ctui_wm_json_quote(out, ws->term_title);
-    ctui_wm_buf_printf(out, ",\"icon_path\":");
-    ctui_wm_json_quote(out, ws->term_icon ? ws->term_icon : "");
-    ctui_wm_buf_printf(out, ",\"tabs\":%s}", ws->term_tabs);
+    ctui_json_quote(out, ws->term_title);
+    ctui_buf_printf(out, ",\"icon_path\":");
+    ctui_json_quote(out, ws->term_icon ? ws->term_icon : "");
+    ctui_buf_printf(out, ",\"tabs\":%s}", ws->term_tabs);
   }
-  ctui_wm_buf_add(out, "}", 1);
+  ctui_buf_add(out, "}", 1);
 }
 
 /* the terminal zone as a window, for the switcher */
-static void terminal_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out) {
+static void terminal_json(const CTUI_WM_WINDOWS *ws, CTUI_BUF *out) {
   char screen[64] = "";
   sscanf(ws->term_zone, "%63[^/]", screen);
   CTUI_WM_WINDOW w = {.id = CTUI_WM_WINDOWS_TERMINAL,
@@ -281,11 +280,11 @@ static void terminal_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out) {
   window_json(&w, out);
 }
 
-void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "{\"windows\":[", 12);
+void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_BUF *out) {
+  ctui_buf_add(out, "{\"windows\":[", 12);
   for (int i = 0; i < ws->count; i++) {
     if (i) {
-      ctui_wm_buf_add(out, ",", 1);
+      ctui_buf_add(out, ",", 1);
     }
     window_json(&ws->windows[i], out);
   }
@@ -293,13 +292,13 @@ void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out) {
 }
 
 void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws, char *const *ids,
-                               int n, const char *active, CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "{\"windows\":[", 12);
+                               int n, const char *active, CTUI_BUF *out) {
+  ctui_buf_add(out, "{\"windows\":[", 12);
   int sent = 0;
   for (int k = 0; k < n; k++) {
     if (ws->term_zone && strcmp(ids[k], CTUI_WM_WINDOWS_TERMINAL) == 0) {
       if (sent++) {
-        ctui_wm_buf_add(out, ",", 1);
+        ctui_buf_add(out, ",", 1);
       }
       terminal_json(ws, out);
       continue;
@@ -307,7 +306,7 @@ void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws, char *const *ids,
     for (int i = 0; i < ws->count; i++) {
       if (strcmp(ws->windows[i].id, ids[k]) == 0) {
         if (sent++) {
-          ctui_wm_buf_add(out, ",", 1);
+          ctui_buf_add(out, ",", 1);
         }
         window_json(&ws->windows[i], out);
         break;

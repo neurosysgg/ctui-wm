@@ -240,9 +240,9 @@ static int search(int argc, char **argv) {
   const CTUI_WM_SITE *e =
       !strcmp(argv[0], "?") ? ctui_wm_sites_default(&s)
                             : ctui_wm_sites_find(&s, argv[0], strlen(argv[0]));
-  CTUI_WM_BUF q = {0};
+  CTUI_BUF q = {0};
   for (int i = 1; i < argc; i++) {
-    ctui_wm_buf_printf(&q, "%s%s", i > 1 ? " " : "", argv[i]);
+    ctui_buf_printf(&q, "%s%s", i > 1 ? " " : "", argv[i]);
   }
   char url[4096];
   int rc = e && ctui_wm_sites_url(e, q.s ? q.s : "", url, sizeof url) == 0;
@@ -442,7 +442,7 @@ static int set_default(const char *key) {
     return 1;
   }
   char *old = user_text(), err[256];
-  CTUI_WM_JSON v = {.type = CTUI_WM_JSON_STRING, .string = (char *)key};
+  CTUI_JSON v = {.type = CTUI_JSON_STRING, .string = (char *)key};
   const char *path[] = {"default", NULL};
   char *text = ctui_wm_jsonedit_set(old ? old : "{\n  \"sites\": {\n  }\n}\n",
                                     path, &v, err, sizeof err);
@@ -928,11 +928,11 @@ static int sites(int argc, char **argv) {
 
 /* --- queries --- */
 
-static void read_all(FILE *f, CTUI_WM_BUF *b) {
+static void read_all(FILE *f, CTUI_BUF *b) {
   char chunk[65536];
   for (;;) {
     size_t k = fread(chunk, 1, sizeof chunk, f);
-    ctui_wm_buf_add(b, chunk, k);
+    ctui_buf_add(b, chunk, k);
     if (k < sizeof chunk) {
       return;
     }
@@ -942,7 +942,7 @@ static void read_all(FILE *f, CTUI_WM_BUF *b) {
 /* the page from where (a URL, a file, "-" = stdin) as UTF-8 into b: 0,
  * or -1 (said). url (NULL: not wanted): where a URL's redirects led, ""
  * for a file */
-static int page_text(const char *where, CTUI_WM_BUF *b, char *url, size_t cap) {
+static int page_text(const char *where, CTUI_BUF *b, char *url, size_t cap) {
   if (url) {
     url[0] = '\0';
   }
@@ -974,7 +974,7 @@ static int page_text(const char *where, CTUI_WM_BUF *b, char *url, size_t cap) {
     ctui_wm_fetched_free(&r);
     ctui_wm_fetch_free(fx);
   } else {
-    CTUI_WM_BUF in = {0};
+    CTUI_BUF in = {0};
     if (!strcmp(where, "-")) {
       read_all(stdin, &in);
     } else {
@@ -995,8 +995,8 @@ static int page_text(const char *where, CTUI_WM_BUF *b, char *url, size_t cap) {
   }
   if (!raw || ctui_wm_charset_utf8(cs, raw, n, b) != 0 || !b->s) {
     free(b->s);
-    *b = (CTUI_WM_BUF){0};
-    ctui_wm_buf_add(b, raw ? raw : "", n);
+    *b = (CTUI_BUF){0};
+    ctui_buf_add(b, raw ? raw : "", n);
   }
   free(raw);
   return 0;
@@ -1039,7 +1039,7 @@ static int query(int argc, char **argv) {
     usage(stderr);
     return 2;
   }
-  CTUI_WM_BUF page = {0};
+  CTUI_BUF page = {0};
   char url[4096];
   if (page_text(where, &page, url, sizeof url) != 0) {
     return 1;
@@ -1055,7 +1055,7 @@ static int query(int argc, char **argv) {
     ctui_wm_dom_free(d);
     return rc;
   }
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   char err[256];
   int n = ctui_wm_inspect_query(d, sel, how, attr, &out, err, sizeof err);
   ctui_wm_dom_free(d);
@@ -1169,9 +1169,9 @@ static int query_why(const CTUI_WM_DOM *d, const char *sel, const char *url) {
                                            &sheets)
                  : 0;
   for (int i = 0; i < n && ns >= 0; i++) {
-    CTUI_WM_BUF out = {0};
+    CTUI_BUF out = {0};
     ctui_wm_inspect_label(d, m[i], 200, &out);
-    ctui_wm_buf_add(&out, "\n", 1);
+    ctui_buf_add(&out, "\n", 1);
     ctui_wm_css_explain(d, sheets, ns, &media, m[i], &out);
     printf("%s%.*s", i ? "\n" : "", (int)out.len, out.s ? out.s : "");
     free(out.s);
@@ -1225,7 +1225,7 @@ static int dump(int argc, char **argv) {
     /* a page and its scripts: the whole page, its own way (not as a file) */
     return ctui_wm_web_dump_scripts(&NET, where, width, 2000);
   }
-  CTUI_WM_BUF page = {0};
+  CTUI_BUF page = {0};
   char url[4096];
   if (page_text(where, &page, url, sizeof url) != 0) {
     return 1;
@@ -1365,15 +1365,15 @@ int main(int argc, char **argv) {
     usage(stderr);
     return 2;
   }
-  CTUI_WM_BUF start = {0};
+  CTUI_BUF start = {0};
   if (from == 1 && argc == 2 && !ctui_wm_url_has_scheme(argv[1]) &&
       argv[1][0] != '/' && argv[1][0] != '.' && argv[1][0] != '~' &&
       access(argv[1], F_OK) == 0) {
     /* `ctui-web page.html`: the file here, not a host named so */
-    ctui_wm_buf_printf(&start, "./");
+    ctui_buf_printf(&start, "./");
   }
   for (int i = from; i < argc; i++) {
-    ctui_wm_buf_printf(&start, "%s%s", i > from ? " " : "", argv[i]);
+    ctui_buf_printf(&start, "%s%s", i > from ? " " : "", argv[i]);
   }
   int rc = ctui_wm_web_browser(&sh, &NET, start.s);
   free(start.s);

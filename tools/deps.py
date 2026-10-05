@@ -54,14 +54,12 @@ ALLOWED = {
     'src/agents': ['src/base', 'src/services'],
     'src/launcher': ['src/base', 'src/xdg'],
     'src': ['src/base', 'src/compositor'],
-    'src/look': ['src/base'],
     'src/widgets': ['src/base', 'src/xdg', 'src/agents', 'src/launcher',
-                    'src/look', 'src'],
-    'src/zone': ['src/base', 'src/widgets', 'src/compositor', 'src/look',
-                 'src'],
-    'src/app': ['src/base', 'src/xdg', 'src/look', 'src/widgets'],
-    'src/webview': ['src/base', 'src/xdg', 'src/look', 'src/widgets',
-                    'src/app', 'src/markup', 'src/web'],
+                    'src'],
+    'src/zone': ['src/base', 'src/widgets', 'src/compositor', 'src'],
+    'src/app': ['src/base', 'src/xdg', 'src/widgets'],
+    'src/webview': ['src/base', 'src/xdg', 'src/widgets', 'src/app',
+                    'src/markup', 'src/web'],
     'src/markup': ['src/base'],
     'src/web': ['src/base', 'src/markup'],
     'src/super': ['src/*', 'src'],
@@ -71,7 +69,7 @@ ALLOWED = {
                'src/compositor', 'src/markup', 'src/web'],
     'apps/*/ui': ['src/base', 'src/app', 'src/webview', 'src/xdg',
                   'src/launcher', 'src/compositor', 'src/markup', 'src/web',
-                  'src/look', 'src/widgets'],
+                  'src/widgets'],
 }
 # (from, to) -> why it stays
 KNOWN = {
@@ -102,6 +100,9 @@ KNOWN = {
     ('apps/web/ui', 'plugins/net'):
         'ctui-web fetches (a site\'s OpenSearch description, `sites check`) '
         'over the net plugin\'s own client (linked in: APP_EXTRA_web)',
+    ('apps/qobuz/ui', 'plugins/net'):
+        'ctui-qobuz calls Qobuz and downloads over the net plugin\'s own '
+        'client (linked in: APP_EXTRA_qobuz)',
     ('apps/audio', 'plugins/viz'):
         'ctui-audio follows PipeWire\'s graph with the visualizer\'s '
         'pwgraph.c (linked in: APP_EXTRA_audio)',

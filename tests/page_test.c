@@ -890,9 +890,9 @@ static void test_form(CTUI_WM_FETCH *fx) {
 
 /* a field's value now */
 static const char *value_of(const CTUI_WM_PAGE *p, int node) {
-  static CTUI_WM_BUF v, label;
+  static CTUI_BUF v, label;
   v.len = label.len = 0;
-  ctui_wm_buf_printf(&v, "%s", "");
+  ctui_buf_printf(&v, "%s", "");
   ctui_wm_markup_control_value(p->view.doc, node, &v, &label);
   return v.s;
 }
@@ -1301,7 +1301,7 @@ static void test_post(CTUI_WM_FETCH *fx) {
 /* the app's own pages (p->local): made at once, shown whole, gone back to
  * and reloaded without the net; one sending elsewhere (a search) */
 static int g_made;
-static int fake_local(void *ctx, const char *url, CTUI_WM_BUF *html, char *to,
+static int fake_local(void *ctx, const char *url, CTUI_BUF *html, char *to,
                       size_t cap) {
   (void)ctx;
   if (!strncmp(url, "about:go?", 9)) {
@@ -1313,11 +1313,11 @@ static int fake_local(void *ctx, const char *url, CTUI_WM_BUF *html, char *to,
     return -1;
   }
   g_made++;
-  ctui_wm_buf_printf(html,
-                     "<title>Mine</title><nav>kept nav</nav><p>made %d</p>"
-                     "<p><a href=\"https://a.test/start\">start</a></p>"
-                     "<form action=\"about:go\"><input name=q></form>",
-                     g_made);
+  ctui_buf_printf(html,
+                  "<title>Mine</title><nav>kept nav</nav><p>made %d</p>"
+                  "<p><a href=\"https://a.test/start\">start</a></p>"
+                  "<form action=\"about:go\"><input name=q></form>",
+                  g_made);
   return 0;
 }
 

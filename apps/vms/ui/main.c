@@ -208,8 +208,8 @@ int main(int argc, char **argv) {
   }
   char err[512] = "";
   g_cfg = ctui_wm_config_load(g_sh.config, err, sizeof err);
-  const char *cfg_uri = ctui_wm_json_str(
-      ctui_wm_json_get(g_cfg ? g_cfg->vms : NULL, "uri"), NULL);
+  const char *cfg_uri =
+      ctui_json_str(ctui_json_get(g_cfg ? g_cfg->vms : NULL, "uri"), NULL);
   g_uri = uri ? uri : cfg_uri ? cfg_uri : DEFAULT_URI;
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;

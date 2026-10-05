@@ -30,9 +30,9 @@ static CTUI_WM_OUTHEAD head(void) {
 
 static int parse(const char *json, CTUI_WM_OUTPUT_CFG *out, char *err,
                  size_t cap) {
-  CTUI_WM_JSON *o = ctui_wm_json_parse(json, err, cap);
+  CTUI_JSON *o = ctui_json_parse(json, err, cap);
   int rc = o ? ctui_wm_output_cfg_parse(o, "X", out, err, cap) : -1;
-  ctui_wm_json_free(o);
+  ctui_json_free(o);
   return rc;
 }
 

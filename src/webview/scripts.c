@@ -243,15 +243,15 @@ static int h_set_attr(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *name,
 static char *h_attr_names(void *ctx, CTUI_WM_SCRIPT_NODE h) {
   const CTUI_WM_DOM *d = dom(S);
   int n = unpack(d, h);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   if (n >= 0 && d->nodes[n].type == CTUI_WM_DOM_ELEM) {
     const CTUI_WM_DOM_NODE *x = &d->nodes[n];
     for (uint32_t a = x->attr; a < x->attr + x->nattr; a++) {
       const char *nm = d->pool.s + d->attrs[a].name;
-      ctui_wm_buf_add(&b, nm, strlen(nm) + 1);
+      ctui_buf_add(&b, nm, strlen(nm) + 1);
     }
   }
-  ctui_wm_buf_add(&b, "", 1);
+  ctui_buf_add(&b, "", 1);
   return b.s;
 }
 
@@ -261,7 +261,7 @@ static char *h_text(void *ctx, CTUI_WM_SCRIPT_NODE h) {
   if (n < 0) {
     return NULL;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_dom_text_content(d, n, &b);
   return b.s ? b.s : strdup("");
 }
@@ -278,8 +278,8 @@ static char *h_html(void *ctx, CTUI_WM_SCRIPT_NODE h) {
   if (n < 0) {
     return NULL;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "", 0);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "", 0);
   for (int c = d->nodes[n].first; c >= 0; c = d->nodes[c].next) {
     ctui_wm_dom_html(d, c, &b);
   }
@@ -827,7 +827,7 @@ static int h_media(void *ctx, const char *query) {
 }
 
 static char *h_computed(void *ctx, CTUI_WM_SCRIPT_NODE h) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   const CTUI_WM_DOM *d = dom(S);
   int n = d ? unpack(d, h) : -1;
   if (n < 0 || ctui_wm_page_computed(S->p, n, &b) != 0) {
@@ -854,13 +854,13 @@ static char *script_headers(const char *h) {
   if (!h) {
     return NULL;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   for (const char *l = h; *l;) {
     size_t n = strcspn(l, "\n");
     if (strncasecmp(l, "set-cookie", 10) ||
         (l[10] != ':' && strncasecmp(l + 10, "2:", 2))) {
-      ctui_wm_buf_add(&b, l, n);
-      ctui_wm_buf_add(&b, "\n", 1);
+      ctui_buf_add(&b, l, n);
+      ctui_buf_add(&b, "\n", 1);
     }
     l += n + (l[n] == '\n');
   }
@@ -1337,7 +1337,7 @@ static void go_on(CTUI_WM_SCRIPTS *s) {
       }
       continue;
     }
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     ctui_wm_dom_text_content(d, e, &b);
     char name[32];
     snprintf(name, sizeof name, "<script %d>", s->at + 1);

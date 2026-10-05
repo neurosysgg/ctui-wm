@@ -8,6 +8,14 @@ leaves this file.
 
 ## State (2026-10-05, session 154)
 
+Session 154, part 3 (HISTORY.md): **the overhaul's m2 built: JSON and the
+look are ctui's** (`src/json/`, `src/look/`; ctui 7b66e9e pushed,
+committed with the bump): ctui-wm renamed onto them, its icon-theme side
+kept in `widgets/lookicons.c`; ctui 770/0, ctui-wm 4742/0, SAN, lint,
+fuzz clean, the ctui-mus check clean. **Next: m3, in a new session**
+(ctui-mus's JSON config + layout tree: bump its vendor/ctui, add
+`json/` to its build).
+
 Session 154, part 2 (HISTORY.md): **the ctui-mus overhaul's m1 built**
 (`mus_overhaul.md` "m1"; user-confirmed, ctui-mus d68895d): the list in
 player-core (orders, queue, stop-after), gapless, seek on every

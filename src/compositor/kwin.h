@@ -45,7 +45,7 @@ struct CTUI_WM_KWIN {
 void ctui_wm_kwin_attach(CTUI_WM_KWIN *k, CTUI_WM_WINDOWS *ws);
 
 /* the bridge script, calling back to bus name service */
-void ctui_wm_kwin_script(CTUI_WM_BUF *out, const char *service);
+void ctui_wm_kwin_script(CTUI_BUF *out, const char *service);
 
 /* exports the object, writes the script into dir and (re)loads it into
  * KWin, asynchronously. 0 if the object is up; KWin not being there (a

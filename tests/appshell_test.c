@@ -8,9 +8,10 @@
 
 #include "app/appshell.h"
 #include "base/config.h"
-#include "widgets/drawn.h"
+#include "look/drawn.h"
+#include "look/icon.h"
 #include "widgets/form.h"
-#include "widgets/icon.h"
+#include "widgets/lookicons.h"
 #include "widgets/textview.h"
 
 #include "ctui_test.h"
@@ -110,8 +111,8 @@ static void panel_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 /* a cell's fg as the look's text colour (recoloured) */
-static int look_ink(const CTUI_CELL *c, const CTUI_WM_LOOK *l) {
-  const unsigned char *t = l->color[CTUI_WM_LOOK_TEXT];
+static int look_ink(const CTUI_CELL *c, const CTUI_LOOK *l) {
+  const unsigned char *t = l->color[CTUI_LOOK_TEXT];
   return c->color_mode == CTUI_COLOR_MODE_RGB_FG && c->fg_r == t[0] &&
          c->fg_g == t[1] && c->fg_b == t[2];
 }
@@ -175,8 +176,8 @@ static void test_under(CTUI_WM_APPSHELL *sh) {
 /* the config's look through the shell's style: a form's controls */
 static void test_look(CTUI_WM_APPSHELL *sh) {
   CTUI_TEST_ASSERT(sh->has_look && sh->style.control &&
-                       sh->look.color[CTUI_WM_LOOK_ACCENT][0] == 0x80 &&
-                       sh->look.color[CTUI_WM_LOOK_ACCENT][2] == 0xc8,
+                       sh->look.color[CTUI_LOOK_ACCENT][0] == 0x80 &&
+                       sh->look.color[CTUI_LOOK_ACCENT][2] == 0xc8,
                    "the config's look is the shell's, its hook in the style");
   int rows = 4, cols = 40;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
@@ -197,9 +198,9 @@ static void test_look(CTUI_WM_APPSHELL *sh) {
   /* what ctui_wm_appshell_setup() does in kitty */
   const char *run = getenv("XDG_RUNTIME_DIR");
   mkdir(run ? run : "", 0700); /* the images go below it */
-  ctui_wm_icon_enable(1);
-  ctui_wm_drawn_set_look(&sh->look);
-  ctui_wm_drawn_cell(9, 20);
+  ctui_icon_enable(1);
+  ctui_wm_lookicons_set(&sh->look);
+  ctui_drawn_cell(9, 20);
   ctui_app_render(&app, screen);
   int bar = placeholders(screen, 1, cols);
   CTUI_TEST_ASSERT(placeholders(screen, 0, cols) == 3 &&
@@ -214,12 +215,12 @@ static void test_look(CTUI_WM_APPSHELL *sh) {
                    "an app's own control goes the same way");
   test_scrollbar(sh);
   test_under(sh);
-  ctui_wm_icon_enable(0);
+  ctui_icon_enable(0);
   CTUI_TEST_ASSERT(!ctui_wm_appshell_control(sh, &w, comp, 1, 0, 5, &meter, 0),
                    "... and is the app's to draw when nothing is drawn");
-  ctui_wm_icon_reset();
-  ctui_wm_drawn_cell(0, 0);
-  ctui_wm_drawn_set_look(NULL);
+  ctui_icon_reset();
+  ctui_drawn_cell(0, 0);
+  ctui_wm_lookicons_set(NULL);
   ctui_app_free(&app);
   ctui_screen_free(screen);
 }
@@ -336,13 +337,13 @@ int main(void) {
                    "\"apps\" is an object: %s", err);
 
   /* --- the hub messages --- */
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_appshell_open_msg("/tmp/a \"b\".txt", &b);
   CTUI_TEST_ASSERT(!strcmp(b.s, "{\"cmd\":\"app\",\"action\":\"open\","
                                 "\"path\":\"/tmp/a \\\"b\\\".txt\"}"),
                    "open: %s", b.s);
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   char cwd[4096], expect[4200];
   CTUI_TEST_ASSERT(getcwd(cwd, sizeof cwd) != NULL, "the cwd");
   ctui_wm_appshell_open_msg("notes.md", &b);
@@ -351,13 +352,13 @@ int main(void) {
            cwd);
   CTUI_TEST_ASSERT(!strcmp(b.s, expect), "a relative path made absolute");
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   ctui_wm_appshell_open_msg("https://example.org/a?b", &b);
   CTUI_TEST_ASSERT(!strcmp(b.s, "{\"cmd\":\"app\",\"action\":\"open\","
                                 "\"path\":\"https://example.org/a?b\"}"),
                    "a URL passed as it is: %s", b.s);
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   char *cmd[] = {"nvim", "a b.c", NULL};
   ctui_wm_appshell_tab_msg("/home/x", cmd, &b);
   CTUI_TEST_ASSERT(!strcmp(b.s, "{\"cmd\":\"app\",\"action\":\"tab\","
@@ -365,7 +366,7 @@ int main(void) {
                                 "\"a b.c\"]}"),
                    "tab: %s", b.s);
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   ctui_wm_appshell_tab_msg(NULL, cmd, &b);
   snprintf(expect, sizeof expect, "\"cwd\":\"%s\"", cwd);
   CTUI_TEST_ASSERT(strstr(b.s, expect) != NULL, "no cwd: the app's");

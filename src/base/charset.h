@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_CHARSET_H
 #define CTUI_WM_CHARSET_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include <stddef.h>
 
@@ -16,14 +16,14 @@
  * (out gets the bytes read as UTF-8 then). Latin-1 and ASCII labels read
  * as windows-1252, as browsers do: what's labelled so mostly is. */
 int ctui_wm_charset_utf8(const char *charset, const char *s, size_t n,
-                         CTUI_WM_BUF *out);
+                         CTUI_BUF *out);
 
 /* the other way: UTF-8 s[0..n) in charset (a label as above; NULL or ""
  * = UTF-8, copied) appended to out, a character charset has no room for
  * as '?' (a search sent to a site that wants its own charset): 0, or -1
  * if the charset is unknown (out gets s as it is then) */
 int ctui_wm_charset_from_utf8(const char *charset, const char *s, size_t n,
-                              CTUI_WM_BUF *out);
+                              CTUI_BUF *out);
 
 /* the charset a Content-Type value names (`text/html; charset="x"`) into
  * out: 1, or 0 if it names none */

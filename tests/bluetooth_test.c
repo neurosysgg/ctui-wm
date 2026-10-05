@@ -20,11 +20,11 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = comp->rows;
 }
 
-static CTUI_WM_JSON *snapshot(const CTUI_WM_BLUETOOTH *bt) {
-  CTUI_WM_BUF b = {0};
+static CTUI_JSON *snapshot(const CTUI_WM_BLUETOOTH *bt) {
+  CTUI_BUF b = {0};
   ctui_wm_bluetooth_json(bt, &b);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "bluetooth JSON parses and is one line");
   free(b.s);
@@ -32,9 +32,9 @@ static CTUI_WM_JSON *snapshot(const CTUI_WM_BLUETOOTH *bt) {
 }
 
 static void load(const CTUI_WM_BLUETOOTH *bt, CTUI_WM_BTVIEW *bv) {
-  CTUI_WM_JSON *msg = snapshot(bt);
+  CTUI_JSON *msg = snapshot(bt);
   CTUI_TEST_ASSERT(ctui_wm_btview_load(bv, msg), "widget takes the snapshot");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 }
 
 static CTUI_SCREEN *render(CTUI_WM_BTVIEW *bv, int rows, int cols) {
@@ -64,18 +64,18 @@ static void device(CTUI_WM_BLUETOOTH *bt, const char *path, const char *name,
   d->rssi = rssi;
 }
 
-static const CTUI_WM_JSON *dev_at(const CTUI_WM_JSON *msg, int i) {
-  const CTUI_WM_JSON *devs =
-      ctui_wm_json_get(ctui_wm_json_get(msg, "bluetooth"), "devices");
+static const CTUI_JSON *dev_at(const CTUI_JSON *msg, int i) {
+  const CTUI_JSON *devs =
+      ctui_json_get(ctui_json_get(msg, "bluetooth"), "devices");
   return devs && i < devs->count ? &devs->items[i] : NULL;
 }
 
-static const char *field(const CTUI_WM_JSON *v, const char *key) {
-  return ctui_wm_json_str(ctui_wm_json_get(v, key), "?");
+static const char *field(const CTUI_JSON *v, const char *key) {
+  return ctui_json_str(ctui_json_get(v, key), "?");
 }
 
-static int count(const CTUI_WM_JSON *msg) {
-  return ctui_wm_json_get(ctui_wm_json_get(msg, "bluetooth"), "devices")->count;
+static int count(const CTUI_JSON *msg) {
+  return ctui_json_get(ctui_json_get(msg, "bluetooth"), "devices")->count;
 }
 
 int main(void) {
@@ -84,13 +84,13 @@ int main(void) {
   /* --- the store --- */
   CTUI_WM_BLUETOOTH bt;
   ctui_wm_bluetooth_init(&bt);
-  CTUI_WM_JSON *msg = snapshot(&bt);
+  CTUI_JSON *msg = snapshot(&bt);
   CTUI_TEST_ASSERT(
-      ctui_wm_json_get(ctui_wm_json_get(msg, "bluetooth"), "adapter")->type ==
-              CTUI_WM_JSON_NULL &&
+      ctui_json_get(ctui_json_get(msg, "bluetooth"), "adapter")->type ==
+              CTUI_JSON_NULL &&
           count(msg) == 0,
       "no adapter: null, no devices");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 
   bt.loaded = 1;
   CTUI_WM_BT_ADAPTER *a = ctui_wm_bluetooth_adapter(&bt, "/org/bluez/hci1");
@@ -118,11 +118,11 @@ int main(void) {
          -1, 0);
 
   msg = snapshot(&bt);
-  const CTUI_WM_JSON *ad =
-      ctui_wm_json_get(ctui_wm_json_get(msg, "bluetooth"), "adapter");
+  const CTUI_JSON *ad =
+      ctui_json_get(ctui_json_get(msg, "bluetooth"), "adapter");
   CTUI_TEST_ASSERT(strcmp(field(ad, "name"), "neurosys") == 0 &&
-                       ctui_wm_json_bool(ctui_wm_json_get(ad, "powered"), 0) &&
-                       !ctui_wm_json_bool(ctui_wm_json_get(ad, "blocked"), 1),
+                       ctui_json_bool(ctui_json_get(ad, "powered"), 0) &&
+                       !ctui_json_bool(ctui_json_get(ad, "blocked"), 1),
                    "the adapter: name, powered, not blocked");
   CTUI_TEST_ASSERT(count(msg) == 3,
                    "not scanning: the main adapter's paired devices only");
@@ -130,14 +130,13 @@ int main(void) {
       strcmp(field(dev_at(msg, 0), "name"), "AirPods") == 0 &&
           strcmp(field(dev_at(msg, 0), "kind"), "audio") == 0 &&
           strcmp(field(dev_at(msg, 0), "state"), "connected") == 0 &&
-          ctui_wm_json_num(ctui_wm_json_get(dev_at(msg, 0), "battery"), 0) ==
-              80 &&
+          ctui_json_num(ctui_json_get(dev_at(msg, 0), "battery"), 0) == 80 &&
           strcmp(field(dev_at(msg, 1), "name"), "iPhone") == 0 &&
           strcmp(field(dev_at(msg, 2), "name"), "mx master") == 0 &&
           strcmp(field(dev_at(msg, 2), "kind"), "mouse") == 0,
       "connected first, then paired by name (case-blind); kinds from the "
       "icon");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 
   bt.adapters[1].discovering = 1;
   bt.devices[2].connecting = 1;
@@ -150,7 +149,7 @@ int main(void) {
           strcmp(field(dev_at(msg, 4), "name"), "ELK-BLEDDM") == 0,
       "scanning: new named ones after the paired, strongest first; "
       "connecting before paired");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   bt.devices[2].connecting = 0;
 
   CTUI_TEST_ASSERT(ctui_wm_bluetooth_next_ms(&bt, 1000) == -1,

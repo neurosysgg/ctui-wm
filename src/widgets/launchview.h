@@ -82,7 +82,7 @@ void ctui_wm_launchview_refresh(CTUI_WM_LAUNCHVIEW *lv);
  * and offers its apps and the pinned ones even if they're NoDisplay; or
  * its {"launcher_icons": {"<Icon= name>": "<png>", ...}}. 1 if msg was
  * one of them */
-int ctui_wm_launchview_load(CTUI_WM_LAUNCHVIEW *lv, const CTUI_WM_JSON *msg);
+int ctui_wm_launchview_load(CTUI_WM_LAUNCHVIEW *lv, const CTUI_JSON *msg);
 
 void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 

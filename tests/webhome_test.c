@@ -33,7 +33,7 @@ static CTUI_WM_BOOKMARK g_bm[] = {
     {"https://en.wikipedia.org/", "Wikipedia", 0},
 };
 static CTUI_WM_WEB_RECENT g_recent;
-static CTUI_WM_BUF g_out;
+static CTUI_BUF g_out;
 
 static const char *expand(const char *html, const char *dir) {
   CTUI_WM_WEB_HOME h = {.bookmarks = g_bm,
@@ -44,7 +44,7 @@ static const char *expand(const char *html, const char *dir) {
                         .now = NOW,
                         .dir = dir};
   free(g_out.s);
-  g_out = (CTUI_WM_BUF){0};
+  g_out = (CTUI_BUF){0};
   ctui_wm_web_home_expand(html, strlen(html), &h, &g_out);
   return g_out.s ? g_out.s : "";
 }

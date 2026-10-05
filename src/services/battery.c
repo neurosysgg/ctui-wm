@@ -3,7 +3,7 @@
 
 #include "services/battery.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -210,12 +210,12 @@ static int device_cmp(const void *pa, const void *pb) {
   return c ? c : strcmp(a->path, b->path);
 }
 
-void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(out,
-                     "{\"battery\":{\"loaded\":%s,\"on_battery\":%s,"
-                     "\"devices\":[",
-                     b->loaded ? "true" : "false",
-                     b->on_battery ? "true" : "false");
+void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_BUF *out) {
+  ctui_buf_printf(out,
+                  "{\"battery\":{\"loaded\":%s,\"on_battery\":%s,"
+                  "\"devices\":[",
+                  b->loaded ? "true" : "false",
+                  b->on_battery ? "true" : "false");
   const CTUI_WM_BATTERY_DEV *order[b->count + 1];
   int n = 0;
   for (int i = 0; i < b->count; i++) {
@@ -229,48 +229,48 @@ void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out) {
     long long time = d->state == 1   ? d->to_full
                      : d->state == 2 ? d->to_empty
                                      : 0;
-    ctui_wm_buf_printf(out, "%s{\"kind\":\"%s\",\"name\":", i ? "," : "",
-                       kind_name(d->type));
-    ctui_wm_json_quote(out, display_name(d));
-    ctui_wm_buf_add(out, ",\"serial\":", 10);
-    ctui_wm_json_quote(out, str(d->serial));
-    ctui_wm_buf_printf(out,
-                       ",\"percent\":%d,\"level\":\"%s\",\"state\":\"%s\","
-                       "\"time\":%lld,\"supply\":%s,\"warning\":\"%s\"}",
-                       (int)(d->percent + 0.5), level_name(d->level),
-                       state_name(d->state), time > 0 ? time : 0,
-                       d->power_supply ? "true" : "false",
-                       warning_name(d->warning));
+    ctui_buf_printf(out, "%s{\"kind\":\"%s\",\"name\":", i ? "," : "",
+                    kind_name(d->type));
+    ctui_json_quote(out, display_name(d));
+    ctui_buf_add(out, ",\"serial\":", 10);
+    ctui_json_quote(out, str(d->serial));
+    ctui_buf_printf(out,
+                    ",\"percent\":%d,\"level\":\"%s\",\"state\":\"%s\","
+                    "\"time\":%lld,\"supply\":%s,\"warning\":\"%s\"}",
+                    (int)(d->percent + 0.5), level_name(d->level),
+                    state_name(d->state), time > 0 ? time : 0,
+                    d->power_supply ? "true" : "false",
+                    warning_name(d->warning));
   }
-  ctui_wm_buf_add(out, "],\"profile\":", 12);
-  ctui_wm_json_quote(out, str(b->profile));
-  ctui_wm_buf_add(out, ",\"profiles\":[", 13);
+  ctui_buf_add(out, "],\"profile\":", 12);
+  ctui_json_quote(out, str(b->profile));
+  ctui_buf_add(out, ",\"profiles\":[", 13);
   for (int i = 0; i < b->profile_count; i++) {
     if (i) {
-      ctui_wm_buf_add(out, ",", 1);
+      ctui_buf_add(out, ",", 1);
     }
-    ctui_wm_json_quote(out, b->profiles[i]);
+    ctui_json_quote(out, b->profiles[i]);
   }
-  ctui_wm_buf_add(out, "],\"degraded\":", 13);
-  ctui_wm_json_quote(out, str(b->degraded));
-  ctui_wm_buf_printf(out, ",\"block\":{\"available\":%s,\"on\":%s,\"others\":[",
-                     b->agent_loaded || b->logind ? "true" : "false",
-                     b->block ? "true" : "false");
+  ctui_buf_add(out, "],\"degraded\":", 13);
+  ctui_json_quote(out, str(b->degraded));
+  ctui_buf_printf(out, ",\"block\":{\"available\":%s,\"on\":%s,\"others\":[",
+                  b->agent_loaded || b->logind ? "true" : "false",
+                  b->block ? "true" : "false");
   for (int i = 0; i < b->blocker_count; i++) {
-    ctui_wm_buf_printf(out, "%s{\"app\":", i ? "," : "");
-    ctui_wm_json_quote(out, b->blockers[i].app);
-    ctui_wm_buf_printf(out, ",\"reason\":");
-    ctui_wm_json_quote(out, b->blockers[i].reason);
-    ctui_wm_buf_printf(out, "}");
+    ctui_buf_printf(out, "%s{\"app\":", i ? "," : "");
+    ctui_json_quote(out, b->blockers[i].app);
+    ctui_buf_printf(out, ",\"reason\":");
+    ctui_json_quote(out, b->blockers[i].reason);
+    ctui_buf_printf(out, "}");
   }
-  ctui_wm_buf_printf(out, "]},\"extras\":[");
+  ctui_buf_printf(out, "]},\"extras\":[");
   int n_extras = 0;
   if (b->extras) {
     b->extras(out, &n_extras, b->extras_data);
   }
-  ctui_wm_buf_add(out, "]", 1);
+  ctui_buf_add(out, "]", 1);
   ctui_wm_brightness_json(&b->brightness, out);
-  ctui_wm_buf_printf(out, "}}");
+  ctui_buf_printf(out, "}}");
 }
 
 /* --- reading properties --- */
@@ -1154,10 +1154,10 @@ void ctui_wm_battery_want_block(CTUI_WM_BATTERY *b) {
 }
 
 int ctui_wm_battery_block_save(const char *path, int on, const char *boot) {
-  CTUI_WM_BUF s = {0};
-  ctui_wm_buf_printf(&s, "{\"block\":%s,\"boot\":", on ? "true" : "false");
-  ctui_wm_json_quote(&s, boot);
-  ctui_wm_buf_add(&s, "}\n", 2);
+  CTUI_BUF s = {0};
+  ctui_buf_printf(&s, "{\"block\":%s,\"boot\":", on ? "true" : "false");
+  ctui_json_quote(&s, boot);
+  ctui_buf_add(&s, "}\n", 2);
   char tmp[4200];
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
   FILE *f = fopen(tmp, "w");
@@ -1181,10 +1181,10 @@ int ctui_wm_battery_block_load(const char *path, const char *boot) {
   fclose(f);
   buf[n] = '\0';
   char err[64];
-  CTUI_WM_JSON *v = ctui_wm_json_parse(buf, err, sizeof err);
-  int on = v && ctui_wm_json_bool(ctui_wm_json_get(v, "block"), 0) &&
-           strcmp(ctui_wm_json_str(ctui_wm_json_get(v, "boot"), ""), boot) == 0;
-  ctui_wm_json_free(v);
+  CTUI_JSON *v = ctui_json_parse(buf, err, sizeof err);
+  int on = v && ctui_json_bool(ctui_json_get(v, "block"), 0) &&
+           strcmp(ctui_json_str(ctui_json_get(v, "boot"), ""), boot) == 0;
+  ctui_json_free(v);
   return on;
 }
 

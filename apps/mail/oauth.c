@@ -5,7 +5,7 @@
 
 #include "net.h" /* plugins/net's */
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,27 +53,27 @@ const char *ctui_wm_mail_oauth_scope(const CTUI_WM_MAIL_OAUTH *o,
 }
 
 /* s form-encoded (application/x-www-form-urlencoded) into b */
-static void form_add(CTUI_WM_BUF *b, const char *name, const char *s) {
+static void form_add(CTUI_BUF *b, const char *name, const char *s) {
   if (b->len) {
-    ctui_wm_buf_add(b, "&", 1);
+    ctui_buf_add(b, "&", 1);
   }
-  ctui_wm_buf_add(b, name, strlen(name));
-  ctui_wm_buf_add(b, "=", 1);
+  ctui_buf_add(b, name, strlen(name));
+  ctui_buf_add(b, "=", 1);
   for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
     if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
         (*p >= '0' && *p <= '9') || strchr("-._~", *p)) {
-      ctui_wm_buf_add(b, (const char *)p, 1);
+      ctui_buf_add(b, (const char *)p, 1);
     } else {
       char h[4];
       snprintf(h, sizeof h, "%%%02X", *p);
-      ctui_wm_buf_add(b, h, 3);
+      ctui_buf_add(b, h, 3);
     }
   }
 }
 
 char *ctui_wm_mail_oauth_form(const CTUI_WM_MAIL_OAUTH *o, const char *refresh,
                               const char *scope) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   form_add(&b, "grant_type", "refresh_token");
   form_add(&b, "client_id", o->client_id);
   if (o->client_secret) {
@@ -91,35 +91,33 @@ int ctui_wm_mail_oauth_reply(int status, const char *body, const char *refresh,
                              char *err, size_t err_cap) {
   *access = NULL;
   char jerr[128];
-  CTUI_WM_JSON *j = ctui_wm_json_parse(body, jerr, sizeof jerr);
+  CTUI_JSON *j = ctui_json_parse(body, jerr, sizeof jerr);
   if (!j) {
     snprintf(err, err_cap, "HTTP %d, not JSON (%s)", status, jerr);
     return -1;
   }
-  const char *tok = ctui_wm_json_str(ctui_wm_json_get(j, "access_token"), NULL);
+  const char *tok = ctui_json_str(ctui_json_get(j, "access_token"), NULL);
   if (status != 200 || !tok || !tok[0]) {
-    const char *e = ctui_wm_json_str(ctui_wm_json_get(j, "error"), "no token");
-    const char *d =
-        ctui_wm_json_str(ctui_wm_json_get(j, "error_description"), "");
+    const char *e = ctui_json_str(ctui_json_get(j, "error"), "no token");
+    const char *d = ctui_json_str(ctui_json_get(j, "error_description"), "");
     /* Microsoft's descriptions run to several lines of trace ids */
     snprintf(err, err_cap, "HTTP %d, %s%s%.*s", status, e, d[0] ? ": " : "",
              (int)strcspn(d, "\r\n"), d);
-    ctui_wm_json_free(j);
+    ctui_json_free(j);
     return -1;
   }
   *access = strdup(tok);
-  *expires_s = ctui_wm_json_int(ctui_wm_json_get(j, "expires_in"), 3600);
-  const char *next =
-      ctui_wm_json_str(ctui_wm_json_get(j, "refresh_token"), NULL);
+  *expires_s = ctui_json_int(ctui_json_get(j, "expires_in"), 3600);
+  const char *next = ctui_json_str(ctui_json_get(j, "refresh_token"), NULL);
   *rotated = next && strcmp(next, refresh) != 0;
   /* the tree held the tokens too */
-  CTUI_WM_JSON *t = ctui_wm_json_get(j, "access_token");
+  CTUI_JSON *t = ctui_json_get(j, "access_token");
   explicit_bzero(t->string, strlen(t->string));
   if (next) {
-    t = ctui_wm_json_get(j, "refresh_token");
+    t = ctui_json_get(j, "refresh_token");
     explicit_bzero(t->string, strlen(t->string));
   }
-  ctui_wm_json_free(j);
+  ctui_json_free(j);
   if (!*access) {
     snprintf(err, err_cap, "out of memory");
     return -1;

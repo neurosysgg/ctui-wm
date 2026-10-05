@@ -20,6 +20,7 @@
 #include "base/plugin.h"
 #include "base/sites.h"
 #include "look/control.h"
+#include "look/drawn.h"
 #include "web/cache.h"
 #include "web/cookies.h"
 #include "web/fetch.h"
@@ -30,7 +31,6 @@
 #include "webview/pagelook.h"
 #include "webview/panes.h"
 #include "webview/webview.h"
-#include "widgets/drawn.h"
 
 #include "ctui.h"
 #include "widgets/dialog.h"
@@ -72,7 +72,7 @@ extern CTUI_WM_WEB_MENUBAR g_menus;
 extern CTUI_WIDGET g_menu_w;
 /* Bookmarks' folders cascaded beside it, a widget a level */
 extern CTUI_WIDGET g_sub_w[CTUI_WM_WEB_SUBMENUS];
-extern CTUI_WM_DRAWN_UNDER g_menu_under[1 + CTUI_WM_WEB_SUBMENUS];
+extern CTUI_DRAWN_UNDER g_menu_under[1 + CTUI_WM_WEB_SUBMENUS];
 extern CTUI_WM_BOOKMARKS g_bookmarks;
 extern CTUI_WM_WEB_RECENT g_recent; /* the pages visited lately (n7) */
 /* the cookies (web/cookies.h; the fetcher's, which frees it) and the box
@@ -83,7 +83,7 @@ extern int g_look; /* colours from the look */
 extern uint32_t g_face, g_field, g_text, g_dim, g_accent, g_accent_text;
 /* the page's form controls under their text (pagectl.h); the chrome's
  * buttons, field and panels */
-extern CTUI_WM_DRAWN_UNDER g_bar_under, g_status_under;
+extern CTUI_DRAWN_UNDER g_bar_under, g_status_under;
 extern int g_pressed;    /* the toolbar button held down */
 extern unsigned g_frame; /* the throbber's, counting while loading */
 extern int g_loading;    /* the page's fetches running, last tick */

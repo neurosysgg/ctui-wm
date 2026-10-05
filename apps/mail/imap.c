@@ -307,7 +307,7 @@ const char *ctui_wm_imap_str(const CTUI_WM_IMAP_VAL *v) {
                                             : v->s;
 }
 
-int ctui_wm_imap_quote(CTUI_WM_BUF *b, const char *s) {
+int ctui_wm_imap_quote(CTUI_BUF *b, const char *s) {
   int plain = *s != '\0';
   for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
     if (*p == '\r' || *p == '\n' || *p >= 0x80) {
@@ -318,17 +318,17 @@ int ctui_wm_imap_quote(CTUI_WM_BUF *b, const char *s) {
     }
   }
   if (plain && strcasecmp(s, "NIL") != 0) {
-    ctui_wm_buf_add(b, s, strlen(s));
+    ctui_buf_add(b, s, strlen(s));
     return 0;
   }
-  ctui_wm_buf_add(b, "\"", 1);
+  ctui_buf_add(b, "\"", 1);
   for (const char *p = s; *p; p++) {
     if (*p == '"' || *p == '\\') {
-      ctui_wm_buf_add(b, "\\", 1);
+      ctui_buf_add(b, "\\", 1);
     }
-    ctui_wm_buf_add(b, p, 1);
+    ctui_buf_add(b, p, 1);
   }
-  ctui_wm_buf_add(b, "\"", 1);
+  ctui_buf_add(b, "\"", 1);
   return 0;
 }
 
@@ -352,15 +352,15 @@ long long ctui_wm_imap_literal(const char *line, size_t n) {
 
 /* --- sequence sets --- */
 
-void ctui_wm_imap_set_add(CTUI_WM_BUF *b, unsigned lo, unsigned hi) {
+void ctui_wm_imap_set_add(CTUI_BUF *b, unsigned lo, unsigned hi) {
   char t[32];
   int n = lo == hi
               ? snprintf(t, sizeof t, "%s%u", b->len ? "," : "", lo)
               : snprintf(t, sizeof t, "%s%u:%u", b->len ? "," : "", lo, hi);
-  ctui_wm_buf_add(b, t, (size_t)n);
+  ctui_buf_add(b, t, (size_t)n);
 }
 
-void ctui_wm_imap_set_of(CTUI_WM_BUF *b, const unsigned *uids, int n) {
+void ctui_wm_imap_set_of(CTUI_BUF *b, const unsigned *uids, int n) {
   for (int i = 0; i < n;) {
     int j = i;
     while (j + 1 < n && uids[j + 1] == uids[j] + 1) {

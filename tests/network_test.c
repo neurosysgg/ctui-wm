@@ -20,11 +20,11 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = comp->rows;
 }
 
-static CTUI_WM_JSON *snapshot(const CTUI_WM_NETWORK *n) {
-  CTUI_WM_BUF b = {0};
+static CTUI_JSON *snapshot(const CTUI_WM_NETWORK *n) {
+  CTUI_BUF b = {0};
   ctui_wm_network_json(n, &b);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "network JSON parses and is one line");
   free(b.s);
@@ -32,9 +32,9 @@ static CTUI_WM_JSON *snapshot(const CTUI_WM_NETWORK *n) {
 }
 
 static void load(const CTUI_WM_NETWORK *n, CTUI_WM_NETVIEW *nv) {
-  CTUI_WM_JSON *msg = snapshot(n);
+  CTUI_JSON *msg = snapshot(n);
   CTUI_TEST_ASSERT(ctui_wm_netview_load(nv, msg), "widget takes the snapshot");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 }
 
 static CTUI_SCREEN *render(CTUI_WM_NETVIEW *nv, int rows, int cols) {
@@ -49,14 +49,14 @@ static CTUI_SCREEN *render(CTUI_WM_NETVIEW *nv, int rows, int cols) {
   return screen;
 }
 
-static const CTUI_WM_JSON *net_at(const CTUI_WM_JSON *msg, int i) {
-  const CTUI_WM_JSON *nets =
-      ctui_wm_json_get(ctui_wm_json_get(msg, "network"), "networks");
+static const CTUI_JSON *net_at(const CTUI_JSON *msg, int i) {
+  const CTUI_JSON *nets =
+      ctui_json_get(ctui_json_get(msg, "network"), "networks");
   return nets && i < nets->count ? &nets->items[i] : NULL;
 }
 
-static const char *field(const CTUI_WM_JSON *v, const char *key) {
-  return ctui_wm_json_str(ctui_wm_json_get(v, key), "?");
+static const char *field(const CTUI_JSON *v, const char *key) {
+  return ctui_json_str(ctui_json_get(v, key), "?");
 }
 
 static void ap(CTUI_WM_NETWORK *n, const char *path, const char *ssid,
@@ -100,14 +100,13 @@ int main(void) {
   /* --- the store, shaped like this machine's NM --- */
   CTUI_WM_NETWORK n;
   ctui_wm_network_init(&n);
-  CTUI_WM_JSON *msg = snapshot(&n);
-  CTUI_WM_JSON *net = ctui_wm_json_get(msg, "network");
-  CTUI_TEST_ASSERT(!ctui_wm_json_bool(ctui_wm_json_get(net, "loaded"), 1) &&
-                       ctui_wm_json_get(net, "primary")->type ==
-                           CTUI_WM_JSON_NULL &&
+  CTUI_JSON *msg = snapshot(&n);
+  CTUI_JSON *net = ctui_json_get(msg, "network");
+  CTUI_TEST_ASSERT(!ctui_json_bool(ctui_json_get(net, "loaded"), 1) &&
+                       ctui_json_get(net, "primary")->type == CTUI_JSON_NULL &&
                        strcmp(field(net, "state"), "unknown") == 0,
                    "empty: not loaded, no primary");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 
   n.loaded = 1;
   n.state = 70;
@@ -145,43 +144,41 @@ int main(void) {
                    "objects are found by path, not added twice");
 
   msg = snapshot(&n);
-  net = ctui_wm_json_get(msg, "network");
-  const CTUI_WM_JSON *p = ctui_wm_json_get(net, "primary");
+  net = ctui_json_get(msg, "network");
+  const CTUI_JSON *p = ctui_json_get(net, "primary");
   CTUI_TEST_ASSERT(
       strcmp(field(net, "state"), "connected") == 0 &&
           strcmp(field(net, "connectivity"), "full") == 0 &&
-          ctui_wm_json_bool(
-              ctui_wm_json_get(ctui_wm_json_get(net, "wifi"), "device"), 0),
+          ctui_json_bool(ctui_json_get(ctui_json_get(net, "wifi"), "device"),
+                         0),
       "state, connectivity, a Wi-Fi device");
   CTUI_TEST_ASSERT(strcmp(field(p, "name"), "HomeWLAN") == 0 &&
                        strcmp(field(p, "type"), "wifi") == 0 &&
-                       ctui_wm_json_num(ctui_wm_json_get(p, "strength"), 0) ==
-                           57,
+                       ctui_json_num(ctui_json_get(p, "strength"), 0) == 57,
                    "primary: the access point in use's strength");
-  const CTUI_WM_JSON *wired = ctui_wm_json_get(net, "wired");
+  const CTUI_JSON *wired = ctui_json_get(net, "wired");
   CTUI_TEST_ASSERT(
       wired->count == 1 &&
           strcmp(field(&wired->items[0], "device"), "enp10s0") == 0 &&
           strcmp(field(&wired->items[0], "state"), "unavailable") == 0,
       "wired: ethernet only (no bridge), no cable = "
       "unavailable");
-  const CTUI_WM_JSON *nets = ctui_wm_json_get(net, "networks");
+  const CTUI_JSON *nets = ctui_json_get(net, "networks");
   CTUI_TEST_ASSERT(nets->count == 3, "one entry per SSID, no hidden ones, "
                                      "nothing from an unmanaged device");
   CTUI_TEST_ASSERT(
       strcmp(field(net_at(msg, 0), "ssid"), "HomeWLAN") == 0 &&
           strcmp(field(net_at(msg, 0), "state"), "active") == 0 &&
-          ctui_wm_json_num(ctui_wm_json_get(net_at(msg, 0), "strength"), 0) ==
-              57 &&
+          ctui_json_num(ctui_json_get(net_at(msg, 0), "strength"), 0) == 57 &&
           strcmp(field(net_at(msg, 1), "ssid"), "FRITZ!Box") == 0 &&
-          ctui_wm_json_bool(ctui_wm_json_get(net_at(msg, 1), "known"), 0) &&
-          ctui_wm_json_bool(ctui_wm_json_get(net_at(msg, 1), "secure"), 0) &&
+          ctui_json_bool(ctui_json_get(net_at(msg, 1), "known"), 0) &&
+          ctui_json_bool(ctui_json_get(net_at(msg, 1), "secure"), 0) &&
           strcmp(field(net_at(msg, 2), "ssid"), "Vodafone Hotspot") == 0 &&
-          !ctui_wm_json_bool(ctui_wm_json_get(net_at(msg, 2), "known"), 1) &&
-          !ctui_wm_json_bool(ctui_wm_json_get(net_at(msg, 2), "secure"), 1),
+          !ctui_json_bool(ctui_json_get(net_at(msg, 2), "known"), 1) &&
+          !ctui_json_bool(ctui_json_get(net_at(msg, 2), "secure"), 1),
       "the one in use first, then saved, then the rest; lock and saved "
       "flags");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 
   ap(&n, "/AP/4", "Vodafone Hotspot", 90, 0);
   n.devices[0].state = 50;
@@ -190,7 +187,7 @@ int main(void) {
       strcmp(field(net_at(msg, 0), "state"), "connecting") == 0 &&
           strcmp(field(net_at(msg, 1), "ssid"), "FRITZ!Box") == 0,
       "connecting still leads; saved beats a stronger unsaved one");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 
   /* a hidden network: not in the scan, known by its saved SSID */
   n.devices[0].state = 100;
@@ -204,7 +201,7 @@ int main(void) {
                        strcmp(field(net_at(msg, 0), "state"), "active") == 0,
                    "the network in use shows even when it's not in the "
                    "scan");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   saved(&n, "/S/1", "HomeWLAN", "802-11-wireless", "HomeWLAN");
   ctui_wm_network_set(&n.devices[0].ap, "/AP/2");
   free(n.devices[0].aps[0]);

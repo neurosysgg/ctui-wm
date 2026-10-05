@@ -3,7 +3,7 @@
 
 #include "widgets/mediaview.h"
 
-#include "widgets/drawn.h"
+#include "look/drawn.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,18 +45,18 @@ void ctui_wm_mediaview_clear(CTUI_WM_MEDIAVIEW *mv) {
   mv->count = 0;
 }
 
-static char *field(const CTUI_WM_JSON *j, const char *key) {
-  return strdup(ctui_wm_json_str(ctui_wm_json_get(j, key), ""));
+static char *field(const CTUI_JSON *j, const char *key) {
+  return strdup(ctui_json_str(ctui_json_get(j, key), ""));
 }
 
-static int flag(const CTUI_WM_JSON *j, const char *key) {
-  return ctui_wm_json_bool(ctui_wm_json_get(j, key), 0);
+static int flag(const CTUI_JSON *j, const char *key) {
+  return ctui_json_bool(ctui_json_get(j, key), 0);
 }
 
-int ctui_wm_mediaview_load(CTUI_WM_MEDIAVIEW *mv, const CTUI_WM_JSON *msg,
+int ctui_wm_mediaview_load(CTUI_WM_MEDIAVIEW *mv, const CTUI_JSON *msg,
                            long now_ms) {
-  const CTUI_WM_JSON *list = ctui_wm_json_get(msg, "media");
-  if (!list || list->type != CTUI_WM_JSON_ARRAY) {
+  const CTUI_JSON *list = ctui_json_get(msg, "media");
+  if (!list || list->type != CTUI_JSON_ARRAY) {
     return 0;
   }
   ctui_wm_mediaview_clear(mv);
@@ -64,8 +64,8 @@ int ctui_wm_mediaview_load(CTUI_WM_MEDIAVIEW *mv, const CTUI_WM_JSON *msg,
   mv->players =
       calloc((size_t)(list->count ? list->count : 1), sizeof *mv->players);
   for (int i = 0; i < list->count; i++) {
-    const CTUI_WM_JSON *j = &list->items[i];
-    if (!ctui_wm_json_str(ctui_wm_json_get(j, "name"), NULL)) {
+    const CTUI_JSON *j = &list->items[i];
+    if (!ctui_json_str(ctui_json_get(j, "name"), NULL)) {
       continue;
     }
     CTUI_WM_MEDIAVIEW_PLAYER *p = &mv->players[mv->count++];
@@ -74,9 +74,9 @@ int ctui_wm_mediaview_load(CTUI_WM_MEDIAVIEW *mv, const CTUI_WM_JSON *msg,
     p->status = field(j, "status");
     p->title = field(j, "title");
     p->artist = field(j, "artist");
-    p->length = ctui_wm_json_llong(ctui_wm_json_get(j, "length"), 0);
-    p->position = ctui_wm_json_llong(ctui_wm_json_get(j, "position"), 0);
-    p->rate = ctui_wm_json_num(ctui_wm_json_get(j, "rate"), 1.0);
+    p->length = ctui_json_llong(ctui_json_get(j, "length"), 0);
+    p->position = ctui_json_llong(ctui_json_get(j, "position"), 0);
+    p->rate = ctui_json_num(ctui_json_get(j, "rate"), 1.0);
     p->can_next = flag(j, "can_next");
     p->can_prev = flag(j, "can_prev");
     p->can_play = flag(j, "can_play");
@@ -143,13 +143,13 @@ static int put_buttons(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   const struct {
     const char *glyph, *action;
     int enabled;
-    CTUI_WM_GLYPH drawn;
+    CTUI_LOOK_GLYPH drawn;
   } buttons[] = {
-      {GLYPH_PREV, "previous", p->can_prev, CTUI_WM_GLYPH_PREV},
+      {GLYPH_PREV, "previous", p->can_prev, CTUI_LOOK_GLYPH_PREV},
       {playing(p) ? GLYPH_PAUSE : GLYPH_PLAY, "play-pause",
        playing(p) ? p->can_pause : p->can_play,
-       playing(p) ? CTUI_WM_GLYPH_PAUSE : CTUI_WM_GLYPH_PLAY},
-      {GLYPH_NEXT, "next", p->can_next, CTUI_WM_GLYPH_NEXT},
+       playing(p) ? CTUI_LOOK_GLYPH_PAUSE : CTUI_LOOK_GLYPH_PLAY},
+      {GLYPH_NEXT, "next", p->can_next, CTUI_LOOK_GLYPH_NEXT},
   };
   int x = col;
   for (int i = 0; i < 3; i++) {
@@ -158,11 +158,12 @@ static int put_buttons(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       break;
     }
     /* in a look: a chip as wide as a pictogram */
-    CTUI_WM_CONTROL chip = {.kind = CTUI_WM_CTL_CHIP,
-                            .glyph = buttons[i].drawn,
-                            .flags = buttons[i].enabled ? 0 : CTUI_WM_CTL_OFF};
-    w = ctui_wm_drawn_or_text(
-        self, comp, row, x, &chip, CTUI_WM_DRAWN_PICTO_COLS, buttons[i].glyph,
+    CTUI_LOOK_CONTROL chip = {.kind = CTUI_LOOK_CTL_CHIP,
+                              .glyph = buttons[i].drawn,
+                              .flags =
+                                  buttons[i].enabled ? 0 : CTUI_LOOK_CTL_OFF};
+    w = ctui_drawn_or_text(
+        self, comp, row, x, &chip, CTUI_DRAWN_PICTO_COLS, buttons[i].glyph,
         self->w - x, buttons[i].enabled ? mv->button_fg : mv->dim_fg, mv->bg);
     if (buttons[i].enabled) {
       /* the gap around a glyph counts as the button: they're tiny */
@@ -175,7 +176,7 @@ static int put_buttons(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 }
 
 static int buttons_width(int gap) {
-  return 3 * (ctui_wm_drawn_on() ? CTUI_WM_DRAWN_PICTO_COLS : 1) + 2 * gap;
+  return 3 * (ctui_drawn_on() ? CTUI_DRAWN_PICTO_COLS : 1) + 2 * gap;
 }
 
 /* elapsed ━━━━──── length. Not without a length: browsers only report
@@ -200,11 +201,11 @@ static void put_progress(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
   int filled = (int)((double)bar * (double)pos / (double)p->length + 0.5);
   /* in a look: a progress bar (a new image only per chunk / pixel) */
-  CTUI_WM_CONTROL level = {.kind = CTUI_WM_CTL_LEVEL,
-                           .value = (int)(pos * 1000 / p->length),
-                           .max = 1000};
-  int drawn = ctui_wm_drawn_or_text(self, comp, row, col + 1, &level, bar, NULL,
-                                    bar, mv->bar_fg, mv->bg);
+  CTUI_LOOK_CONTROL level = {.kind = CTUI_LOOK_CTL_LEVEL,
+                             .value = (int)(pos * 1000 / p->length),
+                             .max = 1000};
+  int drawn = ctui_drawn_or_text(self, comp, row, col + 1, &level, bar, NULL,
+                                 bar, mv->bar_fg, mv->bg);
   for (int i = 0; i < bar && !drawn; i++) {
     ctui_widget_puts(self, comp, row, col + 1 + i, i < filled ? "━" : "─",
                      i < filled ? mv->bar_fg : mv->dim_fg, mv->bg);
@@ -278,12 +279,12 @@ int ctui_wm_mediaview_click(const CTUI_WM_MEDIAVIEW *mv, int row, int col,
     if (row != hit->row || col < hit->col0 || col >= hit->col1) {
       continue;
     }
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(
+    CTUI_BUF b = {0};
+    ctui_buf_printf(
         &b, "{\"cmd\":\"media\",\"action\":\"%s\",\"name\":", hit->action);
-    ctui_wm_json_quote(&b, p->name);
-    ctui_wm_buf_add(&b, "}", 1);
-    return ctui_wm_buf_move(&b, out, cap);
+    ctui_json_quote(&b, p->name);
+    ctui_buf_add(&b, "}", 1);
+    return ctui_buf_move(&b, out, cap);
   }
   return 0;
 }
@@ -326,7 +327,7 @@ static int handle_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return p && playing(p) && p->length > 0 && self->h >= 4;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_MEDIAVIEW *mv = conn->widget->widget_data;
   if (!msg) {
     ctui_wm_mediaview_clear(mv);

@@ -32,23 +32,23 @@ const char *ctui_wm_wiz_scene_name(int scene) {
 }
 
 /* "a", "b" or ["a", "b"] into up to CTUI_WM_WIZ_MAX_HOSTS names */
-static int read_list(const CTUI_WM_JSON *v, char list[][64], int *count,
+static int read_list(const CTUI_JSON *v, char list[][64], int *count,
                      const char *what, char *err, size_t cap) {
   *count = 0;
   if (!v) {
     return 0;
   }
-  if (v->type == CTUI_WM_JSON_STRING) {
+  if (v->type == CTUI_JSON_STRING) {
     snprintf(list[(*count)++], 64, "%s", v->string);
     return 0;
   }
-  if (v->type != CTUI_WM_JSON_ARRAY) {
+  if (v->type != CTUI_JSON_ARRAY) {
     snprintf(err, cap, "lights: \"%s\" is a list of addresses", what);
     return -1;
   }
   for (int i = 0; i < v->count && *count < CTUI_WM_WIZ_MAX_HOSTS; i++) {
     struct in_addr a;
-    const char *s = ctui_wm_json_str(&v->items[i], "");
+    const char *s = ctui_json_str(&v->items[i], "");
     if (inet_pton(AF_INET, s, &a) != 1) {
       snprintf(err, cap, "lights: \"%s\": \"%s\" isn't an IPv4 address", what,
                s);
@@ -59,60 +59,60 @@ static int read_list(const CTUI_WM_JSON *v, char list[][64], int *count,
   return 0;
 }
 
-int ctui_wm_wiz_init(CTUI_WM_WIZ *w, const CTUI_WM_JSON *settings, char *err,
+int ctui_wm_wiz_init(CTUI_WM_WIZ *w, const CTUI_JSON *settings, char *err,
                      size_t cap) {
   *w = (CTUI_WM_WIZ){.fd = -1,
                      .port = CTUI_WM_WIZ_PORT,
                      .poll_ms = 10000,
                      .temp_min = 2200,
                      .temp_max = 6500};
-  if (settings && settings->type != CTUI_WM_JSON_OBJECT) {
+  if (settings && settings->type != CTUI_JSON_OBJECT) {
     snprintf(err, cap, "lights: must be an object");
     return -1;
   }
-  if (read_list(ctui_wm_json_get(settings, "hosts"), w->hosts, &w->host_count,
+  if (read_list(ctui_json_get(settings, "hosts"), w->hosts, &w->host_count,
                 "hosts", err, cap) != 0 ||
-      read_list(ctui_wm_json_get(settings, "discover"), w->discover,
+      read_list(ctui_json_get(settings, "discover"), w->discover,
                 &w->discover_count, "discover", err, cap) != 0) {
     return -1;
   }
-  if (!ctui_wm_json_get(settings, "discover")) {
+  if (!ctui_json_get(settings, "discover")) {
     snprintf(w->discover[0], 64, "255.255.255.255");
     w->discover_count = 1;
   }
-  const CTUI_WM_JSON *names = ctui_wm_json_get(settings, "names");
-  if (names && names->type != CTUI_WM_JSON_OBJECT) {
+  const CTUI_JSON *names = ctui_json_get(settings, "names");
+  if (names && names->type != CTUI_JSON_OBJECT) {
     snprintf(err, cap, "lights: \"names\" is {\"<mac or ip>\": \"name\"}");
     return -1;
   }
   if (names) {
     /* a copy: the config it came from goes on a reload */
-    CTUI_WM_BUF b = {0};
-    ctui_wm_json_write(&b, names);
+    CTUI_BUF b = {0};
+    ctui_json_write(&b, names);
     char perr[64];
-    w->names = ctui_wm_json_parse(b.s, perr, sizeof perr);
+    w->names = ctui_json_parse(b.s, perr, sizeof perr);
     free(b.s);
   }
-  w->port = ctui_wm_json_int(ctui_wm_json_get(settings, "port"), w->port);
-  double poll = ctui_wm_json_num(ctui_wm_json_get(settings, "poll"), 10);
+  w->port = ctui_json_int(ctui_json_get(settings, "port"), w->port);
+  double poll = ctui_json_num(ctui_json_get(settings, "poll"), 10);
   w->poll_ms = (int)(poll * 1000);
   if (w->poll_ms < 1000) {
     snprintf(err, cap, "lights: \"poll\" is at least 1 (s)");
     ctui_wm_wiz_free(w);
     return -1;
   }
-  const CTUI_WM_JSON *temp = ctui_wm_json_get(settings, "temp");
+  const CTUI_JSON *temp = ctui_json_get(settings, "temp");
   if (temp) {
-    if (temp->type != CTUI_WM_JSON_ARRAY || temp->count != 2 ||
-        ctui_wm_json_num(&temp->items[0], 0) < 1000 ||
-        ctui_wm_json_num(&temp->items[1], 0) <=
-            ctui_wm_json_num(&temp->items[0], 0)) {
+    if (temp->type != CTUI_JSON_ARRAY || temp->count != 2 ||
+        ctui_json_num(&temp->items[0], 0) < 1000 ||
+        ctui_json_num(&temp->items[1], 0) <=
+            ctui_json_num(&temp->items[0], 0)) {
       snprintf(err, cap, "lights: \"temp\" is [warmest, coolest] in K");
       ctui_wm_wiz_free(w);
       return -1;
     }
-    w->temp_min = ctui_wm_json_int(&temp->items[0], 0);
-    w->temp_max = ctui_wm_json_int(&temp->items[1], 0);
+    w->temp_min = ctui_json_int(&temp->items[0], 0);
+    w->temp_max = ctui_json_int(&temp->items[1], 0);
   }
   return 0;
 }
@@ -124,7 +124,7 @@ void ctui_wm_wiz_free(CTUI_WM_WIZ *w) {
   if (w->fd >= 0) {
     close(w->fd);
   }
-  ctui_wm_json_free(w->names);
+  ctui_json_free(w->names);
   w->names = NULL;
   w->count = 0;
   w->fd = -1;
@@ -144,9 +144,9 @@ CTUI_WM_WIZ_LIGHT *ctui_wm_wiz_find(CTUI_WM_WIZ *w, const char *id) {
 
 static char *label_for(const CTUI_WM_WIZ *w, const char *mac,
                        const char *host) {
-  const char *name = ctui_wm_json_str(ctui_wm_json_get(w->names, mac), NULL);
+  const char *name = ctui_json_str(ctui_json_get(w->names, mac), NULL);
   if (!name) {
-    name = ctui_wm_json_str(ctui_wm_json_get(w->names, host), NULL);
+    name = ctui_json_str(ctui_json_get(w->names, host), NULL);
   }
   if (name) {
     return strdup(name);
@@ -163,19 +163,19 @@ static int clamp(int v, int lo, int hi) {
 
 int ctui_wm_wiz_reply(CTUI_WM_WIZ *w, const char *host, const char *text) {
   char err[128];
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(text, err, sizeof err);
-  const CTUI_WM_JSON *res = ctui_wm_json_get(msg, "result");
-  const char *method = ctui_wm_json_str(ctui_wm_json_get(msg, "method"), "");
-  const char *mac = ctui_wm_json_str(ctui_wm_json_get(res, "mac"), "");
+  CTUI_JSON *msg = ctui_json_parse(text, err, sizeof err);
+  const CTUI_JSON *res = ctui_json_get(msg, "result");
+  const char *method = ctui_json_str(ctui_json_get(msg, "method"), "");
+  const char *mac = ctui_json_str(ctui_json_get(res, "mac"), "");
   if (strcmp(method, "getPilot") != 0 || !*mac || strlen(mac) >= 16) {
-    ctui_wm_json_free(msg);
+    ctui_json_free(msg);
     return 0;
   }
   CTUI_WM_WIZ_LIGHT *l = ctui_wm_wiz_find(w, mac);
   int changed = 0;
   if (!l) {
     if (w->count == CTUI_WM_WIZ_MAX_LIGHTS) {
-      ctui_wm_json_free(msg);
+      ctui_json_free(msg);
       return 0;
     }
     l = &w->lights[w->count++];
@@ -190,25 +190,25 @@ int ctui_wm_wiz_reply(CTUI_WM_WIZ *w, const char *host, const char *text) {
     snprintf(l->host, sizeof l->host, "%s", host);
   }
   CTUI_WM_WIZ_LIGHT old = *l;
-  l->on = ctui_wm_json_bool(ctui_wm_json_get(res, "state"), l->on);
-  l->dimming = clamp(
-      ctui_wm_json_int(ctui_wm_json_get(res, "dimming"), l->dimming), 0, 100);
-  l->scene = ctui_wm_json_int(ctui_wm_json_get(res, "sceneId"), 0);
-  const CTUI_WM_JSON *temp = ctui_wm_json_get(res, "temp");
+  l->on = ctui_json_bool(ctui_json_get(res, "state"), l->on);
+  l->dimming =
+      clamp(ctui_json_int(ctui_json_get(res, "dimming"), l->dimming), 0, 100);
+  l->scene = ctui_json_int(ctui_json_get(res, "sceneId"), 0);
+  const CTUI_JSON *temp = ctui_json_get(res, "temp");
   if (temp) {
-    l->temp = ctui_wm_json_int(temp, 0);
-  } else if (ctui_wm_json_get(res, "r")) {
+    l->temp = ctui_json_int(temp, 0);
+  } else if (ctui_json_get(res, "r")) {
     l->temp = 0;
-    l->r = clamp(ctui_wm_json_int(ctui_wm_json_get(res, "r"), 0), 0, 255);
-    l->g = clamp(ctui_wm_json_int(ctui_wm_json_get(res, "g"), 0), 0, 255);
-    l->b = clamp(ctui_wm_json_int(ctui_wm_json_get(res, "b"), 0), 0, 255);
+    l->r = clamp(ctui_json_int(ctui_json_get(res, "r"), 0), 0, 255);
+    l->g = clamp(ctui_json_int(ctui_json_get(res, "g"), 0), 0, 255);
+    l->b = clamp(ctui_json_int(ctui_json_get(res, "b"), 0), 0, 255);
   }
   changed |= old.missed >= CTUI_WM_WIZ_MISSES;
   l->missed = 0;
   changed |= old.on != l->on || old.dimming != l->dimming ||
              old.scene != l->scene || old.temp != l->temp || old.r != l->r ||
              old.g != l->g || old.b != l->b;
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   return changed;
 }
 
@@ -252,24 +252,24 @@ void ctui_wm_wiz_rgb(const CTUI_WM_WIZ_LIGHT *l, char out[8]) {
   snprintf(out, 8, "#%02x%02x%02x", r, g, b);
 }
 
-void ctui_wm_wiz_displays(const CTUI_WM_WIZ *w, CTUI_WM_BUF *out, int *n) {
+void ctui_wm_wiz_displays(const CTUI_WM_WIZ *w, CTUI_BUF *out, int *n) {
   for (int i = 0; i < w->count; i++) {
     const CTUI_WM_WIZ_LIGHT *l = &w->lights[i];
     char rgb[8];
     ctui_wm_wiz_rgb(l, rgb);
-    ctui_wm_buf_printf(
-        out, "%s{\"name\":\"wiz:%s\",\"label\":", (*n)++ ? "," : "", l->mac);
-    ctui_wm_json_quote(out, l->label);
+    ctui_buf_printf(out, "%s{\"name\":\"wiz:%s\",\"label\":", (*n)++ ? "," : "",
+                    l->mac);
+    ctui_json_quote(out, l->label);
     const char *scene = ctui_wm_wiz_scene_name(l->scene);
-    ctui_wm_buf_printf(out,
-                       ",\"percent\":%d,\"kind\":\"light\",\"on\":%s,"
-                       "\"online\":%s,\"rgb\":\"%s\",\"temp\":%d,"
-                       "\"temp_min\":%d,\"temp_max\":%d,\"scene\":",
-                       l->dimming, l->on ? "true" : "false",
-                       l->missed < CTUI_WM_WIZ_MISSES ? "true" : "false", rgb,
-                       l->temp, w->temp_min, w->temp_max);
-    ctui_wm_json_quote(out, scene ? scene : "");
-    ctui_wm_buf_add(out, "}", 1);
+    ctui_buf_printf(out,
+                    ",\"percent\":%d,\"kind\":\"light\",\"on\":%s,"
+                    "\"online\":%s,\"rgb\":\"%s\",\"temp\":%d,"
+                    "\"temp_min\":%d,\"temp_max\":%d,\"scene\":",
+                    l->dimming, l->on ? "true" : "false",
+                    l->missed < CTUI_WM_WIZ_MISSES ? "true" : "false", rgb,
+                    l->temp, w->temp_min, w->temp_max);
+    ctui_json_quote(out, scene ? scene : "");
+    ctui_buf_add(out, "}", 1);
   }
 }
 
@@ -285,12 +285,12 @@ static int parse_rgb(const char *s, int *r, int *g, int *b) {
   return 0;
 }
 
-int ctui_wm_wiz_command(CTUI_WM_WIZ *w, const CTUI_WM_JSON *msg,
-                        const char **host, char *out, size_t cap) {
-  const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
-  const char *id = ctui_wm_json_str(
-      ctui_wm_json_get(msg, strcmp(cmd, "lights") == 0 ? "id" : "display"), "");
+int ctui_wm_wiz_command(CTUI_WM_WIZ *w, const CTUI_JSON *msg, const char **host,
+                        char *out, size_t cap) {
+  const char *cmd = ctui_json_str(ctui_json_get(msg, "cmd"), "");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
+  const char *id = ctui_json_str(
+      ctui_json_get(msg, strcmp(cmd, "lights") == 0 ? "id" : "display"), "");
   if (!(strcmp(cmd, "lights") == 0 ||
         (strcmp(cmd, "battery") == 0 && strcmp(action, "brightness") == 0)) ||
       strncmp(id, "wiz:", 4) != 0) {
@@ -300,50 +300,50 @@ int ctui_wm_wiz_command(CTUI_WM_WIZ *w, const CTUI_WM_JSON *msg,
   if (!l || !l->host[0]) {
     return 0;
   }
-  CTUI_WM_BUF p = {0};
-  const CTUI_WM_JSON *value = ctui_wm_json_get(msg, "value");
-  const CTUI_WM_JSON *delta = ctui_wm_json_get(msg, "delta");
-  const CTUI_WM_JSON *dim = ctui_wm_json_get(msg, "dimming");
+  CTUI_BUF p = {0};
+  const CTUI_JSON *value = ctui_json_get(msg, "value");
+  const CTUI_JSON *delta = ctui_json_get(msg, "delta");
+  const CTUI_JSON *dim = ctui_json_get(msg, "dimming");
   if (strcmp(cmd, "battery") == 0 && (value || delta)) {
     /* a brightness row: 0 % turns it off, anything else on at that level
      * (the bulbs' own floor is 10 %) */
-    int v = value ? ctui_wm_json_int(value, 0)
-                  : (l->on ? l->dimming : 0) + ctui_wm_json_int(delta, 0);
+    int v = value ? ctui_json_int(value, 0)
+                  : (l->on ? l->dimming : 0) + ctui_json_int(delta, 0);
     v = clamp(v, 0, 100);
     if (v == 0) {
       l->on = 0;
-      ctui_wm_buf_printf(&p, "\"state\":false");
+      ctui_buf_printf(&p, "\"state\":false");
     } else {
       l->on = 1;
       l->dimming = clamp(v, 10, 100);
-      ctui_wm_buf_printf(&p, "\"state\":true,\"dimming\":%d", l->dimming);
+      ctui_buf_printf(&p, "\"state\":true,\"dimming\":%d", l->dimming);
     }
   } else if (strcmp(action, "toggle") == 0 || strcmp(action, "on") == 0 ||
              strcmp(action, "off") == 0) {
     l->on = strcmp(action, "toggle") == 0 ? !l->on : strcmp(action, "on") == 0;
-    ctui_wm_buf_printf(&p, "\"state\":%s", l->on ? "true" : "false");
+    ctui_buf_printf(&p, "\"state\":%s", l->on ? "true" : "false");
   } else if (strcmp(action, "set") == 0) {
     int r, g, b;
-    const CTUI_WM_JSON *temp = ctui_wm_json_get(msg, "temp");
-    const CTUI_WM_JSON *scene = ctui_wm_json_get(msg, "scene");
-    const char *rgb = ctui_wm_json_str(ctui_wm_json_get(msg, "rgb"), NULL);
+    const CTUI_JSON *temp = ctui_json_get(msg, "temp");
+    const CTUI_JSON *scene = ctui_json_get(msg, "scene");
+    const char *rgb = ctui_json_str(ctui_json_get(msg, "rgb"), NULL);
     l->on = 1;
-    ctui_wm_buf_printf(&p, "\"state\":true");
+    ctui_buf_printf(&p, "\"state\":true");
     if (dim) {
-      l->dimming = clamp(ctui_wm_json_int(dim, 100), 10, 100);
-      ctui_wm_buf_printf(&p, ",\"dimming\":%d", l->dimming);
+      l->dimming = clamp(ctui_json_int(dim, 100), 10, 100);
+      ctui_buf_printf(&p, ",\"dimming\":%d", l->dimming);
     }
     if (temp) {
-      l->temp = clamp(ctui_wm_json_int(temp, 0), w->temp_min, w->temp_max);
+      l->temp = clamp(ctui_json_int(temp, 0), w->temp_min, w->temp_max);
       l->scene = 0;
-      ctui_wm_buf_printf(&p, ",\"temp\":%d", l->temp);
+      ctui_buf_printf(&p, ",\"temp\":%d", l->temp);
     } else if (rgb && parse_rgb(rgb, &r, &g, &b) == 0) {
       l->temp = l->scene = 0;
       l->r = r, l->g = g, l->b = b;
-      ctui_wm_buf_printf(&p, ",\"r\":%d,\"g\":%d,\"b\":%d", r, g, b);
-    } else if (scene && ctui_wm_wiz_scene_name(ctui_wm_json_int(scene, 0))) {
-      l->scene = ctui_wm_json_int(scene, 0);
-      ctui_wm_buf_printf(&p, ",\"sceneId\":%d", l->scene);
+      ctui_buf_printf(&p, ",\"r\":%d,\"g\":%d,\"b\":%d", r, g, b);
+    } else if (scene && ctui_wm_wiz_scene_name(ctui_json_int(scene, 0))) {
+      l->scene = ctui_json_int(scene, 0);
+      ctui_buf_printf(&p, ",\"sceneId\":%d", l->scene);
     }
   } else {
     return 0;
@@ -466,7 +466,7 @@ void ctui_wm_wiz_tick(CTUI_WM_WIZ *w, long now_ms) {
   }
 }
 
-int ctui_wm_wiz_send_command(CTUI_WM_WIZ *w, const CTUI_WM_JSON *msg) {
+int ctui_wm_wiz_send_command(CTUI_WM_WIZ *w, const CTUI_JSON *msg) {
   char text[512];
   const char *host = NULL;
   if (!ctui_wm_wiz_command(w, msg, &host, text, sizeof text)) {

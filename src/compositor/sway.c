@@ -24,23 +24,22 @@
 
 /* --- the tree --- */
 
-static const char *app_of(const CTUI_WM_JSON *node) {
-  const char *app = ctui_wm_json_str(ctui_wm_json_get(node, "app_id"), NULL);
+static const char *app_of(const CTUI_JSON *node) {
+  const char *app = ctui_json_str(ctui_json_get(node, "app_id"), NULL);
   if (!app) {
-    app = ctui_wm_json_str(
-        ctui_wm_json_get(ctui_wm_json_get(node, "window_properties"), "class"),
-        NULL);
+    app = ctui_json_str(
+        ctui_json_get(ctui_json_get(node, "window_properties"), "class"), NULL);
   }
   return app;
 }
 
-static void find_in(const CTUI_WM_JSON *node, const char *app_id,
+static void find_in(const CTUI_JSON *node, const char *app_id,
                     const char *title, long *best, int *best_titled) {
   const char *app = app_of(node);
   if (app && strcmp(app, app_id) == 0) {
-    long id = (long)ctui_wm_json_llong(ctui_wm_json_get(node, "id"), -1);
-    int titled = strcmp(ctui_wm_json_str(ctui_wm_json_get(node, "name"), ""),
-                        title) == 0;
+    long id = (long)ctui_json_llong(ctui_json_get(node, "id"), -1);
+    int titled =
+        strcmp(ctui_json_str(ctui_json_get(node, "name"), ""), title) == 0;
     if (titled > *best_titled || (titled == *best_titled && id > *best)) {
       *best = id;
       *best_titled = titled;
@@ -48,15 +47,15 @@ static void find_in(const CTUI_WM_JSON *node, const char *app_id,
   }
   static const char *const kids[] = {"nodes", "floating_nodes"};
   for (int k = 0; k < 2; k++) {
-    const CTUI_WM_JSON *list = ctui_wm_json_get(node, kids[k]);
-    for (int i = 0; list && list->type == CTUI_WM_JSON_ARRAY && i < list->count;
+    const CTUI_JSON *list = ctui_json_get(node, kids[k]);
+    for (int i = 0; list && list->type == CTUI_JSON_ARRAY && i < list->count;
          i++) {
       find_in(&list->items[i], app_id, title, best, best_titled);
     }
   }
 }
 
-long ctui_wm_sway_find(const CTUI_WM_JSON *tree, const char *app_id,
+long ctui_wm_sway_find(const CTUI_JSON *tree, const char *app_id,
                        const char *title) {
   long best = -1;
   int best_titled = -1;
@@ -64,30 +63,28 @@ long ctui_wm_sway_find(const CTUI_WM_JSON *tree, const char *app_id,
   return best;
 }
 
-int ctui_wm_sway_output_origin(const CTUI_WM_JSON *outputs, const char *output,
+int ctui_wm_sway_output_origin(const CTUI_JSON *outputs, const char *output,
                                int *x, int *y) {
   for (int i = 0;
-       outputs && outputs->type == CTUI_WM_JSON_ARRAY && i < outputs->count;
-       i++) {
-    const CTUI_WM_JSON *o = &outputs->items[i];
-    if (strcmp(ctui_wm_json_str(ctui_wm_json_get(o, "name"), ""), output) ==
-        0) {
-      const CTUI_WM_JSON *rect = ctui_wm_json_get(o, "rect");
-      *x = ctui_wm_json_int(ctui_wm_json_get(rect, "x"), 0);
-      *y = ctui_wm_json_int(ctui_wm_json_get(rect, "y"), 0);
+       outputs && outputs->type == CTUI_JSON_ARRAY && i < outputs->count; i++) {
+    const CTUI_JSON *o = &outputs->items[i];
+    if (strcmp(ctui_json_str(ctui_json_get(o, "name"), ""), output) == 0) {
+      const CTUI_JSON *rect = ctui_json_get(o, "rect");
+      *x = ctui_json_int(ctui_json_get(rect, "x"), 0);
+      *y = ctui_json_int(ctui_json_get(rect, "y"), 0);
       return 0;
     }
   }
   return -1;
 }
 
-void ctui_wm_sway_place_cmd(CTUI_WM_BUF *out, long con, int x, int y, int w,
+void ctui_wm_sway_place_cmd(CTUI_BUF *out, long con, int x, int y, int w,
                             int h) {
-  ctui_wm_buf_printf(out,
-                     "[con_id=%ld] floating enable, resize set width %d px "
-                     "height %d px, move absolute position %d px %d px, "
-                     "focus",
-                     con, w, h, x, y);
+  ctui_buf_printf(out,
+                  "[con_id=%ld] floating enable, resize set width %d px "
+                  "height %d px, move absolute position %d px %d px, "
+                  "focus",
+                  con, w, h, x, y);
 }
 
 /* --- the socket --- */
@@ -122,7 +119,7 @@ static int io_all(int fd, char *buf, size_t n, int in, long deadline) {
 }
 
 /* one request and its reply (parsed): NULL (logged) if that fails */
-static CTUI_WM_JSON *ipc(int fd, uint32_t type, const char *payload) {
+static CTUI_JSON *ipc(int fd, uint32_t type, const char *payload) {
   long deadline = mono_ms() + CTUI_WM_SWAY_TIMEOUT_MS;
   uint32_t len = (uint32_t)strlen(payload);
   char head[IPC_HEADER];
@@ -147,7 +144,7 @@ static CTUI_WM_JSON *ipc(int fd, uint32_t type, const char *payload) {
   }
   body[len] = '\0';
   char err[128];
-  CTUI_WM_JSON *v = ctui_wm_json_parse(body, err, sizeof err);
+  CTUI_JSON *v = ctui_json_parse(body, err, sizeof err);
   if (!v) {
     ctui_logf(E_WRN, "[CTUI_WM:SWAY] - bad answer to request %u: %s\n",
               (unsigned)type, err);
@@ -179,8 +176,8 @@ int ctui_wm_sway_place(const char *sock, const char *app_id, const char *title,
     return -1;
   }
   int rc = -1;
-  CTUI_WM_JSON *outputs = ipc(fd, IPC_GET_OUTPUTS, "");
-  CTUI_WM_JSON *tree = outputs ? ipc(fd, IPC_GET_TREE, "") : NULL;
+  CTUI_JSON *outputs = ipc(fd, IPC_GET_OUTPUTS, "");
+  CTUI_JSON *tree = outputs ? ipc(fd, IPC_GET_TREE, "") : NULL;
   int ox, oy;
   long con = tree ? ctui_wm_sway_find(tree, app_id, title) : -1;
   if (!tree) {
@@ -190,17 +187,15 @@ int ctui_wm_sway_place(const char *sock, const char *app_id, const char *title,
   } else if (con < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:SWAY] - no window of %s in the tree\n", app_id);
   } else {
-    CTUI_WM_BUF cmd = {0};
+    CTUI_BUF cmd = {0};
     ctui_wm_sway_place_cmd(&cmd, con, ox + x, oy + y, w, h);
-    CTUI_WM_JSON *reply = ipc(fd, IPC_RUN_COMMAND, cmd.s);
+    CTUI_JSON *reply = ipc(fd, IPC_RUN_COMMAND, cmd.s);
     rc = reply ? 0 : -1;
-    for (int i = 0;
-         reply && reply->type == CTUI_WM_JSON_ARRAY && i < reply->count; i++) {
-      if (!ctui_wm_json_bool(ctui_wm_json_get(&reply->items[i], "success"),
-                             0)) {
-        ctui_logf(
-            E_WRN, "[CTUI_WM:SWAY] - \"%s\" failed: %s\n", cmd.s,
-            ctui_wm_json_str(ctui_wm_json_get(&reply->items[i], "error"), "?"));
+    for (int i = 0; reply && reply->type == CTUI_JSON_ARRAY && i < reply->count;
+         i++) {
+      if (!ctui_json_bool(ctui_json_get(&reply->items[i], "success"), 0)) {
+        ctui_logf(E_WRN, "[CTUI_WM:SWAY] - \"%s\" failed: %s\n", cmd.s,
+                  ctui_json_str(ctui_json_get(&reply->items[i], "error"), "?"));
         rc = -1;
       }
     }
@@ -209,11 +204,11 @@ int ctui_wm_sway_place(const char *sock, const char *app_id, const char *title,
               "@ tick %d\n",
               con, app_id, output, w, h, x, y, rc == 0 ? "ok" : "failed",
               ctui_tick_advance());
-    ctui_wm_json_free(reply);
+    ctui_json_free(reply);
     free(cmd.s);
   }
-  ctui_wm_json_free(tree);
-  ctui_wm_json_free(outputs);
+  ctui_json_free(tree);
+  ctui_json_free(outputs);
   close(fd);
   return rc;
 }

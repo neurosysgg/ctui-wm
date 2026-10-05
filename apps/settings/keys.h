@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_SETTINGS_KEYS_H
 #define CTUI_WM_SETTINGS_KEYS_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <stddef.h>
 
@@ -31,7 +31,7 @@ typedef struct {
 
 /* the bindings doc (a parsed config, may be NULL) gives: the defaults in
  * their order, then the config's own in its. 0, or -1 (out of memory) */
-int ctui_wm_keys_load(const CTUI_WM_JSON *doc, CTUI_WM_KEYS *out);
+int ctui_wm_keys_load(const CTUI_JSON *doc, CTUI_WM_KEYS *out);
 void ctui_wm_keys_free(CTUI_WM_KEYS *k);
 
 /* the item that is key spec ("Super+Q" is "super+q"), or -1 */

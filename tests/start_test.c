@@ -49,9 +49,9 @@ static const char *labels(const CTUI_WM_MENU_NODE *root) {
   return s;
 }
 
-static CTUI_WM_JSON *parse(const char *text) {
+static CTUI_JSON *parse(const char *text) {
   char err[128];
-  return ctui_wm_json_parse(text, err, sizeof err);
+  return ctui_json_parse(text, err, sizeof err);
 }
 
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -79,11 +79,11 @@ static void test_widget(void) {
                    "no look: the word");
   ctui_screen_free(screen);
   char err[64], cmd[512];
-  CTUI_WM_JSON *msg =
-      ctui_wm_json_parse("{\"start\": {\"open\": true}}", err, sizeof err);
+  CTUI_JSON *msg =
+      ctui_json_parse("{\"start\": {\"open\": true}}", err, sizeof err);
   CTUI_TEST_ASSERT(ctui_wm_startview_load(&v, msg) && v.open,
                    "the supervisor says it's open");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   screen = render(&v, 1, 20);
   const CTUI_CELL *c = &screen->cells[2];
   CTUI_TEST_ASSERT(c->bg == CTUI_COLOR_CYAN, "... lit while open");
@@ -201,7 +201,7 @@ int main(void) {
   ctui_wm_super_start_free(&s);
   ctui_wm_menu_node_clear(&root);
 
-  CTUI_WM_JSON *cfg =
+  CTUI_JSON *cfg =
       parse("{\"items\": [\"-\", {\"app\": \"gimp.desktop\"}, {\"app\": "
             "\"nope.desktop\"}, {\"name\": \"Top\", \"exec\": \"kitty htop\", "
             "\"icon\": \"utilities-system-monitor\"}, \"-\", \"-\", {\"name\": "
@@ -226,7 +226,7 @@ int main(void) {
       "a command entry: run by $SHELL -c, its icon");
   ctui_wm_super_start_free(&s);
   ctui_wm_menu_node_clear(&root);
-  ctui_wm_json_free(cfg);
+  ctui_json_free(cfg);
 
   static const char *const bad[] = {
       "[\"run\"]",
@@ -252,7 +252,7 @@ int main(void) {
       all = 0;
       fprintf(stderr, "not refused: %s (%s)\n", bad[i], err);
     }
-    ctui_wm_json_free(cfg);
+    ctui_json_free(cfg);
   }
   CTUI_TEST_ASSERT(all, "not a list, an unknown word or key, a half entry, "
                         "5 submenus deep: an error, nothing built");
@@ -263,7 +263,7 @@ int main(void) {
                    "no app index (`ctui-wm check`): builds all the same");
   ctui_wm_super_start_free(&s);
   ctui_wm_menu_node_clear(&root);
-  ctui_wm_json_free(cfg);
+  ctui_json_free(cfg);
 
   ctui_wm_apps_free(&apps);
   test_widget();

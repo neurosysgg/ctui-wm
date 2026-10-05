@@ -1,9 +1,9 @@
 #ifndef CTUI_WM_WEB_INSPECT_H
 #define CTUI_WM_WEB_INSPECT_H
 
-#include "base/buf.h"
 #include "markup/css.h"
 #include "markup/dom.h"
+#include "json/buf.h"
 
 /* ctui-web's look into a page (the user's ask, session 116): its element
  * tree as an outline to walk (folded, the way a browser's inspector shows
@@ -50,7 +50,7 @@ int ctui_wm_outline_has_kids(const CTUI_WM_OUTLINE *o, int node);
  * other attributes left out), a text node its text in quotes, cut to max
  * bytes; appended to b */
 void ctui_wm_inspect_label(const CTUI_WM_DOM *d, int node, size_t max,
-                           CTUI_WM_BUF *b);
+                           CTUI_BUF *b);
 
 /* --- queries --- */
 
@@ -66,7 +66,7 @@ enum {
  * attribute for CTUI_WM_QUERY_ATTR): the number of matches, or -1 with
  * why in err */
 int ctui_wm_inspect_query(const CTUI_WM_DOM *d, const char *sel, int how,
-                          const char *attr, CTUI_WM_BUF *out, char *err,
+                          const char *attr, CTUI_BUF *out, char *err,
                           size_t cap);
 
 #endif

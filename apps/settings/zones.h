@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_SETTINGS_ZONES_H
 #define CTUI_WM_SETTINGS_ZONES_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <stddef.h>
 
@@ -25,7 +25,7 @@ typedef struct {
 } CTUI_WM_ZONE_LIST;
 
 /* doc's zones, screen by screen, in the config's order. 0 or -1 */
-int ctui_wm_zones_load(const CTUI_WM_JSON *doc, CTUI_WM_ZONE_LIST *out);
+int ctui_wm_zones_load(const CTUI_JSON *doc, CTUI_WM_ZONE_LIST *out);
 void ctui_wm_zones_free(CTUI_WM_ZONE_LIST *l);
 
 /* a path into the config (jsonedit.h's: keys and "[N]" items), held
@@ -60,13 +60,13 @@ typedef struct {
 
 /* the widgets at (a widget object's path, see CTUI_WM_ZPATH): a row or
  * column's children, else that one widget. 0, or -1 if at isn't a widget */
-int ctui_wm_widgets_load(const CTUI_WM_JSON *doc, const CTUI_WM_ZPATH *at,
+int ctui_wm_widgets_load(const CTUI_JSON *doc, const CTUI_WM_ZPATH *at,
                          CTUI_WM_WIDGET_LIST *out);
 void ctui_wm_widgets_free(CTUI_WM_WIDGET_LIST *l);
 
 /* edits of the container at's children: a new string, or NULL with err */
 char *ctui_wm_widgets_insert(const char *text, const CTUI_WM_ZPATH *at, int i,
-                             const CTUI_WM_JSON *widget, char *err, size_t cap);
+                             const CTUI_JSON *widget, char *err, size_t cap);
 char *ctui_wm_widgets_remove(const char *text, const CTUI_WM_ZPATH *at, int i,
                              char *err, size_t cap);
 char *ctui_wm_widgets_swap(const char *text, const CTUI_WM_ZPATH *at, int i,
@@ -91,7 +91,7 @@ typedef struct {
 /* the widget's own settings (every key but "widget", "children" and
  * "size"): the widget at at, or child i of it when container. Their
  * count (at most max), or -1 if there's no such widget */
-int ctui_wm_widget_opts(const CTUI_WM_JSON *doc, const CTUI_WM_ZPATH *at,
+int ctui_wm_widget_opts(const CTUI_JSON *doc, const CTUI_WM_ZPATH *at,
                         int container, int i, CTUI_WM_WIDGET_OPT *out, int max);
 /* text with the widget's key set to value, as typed: a string stays one
  * (is_string), anything else must be JSON; a new key (is_string -1) is
@@ -108,14 +108,14 @@ char *ctui_wm_widget_opt_set(const char *text, const CTUI_WM_ZPATH *at,
 int ctui_wm_zone_check_name(const char *name, char *err, size_t cap);
 /* text with screen's new zone (a box in the middle, to drag in the layout
  * editor) holding content; NULL with err when it's taken */
-char *ctui_wm_zone_new(const char *text, const CTUI_WM_JSON *doc,
+char *ctui_wm_zone_new(const char *text, const CTUI_JSON *doc,
                        const char *screen, const char *zone,
-                       const CTUI_WM_JSON *content, char *err, size_t cap);
+                       const CTUI_JSON *content, char *err, size_t cap);
 char *ctui_wm_zone_delete(const char *text, const char *screen,
                           const char *zone, char *err, size_t cap);
 /* text with a new screen (a monitor's name) and a top bar with a clock
  * to start from; NULL with err when it's there already */
-char *ctui_wm_screen_new(const char *text, const CTUI_WM_JSON *doc,
+char *ctui_wm_screen_new(const char *text, const CTUI_JSON *doc,
                          const char *screen, char *err, size_t cap);
 char *ctui_wm_screen_delete(const char *text, const char *screen, char *err,
                             size_t cap);

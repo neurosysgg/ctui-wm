@@ -158,7 +158,7 @@ static void test_local(void) {
                        ctui_wm_brightness_percent(&br.displays[0]) == 30,
                    "the backlight right away (%d)", br.count);
   settle(&br);
-  CTUI_WM_BUF json = {0};
+  CTUI_BUF json = {0};
   ctui_wm_brightness_json(&br, &json);
   CTUI_TEST_ASSERT(
       strstr(json.s, "\"name\":\"HDMI-A-1\",\"label\":\"MSI "

@@ -6,7 +6,8 @@
 /* mkdtemp() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "widgets/icon.h"
+#include "look/icon.h"
+#include "look/png.h"
 #include "widgets/traybar.h"
 #include "widgets/winlist.h"
 #include "xdg/icons.h"
@@ -41,9 +42,9 @@ static CTUI_SCREEN *render(void *data,
   return screen;
 }
 
-static CTUI_WM_JSON *parse(const char *s) {
+static CTUI_JSON *parse(const char *s) {
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(s, err, sizeof err);
   CTUI_TEST_ASSERT(msg != NULL, "test JSON parses");
   return msg;
 }
@@ -126,7 +127,7 @@ static void test_filtered(const char *dir) {
     px[i] = (unsigned char)(200 - i % 7);
   }
   snprintf(src, sizeof src, "%s/app.png", dir);
-  ctui_wm_icons_write_png(src, px, 20, 20);
+  ctui_look_png_write(src, px, 20, 20);
   CTUI_TEST_ASSERT(ctui_wm_icons_filtered(&ic, src, "app") == src &&
                        !ctui_wm_icons_filtered(&ic, NULL, "app"),
                    "no filter: the path itself");
@@ -174,7 +175,7 @@ static void test_filtered(const char *dir) {
   CTUI_TEST_ASSERT(got && strstr(got, "/flt-") && strcmp(got, kept) != 0,
                    "another filter: another file");
   snprintf(mine, sizeof mine, "%s/app.png", hand);
-  ctui_wm_icons_write_png(mine, px, 20, 20);
+  ctui_look_png_write(mine, px, 20, 20);
   got = ctui_wm_icons_filtered(&ic, src, "app");
   CTUI_TEST_ASSERT(got && strstr(got, "/flt-"),
                    "a hand-made icon added later: the cached answer stays "
@@ -240,9 +241,9 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_icons_pixmap(&ic, rgba, 0, 2) == NULL &&
                        ctui_wm_icons_name(&ic, "", NULL) == NULL,
                    "no size, no name: nothing");
-  CTUI_TEST_ASSERT(
-      ctui_wm_icons_write_png("/nonexistent/dir/x.png", rgba, 3, 2) == -1,
-      "an unwritable path fails");
+  CTUI_TEST_ASSERT(ctui_look_png_write("/nonexistent/dir/x.png", rgba, 3, 2) ==
+                       -1,
+                   "an unwritable path fails");
   CTUI_TEST_ASSERT(ctui_wm_icons_idle(&ic), "no lookup waiting: idle");
   const char *copy = ctui_wm_icons_png(&ic, png, len);
   FILE *cf = copy ? fopen(copy, "rb") : NULL;
@@ -278,16 +279,16 @@ int main(void) {
   CTUI_TEST_ASSERT(system(cmd) == 0, "scratch dir removed");
 
   /* --- ids --- */
-  CTUI_TEST_ASSERT(ctui_wm_icon_id("/a.png") == 0,
+  CTUI_TEST_ASSERT(ctui_icon_id("/a.png") == 0,
                    "icons off (not kitty): no ids");
-  ctui_wm_icon_enable(1);
-  unsigned int a = ctui_wm_icon_id("/a.png"), b = ctui_wm_icon_id("/b.png");
-  CTUI_TEST_ASSERT(a == 1 && b == 2 && ctui_wm_icon_id("/a.png") == 1 &&
-                       ctui_wm_icon_id("") == 0 && ctui_wm_icon_id(NULL) == 0,
+  ctui_icon_enable(1);
+  unsigned int a = ctui_icon_id("/a.png"), b = ctui_icon_id("/b.png");
+  CTUI_TEST_ASSERT(a == 1 && b == 2 && ctui_icon_id("/a.png") == 1 &&
+                       ctui_icon_id("") == 0 && ctui_icon_id(NULL) == 0,
                    "a path gets an id once; none for no path");
 
   /* --- the tray --- */
-  CTUI_WM_JSON *msg = parse(
+  CTUI_JSON *msg = parse(
       "{\"tray\":[{\"key\":\"k1\",\"id\":\"fw\",\"title\":\"Firewall\","
       "\"icon_path\":\"/a.png\",\"status\":\"Active\"},"
       "{\"key\":\"k2\",\"id\":\"vpn\",\"title\":\"Mullvad\",\"icon_path\":\"\","
@@ -317,7 +318,7 @@ int main(void) {
                    "\"icons\": false: labels only");
   ctui_screen_free(s);
   ctui_wm_traybar_clear(&tb);
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 
   /* --- windows --- */
   msg = parse("{\"windows\":[{\"id\":\"w1\",\"caption\":\"nvim .\","
@@ -363,28 +364,27 @@ int main(void) {
 
   ctui_wm_winlist_clear(&wl);
   ctui_wm_winlist_clear(&row);
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   /* M11: an animating tray icon, a new file per frame */
-  ctui_wm_icon_reset();
-  unsigned int keep = ctui_wm_icon_id("/keep.png"), max_id = 0;
+  ctui_icon_reset();
+  unsigned int keep = ctui_icon_id("/keep.png"), max_id = 0;
   char frame[64];
-  for (int i = 0; i < 3 * CTUI_WM_ICON_MAX; i++) {
+  for (int i = 0; i < 3 * CTUI_ICON_MAX; i++) {
     snprintf(frame, sizeof frame, "/frame-%d.png", i);
-    unsigned int id = ctui_wm_icon_id(frame);
+    unsigned int id = ctui_icon_id(frame);
     max_id = id > max_id ? id : max_id;
     if (i % 16 == 0) {
-      ctui_wm_icon_id("/keep.png"); /* still on screen */
+      ctui_icon_id("/keep.png"); /* still on screen */
     }
   }
-  CTUI_TEST_ASSERT(max_id == CTUI_WM_ICON_MAX &&
-                       ctui_wm_icon_id("/keep.png") == keep &&
-                       ctui_wm_icon_id(frame) != 0,
-                   "ids stay within %d, an icon still in use keeps its id",
-                   CTUI_WM_ICON_MAX);
+  CTUI_TEST_ASSERT(
+      max_id == CTUI_ICON_MAX && ctui_icon_id("/keep.png") == keep &&
+          ctui_icon_id(frame) != 0,
+      "ids stay within %d, an icon still in use keeps its id", CTUI_ICON_MAX);
   snprintf(frame, sizeof frame, "/frame-%d.png", 0);
-  unsigned int again = ctui_wm_icon_id(frame);
-  CTUI_TEST_ASSERT(again >= 1 && again <= CTUI_WM_ICON_MAX && again != keep,
+  unsigned int again = ctui_icon_id(frame);
+  CTUI_TEST_ASSERT(again >= 1 && again <= CTUI_ICON_MAX && again != keep,
                    "a path whose id went elsewhere gets one again");
-  ctui_wm_icon_reset();
+  ctui_icon_reset();
   return ctui_test_summary();
 }

@@ -21,9 +21,9 @@ static const unsigned char PNG[] = {
     0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x07, 0x80,
     0x00, 0x00, 0x04, 0x38, 0x08, 0x06, 0x00, 0x00, 0x00};
 
-static CTUI_WM_JSON *parse(const char *text) {
+static CTUI_JSON *parse(const char *text) {
   char err[128] = "";
-  return ctui_wm_json_parse(text, err, sizeof err);
+  return ctui_json_parse(text, err, sizeof err);
 }
 
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -39,14 +39,14 @@ static void test_capture_side(void) {
                        c.autosave && strcmp(c.select, "slurp") == 0 &&
                        strstr(c.capture, "grim -g \"$GEOMETRY\" \"$FILE\""),
                    "defaults: ~/Pictures/Screenshots, autosave, slurp + grim");
-  CTUI_WM_JSON *s = parse("{\"dir\":\"~/shots\",\"autosave\":false,"
-                          "\"name\":\"s-%Y.png\"}");
+  CTUI_JSON *s = parse("{\"dir\":\"~/shots\",\"autosave\":false,"
+                       "\"name\":\"s-%Y.png\"}");
   ctui_wm_shot_settings(s, &c);
   char path[4096];
   ctui_wm_shot_path(&c, 0, path, sizeof path);
   CTUI_TEST_ASSERT(!c.autosave && strcmp(path, "/home/u/shots/s-1970.png") == 0,
                    "dir with ~, a name pattern");
-  ctui_wm_json_free(s);
+  ctui_json_free(s);
 
   int x, y, w, h;
   CTUI_TEST_ASSERT(ctui_wm_shot_geometry("2600,40 800x600\n", &x, &y, &w, &h) ==
@@ -96,10 +96,10 @@ static void test_popup(void) {
            "{\"screenshot\":{\"dir\":\"%s/out\",\"name\":\"a.png\","
            "\"autosave\":false}}",
            dir);
-  CTUI_WM_JSON *doc = parse(json);
-  CTUI_WM_CONFIG cfg = {.screenshot = ctui_wm_json_get(doc, "screenshot")};
+  CTUI_JSON *doc = parse(json);
+  CTUI_WM_CONFIG cfg = {.screenshot = ctui_json_get(doc, "screenshot")};
   snprintf(json, sizeof json, "{\"file\":\"%s\"}", tmp);
-  CTUI_WM_JSON *settings = parse(json);
+  CTUI_JSON *settings = parse(json);
   char err[256] = "";
   CTUI_WIDGET *wd = ctui_wm_shotview_build(settings, &cfg, err, sizeof err);
   CTUI_TEST_ASSERT(wd != NULL, "the popup builds on a PNG");
@@ -175,8 +175,8 @@ static void test_popup(void) {
 
   ctui_app_free(&app);
   ctui_screen_free(screen);
-  ctui_wm_json_free(settings);
-  ctui_wm_json_free(doc);
+  ctui_json_free(settings);
+  ctui_json_free(doc);
   char rm[300];
   snprintf(rm, sizeof rm, "rm -rf %s", dir);
   CTUI_TEST_ASSERT(system(rm) == 0, "cleanup");

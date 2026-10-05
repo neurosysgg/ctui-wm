@@ -218,7 +218,7 @@ static void card_show(void) {
     return;
   }
   if (g_card_of != g_table.selected) {
-    CTUI_WM_BUF md = {0};
+    CTUI_BUF md = {0};
     ctui_wm_gh_card_md(r, time(NULL), &md);
     char url[512];
     snprintf(url, sizeof url, "https://github.com/%s",

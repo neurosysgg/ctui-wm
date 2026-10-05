@@ -42,7 +42,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                         .recent = &r,
                         .hits = 7,
                         .now = 1800000000LL};
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   ctui_wm_web_home_expand((const char *)data, size, &h, &out);
   FUZZ_CHECK(out.s && strlen(out.s) <= out.len, "the page's end");
   free(out.s);

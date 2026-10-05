@@ -504,10 +504,10 @@ static char g_screen_names[MAX_SCREENS][64];
 static const char *g_screens[MAX_SCREENS + 1] = {"default"};
 static int g_screen_count = 1;
 
-void ctui_wm_settings_screens(const CTUI_WM_JSON *doc) {
-  const CTUI_WM_JSON *sc = ctui_wm_json_get(doc, "screens");
+void ctui_wm_settings_screens(const CTUI_JSON *doc) {
+  const CTUI_JSON *sc = ctui_json_get(doc, "screens");
   g_screen_count = 1;
-  for (int i = 0; sc && sc->type == CTUI_WM_JSON_OBJECT && i < sc->count &&
+  for (int i = 0; sc && sc->type == CTUI_JSON_OBJECT && i < sc->count &&
                   g_screen_count <= MAX_SCREENS;
        i++) {
     char *n = g_screen_names[g_screen_count - 1];
@@ -565,30 +565,28 @@ void ctui_wm_settings_rows(const CTUI_WM_SETTING *s, int n, CTUI_FORM_ROW *rows,
   }
 }
 
-static const CTUI_WM_JSON *lookup(const CTUI_WM_JSON *doc,
-                                  const CTUI_WM_SETTING *s) {
-  const CTUI_WM_JSON *v = doc;
+static const CTUI_JSON *lookup(const CTUI_JSON *doc, const CTUI_WM_SETTING *s) {
+  const CTUI_JSON *v = doc;
   for (int i = 0; v && s->path[i]; i++) {
-    v = ctui_wm_json_get(v, s->path[i]);
+    v = ctui_json_get(v, s->path[i]);
   }
   return s->path[0] ? v : NULL;
 }
 
-int ctui_wm_settings_there(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s) {
+int ctui_wm_settings_there(const CTUI_JSON *doc, const CTUI_WM_SETTING *s) {
   if (!s->inside) {
     return 1;
   }
-  const CTUI_WM_JSON *v = doc;
+  const CTUI_JSON *v = doc;
   for (int i = 0; v && s->path[i] && s->path[i + 1]; i++) {
-    v = ctui_wm_json_get(v, s->path[i]);
+    v = ctui_json_get(v, s->path[i]);
   }
-  return v && v->type == CTUI_WM_JSON_OBJECT;
+  return v && v->type == CTUI_JSON_OBJECT;
 }
 
-int ctui_wm_settings_members(const CTUI_WM_JSON *doc,
-                             const CTUI_WM_SETTING *s) {
-  const CTUI_WM_JSON *v = lookup(doc, s);
-  return v && v->type == CTUI_WM_JSON_OBJECT ? v->count : 0;
+int ctui_wm_settings_members(const CTUI_JSON *doc, const CTUI_WM_SETTING *s) {
+  const CTUI_JSON *v = lookup(doc, s);
+  return v && v->type == CTUI_JSON_OBJECT ? v->count : 0;
 }
 
 int ctui_wm_settings_check(const CTUI_WM_SETTING *s, const char *text,
@@ -608,17 +606,17 @@ int ctui_wm_settings_check(const CTUI_WM_SETTING *s, const char *text,
   return 0;
 }
 
-void ctui_wm_settings_show(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s,
+void ctui_wm_settings_show(const CTUI_JSON *doc, const CTUI_WM_SETTING *s,
                            CTUI_FORM_ROW *row) {
-  const CTUI_WM_JSON *v = lookup(doc, s);
+  const CTUI_JSON *v = lookup(doc, s);
   switch (s->kind) {
   case CTUI_WM_SET_HEADING:
     break;
   case CTUI_WM_SET_TEXT:
-    ctui_entry_set(row->entry, ctui_wm_json_str(v, ""));
+    ctui_entry_set(row->entry, ctui_json_str(v, ""));
     break;
   case CTUI_WM_SET_NUMBER: {
-    if (!v || v->type != CTUI_WM_JSON_NUMBER) {
+    if (!v || v->type != CTUI_JSON_NUMBER) {
       row->value = s->unset;
       break;
     }
@@ -627,26 +625,26 @@ void ctui_wm_settings_show(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s,
     break;
   }
   case CTUI_WM_SET_BOOL:
-    row->value = !v || v->type != CTUI_WM_JSON_BOOL ? 0 : v->boolean ? 1 : 2;
+    row->value = !v || v->type != CTUI_JSON_BOOL ? 0 : v->boolean ? 1 : 2;
     break;
   case CTUI_WM_SET_WORD:
   case CTUI_WM_SET_SCREEN:
     row->value = 0;
     for (int i = 1; i < row->option_count; i++) {
-      if (strcmp(ctui_wm_json_str(v, ""), row->options[i]) == 0) {
+      if (strcmp(ctui_json_str(v, ""), row->options[i]) == 0) {
         row->value = i;
       }
     }
     break;
   case CTUI_WM_SET_SECTION:
-    row->value = v && v->type == CTUI_WM_JSON_OBJECT;
+    row->value = v && v->type == CTUI_JSON_OBJECT;
     break;
   }
 }
 
 int ctui_wm_settings_value(const CTUI_WM_SETTING *s, const CTUI_FORM_ROW *row,
-                           CTUI_WM_JSON *out) {
-  *out = (CTUI_WM_JSON){0};
+                           CTUI_JSON *out) {
+  *out = (CTUI_JSON){0};
   switch (s->kind) {
   case CTUI_WM_SET_HEADING:
     return 0;
@@ -654,36 +652,34 @@ int ctui_wm_settings_value(const CTUI_WM_SETTING *s, const CTUI_FORM_ROW *row,
     if (!row->entry->buf[0]) {
       return 0;
     }
-    *out =
-        (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING, .string = row->entry->buf};
+    *out = (CTUI_JSON){.type = CTUI_JSON_STRING, .string = row->entry->buf};
     return 1;
   case CTUI_WM_SET_NUMBER:
     if (row->value == s->unset) {
       return 0;
     }
-    *out = (CTUI_WM_JSON){.type = CTUI_WM_JSON_NUMBER,
-                          .number = (double)row->value * mul_of(s) / div_of(s)};
+    *out = (CTUI_JSON){.type = CTUI_JSON_NUMBER,
+                       .number = (double)row->value * mul_of(s) / div_of(s)};
     return 1;
   case CTUI_WM_SET_BOOL:
     if (row->value == 0) {
       return 0;
     }
-    *out =
-        (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL, .boolean = row->value == 1};
+    *out = (CTUI_JSON){.type = CTUI_JSON_BOOL, .boolean = row->value == 1};
     return 1;
   case CTUI_WM_SET_WORD:
   case CTUI_WM_SET_SCREEN:
     if (row->value <= 0 || row->value >= row->option_count) {
       return 0;
     }
-    *out = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
-                          .string = (char *)row->options[row->value]};
+    *out = (CTUI_JSON){.type = CTUI_JSON_STRING,
+                       .string = (char *)row->options[row->value]};
     return 1;
   case CTUI_WM_SET_SECTION:
     if (!row->value) {
       return 0;
     }
-    *out = (CTUI_WM_JSON){.type = CTUI_WM_JSON_OBJECT};
+    *out = (CTUI_JSON){.type = CTUI_JSON_OBJECT};
     return 1;
   }
   return 0;
@@ -701,22 +697,22 @@ char *ctui_wm_settings_write(const char *text, const CTUI_WM_SETTING *s,
     }
     if (s[i].inside) {
       /* never the service switched on by its "screen" */
-      CTUI_WM_JSON *doc = ctui_wm_json_parse(cur, NULL, 0);
+      CTUI_JSON *doc = ctui_json_parse(cur, NULL, 0);
       int there = ctui_wm_settings_there(doc, &s[i]);
-      ctui_wm_json_free(doc);
+      ctui_json_free(doc);
       if (!there) {
         continue;
       }
     }
-    CTUI_WM_JSON v;
+    CTUI_JSON v;
     char *next;
     if (ctui_wm_settings_value(&s[i], &rows[i], &v)) {
       if (s[i].kind == CTUI_WM_SET_SECTION) {
         /* on: kept as it is when it's there already */
-        CTUI_WM_JSON *doc = ctui_wm_json_parse(cur, NULL, 0);
+        CTUI_JSON *doc = ctui_json_parse(cur, NULL, 0);
         int there = doc && lookup(doc, &s[i]) &&
-                    lookup(doc, &s[i])->type == CTUI_WM_JSON_OBJECT;
-        ctui_wm_json_free(doc);
+                    lookup(doc, &s[i])->type == CTUI_JSON_OBJECT;
+        ctui_json_free(doc);
         if (there) {
           continue;
         }

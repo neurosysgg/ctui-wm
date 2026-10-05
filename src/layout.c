@@ -225,57 +225,55 @@ int ctui_wm_layout_zones(const CTUI_WM_CONFIG *cfg, const char *screen,
 
 static const char *EDGE_NAMES[] = {"none", "top", "bottom", "left", "right"};
 
-void ctui_wm_layout_state_write(CTUI_WM_BUF *b,
-                                const CTUI_WM_LAYOUT_STATE *st) {
-  ctui_wm_buf_printf(b, "{\"layout\":{\"screen\":");
-  ctui_wm_json_quote(b, st->screen);
-  ctui_wm_buf_printf(b,
-                     ",\"w\":%d,\"h\":%d,\"scale\":%g,\"unsaved\":%s,"
-                     "\"zones\":[",
-                     st->w, st->h, st->scale, st->unsaved ? "true" : "false");
+void ctui_wm_layout_state_write(CTUI_BUF *b, const CTUI_WM_LAYOUT_STATE *st) {
+  ctui_buf_printf(b, "{\"layout\":{\"screen\":");
+  ctui_json_quote(b, st->screen);
+  ctui_buf_printf(b,
+                  ",\"w\":%d,\"h\":%d,\"scale\":%g,\"unsaved\":%s,"
+                  "\"zones\":[",
+                  st->w, st->h, st->scale, st->unsaved ? "true" : "false");
   for (int i = 0; i < st->count; i++) {
     const CTUI_WM_LZONE *z = &st->zones[i];
-    ctui_wm_buf_printf(b, "%s{\"name\":", i ? "," : "");
-    ctui_wm_json_quote(b, z->name);
-    ctui_wm_buf_printf(b,
-                       ",\"edge\":\"%s\",\"x\":%d,\"y\":%d,\"w\":%d,"
-                       "\"h\":%d}",
-                       EDGE_NAMES[z->edge], z->x, z->y, z->w, z->h);
+    ctui_buf_printf(b, "%s{\"name\":", i ? "," : "");
+    ctui_json_quote(b, z->name);
+    ctui_buf_printf(b,
+                    ",\"edge\":\"%s\",\"x\":%d,\"y\":%d,\"w\":%d,"
+                    "\"h\":%d}",
+                    EDGE_NAMES[z->edge], z->x, z->y, z->w, z->h);
   }
-  ctui_wm_buf_add(b, "]}}", 3);
+  ctui_buf_add(b, "]}}", 3);
 }
 
-int ctui_wm_layout_state_read(const CTUI_WM_JSON *msg,
-                              CTUI_WM_LAYOUT_STATE *st) {
-  const CTUI_WM_JSON *l = ctui_wm_json_get(msg, "layout");
-  if (!l || l->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_layout_state_read(const CTUI_JSON *msg, CTUI_WM_LAYOUT_STATE *st) {
+  const CTUI_JSON *l = ctui_json_get(msg, "layout");
+  if (!l || l->type != CTUI_JSON_OBJECT) {
     return -1;
   }
   memset(st, 0, sizeof *st);
   snprintf(st->screen, sizeof st->screen, "%s",
-           ctui_wm_json_str(ctui_wm_json_get(l, "screen"), ""));
-  st->w = ctui_wm_json_int(ctui_wm_json_get(l, "w"), 0);
-  st->h = ctui_wm_json_int(ctui_wm_json_get(l, "h"), 0);
-  st->scale = ctui_wm_json_num(ctui_wm_json_get(l, "scale"), 1);
-  st->unsaved = ctui_wm_json_bool(ctui_wm_json_get(l, "unsaved"), 0);
-  const CTUI_WM_JSON *zs = ctui_wm_json_get(l, "zones");
-  for (int i = 0; zs && zs->type == CTUI_WM_JSON_ARRAY && i < zs->count &&
+           ctui_json_str(ctui_json_get(l, "screen"), ""));
+  st->w = ctui_json_int(ctui_json_get(l, "w"), 0);
+  st->h = ctui_json_int(ctui_json_get(l, "h"), 0);
+  st->scale = ctui_json_num(ctui_json_get(l, "scale"), 1);
+  st->unsaved = ctui_json_bool(ctui_json_get(l, "unsaved"), 0);
+  const CTUI_JSON *zs = ctui_json_get(l, "zones");
+  for (int i = 0; zs && zs->type == CTUI_JSON_ARRAY && i < zs->count &&
                   st->count < CTUI_WM_LAYOUT_MAX_ZONES;
        i++) {
-    const CTUI_WM_JSON *v = &zs->items[i];
+    const CTUI_JSON *v = &zs->items[i];
     CTUI_WM_LZONE *z = &st->zones[st->count++];
     snprintf(z->name, sizeof z->name, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(v, "name"), ""));
-    const char *edge = ctui_wm_json_str(ctui_wm_json_get(v, "edge"), "none");
+             ctui_json_str(ctui_json_get(v, "name"), ""));
+    const char *edge = ctui_json_str(ctui_json_get(v, "edge"), "none");
     for (int e = 0; e < 5; e++) {
       if (strcmp(edge, EDGE_NAMES[e]) == 0) {
         z->edge = (CTUI_WM_EDGE)e;
       }
     }
-    z->x = ctui_wm_json_int(ctui_wm_json_get(v, "x"), 0);
-    z->y = ctui_wm_json_int(ctui_wm_json_get(v, "y"), 0);
-    z->w = ctui_wm_json_int(ctui_wm_json_get(v, "w"), 0);
-    z->h = ctui_wm_json_int(ctui_wm_json_get(v, "h"), 0);
+    z->x = ctui_json_int(ctui_json_get(v, "x"), 0);
+    z->y = ctui_json_int(ctui_json_get(v, "y"), 0);
+    z->w = ctui_json_int(ctui_json_get(v, "w"), 0);
+    z->h = ctui_json_int(ctui_json_get(v, "h"), 0);
   }
   return 0;
 }
@@ -292,13 +290,13 @@ static int resolve(CTUI_WM_LEN len, int of) {
 }
 
 /* px as a value written like v was; 0, or -1 if v can't be read */
-static int format_like(const CTUI_WM_JSON *v, int px, int of, char *out,
+static int format_like(const CTUI_JSON *v, int px, int of, char *out,
                        size_t cap) {
   CTUI_WM_LEN len;
   if (ctui_wm_len_parse(v, &len) != 0) {
     return -1;
   }
-  if (v->type == CTUI_WM_JSON_NUMBER) {
+  if (v->type == CTUI_JSON_NUMBER) {
     snprintf(out, cap, "%d", px);
     return 0;
   }
@@ -326,10 +324,10 @@ static int edit_cmp(const void *a, const void *b) {
 }
 
 /* one rect key: an edit if its value resolves to something else than px */
-static int want(const CTUI_WM_JSON *rect, const char *key, int px, int of,
+static int want(const CTUI_JSON *rect, const char *key, int px, int of,
                 EDIT *edits, int *count, int max, char *err, size_t cap,
                 const char *zone) {
-  const CTUI_WM_JSON *v = ctui_wm_json_get(rect, key);
+  const CTUI_JSON *v = ctui_json_get(rect, key);
   CTUI_WM_LEN len;
   if (!v || ctui_wm_len_parse(v, &len) != 0) {
     snprintf(err, cap, "zone \"%s\": no valid rect.%s", zone, key);
@@ -352,14 +350,13 @@ char *ctui_wm_layout_rewrite(const char *text, const char *screen,
                              const CTUI_WM_LZONE *zones, int n, int out_w,
                              int out_h, char *err, size_t err_cap) {
   char perr[256];
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, perr, sizeof perr);
+  CTUI_JSON *doc = ctui_json_parse(text, perr, sizeof perr);
   if (!doc) {
     snprintf(err, err_cap, "%s", perr);
     return NULL;
   }
-  const CTUI_WM_JSON *scr =
-      ctui_wm_json_get(ctui_wm_json_get(doc, "screens"), screen);
-  const CTUI_WM_JSON *zs = ctui_wm_json_get(scr, "zones");
+  const CTUI_JSON *scr = ctui_json_get(ctui_json_get(doc, "screens"), screen);
+  const CTUI_JSON *zs = ctui_json_get(scr, "zones");
   int max = n * 4 + 1, count = 0, rc = 0;
   EDIT *edits = calloc((size_t)max, sizeof(*edits));
   if (!zs) {
@@ -377,8 +374,7 @@ char *ctui_wm_layout_rewrite(const char *text, const char *screen,
     if (rc != 0) {
       break;
     }
-    const CTUI_WM_JSON *rect =
-        ctui_wm_json_get(ctui_wm_json_get(zs, z->name), "rect");
+    const CTUI_JSON *rect = ctui_json_get(ctui_json_get(zs, z->name), "rect");
     if (!rect) {
       snprintf(err, err_cap, "no zone \"%s/%s\" with a \"rect\"", screen,
                z->name);
@@ -411,7 +407,7 @@ char *ctui_wm_layout_rewrite(const char *text, const char *screen,
       break;
     }
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   if (rc != 0) {
     free(edits);
     return NULL;

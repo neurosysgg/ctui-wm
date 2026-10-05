@@ -78,9 +78,9 @@ static int loads(const char *text, char *err, size_t cap) {
 static void test_every_value(void) {
   int all_ok = 1, cases = 0;
   char err[256] = "";
-  CTUI_WM_JSON *base = ctui_wm_json_parse(BASE, NULL, 0);
+  CTUI_JSON *base = ctui_json_parse(BASE, NULL, 0);
   ctui_wm_settings_screens(base); /* the SCREEN rows: DP-1 */
-  ctui_wm_json_free(base);
+  ctui_json_free(base);
   for (int k = 0; k < ctui_wm_settings_page_count; k++) {
     const CTUI_WM_SETTINGS_PAGE *pg = &ctui_wm_settings_pages[k];
     ROWS r;
@@ -166,7 +166,7 @@ static void test_round_trip(void) {
       "  },\n"
       "  \"idle\": { \"lock\": 90, \"suspend\": 0 },\n"
       "}\n";
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *doc = ctui_json_parse(text, NULL, 0);
   int pages[3] = {-1, -1, -1};
   for (int k = 0; k < ctui_wm_settings_page_count; k++) {
     const char *t = ctui_wm_settings_pages[k].title;
@@ -279,7 +279,7 @@ static void test_round_trip(void) {
   CTUI_TEST_ASSERT(on && strstr(on, "\"idle\": {}"), "on again: an empty one");
   free(on);
   free(out);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
 }
 
 /* the ctui-wm pages' kinds: screens to pick from, colours checked, a
@@ -290,7 +290,7 @@ static void test_desktop(void) {
                      "  \"launcher\": { \"screen\": \"HDMI-A-1\", "
                      "\"pinned\": [\"a\"] },\n"
                      "}\n";
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *doc = ctui_json_parse(text, NULL, 0);
   ctui_wm_settings_screens(doc);
   int popups = -1, services = -1;
   for (int k = 0; k < ctui_wm_settings_page_count; k++) {
@@ -349,7 +349,7 @@ static void test_desktop(void) {
   }
   CTUI_TEST_ASSERT(members == 2, "turning the launcher off would take its "
                                  "2 settings");
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
 }
 
 /* the Keys page: the defaults with the config's over them, and edits */
@@ -364,7 +364,7 @@ static void test_keys(void) {
                      "    },\n"
                      "  },\n"
                      "}\n";
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *doc = ctui_json_parse(text, NULL, 0);
   CTUI_WM_KEYS k;
   CTUI_TEST_ASSERT(ctui_wm_keys_load(doc, &k) == 0 && k.count > 20,
                    "the defaults and the config's load");
@@ -384,7 +384,7 @@ static void test_keys(void) {
                        k.items[q].from == CTUI_WM_KEYS_DEFAULT,
                    "unbound, added (after the defaults), untouched");
   ctui_wm_keys_free(&k);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
 
   char err[256] = "";
   char *out =
@@ -442,7 +442,7 @@ static void test_rules(void) {
       "    \"border\": 3,\n"
       "  },\n"
       "}\n";
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *doc = ctui_json_parse(text, NULL, 0);
   CTUI_WM_RULE_LIST l;
   CTUI_TEST_ASSERT(ctui_wm_rules_load(doc, &l) == 0 && l.count == 2 &&
                        strcmp(l.items[0].app_id, "zen") == 0 &&
@@ -450,7 +450,7 @@ static void test_rules(void) {
                        l.items[1].floating == 1 &&
                        strcmp(l.items[1].output, "DP-1") == 0,
                    "rules read, what they don't say -1 / empty");
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   char d[128];
   ctui_wm_rules_describe(&l.items[1], d, sizeof d);
   CTUI_TEST_ASSERT(strcmp(d, "floats, on DP-1") == 0, "a rule in a line");
@@ -497,9 +497,9 @@ static void test_rules(void) {
                           "    ],\n"
                           "  },\n"
                           "}\n";
-  doc = ctui_wm_json_parse(commented, NULL, 0);
+  doc = ctui_json_parse(commented, NULL, 0);
   ctui_wm_rules_load(doc, &l);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   l.items[1].floating = 0;
   out =
       ctui_wm_rules_edit(commented, &l, CTUI_WM_RULES_SET, 1, err, sizeof err);
@@ -555,7 +555,7 @@ static void test_zones(void) {
       "    },\n"
       "  },\n"
       "}\n";
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *doc = ctui_json_parse(text, NULL, 0);
   CTUI_WM_ZONE_LIST zl;
   CTUI_TEST_ASSERT(
       ctui_wm_zones_load(doc, &zl) == 0 && zl.count == 2 &&
@@ -593,7 +593,7 @@ static void test_zones(void) {
                        strcmp(wl.items[0].widget, "tasks") == 0,
                    "a zone of one widget: that one");
   ctui_wm_widgets_free(&wl);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
 
   char err[256] = "";
   char *out = ctui_wm_widgets_swap(text, &at, 0, err, sizeof err);
@@ -607,10 +607,10 @@ static void test_zones(void) {
   free(out);
   CTUI_TEST_ASSERT(!ctui_wm_widgets_remove(text, &bar, 0, err, sizeof err),
                    "not out of a zone of one widget");
-  CTUI_WM_JSON name = {.type = CTUI_WM_JSON_STRING, .string = "media"};
+  CTUI_JSON name = {.type = CTUI_JSON_STRING, .string = "media"};
   char *wkey = "widget";
-  CTUI_WM_JSON w = {
-      .type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &name, .keys = &wkey};
+  CTUI_JSON w = {
+      .type = CTUI_JSON_OBJECT, .count = 1, .items = &name, .keys = &wkey};
   out = ctui_wm_widgets_insert(text, &in, 2, &w, err, sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "{ \"widget\": \"tray\" },\n"
                                       "                { \"widget\": "
@@ -644,7 +644,7 @@ static void test_zones(void) {
                           "what it needs");
 
   /* a widget's own settings */
-  doc = ctui_wm_json_parse(text, NULL, 0);
+  doc = ctui_json_parse(text, NULL, 0);
   CTUI_WM_WIDGET_OPT opts[CTUI_WM_WIDGET_OPTS];
   CTUI_TEST_ASSERT(
       ctui_wm_widget_opts(doc, &at, 1, 1, opts, CTUI_WM_WIDGET_OPTS) == 1 &&
@@ -659,7 +659,7 @@ static void test_zones(void) {
           ctui_wm_widget_opts(doc, &at, 1, 9, opts, CTUI_WM_WIDGET_OPTS) == -1,
       "none for the clock (its size isn't one) or the tasks; no "
       "child 9");
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   out = ctui_wm_widget_opt_set(text, &at, 1, 1, "location", "Göttingen", 1, err,
                                sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "\"location\": \"Göttingen\""),
@@ -698,29 +698,28 @@ static void test_zones(void) {
   free(out);
 
   /* zones and screens */
-  doc = ctui_wm_json_parse(text, NULL, 0);
-  CTUI_WM_JSON term = {.type = CTUI_WM_JSON_STRING, .string = "terminal"};
+  doc = ctui_json_parse(text, NULL, 0);
+  CTUI_JSON term = {.type = CTUI_JSON_STRING, .string = "terminal"};
   char *tkey = "widget";
-  CTUI_WM_JSON tc = {
-      .type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &term, .keys = &tkey};
+  CTUI_JSON tc = {
+      .type = CTUI_JSON_OBJECT, .count = 1, .items = &term, .keys = &tkey};
   out = ctui_wm_zone_new(text, doc, "DP-1", "main", &tc, err, sizeof err);
-  CTUI_WM_JSON *nd = out ? ctui_wm_json_parse(out, NULL, 0) : NULL;
-  const CTUI_WM_JSON *mz = ctui_wm_json_get(
-      ctui_wm_json_get(
-          ctui_wm_json_get(ctui_wm_json_get(nd, "screens"), "DP-1"), "zones"),
+  CTUI_JSON *nd = out ? ctui_json_parse(out, NULL, 0) : NULL;
+  const CTUI_JSON *mz = ctui_json_get(
+      ctui_json_get(ctui_json_get(ctui_json_get(nd, "screens"), "DP-1"),
+                    "zones"),
       "main");
   CTUI_TEST_ASSERT(
       mz &&
-          !strcmp(ctui_wm_json_str(
-                      ctui_wm_json_get(ctui_wm_json_get(mz, "rect"), "w"), ""),
-                  "20%") &&
           !strcmp(
-              ctui_wm_json_str(
-                  ctui_wm_json_get(ctui_wm_json_get(mz, "content"), "widget"),
-                  ""),
+              ctui_json_str(ctui_json_get(ctui_json_get(mz, "rect"), "w"), ""),
+              "20%") &&
+          !strcmp(
+              ctui_json_str(
+                  ctui_json_get(ctui_json_get(mz, "content"), "widget"), ""),
               "terminal"),
       "a new zone: a box in the middle, its content");
-  ctui_wm_json_free(nd);
+  ctui_json_free(nd);
   free(out);
   CTUI_TEST_ASSERT(
       !ctui_wm_zone_new(text, doc, "DP-1", "bar", &tc, err, sizeof err) &&
@@ -731,35 +730,32 @@ static void test_zones(void) {
                    "a zone deleted, the other kept");
   free(out);
   out = ctui_wm_screen_new(text, doc, "HDMI-A-1", err, sizeof err);
-  nd = out ? ctui_wm_json_parse(out, NULL, 0) : NULL;
-  const CTUI_WM_JSON *top = ctui_wm_json_get(
-      ctui_wm_json_get(
-          ctui_wm_json_get(ctui_wm_json_get(nd, "screens"), "HDMI-A-1"),
-          "zones"),
+  nd = out ? ctui_json_parse(out, NULL, 0) : NULL;
+  const CTUI_JSON *top = ctui_json_get(
+      ctui_json_get(ctui_json_get(ctui_json_get(nd, "screens"), "HDMI-A-1"),
+                    "zones"),
       "top");
   CTUI_TEST_ASSERT(
-      top &&
-          !strcmp(
-              ctui_wm_json_str(
-                  ctui_wm_json_get(ctui_wm_json_get(top, "rect"), "edge"), ""),
-              "top"),
+      top && !strcmp(ctui_json_str(
+                         ctui_json_get(ctui_json_get(top, "rect"), "edge"), ""),
+                     "top"),
       "a new screen with a top bar to start from");
-  ctui_wm_json_free(nd);
+  ctui_json_free(nd);
   free(out);
   CTUI_TEST_ASSERT(!ctui_wm_screen_new(text, doc, "DP-1", err, sizeof err),
                    "a screen that's there: refused");
   out = ctui_wm_screen_delete(text, "DP-1", err, sizeof err);
   CTUI_TEST_ASSERT(out && !strstr(out, "DP-1"), "a screen deleted");
   free(out);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
 }
 
 /* the Sound, Network, Bluetooth pages: the services' hub state as rows,
  * and the commands sent back */
 static int take(CTUI_WM_LIVE *l, const char *text) {
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *msg = ctui_json_parse(text, NULL, 0);
   int rc = ctui_wm_live_take(l, msg);
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   return rc;
 }
 

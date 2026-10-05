@@ -3,8 +3,8 @@
 
 #include "services/volume.h"
 
-#include "base/json.h"
 #include "base/spawn.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -61,14 +61,13 @@ static void notify(CTUI_WM_VOLUME *v) {
 
 /* a pactl "volume" object ({"front-left": {"value": 30000, ...}, ...}, in
  * the channel map's order) into a's channels and percent (the loudest) */
-static void volume_of(CTUI_WM_AUDIO *a, const CTUI_WM_JSON *vol) {
+static void volume_of(CTUI_WM_AUDIO *a, const CTUI_JSON *vol) {
   unsigned max = 0;
   a->channels = 0;
-  for (int i = 0; vol && vol->type == CTUI_WM_JSON_OBJECT && i < vol->count &&
+  for (int i = 0; vol && vol->type == CTUI_JSON_OBJECT && i < vol->count &&
                   a->channels < CTUI_WM_AUDIO_CHANNELS;
        i++) {
-    unsigned x =
-        ctui_wm_json_uint(ctui_wm_json_get(&vol->items[i], "value"), 0);
+    unsigned x = ctui_json_uint(ctui_json_get(&vol->items[i], "value"), 0);
     a->vol[a->channels++] = x;
     max = x > max ? x : max;
   }
@@ -76,9 +75,8 @@ static void volume_of(CTUI_WM_AUDIO *a, const CTUI_WM_JSON *vol) {
                      CTUI_WM_VOLUME_NORM);
 }
 
-static const char *prop(const CTUI_WM_JSON *j, const char *key) {
-  return ctui_wm_json_str(
-      ctui_wm_json_get(ctui_wm_json_get(j, "properties"), key), "");
+static const char *prop(const CTUI_JSON *j, const char *key) {
+  return ctui_json_str(ctui_json_get(ctui_json_get(j, "properties"), key), "");
 }
 
 static void add(CTUI_WM_AUDIO **items, int *count, CTUI_WM_AUDIO a) {
@@ -87,39 +85,38 @@ static void add(CTUI_WM_AUDIO **items, int *count, CTUI_WM_AUDIO a) {
 }
 
 static void add_devices(CTUI_WM_AUDIO **items, int *count,
-                        const CTUI_WM_JSON *list, CTUI_WM_AUDIO_KIND kind,
+                        const CTUI_JSON *list, CTUI_WM_AUDIO_KIND kind,
                         const char *dflt) {
   for (int i = 0; i < list->count; i++) {
-    const CTUI_WM_JSON *j = &list->items[i];
-    const char *name = ctui_wm_json_str(ctui_wm_json_get(j, "name"), NULL);
+    const CTUI_JSON *j = &list->items[i];
+    const char *name = ctui_json_str(ctui_json_get(j, "name"), NULL);
     /* every sink has a monitor source: not an input anyone picks */
     if (!name || strcmp(prop(j, "device.class"), "monitor") == 0) {
       continue;
     }
-    const char *desc =
-        ctui_wm_json_str(ctui_wm_json_get(j, "description"), name);
+    const char *desc = ctui_json_str(ctui_json_get(j, "description"), name);
     CTUI_WM_AUDIO a = {
         .kind = kind,
-        .index = ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0),
+        .index = ctui_json_uint(ctui_json_get(j, "index"), 0),
         .name = strdup(name),
         .label = strdup(*desc ? desc : name),
         .detail = strdup(""),
-        .mute = ctui_wm_json_bool(ctui_wm_json_get(j, "mute"), 0),
+        .mute = ctui_json_bool(ctui_json_get(j, "mute"), 0),
         .is_default = dflt && strcmp(name, dflt) == 0,
     };
-    volume_of(&a, ctui_wm_json_get(j, "volume"));
+    volume_of(&a, ctui_json_get(j, "volume"));
     add(items, count, a);
   }
 }
 
 static void add_streams(CTUI_WM_AUDIO **items, int *count,
-                        const CTUI_WM_JSON *list) {
+                        const CTUI_JSON *list) {
   for (int i = 0; i < list->count; i++) {
-    const CTUI_WM_JSON *j = &list->items[i];
+    const CTUI_JSON *j = &list->items[i];
     /* no client: a module's own stream (loopback, combine sink). pactl
      * writes the client's index as a string. */
-    const CTUI_WM_JSON *client = ctui_wm_json_get(j, "client");
-    if (!client || client->type == CTUI_WM_JSON_NULL) {
+    const CTUI_JSON *client = ctui_json_get(j, "client");
+    if (!client || client->type == CTUI_JSON_NULL) {
       continue;
     }
     const char *app = prop(j, "application.name");
@@ -132,14 +129,14 @@ static void add_streams(CTUI_WM_AUDIO **items, int *count,
     }
     CTUI_WM_AUDIO a = {
         .kind = CTUI_WM_AUDIO_STREAM,
-        .index = ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0),
+        .index = ctui_json_uint(ctui_json_get(j, "index"), 0),
         .name = strdup(""),
         .label = strdup(*app ? app : media),
         .detail = strdup(*app ? media : ""),
-        .mute = ctui_wm_json_bool(ctui_wm_json_get(j, "mute"), 0),
-        .sink = ctui_wm_json_uint(ctui_wm_json_get(j, "sink"), 0),
+        .mute = ctui_json_bool(ctui_json_get(j, "mute"), 0),
+        .sink = ctui_json_uint(ctui_json_get(j, "sink"), 0),
     };
-    volume_of(&a, ctui_wm_json_get(j, "volume"));
+    volume_of(&a, ctui_json_get(j, "volume"));
     add(items, count, a);
   }
 }
@@ -147,12 +144,12 @@ static void add_streams(CTUI_WM_AUDIO **items, int *count,
 int ctui_wm_volume_parse(CTUI_WM_VOLUME *v, const char *info, const char *sinks,
                          const char *sources, const char *streams) {
   const char *texts[4] = {info, sinks, sources, streams};
-  CTUI_WM_JSON *docs[4] = {0};
+  CTUI_JSON *docs[4] = {0};
   int ok = 1;
   for (int i = 0; i < 4; i++) {
     char err[128];
-    docs[i] = texts[i] ? ctui_wm_json_parse(texts[i], err, sizeof err) : NULL;
-    CTUI_WM_JSON_TYPE want = i ? CTUI_WM_JSON_ARRAY : CTUI_WM_JSON_OBJECT;
+    docs[i] = texts[i] ? ctui_json_parse(texts[i], err, sizeof err) : NULL;
+    CTUI_JSON_TYPE want = i ? CTUI_JSON_ARRAY : CTUI_JSON_OBJECT;
     ok = ok && docs[i] && docs[i]->type == want;
   }
   if (ok) {
@@ -160,10 +157,10 @@ int ctui_wm_volume_parse(CTUI_WM_VOLUME *v, const char *info, const char *sinks,
     int count = 0;
     add_devices(
         &items, &count, docs[1], CTUI_WM_AUDIO_SINK,
-        ctui_wm_json_str(ctui_wm_json_get(docs[0], "default_sink_name"), NULL));
-    add_devices(&items, &count, docs[2], CTUI_WM_AUDIO_SOURCE,
-                ctui_wm_json_str(
-                    ctui_wm_json_get(docs[0], "default_source_name"), NULL));
+        ctui_json_str(ctui_json_get(docs[0], "default_sink_name"), NULL));
+    add_devices(
+        &items, &count, docs[2], CTUI_WM_AUDIO_SOURCE,
+        ctui_json_str(ctui_json_get(docs[0], "default_source_name"), NULL));
     add_streams(&items, &count, docs[3]);
     items_free(v->items, v->count);
     v->items = items;
@@ -171,7 +168,7 @@ int ctui_wm_volume_parse(CTUI_WM_VOLUME *v, const char *info, const char *sinks,
     v->loaded = 1;
   }
   for (int i = 0; i < 4; i++) {
-    ctui_wm_json_free(docs[i]);
+    ctui_json_free(docs[i]);
   }
   return ok ? 0 : -1;
 }
@@ -209,42 +206,42 @@ CTUI_WM_AUDIO *ctui_wm_volume_find(CTUI_WM_VOLUME *v, const char *kind,
 }
 
 static void json_list(const CTUI_WM_VOLUME *v, CTUI_WM_AUDIO_KIND kind,
-                      CTUI_WM_BUF *out) {
+                      CTUI_BUF *out) {
   int first = 1;
-  ctui_wm_buf_add(out, "[", 1);
+  ctui_buf_add(out, "[", 1);
   for (int i = 0; i < v->count; i++) {
     const CTUI_WM_AUDIO *a = &v->items[i];
     if (a->kind != kind) {
       continue;
     }
-    ctui_wm_buf_add(out, first ? "{" : ",{", first ? 1 : 2);
+    ctui_buf_add(out, first ? "{" : ",{", first ? 1 : 2);
     first = 0;
     if (kind == CTUI_WM_AUDIO_STREAM) {
-      ctui_wm_buf_printf(out, "\"index\":%u,\"sink\":%u,\"detail\":", a->index,
-                         a->sink);
-      ctui_wm_json_quote(out, a->detail);
+      ctui_buf_printf(out, "\"index\":%u,\"sink\":%u,\"detail\":", a->index,
+                      a->sink);
+      ctui_json_quote(out, a->detail);
     } else {
-      ctui_wm_buf_printf(
+      ctui_buf_printf(
           out, "\"default\":%s,\"name\":", a->is_default ? "true" : "false");
-      ctui_wm_json_quote(out, a->name);
+      ctui_json_quote(out, a->name);
     }
-    ctui_wm_buf_add(out, ",\"label\":", 9);
-    ctui_wm_json_quote(out, a->label);
-    ctui_wm_buf_printf(out, ",\"percent\":%d,\"mute\":%s}", a->percent,
-                       a->mute ? "true" : "false");
+    ctui_buf_add(out, ",\"label\":", 9);
+    ctui_json_quote(out, a->label);
+    ctui_buf_printf(out, ",\"percent\":%d,\"mute\":%s}", a->percent,
+                    a->mute ? "true" : "false");
   }
-  ctui_wm_buf_add(out, "]", 1);
+  ctui_buf_add(out, "]", 1);
 }
 
-void ctui_wm_volume_json(const CTUI_WM_VOLUME *v, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(out, "{\"volume\":{\"loaded\":%s,\"sinks\":",
-                     v->loaded ? "true" : "false");
+void ctui_wm_volume_json(const CTUI_WM_VOLUME *v, CTUI_BUF *out) {
+  ctui_buf_printf(out, "{\"volume\":{\"loaded\":%s,\"sinks\":",
+                  v->loaded ? "true" : "false");
   json_list(v, CTUI_WM_AUDIO_SINK, out);
-  ctui_wm_buf_add(out, ",\"sources\":", 11);
+  ctui_buf_add(out, ",\"sources\":", 11);
   json_list(v, CTUI_WM_AUDIO_SOURCE, out);
-  ctui_wm_buf_add(out, ",\"streams\":", 11);
+  ctui_buf_add(out, ",\"streams\":", 11);
   json_list(v, CTUI_WM_AUDIO_STREAM, out);
-  ctui_wm_buf_add(out, "}}", 2);
+  ctui_buf_add(out, "}}", 2);
 }
 
 /* --- changes the user asks for --- */
@@ -403,13 +400,13 @@ static int run(char *const argv[], int *fd) {
 }
 
 /* reads what's there into b (NULL: throw it away); 1 once it's EOF */
-static int drain(int fd, CTUI_WM_BUF *b) {
+static int drain(int fd, CTUI_BUF *b) {
   char buf[4096];
   for (;;) {
     ssize_t n = read(fd, buf, sizeof buf);
     if (n > 0) {
       if (b) {
-        ctui_wm_buf_add(b, buf, (size_t)n);
+        ctui_buf_add(b, buf, (size_t)n);
       }
       continue;
     }

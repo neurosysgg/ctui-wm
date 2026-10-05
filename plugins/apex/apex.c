@@ -219,13 +219,13 @@ static int send_hidraw(CTUI_WM_APEX *k, int feature, const unsigned char *buf,
   return write(fd, buf, n) == (ssize_t)n ? 0 : -1;
 }
 
-static long seconds(const CTUI_WM_JSON *settings, const char *key, long dflt,
+static long seconds(const CTUI_JSON *settings, const char *key, long dflt,
                     char *err, size_t cap, int *bad) {
-  const CTUI_WM_JSON *v = ctui_wm_json_get(settings, key);
+  const CTUI_JSON *v = ctui_json_get(settings, key);
   if (!v) {
     return dflt * 1000;
   }
-  int s = ctui_wm_json_int(v, -1);
+  int s = ctui_json_int(v, -1);
   if (s < 0 || s > 86400) {
     snprintf(err, cap, "keyboard: \"%s\" is seconds, 0-86400", key);
     *bad = 1;
@@ -233,7 +233,7 @@ static long seconds(const CTUI_WM_JSON *settings, const char *key, long dflt,
   return (long)s * 1000;
 }
 
-int ctui_wm_apex_init(CTUI_WM_APEX *k, const CTUI_WM_JSON *settings, char *err,
+int ctui_wm_apex_init(CTUI_WM_APEX *k, const CTUI_JSON *settings, char *err,
                       size_t cap) {
   *k = (CTUI_WM_APEX){.epfd = -1,
                       .sysfs = "/sys/class/hidraw",
@@ -242,12 +242,11 @@ int ctui_wm_apex_init(CTUI_WM_APEX *k, const CTUI_WM_JSON *settings, char *err,
   for (int i = 0; i < CTUI_WM_APEX_MAX_FDS; i++) {
     k->fds[i] = -1;
   }
-  if (settings && settings->type != CTUI_WM_JSON_OBJECT) {
+  if (settings && settings->type != CTUI_JSON_OBJECT) {
     snprintf(err, cap, "keyboard: must be an object");
     return -1;
   }
-  const char *show =
-      ctui_wm_json_str(ctui_wm_json_get(settings, "show"), "clock");
+  const char *show = ctui_json_str(ctui_json_get(settings, "show"), "clock");
   if (strcmp(show, "clock") == 0) {
     k->show = CTUI_WM_APEX_SHOW_CLOCK;
   } else if (strcmp(show, "none") == 0) {
@@ -264,7 +263,7 @@ int ctui_wm_apex_init(CTUI_WM_APEX *k, const CTUI_WM_JSON *settings, char *err,
   if (bad) {
     return -1;
   }
-  const char *color = ctui_wm_json_str(ctui_wm_json_get(settings, "color"), "");
+  const char *color = ctui_json_str(ctui_json_get(settings, "color"), "");
   if (*color) {
     if (ctui_wm_apex_color(color, k->color) != 0) {
       snprintf(err, cap, "keyboard: \"color\" is \"#rrggbb\"");
@@ -395,9 +394,8 @@ void ctui_wm_apex_input(CTUI_WM_APEX *k, int iface, const unsigned char *r,
   }
 }
 
-int ctui_wm_apex_command(CTUI_WM_APEX *k, const CTUI_WM_JSON *msg,
-                         long now_ms) {
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+int ctui_wm_apex_command(CTUI_WM_APEX *k, const CTUI_JSON *msg, long now_ms) {
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
   if (strcmp(action, "blank") == 0) {
     k->held_dark = 1;
   } else if (strcmp(action, "wake") == 0) {
@@ -405,7 +403,7 @@ int ctui_wm_apex_command(CTUI_WM_APEX *k, const CTUI_WM_JSON *msg,
     k->blanked = 0;
     k->last_key = now_ms;
   } else if (strcmp(action, "show") == 0) {
-    const char *what = ctui_wm_json_str(ctui_wm_json_get(msg, "what"), "");
+    const char *what = ctui_json_str(ctui_json_get(msg, "what"), "");
     if (strcmp(what, "clock") == 0) {
       k->show = CTUI_WM_APEX_SHOW_CLOCK;
     } else if (strcmp(what, "none") == 0) {
@@ -414,7 +412,7 @@ int ctui_wm_apex_command(CTUI_WM_APEX *k, const CTUI_WM_JSON *msg,
       return 0;
     }
   } else if (strcmp(action, "color") == 0) {
-    const char *v = ctui_wm_json_str(ctui_wm_json_get(msg, "value"), "");
+    const char *v = ctui_json_str(ctui_json_get(msg, "value"), "");
     if (!*v) {
       k->has_color = 0;
     } else if (ctui_wm_apex_color(v, k->color) == 0) {

@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_GIT_GH_H
 #define CTUI_WM_GIT_GH_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include <stddef.h>
 
@@ -70,8 +70,7 @@ void ctui_wm_gh_error(const char *err, const char *out, char *msg, size_t cap);
 /* r's card as markdown (for the markup view): its name, description,
  * counts, topics, language, license, dates (ages from now), homepage and
  * page as links, archived / fork / template; appended to out */
-void ctui_wm_gh_card_md(const CTUI_WM_GH_REPO *r, long long now,
-                        CTUI_WM_BUF *out);
+void ctui_wm_gh_card_md(const CTUI_WM_GH_REPO *r, long long now, CTUI_BUF *out);
 
 /* "2009-03-01T20:39:25Z" -> Unix time, 0 if it isn't one */
 long long ctui_wm_gh_time(const char *iso);

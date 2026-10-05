@@ -4,8 +4,8 @@
 
 #include "zone/zone_internal.h"
 
+#include "look/icon.h"
 #include "widgets/frame.h"
-#include "widgets/icon.h"
 #include "widgets/launchview.h"
 #include "widgets/layoutview.h"
 #include "widgets/menuview.h"
@@ -43,7 +43,7 @@ int ctui_wm_layout_editor_run(const CTUI_WM_CONFIG *cfg, const char *screen,
             "%d\n",
             screen, ctui_tick_advance());
   /* its lines are kitty images, like the backdrop's */
-  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   ctui_wm_zone_begin(cfg, screen, "layout");
   return ctui_wm_zone_run_root(ctui_wm_layoutview_new(cfg, screen));
 }
@@ -51,7 +51,7 @@ int ctui_wm_layout_editor_run(const CTUI_WM_CONFIG *cfg, const char *screen,
 /* runs content framed (widgets/frame.h) unless "popups" says "border":
  * false; bg is the overlay's own "bg" in settings, under the padding */
 static int run_overlay(const CTUI_WM_CONFIG *cfg, CTUI_WIDGET *content,
-                       const CTUI_WM_JSON *settings) {
+                       const CTUI_JSON *settings) {
   const CTUI_WM_POPUPS_CFG *pc = &cfg->popups;
   ctui_wm_zone_set_look(cfg);
   if (!pc->border) {
@@ -64,7 +64,7 @@ static int run_overlay(const CTUI_WM_CONFIG *cfg, CTUI_WIDGET *content,
     rgb[0] = rgb[1] = rgb[2] = 0x55;
   }
   unsigned char bg =
-      ctui_wm_color(ctui_wm_json_get(settings, "bg"), CTUI_COLOR_DEFAULT);
+      ctui_wm_color(ctui_json_get(settings, "bg"), CTUI_COLOR_DEFAULT);
   return ctui_wm_zone_run_root(
       ctui_wm_frame_wrap(content, rgb, pc->rounded, bg));
 }
@@ -80,11 +80,11 @@ static struct {
 static void wpopup_close(const char *why) {
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - widget popup closing (%s) @ tick %d\n",
             why, ctui_tick_advance());
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"action\":"
-                         "\"closing\",\"key\":");
-  ctui_wm_json_quote(&b, g_wpopup.key);
-  ctui_wm_buf_add(&b, "}", 1);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"action\":"
+                      "\"closing\",\"key\":");
+  ctui_json_quote(&b, g_wpopup.key);
+  ctui_buf_add(&b, "}", 1);
   ctui_wm_hubconn_send(&g_wpopup.conn, b.s);
   free(b.s);
   ctui_app_quit();
@@ -109,9 +109,9 @@ static int wpopup_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int wpopup_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int wpopup_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   (void)conn;
-  if (!msg || ctui_wm_json_get(msg, "widget_popup_close")) {
+  if (!msg || ctui_json_get(msg, "widget_popup_close")) {
     ctui_app_quit(); /* closed by the supervisor, or it's gone */
   }
   return 0;
@@ -139,21 +139,21 @@ int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
             "[CTUI_WM:ZONE] - starting the widget popup %s/%s/%d @ "
             "tick %d\n",
             screen, zone, index, ctui_tick_advance());
-  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   ctui_wm_zone_begin(cfg, screen, zone);
   const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
-  const CTUI_WM_JSON *content = z && !z->backdrop && !named
-                                    ? ctui_wm_content_nth(z->content, index)
-                                    : NULL;
+  const CTUI_JSON *content = z && !z->backdrop && !named
+                                 ? ctui_wm_content_nth(z->content, index)
+                                 : NULL;
   static char err[512];
-  static CTUI_WM_JSON *made; /* a named one's content, for the process */
+  static CTUI_JSON *made; /* a named one's content, for the process */
   if (named) {
     size_t n = strcspn(named, "=");
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"widget\":\"%.*s\",\"arg\":", (int)n, named);
-    ctui_wm_json_quote(&b, named[n] ? named + n + 1 : "");
-    ctui_wm_buf_add(&b, "}", 1);
-    made = ctui_wm_json_parse(b.s, err, sizeof err);
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b, "{\"widget\":\"%.*s\",\"arg\":", (int)n, named);
+    ctui_json_quote(&b, named[n] ? named + n + 1 : "");
+    ctui_buf_add(&b, "}", 1);
+    made = ctui_json_parse(b.s, err, sizeof err);
     free(b.s);
     content = made;
   }
@@ -198,12 +198,12 @@ int ctui_wm_shot_popup_run(const CTUI_WM_CONFIG *cfg, const char *file,
             "%d\n",
             file, ctui_tick_advance());
   ctui_wm_zone_begin(cfg, "shot", "popup");
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"widget\":\"shot\",\"file\":");
-  ctui_wm_json_quote(&b, file);
-  ctui_wm_buf_add(&b, "}", 1);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"widget\":\"shot\",\"file\":");
+  ctui_json_quote(&b, file);
+  ctui_buf_add(&b, "}", 1);
   static char err[512];
-  CTUI_WM_JSON *content = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *content = ctui_json_parse(b.s, err, sizeof err);
   free(b.s);
   CTUI_WIDGET *w = content ? ctui_wm_build(content, err, sizeof err) : NULL;
   if (!w) {
@@ -211,7 +211,7 @@ int ctui_wm_shot_popup_run(const CTUI_WM_CONFIG *cfg, const char *file,
     w = ctui_wm_zone_make_text(err, CTUI_COLOR_RED, CTUI_COLOR_DEFAULT, 0);
   }
   int rc = ctui_wm_zone_run_root(w);
-  ctui_wm_json_free(content);
+  ctui_json_free(content);
   return rc;
 }
 
@@ -221,7 +221,7 @@ int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the popup @ tick %d\n",
             ctui_tick_advance());
-  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   CTUI_WIDGET *w = ctui_wm_zone_make_notelist(cfg->notifications.settings, 1);
   ((CTUI_WM_NOTELIST *)w->widget_data)->frame_lines = cfg->popups.rows;
   return run_overlay(cfg, w, cfg->notifications.settings);
@@ -233,14 +233,14 @@ int ctui_wm_osd_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the OSD @ tick %d\n",
             ctui_tick_advance());
-  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
-  const CTUI_WM_JSON *s = cfg->osd.settings;
+  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  const CTUI_JSON *s = cfg->osd.settings;
   CTUI_WM_OSDVIEW *ov = malloc(sizeof(*ov));
   *ov = ctui_wm_osdview_make();
-  ov->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), ov->fg);
-  ov->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), ov->bg);
-  ov->bar_fg = ctui_wm_color(ctui_wm_json_get(s, "bar_fg"), ov->bar_fg);
-  ov->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), ov->dim_fg);
+  ov->fg = ctui_wm_color(ctui_json_get(s, "fg"), ov->fg);
+  ov->bg = ctui_wm_color(ctui_json_get(s, "bg"), ov->bg);
+  ov->bar_fg = ctui_wm_color(ctui_json_get(s, "bar_fg"), ov->bar_fg);
+  ov->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), ov->dim_fg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(ov, ctui_wm_osdview_render);
   ctui_wm_after_init(w, ctui_wm_osdview_setup);
   return run_overlay(cfg, w, s);
@@ -252,15 +252,15 @@ int ctui_wm_menu_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the tray menu @ tick %d\n",
             ctui_tick_advance());
-  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
-  const CTUI_WM_JSON *s = cfg->tray_menu;
+  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  const CTUI_JSON *s = cfg->tray_menu;
   CTUI_WM_MENUVIEW *mv = malloc(sizeof(*mv));
   *mv = ctui_wm_menuview_make();
-  mv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), mv->fg);
-  mv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), mv->bg);
-  mv->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), mv->sel_fg);
-  mv->sel_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), mv->sel_bg);
-  mv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), mv->dim_fg);
+  mv->fg = ctui_wm_color(ctui_json_get(s, "fg"), mv->fg);
+  mv->bg = ctui_wm_color(ctui_json_get(s, "bg"), mv->bg);
+  mv->sel_fg = ctui_wm_color(ctui_json_get(s, "sel_fg"), mv->sel_fg);
+  mv->sel_bg = ctui_wm_color(ctui_json_get(s, "sel_bg"), mv->sel_bg);
+  mv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), mv->dim_fg);
   mv->frame_lines = cfg->popups.rows;
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(mv, ctui_wm_menuview_render);
   ctui_wm_after_init(w, ctui_wm_menuview_setup);
@@ -273,9 +273,9 @@ int ctui_wm_clippopup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the clipboard popup @ tick %d\n",
             ctui_tick_advance());
-  const CTUI_WM_JSON *s = cfg->clipboard.settings;
+  const CTUI_JSON *s = cfg->clipboard.settings;
   /* the popup's colors live under "popup", falling back to the top level */
-  const CTUI_WM_JSON *p = ctui_wm_json_get(s, "popup");
+  const CTUI_JSON *p = ctui_json_get(s, "popup");
   return run_overlay(cfg, ctui_wm_zone_make_clipview(p ? p : s, 1), p ? p : s);
 }
 
@@ -285,24 +285,23 @@ int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the launcher popup @ tick %d\n",
             ctui_tick_advance());
-  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
-  const CTUI_WM_JSON *s = cfg->launcher.settings;
+  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  const CTUI_JSON *s = cfg->launcher.settings;
   /* the colors live under "popup", falling back to the top level */
-  const CTUI_WM_JSON *p = ctui_wm_json_get(s, "popup");
+  const CTUI_JSON *p = ctui_json_get(s, "popup");
   s = p ? p : s;
   CTUI_WM_LAUNCHVIEW *lv = malloc(sizeof(*lv));
   *lv = ctui_wm_launchview_make();
   lv->pinned = cfg->launcher.pinned;
-  lv->hints = ctui_wm_json_bool(ctui_wm_json_get(s, "hints"), lv->hints);
-  lv->use_zsh = ctui_wm_json_bool(
-      ctui_wm_json_get(cfg->launcher.settings, "zsh"), lv->use_zsh);
-  lv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), lv->fg);
-  lv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), lv->bg);
-  lv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), lv->dim_fg);
-  lv->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), lv->sel_fg);
-  lv->sel_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), lv->sel_bg);
-  lv->prompt_fg =
-      ctui_wm_color(ctui_wm_json_get(s, "prompt_fg"), lv->prompt_fg);
+  lv->hints = ctui_json_bool(ctui_json_get(s, "hints"), lv->hints);
+  lv->use_zsh =
+      ctui_json_bool(ctui_json_get(cfg->launcher.settings, "zsh"), lv->use_zsh);
+  lv->fg = ctui_wm_color(ctui_json_get(s, "fg"), lv->fg);
+  lv->bg = ctui_wm_color(ctui_json_get(s, "bg"), lv->bg);
+  lv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), lv->dim_fg);
+  lv->sel_fg = ctui_wm_color(ctui_json_get(s, "sel_fg"), lv->sel_fg);
+  lv->sel_bg = ctui_wm_color(ctui_json_get(s, "sel_bg"), lv->sel_bg);
+  lv->prompt_fg = ctui_wm_color(ctui_json_get(s, "prompt_fg"), lv->prompt_fg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(lv, ctui_wm_launchview_render);
   ctui_wm_after_init(w, ctui_wm_launchview_setup);
   int rc = run_overlay(cfg, w, s);
@@ -316,16 +315,16 @@ int ctui_wm_prompt_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the prompt popup @ tick %d\n",
             ctui_tick_advance());
-  const CTUI_WM_JSON *s = cfg->agents.settings;
+  const CTUI_JSON *s = cfg->agents.settings;
   CTUI_WM_PROMPTVIEW *pv = malloc(sizeof(*pv));
   *pv = ctui_wm_promptview_make();
-  pv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), pv->fg);
-  pv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), pv->bg);
-  pv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), pv->dim_fg);
-  pv->title_fg = ctui_wm_color(ctui_wm_json_get(s, "title_fg"), pv->title_fg);
-  pv->error_fg = ctui_wm_color(ctui_wm_json_get(s, "error_fg"), pv->error_fg);
-  pv->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), pv->sel_fg);
-  pv->sel_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), pv->sel_bg);
+  pv->fg = ctui_wm_color(ctui_json_get(s, "fg"), pv->fg);
+  pv->bg = ctui_wm_color(ctui_json_get(s, "bg"), pv->bg);
+  pv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), pv->dim_fg);
+  pv->title_fg = ctui_wm_color(ctui_json_get(s, "title_fg"), pv->title_fg);
+  pv->error_fg = ctui_wm_color(ctui_json_get(s, "error_fg"), pv->error_fg);
+  pv->sel_fg = ctui_wm_color(ctui_json_get(s, "sel_fg"), pv->sel_fg);
+  pv->sel_bg = ctui_wm_color(ctui_json_get(s, "sel_bg"), pv->sel_bg);
   pv->max_lines = cfg->agents.max_lines;
   pv->frame_lines = cfg->popups.rows;
   pv->panel_lines = cfg->agents.lines + cfg->popups.rows;
@@ -340,8 +339,8 @@ int ctui_wm_prompt_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
  * most recent first, the selected one highlighted as the active one. It
  * never has the keyboard (the WM's bindings drive it); the supervisor
  * sends each change and closes it */
-static int switcher_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
-  if (!msg || ctui_wm_json_get(msg, "switcher_close")) {
+static int switcher_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
+  if (!msg || ctui_json_get(msg, "switcher_close")) {
     ctui_app_quit();
     return 0;
   }
@@ -364,18 +363,18 @@ int ctui_wm_switcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the window switcher @ tick %d\n",
             ctui_tick_advance());
-  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
-  const CTUI_WM_JSON *s = ctui_wm_json_get(cfg->wm, "switcher");
+  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  const CTUI_JSON *s = ctui_json_get(cfg->wm, "switcher");
   CTUI_WM_WINLIST *wl = malloc(sizeof(*wl));
   *wl = ctui_wm_winlist_make(0);
   wl->title = NULL;
   wl->pinned = 0;
   wl->follow = 1;
-  wl->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), wl->fg);
-  wl->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), wl->bg);
-  wl->active_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), wl->active_fg);
-  wl->active_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), wl->active_bg);
-  wl->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), wl->dim_fg);
+  wl->fg = ctui_wm_color(ctui_json_get(s, "fg"), wl->fg);
+  wl->bg = ctui_wm_color(ctui_json_get(s, "bg"), wl->bg);
+  wl->active_fg = ctui_wm_color(ctui_json_get(s, "sel_fg"), wl->active_fg);
+  wl->active_bg = ctui_wm_color(ctui_json_get(s, "sel_bg"), wl->active_bg);
+  wl->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), wl->dim_fg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(wl, ctui_wm_winlist_render);
   ctui_wm_after_init(w, switcher_setup);
   return run_overlay(cfg, w, s);

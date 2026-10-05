@@ -31,18 +31,18 @@ static CTUI_WM_HIDPPVIEW_MOUSE *shown(CTUI_WM_HIDPPVIEW *v) {
   return v->at < v->count ? &v->mice[v->at] : NULL;
 }
 
-static int read_ints(const CTUI_WM_JSON *a, int *out, int cap) {
+static int read_ints(const CTUI_JSON *a, int *out, int cap) {
   int n = 0;
-  for (int i = 0; a && a->type == CTUI_WM_JSON_ARRAY && i < a->count && n < cap;
+  for (int i = 0; a && a->type == CTUI_JSON_ARRAY && i < a->count && n < cap;
        i++) {
-    out[n++] = ctui_wm_json_int(&a->items[i], 0);
+    out[n++] = ctui_json_int(&a->items[i], 0);
   }
   return n;
 }
 
-int ctui_wm_hidppview_load(CTUI_WM_HIDPPVIEW *v, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *b = ctui_wm_json_get(msg, "battery");
-  if (!b || b->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_hidppview_load(CTUI_WM_HIDPPVIEW *v, const CTUI_JSON *msg) {
+  const CTUI_JSON *b = ctui_json_get(msg, "battery");
+  if (!b || b->type != CTUI_JSON_OBJECT) {
     return 0;
   }
   /* stay on the mouse shown, wherever it is now */
@@ -51,30 +51,29 @@ int ctui_wm_hidppview_load(CTUI_WM_HIDPPVIEW *v, const CTUI_WM_JSON *msg) {
     snprintf(was, sizeof was, "%s", shown(v)->serial);
   }
   ctui_wm_hidppview_clear(v);
-  const CTUI_WM_JSON *xs = ctui_wm_json_get(b, "extras");
-  for (int i = 0; xs && xs->type == CTUI_WM_JSON_ARRAY && i < xs->count &&
+  const CTUI_JSON *xs = ctui_json_get(b, "extras");
+  for (int i = 0; xs && xs->type == CTUI_JSON_ARRAY && i < xs->count &&
                   v->count < CTUI_WM_HIDPPVIEW_MAX;
        i++) {
-    const CTUI_WM_JSON *x = &xs->items[i];
-    const CTUI_WM_JSON *j = ctui_wm_json_get(x, "mouse");
-    if (strcmp(ctui_wm_json_str(ctui_wm_json_get(x, "widget"), ""), "hidpp") ||
-        !j) {
+    const CTUI_JSON *x = &xs->items[i];
+    const CTUI_JSON *j = ctui_json_get(x, "mouse");
+    if (strcmp(ctui_json_str(ctui_json_get(x, "widget"), ""), "hidpp") || !j) {
       continue;
     }
     CTUI_WM_HIDPPVIEW_MOUSE *m = &v->mice[v->count++];
-    m->serial = strdup(ctui_wm_json_str(ctui_wm_json_get(x, "serial"), ""));
-    m->name = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "name"), "mouse"));
-    m->online = ctui_wm_json_bool(ctui_wm_json_get(j, "online"), 0);
-    m->onboard = strcmp(ctui_wm_json_str(ctui_wm_json_get(j, "mode"), ""),
-                        "onboard") == 0;
-    m->profile = ctui_wm_json_int(ctui_wm_json_get(j, "profile"), 0);
-    m->dpi = ctui_wm_json_int(ctui_wm_json_get(j, "dpi"), 0);
-    m->dpi_min = ctui_wm_json_int(ctui_wm_json_get(j, "dpi_min"), 0);
-    m->dpi_max = ctui_wm_json_int(ctui_wm_json_get(j, "dpi_max"), 0);
-    m->rate = ctui_wm_json_int(ctui_wm_json_get(j, "rate"), 0);
-    m->lod = ctui_wm_json_int(ctui_wm_json_get(j, "lod"), -1);
-    m->rate_n = read_ints(ctui_wm_json_get(j, "rates"), m->rates, 8);
-    m->preset_n = read_ints(ctui_wm_json_get(j, "presets"), m->presets, 8);
+    m->serial = strdup(ctui_json_str(ctui_json_get(x, "serial"), ""));
+    m->name = strdup(ctui_json_str(ctui_json_get(j, "name"), "mouse"));
+    m->online = ctui_json_bool(ctui_json_get(j, "online"), 0);
+    m->onboard =
+        strcmp(ctui_json_str(ctui_json_get(j, "mode"), ""), "onboard") == 0;
+    m->profile = ctui_json_int(ctui_json_get(j, "profile"), 0);
+    m->dpi = ctui_json_int(ctui_json_get(j, "dpi"), 0);
+    m->dpi_min = ctui_json_int(ctui_json_get(j, "dpi_min"), 0);
+    m->dpi_max = ctui_json_int(ctui_json_get(j, "dpi_max"), 0);
+    m->rate = ctui_json_int(ctui_json_get(j, "rate"), 0);
+    m->lod = ctui_json_int(ctui_json_get(j, "lod"), -1);
+    m->rate_n = read_ints(ctui_json_get(j, "rates"), m->rates, 8);
+    m->preset_n = read_ints(ctui_json_get(j, "presets"), m->presets, 8);
   }
   const char *want = v->want ? v->want : was;
   v->at = v->at < v->count ? v->at : 0;
@@ -240,21 +239,21 @@ void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* {"cmd":"mouse","serial","action":"set",<what>} */
 static int set_cmd(const CTUI_WM_HIDPPVIEW_MOUSE *m, const char *what,
                    char *out, size_t cap) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"mouse\",\"serial\":");
-  ctui_wm_json_quote(&b, m->serial);
-  ctui_wm_buf_printf(&b, ",\"action\":\"set\",%s}", what);
-  return ctui_wm_buf_move(&b, out, cap);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"mouse\",\"serial\":");
+  ctui_json_quote(&b, m->serial);
+  ctui_buf_printf(&b, ",\"action\":\"set\",%s}", what);
+  return ctui_buf_move(&b, out, cap);
 }
 
 static int onboard_cmd(const CTUI_WM_HIDPPVIEW_MOUSE *m, char *out,
                        size_t cap) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"mouse\",\"action\":\"onboard\","
-                         "\"serial\":");
-  ctui_wm_json_quote(&b, m->serial);
-  ctui_wm_buf_add(&b, "}", 1);
-  return ctui_wm_buf_move(&b, out, cap);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"mouse\",\"action\":\"onboard\","
+                      "\"serial\":");
+  ctui_json_quote(&b, m->serial);
+  ctui_buf_add(&b, "}", 1);
+  return ctui_buf_move(&b, out, cap);
 }
 
 static int dpi_step_cmd(const CTUI_WM_HIDPPVIEW_MOUSE *m, int dir, char *out,
@@ -433,7 +432,7 @@ static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 1;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_HIDPPVIEW *v = conn->widget->widget_data;
   if (!msg) {
     ctui_wm_hidppview_clear(v);
@@ -452,18 +451,18 @@ static void setup(CTUI_WIDGET *self) {
   ctui_wm_hubconn_start(&v->conn);
 }
 
-CTUI_WIDGET *ctui_wm_hidppview_build(const CTUI_WM_JSON *s, char *err,
+CTUI_WIDGET *ctui_wm_hidppview_build(const CTUI_JSON *s, char *err,
                                      size_t cap) {
   (void)err;
   (void)cap;
   CTUI_WM_HIDPPVIEW *v = malloc(sizeof *v);
   *v = ctui_wm_hidppview_make();
-  const char *arg = ctui_wm_json_str(ctui_wm_json_get(s, "arg"), "");
+  const char *arg = ctui_json_str(ctui_json_get(s, "arg"), "");
   v->want = *arg ? strdup(arg) : NULL;
-  v->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), v->fg);
-  v->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), v->bg);
-  v->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), v->dim_fg);
-  v->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), v->sel_fg);
+  v->fg = ctui_wm_color(ctui_json_get(s, "fg"), v->fg);
+  v->bg = ctui_wm_color(ctui_json_get(s, "bg"), v->bg);
+  v->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), v->dim_fg);
+  v->sel_fg = ctui_wm_color(ctui_json_get(s, "sel_fg"), v->sel_fg);
   CTUI_WIDGET *w = malloc(sizeof *w);
   *w = ctui_widget_make(0, 0, 0, 0, v, ctui_wm_hidppview_render, NULL);
   ctui_wm_after_init(w, setup);

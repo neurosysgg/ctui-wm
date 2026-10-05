@@ -73,10 +73,10 @@ static int handle_readable(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   while ((nl = memchr(start, '\n', conn->len - (size_t)(start - conn->in)))) {
     *nl = '\0';
     char err[128];
-    CTUI_WM_JSON *msg = ctui_wm_json_parse(start, err, sizeof err);
+    CTUI_JSON *msg = ctui_json_parse(start, err, sizeof err);
     if (msg) {
       visible |= conn->on_message(conn, msg);
-      ctui_wm_json_free(msg);
+      ctui_json_free(msg);
       /* a send from the handler that failed disconnected us, emptying
        * the buffer start points into */
       if (conn->fd < 0) {

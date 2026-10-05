@@ -3,7 +3,7 @@
 
 #include "services/media.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -140,21 +140,20 @@ const CTUI_WM_PLAYER *ctui_wm_media_current(const CTUI_WM_MEDIA *m) {
   return best;
 }
 
-static void player_json(const CTUI_WM_PLAYER *p, long now_ms,
-                        CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "{\"name\":", 8);
-  ctui_wm_json_quote(out, p->name);
-  ctui_wm_buf_add(out, ",\"identity\":", 12);
-  ctui_wm_json_quote(out, p->identity);
-  ctui_wm_buf_add(out, ",\"status\":", 10);
-  ctui_wm_json_quote(out, p->status);
-  ctui_wm_buf_add(out, ",\"title\":", 9);
-  ctui_wm_json_quote(out, p->title);
-  ctui_wm_buf_add(out, ",\"artist\":", 10);
-  ctui_wm_json_quote(out, p->artist);
-  ctui_wm_buf_add(out, ",\"album\":", 9);
-  ctui_wm_json_quote(out, p->album);
-  ctui_wm_buf_printf(
+static void player_json(const CTUI_WM_PLAYER *p, long now_ms, CTUI_BUF *out) {
+  ctui_buf_add(out, "{\"name\":", 8);
+  ctui_json_quote(out, p->name);
+  ctui_buf_add(out, ",\"identity\":", 12);
+  ctui_json_quote(out, p->identity);
+  ctui_buf_add(out, ",\"status\":", 10);
+  ctui_json_quote(out, p->status);
+  ctui_buf_add(out, ",\"title\":", 9);
+  ctui_json_quote(out, p->title);
+  ctui_buf_add(out, ",\"artist\":", 10);
+  ctui_json_quote(out, p->artist);
+  ctui_buf_add(out, ",\"album\":", 9);
+  ctui_json_quote(out, p->album);
+  ctui_buf_printf(
       out,
       ",\"length\":%lld,\"position\":%lld,\"rate\":%g,\"can_next\":%s,"
       "\"can_prev\":%s,\"can_play\":%s,\"can_pause\":%s,\"can_raise\":%s}",
@@ -164,8 +163,8 @@ static void player_json(const CTUI_WM_PLAYER *p, long now_ms,
       p->can_raise ? "true" : "false");
 }
 
-void ctui_wm_media_json(const CTUI_WM_MEDIA *m, long now_ms, CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "{\"media\":[", 10);
+void ctui_wm_media_json(const CTUI_WM_MEDIA *m, long now_ms, CTUI_BUF *out) {
+  ctui_buf_add(out, "{\"media\":[", 10);
   const CTUI_WM_PLAYER *cur = ctui_wm_media_current(m);
   if (cur) {
     player_json(cur, now_ms, out);
@@ -173,11 +172,11 @@ void ctui_wm_media_json(const CTUI_WM_MEDIA *m, long now_ms, CTUI_WM_BUF *out) {
   for (int i = 0; i < m->count; i++) {
     const CTUI_WM_PLAYER *p = &m->players[i];
     if (p->loaded && p != cur) {
-      ctui_wm_buf_add(out, ",", 1);
+      ctui_buf_add(out, ",", 1);
       player_json(p, now_ms, out);
     }
   }
-  ctui_wm_buf_add(out, "]}", 2);
+  ctui_buf_add(out, "]}", 2);
 }
 
 /* --- the bus side --- */
@@ -283,15 +282,15 @@ static int read_metadata(sd_bus_message *msg, CTUI_WM_PLAYER *p) {
       }
     } else if (strcmp(key, "xesam:artist") == 0 && strcmp(type, "as") == 0) {
       /* several artists: "A, B" */
-      CTUI_WM_BUF b = {0};
-      ctui_wm_buf_add(&b, "", 0);
+      CTUI_BUF b = {0};
+      ctui_buf_add(&b, "", 0);
       if ((r = sd_bus_message_enter_container(msg, 'v', "as")) >= 0 &&
           (r = sd_bus_message_enter_container(msg, 'a', "s")) >= 0) {
         while ((r = sd_bus_message_read(msg, "s", &s)) > 0) {
           if (b.len) {
-            ctui_wm_buf_add(&b, ", ", 2);
+            ctui_buf_add(&b, ", ", 2);
           }
-          ctui_wm_buf_add(&b, s, strlen(s));
+          ctui_buf_add(&b, s, strlen(s));
         }
         if (r >= 0 && (r = sd_bus_message_exit_container(msg)) >= 0) {
           r = sd_bus_message_exit_container(msg);

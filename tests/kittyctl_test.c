@@ -104,16 +104,16 @@ static void test_round_trip(void) {
   CTUI_WM_KITTY k = {0};
   snprintf(k.path, sizeof k.path, "%s/rt.sock", g_dir);
   pid_t pid = serve(k.path, SERVE_REPLY);
-  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(&k);
+  CTUI_JSON *ls = ctui_wm_kitty_ls(&k);
   int status = -1;
   waitpid(pid, &status, 0);
   CTUI_TEST_ASSERT(WIFEXITED(status) && WEXITSTATUS(status) == 0,
                    "the request is framed as ESC P @kitty-cmd {\"cmd\": ...}");
-  CTUI_TEST_ASSERT(
-      ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count == 1 &&
-          ctui_wm_json_num(ctui_wm_json_get(&ls->items[0], "id"), 0) == 4,
-      "ls's reply is unwrapped and its JSON string parsed");
-  ctui_wm_json_free(ls);
+  CTUI_TEST_ASSERT(ls && ls->type == CTUI_JSON_ARRAY && ls->count == 1 &&
+                       ctui_json_num(ctui_json_get(&ls->items[0], "id"), 0) ==
+                           4,
+                   "ls's reply is unwrapped and its JSON string parsed");
+  ctui_json_free(ls);
 }
 
 static void test_padding(void) {
@@ -164,11 +164,11 @@ static void test_split_reply(void) {
   CTUI_WM_KITTY k = {0};
   snprintf(k.path, sizeof k.path, "%s/slow.sock", g_dir);
   pid_t pid = serve(k.path, SERVE_SLOW);
-  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(&k);
+  CTUI_JSON *ls = ctui_wm_kitty_ls(&k);
   waitpid(pid, NULL, 0);
-  CTUI_TEST_ASSERT(ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count == 1,
+  CTUI_TEST_ASSERT(ls && ls->type == CTUI_JSON_ARRAY && ls->count == 1,
                    "a reply trickling in byte by byte is still found");
-  ctui_wm_json_free(ls);
+  ctui_json_free(ls);
 }
 
 static void test_stall(void) {
@@ -210,7 +210,7 @@ int main(void) {
   {
     const char *env[] = {"CTUI_WM_SHELL_CMD='nvim' 'a$HOME.txt'", NULL};
     CTUI_WM_LAUNCH spec = {.type = "tab", .cwd = "/tmp/plain", .env = env};
-    CTUI_WM_BUF p = {0};
+    CTUI_BUF p = {0};
     ctui_wm_kitty_launch_payload(&spec, &p);
     CTUI_TEST_ASSERT(strstr(p.s, "'a$$HOME.txt'") &&
                          strstr(p.s, "\"cwd\":\"/tmp/plain\"") &&
@@ -220,7 +220,7 @@ int main(void) {
 
     const char *args[] = {"nvim", "x", NULL};
     CTUI_WM_LAUNCH dollar = {.cwd = "/tmp/d$HOME", .args = args};
-    p = (CTUI_WM_BUF){0};
+    p = (CTUI_BUF){0};
     ctui_wm_kitty_launch_payload(&dollar, &p);
     CTUI_TEST_ASSERT(!strstr(p.s, "\"cwd\"") &&
                          strstr(p.s, "\"args\":[\"/bin/sh\",\"-c\","
@@ -232,7 +232,7 @@ int main(void) {
 
     setenv("SHELL", "/usr/bin/zsh", 1);
     CTUI_WM_LAUNCH shell = {.cwd = "/tmp/$x"};
-    p = (CTUI_WM_BUF){0};
+    p = (CTUI_BUF){0};
     ctui_wm_kitty_launch_payload(&shell, &p);
     CTUI_TEST_ASSERT(strstr(p.s, "\"/tmp/$x\",\"/usr/bin/zsh\"]") != NULL,
                      "no args: the user's shell after the cd: %s", p.s);
@@ -241,7 +241,7 @@ int main(void) {
 
   /* payloads typed by kitty's protocol_spec */
   {
-    CTUI_WM_BUF p = {0};
+    CTUI_BUF p = {0};
     const double pad[4] = {1, 2, 3, 4.5};
     CTUI_WM_KITTY_FIELD sp[] = {CTUI_WM_KF_STR("match_window", "id:3"),
                                 CTUI_WM_KF_SPACING("settings", pad)};
@@ -253,13 +253,13 @@ int main(void) {
                      "fields in the given order, a spacing dict: %s", p.s);
     free(p.s);
 
-    p = (CTUI_WM_BUF){0};
+    p = (CTUI_BUF){0};
     CTUI_WM_KITTY_FIELD act[] = {CTUI_WM_KF_STR("action", "close_window")};
     CTUI_TEST_ASSERT(ctui_wm_kitty_payload("action", act, 1, &p) == 0,
                      "a required field (action+) by its plain name");
     free(p.s);
 
-    p = (CTUI_WM_BUF){0};
+    p = (CTUI_BUF){0};
     CTUI_WM_KITTY_FIELD bad[] = {CTUI_WM_KF_STR("axis", "sideways")};
     CTUI_WM_KITTY_FIELD typo[] = {CTUI_WM_KF_STR("matc", "id:1")};
     CTUI_WM_KITTY_FIELD type[] = {CTUI_WM_KF_STR("increment", "2")};

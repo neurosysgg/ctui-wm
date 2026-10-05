@@ -3,7 +3,7 @@
 
 #include "widgets/netview.h"
 
-#include "widgets/drawn.h"
+#include "look/drawn.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,66 +47,62 @@ void ctui_wm_netview_clear(CTUI_WM_NETVIEW *nv) {
   nv->loaded = 0;
 }
 
-static void copy(char *dst, size_t cap, const CTUI_WM_JSON *v) {
-  snprintf(dst, cap, "%s", ctui_wm_json_str(v, ""));
+static void copy(char *dst, size_t cap, const CTUI_JSON *v) {
+  snprintf(dst, cap, "%s", ctui_json_str(v, ""));
 }
 
-int ctui_wm_netview_load(CTUI_WM_NETVIEW *nv, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *n = ctui_wm_json_get(msg, "network");
-  if (!n || n->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_netview_load(CTUI_WM_NETVIEW *nv, const CTUI_JSON *msg) {
+  const CTUI_JSON *n = ctui_json_get(msg, "network");
+  if (!n || n->type != CTUI_JSON_OBJECT) {
     return 0;
   }
   ctui_wm_netview_clear(nv);
-  nv->loaded = ctui_wm_json_bool(ctui_wm_json_get(n, "loaded"), 0);
-  copy(nv->state, sizeof nv->state, ctui_wm_json_get(n, "state"));
+  nv->loaded = ctui_json_bool(ctui_json_get(n, "loaded"), 0);
+  copy(nv->state, sizeof nv->state, ctui_json_get(n, "state"));
   copy(nv->connectivity, sizeof nv->connectivity,
-       ctui_wm_json_get(n, "connectivity"));
-  const CTUI_WM_JSON *wifi = ctui_wm_json_get(n, "wifi");
-  nv->wifi_enabled = ctui_wm_json_bool(ctui_wm_json_get(wifi, "enabled"), 0);
-  nv->wifi_hardware = ctui_wm_json_bool(ctui_wm_json_get(wifi, "hardware"), 0);
-  nv->wifi_device = ctui_wm_json_bool(ctui_wm_json_get(wifi, "device"), 0);
+       ctui_json_get(n, "connectivity"));
+  const CTUI_JSON *wifi = ctui_json_get(n, "wifi");
+  nv->wifi_enabled = ctui_json_bool(ctui_json_get(wifi, "enabled"), 0);
+  nv->wifi_hardware = ctui_json_bool(ctui_json_get(wifi, "hardware"), 0);
+  nv->wifi_device = ctui_json_bool(ctui_json_get(wifi, "device"), 0);
 
-  const CTUI_WM_JSON *p = ctui_wm_json_get(n, "primary");
-  if (p && p->type == CTUI_WM_JSON_OBJECT) {
+  const CTUI_JSON *p = ctui_json_get(n, "primary");
+  if (p && p->type == CTUI_JSON_OBJECT) {
     nv->has_primary = 1;
-    nv->primary_name =
-        strdup(ctui_wm_json_str(ctui_wm_json_get(p, "name"), ""));
-    copy(nv->primary_type, sizeof nv->primary_type,
-         ctui_wm_json_get(p, "type"));
-    nv->primary_strength =
-        ctui_wm_json_int(ctui_wm_json_get(p, "strength"), -1);
+    nv->primary_name = strdup(ctui_json_str(ctui_json_get(p, "name"), ""));
+    copy(nv->primary_type, sizeof nv->primary_type, ctui_json_get(p, "type"));
+    nv->primary_strength = ctui_json_int(ctui_json_get(p, "strength"), -1);
   }
 
-  const CTUI_WM_JSON *wired = ctui_wm_json_get(n, "wired");
-  if (wired && wired->type == CTUI_WM_JSON_ARRAY && wired->count) {
+  const CTUI_JSON *wired = ctui_json_get(n, "wired");
+  if (wired && wired->type == CTUI_JSON_ARRAY && wired->count) {
     nv->wired = calloc((size_t)wired->count, sizeof *nv->wired);
     for (int i = 0; i < wired->count; i++) {
-      const CTUI_WM_JSON *j = &wired->items[i];
-      const char *state = ctui_wm_json_str(ctui_wm_json_get(j, "state"), "");
+      const CTUI_JSON *j = &wired->items[i];
+      const char *state = ctui_json_str(ctui_json_get(j, "state"), "");
       /* no cable: nothing to click */
       if (strcmp(state, "unavailable") == 0) {
         continue;
       }
       CTUI_WM_NETVIEW_WIRED *w = &nv->wired[nv->wired_count++];
-      w->device = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "device"), ""));
-      w->connection =
-          strdup(ctui_wm_json_str(ctui_wm_json_get(j, "connection"), ""));
+      w->device = strdup(ctui_json_str(ctui_json_get(j, "device"), ""));
+      w->connection = strdup(ctui_json_str(ctui_json_get(j, "connection"), ""));
       w->connected = strcmp(state, "connected") == 0;
       w->connecting = strcmp(state, "connecting") == 0;
     }
   }
 
-  const CTUI_WM_JSON *nets = ctui_wm_json_get(n, "networks");
-  if (nets && nets->type == CTUI_WM_JSON_ARRAY && nets->count) {
+  const CTUI_JSON *nets = ctui_json_get(n, "networks");
+  if (nets && nets->type == CTUI_JSON_ARRAY && nets->count) {
     nv->nets = calloc((size_t)nets->count, sizeof *nv->nets);
     for (int i = 0; i < nets->count; i++) {
-      const CTUI_WM_JSON *j = &nets->items[i];
+      const CTUI_JSON *j = &nets->items[i];
       CTUI_WM_NETVIEW_NET *net = &nv->nets[nv->net_count++];
-      const char *state = ctui_wm_json_str(ctui_wm_json_get(j, "state"), "");
-      net->ssid = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "ssid"), ""));
-      net->strength = ctui_wm_json_int(ctui_wm_json_get(j, "strength"), 0);
-      net->secure = ctui_wm_json_bool(ctui_wm_json_get(j, "secure"), 0);
-      net->known = ctui_wm_json_bool(ctui_wm_json_get(j, "known"), 0);
+      const char *state = ctui_json_str(ctui_json_get(j, "state"), "");
+      net->ssid = strdup(ctui_json_str(ctui_json_get(j, "ssid"), ""));
+      net->strength = ctui_json_int(ctui_json_get(j, "strength"), 0);
+      net->secure = ctui_json_bool(ctui_json_get(j, "secure"), 0);
+      net->known = ctui_json_bool(ctui_json_get(j, "known"), 0);
       net->active = strcmp(state, "active") == 0;
       net->connecting = strcmp(state, "connecting") == 0;
     }
@@ -143,9 +139,10 @@ static int put_bars(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                     CTUI_WM_NETVIEW *nv, int row, int col, int strength,
                     unsigned char fg) {
   int filled = bars_of(strength);
-  CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_SIGNAL, .value = filled, .max = 4};
-  if (ctui_wm_drawn_or_text(self, comp, row, col, &c, 4, NULL, self->w - col,
-                            fg, nv->bg)) {
+  CTUI_LOOK_CONTROL c = {
+      .kind = CTUI_LOOK_CTL_SIGNAL, .value = filled, .max = 4};
+  if (ctui_drawn_or_text(self, comp, row, col, &c, 4, NULL, self->w - col, fg,
+                         nv->bg)) {
     return 4;
   }
   for (int i = 0; i < 4 && col + i < self->w; i++) {
@@ -182,9 +179,9 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       col += put_bars(self, comp, nv, 0, 0, nv->primary_strength, nv->fg);
     } else {
       int wired = strcmp(nv->primary_type, "ethernet") == 0;
-      col += ctui_wm_drawn_picto(
+      col += ctui_drawn_picto(
           self, comp, 0, 0,
-          wired ? CTUI_WM_PICTO_WIRED : CTUI_WM_PICTO_TRANSFER, 0, 0, 0,
+          wired ? CTUI_LOOK_PICTO_WIRED : CTUI_LOOK_PICTO_TRANSFER, 0, 0, 0,
           wired ? GLYPH_WIRED : "⇅", self->w, nv->fg, nv->bg);
     }
     col += 1;
@@ -221,13 +218,13 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     const char *sw = !nv->wifi_hardware ? "off (switch)"
                      : nv->wifi_enabled ? "on"
                                         : "off";
-    CTUI_WM_CONTROL toggle = {.kind = CTUI_WM_CTL_TOGGLE,
-                              .flags =
-                                  nv->wifi_enabled ? CTUI_WM_CTL_CHECKED : 0};
+    CTUI_LOOK_CONTROL toggle = {
+        .kind = CTUI_LOOK_CTL_TOGGLE,
+        .flags = nv->wifi_enabled ? CTUI_LOOK_CTL_CHECKED : 0};
     /* the hardware switch's state stays words: not ours to flip */
-    int w = ctui_wm_drawn_or_text(
+    int w = ctui_drawn_or_text(
         self, comp, 0, col, nv->wifi_hardware ? &toggle : NULL,
-        CTUI_WM_DRAWN_TOGGLE_COLS, sw, self->w - col,
+        CTUI_DRAWN_TOGGLE_COLS, sw, self->w - col,
         nv->wifi_enabled ? nv->good_fg : nv->dim_fg, nv->bg);
     /* the hardware switch can't be flipped from here */
     if (nv->wifi_hardware) {
@@ -235,8 +232,8 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     }
     col += w;
     if (nv->wifi_enabled && self->w >= col + 3) {
-      ctui_wm_drawn_end_chip(self, comp, 0, CTUI_WM_GLYPH_REFRESH, GLYPH_SCAN,
-                             nv->fg, nv->bg);
+      ctui_drawn_end_chip(self, comp, 0, CTUI_LOOK_GLYPH_REFRESH, GLYPH_SCAN,
+                          nv->fg, nv->bg);
       add_hit(nv, 0, self->w - 2, self->w, CTUI_WM_NETVIEW_SCAN, 0, 0);
     }
   } else {
@@ -259,10 +256,10 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 static void put_end(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                     CTUI_WM_NETVIEW *nv, int row, int connecting, int wired,
                     int item) {
-  ctui_wm_drawn_end_chip(self, comp, row,
-                         connecting ? CTUI_WM_GLYPH_BUSY : CTUI_WM_GLYPH_CLOSE,
-                         connecting ? GLYPH_CONNECTING : GLYPH_DISCONNECT,
-                         connecting ? nv->warn_fg : nv->fg, nv->bg);
+  ctui_drawn_end_chip(self, comp, row,
+                      connecting ? CTUI_LOOK_GLYPH_BUSY : CTUI_LOOK_GLYPH_CLOSE,
+                      connecting ? GLYPH_CONNECTING : GLYPH_DISCONNECT,
+                      connecting ? nv->warn_fg : nv->fg, nv->bg);
   add_hit(nv, row, self->w - 2, self->w, CTUI_WM_NETVIEW_DISCONNECT, wired,
           item);
 }
@@ -273,8 +270,8 @@ static void render_wired(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   const CTUI_WM_NETVIEW_WIRED *w = &nv->wired[i];
   int on = w->connected || w->connecting;
   unsigned char tone = w->connected ? nv->good_fg : on ? nv->warn_fg : nv->fg;
-  ctui_wm_drawn_picto(self, comp, row, 0, CTUI_WM_PICTO_WIRED, 0, 0,
-                      !w->connected, GLYPH_WIRED, 2, tone, nv->bg);
+  ctui_drawn_picto(self, comp, row, 0, CTUI_LOOK_PICTO_WIRED, 0, 0,
+                   !w->connected, GLYPH_WIRED, 2, tone, nv->bg);
   const char *name = w->connection[0] ? w->connection : w->device;
   ctui_widget_puts_cut(self, comp, row, 5, name, self->w - 5 - 2, tone, nv->bg);
   if (on) {
@@ -297,8 +294,8 @@ static void render_net(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   /* the ✕/… column and a space, kept on every row so the 🔒s line up */
   int end = self->w - 2;
   if (net->secure && end - 2 > 5) {
-    ctui_wm_drawn_picto(self, comp, row, end - 2, CTUI_WM_PICTO_LOCK, 0, 0, 0,
-                        GLYPH_LOCK, 2, nv->dim_fg, nv->bg);
+    ctui_drawn_picto(self, comp, row, end - 2, CTUI_LOOK_PICTO_LOCK, 0, 0, 0,
+                     GLYPH_LOCK, 2, nv->dim_fg, nv->bg);
     end -= 3;
   }
   ctui_widget_puts_cut(self, comp, row, 5, net->ssid, end - 5, tone, nv->bg);
@@ -343,14 +340,14 @@ int ctui_wm_netview_click(const CTUI_WM_NETVIEW *nv, int row, int col,
     if (row != hit->row || col < hit->col0 || col >= hit->col1) {
       continue;
     }
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     if (hit->what == CTUI_WM_NETVIEW_WIFI) {
-      ctui_wm_buf_printf(&b,
-                         "{\"cmd\":\"network\",\"action\":\"wifi\","
-                         "\"value\":%d}",
-                         !nv->wifi_enabled);
+      ctui_buf_printf(&b,
+                      "{\"cmd\":\"network\",\"action\":\"wifi\","
+                      "\"value\":%d}",
+                      !nv->wifi_enabled);
     } else if (hit->what == CTUI_WM_NETVIEW_SCAN) {
-      ctui_wm_buf_printf(&b, "{\"cmd\":\"network\",\"action\":\"scan\"}");
+      ctui_buf_printf(&b, "{\"cmd\":\"network\",\"action\":\"scan\"}");
     } else {
       int on = hit->wired ? nv->wired[hit->item].connected ||
                                 nv->wired[hit->item].connecting
@@ -361,19 +358,19 @@ int ctui_wm_netview_click(const CTUI_WM_NETVIEW *nv, int row, int col,
       if (hit->what == CTUI_WM_NETVIEW_CONNECT && on) {
         return 0;
       }
-      ctui_wm_buf_printf(&b, "{\"cmd\":\"network\",\"action\":\"%s\",",
-                         hit->what == CTUI_WM_NETVIEW_CONNECT ? "connect"
-                                                              : "disconnect");
+      ctui_buf_printf(&b, "{\"cmd\":\"network\",\"action\":\"%s\",",
+                      hit->what == CTUI_WM_NETVIEW_CONNECT ? "connect"
+                                                           : "disconnect");
       if (hit->wired) {
-        ctui_wm_buf_add(&b, "\"device\":", 9);
-        ctui_wm_json_quote(&b, nv->wired[hit->item].device);
+        ctui_buf_add(&b, "\"device\":", 9);
+        ctui_json_quote(&b, nv->wired[hit->item].device);
       } else {
-        ctui_wm_buf_add(&b, "\"ssid\":", 7);
-        ctui_wm_json_quote(&b, nv->nets[hit->item].ssid);
+        ctui_buf_add(&b, "\"ssid\":", 7);
+        ctui_json_quote(&b, nv->nets[hit->item].ssid);
       }
-      ctui_wm_buf_add(&b, "}", 1);
+      ctui_buf_add(&b, "}", 1);
     }
-    return ctui_wm_buf_move(&b, out, cap);
+    return ctui_buf_move(&b, out, cap);
   }
   return 0;
 }
@@ -404,7 +401,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_NETVIEW *nv = conn->widget->widget_data;
   if (!msg) {
     ctui_wm_netview_clear(nv);

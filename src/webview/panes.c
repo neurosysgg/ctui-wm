@@ -3,9 +3,9 @@
 
 #include "webview/panes.h"
 
+#include "look/drawn.h"
 #include "web/frames.h"
 #include "webview/pagectl.h"
-#include "widgets/drawn.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -14,7 +14,7 @@
 typedef struct {
   CTUI_WM_PAGE page;
   CTUI_WIDGET w; /* where it was last drawn (screen cells) */
-  CTUI_WM_DRAWN_UNDER under;
+  CTUI_DRAWN_UNDER under;
   int frame; /* its index in g_frames */
   int nback; /* its page's back stack when last looked at */
 } PANE;
@@ -40,7 +40,7 @@ void ctui_wm_panes_restyle(void) {
 
 static void drop(void) {
   for (int i = 0; i < g_n; i++) {
-    ctui_wm_drawn_under_clear(&g_panes[i].under);
+    ctui_drawn_under_clear(&g_panes[i].under);
     free(g_panes[i].under.put);
     free(g_panes[i].under.next);
     ctui_wm_page_free(&g_panes[i].page);
@@ -256,7 +256,7 @@ void ctui_wm_panes_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       }
     }
     if (p->w.w <= 0 || p->w.h <= 0) {
-      ctui_wm_drawn_under_clear(&p->under);
+      ctui_drawn_under_clear(&p->under);
       continue;
     }
     ctui_widget_init(&p->w, comp); /* its part of comp's cells */
@@ -265,7 +265,7 @@ void ctui_wm_panes_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       ctui_wm_page_settle(&p->page);
       ctui_wm_pagectl_draw(&p->page.view, &p->w, comp, &p->under, paper);
     } else {
-      ctui_wm_drawn_under_clear(&p->under);
+      ctui_drawn_under_clear(&p->under);
       CTUI_CELL blank = ctui_wm_markup_view_cell(&p->page.view, 0);
       for (int r = 0; r < p->w.h; r++) {
         for (int c = 0; c < p->w.w; c++) {

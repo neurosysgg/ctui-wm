@@ -1,9 +1,9 @@
 #ifndef CTUI_WM_LAUNCHER_H
 #define CTUI_WM_LAUNCHER_H
 
-#include "base/json.h"
 #include "base/sites.h"
 #include "xdg/apps.h"
+#include "json/json.h"
 
 /* The launcher's brains (Tier 1 completion, see HISTORY.md "Phase 6"): given
  * what's typed, the candidates to offer, and what Enter on one of them
@@ -140,9 +140,9 @@ int ctui_wm_launcher_search(const CTUI_WM_LAUNCHER *l, const char *line,
 void ctui_wm_launcher_hist_add(CTUI_WM_LAUNCHER *l, int app, const char *key,
                                long now);
 /* {"history":[{"key","app","count","last"},...]} */
-void ctui_wm_launcher_hist_json(const CTUI_WM_LAUNCHER *l, CTUI_WM_BUF *out);
+void ctui_wm_launcher_hist_json(const CTUI_WM_LAUNCHER *l, CTUI_BUF *out);
 /* replaces the history with such an object's; 1 if it had one */
-int ctui_wm_launcher_hist_load(CTUI_WM_LAUNCHER *l, const CTUI_WM_JSON *obj);
+int ctui_wm_launcher_hist_load(CTUI_WM_LAUNCHER *l, const CTUI_JSON *obj);
 /* the file: read (missing = empty) / written via a temp file */
 int ctui_wm_launcher_hist_read(CTUI_WM_LAUNCHER *l, const char *path);
 int ctui_wm_launcher_hist_write(const CTUI_WM_LAUNCHER *l, const char *path);

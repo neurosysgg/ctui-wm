@@ -2,7 +2,7 @@
 #define CTUI_WM_WINLIST_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -102,7 +102,7 @@ CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode);
 /* replaces the items with a {"windows": [...], "pinned": [...]}
  * snapshot, keeping the windows that pass the filters (row mode: pinned
  * apps first); returns 1 if it was one */
-int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *msg);
+int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_JSON *msg);
 void ctui_wm_winlist_clear(CTUI_WM_WINLIST *wl);
 
 void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

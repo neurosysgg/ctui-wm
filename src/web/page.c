@@ -4,10 +4,10 @@
 #include "web/page.h"
 #include "web/page_internal.h"
 
-#include "base/buf.h"
 #include "base/charset.h"
 #include "web/cookies.h"
 #include "web/url.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -269,7 +269,7 @@ int ctui_wm_page_type_is(const char *type, const char *what) {
 }
 
 /* the body into UTF-8 (the type's charset, else what it says itself) */
-static void utf8(const CTUI_WM_PAGE_STOP *s, CTUI_WM_BUF *u) {
+static void utf8(const CTUI_WM_PAGE_STOP *s, CTUI_BUF *u) {
   char cs[64] = "";
   if (!ctui_wm_charset_of_type(s->type, cs, sizeof cs)) {
     ctui_wm_charset_sniff(s->body, s->len < 4096 ? s->len : 4096, cs,
@@ -277,8 +277,8 @@ static void utf8(const CTUI_WM_PAGE_STOP *s, CTUI_WM_BUF *u) {
   }
   if (ctui_wm_charset_utf8(cs, s->body, s->len, u) != 0 || !u->s) {
     free(u->s);
-    *u = (CTUI_WM_BUF){0};
-    ctui_wm_buf_add(u, s->body, s->len);
+    *u = (CTUI_BUF){0};
+    ctui_buf_add(u, s->body, s->len);
   }
 }
 
@@ -370,7 +370,7 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
   p->trees++;
   char ext[8];
   ext_of(s->url, ext, sizeof ext);
-  CTUI_WM_BUF u = {0};
+  CTUI_BUF u = {0};
   utf8(s, &u);
   CTUI_WM_MARKUP_PAGE info = {0};
   CTUI_WM_MARKUP *doc;
@@ -445,7 +445,7 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
  * once it came -- 0, or -1 (not the app's, no memory) */
 static int local_doc(CTUI_WM_PAGE *p, const char *url, int push_cur,
                      int depth) {
-  CTUI_WM_BUF html = {0};
+  CTUI_BUF html = {0};
   char to[4096];
   int r = p->local(p->local_ctx, url, &html, to, sizeof to);
   if (r == 1) {
@@ -885,7 +885,7 @@ int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
   }
   if (p->want_src) {
     /* the app's page: made from what came, shown under the URL asked for */
-    CTUI_WM_BUF html = {0};
+    CTUI_BUF html = {0};
     char doc[4096];
     snprintf(doc, sizeof doc, "%.*s", (int)ctui_wm_page_no_frag(want), want);
     int rc = p->src->convert(p->src->ctx, doc, r->body, r->len, r->type, &html,

@@ -36,10 +36,10 @@ static void on_changed(CTUI_WM_HIDPP *h, void *userdata) {
   }
 }
 
-static void svc_extras(CTUI_WM_SERVICE *s, CTUI_WM_BUF *out, int *n) {
+static void svc_extras(CTUI_WM_SERVICE *s, CTUI_BUF *out, int *n) {
   ctui_wm_hidpp_extras(s->impl, out, n);
 }
-static int svc_command(CTUI_WM_SERVICE *s, const CTUI_WM_JSON *msg) {
+static int svc_command(CTUI_WM_SERVICE *s, const CTUI_JSON *msg) {
   int shown = ctui_wm_hidpp_command(s->impl, msg, now_ms());
   if (shown) {
     on_changed(s->impl, s);

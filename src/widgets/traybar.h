@@ -2,7 +2,7 @@
 #define CTUI_WM_TRAYBAR_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -33,8 +33,8 @@ typedef struct {
   int max_width; /* per label */
   int show_passive;
   int align_right;
-  int icons;                  /* show icons where there are some (default 1) */
-  const CTUI_WM_JSON *labels; /* {"<Id>": "label"}, or NULL */
+  int icons;               /* show icons where there are some (default 1) */
+  const CTUI_JSON *labels; /* {"<Id>": "label"}, or NULL */
   unsigned char fg, bg, attention_fg;
   /* "<screen>/<zone>" we run in, and our cell grid (TIOCGWINSZ): sent with
    * every click, so a menu can open right next to it */
@@ -53,7 +53,7 @@ CTUI_WM_TRAYBAR ctui_wm_traybar_make(void);
 
 /* replaces the items with a {"tray": [...]} snapshot; returns 1 if it was
  * one */
-int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *tb, const CTUI_WM_JSON *msg);
+int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *tb, const CTUI_JSON *msg);
 void ctui_wm_traybar_clear(CTUI_WM_TRAYBAR *tb);
 
 void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

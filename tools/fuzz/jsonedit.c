@@ -3,8 +3,8 @@
  * give JSON that parses (jsonedit checks its own tree too). */
 #include "fuzz.h"
 
-#include "base/json.h"
 #include "base/jsonedit.h"
+#include "json/json.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   char *part[4];
@@ -16,7 +16,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   }
   path[n] = NULL;
   char err[256];
-  CTUI_WM_JSON *v = ctui_wm_json_parse(part[2], err, sizeof err);
+  CTUI_JSON *v = ctui_json_parse(part[2], err, sizeof err);
   const char *text = part[3];
   char *out = NULL;
   int op = part[0][0] & 3, at = part[0][0] ? (unsigned char)part[0][1] : 0;
@@ -30,12 +30,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     out = ctui_wm_jsonedit_swap(text, path, at, err, sizeof err);
   }
   if (out) {
-    CTUI_WM_JSON *back = ctui_wm_json_parse(out, err, sizeof err);
+    CTUI_JSON *back = ctui_json_parse(out, err, sizeof err);
     FUZZ_CHECK(back, "edit %d gave broken JSON (%s):\n%s", op, err, out);
-    ctui_wm_json_free(back);
+    ctui_json_free(back);
     free(out);
   }
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   fuzz_free(part, 4);
   return 0;
 }

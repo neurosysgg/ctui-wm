@@ -89,7 +89,7 @@ static int can_send(int acc) {
 /* the open message's text for quoting: its plain parts, else its HTML
  * laid out as text. A new string, or NULL */
 static char *message_text(void) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   const char *html = NULL;
   for (int i = 0; g_text && i < g_head.parts.n; i++) {
     const CTUI_WM_MAIL_PART *p = &g_head.parts.p[i];
@@ -98,9 +98,9 @@ static char *message_text(void) {
     }
     if (!strcmp(p->subtype, "plain")) {
       if (b.len) {
-        ctui_wm_buf_add(&b, "\n\n", 2);
+        ctui_buf_add(&b, "\n\n", 2);
       }
-      ctui_wm_buf_add(&b, g_text[i], strlen(g_text[i]));
+      ctui_buf_add(&b, g_text[i], strlen(g_text[i]));
     } else if (!strcmp(p->subtype, "html") && !html) {
       html = g_text[i];
     }
@@ -114,9 +114,9 @@ static char *message_text(void) {
     for (int i = 0; i < l.nlines; i++) {
       const CTUI_WM_MARKUP_LINE *ln = &l.lines[i];
       for (uint32_t r = ln->run; r < ln->run + ln->nrun; r++) {
-        ctui_wm_buf_add(&b, l.text + l.runs[r].off, l.runs[r].len);
+        ctui_buf_add(&b, l.text + l.runs[r].off, l.runs[r].len);
       }
-      ctui_wm_buf_add(&b, "\n", 1);
+      ctui_buf_add(&b, "\n", 1);
     }
     ctui_wm_markup_lines_free(&l);
   }
@@ -335,7 +335,7 @@ void ctui_wm_mail_wr_start(int kind) {
   int fwd = kind == WR_FORWARD;
   ctui_wm_mail_re_subject(g_head.subject, fwd, subject, sizeof subject);
   char *body;
-  CTUI_WM_BUF to = {0}, cc = {0};
+  CTUI_BUF to = {0}, cc = {0};
   if (fwd) {
     body = ctui_wm_mail_forward_body(&g_head, text);
   } else {

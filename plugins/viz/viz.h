@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_VIZ_H
 #define CTUI_WM_VIZ_H
 
-#include "base/json.h"
 #include "vizview.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -13,10 +13,10 @@
  * [floor, top] in dBFS (-60..0), "low"/"high": the gradient's
  * "#rrggbb", "bar_width"/"gap" (px, kitty), "peaks": false, "source": a
  * node.name (default: the default sink), "bg" (text tiers) */
-CTUI_WIDGET *ctui_wm_viz_build(const CTUI_WM_JSON *s, char *err, size_t cap);
+CTUI_WIDGET *ctui_wm_viz_build(const CTUI_JSON *s, char *err, size_t cap);
 
 /* the settings alone into v (ctui_wm_viz_init()ed): 0, or -1 with why */
-int ctui_wm_viz_parse(CTUI_WM_VIZ *v, const CTUI_WM_JSON *s, char *err,
+int ctui_wm_viz_parse(CTUI_WM_VIZ *v, const CTUI_JSON *s, char *err,
                       size_t cap);
 
 #endif

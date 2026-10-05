@@ -31,7 +31,7 @@ void ctui_wm_git_watch_repo(void) {
       g_wds[i] = -1;
     }
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   const char *args[] = {"rev-parse", "--path-format=absolute", "--git-dir",
                         "--git-common-dir", NULL};
   if (ctui_wm_git_run(g_repo, args, &b) == 0 && b.s) {

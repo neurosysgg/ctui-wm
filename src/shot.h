@@ -30,7 +30,7 @@ typedef struct {
 } CTUI_WM_SHOT_CFG;
 
 /* the top-level "screenshot" object (NULL: all defaults) */
-void ctui_wm_shot_settings(const CTUI_WM_JSON *s, CTUI_WM_SHOT_CFG *out);
+void ctui_wm_shot_settings(const CTUI_JSON *s, CTUI_WM_SHOT_CFG *out);
 
 /* "X,Y WxH" -> numbers; 0, or -1 if it isn't one */
 int ctui_wm_shot_geometry(const char *text, int *x, int *y, int *w, int *h);

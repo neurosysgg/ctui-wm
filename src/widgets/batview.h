@@ -2,7 +2,7 @@
 #define CTUI_WM_BATVIEW_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -104,7 +104,7 @@ typedef struct {
 CTUI_WM_BATVIEW ctui_wm_batview_make(void);
 
 /* replaces the state with a {"battery": {...}} snapshot; 1 if it was one */
-int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg);
+int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_JSON *msg);
 void ctui_wm_batview_clear(CTUI_WM_BATVIEW *bv);
 
 void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

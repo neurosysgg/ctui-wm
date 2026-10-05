@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static CTUI_WM_BUF g_out;
+static CTUI_BUF g_out;
 static int g_target_ok = 1;
 static char **g_got;
 static int g_got_n;
@@ -19,7 +19,7 @@ static char g_got_dir[256];
 
 static void capture(const char *s, size_t n, void *ud) {
   (void)ud;
-  ctui_wm_buf_add(&g_out, s, n);
+  ctui_buf_add(&g_out, s, n);
 }
 
 static void out_reset(void) {

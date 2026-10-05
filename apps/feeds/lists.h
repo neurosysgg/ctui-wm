@@ -3,7 +3,7 @@
 
 #include "store.h"
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 /* A service's list kept subscribed (PLAN.md "Feed sources"): lists.json
  * in the state folder holds, per list, its service, kind and account
@@ -50,8 +50,8 @@ int ctui_wm_feeds_list_add(CTUI_WM_FEEDS *s, const char *service,
  * a failed sync, or with why in err */
 int ctui_wm_feeds_list_synced(CTUI_WM_FEEDS *s, int i,
                               const CTUI_WM_FEEDS_FOLLOW *f, int n,
-                              const char *fail, long long now,
-                              CTUI_WM_BUF *names, char *err, size_t err_cap);
+                              const char *fail, long long now, CTUI_BUF *names,
+                              char *err, size_t err_cap);
 
 /* list i no longer kept (its feeds stay subscribed): 0, or -1 */
 int ctui_wm_feeds_list_remove(CTUI_WM_FEEDS *s, int i, char *err,

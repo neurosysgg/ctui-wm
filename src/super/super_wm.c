@@ -182,12 +182,12 @@ static int wm_command(void *impl, const char *action, const char *id) {
   if (ctui_wm_hub_count(sv->hub, "wm") == 0) {
     return -1;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"wm\":");
-  ctui_wm_json_quote(&b, action);
-  ctui_wm_buf_printf(&b, ",\"id\":");
-  ctui_wm_json_quote(&b, id);
-  ctui_wm_buf_printf(&b, "}");
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"wm\":");
+  ctui_json_quote(&b, action);
+  ctui_buf_printf(&b, ",\"id\":");
+  ctui_json_quote(&b, id);
+  ctui_buf_printf(&b, "}");
   ctui_wm_hub_broadcast(sv->hub, "wm", b.s);
   free(b.s);
   return 0;
@@ -199,12 +199,12 @@ static int wm_place(void *impl, const char *id, const char *output, int x,
   if (ctui_wm_hub_count(sv->hub, "wm") == 0) {
     return -1;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"wm\":\"place\",\"id\":");
-  ctui_wm_json_quote(&b, id);
-  ctui_wm_buf_printf(&b, ",\"output\":");
-  ctui_wm_json_quote(&b, output);
-  ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", x, y, w, h);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"wm\":\"place\",\"id\":");
+  ctui_json_quote(&b, id);
+  ctui_buf_printf(&b, ",\"output\":");
+  ctui_json_quote(&b, output);
+  ctui_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", x, y, w, h);
   ctui_wm_hub_broadcast(sv->hub, "wm", b.s);
   free(b.s);
   return 0;
@@ -232,7 +232,7 @@ int ctui_wm_super_wm_open(SUPER *sv) {
   return 0;
 }
 
-void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
+void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   if (!sv->windows_on || sv->windows.backend != &RIVER_BACKEND) {
     return;
@@ -240,7 +240,7 @@ void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   if (!msg) {
     return; /* the list stays until a successor says hello */
   }
-  if (ctui_wm_json_get(msg, "hello")) {
+  if (ctui_json_get(msg, "hello")) {
     /* a restarted WM gets the windows from river in no particular order and
      * sends every one again: tell it which were minimized and which was
      * active first */

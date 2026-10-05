@@ -277,14 +277,40 @@ user-confirmed, ctui-mus d68895d).**
   under SAN); lint 0 new (4 fixed: test guards, a calloc); CMake +
   ctest; the screens match m0's but for the known two.
 
-**m2: the look into ctui** (~2 sessions, both repos; decided 1-2).
-- look/, the drawn cache and placeholders, the PNG writer and JSON
-  move to `../ctui` with its tests, PROGRESS.md and docs.
-- ctui-wm switches to them: headers leave, deps.py, every suite and
-  bench unchanged.
-- The ctui-mus compatibility check.
-- Watch the cost: look/ + drawn + icon is ~30-40 KB of text in each
-  binary that links it.
+**m2: the look into ctui -- done (session 154, part 3; ctui 7b66e9e
+pushed, the submodule bumped with ctui-wm's renames).**
+- **ctui gained `src/json/`** (`buf`, `json`: `CTUI_BUF`, `CTUI_JSON`)
+  **and `src/look/`** (look, lookconf, paint, control, picto + picto24,
+  filter, resample, png -- the writer out of ctui-wm's xdg/icons.c --,
+  icon, drawn), included by path (`"json/json.h"`, `"look/drawn.h"`),
+  not through `ctui.h`. The code as it was, renamed `ctui_wm_` ->
+  `ctui_`; the look's kinds `CTUI_LOOK_*` (`CTUI_LOOK_CONTROL` beside
+  the style hook's own `CTUI_CONTROL`). drawn's cache dir is a setting
+  (`ctui_drawn_set_dir()`, default `$XDG_RUNTIME_DIR/ctui`); lookconf
+  parses `#rrggbb` itself. Tests along: json_test (44), look_test (171).
+  ctui 23 suites 770/0, plain and SAN; PROGRESS.md and README.
+- **ctui-wm**: its copies gone, ~7,500 identifiers renamed by an exact
+  table (nothing by pattern; `jsonedit`, xdg's `ctui_wm_icons_*` kept),
+  201 files reformatted where the shorter names rejoined lines. Kept
+  here: `jsonedit`, config, and the icon-theme side of a look
+  (`src/widgets/lookicons.c`: `ctui_wm_lookicons_set()` sets ctui's
+  look, ctui-wm's runtime dir as its cache -- the images' names
+  unchanged -- and the hook scaling a theme's small icon up by whole
+  factors; `lookicons_test`, 6). Makefile: ctui's new dirs in
+  CTUI_SRC, `--export-dynamic-symbol='ctui_json_*'` for moz.so,
+  img.so links ctui's resample. deps.py: `src/look` gone from the
+  layering. The parked Qobuz files took the json rename too (they must
+  build), nothing else of them touched.
+- Checked: ctui-wm 93 suites 4742/0 (4913 before step 1 = 4742 + the
+  171 now in ctui), SAN the same; lint 0 new (a stale baseline entry
+  left with its code), deps 0, clang-format clean; fuzz json + jsonedit
+  clean; the plugins' imports resolve as before (ctui-wm -rdynamic, the
+  apps export json for moz.so). ctui-mus compatibility: a scratch copy
+  at d68895d builds warning-free against the new ctui, 436/0, its
+  screens identical to the pinned build's.
+- Not done: the bench (no ctui-wm phase; the code is the same code).
+  ctui-mus doesn't use any of it yet -- m3 bumps its vendor/ctui and
+  adds `json/` (m5 `look/`) to its build.
 
 **m3: config and the layout tree** (~1-2 sessions).
 - `~/.config/ctui-mus/config.json` (XDG, with a one-time migration from

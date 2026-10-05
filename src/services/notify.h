@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_NOTIFY_H
 #define CTUI_WM_NOTIFY_H
 
-#include "base/buf.h"
 #include "base/bus.h"
+#include "json/buf.h"
 
 #include <time.h>
 
@@ -118,7 +118,7 @@ int ctui_wm_notify_popups(const CTUI_WM_NOTIFY *n);
 /* the store as one JSON object for the hub:
  * {"notifications":[{"id","app","summary","body","urgency","time",
  *  "popup","actions":[[key,label],...]}, ...]}, newest first */
-void ctui_wm_notify_json(const CTUI_WM_NOTIFY *n, CTUI_WM_BUF *out);
+void ctui_wm_notify_json(const CTUI_WM_NOTIFY *n, CTUI_BUF *out);
 
 /* w x h pixels (stride bytes a row, 3 or 4 channels) as RGBA no larger
  * than max px either way (box-averaged, aspect kept); *ow, *oh set.

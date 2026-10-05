@@ -7,9 +7,10 @@
 
 /* (the test defines _POSIX_C_SOURCE first: setenv(), mkdtemp()) */
 
+#include "look/drawn.h"
+#include "look/icon.h"
 #include "look/look.h"
-#include "widgets/drawn.h"
-#include "widgets/icon.h"
+#include "widgets/lookicons.h"
 
 #include "ctui.h"
 
@@ -31,18 +32,18 @@ static void drawn_begin(void) {
     return;
   }
   setenv("XDG_RUNTIME_DIR", g_drawn_root, 1);
-  CTUI_WM_LOOK l;
-  ctui_wm_look_builtin("win95", &l);
-  ctui_wm_drawn_set_look(&l);
-  ctui_wm_drawn_cell(9, 20);
-  ctui_wm_icon_enable(1);
+  CTUI_LOOK l;
+  ctui_look_builtin("win95", &l);
+  ctui_wm_lookicons_set(&l);
+  ctui_drawn_cell(9, 20);
+  ctui_icon_enable(1);
 }
 
 static void drawn_end(void) {
-  ctui_wm_icon_enable(0);
-  ctui_wm_icon_reset();
-  ctui_wm_drawn_cell(0, 0);
-  ctui_wm_drawn_set_look(NULL);
+  ctui_icon_enable(0);
+  ctui_icon_reset();
+  ctui_drawn_cell(0, 0);
+  ctui_wm_lookicons_set(NULL);
   if (g_drawn_root[0]) {
     char dir[128];
     snprintf(dir, sizeof dir, "%s/ctui-wm", g_drawn_root);

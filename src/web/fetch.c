@@ -7,7 +7,7 @@
 #include "web/cookies.h"
 #include "web/feed.h"
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -258,14 +258,14 @@ static const char *file_type(const char *path, const char *body, size_t n) {
 }
 
 /* s into b, escaped for HTML text and attributes */
-static void html_esc(CTUI_WM_BUF *b, const char *s) {
+static void html_esc(CTUI_BUF *b, const char *s) {
   for (; *s; s++) {
     const char *e = *s == '&'   ? "&amp;"
                     : *s == '<' ? "&lt;"
                     : *s == '>' ? "&gt;"
                     : *s == '"' ? "&quot;"
                                 : NULL;
-    ctui_wm_buf_add(b, e ? e : s, e ? strlen(e) : 1);
+    ctui_buf_add(b, e ? e : s, e ? strlen(e) : 1);
   }
 }
 
@@ -276,7 +276,7 @@ static int name_cmp(const void *a, const void *b) {
 /* a folder as a page, the old browsers' "Index of": its parent, then the
  * folders, then the files, by name (dot files left out, as ls does); 0,
  * or -1 (can't be read) */
-static int folder_page(const char *path, CTUI_WM_BUF *b) {
+static int folder_page(const char *path, CTUI_BUF *b) {
   DIR *d = opendir(path);
   if (!d) {
     return -1;
@@ -315,13 +315,13 @@ static int folder_page(const char *path, CTUI_WM_BUF *b) {
   if (names) {
     qsort(names, n, sizeof *names, name_cmp);
   }
-  ctui_wm_buf_printf(b, "<!doctype html><title>Index of ");
+  ctui_buf_printf(b, "<!doctype html><title>Index of ");
   html_esc(b, path);
-  ctui_wm_buf_printf(b, "</title><h1>Index of ");
+  ctui_buf_printf(b, "</title><h1>Index of ");
   html_esc(b, path);
-  ctui_wm_buf_printf(b, "</h1><hr><ul>");
+  ctui_buf_printf(b, "</h1><hr><ul>");
   if (strcmp(path, "/")) {
-    ctui_wm_buf_printf(b, "<li><a href=\"../\">Parent folder</a></li>");
+    ctui_buf_printf(b, "<li><a href=\"../\">Parent folder</a></li>");
   }
   for (int pass = 0; pass < 2; pass++) {
     for (size_t i = 0; i < n; i++) {
@@ -329,21 +329,21 @@ static int folder_page(const char *path, CTUI_WM_BUF *b) {
       if ((names[i][l - 1] == '/') != (pass == 0)) {
         continue;
       }
-      ctui_wm_buf_printf(b, "<li><a href=\"./");
+      ctui_buf_printf(b, "<li><a href=\"./");
       for (const char *c = names[i]; *c; c++) {
         unsigned char u = (unsigned char)*c;
         if (isalnum(u) || strchr("-._~/", u)) {
-          ctui_wm_buf_add(b, c, 1);
+          ctui_buf_add(b, c, 1);
         } else {
-          ctui_wm_buf_printf(b, "%%%02X", u);
+          ctui_buf_printf(b, "%%%02X", u);
         }
       }
-      ctui_wm_buf_printf(b, "\">");
+      ctui_buf_printf(b, "\">");
       html_esc(b, names[i]);
-      ctui_wm_buf_printf(b, "</a></li>");
+      ctui_buf_printf(b, "</a></li>");
     }
   }
-  ctui_wm_buf_printf(b, "</ul><hr>\n");
+  ctui_buf_printf(b, "</ul><hr>\n");
   for (size_t i = 0; i < n; i++) {
     free(names[i]);
   }
@@ -363,7 +363,7 @@ static void local(JOB *j) {
   }
   struct stat st;
   if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     if (folder_page(path, &b) != 0) {
       free(b.s);
       snprintf(r->err, sizeof r->err, "%s: %s", path, strerror(errno));

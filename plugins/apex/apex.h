@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_APEX_APEX_H
 #define CTUI_WM_APEX_APEX_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <poll.h>
 #include <stddef.h>
@@ -141,7 +141,7 @@ struct CTUI_WM_APEX {
 };
 
 /* the store from a "keyboard" config object; -1 with why in err */
-int ctui_wm_apex_init(CTUI_WM_APEX *k, const CTUI_WM_JSON *settings, char *err,
+int ctui_wm_apex_init(CTUI_WM_APEX *k, const CTUI_JSON *settings, char *err,
                       size_t cap);
 /* the OLED dark and the lighting handed back (if the board is there), the
  * nodes closed */
@@ -160,7 +160,7 @@ void ctui_wm_apex_draw(CTUI_WM_APEX *k, long now_ms);
  * until "wake"), "wake", "show" + "what" ("clock" | "none"), "color" +
  * "value" ("#rrggbb": every key; "" or none: the board's own lighting
  * back). 1 if it was one of ours */
-int ctui_wm_apex_command(CTUI_WM_APEX *k, const CTUI_WM_JSON *msg, long now_ms);
+int ctui_wm_apex_command(CTUI_WM_APEX *k, const CTUI_JSON *msg, long now_ms);
 
 /* --- the board --- */
 

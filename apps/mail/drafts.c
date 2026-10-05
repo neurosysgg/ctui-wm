@@ -2,7 +2,7 @@
 #include "drafts.h"
 
 #include "base/config.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -47,19 +47,19 @@ void ctui_wm_mail_draft_path(const char *dir, char *out, size_t cap) {
            (int)getpid(), ++n);
 }
 
-static void field(CTUI_WM_BUF *b, const char *key, const char *v, int last) {
-  ctui_wm_buf_printf(b, "  \"%s\": ", key);
-  ctui_wm_json_quote(b, v ? v : "");
-  ctui_wm_buf_add(b, last ? "\n" : ",\n", last ? 1 : 2);
+static void field(CTUI_BUF *b, const char *key, const char *v, int last) {
+  ctui_buf_printf(b, "  \"%s\": ", key);
+  ctui_json_quote(b, v ? v : "");
+  ctui_buf_add(b, last ? "\n" : ",\n", last ? 1 : 2);
 }
 
 int ctui_wm_mail_draft_save(const char *path, const CTUI_WM_MAIL_UNSENT *d) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b,
-                     "{\n  \"kind\": %d,\n  \"orig_uid\": %u,\n"
-                     "  \"saved\": %lld,\n",
-                     d->kind, d->orig_uid,
-                     d->saved ? d->saved : (long long)time(NULL));
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b,
+                  "{\n  \"kind\": %d,\n  \"orig_uid\": %u,\n"
+                  "  \"saved\": %lld,\n",
+                  d->kind, d->orig_uid,
+                  d->saved ? d->saved : (long long)time(NULL));
   field(&b, "account", d->account, 0);
   field(&b, "orig_box", d->orig_box, 0);
   field(&b, "to", d->to, 0);
@@ -69,7 +69,7 @@ int ctui_wm_mail_draft_save(const char *path, const CTUI_WM_MAIL_UNSENT *d) {
   field(&b, "in_reply_to", d->in_reply_to, 0);
   field(&b, "references", d->references, 0);
   field(&b, "body", d->body, 1);
-  ctui_wm_buf_add(&b, "}\n", 2);
+  ctui_buf_add(&b, "}\n", 2);
   if (!b.s) {
     return -1;
   }
@@ -97,26 +97,26 @@ int ctui_wm_mail_draft_save(const char *path, const CTUI_WM_MAIL_UNSENT *d) {
   return 0;
 }
 
-static char *str(const CTUI_WM_JSON *j, const char *key) {
-  return strdup(ctui_wm_json_str(ctui_wm_json_get(j, key), ""));
+static char *str(const CTUI_JSON *j, const char *key) {
+  return strdup(ctui_json_str(ctui_json_get(j, key), ""));
 }
 
 int ctui_wm_mail_draft_load(const char *path, CTUI_WM_MAIL_UNSENT *d) {
   memset(d, 0, sizeof *d);
   char *text = ctui_wm_config_read(path);
   char err[128];
-  CTUI_WM_JSON *j = text ? ctui_wm_json_parse(text, err, sizeof err) : NULL;
+  CTUI_JSON *j = text ? ctui_json_parse(text, err, sizeof err) : NULL;
   free(text);
   if (!j) {
     return -1;
   }
   snprintf(d->account, sizeof d->account, "%s",
-           ctui_wm_json_str(ctui_wm_json_get(j, "account"), ""));
+           ctui_json_str(ctui_json_get(j, "account"), ""));
   snprintf(d->orig_box, sizeof d->orig_box, "%s",
-           ctui_wm_json_str(ctui_wm_json_get(j, "orig_box"), ""));
-  d->kind = ctui_wm_json_int(ctui_wm_json_get(j, "kind"), 0);
-  d->orig_uid = ctui_wm_json_uint(ctui_wm_json_get(j, "orig_uid"), 0);
-  d->saved = ctui_wm_json_llong(ctui_wm_json_get(j, "saved"), 0);
+           ctui_json_str(ctui_json_get(j, "orig_box"), ""));
+  d->kind = ctui_json_int(ctui_json_get(j, "kind"), 0);
+  d->orig_uid = ctui_json_uint(ctui_json_get(j, "orig_uid"), 0);
+  d->saved = ctui_json_llong(ctui_json_get(j, "saved"), 0);
   d->to = str(j, "to");
   d->cc = str(j, "cc");
   d->bcc = str(j, "bcc");
@@ -124,7 +124,7 @@ int ctui_wm_mail_draft_load(const char *path, CTUI_WM_MAIL_UNSENT *d) {
   d->body = str(j, "body");
   d->in_reply_to = str(j, "in_reply_to");
   d->references = str(j, "references");
-  ctui_wm_json_free(j);
+  ctui_json_free(j);
   if (!d->to || !d->cc || !d->bcc || !d->subject || !d->body ||
       !d->in_reply_to || !d->references) {
     ctui_wm_mail_draft_free(d);

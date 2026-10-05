@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_OSD_H
 #define CTUI_WM_OSD_H
 
-#include "base/buf.h"
 #include "base/bus.h"
+#include "json/buf.h"
 
 /* The on-screen display: org.kde.osdService at /org/kde/osdService on the
  * name org.kde.plasmashell, run by the supervisor. Without plasmashell,
@@ -61,7 +61,7 @@ int ctui_wm_osd_tick(CTUI_WM_OSD *o, long now_ms);
 long ctui_wm_osd_next_ms(const CTUI_WM_OSD *o, long now_ms);
 
 /* {"osd":{"visible","icon","label","text","value","max","seq"}} */
-void ctui_wm_osd_json(const CTUI_WM_OSD *o, CTUI_WM_BUF *out);
+void ctui_wm_osd_json(const CTUI_WM_OSD *o, CTUI_BUF *out);
 
 /* exports /org/kde/osdService (on org.kde.plasmashell once plasma.h has
  * it). 0 on success. */

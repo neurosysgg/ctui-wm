@@ -3,8 +3,8 @@
 
 #include "services/brightness.h"
 
-#include "base/json.h"
 #include "base/spawn.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -85,26 +85,26 @@ int ctui_wm_brightness_percent(const CTUI_WM_DISPLAY *d) {
   return d->max > 0 ? (int)((double)d->value * 100 / d->max + 0.5) : 0;
 }
 
-void ctui_wm_brightness_json(const CTUI_WM_BRIGHTNESS *br, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(out, ",\"displays\":[");
+void ctui_wm_brightness_json(const CTUI_WM_BRIGHTNESS *br, CTUI_BUF *out) {
+  ctui_buf_printf(out, ",\"displays\":[");
   int n = 0;
   for (int i = 0; i < br->count; i++) {
     const CTUI_WM_DISPLAY *d = &br->displays[i];
     if (!d->loaded) {
       continue;
     }
-    ctui_wm_buf_printf(out, "%s{\"name\":", n++ ? "," : "");
-    ctui_wm_json_quote(out, d->name);
-    ctui_wm_buf_printf(out, ",\"label\":");
-    ctui_wm_json_quote(out, d->label ? d->label : d->name);
-    ctui_wm_buf_printf(out, ",\"percent\":%d,\"internal\":%s}",
-                       ctui_wm_brightness_percent(d),
-                       d->internal ? "true" : "false");
+    ctui_buf_printf(out, "%s{\"name\":", n++ ? "," : "");
+    ctui_json_quote(out, d->name);
+    ctui_buf_printf(out, ",\"label\":");
+    ctui_json_quote(out, d->label ? d->label : d->name);
+    ctui_buf_printf(out, ",\"percent\":%d,\"internal\":%s}",
+                    ctui_wm_brightness_percent(d),
+                    d->internal ? "true" : "false");
   }
   if (br->more) {
     br->more(out, &n, br->more_data);
   }
-  ctui_wm_buf_printf(out, "]");
+  ctui_buf_printf(out, "]");
 }
 
 /* --- driven locally: ddcutil and backlights --- */
@@ -405,7 +405,7 @@ void ctui_wm_brightness_dispatch(CTUI_WM_BRIGHTNESS *br,
   for (;;) {
     ssize_t n = read(br->job_fd, buf, sizeof buf);
     if (n > 0) {
-      ctui_wm_buf_add(&br->job_out, buf, (size_t)n);
+      ctui_buf_add(&br->job_out, buf, (size_t)n);
     } else if (n == 0 || (errno != EAGAIN && errno != EINTR)) {
       job_done(br);
       return;

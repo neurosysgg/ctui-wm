@@ -62,10 +62,10 @@ static void test_default_name(void) {
 }
 
 static int parse(const char *json, CTUI_WM_VIZ *v, char *err, size_t cap) {
-  CTUI_WM_JSON *j = ctui_wm_json_parse(json, err, cap);
+  CTUI_JSON *j = ctui_json_parse(json, err, cap);
   ctui_wm_viz_init(v);
   int rc = j ? ctui_wm_viz_parse(v, j, err, cap) : -1;
-  ctui_wm_json_free(j);
+  ctui_json_free(j);
   return rc;
 }
 

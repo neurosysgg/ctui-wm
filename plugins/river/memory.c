@@ -3,7 +3,7 @@
 
 #include "memory.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,25 +81,25 @@ void ctui_wm_rwm_mem_clear(CTUI_WM_RWM_MEMORY *m) {
 }
 
 char *ctui_wm_rwm_mem_json(const CTUI_WM_RWM_MEMORY *m) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"instance\":");
-  ctui_wm_json_quote(&b, m->instance);
-  ctui_wm_buf_printf(&b, ",\"windows\":[");
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"instance\":");
+  ctui_json_quote(&b, m->instance);
+  ctui_buf_printf(&b, ",\"windows\":[");
   for (int i = 0; i < m->count; i++) {
     const CTUI_WM_RWM_MEM *e = &m->items[i];
-    ctui_wm_buf_printf(&b, "%s\n{\"id\":", i ? "," : "");
-    ctui_wm_json_quote(&b, e->id);
-    ctui_wm_buf_printf(&b, ",\"output\":");
-    ctui_wm_json_quote(&b, e->output);
-    ctui_wm_buf_printf(&b, ",\"mode\":\"%s\",\"before_fs\":\"%s\",\"zone\":",
-                       MODES[e->mode], MODES[e->before_fs]);
-    ctui_wm_json_quote(&b, e->zone);
-    ctui_wm_buf_printf(&b, ",\"box\":[%d,%d,%d,%d],\"parent\":", e->box.x,
-                       e->box.y, e->box.w, e->box.h);
-    ctui_wm_json_quote(&b, e->parent);
-    ctui_wm_buf_printf(&b, "}");
+    ctui_buf_printf(&b, "%s\n{\"id\":", i ? "," : "");
+    ctui_json_quote(&b, e->id);
+    ctui_buf_printf(&b, ",\"output\":");
+    ctui_json_quote(&b, e->output);
+    ctui_buf_printf(&b, ",\"mode\":\"%s\",\"before_fs\":\"%s\",\"zone\":",
+                    MODES[e->mode], MODES[e->before_fs]);
+    ctui_json_quote(&b, e->zone);
+    ctui_buf_printf(&b, ",\"box\":[%d,%d,%d,%d],\"parent\":", e->box.x,
+                    e->box.y, e->box.w, e->box.h);
+    ctui_json_quote(&b, e->parent);
+    ctui_buf_printf(&b, "}");
   }
-  ctui_wm_buf_printf(&b, "]}\n");
+  ctui_buf_printf(&b, "]}\n");
   return b.s;
 }
 
@@ -107,47 +107,45 @@ void ctui_wm_rwm_mem_parse(const char *text, const char *instance,
                            CTUI_WM_RWM_MEMORY *out) {
   snprintf(out->instance, sizeof out->instance, "%s", instance);
   char err[128];
-  CTUI_WM_JSON *root = text ? ctui_wm_json_parse(text, err, sizeof err) : NULL;
-  const char *theirs = ctui_wm_json_str(ctui_wm_json_get(root, "instance"), "");
-  CTUI_WM_JSON *wins = ctui_wm_json_get(root, "windows");
+  CTUI_JSON *root = text ? ctui_json_parse(text, err, sizeof err) : NULL;
+  const char *theirs = ctui_json_str(ctui_json_get(root, "instance"), "");
+  CTUI_JSON *wins = ctui_json_get(root, "windows");
   if (!*instance || strcmp(theirs, instance) != 0 || !wins ||
-      wins->type != CTUI_WM_JSON_ARRAY) {
-    ctui_wm_json_free(root);
+      wins->type != CTUI_JSON_ARRAY) {
+    ctui_json_free(root);
     return;
   }
   for (int i = 0; i < wins->count; i++) {
-    const CTUI_WM_JSON *w = &wins->items[i];
-    const char *id = ctui_wm_json_str(ctui_wm_json_get(w, "id"), "");
+    const CTUI_JSON *w = &wins->items[i];
+    const char *id = ctui_json_str(ctui_json_get(w, "id"), "");
     if (!*id) {
       continue;
     }
     CTUI_WM_RWM_MEM e = {0};
     snprintf(e.id, sizeof e.id, "%s", id);
     snprintf(e.output, sizeof e.output, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(w, "output"), ""));
-    e.mode = mode_parse(ctui_wm_json_str(ctui_wm_json_get(w, "mode"), ""));
-    e.before_fs =
-        mode_parse(ctui_wm_json_str(ctui_wm_json_get(w, "before_fs"), ""));
+             ctui_json_str(ctui_json_get(w, "output"), ""));
+    e.mode = mode_parse(ctui_json_str(ctui_json_get(w, "mode"), ""));
+    e.before_fs = mode_parse(ctui_json_str(ctui_json_get(w, "before_fs"), ""));
     if (e.before_fs == CTUI_WM_RWM_MODE_FULLSCREEN) {
       e.before_fs = CTUI_WM_RWM_MODE_TILE;
     }
     snprintf(e.zone, sizeof e.zone, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(w, "zone"), ""));
+             ctui_json_str(ctui_json_get(w, "zone"), ""));
     snprintf(e.parent, sizeof e.parent, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(w, "parent"), ""));
-    const CTUI_WM_JSON *box = ctui_wm_json_get(w, "box");
-    if (box && box->type == CTUI_WM_JSON_ARRAY && box->count == 4) {
-      e.box = (CTUI_WM_RWM_BOX){ctui_wm_json_int(&box->items[0], 0),
-                                ctui_wm_json_int(&box->items[1], 0),
-                                ctui_wm_json_int(&box->items[2], 0),
-                                ctui_wm_json_int(&box->items[3], 0)};
+             ctui_json_str(ctui_json_get(w, "parent"), ""));
+    const CTUI_JSON *box = ctui_json_get(w, "box");
+    if (box && box->type == CTUI_JSON_ARRAY && box->count == 4) {
+      e.box = (CTUI_WM_RWM_BOX){
+          ctui_json_int(&box->items[0], 0), ctui_json_int(&box->items[1], 0),
+          ctui_json_int(&box->items[2], 0), ctui_json_int(&box->items[3], 0)};
     }
     if (e.mode == CTUI_WM_RWM_MODE_FLOAT && (e.box.w <= 0 || e.box.h <= 0)) {
       e.mode = CTUI_WM_RWM_MODE_TILE;
     }
     ctui_wm_rwm_mem_add(out, &e);
   }
-  ctui_wm_json_free(root);
+  ctui_json_free(root);
 }
 
 void ctui_wm_rwm_mem_load(const char *path, const char *instance,

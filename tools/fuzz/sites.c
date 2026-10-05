@@ -136,7 +136,7 @@ static void results(const uint8_t *data, size_t size) {
   char api[1024];
   FUZZ_CHECK(ctui_wm_results_resolve(&s, url, api, sizeof api) == 1,
              "%s not ours", url);
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   int rc = ctui_wm_results_convert(&s, url, body, size - 1, "text/xml", &out,
                                    err, sizeof err);
   FUZZ_CHECK(rc == 0    ? out.s && strstr(out.s, "</article>")

@@ -1,8 +1,8 @@
 /* The river window manager: its hub connection, and the supervisor's
  * commands it brings */
 
-#include "base/json.h"
 #include "rwm_internal.h"
+#include "json/json.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -79,25 +79,25 @@ WIN *ctui_wm_rwm_win_by_id(RWM *r, const char *id) {
 
 static void hub_message(RWM *r, const char *line) {
   char err[128];
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(line, err, sizeof err);
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "wm"), NULL);
+  CTUI_JSON *msg = ctui_json_parse(line, err, sizeof err);
+  const char *action = ctui_json_str(ctui_json_get(msg, "wm"), NULL);
   if (action && r->cmd_count < RWM_HUB_QUEUE) {
     HUBCMD *c = &r->cmds[r->cmd_count++];
     memset(c, 0, sizeof *c);
     snprintf(c->action, sizeof c->action, "%s", action);
     snprintf(c->id, sizeof c->id, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""));
+             ctui_json_str(ctui_json_get(msg, "id"), ""));
     snprintf(c->output, sizeof c->output, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(msg, "output"), ""));
+             ctui_json_str(ctui_json_get(msg, "output"), ""));
     snprintf(c->arg, sizeof c->arg, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(msg, "do"), ""));
-    c->x = ctui_wm_json_int(ctui_wm_json_get(msg, "x"), 0);
-    c->y = ctui_wm_json_int(ctui_wm_json_get(msg, "y"), 0);
-    c->w = ctui_wm_json_int(ctui_wm_json_get(msg, "w"), 0);
-    c->h = ctui_wm_json_int(ctui_wm_json_get(msg, "h"), 0);
+             ctui_json_str(ctui_json_get(msg, "do"), ""));
+    c->x = ctui_json_int(ctui_json_get(msg, "x"), 0);
+    c->y = ctui_json_int(ctui_json_get(msg, "y"), 0);
+    c->w = ctui_json_int(ctui_json_get(msg, "w"), 0);
+    c->h = ctui_json_int(ctui_json_get(msg, "h"), 0);
     river_window_manager_v1_manage_dirty(r->wm);
   }
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 }
 
 void ctui_wm_rwm_hub_read(RWM *r) {
@@ -140,19 +140,19 @@ void ctui_wm_rwm_hub_report(RWM *r, SEAT *seat) {
     if (!w->dirty || !w->ident || w->parent) {
       continue;
     }
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"ev\":\"window\",\"id\":");
-    ctui_wm_json_quote(&b, w->ident);
-    ctui_wm_buf_printf(&b, ",\"caption\":");
-    ctui_wm_json_quote(&b, w->title ? w->title : "");
-    ctui_wm_buf_printf(&b, ",\"class\":");
-    ctui_wm_json_quote(&b, w->app_id ? w->app_id : "");
-    ctui_wm_buf_printf(&b, ",\"app\":");
-    ctui_wm_json_quote(&b, w->app_id ? w->app_id : "");
-    ctui_wm_buf_printf(&b, ",\"output\":");
-    ctui_wm_json_quote(&b, w->out ? w->out->name : "");
-    ctui_wm_buf_printf(&b, ",\"minimized\":%s,\"pid\":%d}",
-                       w->minimized ? "true" : "false", w->pid);
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b, "{\"ev\":\"window\",\"id\":");
+    ctui_json_quote(&b, w->ident);
+    ctui_buf_printf(&b, ",\"caption\":");
+    ctui_json_quote(&b, w->title ? w->title : "");
+    ctui_buf_printf(&b, ",\"class\":");
+    ctui_json_quote(&b, w->app_id ? w->app_id : "");
+    ctui_buf_printf(&b, ",\"app\":");
+    ctui_json_quote(&b, w->app_id ? w->app_id : "");
+    ctui_buf_printf(&b, ",\"output\":");
+    ctui_json_quote(&b, w->out ? w->out->name : "");
+    ctui_buf_printf(&b, ",\"minimized\":%s,\"pid\":%d}",
+                    w->minimized ? "true" : "false", w->pid);
     ctui_wm_rwm_hub_send(r, b.s);
     free(b.s);
     w->dirty = 0;
@@ -168,10 +168,10 @@ void ctui_wm_rwm_hub_report(RWM *r, SEAT *seat) {
                            ? seat->focused->ident
                            : NULL;
   if (active && strcmp(active, r->active) != 0) {
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"ev\":\"active\",\"id\":");
-    ctui_wm_json_quote(&b, active);
-    ctui_wm_buf_printf(&b, "}");
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b, "{\"ev\":\"active\",\"id\":");
+    ctui_json_quote(&b, active);
+    ctui_buf_printf(&b, "}");
     ctui_wm_rwm_hub_send(r, b.s);
     free(b.s);
     snprintf(r->active, sizeof r->active, "%s", active);
@@ -182,10 +182,10 @@ void ctui_wm_rwm_hub_removed(RWM *r, WIN *w) {
   if (!w->reported || r->hub_fd < 0) {
     return;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"ev\":\"remove\",\"id\":");
-  ctui_wm_json_quote(&b, w->ident);
-  ctui_wm_buf_printf(&b, "}");
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"ev\":\"remove\",\"id\":");
+  ctui_json_quote(&b, w->ident);
+  ctui_buf_printf(&b, "}");
   ctui_wm_rwm_hub_send(r, b.s);
   free(b.s);
   if (strcmp(r->active, w->ident) == 0) {

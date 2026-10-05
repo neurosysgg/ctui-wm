@@ -36,7 +36,7 @@ static const char *crit(const char *text) {
   if (ctui_wm_mail_query_parse(text, g_now, &q, g_err, sizeof g_err) != 0) {
     return "";
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_mail_query_text(&q, &b);
   snprintf(out, sizeof out, "%s", b.s ? b.s : "");
   free(b.s);

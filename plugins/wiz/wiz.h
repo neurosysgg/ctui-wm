@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_WIZ_H
 #define CTUI_WM_WIZ_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <poll.h>
 
@@ -52,8 +52,8 @@ struct CTUI_WM_WIZ {
   int host_count;
   char discover[CTUI_WM_WIZ_MAX_HOSTS][64];
   int discover_count;
-  CTUI_WM_JSON *names; /* {"<mac or ip>": "Desk"}, a copy (owned) */
-  int port;            /* 38899; another for tests */
+  CTUI_JSON *names; /* {"<mac or ip>": "Desk"}, a copy (owned) */
+  int port;         /* 38899; another for tests */
   int poll_ms;
   int temp_min, temp_max; /* K, what the bulbs take: 2200-6500 */
 
@@ -66,7 +66,7 @@ struct CTUI_WM_WIZ {
 };
 
 /* the store from a "lights" config object; -1 with why in err */
-int ctui_wm_wiz_init(CTUI_WM_WIZ *w, const CTUI_WM_JSON *settings, char *err,
+int ctui_wm_wiz_init(CTUI_WM_WIZ *w, const CTUI_JSON *settings, char *err,
                      size_t cap);
 void ctui_wm_wiz_free(CTUI_WM_WIZ *w);
 
@@ -87,7 +87,7 @@ void ctui_wm_wiz_kelvin_rgb(int kelvin, unsigned char rgb[3]);
 /* the brightness rows: {"name":"wiz:<mac>","label","percent","kind":
  * "light","on","online","rgb","temp","scene"} per light, each after a ','
  * when *n is non-zero (counted up) */
-void ctui_wm_wiz_displays(const CTUI_WM_WIZ *w, CTUI_WM_BUF *out, int *n);
+void ctui_wm_wiz_displays(const CTUI_WM_WIZ *w, CTUI_BUF *out, int *n);
 
 /* a widget's command about a light: {"cmd":"battery","action":
  * "brightness","display","value"|"delta"} (a brightness row's) or
@@ -95,8 +95,8 @@ void ctui_wm_wiz_displays(const CTUI_WM_WIZ *w, CTUI_WM_BUF *out, int *n);
  * "temp"?, "rgb"? "#rrggbb", "scene"?}. Applied to the store at once and
  * the setPilot for it written into out (cap bytes), with the light's
  * host in *host; 1 if it was one of ours (and 0 if not, or a no-op). */
-int ctui_wm_wiz_command(CTUI_WM_WIZ *w, const CTUI_WM_JSON *msg,
-                        const char **host, char *out, size_t cap);
+int ctui_wm_wiz_command(CTUI_WM_WIZ *w, const CTUI_JSON *msg, const char **host,
+                        char *out, size_t cap);
 
 /* the scene's name (1-32), or NULL */
 const char *ctui_wm_wiz_scene_name(int scene);
@@ -111,6 +111,6 @@ void ctui_wm_wiz_dispatch(CTUI_WM_WIZ *w, const struct pollfd *pfd,
 long ctui_wm_wiz_next_ms(const CTUI_WM_WIZ *w, long now_ms);
 void ctui_wm_wiz_tick(CTUI_WM_WIZ *w, long now_ms);
 /* a command (as ctui_wm_wiz_command) sent right away; 1 if ours */
-int ctui_wm_wiz_send_command(CTUI_WM_WIZ *w, const CTUI_WM_JSON *msg);
+int ctui_wm_wiz_send_command(CTUI_WM_WIZ *w, const CTUI_JSON *msg);
 
 #endif

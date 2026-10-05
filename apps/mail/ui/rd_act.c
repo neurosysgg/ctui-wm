@@ -106,7 +106,7 @@ static char *uid_set(const TGT *t, int i, int j, unsigned **uids) {
   for (int k = i; k < j; k++) {
     u[k - i] = t[k].uid;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_imap_set_of(&b, u, j - i);
   *uids = u;
   if (!b.s) {
@@ -540,9 +540,9 @@ static void pick_open(TGT *t, int n) {
   g_pk.npaths = a->nfolders;
   for (int i = 0; i < a->nfolders; i++) {
     const CTUI_WM_MAIL_FOLDER *f = &a->folders[i];
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     if (f->special == CTUI_WM_MAIL_F_INBOX) {
-      ctui_wm_buf_add(&b, "Inbox", 5);
+      ctui_buf_add(&b, "Inbox", 5);
     } else {
       ctui_wm_mail_mutf7(f->name, &b);
     }
@@ -741,7 +741,7 @@ void ctui_wm_mail_act_undo(void) {
   if (!a) {
     return;
   }
-  CTUI_WM_BUF set = {0};
+  CTUI_BUF set = {0};
   unsigned *dst = malloc((size_t)u->n * sizeof *dst);
   if (!dst) {
     g_nacts--;

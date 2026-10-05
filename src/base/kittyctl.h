@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_KITTYCTL_H
 #define CTUI_WM_KITTYCTL_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 /* A kitty remote-control client, speaking the wire protocol directly (no
  * `kitten @` subprocess): each call opens the unix socket, writes one
@@ -23,11 +23,11 @@ int ctui_wm_kitty_from_env(CTUI_WM_KITTY *k);
 
 /* sends cmd with payload (a JSON object literal, or NULL). With data !=
  * NULL, waits for the reply and hands back its "data" member (NULL if the
- * reply had none; free with ctui_wm_json_free()); with data == NULL the
+ * reply had none; free with ctui_json_free()); with data == NULL the
  * request is sent as no_response. 0 on success, -1 on a transport error or
  * an {"ok": false} reply (both logged). */
 int ctui_wm_kitty_call(const CTUI_WM_KITTY *k, const char *cmd,
-                       const char *payload, CTUI_WM_JSON **data);
+                       const char *payload, CTUI_JSON **data);
 
 /* one payload field, typed as kitty's protocol_spec types it: 's' str
  * (and choices), 'b' bool, 'i' int, 'f' float, 'l' list.str (a
@@ -57,13 +57,12 @@ typedef struct {
  * lines for the fields ctui-wm sends (tools/check_kitty_rc.py compares
  * them with the kitty installed, and sends every command to a real one). */
 int ctui_wm_kitty_payload(const char *cmd, const CTUI_WM_KITTY_FIELD *f, int n,
-                          CTUI_WM_BUF *out);
+                          CTUI_BUF *out);
 
 /* ctui_wm_kitty_call() with the payload built from fields (n of them;
  * n = 0: no payload). -1 without sending when the payload is refused. */
 int ctui_wm_kitty_send(const CTUI_WM_KITTY *k, const char *cmd,
-                       const CTUI_WM_KITTY_FIELD *f, int n,
-                       CTUI_WM_JSON **data);
+                       const CTUI_WM_KITTY_FIELD *f, int n, CTUI_JSON **data);
 
 /* the spec of each command ctui-wm sends, NULL after the last: pairs of
  * (command, space-separated protocol_spec field definitions) -- for the
@@ -72,7 +71,7 @@ extern const char *const ctui_wm_kitty_rc_specs[];
 
 /* `ls` for our own kitty instance, parsed: an array of OS windows. NULL on
  * failure. */
-CTUI_WM_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k);
+CTUI_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k);
 
 typedef struct {
   const char *type;     /* "window" (default), "tab" or "os-panel" */
@@ -104,7 +103,7 @@ int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec);
 
 /* the launch command's payload for spec, appended to p (for the tests):
  * 0, or -1 when a field is refused (ctui_wm_kitty_payload()) */
-int ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec, CTUI_WM_BUF *p);
+int ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec, CTUI_BUF *p);
 
 /* cmd with a {"match": "<what>:<id>"} payload -- focus-window, focus-tab,
  * close-window, close-tab. wait = 0 fires and forgets. */

@@ -87,7 +87,7 @@ typedef struct {
 
 /* builds the model from a parsed `ls` and frees ls; the first OS window is
  * the zone's panel. 0/-1. */
-int ctui_wm_mux_from_ls(CTUI_WM_MUX *mux, CTUI_WM_JSON *ls);
+int ctui_wm_mux_from_ls(CTUI_WM_MUX *mux, CTUI_JSON *ls);
 /* `ls` + ctui_wm_mux_from_ls() */
 int ctui_wm_mux_load(CTUI_WM_MUX *mux, const CTUI_WM_KITTY *k);
 void ctui_wm_mux_free(CTUI_WM_MUX *mux);
@@ -220,7 +220,7 @@ int ctui_wm_mux_unsplit(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
 
 /* whether window_id touches the top of its tab's panes in a parsed `ls`
  * tab (layout_state): moving it up would swap it with the strip */
-int ctui_wm_mux_at_top(const CTUI_WM_JSON *tab, int window_id);
+int ctui_wm_mux_at_top(const CTUI_JSON *tab, int window_id);
 /* swaps the active tab's focused pane with its neighbour towards dir
  * ("left", "right", "top", "bottom"; never with the strip). 0, or -1 if
  * there's nothing there */
@@ -259,7 +259,7 @@ const char *ctui_wm_mux_tab_name(const CTUI_WM_MUX_TAB *tab);
  * Tab titles are ctui_wm_mux_tab_name()'s, all cut to
  * CTUI_WM_MUX_SUMMARY_COLS columns. */
 #define CTUI_WM_MUX_SUMMARY_COLS 40
-void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_WM_BUF *out);
+void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_BUF *out);
 
 /* one cell of an arrangement: split off cell `parent` (an earlier one),
  * side by side (horizontal) or below it */
@@ -280,7 +280,7 @@ int ctui_wm_mux_arrange_plan(const char *name, int n, CTUI_WM_MUX_CELL *cells,
  * window_id's split is side by side, 0 if one above the other, -1 if the
  * window isn't in a split. top is set when window_id's split is the
  * whole tab with the window on top (a strip where it belongs). */
-int ctui_wm_mux_split_of(const CTUI_WM_JSON *tab, int window_id, int *top);
+int ctui_wm_mux_split_of(const CTUI_JSON *tab, int window_id, int *top);
 
 /* re-arranges the active tab's windows (the focused one first, then the
  * rest in kitty's order) into one of the layouts above, keeping every

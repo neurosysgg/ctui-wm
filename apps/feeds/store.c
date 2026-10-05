@@ -7,7 +7,7 @@
 
 #include "svc.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -254,27 +254,27 @@ static void recount(CTUI_WM_FEEDS_FEED *f) {
   }
 }
 
-static const char *jstr(const CTUI_WM_JSON *o, const char *key) {
-  return ctui_wm_json_str(ctui_wm_json_get(o, key), NULL);
+static const char *jstr(const CTUI_JSON *o, const char *key) {
+  return ctui_json_str(ctui_json_get(o, key), NULL);
 }
 
 /* an item file's JSON into d (d->url etc. left alone): 0, or -1 */
-static int items_from_json(CTUI_WM_FEEDS_FEED *d, const CTUI_WM_JSON *v) {
+static int items_from_json(CTUI_WM_FEEDS_FEED *d, const CTUI_JSON *v) {
   set_str(&d->title, jstr(v, "title"));
   set_str(&d->site, jstr(v, "site"));
   set_str(&d->err, jstr(v, "err"));
-  d->checked = ctui_wm_json_llong(ctui_wm_json_get(v, "checked"), 0);
-  d->ok = ctui_wm_json_llong(ctui_wm_json_get(v, "ok"), 0);
-  d->fails = ctui_wm_json_int(ctui_wm_json_get(v, "fails"), 0);
-  d->next = ctui_wm_json_llong(ctui_wm_json_get(v, "next"), 0);
-  const CTUI_WM_JSON *a = ctui_wm_json_get(v, "items");
-  if (!a || a->type != CTUI_WM_JSON_ARRAY) {
+  d->checked = ctui_json_llong(ctui_json_get(v, "checked"), 0);
+  d->ok = ctui_json_llong(ctui_json_get(v, "ok"), 0);
+  d->fails = ctui_json_int(ctui_json_get(v, "fails"), 0);
+  d->next = ctui_json_llong(ctui_json_get(v, "next"), 0);
+  const CTUI_JSON *a = ctui_json_get(v, "items");
+  if (!a || a->type != CTUI_JSON_ARRAY) {
     return 0;
   }
   for (int i = 0; i < a->count; i++) {
-    const CTUI_WM_JSON *o = &a->items[i];
+    const CTUI_JSON *o = &a->items[i];
     const char *id = jstr(o, "id");
-    if (o->type != CTUI_WM_JSON_OBJECT || !id || item_find(d, id) >= 0) {
+    if (o->type != CTUI_JSON_OBJECT || !id || item_find(d, id) >= 0) {
       continue;
     }
     CTUI_WM_FEEDS_ITEM *it = item_add(d);
@@ -294,15 +294,13 @@ static int items_from_json(CTUI_WM_FEEDS_FEED *d, const CTUI_WM_JSON *v) {
     it->content = (t = jstr(o, "content")) ? strdup(t) : NULL;
     it->enc_url = (t = jstr(o, "enc")) ? strdup(t) : NULL;
     it->enc_type = (t = jstr(o, "enc_type")) ? strdup(t) : NULL;
-    it->enc_len = ctui_wm_json_llong(ctui_wm_json_get(o, "enc_len"), 0);
-    it->date = ctui_wm_json_llong(ctui_wm_json_get(o, "date"), 0);
-    it->seen = ctui_wm_json_llong(ctui_wm_json_get(o, "seen"), 0);
-    it->in_feed = ctui_wm_json_bool(ctui_wm_json_get(o, "in"), 0);
+    it->enc_len = ctui_json_llong(ctui_json_get(o, "enc_len"), 0);
+    it->date = ctui_json_llong(ctui_json_get(o, "date"), 0);
+    it->seen = ctui_json_llong(ctui_json_get(o, "seen"), 0);
+    it->in_feed = ctui_json_bool(ctui_json_get(o, "in"), 0);
     it->flags =
-        (ctui_wm_json_bool(ctui_wm_json_get(o, "read"), 0) ? CTUI_WM_FEEDS_READ
-                                                           : 0) |
-        (ctui_wm_json_bool(ctui_wm_json_get(o, "star"), 0) ? CTUI_WM_FEEDS_STAR
-                                                           : 0);
+        (ctui_json_bool(ctui_json_get(o, "read"), 0) ? CTUI_WM_FEEDS_READ : 0) |
+        (ctui_json_bool(ctui_json_get(o, "star"), 0) ? CTUI_WM_FEEDS_STAR : 0);
   }
   return 0;
 }
@@ -319,48 +317,48 @@ static int items_read(const char *dir, const char *url, CTUI_WM_FEEDS_FEED *d) {
     return errno == ENOENT ? 0 : -1;
   }
   char err[128];
-  CTUI_WM_JSON *v = ctui_wm_json_parse(s, err, sizeof err);
+  CTUI_JSON *v = ctui_json_parse(s, err, sizeof err);
   free(s);
   if (!v) {
     ctui_logf(E_WRN, "[CTUI_WM:FEEDS] - %s: %s (left as it is)\n", path, err);
     return -1;
   }
   int r = items_from_json(d, v);
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   return r;
 }
 
-void ctui_wm_feeds_put(CTUI_WM_BUF *b, const char *s) {
-  ctui_wm_buf_add(b, s, strlen(s));
+void ctui_wm_feeds_put(CTUI_BUF *b, const char *s) {
+  ctui_buf_add(b, s, strlen(s));
 }
 
-static void add_field(CTUI_WM_BUF *b, const char *key, const char *v) {
+static void add_field(CTUI_BUF *b, const char *key, const char *v) {
   if (v && v[0]) {
-    ctui_wm_buf_printf(b, ",\"%s\":", key);
-    ctui_wm_json_quote(b, v);
+    ctui_buf_printf(b, ",\"%s\":", key);
+    ctui_json_quote(b, v);
   }
 }
 
 static int items_write(const char *dir, CTUI_WM_FEEDS_FEED *f) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_feeds_put(&b, "{\"url\":");
-  ctui_wm_json_quote(&b, f->url);
+  ctui_json_quote(&b, f->url);
   add_field(&b, "title", f->title);
   add_field(&b, "site", f->site);
   add_field(&b, "err", f->err);
-  ctui_wm_buf_printf(&b, ",\"checked\":%lld,\"ok\":%lld", f->checked, f->ok);
+  ctui_buf_printf(&b, ",\"checked\":%lld,\"ok\":%lld", f->checked, f->ok);
   if (f->fails) {
-    ctui_wm_buf_printf(&b, ",\"fails\":%d", f->fails);
+    ctui_buf_printf(&b, ",\"fails\":%d", f->fails);
   }
   if (f->next) {
-    ctui_wm_buf_printf(&b, ",\"next\":%lld", f->next);
+    ctui_buf_printf(&b, ",\"next\":%lld", f->next);
   }
   ctui_wm_feeds_put(&b, ",\"items\":[\n");
   for (int k = 0; k < f->nitems; k++) {
     const CTUI_WM_FEEDS_ITEM *it = &f->items[k];
     ctui_wm_feeds_put(&b, k ? ",\n{\"id\":" : "{\"id\":");
-    ctui_wm_json_quote(&b, it->id);
-    ctui_wm_buf_printf(&b, ",\"date\":%lld,\"seen\":%lld", it->date, it->seen);
+    ctui_json_quote(&b, it->id);
+    ctui_buf_printf(&b, ",\"date\":%lld,\"seen\":%lld", it->date, it->seen);
     if (it->flags & CTUI_WM_FEEDS_READ) {
       ctui_wm_feeds_put(&b, ",\"read\":true");
     }
@@ -376,7 +374,7 @@ static int items_write(const char *dir, CTUI_WM_FEEDS_FEED *f) {
     add_field(&b, "enc", it->enc_url);
     add_field(&b, "enc_type", it->enc_type);
     if (it->enc_len > 0) {
-      ctui_wm_buf_printf(&b, ",\"enc_len\":%lld", it->enc_len);
+      ctui_buf_printf(&b, ",\"enc_len\":%lld", it->enc_len);
     }
     add_field(&b, "summary", it->summary);
     add_field(&b, "content", it->content);
@@ -459,44 +457,44 @@ static int subs_read(const char *dir, SUBS *l, unsigned long long *ino,
     return -1;
   }
   char perr[128];
-  CTUI_WM_JSON *v = ctui_wm_json_parse(s, perr, sizeof perr);
+  CTUI_JSON *v = ctui_json_parse(s, perr, sizeof perr);
   free(s);
   if (!v) {
     snprintf(err, err_cap, "%s: %s", path, perr);
     return -1;
   }
-  const CTUI_WM_JSON *a = ctui_wm_json_get(v, "feeds");
-  for (int i = 0; a && a->type == CTUI_WM_JSON_ARRAY && i < a->count; i++) {
-    const CTUI_WM_JSON *o = &a->items[i];
+  const CTUI_JSON *a = ctui_json_get(v, "feeds");
+  for (int i = 0; a && a->type == CTUI_JSON_ARRAY && i < a->count; i++) {
+    const CTUI_JSON *o = &a->items[i];
     const char *url = jstr(o, "url");
     if (!url || !url[0] || ctui_wm_feeds_subs_find(l, url) >= 0) {
       continue;
     }
     if (ctui_wm_feeds_subs_add(l, url, jstr(o, "name"), jstr(o, "folder")) !=
         0) {
-      ctui_wm_json_free(v);
+      ctui_json_free(v);
       ctui_wm_feeds_subs_free(l);
       snprintf(err, err_cap, "out of memory");
       return -1;
     }
   }
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   return 0;
 }
 
 static int subs_write(const char *dir, const SUBS *l, unsigned long long *ino) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_feeds_put(&b, "{\"feeds\": [\n");
   for (int i = 0; i < l->n; i++) {
     ctui_wm_feeds_put(&b, "  {\"url\": ");
-    ctui_wm_json_quote(&b, l->v[i].url);
+    ctui_json_quote(&b, l->v[i].url);
     if (l->v[i].name[0]) {
       ctui_wm_feeds_put(&b, ", \"name\": ");
-      ctui_wm_json_quote(&b, l->v[i].name);
+      ctui_json_quote(&b, l->v[i].name);
     }
     if (l->v[i].folder[0]) {
       ctui_wm_feeds_put(&b, ", \"folder\": ");
-      ctui_wm_json_quote(&b, l->v[i].folder);
+      ctui_json_quote(&b, l->v[i].folder);
     }
     ctui_wm_feeds_put(&b, i + 1 < l->n ? "},\n" : "}\n");
   }

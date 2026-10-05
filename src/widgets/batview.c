@@ -3,7 +3,7 @@
 
 #include "widgets/batview.h"
 
-#include "widgets/drawn.h"
+#include "look/drawn.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,97 +59,95 @@ void ctui_wm_batview_clear(CTUI_WM_BATVIEW *bv) {
   bv->loaded = 0;
 }
 
-static void copy(char *dst, size_t cap, const CTUI_WM_JSON *v) {
-  snprintf(dst, cap, "%s", ctui_wm_json_str(v, ""));
+static void copy(char *dst, size_t cap, const CTUI_JSON *v) {
+  snprintf(dst, cap, "%s", ctui_json_str(v, ""));
 }
 
-int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *b = ctui_wm_json_get(msg, "battery");
-  if (!b || b->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_JSON *msg) {
+  const CTUI_JSON *b = ctui_json_get(msg, "battery");
+  if (!b || b->type != CTUI_JSON_OBJECT) {
     return 0;
   }
   ctui_wm_batview_clear(bv);
-  bv->loaded = ctui_wm_json_bool(ctui_wm_json_get(b, "loaded"), 0);
-  const CTUI_WM_JSON *devs = ctui_wm_json_get(b, "devices");
-  if (devs && devs->type == CTUI_WM_JSON_ARRAY && devs->count) {
+  bv->loaded = ctui_json_bool(ctui_json_get(b, "loaded"), 0);
+  const CTUI_JSON *devs = ctui_json_get(b, "devices");
+  if (devs && devs->type == CTUI_JSON_ARRAY && devs->count) {
     bv->devices = calloc((size_t)devs->count, sizeof *bv->devices);
     for (int i = 0; i < devs->count; i++) {
-      const CTUI_WM_JSON *j = &devs->items[i];
+      const CTUI_JSON *j = &devs->items[i];
       CTUI_WM_BATVIEW_DEV *d = &bv->devices[bv->count++];
-      copy(d->kind, sizeof d->kind, ctui_wm_json_get(j, "kind"));
-      copy(d->level, sizeof d->level, ctui_wm_json_get(j, "level"));
-      copy(d->state, sizeof d->state, ctui_wm_json_get(j, "state"));
-      copy(d->warning, sizeof d->warning, ctui_wm_json_get(j, "warning"));
-      d->name = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "name"), ""));
-      d->percent = ctui_wm_json_int(ctui_wm_json_get(j, "percent"), 0);
-      d->time = ctui_wm_json_llong(ctui_wm_json_get(j, "time"), 0);
-      d->supply = ctui_wm_json_bool(ctui_wm_json_get(j, "supply"), 0);
+      copy(d->kind, sizeof d->kind, ctui_json_get(j, "kind"));
+      copy(d->level, sizeof d->level, ctui_json_get(j, "level"));
+      copy(d->state, sizeof d->state, ctui_json_get(j, "state"));
+      copy(d->warning, sizeof d->warning, ctui_json_get(j, "warning"));
+      d->name = strdup(ctui_json_str(ctui_json_get(j, "name"), ""));
+      d->percent = ctui_json_int(ctui_json_get(j, "percent"), 0);
+      d->time = ctui_json_llong(ctui_json_get(j, "time"), 0);
+      d->supply = ctui_json_bool(ctui_json_get(j, "supply"), 0);
     }
   }
   /* plugins' extras, onto their batteries */
-  const CTUI_WM_JSON *extras = ctui_wm_json_get(b, "extras");
-  for (int i = 0; devs && extras && extras->type == CTUI_WM_JSON_ARRAY &&
-                  i < extras->count;
+  const CTUI_JSON *extras = ctui_json_get(b, "extras");
+  for (int i = 0;
+       devs && extras && extras->type == CTUI_JSON_ARRAY && i < extras->count;
        i++) {
-    const CTUI_WM_JSON *x = &extras->items[i];
-    const char *serial = ctui_wm_json_str(ctui_wm_json_get(x, "serial"), "");
+    const CTUI_JSON *x = &extras->items[i];
+    const char *serial = ctui_json_str(ctui_json_get(x, "serial"), "");
     for (int k = 0; *serial && k < bv->count; k++) {
       const char *ds =
-          ctui_wm_json_str(ctui_wm_json_get(&devs->items[k], "serial"), "");
+          ctui_json_str(ctui_json_get(&devs->items[k], "serial"), "");
       CTUI_WM_BATVIEW_DEV *d = &bv->devices[k];
       if (strcasecmp(ds, serial) != 0 || d->note) {
         continue;
       }
-      d->note = strdup(ctui_wm_json_str(ctui_wm_json_get(x, "note"), ""));
-      const char *w = ctui_wm_json_str(ctui_wm_json_get(x, "widget"), "");
+      d->note = strdup(ctui_json_str(ctui_json_get(x, "note"), ""));
+      const char *w = ctui_json_str(ctui_json_get(x, "widget"), "");
       d->widget = *w ? strdup(w) : NULL;
-      d->arg = strdup(ctui_wm_json_str(ctui_wm_json_get(x, "arg"), ""));
+      d->arg = strdup(ctui_json_str(ctui_json_get(x, "arg"), ""));
       break;
     }
   }
-  bv->profile = strdup(ctui_wm_json_str(ctui_wm_json_get(b, "profile"), ""));
-  const CTUI_WM_JSON *profiles = ctui_wm_json_get(b, "profiles");
+  bv->profile = strdup(ctui_json_str(ctui_json_get(b, "profile"), ""));
+  const CTUI_JSON *profiles = ctui_json_get(b, "profiles");
   for (int i = 0;
-       profiles && profiles->type == CTUI_WM_JSON_ARRAY &&
-       i < profiles->count && bv->profile_count < CTUI_WM_BATVIEW_MAX_PROFILES;
+       profiles && profiles->type == CTUI_JSON_ARRAY && i < profiles->count &&
+       bv->profile_count < CTUI_WM_BATVIEW_MAX_PROFILES;
        i++) {
     bv->profiles[bv->profile_count++] =
-        strdup(ctui_wm_json_str(&profiles->items[i], ""));
+        strdup(ctui_json_str(&profiles->items[i], ""));
   }
-  const CTUI_WM_JSON *displays = ctui_wm_json_get(b, "displays");
-  if (displays && displays->type == CTUI_WM_JSON_ARRAY && displays->count) {
+  const CTUI_JSON *displays = ctui_json_get(b, "displays");
+  if (displays && displays->type == CTUI_JSON_ARRAY && displays->count) {
     bv->displays = calloc((size_t)displays->count, sizeof *bv->displays);
     for (int i = 0; i < displays->count; i++) {
-      const CTUI_WM_JSON *j = &displays->items[i];
+      const CTUI_JSON *j = &displays->items[i];
       CTUI_WM_BATVIEW_DISPLAY *d = &bv->displays[bv->display_count++];
-      d->name = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "name"), ""));
-      d->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
-      d->percent = ctui_wm_json_int(ctui_wm_json_get(j, "percent"), 0);
-      d->light = strcmp(ctui_wm_json_str(ctui_wm_json_get(j, "kind"), ""),
-                        "light") == 0;
-      d->on = ctui_wm_json_bool(ctui_wm_json_get(j, "on"), 1);
-      d->online = ctui_wm_json_bool(ctui_wm_json_get(j, "online"), 1);
+      d->name = strdup(ctui_json_str(ctui_json_get(j, "name"), ""));
+      d->label = strdup(ctui_json_str(ctui_json_get(j, "label"), ""));
+      d->percent = ctui_json_int(ctui_json_get(j, "percent"), 0);
+      d->light =
+          strcmp(ctui_json_str(ctui_json_get(j, "kind"), ""), "light") == 0;
+      d->on = ctui_json_bool(ctui_json_get(j, "on"), 1);
+      d->online = ctui_json_bool(ctui_json_get(j, "online"), 1);
       unsigned rgb = 0xffffff;
-      sscanf(ctui_wm_json_str(ctui_wm_json_get(j, "rgb"), "#ffffff"), "#%6x",
-             &rgb);
+      sscanf(ctui_json_str(ctui_json_get(j, "rgb"), "#ffffff"), "#%6x", &rgb);
       d->rgb[0] = (unsigned char)(rgb >> 16);
       d->rgb[1] = (unsigned char)(rgb >> 8);
       d->rgb[2] = (unsigned char)rgb;
     }
   }
-  const CTUI_WM_JSON *block = ctui_wm_json_get(b, "block");
-  bv->block_available =
-      ctui_wm_json_bool(ctui_wm_json_get(block, "available"), 0);
-  bv->block = ctui_wm_json_bool(ctui_wm_json_get(block, "on"), 0);
-  const CTUI_WM_JSON *others = ctui_wm_json_get(block, "others");
-  if (others && others->type == CTUI_WM_JSON_ARRAY && others->count) {
+  const CTUI_JSON *block = ctui_json_get(b, "block");
+  bv->block_available = ctui_json_bool(ctui_json_get(block, "available"), 0);
+  bv->block = ctui_json_bool(ctui_json_get(block, "on"), 0);
+  const CTUI_JSON *others = ctui_json_get(block, "others");
+  if (others && others->type == CTUI_JSON_ARRAY && others->count) {
     bv->blockers = calloc((size_t)others->count, sizeof *bv->blockers);
     for (int i = 0; i < others->count; i++) {
-      CTUI_WM_BUF line = {0};
-      ctui_wm_buf_printf(
+      CTUI_BUF line = {0};
+      ctui_buf_printf(
           &line, "%s: %s",
-          ctui_wm_json_str(ctui_wm_json_get(&others->items[i], "app"), ""),
-          ctui_wm_json_str(ctui_wm_json_get(&others->items[i], "reason"), ""));
+          ctui_json_str(ctui_json_get(&others->items[i], "app"), ""),
+          ctui_json_str(ctui_json_get(&others->items[i], "reason"), ""));
       bv->blockers[bv->blocker_count++] = line.s;
     }
   }
@@ -157,23 +155,23 @@ int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg) {
 }
 
 /* a device's glyph, and its pictogram in a look (drawn.h) into *picto */
-static const char *glyph(const CTUI_WM_BATVIEW_DEV *d, CTUI_WM_PICTO *picto) {
+static const char *glyph(const CTUI_WM_BATVIEW_DEV *d, CTUI_LOOK_PICTO *picto) {
   static const struct {
     const char *kind, *glyph;
-    CTUI_WM_PICTO picto;
+    CTUI_LOOK_PICTO picto;
   } glyphs[] = {
-      {"battery", "🔋", CTUI_WM_PICTO_BATTERY},
-      {"ups", "🔌", CTUI_WM_PICTO_PLUG},
-      {"mouse", "🖱", CTUI_WM_PICTO_MOUSE},
-      {"keyboard", "⌨", CTUI_WM_PICTO_KEYBOARD},
-      {"headset", "🎧", CTUI_WM_PICTO_HEADPHONES},
-      {"headphones", "🎧", CTUI_WM_PICTO_HEADPHONES},
-      {"phone", "📱", CTUI_WM_PICTO_PHONE},
-      {"tablet", "📱", CTUI_WM_PICTO_PHONE},
-      {"gaming-input", "🎮", CTUI_WM_PICTO_GAMEPAD},
-      {"speakers", "🔈", CTUI_WM_PICTO_SPEAKER},
-      {"pen", "✎", CTUI_WM_PICTO_PEN},
-      {"touchpad", "▭", CTUI_WM_PICTO_TOUCHPAD},
+      {"battery", "🔋", CTUI_LOOK_PICTO_BATTERY},
+      {"ups", "🔌", CTUI_LOOK_PICTO_PLUG},
+      {"mouse", "🖱", CTUI_LOOK_PICTO_MOUSE},
+      {"keyboard", "⌨", CTUI_LOOK_PICTO_KEYBOARD},
+      {"headset", "🎧", CTUI_LOOK_PICTO_HEADPHONES},
+      {"headphones", "🎧", CTUI_LOOK_PICTO_HEADPHONES},
+      {"phone", "📱", CTUI_LOOK_PICTO_PHONE},
+      {"tablet", "📱", CTUI_LOOK_PICTO_PHONE},
+      {"gaming-input", "🎮", CTUI_LOOK_PICTO_GAMEPAD},
+      {"speakers", "🔈", CTUI_LOOK_PICTO_SPEAKER},
+      {"pen", "✎", CTUI_LOOK_PICTO_PEN},
+      {"touchpad", "▭", CTUI_LOOK_PICTO_TOUCHPAD},
   };
   for (size_t i = 0; i < sizeof glyphs / sizeof *glyphs; i++) {
     if (strcmp(d->kind, glyphs[i].kind) == 0) {
@@ -181,7 +179,7 @@ static const char *glyph(const CTUI_WM_BATVIEW_DEV *d, CTUI_WM_PICTO *picto) {
       return glyphs[i].glyph;
     }
   }
-  *picto = CTUI_WM_PICTO_BATTERY;
+  *picto = CTUI_LOOK_PICTO_BATTERY;
   return "▮";
 }
 
@@ -216,27 +214,27 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        CTUI_WM_BATVIEW *bv) {
   int col = 0;
   if (bv->block) {
-    col += ctui_wm_drawn_picto(self, comp, 0, 0, CTUI_WM_PICTO_CUP, 0, 0, 0,
-                               GLYPH_BLOCK, self->w, bv->warn_fg, bv->bg);
+    col += ctui_drawn_picto(self, comp, 0, 0, CTUI_LOOK_PICTO_CUP, 0, 0, 0,
+                            GLYPH_BLOCK, self->w, bv->warn_fg, bv->bg);
   }
   for (int i = 0; i < bv->count && col < self->w; i++) {
     const CTUI_WM_BATVIEW_DEV *d = &bv->devices[i];
     col += col ? 2 : 0;
-    CTUI_WM_PICTO picto;
+    CTUI_LOOK_PICTO picto;
     const char *g = glyph(d, &picto);
     /* a battery drawn shows its charge; a level alone ("high") none */
-    col += ctui_wm_drawn_picto(self, comp, 0, col, picto, d->percent,
-                               d->level[0] ? 0 : 100, 0, g, self->w - col,
-                               bv->fg, bv->bg);
+    col += ctui_drawn_picto(self, comp, 0, col, picto, d->percent,
+                            d->level[0] ? 0 : 100, 0, g, self->w - col, bv->fg,
+                            bv->bg);
     char buf[24];
     amount(d, buf, sizeof buf);
     col += 1;
     col += ctui_widget_puts_cut(self, comp, 0, col, buf, self->w - col,
                                 tone(bv, d), bv->bg);
     if (charging(d)) {
-      col += ctui_wm_drawn_picto(self, comp, 0, col, CTUI_WM_PICTO_BOLT, 0, 0,
-                                 0, GLYPH_CHARGING, self->w - col, bv->good_fg,
-                                 bv->bg);
+      col +=
+          ctui_drawn_picto(self, comp, 0, col, CTUI_LOOK_PICTO_BOLT, 0, 0, 0,
+                           GLYPH_CHARGING, self->w - col, bv->good_fg, bv->bg);
     }
   }
 }
@@ -267,18 +265,17 @@ static void render_display(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                            CTUI_WM_BATVIEW *bv, int row, int i, int name_w) {
   const CTUI_WM_BATVIEW_DISPLAY *d = &bv->displays[i];
   int lit = !d->light || (d->on && d->online);
-  if (ctui_wm_drawn_on()) {
+  if (ctui_drawn_on()) {
     /* the sun, or the lamp in the light's colour (its glass clear: off) */
-    CTUI_WM_CONTROL c = {
-        .kind = CTUI_WM_CTL_PICTO,
-        .picto = d->light ? CTUI_WM_PICTO_LAMP : CTUI_WM_PICTO_SUN,
-        .flags = lit ? 0 : CTUI_WM_CTL_OFF,
-        .tint = d->light ? CTUI_WM_CTL_TINT | (uint32_t)d->rgb[0] << 16 |
+    CTUI_LOOK_CONTROL c = {
+        .kind = CTUI_LOOK_CTL_PICTO,
+        .picto = d->light ? CTUI_LOOK_PICTO_LAMP : CTUI_LOOK_PICTO_SUN,
+        .flags = lit ? 0 : CTUI_LOOK_CTL_OFF,
+        .tint = d->light ? CTUI_LOOK_CTL_TINT | (uint32_t)d->rgb[0] << 16 |
                                (uint32_t)d->rgb[1] << 8 | d->rgb[2]
                          : 0};
-    ctui_wm_drawn_or_text(self, comp, row, 0, &c, CTUI_WM_DRAWN_PICTO_COLS,
-                          lit ? "●" : "○", 2, lit ? bv->fg : bv->dim_fg,
-                          bv->bg);
+    ctui_drawn_or_text(self, comp, row, 0, &c, CTUI_DRAWN_PICTO_COLS,
+                       lit ? "●" : "○", 2, lit ? bv->fg : bv->dim_fg, bv->bg);
   } else if (!d->light) {
     ctui_widget_puts_cut(self, comp, row, 0, "☀", 1, bv->fg, bv->bg);
   } else if (lit) {
@@ -289,7 +286,7 @@ static void render_display(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     ctui_widget_puts_cut(self, comp, row, 0, "○", 1, bv->dim_fg, bv->bg);
   }
   /* the name after the glyph and a space: a drawn one is 2 cells */
-  int nx = ctui_wm_drawn_on() ? CTUI_WM_DRAWN_PICTO_COLS + 1 : 2;
+  int nx = ctui_drawn_on() ? CTUI_DRAWN_PICTO_COLS + 1 : 2;
   int name_end =
       nx + ctui_widget_puts_cut(self, comp, row, nx, d->label, name_w,
                                 lit ? bv->fg : bv->dim_fg, bv->bg);
@@ -309,12 +306,12 @@ static void render_display(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     /* nothing to set: no bar, no wheel */
   } else if (bar >= 3) {
     int filled = lit ? (int)((double)bar * d->percent / 100 + 0.5) : 0;
-    CTUI_WM_CONTROL slider = {.kind = CTUI_WM_CTL_SLIDER,
-                              .value = lit ? d->percent : 0,
-                              .max = 100,
-                              .flags = lit ? 0 : CTUI_WM_CTL_OFF};
-    int drawn = ctui_wm_drawn_or_text(self, comp, row, bar0, &slider, bar, NULL,
-                                      bar, bv->fg, bv->bg);
+    CTUI_LOOK_CONTROL slider = {.kind = CTUI_LOOK_CTL_SLIDER,
+                                .value = lit ? d->percent : 0,
+                                .max = 100,
+                                .flags = lit ? 0 : CTUI_LOOK_CTL_OFF};
+    int drawn = ctui_drawn_or_text(self, comp, row, bar0, &slider, bar, NULL,
+                                   bar, bv->fg, bv->bg);
     for (int k = 0; k < bar && !drawn; k++) {
       ctui_widget_puts(self, comp, row, bar0 + k, k < filled ? "━" : "─",
                        k < filled ? bv->good_fg : bv->dim_fg, bv->bg);
@@ -353,10 +350,10 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                           CTUI_WM_BATVIEW *bv, int row, int index) {
   const CTUI_WM_BATVIEW_DEV *d = &bv->devices[index];
   unsigned char fg = tone(bv, d);
-  CTUI_WM_PICTO picto;
+  CTUI_LOOK_PICTO picto;
   const char *g = glyph(d, &picto);
-  ctui_wm_drawn_picto(self, comp, row, 0, picto, d->percent,
-                      d->level[0] ? 0 : 100, 0, g, 2, bv->fg, bv->bg);
+  ctui_drawn_picto(self, comp, row, 0, picto, d->percent, d->level[0] ? 0 : 100,
+                   0, g, 2, bv->fg, bv->bg);
   /* right to left: the amount (4 wide, or the level), the bar, ⚡, time */
   char buf[24];
   amount(d, buf, sizeof buf);
@@ -370,10 +367,10 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   if (!d->level[0] && end - 6 > 8) {
     end -= 6;
     int filled = (d->percent + 10) / 20;
-    CTUI_WM_CONTROL gauge = {
-        .kind = CTUI_WM_CTL_LEVEL, .value = d->percent, .max = 100};
-    int drawn = ctui_wm_drawn_or_text(self, comp, row, end, &gauge, 5, NULL, 5,
-                                      fg, bv->bg);
+    CTUI_LOOK_CONTROL gauge = {
+        .kind = CTUI_LOOK_CTL_LEVEL, .value = d->percent, .max = 100};
+    int drawn = ctui_drawn_or_text(self, comp, row, end, &gauge, 5, NULL, 5, fg,
+                                   bv->bg);
     for (int i = 0; i < 5 && !drawn; i++) {
       ctui_widget_puts(self, comp, row, end + i, i < filled ? "▰" : "▱",
                        i < filled ? fg : bv->dim_fg, bv->bg);
@@ -381,8 +378,8 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
   if (charging(d) && end - 3 > 8) {
     end -= 3;
-    ctui_wm_drawn_picto(self, comp, row, end, CTUI_WM_PICTO_BOLT, 0, 0, 0,
-                        GLYPH_CHARGING, 2, bv->good_fg, bv->bg);
+    ctui_drawn_picto(self, comp, row, end, CTUI_LOOK_PICTO_BOLT, 0, 0, 0,
+                     GLYPH_CHARGING, 2, bv->good_fg, bv->bg);
   }
   if (d->supply && d->time > 0) {
     char t[48];
@@ -430,12 +427,11 @@ void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     /* block sleep & lock: on */
     int col = ctui_widget_puts_cut(
         self, comp, row, 0, "block sleep & lock: ", self->w, bv->fg, bv->bg);
-    CTUI_WM_CONTROL sw = {.kind = CTUI_WM_CTL_TOGGLE,
-                          .flags = bv->block ? CTUI_WM_CTL_CHECKED : 0};
-    col += ctui_wm_drawn_or_text(self, comp, row, col, &sw,
-                                 CTUI_WM_DRAWN_TOGGLE_COLS,
-                                 bv->block ? "on" : "off", self->w - col,
-                                 bv->block ? bv->warn_fg : bv->dim_fg, bv->bg);
+    CTUI_LOOK_CONTROL sw = {.kind = CTUI_LOOK_CTL_TOGGLE,
+                            .flags = bv->block ? CTUI_LOOK_CTL_CHECKED : 0};
+    col += ctui_drawn_or_text(self, comp, row, col, &sw, CTUI_DRAWN_TOGGLE_COLS,
+                              bv->block ? "on" : "off", self->w - col,
+                              bv->block ? bv->warn_fg : bv->dim_fg, bv->bg);
     add_hit(bv, row, 0, col, CTUI_WM_BATVIEW_BLOCK, 0);
     row++;
   }
@@ -492,12 +488,12 @@ int ctui_wm_batview_drag(CTUI_WM_BATVIEW *bv, int action, int row, int col,
     return 0;
   }
   bv->drag_value = value;
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"battery\",\"action\":\"brightness\","
-                         "\"display\":");
-  ctui_wm_json_quote(&b, bv->drag_display);
-  ctui_wm_buf_printf(&b, ",\"value\":%d}", value);
-  return ctui_wm_buf_move(&b, out, cap);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"battery\",\"action\":\"brightness\","
+                      "\"display\":");
+  ctui_json_quote(&b, bv->drag_display);
+  ctui_buf_printf(&b, ",\"value\":%d}", value);
+  return ctui_buf_move(&b, out, cap);
 }
 
 int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
@@ -512,24 +508,24 @@ int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
     if (wheel && !is_display) {
       continue; /* a light's name: its row's wheel is further on */
     }
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     if (is_display && (wheel || hit->what == CTUI_WM_BATVIEW_DISPLAY_BAR)) {
-      ctui_wm_buf_printf(&b, "{\"cmd\":\"battery\",\"action\":\"brightness\","
-                             "\"display\":");
-      ctui_wm_json_quote(&b, bv->displays[hit->index].name);
+      ctui_buf_printf(&b, "{\"cmd\":\"battery\",\"action\":\"brightness\","
+                          "\"display\":");
+      ctui_json_quote(&b, bv->displays[hit->index].name);
       if (wheel) {
-        ctui_wm_buf_printf(&b, ",\"delta\":%d}", wheel * bv->step);
+        ctui_buf_printf(&b, ",\"delta\":%d}", wheel * bv->step);
       } else {
-        ctui_wm_buf_printf(&b, ",\"value\":%d}", bar_value(hit, col));
+        ctui_buf_printf(&b, ",\"value\":%d}", bar_value(hit, col));
       }
     } else if (is_display) {
       /* a click on the rest of the row: try the next hit */
       continue;
     } else if (hit->what == CTUI_WM_BATVIEW_LIGHT_SWITCH) {
-      ctui_wm_buf_printf(&b, "{\"cmd\":\"lights\",\"action\":\"toggle\","
-                             "\"id\":");
-      ctui_wm_json_quote(&b, bv->displays[hit->index].name);
-      ctui_wm_buf_add(&b, "}", 1);
+      ctui_buf_printf(&b, "{\"cmd\":\"lights\",\"action\":\"toggle\","
+                          "\"id\":");
+      ctui_json_quote(&b, bv->displays[hit->index].name);
+      ctui_buf_add(&b, "}", 1);
     } else if (hit->what == CTUI_WM_BATVIEW_LIGHT_NAME ||
                hit->what == CTUI_WM_BATVIEW_DEVICE_NAME) {
       /* the lights' popup (or a battery's extra's), under (or over) this
@@ -539,29 +535,29 @@ int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
       }
       int light = hit->what == CTUI_WM_BATVIEW_LIGHT_NAME;
       const CTUI_WM_BATVIEW_DEV *d = light ? NULL : &bv->devices[hit->index];
-      ctui_wm_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"widget\":");
-      ctui_wm_json_quote(&b, light ? "wiz" : d->widget);
-      ctui_wm_buf_add(&b, ",\"arg\":", 7);
-      ctui_wm_json_quote(&b, light ? bv->displays[hit->index].name : d->arg);
-      ctui_wm_buf_add(&b, ",\"zone\":", 8);
-      ctui_wm_json_quote(&b, bv->zone);
-      ctui_wm_buf_printf(&b,
-                         ",\"col\":%d,\"row\":%d,\"cols\":%d,"
-                         "\"rows\":%d,\"xpixel\":%d,\"ypixel\":%d}",
-                         bv->x + hit->col0, bv->y + hit->row, bv->cols,
-                         bv->rows, bv->xpixel, bv->ypixel);
+      ctui_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"widget\":");
+      ctui_json_quote(&b, light ? "wiz" : d->widget);
+      ctui_buf_add(&b, ",\"arg\":", 7);
+      ctui_json_quote(&b, light ? bv->displays[hit->index].name : d->arg);
+      ctui_buf_add(&b, ",\"zone\":", 8);
+      ctui_json_quote(&b, bv->zone);
+      ctui_buf_printf(&b,
+                      ",\"col\":%d,\"row\":%d,\"cols\":%d,"
+                      "\"rows\":%d,\"xpixel\":%d,\"ypixel\":%d}",
+                      bv->x + hit->col0, bv->y + hit->row, bv->cols, bv->rows,
+                      bv->xpixel, bv->ypixel);
     } else if (hit->what == CTUI_WM_BATVIEW_BLOCK) {
-      ctui_wm_buf_printf(&b,
-                         "{\"cmd\":\"battery\",\"action\":\"block\","
-                         "\"value\":%d}",
-                         !bv->block);
+      ctui_buf_printf(&b,
+                      "{\"cmd\":\"battery\",\"action\":\"block\","
+                      "\"value\":%d}",
+                      !bv->block);
     } else {
-      ctui_wm_buf_printf(&b, "{\"cmd\":\"battery\",\"action\":\"profile\","
-                             "\"value\":");
-      ctui_wm_json_quote(&b, bv->profiles[hit->index]);
-      ctui_wm_buf_add(&b, "}", 1);
+      ctui_buf_printf(&b, "{\"cmd\":\"battery\",\"action\":\"profile\","
+                          "\"value\":");
+      ctui_json_quote(&b, bv->profiles[hit->index]);
+      ctui_buf_add(&b, "}", 1);
     }
-    return ctui_wm_buf_move(&b, out, cap);
+    return ctui_buf_move(&b, out, cap);
   }
   return 0;
 }
@@ -605,7 +601,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_BATVIEW *bv = conn->widget->widget_data;
   if (!msg) {
     ctui_wm_batview_clear(bv);

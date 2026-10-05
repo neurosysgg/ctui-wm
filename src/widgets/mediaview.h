@@ -2,7 +2,7 @@
 #define CTUI_WM_MEDIAVIEW_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -53,7 +53,7 @@ CTUI_WM_MEDIAVIEW ctui_wm_mediaview_make(void);
 
 /* replaces the players with a {"media": [...]} snapshot that arrived at
  * now_ms; returns 1 if it was one */
-int ctui_wm_mediaview_load(CTUI_WM_MEDIAVIEW *mv, const CTUI_WM_JSON *msg,
+int ctui_wm_mediaview_load(CTUI_WM_MEDIAVIEW *mv, const CTUI_JSON *msg,
                            long now_ms);
 void ctui_wm_mediaview_clear(CTUI_WM_MEDIAVIEW *mv);
 

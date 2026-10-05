@@ -410,7 +410,7 @@ const char *ctui_wm_super_child_socket(const SUPER *sv, const CHILD *c);
 void ctui_wm_super_spawn(SUPER *sv, CHILD *c);
 /* {"cmd":"tab","action":"repair","listen_on"} from a terminal zone's
  * watcher: its last strip is gone, give the tab on screen a new one */
-void ctui_wm_super_strip_repair(SUPER *sv, const CTUI_WM_JSON *msg);
+void ctui_wm_super_strip_repair(SUPER *sv, const CTUI_JSON *msg);
 /* collects exited children, scheduling respawns with backoff */
 void ctui_wm_super_reap(SUPER *sv);
 /* the main loop's side: the running shared zones' pidfds into pfds (at
@@ -449,11 +449,11 @@ char *ctui_wm_super_geo_free(const char *sig);
 /* re-exec (super.c): the running zones and hosts as JSON for the new
  * binary (pids, pidfds, signatures), and the pidfds it has to keep open
  * across the exec (appended to fds[*n..max)) */
-void ctui_wm_super_handoff_write(const SUPER *sv, CTUI_WM_BUF *b);
+void ctui_wm_super_handoff_write(const SUPER *sv, CTUI_BUF *b);
 void ctui_wm_super_handoff_fds(const SUPER *sv, int *fds, int max, int *n);
 /* start_all, but taking over the zones and hosts in handoff that the
  * config still wants unchanged, and stopping the rest */
-int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff);
+int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_JSON *handoff);
 /* SIGUSR2s every zone process (and tab strip) running another binary than
  * ours: they re-exec themselves in place (zone.h) */
 void ctui_wm_super_upgrade_zones(SUPER *sv);
@@ -476,13 +476,13 @@ int ctui_wm_super_argv_same(const ARGV *a, const ARGV *b);
 void ctui_wm_super_panel_settings(const CHILD *c, ARGV *a);
 /* a zone's "kitty" option as kitty takes it: "key=value" (sep '=', the
  * -o form) or "key value" (sep ' ', kitty.conf's) */
-void ctui_wm_super_kitty_opt(const char *key, const CTUI_WM_JSON *v, char sep,
+void ctui_wm_super_kitty_opt(const char *key, const CTUI_JSON *v, char sep,
                              char *out, size_t cap);
 /* every zone's "kitty" options checked by the kitty installed
  * (base/kittyconf.h): a "screen/zone: kitty option "..": why" line in
  * report for each it refuses. How many, or -1 when kitty couldn't be
  * asked. */
-int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_WM_BUF *report);
+int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_BUF *report);
 /* at a start or a reload: what ctui_wm_super_kitty_check() finds, logged
  * and as a note (replacing the last one), since such a zone shows kitty's
  * error window instead of its content */
@@ -523,8 +523,7 @@ int ctui_wm_super_overlay_launch(const SUPER *sv, const CHILD *host,
 /* {"cmd":"widget_popup"} from a one-row widget's click (zone, index and
  * where: col, cols, rows, xpixel, ypixel), or "action":"closing" from the
  * popup */
-void ctui_wm_super_wpopup_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_wpopup_command(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_kbd_popup_toggle(SUPER *sv, POPUP *p, int toggle);
 void ctui_wm_super_kbd_popup_hello(SUPER *sv, POPUP *p, int client);
 void ctui_wm_super_kbd_popup_launch(SUPER *sv, POPUP *p, const char *subcmd,
@@ -536,8 +535,7 @@ void ctui_wm_super_notify_apply(SUPER *sv);
 void ctui_wm_super_notify_send(SUPER *sv, int client);
 /* a note still waits for its icon (sends again once one arrives) */
 int ctui_wm_super_notify_icons_owed(const SUPER *sv);
-void ctui_wm_super_notify_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_notify_command(SUPER *sv, int client, const CTUI_JSON *msg);
 /* (re)launches the popup if notes are up and none is showing them */
 void ctui_wm_super_popup_check(SUPER *sv);
 void ctui_wm_super_osd_apply(SUPER *sv);
@@ -552,16 +550,16 @@ void ctui_wm_super_plasma_apply(SUPER *sv);
 /* super_tray.c: the tray host, its menus, the icon cache */
 void ctui_wm_super_tray_apply(SUPER *sv);
 void ctui_wm_super_tray_send(SUPER *sv, int client);
-void ctui_wm_super_tray_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_tray_command(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_menu_send(SUPER *sv, int client);
 /* sv->menu.changed: pushes the menu to the popups */
 void ctui_wm_super_menu_changed(CTUI_WM_MENU *m, void *userdata);
 /* where a click that may open a menu was (the widget's message) */
-void ctui_wm_super_menu_click_from(SUPER *sv, const CTUI_WM_JSON *msg);
+void ctui_wm_super_menu_click_from(SUPER *sv, const CTUI_JSON *msg);
 /* gets key's menu ready to open at that click: 0, or -1 when it
  * shouldn't open (it was open and this click closes it, or no zone) */
 int ctui_wm_super_menu_anchor(SUPER *sv, const char *key);
-void ctui_wm_super_menu_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_menu_command(SUPER *sv, int client, const CTUI_JSON *msg);
 /* launches the menu popup for a loaded menu nothing's showing */
 void ctui_wm_super_menu_check(SUPER *sv);
 /* the icon cache, started on first use */
@@ -584,13 +582,13 @@ long ctui_wm_super_wm_next_ms(const SUPER *sv, long now);
 void ctui_wm_super_wm_tick(SUPER *sv, long now);
 void ctui_wm_super_wm_reload(SUPER *sv);  /* the config changed */
 void ctui_wm_super_wm_upgrade(SUPER *sv); /* a new binary: restart it */
-void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_windows_send(SUPER *sv, int client);
 void ctui_wm_super_windows_icons(SUPER *sv); /* resolve every icon_path */
 
 /* super_switcher.c: the Alt+Tab switcher's popup */
 void ctui_wm_super_switcher_command(SUPER *sv, int client,
-                                    const CTUI_WM_JSON *msg);
+                                    const CTUI_JSON *msg);
 void ctui_wm_super_switcher_send(SUPER *sv, int client);
 void ctui_wm_super_switcher_hello(SUPER *sv, int client);
 void ctui_wm_super_switcher_gone(SUPER *sv);
@@ -598,15 +596,14 @@ long ctui_wm_super_switcher_next_ms(const SUPER *sv, long now);
 void ctui_wm_super_switcher_tick(SUPER *sv, long now);
 void ctui_wm_super_switcher_free(SUPER *sv);
 long ctui_wm_super_windows_due(const SUPER *sv, long now);
-void ctui_wm_super_window_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_window_command(SUPER *sv, int client, const CTUI_JSON *msg);
 /* the terminal zone in the window list: its strip's {"cmd":"tab",
  * "action":"state","zone","focused","tabs"} into the store; giving it the
  * keyboard (on pane window_id, tab tab_id or group group_id's tab used
  * last first; all 0 = where it is);
  * telling the WM
  * about it, if that changed (force: anyway, a new WM) */
-void ctui_wm_super_terminal_state(SUPER *sv, const CTUI_WM_JSON *msg);
+void ctui_wm_super_terminal_state(SUPER *sv, const CTUI_JSON *msg);
 /* the terminal zone got the keyboard (we gave it, or a click did): the
  * store hears it at once, whether or not its strip notices a change */
 void ctui_wm_super_terminal_focused(SUPER *sv);
@@ -615,29 +612,25 @@ void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id,
 void ctui_wm_super_terminal_wm(SUPER *sv, int force);
 void ctui_wm_super_media_apply(SUPER *sv);
 void ctui_wm_super_media_send(SUPER *sv, int client);
-void ctui_wm_super_media_command(SUPER *sv, int client,
-                                 const CTUI_WM_JSON *msg);
+void ctui_wm_super_media_command(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_volume_apply(SUPER *sv);
 void ctui_wm_super_volume_send(SUPER *sv, int client);
-void ctui_wm_super_volume_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_volume_command(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_network_apply(SUPER *sv);
 void ctui_wm_super_network_send(SUPER *sv, int client);
 long ctui_wm_super_network_due(const SUPER *sv, long now);
-void ctui_wm_super_network_command(SUPER *sv, int client,
-                                   const CTUI_WM_JSON *msg);
+void ctui_wm_super_network_command(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_battery_apply(SUPER *sv);
 void ctui_wm_super_idle_apply(SUPER *sv);
 /* the config's "outputs" onto the monitors, what differs; plugged: only
  * onto monitors that weren't there at the last call (super_outputs.c) */
 void ctui_wm_super_outputs_apply(SUPER *sv, int plugged);
 void ctui_wm_super_battery_send(SUPER *sv, int client);
-void ctui_wm_super_battery_command(SUPER *sv, int client,
-                                   const CTUI_WM_JSON *msg);
+void ctui_wm_super_battery_command(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_bluetooth_apply(SUPER *sv);
 void ctui_wm_super_bluetooth_send(SUPER *sv, int client);
 void ctui_wm_super_bluetooth_command(SUPER *sv, int client,
-                                     const CTUI_WM_JSON *msg);
+                                     const CTUI_JSON *msg);
 
 /* super_devices.c: UDisks2 and the plug-in notes */
 void ctui_wm_super_devices_apply(SUPER *sv);
@@ -657,14 +650,12 @@ void ctui_wm_super_files_stop(SUPER *sv);
 void ctui_wm_super_files_tick(SUPER *sv, long now);
 void ctui_wm_super_chooser_hello(SUPER *sv, const char *role);
 void ctui_wm_super_chooser_gone(SUPER *sv, const char *role);
-void ctui_wm_super_chooser_command(SUPER *sv, int client,
-                                   const CTUI_WM_JSON *msg);
+void ctui_wm_super_chooser_command(SUPER *sv, int client, const CTUI_JSON *msg);
 /* argv (shell-quoted) in a new tab of the terminal zone, in cwd (NULL:
  * the launcher's home) -- super_launcher.c */
 void ctui_wm_super_tab_argv(SUPER *sv, const char *cwd, char *const *argv);
 void ctui_wm_super_devices_send(SUPER *sv, int client);
-void ctui_wm_super_devices_command(SUPER *sv, int client,
-                                   const CTUI_WM_JSON *msg);
+void ctui_wm_super_devices_command(SUPER *sv, int client, const CTUI_JSON *msg);
 /* a notification action: acts on it if it's one of our plug-in notes */
 void ctui_wm_super_dev_note_action(SUPER *sv, unsigned note, const char *key);
 void ctui_wm_super_dev_notes_clear(SUPER *sv);
@@ -672,7 +663,7 @@ void ctui_wm_super_dev_notes_clear(SUPER *sv);
 /* super_clip.c: the clipboard history */
 void ctui_wm_super_clip_apply(SUPER *sv);
 void ctui_wm_super_clip_send(SUPER *sv, int client);
-void ctui_wm_super_clip_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_clip_command(SUPER *sv, int client, const CTUI_JSON *msg);
 /* writes the history file now if it has changes */
 void ctui_wm_super_clip_save_now(SUPER *sv);
 
@@ -681,8 +672,7 @@ void ctui_wm_super_agents_apply(SUPER *sv);
 /* stops them, answering what they had pending */
 void ctui_wm_super_agents_stop(SUPER *sv);
 void ctui_wm_super_prompt_send(SUPER *sv, int client);
-void ctui_wm_super_prompt_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_prompt_command(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_prompt_hello(SUPER *sv, int client);
 void ctui_wm_super_prompt_gone(SUPER *sv);
 /* the ms until something's due (-1: nothing), and doing it: sending the
@@ -692,8 +682,7 @@ void ctui_wm_super_agents_tick(SUPER *sv, long now);
 
 /* super_layout.c: the zone layout editor, and the running layout for it
  * and the backdrops (hub roles "layout:SCREEN", "backdrop:SCREEN") */
-void ctui_wm_super_layout_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_layout_command(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_layout_hello(SUPER *sv, int client, const char *screen);
 /* after the zones changed: every screen's layout to its editor/backdrop */
 void ctui_wm_super_layout_broadcast(SUPER *sv);
@@ -708,28 +697,28 @@ void ctui_wm_super_layout_forget(SUPER *sv);
 void ctui_wm_super_launcher_apply(SUPER *sv);
 void ctui_wm_super_launcher_send(SUPER *sv, int client);
 void ctui_wm_super_launcher_command(SUPER *sv, int client,
-                                    const CTUI_WM_JSON *msg);
+                                    const CTUI_JSON *msg);
 /* {"cmd":"app"} from a built-in app: open a file, a command in a tab */
-void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_launcher_icons_send(SUPER *sv);
 void ctui_wm_super_launcher_icons_clear(SUPER *sv);
 /* moves windows that arrived for a pending ctrl+Enter into the zone */
 void ctui_wm_super_place_check(SUPER *sv);
 /* appends the pinned apps to a windows snapshot */
-void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b);
+void ctui_wm_super_pinned_json(SUPER *sv, CTUI_BUF *b);
 /* super_shot.c: {"cmd":"screenshot","action":"take"|"captured"|
  * "failed"|"copy"} */
-void ctui_wm_super_shot_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_shot_command(SUPER *sv, int client, const CTUI_JSON *msg);
 /* the plugins' services ("lights" -> wiz, "mouse" -> hidpp, "keyboard" ->
  * apex) to match the
  * config */
 void ctui_wm_super_psvc_apply(SUPER *sv);
 void ctui_wm_super_psvc_stop(SUPER *sv);
 /* {"cmd":"lights"|"mouse"|"keyboard",...} from a widget, to its service */
-void ctui_wm_super_psvc_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_psvc_command(SUPER *sv, int client, const CTUI_JSON *msg);
 /* {"cmd":"window","action":"menu","id","launcher"} + where: the tasks
  * row's app menu (New window, the desktop actions, Minimize, Close) */
-void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg);
+void ctui_wm_super_task_menu(SUPER *sv, const CTUI_JSON *msg);
 /* config text with app id pinned (added last to "launcher": {"pinned"})
  * or unpinned (every entry naming it, with or without ".desktop", taken
  * out), the rest byte for byte as it was: a new string, or NULL with err */
@@ -739,27 +728,25 @@ char *ctui_wm_super_pin_text(const char *text, const char *id, int pin,
 /* super_winmenu.c: {"cmd":"window-menu",...} from the WM: a right click
  * on a title bar; {"cmd":"window","action":"do","do","id"?}: a key action
  * on a window */
-void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_JSON *msg);
 /* {"cmd":"zone-click","output","x","y"} from the WM: the pane of a
  * terminal zone under a click that gave the zone the keyboard gets it */
-void ctui_wm_super_zone_click(SUPER *sv, int client, const CTUI_WM_JSON *msg);
-void ctui_wm_super_window_do(SUPER *sv, const CTUI_WM_JSON *msg);
+void ctui_wm_super_zone_click(SUPER *sv, int client, const CTUI_JSON *msg);
+void ctui_wm_super_window_do(SUPER *sv, const CTUI_JSON *msg);
 /* {"cmd":"tab","action":"menu"|"group-menu","zone","tab","group"} +
  * where: a right click on a terminal zone's tab strip, on a tab (Arrange
  * as, New tab, grouping, Close tab) or a group's header (Fold, Ungroup,
  * Close its tabs); "repair" (super_zones.c) */
-void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_JSON *msg);
 
 /* super_start.c: {"cmd":"start", + the click (menu_click_from) or
  * "output"}: the start menu, at the start widget or centered on output */
-void ctui_wm_super_start_command(SUPER *sv, int client,
-                                 const CTUI_WM_JSON *msg);
+void ctui_wm_super_start_command(SUPER *sv, int client, const CTUI_JSON *msg);
 /* the menu itself, from the config's "start" (NULL: the default), the
  * apps, the launcher's history (NULL, 0: none) and whether there's a
  * launcher (Run…): nodes under root, the actions in out (freed with
  * ctui_wm_super_start_free()); -1 and why in err for a bad "start" */
-int ctui_wm_super_start_build(const CTUI_WM_JSON *start,
-                              const CTUI_WM_APPS *apps,
+int ctui_wm_super_start_build(const CTUI_JSON *start, const CTUI_WM_APPS *apps,
                               const CTUI_WM_HIST *hist, int hist_count,
                               int launcher, CTUI_WM_MENU_NODE *root,
                               CTUI_WM_START *out, char *err, size_t err_cap);
@@ -786,7 +773,6 @@ int ctui_wm_super_session_run(SUPER *sv, const char *action);
 /* super_session.c: {"cmd":"session","action":"menu"|"lock"|"suspend"|
  * "logout"|"reboot"|"poweroff","output"?}: the session menu (a local menu,
  * centered on output) or one of its items right away */
-void ctui_wm_super_session_command(SUPER *sv, int client,
-                                   const CTUI_WM_JSON *msg);
+void ctui_wm_super_session_command(SUPER *sv, int client, const CTUI_JSON *msg);
 
 #endif

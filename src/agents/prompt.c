@@ -3,7 +3,7 @@
 
 #include "agents/prompt.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -173,40 +173,39 @@ int ctui_wm_prompts_cancel(CTUI_WM_PROMPTS *p, unsigned id) {
   return 1;
 }
 
-static void quote_or_null(CTUI_WM_BUF *b, const char *s) {
+static void quote_or_null(CTUI_BUF *b, const char *s) {
   if (s) {
-    ctui_wm_json_quote(b, s);
+    ctui_json_quote(b, s);
   } else {
-    ctui_wm_buf_add(b, "null", 4);
+    ctui_buf_add(b, "null", 4);
   }
 }
 
-void ctui_wm_prompts_json(const CTUI_WM_PROMPTS *p, CTUI_WM_BUF *out) {
+void ctui_wm_prompts_json(const CTUI_WM_PROMPTS *p, CTUI_BUF *out) {
   if (!p->count) {
-    ctui_wm_buf_printf(out, "{\"prompt\":null,\"queued\":0}");
+    ctui_buf_printf(out, "{\"prompt\":null,\"queued\":0}");
     return;
   }
   const CTUI_WM_PROMPT *q = &p->items[0];
-  ctui_wm_buf_printf(
-      out, "{\"prompt\":{\"id\":%u,\"round\":%d,\"title\":", q->id, q->round);
-  ctui_wm_json_quote(out, q->title);
-  ctui_wm_buf_printf(out, ",\"text\":");
-  ctui_wm_json_quote(out, q->text);
-  ctui_wm_buf_printf(out, ",\"error\":");
+  ctui_buf_printf(out, "{\"prompt\":{\"id\":%u,\"round\":%d,\"title\":", q->id,
+                  q->round);
+  ctui_json_quote(out, q->title);
+  ctui_buf_printf(out, ",\"text\":");
+  ctui_json_quote(out, q->text);
+  ctui_buf_printf(out, ",\"error\":");
   quote_or_null(out, q->error);
-  ctui_wm_buf_printf(out, ",\"accept\":");
-  ctui_wm_json_quote(out, q->accept);
-  ctui_wm_buf_printf(out, ",\"busy\":%s,\"fields\":[",
-                     q->busy ? "true" : "false");
+  ctui_buf_printf(out, ",\"accept\":");
+  ctui_json_quote(out, q->accept);
+  ctui_buf_printf(out, ",\"busy\":%s,\"fields\":[", q->busy ? "true" : "false");
   for (int i = 0; i < q->field_count; i++) {
     const CTUI_WM_PROMPT_FIELD *f = &q->fields[i];
-    ctui_wm_buf_printf(out, "%s{\"label\":", i ? "," : "");
-    ctui_wm_json_quote(out, f->label);
-    ctui_wm_buf_printf(out, ",\"value\":");
-    ctui_wm_json_quote(out, f->secret || !f->value ? "" : f->value);
-    ctui_wm_buf_printf(out, ",\"secret\":%s}", f->secret ? "true" : "false");
+    ctui_buf_printf(out, "%s{\"label\":", i ? "," : "");
+    ctui_json_quote(out, f->label);
+    ctui_buf_printf(out, ",\"value\":");
+    ctui_json_quote(out, f->secret || !f->value ? "" : f->value);
+    ctui_buf_printf(out, ",\"secret\":%s}", f->secret ? "true" : "false");
   }
-  ctui_wm_buf_printf(out, "]},\"queued\":%d}", p->count);
+  ctui_buf_printf(out, "]},\"queued\":%d}", p->count);
 }
 
 char *ctui_wm_prompt_untrusted(const char *in, size_t max, char *out,

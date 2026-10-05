@@ -3,7 +3,7 @@
 
 #include "services/tray.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -176,9 +176,9 @@ void ctui_wm_tray_set(CTUI_WM_TRAY_ITEM *item, const char *prop,
   }
 }
 
-static void json_field(CTUI_WM_BUF *out, const char *name, const char *v) {
-  ctui_wm_buf_printf(out, ",\"%s\":", name);
-  ctui_wm_json_quote(out, v ? v : "");
+static void json_field(CTUI_BUF *out, const char *name, const char *v) {
+  ctui_buf_printf(out, ",\"%s\":", name);
+  ctui_json_quote(out, v ? v : "");
 }
 
 int ctui_wm_tray_has_menu(const CTUI_WM_TRAY_ITEM *item) {
@@ -187,17 +187,17 @@ int ctui_wm_tray_has_menu(const CTUI_WM_TRAY_ITEM *item) {
          strcmp(item->menu, "/NO_DBUSMENU") != 0;
 }
 
-void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "{\"tray\":[", 9);
+void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_BUF *out) {
+  ctui_buf_add(out, "{\"tray\":[", 9);
   int first = 1;
   for (int i = 0; i < t->count; i++) {
     const CTUI_WM_TRAY_ITEM *item = &t->items[i];
     if (!item->loaded) {
       continue;
     }
-    ctui_wm_buf_add(out, first ? "{\"key\":" : ",{\"key\":", first ? 7 : 8);
+    ctui_buf_add(out, first ? "{\"key\":" : ",{\"key\":", first ? 7 : 8);
     first = 0;
-    ctui_wm_json_quote(out, item->key);
+    ctui_json_quote(out, item->key);
     json_field(out, "id", item->id);
     json_field(out, "title", item->title);
     json_field(out, "icon", item->icon);
@@ -205,10 +205,10 @@ void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_WM_BUF *out) {
     json_field(out, "status", item->status);
     json_field(out, "category", item->category);
     json_field(out, "tooltip", item->tooltip);
-    ctui_wm_buf_printf(out, ",\"menu\":%s}",
-                       ctui_wm_tray_has_menu(item) ? "true" : "false");
+    ctui_buf_printf(out, ",\"menu\":%s}",
+                    ctui_wm_tray_has_menu(item) ? "true" : "false");
   }
-  ctui_wm_buf_add(out, "]}", 2);
+  ctui_buf_add(out, "]}", 2);
 }
 
 /* --- host: items and their properties --- */

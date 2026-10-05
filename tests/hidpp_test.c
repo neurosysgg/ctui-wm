@@ -19,9 +19,9 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static CTUI_WM_JSON *parse(const char *text) {
+static CTUI_JSON *parse(const char *text) {
   char err[128] = "";
-  return ctui_wm_json_parse(text, err, sizeof err);
+  return ctui_json_parse(text, err, sizeof err);
 }
 
 /* --- a fake mouse: the Superlight 2's features at its indices --- */
@@ -195,18 +195,18 @@ static void test_mouse(void) {
            "{\"state\":\"%s/mouse.json\",\"presets\":[800,"
            "1625]}",
            dir);
-  CTUI_WM_JSON *s = parse(cfg);
+  CTUI_JSON *s = parse(cfg);
   CTUI_WM_HIDPP h;
   char err[256] = "";
   CTUI_TEST_ASSERT(ctui_wm_hidpp_init(&h, s, err, sizeof err) == 0 &&
                        h.preset_n == 2,
                    "init: the state path and presets");
-  ctui_wm_json_free(s);
-  CTUI_WM_JSON *bad = parse("{\"presets\":[5]}");
+  ctui_json_free(s);
+  CTUI_JSON *bad = parse("{\"presets\":[5]}");
   CTUI_WM_HIDPP h2;
   CTUI_TEST_ASSERT(ctui_wm_hidpp_init(&h2, bad, err, sizeof err) == -1,
                    "init: a preset that isn't a DPI is refused");
-  ctui_wm_json_free(bad);
+  ctui_json_free(bad);
   h.changed = on_changed;
 
   int sp[2];
@@ -231,7 +231,7 @@ static void test_mouse(void) {
   CTUI_TEST_ASSERT(f.mode == 1 && f.dpi == 2800,
                    "no wants: the mouse is left as it is");
 
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   int n = 0;
   ctui_wm_hidpp_extras(&h, &b, &n);
   CTUI_TEST_ASSERT(n == 1 && strstr(b.s, "\"note\":\"2800 dpi\"") &&
@@ -245,12 +245,12 @@ static void test_mouse(void) {
   free(b.s);
 
   /* a change: host mode, then the settings, kept in the state file */
-  CTUI_WM_JSON *cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\","
-                            "\"action\":\"set\",\"dpi\":1625}");
+  CTUI_JSON *cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\","
+                         "\"action\":\"set\",\"dpi\":1625}");
   CTUI_TEST_ASSERT(ctui_wm_hidpp_command(&h, cmd, now) == 1 && d->dpi == 1650 &&
                        !d->onboard,
                    "set dpi: snapped, the store in host mode at once");
-  ctui_wm_json_free(cmd);
+  ctui_json_free(cmd);
   pump(&h, d, &f, now);
   CTUI_TEST_ASSERT(f.mode == 2 && f.dpi == 1650 && f.lod == 2,
                    "set dpi: the mouse went to host mode with it (lift-off "
@@ -258,19 +258,19 @@ static void test_mouse(void) {
   cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
               "\"set\",\"rate\":2000,\"lod\":0}");
   ctui_wm_hidpp_command(&h, cmd, now);
-  ctui_wm_json_free(cmd);
+  ctui_json_free(cmd);
   pump(&h, d, &f, now);
   CTUI_TEST_ASSERT(f.rate_bit == 4 && f.lod == 0 && f.dpi == 1650,
                    "set rate + lift-off");
   cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
               "\"set\",\"rate\":3000}");
   ctui_wm_hidpp_command(&h, cmd, now);
-  ctui_wm_json_free(cmd);
+  ctui_json_free(cmd);
   CTUI_TEST_ASSERT(d->rate == 2000, "a rate the mouse hasn't got is ignored");
   cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
               "\"set\",\"dpi_step\":1}");
   ctui_wm_hidpp_command(&h, cmd, now);
-  ctui_wm_json_free(cmd);
+  ctui_json_free(cmd);
   pump(&h, d, &f, now);
   CTUI_TEST_ASSERT(d->dpi == 1700 && f.dpi == 1700, "dpi_step: the next one");
 
@@ -278,7 +278,7 @@ static void test_mouse(void) {
   snprintf(cfg, sizeof cfg, "{\"state\":\"%s/mouse.json\"}", dir);
   s = parse(cfg);
   ctui_wm_hidpp_init(&h3, s, err, sizeof err);
-  ctui_wm_json_free(s);
+  ctui_json_free(s);
   const CTUI_WM_HIDPP_WANT *w = NULL;
   CTUI_TEST_ASSERT(ctui_wm_hidpp_load(&h3) == 0 &&
                        (w = ctui_wm_hidpp_want(&h3, "54-71-1b-10")) &&
@@ -305,7 +305,7 @@ static void test_mouse(void) {
   cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
               "\"set\",\"dpi\":800}");
   ctui_wm_hidpp_command(&h, cmd, now);
-  ctui_wm_json_free(cmd);
+  ctui_json_free(cmd);
   pump(&h, d, &f, now);
   CTUI_TEST_ASSERT(ctui_wm_hidpp_next_ms(&h, now) == CTUI_WM_HIDPP_TIMEOUT_MS,
                    "a request in flight: due at its timeout");
@@ -315,7 +315,7 @@ static void test_mouse(void) {
   CTUI_TEST_ASSERT(!d->online && d->queued == 0 && changes == 1 &&
                        ctui_wm_hidpp_next_ms(&h, now) == CTUI_WM_HIDPP_RETRY_MS,
                    "timeout: offline, told, retried later");
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   n = 0;
   ctui_wm_hidpp_extras(&h, &b, &n);
   CTUI_TEST_ASSERT(n == 1 && strstr(b.s, "\"note\":\"asleep\"") &&
@@ -327,7 +327,7 @@ static void test_mouse(void) {
   CTUI_TEST_ASSERT(ctui_wm_hidpp_command(&h, cmd, now) == 0 &&
                        ctui_wm_hidpp_want(&h, "54-71-1b-10")->dpi == 1200,
                    "a change while asleep is kept for its wake");
-  ctui_wm_json_free(cmd);
+  ctui_json_free(cmd);
 
   /* the receiver answers for it while it sleeps */
   f.mute = 0;
@@ -351,7 +351,7 @@ static void test_mouse(void) {
   CTUI_TEST_ASSERT(ctui_wm_hidpp_command(&h, cmd, now) == 1 && d->onboard &&
                        !ctui_wm_hidpp_want(&h, "54-71-1b-10"),
                    "onboard: back to the profile, nothing kept");
-  ctui_wm_json_free(cmd);
+  ctui_json_free(cmd);
   f.dpi = 2800; /* the profile's */
   pump(&h, d, &f, now);
   CTUI_TEST_ASSERT(f.mode == 1 && d->dpi == 2800 && d->profile == 1,
@@ -360,14 +360,14 @@ static void test_mouse(void) {
               "\"dpi\":800}");
   CTUI_TEST_ASSERT(ctui_wm_hidpp_command(&h, cmd, now) == 0,
                    "another serial isn't ours");
-  ctui_wm_json_free(cmd);
+  ctui_json_free(cmd);
 
   /* a feature error mid-way doesn't stall the queue */
   unsigned char e[20] = {0x11, 1, 0xff, F_DPI, 0x5b, 0x02};
   cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
               "\"set\",\"dpi\":800,\"rate\":500}");
   ctui_wm_hidpp_command(&h, cmd, now);
-  ctui_wm_json_free(cmd);
+  ctui_json_free(cmd);
   unsigned char q[64];
   while (recv(sp[1], q, sizeof q, MSG_DONTWAIT) > 0) {
     if (q[2] == F_DPI) {
@@ -413,12 +413,12 @@ static const char SNAPSHOT[] =
 static void test_batview(void) {
   CTUI_WM_BATVIEW bv = ctui_wm_batview_make();
   bv.zone = "DP-1/widgets";
-  CTUI_WM_JSON *msg = parse(SNAPSHOT);
+  CTUI_JSON *msg = parse(SNAPSHOT);
   CTUI_TEST_ASSERT(
       ctui_wm_batview_load(&bv, msg) && bv.count == 2 && bv.devices[0].note &&
           strcmp(bv.devices[0].widget, "hidpp") == 0 && !bv.devices[1].note,
       "batview: the extra lands on the battery with its serial");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   int rows = 3, cols = 40;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   CTUI_WIDGET w =
@@ -461,12 +461,12 @@ static int find_col(CTUI_SCREEN *screen, int row, const char *text) {
 static void test_view(void) {
   CTUI_WM_HIDPPVIEW v = ctui_wm_hidppview_make();
   v.want = strdup("54-71-1b-10");
-  CTUI_WM_JSON *msg = parse(SNAPSHOT);
+  CTUI_JSON *msg = parse(SNAPSHOT);
   CTUI_TEST_ASSERT(ctui_wm_hidppview_load(&v, msg) && v.count == 1 && !v.want &&
                        v.mice[0].rate_n == 7 && v.mice[0].onboard &&
                        v.mice[0].lod == 2,
                    "view: the mice from the extras");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   int rows = 5, cols = 56;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   CTUI_WIDGET w =

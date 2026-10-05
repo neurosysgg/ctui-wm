@@ -152,9 +152,9 @@ int main(void) {
   st.w = 2560, st.h = 1440, st.scale = 1.45, st.unsaved = 1;
   memcpy(st.zones, z, sizeof(*z) * (size_t)n);
   st.count = n;
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_layout_state_write(&b, &st);
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && ctui_wm_layout_state_read(msg, &back) == 0 &&
                        strcmp(back.screen, "DP-1") == 0 && back.w == 2560 &&
                        back.scale == 1.45 && back.unsaved && back.count == n &&
@@ -163,7 +163,7 @@ int main(void) {
   CTUI_TEST_ASSERT(back.zones[top].edge == CTUI_WM_EDGE_TOP &&
                        back.zones[dock].edge == CTUI_WM_EDGE_BOTTOM,
                    "edges included");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   free(b.s);
 
   /* one zone twice (a hub message, or a config key given twice) would be

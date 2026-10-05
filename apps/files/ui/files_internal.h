@@ -244,7 +244,7 @@ void ctui_wm_files_ui_quit_app(void);
 void ctui_wm_files_ui_choose_filter_next(void);
 void ctui_wm_files_ui_choose_accept(void);
 int ctui_wm_files_ui_on_choose_message(CTUI_WM_HUBCONN *conn,
-                                       const CTUI_WM_JSON *msg);
+                                       const CTUI_JSON *msg);
 
 /* draw.c: layout and drawing; makes the widgets */
 void ctui_wm_files_ui_widgets_make(void);

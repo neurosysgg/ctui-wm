@@ -22,7 +22,7 @@ static void opml_attr(const CTUI_WM_XML *x, const char *name, char *out,
   if (!ctui_wm_xml_attr(x, name, &v, &len)) {
     return;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_xml_unescape(v, len, &b);
   if (b.s) {
     snprintf(out, cap, "%s", b.s);
@@ -94,7 +94,7 @@ int ctui_wm_feeds_opml_import(CTUI_WM_FEEDS *s, const char *doc, size_t n,
   return im.added;
 }
 
-static void xml_attr_esc(CTUI_WM_BUF *b, const char *s) {
+static void xml_attr_esc(CTUI_BUF *b, const char *s) {
   for (; *s; s++) {
     switch (*s) {
     case '&':
@@ -113,14 +113,14 @@ static void xml_attr_esc(CTUI_WM_BUF *b, const char *s) {
       ctui_wm_feeds_put(b, "&#10;");
       break;
     default:
-      ctui_wm_buf_add(b, s, 1);
+      ctui_buf_add(b, s, 1);
     }
   }
 }
 
-static void opml_feed(CTUI_WM_BUF *b, const CTUI_WM_FEEDS_FEED *f,
+static void opml_feed(CTUI_BUF *b, const CTUI_WM_FEEDS_FEED *f,
                       const char *indent) {
-  ctui_wm_buf_printf(b, "%s<outline type=\"rss\" text=\"", indent);
+  ctui_buf_printf(b, "%s<outline type=\"rss\" text=\"", indent);
   xml_attr_esc(b, ctui_wm_feeds_label(f));
   ctui_wm_feeds_put(b, "\" xmlUrl=\"");
   xml_attr_esc(b, f->url);
@@ -132,7 +132,7 @@ static void opml_feed(CTUI_WM_BUF *b, const CTUI_WM_FEEDS_FEED *f,
 }
 
 int ctui_wm_feeds_opml_export(const CTUI_WM_FEEDS *s, char **out) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_feeds_put(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                         "<opml version=\"2.0\">\n<head><title>ctui-feeds"
                         "</title></head>\n<body>\n");

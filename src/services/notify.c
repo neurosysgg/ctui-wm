@@ -3,7 +3,7 @@
 
 #include "services/notify.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -337,36 +337,36 @@ int ctui_wm_notify_popups(const CTUI_WM_NOTIFY *n) {
   return count;
 }
 
-void ctui_wm_notify_json(const CTUI_WM_NOTIFY *n, CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "{\"notifications\":[", 18);
+void ctui_wm_notify_json(const CTUI_WM_NOTIFY *n, CTUI_BUF *out) {
+  ctui_buf_add(out, "{\"notifications\":[", 18);
   for (int i = n->count - 1; i >= 0; i--) {
     const CTUI_WM_NOTE *note = &n->notes[i];
-    ctui_wm_buf_printf(
-        out, "%s{\"id\":%u,\"app\":", i == n->count - 1 ? "" : ",", note->id);
-    ctui_wm_json_quote(out, note->app);
-    ctui_wm_buf_add(out, ",\"summary\":", 11);
-    ctui_wm_json_quote(out, note->summary);
+    ctui_buf_printf(out, "%s{\"id\":%u,\"app\":", i == n->count - 1 ? "" : ",",
+                    note->id);
+    ctui_json_quote(out, note->app);
+    ctui_buf_add(out, ",\"summary\":", 11);
+    ctui_json_quote(out, note->summary);
     if (note->icon_path && *note->icon_path) {
-      ctui_wm_buf_add(out, ",\"icon_path\":", 13);
-      ctui_wm_json_quote(out, note->icon_path);
+      ctui_buf_add(out, ",\"icon_path\":", 13);
+      ctui_json_quote(out, note->icon_path);
     }
-    ctui_wm_buf_add(out, ",\"body\":", 8);
-    ctui_wm_json_quote(out, note->body);
-    ctui_wm_buf_printf(out,
-                       ",\"urgency\":%d,\"time\":%lld,\"popup\":%s,"
-                       "\"actions\":[",
-                       note->urgency, (long long)note->time,
-                       note->popup_until ? "true" : "false");
+    ctui_buf_add(out, ",\"body\":", 8);
+    ctui_json_quote(out, note->body);
+    ctui_buf_printf(out,
+                    ",\"urgency\":%d,\"time\":%lld,\"popup\":%s,"
+                    "\"actions\":[",
+                    note->urgency, (long long)note->time,
+                    note->popup_until ? "true" : "false");
     for (int a = 0; a < note->action_count; a++) {
-      ctui_wm_buf_add(out, a ? ",[" : "[", a ? 2 : 1);
-      ctui_wm_json_quote(out, note->actions[a * 2]);
-      ctui_wm_buf_add(out, ",", 1);
-      ctui_wm_json_quote(out, note->actions[a * 2 + 1]);
-      ctui_wm_buf_add(out, "]", 1);
+      ctui_buf_add(out, a ? ",[" : "[", a ? 2 : 1);
+      ctui_json_quote(out, note->actions[a * 2]);
+      ctui_buf_add(out, ",", 1);
+      ctui_json_quote(out, note->actions[a * 2 + 1]);
+      ctui_buf_add(out, "]", 1);
     }
-    ctui_wm_buf_add(out, "]}", 2);
+    ctui_buf_add(out, "]}", 2);
   }
-  ctui_wm_buf_add(out, "]}", 2);
+  ctui_buf_add(out, "]}", 2);
 }
 
 /* --- DBus --- */

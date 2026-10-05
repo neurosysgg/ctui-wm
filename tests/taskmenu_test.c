@@ -41,14 +41,14 @@ int main(void) {
 
   /* a pinned app's button, its desktop file gone since the row was drawn */
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(
+  CTUI_JSON *msg = ctui_json_parse(
       "{\"cmd\": \"task-menu\", \"id\": \"gone.desktop\", \"launcher\": true,"
       " \"zone\": \"DP-1/bar\", \"col\": 3, \"rows\": 1}",
       err, sizeof err);
   ctui_wm_super_task_menu(&sv, msg);
   CTUI_TEST_ASSERT(!sv.menu.open,
                    "a pinned app that's gone: no menu (and no crash)");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   ctui_wm_apps_free(&sv.launcher.apps);
 
   /* pinning edits the config in place: the user's lines stay */
@@ -56,42 +56,41 @@ int main(void) {
                     "    \"pinned\": [\"a.desktop\", \"zen.desktop\",\n"
                     "               \"b.desktop\"],\n  },\n}\n";
   char *t = ctui_wm_super_pin_text(cfg, "c.desktop", 1, err, sizeof err);
-  CTUI_WM_JSON *v = t ? ctui_wm_json_parse(t, err, sizeof err) : NULL;
-  const CTUI_WM_JSON *p =
-      ctui_wm_json_get(ctui_wm_json_get(v, "launcher"), "pinned");
+  CTUI_JSON *v = t ? ctui_json_parse(t, err, sizeof err) : NULL;
+  const CTUI_JSON *p = ctui_json_get(ctui_json_get(v, "launcher"), "pinned");
   CTUI_TEST_ASSERT(p && p->count == 4 &&
                        strcmp(p->items[3].string, "c.desktop") == 0,
                    "pin: the app goes last");
   CTUI_TEST_ASSERT(t && strstr(t, "// apps") &&
                        strstr(t, "[\"a.desktop\", \"zen.desktop\",\n"),
                    "pin: comments and the other items' lines kept");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   free(t);
   t = ctui_wm_super_pin_text(cfg, "zen", 0, err, sizeof err);
-  v = t ? ctui_wm_json_parse(t, err, sizeof err) : NULL;
-  p = ctui_wm_json_get(ctui_wm_json_get(v, "launcher"), "pinned");
+  v = t ? ctui_json_parse(t, err, sizeof err) : NULL;
+  p = ctui_json_get(ctui_json_get(v, "launcher"), "pinned");
   CTUI_TEST_ASSERT(p && p->count == 2 &&
                        strcmp(p->items[0].string, "a.desktop") == 0 &&
                        strcmp(p->items[1].string, "b.desktop") == 0,
                    "unpin: by id with or without .desktop");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   free(t);
   t = ctui_wm_super_pin_text(cfg, "a.desktop", 1, err, sizeof err);
   CTUI_TEST_ASSERT(t && strcmp(t, cfg) == 0, "pin: already pinned = as is");
   free(t);
   t = ctui_wm_super_pin_text("{ \"launcher\": {} }", "a.desktop", 1, err,
                              sizeof err);
-  v = t ? ctui_wm_json_parse(t, err, sizeof err) : NULL;
-  p = ctui_wm_json_get(ctui_wm_json_get(v, "launcher"), "pinned");
+  v = t ? ctui_json_parse(t, err, sizeof err) : NULL;
+  p = ctui_json_get(ctui_json_get(v, "launcher"), "pinned");
   CTUI_TEST_ASSERT(p && p->count == 1, "pin: no list yet = a new one");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   free(t);
   t = ctui_wm_super_pin_text("{ \"launcher\": { \"pinned\": [\"x\"] } }", "x",
                              0, err, sizeof err);
-  v = t ? ctui_wm_json_parse(t, err, sizeof err) : NULL;
-  p = ctui_wm_json_get(ctui_wm_json_get(v, "launcher"), "pinned");
+  v = t ? ctui_json_parse(t, err, sizeof err) : NULL;
+  p = ctui_json_get(ctui_json_get(v, "launcher"), "pinned");
   CTUI_TEST_ASSERT(p && p->count == 0, "unpin: the last one = an empty list");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   free(t);
 
   /* through the menu: a pinned app's entry offers Unpin, which edits the
@@ -116,12 +115,12 @@ int main(void) {
   sv.config_path = cfg_path;
   sv.launcher_on = 1;
   CTUI_TEST_ASSERT(sv.cfg != NULL, "the scratch config loads (%s)", err);
-  msg = ctui_wm_json_parse(
+  msg = ctui_json_parse(
       "{\"cmd\": \"task-menu\", \"id\": \"zen.desktop\", \"launcher\": true,"
       " \"zone\": \"DP-1/bar\", \"col\": 3, \"rows\": 1}",
       err, sizeof err);
   ctui_wm_super_task_menu(&sv, msg);
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   const CTUI_WM_MENU_NODE *pin = NULL;
   for (int i = 0; sv.menu.open && i < sv.menu.root.count; i++) {
     const CTUI_WM_MENU_NODE *n = &sv.menu.root.children[i];

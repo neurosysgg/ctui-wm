@@ -150,7 +150,7 @@ extern char g_name_at[512]; /* where a new branch or tag goes, the old name */
 extern char g_confirm_text[4300], g_confirm_what[64];
 extern const char *g_confirm_args[12];
 extern char g_confirm_arg[4096];
-extern CTUI_WM_BUF g_confirm_patch;
+extern CTUI_BUF g_confirm_patch;
 extern int g_confirm_moves;
 
 extern char g_status[512];
@@ -192,7 +192,7 @@ void ctui_wm_git_st_select(int row, int dir);
 void ctui_wm_git_status_refresh(void);
 void ctui_wm_git_status_clear(void);
 void ctui_wm_git_op_start(const char *what, const char *const *args,
-                          const CTUI_WM_BUF *patch, int moves);
+                          const CTUI_BUF *patch, int moves);
 void ctui_wm_git_st_toggle_file(void);
 void ctui_wm_git_st_toggle_hunk(void);
 void ctui_wm_git_confirm_ask(const char *title, const char *yes,

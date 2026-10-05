@@ -16,9 +16,9 @@
 #include <time.h>
 #include <unistd.h>
 
-static CTUI_WM_JSON *parse(const char *text) {
+static CTUI_JSON *parse(const char *text) {
   char err[128] = "";
-  return ctui_wm_json_parse(text, err, sizeof err);
+  return ctui_json_parse(text, err, sizeof err);
 }
 
 /* --- a fake board: what was sent --- */
@@ -199,7 +199,7 @@ static void test_config(void) {
       {"[]", 0},
   };
   for (size_t i = 0; i < sizeof CASES / sizeof *CASES; i++) {
-    CTUI_WM_JSON *s = parse(CASES[i].text);
+    CTUI_JSON *s = parse(CASES[i].text);
     CTUI_WM_APEX k;
     char err[128] = "";
     int r = ctui_wm_apex_init(&k, s, err, sizeof err);
@@ -207,7 +207,7 @@ static void test_config(void) {
     snprintf(what, sizeof what, "config %s: %s", CASES[i].text,
              CASES[i].ok ? "fine" : "refused with why");
     CTUI_TEST_ASSERT(CASES[i].ok ? r == 0 : r < 0 && err[0], "%s", what);
-    ctui_wm_json_free(s);
+    ctui_json_free(s);
   }
   CTUI_WM_APEX k;
   char err[128];
@@ -222,12 +222,12 @@ static void test_config(void) {
 static void test_service(void) {
   setenv("TZ", "UTC", 1);
   tzset();
-  CTUI_WM_JSON *s =
+  CTUI_JSON *s =
       parse("{\"blank_after\":60,\"shift_every\":30,\"color\":\"#0000ff\"}");
   CTUI_WM_APEX k;
   char err[128];
   ctui_wm_apex_init(&k, s, err, sizeof err);
-  ctui_wm_json_free(s);
+  ctui_json_free(s);
   k.send = fake_send;
   k.wall = fake_wall;
   sent_n = 0;
@@ -299,49 +299,49 @@ static void test_service(void) {
                    "events: kinds kept once each, not activity");
 
   /* commands */
-  CTUI_WM_JSON *m = parse("{\"cmd\":\"keyboard\",\"action\":\"blank\"}");
+  CTUI_JSON *m = parse("{\"cmd\":\"keyboard\",\"action\":\"blank\"}");
   CTUI_TEST_ASSERT(ctui_wm_apex_command(&k, m, 231000) && k.held_dark &&
                        lit(last_frame()) == 0,
                    "blank: dark at once");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   ctui_wm_apex_input(&k, 2, key, 8, 232000);
   CTUI_TEST_ASSERT(lit(last_frame()) == 0, "blank: keys don't wake it");
   m = parse("{\"cmd\":\"keyboard\",\"action\":\"wake\"}");
   CTUI_TEST_ASSERT(ctui_wm_apex_command(&k, m, 233000) && !k.held_dark &&
                        lit(last_frame()) > 0,
                    "wake: the clock back");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse("{\"cmd\":\"keyboard\",\"action\":\"show\",\"what\":\"none\"}");
   CTUI_TEST_ASSERT(ctui_wm_apex_command(&k, m, 234000) &&
                        lit(last_frame()) == 0,
                    "show none: dark");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse("{\"cmd\":\"keyboard\",\"action\":\"show\",\"what\":\"x\"}");
   CTUI_TEST_ASSERT(!ctui_wm_apex_command(&k, m, 234000),
                    "show: an unknown program isn't ours");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse(
       "{\"cmd\":\"keyboard\",\"action\":\"color\",\"value\":\"#ff0000\"}");
   n = sent_n;
   CTUI_TEST_ASSERT(ctui_wm_apex_command(&k, m, 235000) && sent_n == n + 1 &&
                        sent[n].buf[1] == 0x3a && sent[n].buf[4] == 0xff,
                    "color: every key red");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse("{\"cmd\":\"keyboard\",\"action\":\"color\",\"value\":\"\"}");
   CTUI_TEST_ASSERT(ctui_wm_apex_command(&k, m, 235000) && sent_n == n + 2 &&
                        !sent[n + 1].feature && sent[n + 1].buf[1] == 0x3b &&
                        !k.lit_rgb,
                    "color \"\": the board's own lighting back (0x3b)");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse("{\"cmd\":\"keyboard\",\"action\":\"reboot\"}");
   CTUI_TEST_ASSERT(!ctui_wm_apex_command(&k, m, 235000),
                    "an unknown action isn't ours");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
 
   m = parse(
       "{\"cmd\":\"keyboard\",\"action\":\"color\",\"value\":\"#00ff00\"}");
   ctui_wm_apex_command(&k, m, 236000);
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   n = sent_n;
   ctui_wm_apex_free(&k);
   CTUI_TEST_ASSERT(sent_n == n + 2 && sent[n].buf[0] == 0x61 &&

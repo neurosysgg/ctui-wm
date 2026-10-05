@@ -3,7 +3,7 @@
 
 #include "msg.h"
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include <stddef.h>
 
@@ -26,10 +26,10 @@ int ctui_wm_mail_addrs(const char *typed, CTUI_WM_MAIL_ADDR **out, int *n,
                        char *err, size_t err_cap);
 /* a as a header shows it, appended to b ("Anna Berg <a@x.org>", quoted or
  * encoded where it must be) */
-void ctui_wm_mail_addr_format(const CTUI_WM_MAIL_ADDR *a, CTUI_WM_BUF *b);
+void ctui_wm_mail_addr_format(const CTUI_WM_MAIL_ADDR *a, CTUI_BUF *b);
 /* a as it's typed (a To field's text), appended to b: the name as it
  * reads, quoted where a comma or such would split it */
-void ctui_wm_mail_addr_typed(const CTUI_WM_MAIL_ADDR *a, CTUI_WM_BUF *b);
+void ctui_wm_mail_addr_typed(const CTUI_WM_MAIL_ADDR *a, CTUI_BUF *b);
 
 typedef struct {
   const char *from_name, *from_addr;
@@ -70,7 +70,7 @@ void ctui_wm_mail_re_subject(const char *subject, int forward, char *out,
  * all, the others it went to as Cc, us left out. Lists as typed, into to
  * and cc */
 void ctui_wm_mail_reply_to(const CTUI_WM_MAIL_HEAD *h, const char *me, int all,
-                           CTUI_WM_BUF *to, CTUI_WM_BUF *cc);
+                           CTUI_BUF *to, CTUI_BUF *cc);
 /* a reply's body: two empty lines to write in, "On DATE, WHO wrote:",
  * then text quoted ("> ", and ">" before a line already quoted). A new
  * string, or NULL */

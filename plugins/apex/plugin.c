@@ -26,7 +26,7 @@ static int apex_init(const CTUI_WM_CONFIG *cfg) {
   return 0;
 }
 
-static int svc_command(CTUI_WM_SERVICE *s, const CTUI_WM_JSON *msg) {
+static int svc_command(CTUI_WM_SERVICE *s, const CTUI_JSON *msg) {
   return ctui_wm_apex_command(s->impl, msg, now_ms());
 }
 static int svc_prepare(CTUI_WM_SERVICE *s, struct pollfd *pfd) {

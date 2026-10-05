@@ -19,7 +19,7 @@ int g_zone_sel;             /* the zone whose widgets are shown */
 static CTUI_WM_ZPATH g_zat; /* the widget whose children are listed */
 static int g_zback[CTUI_WM_ZPATH_MAX]; /* the selection one level up */
 
-void ctui_wm_settings_zones_load(const CTUI_WM_JSON *doc) {
+void ctui_wm_settings_zones_load(const CTUI_JSON *doc) {
   ctui_wm_zones_free(&g_zones);
   ctui_wm_zones_load(doc, &g_zones);
   g_zones_table.count = g_zones.count;
@@ -82,10 +82,10 @@ static unsigned char widget_fg(void *ctx, int row) {
 static int zone_show(void) {
   char err[256];
   char *text = ctui_wm_jsonedit_load(g_sh.config, err, sizeof err);
-  CTUI_WM_JSON *doc = text ? ctui_wm_json_parse(text, NULL, 0) : NULL;
+  CTUI_JSON *doc = text ? ctui_json_parse(text, NULL, 0) : NULL;
   ctui_wm_widgets_free(&g_widgets);
   int rc = doc ? ctui_wm_widgets_load(doc, &g_zat, &g_widgets) : -1;
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   free(text);
   g_widgets_table.count = rc == 0 ? g_widgets.count : 0;
   ctui_table_select(&g_widgets_table, 0);
@@ -158,7 +158,7 @@ static void zone_up(void) {
 enum { Z_SWAP, Z_REMOVE, Z_INSERT, Z_SIZE };
 static int g_zop, g_zi;
 static char g_zsize[sizeof g_dlg_buf];
-static CTUI_WM_JSON g_zwidget; /* Z_INSERT's */
+static CTUI_JSON g_zwidget; /* Z_INSERT's */
 
 static char *zone_write(const char *text, char *err, size_t cap) {
   switch (g_zop) {
@@ -227,7 +227,7 @@ static void zone_size_ask(int i, const char *size, const char *problem) {
 /* adding: the kind picked, then (if it needs one) its value asked */
 static CTUI_WM_XKB_ITEM g_kind_items[32];
 static const CTUI_WM_WIDGET_KIND *g_add_kind;
-static CTUI_WM_JSON g_add_vals[2];
+static CTUI_JSON g_add_vals[2];
 static char *g_add_keys[2];
 
 /* a new zone being made: its screen and name, then the widget picked for
@@ -241,29 +241,29 @@ static void zone_new_commit(void);
  * row or column gets a clock to start from */
 static void widget_build(const char *value) {
   g_add_keys[0] = "widget";
-  g_add_vals[0] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
-                                 .string = (char *)g_add_kind->name};
-  g_zwidget = (CTUI_WM_JSON){.type = CTUI_WM_JSON_OBJECT,
-                             .count = 1,
-                             .items = g_add_vals,
-                             .keys = g_add_keys};
+  g_add_vals[0] =
+      (CTUI_JSON){.type = CTUI_JSON_STRING, .string = (char *)g_add_kind->name};
+  g_zwidget = (CTUI_JSON){.type = CTUI_JSON_OBJECT,
+                          .count = 1,
+                          .items = g_add_vals,
+                          .keys = g_add_keys};
   if (g_add_kind->needs) {
     g_add_keys[1] = (char *)g_add_kind->needs;
     g_add_vals[1] =
-        (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING, .string = (char *)value};
+        (CTUI_JSON){.type = CTUI_JSON_STRING, .string = (char *)value};
     g_zwidget.count = 2;
   }
-  CTUI_WM_JSON kid[1], kids;
+  CTUI_JSON kid[1], kids;
   char *kid_key[1] = {"widget"};
-  CTUI_WM_JSON kid_name = {.type = CTUI_WM_JSON_STRING, .string = "clock"};
+  CTUI_JSON kid_name = {.type = CTUI_JSON_STRING, .string = "clock"};
   if (strcmp(g_add_kind->name, "row") == 0 ||
       strcmp(g_add_kind->name, "column") == 0) {
     /* a container needs a widget in it: a clock to start from */
-    kid[0] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_OBJECT,
-                            .count = 1,
-                            .items = &kid_name,
-                            .keys = kid_key};
-    kids = (CTUI_WM_JSON){.type = CTUI_WM_JSON_ARRAY, .count = 1, .items = kid};
+    kid[0] = (CTUI_JSON){.type = CTUI_JSON_OBJECT,
+                         .count = 1,
+                         .items = &kid_name,
+                         .keys = kid_key};
+    kids = (CTUI_JSON){.type = CTUI_JSON_ARRAY, .count = 1, .items = kid};
     g_add_keys[1] = "children";
     g_add_vals[1] = kids;
     g_zwidget.count = 2;
@@ -345,10 +345,10 @@ static void zone_add(void) {
 /* --- new zones and screens, deleting them --- */
 
 static char *zone_new_write(const char *text, char *err, size_t cap) {
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *doc = ctui_json_parse(text, NULL, 0);
   char *out = ctui_wm_zone_new(text, doc, g_zone_new_screen, g_zone_new_name,
                                &g_zwidget, err, cap);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   return out;
 }
 
@@ -446,9 +446,9 @@ static void zone_delete_ask(int whole) {
 static char g_screen_new[64];
 
 static char *screen_new_write(const char *text, char *err, size_t cap) {
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *doc = ctui_json_parse(text, NULL, 0);
   char *out = ctui_wm_screen_new(text, doc, g_screen_new, err, cap);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   return out;
 }
 
@@ -595,7 +595,7 @@ static void opts_save(void) {
 static void opts_open(int i) {
   char err[256];
   char *text = ctui_wm_jsonedit_load(g_sh.config, err, sizeof err);
-  CTUI_WM_JSON *doc = text ? ctui_wm_json_parse(text, NULL, 0) : NULL;
+  CTUI_JSON *doc = text ? ctui_json_parse(text, NULL, 0) : NULL;
   free(text);
   g_wo.at = g_zat;
   g_wo.container = g_widgets.container;
@@ -603,7 +603,7 @@ static void opts_open(int i) {
   g_wo.n = doc ? ctui_wm_widget_opts(doc, &g_zat, g_wo.container, i, g_wo.opts,
                                      CTUI_WM_WIDGET_OPTS)
                : -1;
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   if (g_wo.n < 0) {
     ctui_wm_settings_status(1, "No widget there to set up.");
     return;
@@ -737,7 +737,7 @@ void ctui_wm_settings_zone_settings(int i) {
   ctui_wm_settings_rows(g_zs.s, ZS_N, g_zs.srows, g_zs.entries, g_zs.texts);
   char err[256];
   char *text = ctui_wm_jsonedit_load(g_sh.config, err, sizeof err);
-  CTUI_WM_JSON *doc = text ? ctui_wm_json_parse(text, NULL, 0) : NULL;
+  CTUI_JSON *doc = text ? ctui_json_parse(text, NULL, 0) : NULL;
   free(text);
   int n = 0;
   for (int k = 0; k < ZS_N; k++) {
@@ -748,7 +748,7 @@ void ctui_wm_settings_zone_settings(int i) {
       g_zs.rows[n++] = g_zs.srows[k];
     }
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   g_zs.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
   g_zs.save = n;
   g_zs.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Save"};

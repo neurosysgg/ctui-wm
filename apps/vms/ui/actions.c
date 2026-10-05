@@ -44,8 +44,8 @@ static void details_load(int force) {
   }
   snprintf(g_det_uuid, sizeof g_det_uuid, "%s", vm->uuid);
   ctui_wm_vms_details(&g_v, g_table.selected, &g_det);
-  const CTUI_WM_JSON *viewers =
-      ctui_wm_json_get(g_cfg ? g_cfg->vms : NULL, "viewers");
+  const CTUI_JSON *viewers =
+      ctui_json_get(g_cfg ? g_cfg->vms : NULL, "viewers");
   if (ctui_wm_vms_viewer(viewers, vm->name, vm->uuid, g_v.uri,
                          g_det.looking_glass, getenv("PATH"), g_viewer,
                          sizeof g_viewer) != 0) {

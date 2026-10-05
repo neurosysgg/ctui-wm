@@ -75,7 +75,7 @@ static CTUI_SCREEN *render(CTUI_WM_WEATHER *w, int rows, int cols) {
 }
 
 static int url_has(const CTUI_WM_WEATHER *w, const char *part) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_weather_url(w, &b);
   int has = strstr(b.s, part) != NULL;
   free(b.s);
@@ -202,14 +202,15 @@ int main(void) {
   ctui_wm_weather_describe(42, 1, &glyph, &text, &color);
   CTUI_TEST_ASSERT(strcmp(glyph, "?") == 0, "an unknown code: ?");
   CTUI_TEST_ASSERT(
-      ctui_wm_weather_sky(0, 1) == CTUI_WM_SKY_SUN &&
-          ctui_wm_weather_sky(0, 0) == CTUI_WM_SKY_MOON &&
+      ctui_wm_weather_sky(0, 1) == CTUI_LOOK_SKY_SUN &&
+          ctui_wm_weather_sky(0, 0) == CTUI_LOOK_SKY_MOON &&
           ctui_wm_weather_sky(2, 0) ==
-              (CTUI_WM_SKY_MOON | CTUI_WM_SKY_PEEK | CTUI_WM_SKY_CLOUD) &&
+              (CTUI_LOOK_SKY_MOON | CTUI_LOOK_SKY_PEEK | CTUI_LOOK_SKY_CLOUD) &&
           ctui_wm_weather_sky(65, 0) ==
-              (CTUI_WM_SKY_CLOUD | CTUI_WM_SKY_RAIN | CTUI_WM_SKY_HEAVY) &&
+              (CTUI_LOOK_SKY_CLOUD | CTUI_LOOK_SKY_RAIN |
+               CTUI_LOOK_SKY_HEAVY) &&
           ctui_wm_weather_sky(96, 1) ==
-              (CTUI_WM_SKY_CLOUD | CTUI_WM_SKY_BOLT | CTUI_WM_SKY_RAIN) &&
+              (CTUI_LOOK_SKY_CLOUD | CTUI_LOOK_SKY_BOLT | CTUI_LOOK_SKY_RAIN) &&
           ctui_wm_weather_sky(42, 1) == 0,
       "the drawn sky: the sun a moon at night, rain heavy, hail, unknown: "
       "none");

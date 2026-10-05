@@ -3,8 +3,8 @@
 
 #include "app/tray.h"
 
-#include "base/buf.h"
 #include "base/spawn.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -472,16 +472,16 @@ static int on_sleep(sd_bus_message *m, void *ud, sd_bus_error *err) {
 /* --- notifications --- */
 
 /* s with & < > escaped (the body may be read as markup) */
-static void escaped(CTUI_WM_BUF *b, const char *s) {
+static void escaped(CTUI_BUF *b, const char *s) {
   for (; *s; s++) {
     const char *e = *s == '&'   ? "&amp;"
                     : *s == '<' ? "&lt;"
                     : *s == '>' ? "&gt;"
                                 : NULL;
     if (e) {
-      ctui_wm_buf_add(b, e, strlen(e));
+      ctui_buf_add(b, e, strlen(e));
     } else {
-      ctui_wm_buf_add(b, s, 1);
+      ctui_buf_add(b, s, 1);
     }
   }
 }
@@ -539,7 +539,7 @@ void ctui_wm_tray_notify(CTUI_WM_TRAY *t, const char *icon, const char *summary,
   }
   p->t = t;
   snprintf(p->tag, sizeof p->tag, "%s", tag ? tag : "");
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   escaped(&b, body ? body : "");
   int r;
   if (category) {

@@ -268,12 +268,12 @@ static int run_ctl(int argc, char **argv) {
              !param) {
     /* the supervisor draws menus and prompts; it knows the zone by its
      * socket */
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":");
-    ctui_wm_json_quote(&b, action);
-    ctui_wm_buf_printf(&b, ",\"socket\":");
-    ctui_wm_json_quote(&b, k.path);
-    ctui_wm_buf_printf(&b, "}");
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":");
+    ctui_json_quote(&b, action);
+    ctui_buf_printf(&b, ",\"socket\":");
+    ctui_json_quote(&b, k.path);
+    ctui_buf_printf(&b, "}");
     rc = ctui_wm_hub_tell(ctui_wm_hub_socket(), b.s) == 0 ? 0 : 1;
     if (rc) {
       fprintf(stderr, "ctui-wm ctl: no supervisor to ask with\n");
@@ -402,18 +402,18 @@ int main(int argc, char **argv) {
   }
   if (i < argc && strcmp(argv[i], "window") == 0) {
     /* the rest is one action with its argument: "zone main" */
-    CTUI_WM_BUF what = {0};
+    CTUI_BUF what = {0};
     for (int k = i + 1; k < argc; k++) {
-      ctui_wm_buf_printf(&what, "%s%s", k > i + 1 ? " " : "", argv[k]);
+      ctui_buf_printf(&what, "%s%s", k > i + 1 ? " " : "", argv[k]);
     }
     if (!what.s) {
       usage(stderr);
       return 2;
     }
-    CTUI_WM_BUF cmd = {0};
-    ctui_wm_buf_printf(&cmd, "{\"cmd\":\"window\",\"action\":\"do\",\"do\":");
-    ctui_wm_json_quote(&cmd, what.s);
-    ctui_wm_buf_add(&cmd, "}", 1);
+    CTUI_BUF cmd = {0};
+    ctui_buf_printf(&cmd, "{\"cmd\":\"window\",\"action\":\"do\",\"do\":");
+    ctui_json_quote(&cmd, what.s);
+    ctui_buf_add(&cmd, "}", 1);
     int rc = ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd.s);
     free(what.s);
     free(cmd.s);

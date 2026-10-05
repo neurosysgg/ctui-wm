@@ -38,7 +38,7 @@ static int find(const CTUI_WM_DOM *d, const char *sel) {
 
 static const char *row(const CTUI_WM_OUTLINE *o, int r) {
   static char buf[200];
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_inspect_label(o->d, o->rows[r], 60, &b);
   snprintf(buf, sizeof buf, "%*s%s", o->depth[r] * 2, "", b.s ? b.s : "");
   free(b.s);
@@ -115,14 +115,14 @@ static void test_outline(void) {
   ctui_wm_outline_free(&o);
   ctui_wm_dom_free(f);
 
-  CTUI_WM_BUF l = {0};
+  CTUI_BUF l = {0};
   const char *gs = "<div id=x class='a   b\tc' title=t>"
                    "0123456789012345678901234567890</div>";
   CTUI_WM_DOM *g = ctui_wm_dom_parse(gs, strlen(gs));
   ctui_wm_inspect_label(g, 1, 100, &l);
   CTUI_TEST_ASSERT(l.s && !strcmp(l.s, "div#x.a.b.c"), "a label: %s", l.s);
   free(l.s);
-  l = (CTUI_WM_BUF){0};
+  l = (CTUI_BUF){0};
   ctui_wm_inspect_label(g, 2, 10, &l);
   CTUI_TEST_ASSERT(l.s && !strcmp(l.s, "\"0123456789…\""), "a text cut: %s",
                    l.s);
@@ -134,7 +134,7 @@ static void test_outline(void) {
 static const char *q(const CTUI_WM_DOM *d, const char *sel, int how,
                      const char *attr, int *n) {
   static char out[2000];
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   char err[200];
   *n = ctui_wm_inspect_query(d, sel, how, attr, &b, err, sizeof err);
   snprintf(out, sizeof out, "%s", *n < 0 ? err : b.s ? b.s : "");

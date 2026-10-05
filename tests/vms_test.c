@@ -382,7 +382,7 @@ static void fake(const char *prog) {
 
 static void test_viewer(void) {
   char err[128] = "", out[512];
-  CTUI_WM_JSON *cfg = ctui_wm_json_parse(
+  CTUI_JSON *cfg = ctui_json_parse(
       "{\"win10\": \"looking-glass-client -F\", \"*\": \"remote-viewer "
       "{uri} --name {name}\"}",
       err, sizeof err);
@@ -423,7 +423,7 @@ static void test_viewer(void) {
   CTUI_TEST_ASSERT(ctui_wm_vms_viewer(cfg, "a", "u", "x", 0, g_bin, out, 16) ==
                        -1,
                    "viewer: too long for out -> -1");
-  ctui_wm_json_free(cfg);
+  ctui_json_free(cfg);
   const char *progs[] = {"virt-manager", "virt-viewer", "looking-glass-client"};
   for (int i = 0; i < 3; i++) {
     char path[256];
@@ -440,7 +440,7 @@ static void test_config(void) {
       "\"viewers\": { \"*\": \"virt-viewer {name}\" } } }",
       "t", err, sizeof err);
   CTUI_TEST_ASSERT(
-      cfg && !strcmp(ctui_wm_json_str(ctui_wm_json_get(cfg->vms, "uri"), ""),
+      cfg && !strcmp(ctui_json_str(ctui_json_get(cfg->vms, "uri"), ""),
                      "qemu:///session"),
       "config: \"vms\" read (%s)", err);
   ctui_wm_config_free(cfg);

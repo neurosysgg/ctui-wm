@@ -7,6 +7,7 @@
 /* mkstemp() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
+#include "look/png.h"
 #include "xdg/icons.h"
 #include "xdg/png.h"
 
@@ -83,7 +84,7 @@ static void test_ours(void) {
   }
   unsigned char *got = NULL;
   int w = 0, h = 0;
-  CTUI_TEST_ASSERT(ctui_wm_icons_write_png(path, px, 5, 3) == 0 &&
+  CTUI_TEST_ASSERT(ctui_look_png_write(path, px, 5, 3) == 0 &&
                        ctui_wm_png_load(path, &got, &w, &h) == 0 && w == 5 &&
                        h == 3 && memcmp(got, px, sizeof px) == 0,
                    "our writer's PNG (ctui's deflate) reads back the same");
@@ -98,7 +99,7 @@ static void test_ours(void) {
   got = NULL;
   struct stat st;
   CTUI_TEST_ASSERT(
-      big && ctui_wm_icons_write_png(path, big, bw, bh) == 0 &&
+      big && ctui_look_png_write(path, big, bw, bh) == 0 &&
           stat(path, &st) == 0 && st.st_size > (off_t)bw * bh * 4 &&
           ctui_wm_png_load(path, &got, &w, &h) == 0 && w == bw && h == bh &&
           memcmp(got, big, (size_t)bw * (size_t)bh * 4) == 0,

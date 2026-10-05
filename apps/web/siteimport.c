@@ -96,40 +96,40 @@ int ctui_wm_mozlz4(const char *s, size_t n, char **out, size_t *len) {
 
 /* --- building entries --- */
 
-void ctui_wm_siteimport_entry(CTUI_WM_BUF *b, const CTUI_WM_SITE *e) {
-  ctui_wm_buf_add(b, "{\"name\": ", 9);
-  ctui_wm_json_quote(b, e->name);
-  ctui_wm_buf_add(b, ", \"url\": ", 9);
-  ctui_wm_json_quote(b, e->url);
+void ctui_wm_siteimport_entry(CTUI_BUF *b, const CTUI_WM_SITE *e) {
+  ctui_buf_add(b, "{\"name\": ", 9);
+  ctui_json_quote(b, e->name);
+  ctui_buf_add(b, ", \"url\": ", 9);
+  ctui_json_quote(b, e->url);
   const char *names[] = {"home", "charset", "suggest", "feed"};
   const char *vals[] = {e->home, e->charset, e->suggest, e->feed};
   for (int i = 0; i < 4; i++) {
     if (vals[i] && *vals[i]) {
-      ctui_wm_buf_printf(b, ", \"%s\": ", names[i]);
-      ctui_wm_json_quote(b, vals[i]);
+      ctui_buf_printf(b, ", \"%s\": ", names[i]);
+      ctui_json_quote(b, vals[i]);
     }
   }
   if (e->naliases) {
-    ctui_wm_buf_add(b, ", \"aliases\": [", 14);
+    ctui_buf_add(b, ", \"aliases\": [", 14);
     for (int i = 0; i < e->naliases; i++) {
       if (i) {
-        ctui_wm_buf_add(b, ", ", 2);
+        ctui_buf_add(b, ", ", 2);
       }
-      ctui_wm_json_quote(b, e->aliases[i]);
+      ctui_json_quote(b, e->aliases[i]);
     }
-    ctui_wm_buf_add(b, "]", 1);
+    ctui_buf_add(b, "]", 1);
   }
-  ctui_wm_buf_add(b, "}", 1);
+  ctui_buf_add(b, "}", 1);
 }
 
 /* e merged into out as the user's; 1 if it was taken */
 static int take(CTUI_WM_SITES *out, const CTUI_WM_SITE *e) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "{\"sites\": {", 11);
-  ctui_wm_json_quote(&b, e->key);
-  ctui_wm_buf_add(&b, ": ", 2);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "{\"sites\": {", 11);
+  ctui_json_quote(&b, e->key);
+  ctui_buf_add(&b, ": ", 2);
   ctui_wm_siteimport_entry(&b, e);
-  ctui_wm_buf_add(&b, "}}", 2);
+  ctui_buf_add(&b, "}}", 2);
   char err[256];
   int before = out->n;
   int ok = ctui_wm_sites_merge(out, b.s, 1, err, sizeof err) == 0 && !err[0];
@@ -180,23 +180,22 @@ static void key_of(const char *alias, const char *name, char *out, size_t cap) {
 }
 
 /* an engine's _urls entry as a template: base template plus its params */
-static int ff_url(const CTUI_WM_JSON *u, char *out, size_t cap) {
-  const char *method = ctui_wm_json_str(ctui_wm_json_get(u, "method"), "GET");
-  const char *t = ctui_wm_json_str(ctui_wm_json_get(u, "template"), "");
+static int ff_url(const CTUI_JSON *u, char *out, size_t cap) {
+  const char *method = ctui_json_str(ctui_json_get(u, "method"), "GET");
+  const char *t = ctui_json_str(ctui_json_get(u, "template"), "");
   if (strcasecmp(method, "GET") || !*t) {
     return -1;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, t, strlen(t));
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, t, strlen(t));
   int q = strchr(t, '?') != NULL;
-  const CTUI_WM_JSON *ps = ctui_wm_json_get(u, "params");
-  for (int i = 0; ps && ps->type == CTUI_WM_JSON_ARRAY && i < ps->count; i++) {
-    const char *name =
-        ctui_wm_json_str(ctui_wm_json_get(&ps->items[i], "name"), "");
+  const CTUI_JSON *ps = ctui_json_get(u, "params");
+  for (int i = 0; ps && ps->type == CTUI_JSON_ARRAY && i < ps->count; i++) {
+    const char *name = ctui_json_str(ctui_json_get(&ps->items[i], "name"), "");
     const char *value =
-        ctui_wm_json_str(ctui_wm_json_get(&ps->items[i], "value"), "");
+        ctui_json_str(ctui_json_get(&ps->items[i], "value"), "");
     if (*name) {
-      ctui_wm_buf_printf(&b, "%s%s=%s", q++ ? "&" : "?", name, value);
+      ctui_buf_printf(&b, "%s%s=%s", q++ ? "&" : "?", name, value);
     }
   }
   int rc = ctui_wm_opensearch_template(b.s, out, cap);
@@ -208,25 +207,25 @@ int ctui_wm_siteimport_firefox(const char *json, CTUI_WM_SITES *out,
                                int *skipped, char *err, size_t err_cap) {
   *skipped = 0;
   char perr[128];
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(json, perr, sizeof perr);
-  const CTUI_WM_JSON *engines = ctui_wm_json_get(doc, "engines");
-  if (!engines || engines->type != CTUI_WM_JSON_ARRAY) {
+  CTUI_JSON *doc = ctui_json_parse(json, perr, sizeof perr);
+  const CTUI_JSON *engines = ctui_json_get(doc, "engines");
+  if (!engines || engines->type != CTUI_JSON_ARRAY) {
     snprintf(err, err_cap, "%s",
              doc ? "no \"engines\": not search.json" : perr);
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return -1;
   }
   int taken = 0;
   for (int i = 0; i < engines->count; i++) {
-    const CTUI_WM_JSON *e = &engines->items[i];
-    const CTUI_WM_JSON *urls = ctui_wm_json_get(e, "_urls");
-    if (!urls || urls->type != CTUI_WM_JSON_ARRAY) {
+    const CTUI_JSON *e = &engines->items[i];
+    const CTUI_JSON *urls = ctui_json_get(e, "_urls");
+    if (!urls || urls->type != CTUI_JSON_ARRAY) {
       continue; /* built in: the browser has its URL, not the file */
     }
     char url[2048] = "", suggest[2048] = "";
     for (int k = 0; k < urls->count; k++) {
-      const CTUI_WM_JSON *u = &urls->items[k];
-      const char *type = ctui_wm_json_str(ctui_wm_json_get(u, "type"), "");
+      const CTUI_JSON *u = &urls->items[k];
+      const char *type = ctui_json_str(ctui_json_get(u, "type"), "");
       char t[2048];
       if (ff_url(u, t, sizeof t) != 0) {
         continue;
@@ -241,23 +240,21 @@ int ctui_wm_siteimport_firefox(const char *json, CTUI_WM_SITES *out,
       ++*skipped;
       continue;
     }
-    const char *name = ctui_wm_json_str(ctui_wm_json_get(e, "_name"), "");
-    const CTUI_WM_JSON *al = ctui_wm_json_get(e, "_definedAliases");
+    const char *name = ctui_json_str(ctui_json_get(e, "_name"), "");
+    const CTUI_JSON *al = ctui_json_get(e, "_definedAliases");
     const char *alias =
-        al && al->type == CTUI_WM_JSON_ARRAY && al->count
-            ? ctui_wm_json_str(&al->items[0], "")
-            : ctui_wm_json_str(
-                  ctui_wm_json_get(ctui_wm_json_get(e, "_metaData"), "alias"),
-                  "");
+        al && al->type == CTUI_JSON_ARRAY && al->count
+            ? ctui_json_str(&al->items[0], "")
+            : ctui_json_str(
+                  ctui_json_get(ctui_json_get(e, "_metaData"), "alias"), "");
     char key[64];
     key_of(alias, name, key, sizeof key);
     char *aliases[16];
     int na = 0;
     char buf[16][64];
     for (int k = 1;
-         al && al->type == CTUI_WM_JSON_ARRAY && k < al->count && na < 16;
-         k++) {
-      key_of(ctui_wm_json_str(&al->items[k], ""), "", buf[na], sizeof buf[na]);
+         al && al->type == CTUI_JSON_ARRAY && k < al->count && na < 16; k++) {
+      key_of(ctui_json_str(&al->items[k], ""), "", buf[na], sizeof buf[na]);
       if (buf[na][0]) {
         aliases[na] = buf[na];
         na++;
@@ -275,7 +272,7 @@ int ctui_wm_siteimport_firefox(const char *json, CTUI_WM_SITES *out,
       ++*skipped;
     }
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   return taken;
 }
 
@@ -284,16 +281,16 @@ int ctui_wm_siteimport_firefox(const char *json, CTUI_WM_SITES *out,
 int ctui_wm_siteimport_bangs(const char *json, const char *const *keys,
                              CTUI_WM_SITES *out, char *err, size_t err_cap) {
   char perr[128];
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(json, perr, sizeof perr);
-  if (!doc || doc->type != CTUI_WM_JSON_ARRAY) {
+  CTUI_JSON *doc = ctui_json_parse(json, perr, sizeof perr);
+  if (!doc || doc->type != CTUI_JSON_ARRAY) {
     snprintf(err, err_cap, "%s", doc ? "not a list of bangs" : perr);
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return -1;
   }
   int found = 0;
   for (int i = 0; i < doc->count; i++) {
-    const CTUI_WM_JSON *b = &doc->items[i];
-    const char *t = ctui_wm_json_str(ctui_wm_json_get(b, "t"), "");
+    const CTUI_JSON *b = &doc->items[i];
+    const char *t = ctui_json_str(ctui_json_get(b, "t"), "");
     int want = 0;
     for (int k = 0; keys[k] && !want; k++) {
       want = !strcasecmp(keys[k], t);
@@ -301,8 +298,8 @@ int ctui_wm_siteimport_bangs(const char *json, const char *const *keys,
     if (!want) {
       continue;
     }
-    const char *u = ctui_wm_json_str(ctui_wm_json_get(b, "u"), "");
-    const char *d = ctui_wm_json_str(ctui_wm_json_get(b, "d"), "");
+    const char *u = ctui_json_str(ctui_json_get(b, "u"), "");
+    const char *d = ctui_json_str(ctui_json_get(b, "d"), "");
     char url[2048], home[512], key[64];
     if (strncmp(u, "https://", 8) && strncmp(u, "http://", 7)) {
       continue;
@@ -312,14 +309,14 @@ int ctui_wm_siteimport_bangs(const char *json, const char *const *keys,
     }
     snprintf(home, sizeof home, "https://%s/", d);
     key_of(t, "", key, sizeof key);
-    const char *s = ctui_wm_json_str(ctui_wm_json_get(b, "s"), "");
+    const char *s = ctui_json_str(ctui_json_get(b, "s"), "");
     CTUI_WM_SITE e = {.key = key,
                       .name = (char *)(*s ? s : key),
                       .url = url,
                       .home = *d ? home : NULL};
     found += take(out, &e);
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   return found;
 }
 
@@ -336,10 +333,10 @@ static const char NEW_FILE[] =
 
 char *ctui_wm_siteimport_set(const char *text, const CTUI_WM_SITE *site,
                              char *err, size_t err_cap) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_siteimport_entry(&b, site);
   char perr[128];
-  CTUI_WM_JSON *v = ctui_wm_json_parse(b.s, perr, sizeof perr);
+  CTUI_JSON *v = ctui_json_parse(b.s, perr, sizeof perr);
   free(b.s);
   if (!v) {
     snprintf(err, err_cap, "%s", perr);
@@ -348,7 +345,7 @@ char *ctui_wm_siteimport_set(const char *text, const CTUI_WM_SITE *site,
   const char *path[] = {"sites", site->key, NULL};
   char *out =
       ctui_wm_jsonedit_set(text ? text : NEW_FILE, path, v, err, err_cap);
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   return out;
 }
 
@@ -356,7 +353,7 @@ char *ctui_wm_siteimport_remove(const char *text, const char *key, int shipped,
                                 char *err, size_t err_cap) {
   const char *path[] = {"sites", key, NULL};
   if (shipped) {
-    CTUI_WM_JSON null = {.type = CTUI_WM_JSON_NULL};
+    CTUI_JSON null = {.type = CTUI_JSON_NULL};
     return ctui_wm_jsonedit_set(text ? text : NEW_FILE, path, &null, err,
                                 err_cap);
   }

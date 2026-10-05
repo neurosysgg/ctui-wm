@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_RWM_INPUT_H
 #define CTUI_WM_RWM_INPUT_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <stddef.h>
 #include <wayland-client.h>
@@ -57,7 +57,7 @@ typedef struct {
 /* wm's "keyboard", "pointer" and "touchpad" (wm may be NULL): 0, or -1
  * with why in err. The keymap is compiled once to check it; out is set
  * up either way (nothing to free) */
-int ctui_wm_rwm_input_load(const CTUI_WM_JSON *wm, CTUI_WM_RWM_INPUT *out,
+int ctui_wm_rwm_input_load(const CTUI_JSON *wm, CTUI_WM_RWM_INPUT *out,
                            char *err, size_t err_cap);
 
 /* setting i for a touchpad or not: touchpad's, else pointer's; 0 if

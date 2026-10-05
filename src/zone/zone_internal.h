@@ -35,7 +35,7 @@ extern const size_t ctui_wm_zone_builder_count;
 
 /* whether content uses a plugin widget anywhere: those may draw kitty
  * pixels, so the zone negotiates kitty graphics for them */
-int ctui_wm_zone_uses_plugin(const CTUI_WM_JSON *v);
+int ctui_wm_zone_uses_plugin(const CTUI_JSON *v);
 
 /* a heap widget around data (no layout, no free) */
 CTUI_WIDGET *ctui_wm_zone_new_widget(void *data,
@@ -46,8 +46,8 @@ CTUI_WIDGET *ctui_wm_zone_make_text(const char *text, unsigned char fg,
                                     unsigned char bg, int center);
 /* the notification list and the clipboard history, as a zone's widget
  * (popup 0) or the popup's (1) */
-CTUI_WIDGET *ctui_wm_zone_make_notelist(const CTUI_WM_JSON *s, int popup);
-CTUI_WIDGET *ctui_wm_zone_make_clipview(const CTUI_WM_JSON *s, int popup);
+CTUI_WIDGET *ctui_wm_zone_make_notelist(const CTUI_JSON *s, int popup);
+CTUI_WIDGET *ctui_wm_zone_make_clipview(const CTUI_JSON *s, int popup);
 /* a screen's backdrop zone (widgets/backdrop.h) */
 CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
                                          const char *screen,

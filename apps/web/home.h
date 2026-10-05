@@ -4,8 +4,8 @@
 #include "bookmarks.h"
 #include "recent.h"
 
-#include "base/buf.h"
 #include "base/sites.h"
+#include "json/buf.h"
 
 #include <stddef.h>
 
@@ -51,7 +51,7 @@ int ctui_wm_web_home_path(const char *name, char *out, size_t cap);
 
 /* html[0..n) with the elements above expanded, appended to out */
 void ctui_wm_web_home_expand(const char *html, size_t n,
-                             const CTUI_WM_WEB_HOME *h, CTUI_WM_BUF *out);
+                             const CTUI_WM_WEB_HOME *h, CTUI_BUF *out);
 
 /* about:search?site=KEY&q=WORDS (urlencoded, as a form sends it) as the
  * site's search URL into out (no site=, or an unknown one: the default

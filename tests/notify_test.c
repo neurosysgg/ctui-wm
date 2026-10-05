@@ -28,14 +28,14 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 /* the store's JSON, parsed back into a widget model */
 static void load(const CTUI_WM_NOTIFY *n, CTUI_WM_NOTELIST *nl) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_notify_json(n, &b);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "store JSON parses and is one line");
   ctui_wm_notelist_load(nl, msg);
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   free(b.s);
 }
 
@@ -248,12 +248,12 @@ int main(void) {
                        pn->pixels[0] == 200 && pn->pixels[1] == 100 &&
                        pn->pixels[3] == 255,
                    "image-data scaled to 64 px, aspect kept, RGB made RGBA");
-  CTUI_WM_BUF jb = {0};
+  CTUI_BUF jb = {0};
   ctui_wm_notify_json(&n, &jb);
   CTUI_TEST_ASSERT(!strstr(jb.s, "icon_path"), "no icon_path until resolved");
   free(jb.s);
   pn->icon_path = strdup("/cache/x.png");
-  jb = (CTUI_WM_BUF){0};
+  jb = (CTUI_BUF){0};
   ctui_wm_notify_json(&n, &jb);
   CTUI_TEST_ASSERT(strstr(jb.s, "\"icon_path\":\"/cache/x.png\""),
                    "then it goes out with the note");

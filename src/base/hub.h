@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_HUB_H
 #define CTUI_WM_HUB_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <poll.h>
 
@@ -13,7 +13,7 @@
  * ({"cmd": "dismiss", "id": 3}) back. The hub itself only frames and
  * routes -- what the messages mean is up to its owner's callback.
  *
- * Lines are ASCII-only JSON (ctui_wm_json_quote()), so a newline never
+ * Lines are ASCII-only JSON (ctui_json_quote()), so a newline never
  * occurs inside a message. */
 
 /* every hub widget, popup and the wm holds one: the live config uses ~25 */
@@ -24,7 +24,7 @@ typedef struct CTUI_WM_HUB CTUI_WM_HUB;
 /* a client said something (msg != NULL; its "hello" role is already
  * recorded when this runs) or went away (msg == NULL) */
 typedef void (*CTUI_WM_HUB_FN)(CTUI_WM_HUB *hub, int client,
-                               const CTUI_WM_JSON *msg, void *userdata);
+                               const CTUI_JSON *msg, void *userdata);
 
 /* 1 if something listens on path (another supervisor's hub), 0 for no
  * socket or a stale one */

@@ -3,7 +3,7 @@
 
 #include "services/network.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -366,12 +366,12 @@ static int collect(const CTUI_WM_NETWORK *n, NETWORK *out, int cap) {
   return count;
 }
 
-void ctui_wm_network_json(const CTUI_WM_NETWORK *n, CTUI_WM_BUF *out) {
+void ctui_wm_network_json(const CTUI_WM_NETWORK *n, CTUI_BUF *out) {
   int wifi_device = 0;
   for (int i = 0; i < n->device_count; i++) {
     wifi_device |= is_wifi(&n->devices[i]);
   }
-  ctui_wm_buf_printf(
+  ctui_buf_printf(
       out,
       "{\"network\":{\"loaded\":%s,\"state\":\"%s\","
       "\"connectivity\":\"%s\",\"wifi\":{\"enabled\":%s,"
@@ -391,16 +391,16 @@ void ctui_wm_network_json(const CTUI_WM_NETWORK *n, CTUI_WM_BUF *out) {
         strength = ap->strength;
       }
     }
-    ctui_wm_buf_add(out, "{\"name\":", 8);
-    ctui_wm_json_quote(out, str(primary->id));
-    ctui_wm_buf_add(out, ",\"type\":", 8);
-    ctui_wm_json_quote(out, type_name(str(primary->type)));
-    ctui_wm_buf_printf(out, ",\"strength\":%d}", strength);
+    ctui_buf_add(out, "{\"name\":", 8);
+    ctui_json_quote(out, str(primary->id));
+    ctui_buf_add(out, ",\"type\":", 8);
+    ctui_json_quote(out, type_name(str(primary->type)));
+    ctui_buf_printf(out, ",\"strength\":%d}", strength);
   } else {
-    ctui_wm_buf_add(out, "null", 4);
+    ctui_buf_add(out, "null", 4);
   }
 
-  ctui_wm_buf_add(out, ",\"wired\":[", 10);
+  ctui_buf_add(out, ",\"wired\":[", 10);
   int first = 1;
   for (int i = 0; i < n->device_count; i++) {
     const CTUI_WM_NET_DEVICE *d = &n->devices[i];
@@ -408,29 +408,29 @@ void ctui_wm_network_json(const CTUI_WM_NETWORK *n, CTUI_WM_BUF *out) {
       continue;
     }
     const CTUI_WM_NET_ACTIVE *a = active_of(n, d->active);
-    ctui_wm_buf_add(out,
-                    first ? "{\"device\":" : ",{\"device\":", first ? 10 : 11);
+    ctui_buf_add(out,
+                 first ? "{\"device\":" : ",{\"device\":", first ? 10 : 11);
     first = 0;
-    ctui_wm_json_quote(out, str(d->iface));
-    ctui_wm_buf_printf(
+    ctui_json_quote(out, str(d->iface));
+    ctui_buf_printf(
         out, ",\"state\":\"%s\",\"connection\":", device_state_name(d->state));
-    ctui_wm_json_quote(out, a ? str(a->id) : "");
-    ctui_wm_buf_add(out, "}", 1);
+    ctui_json_quote(out, a ? str(a->id) : "");
+    ctui_buf_add(out, "}", 1);
   }
 
-  ctui_wm_buf_add(out, "],\"networks\":[", 14);
+  ctui_buf_add(out, "],\"networks\":[", 14);
   NETWORK nets[CTUI_WM_NET_MAX_NETWORKS];
   int count = collect(n, nets, CTUI_WM_NET_MAX_NETWORKS);
   for (int i = 0; i < count; i++) {
-    ctui_wm_buf_add(out, i ? ",{\"ssid\":" : "{\"ssid\":", i ? 9 : 8);
-    ctui_wm_json_quote(out, nets[i].ssid);
-    ctui_wm_buf_printf(out,
-                       ",\"strength\":%d,\"secure\":%s,\"known\":%s,"
-                       "\"state\":\"%s\"}",
-                       nets[i].strength, nets[i].secure ? "true" : "false",
-                       nets[i].known ? "true" : "false", nets[i].state);
+    ctui_buf_add(out, i ? ",{\"ssid\":" : "{\"ssid\":", i ? 9 : 8);
+    ctui_json_quote(out, nets[i].ssid);
+    ctui_buf_printf(out,
+                    ",\"strength\":%d,\"secure\":%s,\"known\":%s,"
+                    "\"state\":\"%s\"}",
+                    nets[i].strength, nets[i].secure ? "true" : "false",
+                    nets[i].known ? "true" : "false", nets[i].state);
   }
-  ctui_wm_buf_add(out, "]}}", 3);
+  ctui_buf_add(out, "]}}", 3);
 }
 
 /* --- reading properties --- */

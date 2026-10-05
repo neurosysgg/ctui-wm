@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_FILES_DND_H
 #define CTUI_WM_FILES_DND_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include <limits.h>
 #include <stddef.h>
@@ -44,7 +44,7 @@ struct CTUI_WM_FILES_DND {
   int answered;
   int wanted; /* 1-based index of text/uri-list in the drop's list */
   char dir[PATH_MAX];
-  CTUI_WM_BUF b64;
+  CTUI_BUF b64;
   /* our own drag: the two texts offered (uri-list, plain) */
   char *out[2];
 };

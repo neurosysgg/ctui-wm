@@ -26,16 +26,15 @@ static void result(const char *name, int ok) {
 }
 
 /* an array's i-th item, NULL past its end */
-static CTUI_WM_JSON *at(const CTUI_WM_JSON *v, int i) {
-  return v && v->type == CTUI_WM_JSON_ARRAY && i < v->count ? &v->items[i]
-                                                            : NULL;
+static CTUI_JSON *at(const CTUI_JSON *v, int i) {
+  return v && v->type == CTUI_JSON_ARRAY && i < v->count ? &v->items[i] : NULL;
 }
 
 static int send0(const CTUI_WM_KITTY *k, const char *cmd,
                  const CTUI_WM_KITTY_FIELD *f, int n) {
-  CTUI_WM_JSON *data = NULL;
+  CTUI_JSON *data = NULL;
   int rc = ctui_wm_kitty_send(k, cmd, f, n, &data);
-  ctui_wm_json_free(data);
+  ctui_json_free(data);
   return rc;
 }
 
@@ -48,20 +47,20 @@ int main(int argc, char **argv) {
   CTUI_WM_KITTY k = {0};
   snprintf(k.path, sizeof k.path, "%s", argv[1]);
 
-  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(&k);
+  CTUI_JSON *ls = ctui_wm_kitty_ls(&k);
   result("ls", ls != NULL);
   /* the panel's own window and tab */
-  CTUI_WM_JSON *tab0 = at(ctui_wm_json_get(at(ls, 0), "tabs"), 0);
-  int tab_id = (int)ctui_wm_json_int(ctui_wm_json_get(tab0, "id"), 0);
-  int win0 = (int)ctui_wm_json_int(
-      ctui_wm_json_get(at(ctui_wm_json_get(tab0, "windows"), 0), "id"), 0);
-  ctui_wm_json_free(ls);
+  CTUI_JSON *tab0 = at(ctui_json_get(at(ls, 0), "tabs"), 0);
+  int tab_id = (int)ctui_json_int(ctui_json_get(tab0, "id"), 0);
+  int win0 = (int)ctui_json_int(
+      ctui_json_get(at(ctui_json_get(tab0, "windows"), 0), "id"), 0);
+  ctui_json_free(ls);
 
-  CTUI_WM_JSON *colors = NULL;
+  CTUI_JSON *colors = NULL;
   result("get-colors",
          ctui_wm_kitty_send(&k, "get-colors", NULL, 0, &colors) == 0 &&
              colors != NULL);
-  ctui_wm_json_free(colors);
+  ctui_json_free(colors);
 
   const char *sleep_args[] = {"sleep", "60", NULL};
   const char *env[] = {"CTUI_RC=$HOME", NULL};

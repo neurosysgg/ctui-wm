@@ -206,7 +206,7 @@ static void finish(LIVE *l, int rc) {
   if (i >= 0) {
     char label[512], err[512];
     ctui_wm_feeds_list_label(&g_st.lists[i], label, sizeof label);
-    CTUI_WM_BUF names = {0};
+    CTUI_BUF names = {0};
     ctui_wm_feeds_rd_subs_changing();
     int added = ctui_wm_feeds_list_synced(
         &g_st, i, j->follows, j->nfollows,

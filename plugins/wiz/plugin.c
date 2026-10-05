@@ -23,10 +23,10 @@ static void on_changed(CTUI_WM_WIZ *w, void *userdata) {
   }
 }
 
-static void svc_displays(CTUI_WM_SERVICE *s, CTUI_WM_BUF *out, int *n) {
+static void svc_displays(CTUI_WM_SERVICE *s, CTUI_BUF *out, int *n) {
   ctui_wm_wiz_displays(s->impl, out, n);
 }
-static int svc_command(CTUI_WM_SERVICE *s, const CTUI_WM_JSON *msg) {
+static int svc_command(CTUI_WM_SERVICE *s, const CTUI_JSON *msg) {
   return ctui_wm_wiz_send_command(s->impl, msg);
 }
 static int svc_prepare(CTUI_WM_SERVICE *s, struct pollfd *pfd) {

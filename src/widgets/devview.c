@@ -3,7 +3,7 @@
 
 #include "widgets/devview.h"
 
-#include "widgets/drawn.h"
+#include "look/drawn.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,8 +40,8 @@ void ctui_wm_devview_clear(CTUI_WM_DEVVIEW *dv) {
   dv->loaded = 0;
 }
 
-static char *field(const CTUI_WM_JSON *j, const char *key) {
-  return strdup(ctui_wm_json_str(ctui_wm_json_get(j, key), ""));
+static char *field(const CTUI_JSON *j, const char *key) {
+  return strdup(ctui_json_str(ctui_json_get(j, key), ""));
 }
 
 /* the snapshot's state -> ours (static), NULL for mounted/unmounted */
@@ -55,27 +55,27 @@ static const char *busy_of(const char *state) {
   return NULL;
 }
 
-int ctui_wm_devview_load(CTUI_WM_DEVVIEW *dv, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *d = ctui_wm_json_get(msg, "devices");
-  if (!d || d->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_devview_load(CTUI_WM_DEVVIEW *dv, const CTUI_JSON *msg) {
+  const CTUI_JSON *d = ctui_json_get(msg, "devices");
+  if (!d || d->type != CTUI_JSON_OBJECT) {
     return 0;
   }
   ctui_wm_devview_clear(dv);
-  dv->loaded = ctui_wm_json_bool(ctui_wm_json_get(d, "loaded"), 0);
-  const CTUI_WM_JSON *vols = ctui_wm_json_get(d, "volumes");
-  if (vols && vols->type == CTUI_WM_JSON_ARRAY && vols->count) {
+  dv->loaded = ctui_json_bool(ctui_json_get(d, "loaded"), 0);
+  const CTUI_JSON *vols = ctui_json_get(d, "volumes");
+  if (vols && vols->type == CTUI_JSON_ARRAY && vols->count) {
     dv->volumes = calloc((size_t)vols->count, sizeof *dv->volumes);
     for (int i = 0; i < vols->count; i++) {
-      const CTUI_WM_JSON *j = &vols->items[i];
+      const CTUI_JSON *j = &vols->items[i];
       CTUI_WM_DEVVIEW_VOL *v = &dv->volumes[dv->count++];
-      const char *state = ctui_wm_json_str(ctui_wm_json_get(j, "state"), "");
+      const char *state = ctui_json_str(ctui_json_get(j, "state"), "");
       v->id = field(j, "id");
       v->name = field(j, "name");
       v->size = field(j, "size");
       v->mount = field(j, "mount");
       v->error = field(j, "error");
-      v->removable = ctui_wm_json_bool(ctui_wm_json_get(j, "removable"), 0);
-      v->optical = ctui_wm_json_bool(ctui_wm_json_get(j, "optical"), 0);
+      v->removable = ctui_json_bool(ctui_json_get(j, "removable"), 0);
+      v->optical = ctui_json_bool(ctui_json_get(j, "optical"), 0);
       v->mounted = v->mount[0] != '\0';
       v->busy = busy_of(state);
     }
@@ -97,11 +97,10 @@ static void add_hit(CTUI_WM_DEVVIEW *dv, int row, int col0, int col1,
 /* one row: ⏏ STICK, Photos */
 static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        CTUI_WM_DEVVIEW *dv) {
-  CTUI_WM_CONTROL eject = {.kind = CTUI_WM_CTL_CHIP,
-                           .glyph = CTUI_WM_GLYPH_EJECT};
-  int col =
-      ctui_wm_drawn_or_text(self, comp, 0, 0, &eject, CTUI_WM_DRAWN_PICTO_COLS,
-                            GLYPH_EJECT, self->w, dv->fg, dv->bg);
+  CTUI_LOOK_CONTROL eject = {.kind = CTUI_LOOK_CTL_CHIP,
+                             .glyph = CTUI_LOOK_GLYPH_EJECT};
+  int col = ctui_drawn_or_text(self, comp, 0, 0, &eject, CTUI_DRAWN_PICTO_COLS,
+                               GLYPH_EJECT, self->w, dv->fg, dv->bg);
   col += 1;
   for (int i = 0; i < dv->count && col < self->w; i++) {
     const CTUI_WM_DEVVIEW_VOL *v = &dv->volumes[i];
@@ -124,15 +123,16 @@ static void render_volume(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   unsigned char tone = v->busy      ? dv->warn_fg
                        : v->mounted ? dv->good_fg
                                     : dv->fg;
-  ctui_wm_drawn_picto(
-      self, comp, row, 0, v->optical ? CTUI_WM_PICTO_DISC : CTUI_WM_PICTO_DISK,
-      0, 0, 0, v->optical ? GLYPH_DISC : GLYPH_DRIVE, 2, tone, dv->bg);
+  ctui_drawn_picto(self, comp, row, 0,
+                   v->optical ? CTUI_LOOK_PICTO_DISC : CTUI_LOOK_PICTO_DISK, 0,
+                   0, 0, v->optical ? GLYPH_DISC : GLYPH_DRIVE, 2, tone,
+                   dv->bg);
   int end = self->w;
   if (v->busy || v->removable || v->mounted) {
-    ctui_wm_drawn_end_chip(self, comp, row,
-                           v->busy ? CTUI_WM_GLYPH_BUSY : CTUI_WM_GLYPH_EJECT,
-                           v->busy ? GLYPH_BUSY : GLYPH_EJECT,
-                           v->busy ? dv->warn_fg : dv->fg, dv->bg);
+    ctui_drawn_end_chip(self, comp, row,
+                        v->busy ? CTUI_LOOK_GLYPH_BUSY : CTUI_LOOK_GLYPH_EJECT,
+                        v->busy ? GLYPH_BUSY : GLYPH_EJECT,
+                        v->busy ? dv->warn_fg : dv->fg, dv->bg);
     if (!v->busy) {
       add_hit(dv, row, self->w - 2, self->w, CTUI_WM_DEVVIEW_REMOVE, i);
     }
@@ -192,12 +192,12 @@ int ctui_wm_devview_click(const CTUI_WM_DEVVIEW *dv, int row, int col,
     } else {
       action = v->mounted ? "open" : "mount";
     }
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(
-        &b, "{\"cmd\":\"devices\",\"action\":\"%s\",\"id\":", action);
-    ctui_wm_json_quote(&b, v->id);
-    ctui_wm_buf_add(&b, "}", 1);
-    return ctui_wm_buf_move(&b, out, cap);
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b,
+                    "{\"cmd\":\"devices\",\"action\":\"%s\",\"id\":", action);
+    ctui_json_quote(&b, v->id);
+    ctui_buf_add(&b, "}", 1);
+    return ctui_buf_move(&b, out, cap);
   }
   return 0;
 }
@@ -228,7 +228,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_DEVVIEW *dv = conn->widget->widget_data;
   if (!msg) {
     ctui_wm_devview_clear(dv);

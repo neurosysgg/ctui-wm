@@ -77,7 +77,7 @@ void ctui_wm_settings_refresh(PAGE *p) {
   }
 }
 
-static void lists_load(const CTUI_WM_JSON *doc) {
+static void lists_load(const CTUI_JSON *doc) {
   ctui_wm_settings_zones_load(doc);
   ctui_wm_settings_saved_load(doc);
   ctui_wm_keys_free(&g_keys);
@@ -90,12 +90,12 @@ static void lists_load(const CTUI_WM_JSON *doc) {
   ctui_table_select(&g_rules_table, g_rules_table.selected);
   g_zone_opts[0] = g_output_opts[0] = "default";
   g_zone_count = g_output_count = 1;
-  const CTUI_WM_JSON *sc = ctui_wm_json_get(doc, "screens");
-  for (int i = 0; sc && sc->type == CTUI_WM_JSON_OBJECT && i < sc->count; i++) {
+  const CTUI_JSON *sc = ctui_json_get(doc, "screens");
+  for (int i = 0; sc && sc->type == CTUI_JSON_OBJECT && i < sc->count; i++) {
     ctui_wm_settings_add_name(g_output_names, g_output_opts, &g_output_count,
                               sc->keys[i]);
-    const CTUI_WM_JSON *z = ctui_wm_json_get(&sc->items[i], "zones");
-    for (int j = 0; z && z->type == CTUI_WM_JSON_OBJECT && j < z->count; j++) {
+    const CTUI_JSON *z = ctui_json_get(&sc->items[i], "zones");
+    for (int j = 0; z && z->type == CTUI_JSON_OBJECT && j < z->count; j++) {
       ctui_wm_settings_add_name(g_zone_names, g_zone_opts, &g_zone_count,
                                 z->keys[j]);
     }
@@ -105,7 +105,7 @@ static void lists_load(const CTUI_WM_JSON *doc) {
 /* every row from the config's text; with keep_dirty, the rows changed
  * since the last save stay as they are */
 void ctui_wm_settings_show_all(const char *text, int keep_dirty) {
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *doc = ctui_json_parse(text, NULL, 0);
   for (int k = 0; k < g_page_count; k++) {
     PAGE *p = &g_pages[k];
     for (int i = 0; i < p->def->count; i++) {
@@ -117,7 +117,7 @@ void ctui_wm_settings_show_all(const char *text, int keep_dirty) {
     ctui_wm_settings_refresh(p);
   }
   lists_load(doc);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
 }
 
 /* --- saving --- */

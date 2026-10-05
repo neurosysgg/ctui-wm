@@ -71,7 +71,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     CTUI_WM_VOLUME v;
     ctui_wm_volume_init(&v);
     ctui_wm_volume_parse(&v, s, part[1], part[2], part[3]);
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     ctui_wm_volume_json(&v, &b);
     free(b.s);
     ctui_wm_volume_free(&v);
@@ -83,7 +83,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     ctui_wm_brightness_parse_detect(&br, s);
     CTUI_WM_DISPLAY d = {0};
     ctui_wm_brightness_parse_vcp(&d, part[1]);
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     ctui_wm_brightness_json(&br, &b);
     free(b.s);
     ctui_wm_brightness_free(&br);

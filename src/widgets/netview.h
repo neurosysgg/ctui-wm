@@ -2,7 +2,7 @@
 #define CTUI_WM_NETVIEW_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -76,7 +76,7 @@ typedef struct {
 CTUI_WM_NETVIEW ctui_wm_netview_make(void);
 
 /* replaces the state with a {"network": {...}} snapshot; 1 if it was one */
-int ctui_wm_netview_load(CTUI_WM_NETVIEW *nv, const CTUI_WM_JSON *msg);
+int ctui_wm_netview_load(CTUI_WM_NETVIEW *nv, const CTUI_JSON *msg);
 void ctui_wm_netview_clear(CTUI_WM_NETVIEW *nv);
 
 void ctui_wm_netview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

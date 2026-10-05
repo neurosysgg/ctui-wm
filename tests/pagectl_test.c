@@ -30,7 +30,7 @@ static const char PAGE[] =
 static CTUI_COMPOSITOR *g_comp;
 static CTUI_WM_MARKUP_VIEW g_v;
 static CTUI_WIDGET g_w;
-static CTUI_WM_DRAWN_UNDER g_u;
+static CTUI_DRAWN_UNDER g_u;
 static CTUI_CELL g_roles[CTUI_WM_MARKUP_ROLES];
 
 static void draw(void) {
@@ -56,32 +56,32 @@ static int put_is(int i, int row, int col, int cols) {
 }
 
 static void test_mapping(void) {
-  CTUI_WM_CONTROL c =
+  CTUI_LOOK_CONTROL c =
       ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_SELECT, 0xabcdef);
-  CTUI_TEST_ASSERT(c.kind == CTUI_WM_CTL_FIELD &&
-                       c.glyph == CTUI_WM_GLYPH_DOWN &&
-                       c.under == (CTUI_WM_CTL_TINT | 0xabcdefu),
+  CTUI_TEST_ASSERT(c.kind == CTUI_LOOK_CTL_FIELD &&
+                       c.glyph == CTUI_LOOK_GLYPH_DOWN &&
+                       c.under == (CTUI_LOOK_CTL_TINT | 0xabcdefu),
                    "a drop-down: a field with ▾, on the paper");
   c = ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_CHECK | CTUI_WM_MARKUP_CTL_ON |
                                   CTUI_WM_MARKUP_CTL_OFF,
                               0);
-  CTUI_TEST_ASSERT(c.kind == CTUI_WM_CTL_CHECK &&
-                       c.flags == (CTUI_WM_CTL_CHECKED | CTUI_WM_CTL_OFF),
+  CTUI_TEST_ASSERT(c.kind == CTUI_LOOK_CTL_CHECK &&
+                       c.flags == (CTUI_LOOK_CTL_CHECKED | CTUI_LOOK_CTL_OFF),
                    "a disabled checked box: CHECKED and OFF");
   CTUI_TEST_ASSERT(
       ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_BUTTON, 0).kind ==
-              CTUI_WM_CTL_BUTTON &&
+              CTUI_LOOK_CTL_BUTTON &&
           ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_FIELD, 0).kind ==
-              CTUI_WM_CTL_FIELD &&
+              CTUI_LOOK_CTL_FIELD &&
           ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_RADIO, 0).kind ==
-              CTUI_WM_CTL_RADIO,
+              CTUI_LOOK_CTL_RADIO,
       "a button raised, a field sunken, a radio button round");
 }
 
 static void test_drawn(void) {
   drawn_begin();
-  CTUI_WM_LOOK l;
-  ctui_wm_look_builtin("win95", &l);
+  CTUI_LOOK l;
+  ctui_look_builtin("win95", &l);
   ctui_wm_pagelook_roles(&l, g_roles);
   g_v.roles = g_roles;
   ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(PAGE, strlen(PAGE)));
@@ -109,7 +109,7 @@ static void test_drawn(void) {
                        cell(0, 0)->color_mode == CTUI_COLOR_MODE_RGB,
                    "a control's cells on the terminal's background (where "
                    "the image below shows), the page's on its paper");
-  const unsigned char *t = l.color[CTUI_WM_LOOK_TEXT];
+  const unsigned char *t = l.color[CTUI_LOOK_TEXT];
   CTUI_TEST_ASSERT(cell(0, 15)->fg_r == t[0] && cell(0, 15)->fg_g == t[1] &&
                        cell(0, 15)->fg_b == t[2],
                    "a label in the look's text colour");
@@ -136,7 +136,7 @@ static void test_drawn(void) {
                    "a page without any: none left put");
   ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(PAGE, strlen(PAGE)));
   draw();
-  ctui_wm_drawn_under_clear(&g_u);
+  ctui_drawn_under_clear(&g_u);
   CTUI_TEST_ASSERT(g_u.nput == 0 && g_u.put == NULL && g_u.base,
                    "cleared: all taken away, its placement ids kept");
   drawn_end();
@@ -159,8 +159,8 @@ static void test_chips(void) {
       "<div class=n>A <a href=x>notice</a></div>"
       "<p>x <span class=b>MIT</span> y</p>";
   drawn_begin();
-  CTUI_WM_LOOK l;
-  ctui_wm_look_builtin("win95", &l);
+  CTUI_LOOK l;
+  ctui_look_builtin("win95", &l);
   ctui_wm_pagelook_roles(&l, g_roles);
   g_v.roles = g_roles;
   ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(page, strlen(page)));
@@ -185,7 +185,7 @@ static void test_chips(void) {
   CTUI_TEST_ASSERT(
       g_u.nput == 2 &&
           ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_CHIP, 0).kind ==
-              CTUI_WM_CTL_FRAME,
+              CTUI_LOOK_CTL_FRAME,
       "each put under its text, as a frame");
   g_v.sel = 0;
   draw();
@@ -198,17 +198,19 @@ static void test_chips(void) {
           cell(0, 4)->fg_b == link.fg_b && focus >= 0 &&
           g_v.ctls[focus].row == 0 && g_v.ctls[focus].col <= 4 &&
           g_v.ctls[focus].col + g_v.ctls[focus].cols > 4 &&
-          g_v.ctls[focus].ink == (CTUI_WM_CTL_TINT | (uint32_t)link.fg_r << 16 |
-                                  (uint32_t)link.fg_g << 8 | link.fg_b),
+          g_v.ctls[focus].ink ==
+              (CTUI_LOOK_CTL_TINT | (uint32_t)link.fg_r << 16 |
+               (uint32_t)link.fg_g << 8 | link.fg_b),
       "the selected link keeps its colours, a focus rectangle listed round "
       "it in them (n3)");
-  CTUI_WM_CONTROL fc = ctui_wm_pagectl_focus(CTUI_WM_CTL_TINT | 0x0000ee,
-                                             CTUI_WM_CTL_TINT | 0xffffff);
-  CTUI_TEST_ASSERT(fc.kind == CTUI_WM_CTL_BOX && fc.box == CTUI_WM_BOX_DOTTED &&
-                       fc.sides == 0xf && (fc.place & CTUI_WM_BOX_FLUSH) &&
-                       (fc.place & CTUI_WM_BOX_FLUSH_X) &&
-                       fc.tint == (CTUI_WM_CTL_TINT | 0x0000ee) &&
-                       fc.fill == (CTUI_WM_CTL_TINT | 0xffffff),
+  CTUI_LOOK_CONTROL fc = ctui_wm_pagectl_focus(CTUI_LOOK_CTL_TINT | 0x0000ee,
+                                               CTUI_LOOK_CTL_TINT | 0xffffff);
+  CTUI_TEST_ASSERT(fc.kind == CTUI_LOOK_CTL_BOX &&
+                       fc.box == CTUI_LOOK_BOX_DOTTED && fc.sides == 0xf &&
+                       (fc.place & CTUI_LOOK_BOX_FLUSH) &&
+                       (fc.place & CTUI_LOOK_BOX_FLUSH_X) &&
+                       fc.tint == (CTUI_LOOK_CTL_TINT | 0x0000ee) &&
+                       fc.fill == (CTUI_LOOK_CTL_TINT | 0xffffff),
                    "the focus rectangle: dotted all round at the cells' "
                    "edges, in the link's ink, on its ground");
   g_v.sel = -1;
@@ -232,8 +234,8 @@ static void test_frames(void) {
       "<table><tr><td>a</td><td>b</td></tr></table><pre>code</pre><hr>"
       "<p>end</p>";
   drawn_begin();
-  CTUI_WM_LOOK l;
-  ctui_wm_look_builtin("win95", &l);
+  CTUI_LOOK l;
+  ctui_look_builtin("win95", &l);
   ctui_wm_pagelook_roles(&l, g_roles);
   g_v.roles = g_roles;
   ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(page, strlen(page)));
@@ -244,9 +246,9 @@ static void test_frames(void) {
    * cells (the pane at row 3, column 2) */
   int table = 0, cells = 0, field = 0, rule = 0;
   for (int i = 0; i < g_u.nput; i++) {
-    const CTUI_WM_DRAWN_PUT *p = &g_u.put[i];
-    table += p->z == CTUI_WM_DRAWN_UNDER_Z - 64 && p->cols == 9;
-    cells += p->z == CTUI_WM_DRAWN_UNDER_Z - 63 && p->row == 5;
+    const CTUI_DRAWN_PUT *p = &g_u.put[i];
+    table += p->z == CTUI_DRAWN_UNDER_Z - 64 && p->cols == 9;
+    cells += p->z == CTUI_DRAWN_UNDER_Z - 63 && p->row == 5;
     field += p->row == 8 && p->col == 3 && p->cols == 40;
     rule += p->row == 10;
   }
@@ -268,18 +270,20 @@ static void test_frames(void) {
                             .cols = 4,
                             .style = CTUI_WM_MARKUP_FRAME_ERROR,
                             .flush = CTUI_WM_MARKUP_FLUSH_ROWS};
-  CTUI_WM_CONTROL c = ctui_wm_pagectl_frame(&f, 3, 0x112233, 0, 0);
-  CTUI_WM_CONTROL d = ctui_wm_pagectl_frame(&f, 5, 0x112233, 0, 0);
-  CTUI_TEST_ASSERT(c.kind == CTUI_WM_CTL_BOX && c.span == 4 &&
-                       c.place == (CTUI_WM_BOX_TOP | CTUI_WM_BOX_FLUSH) &&
-                       d.place == (CTUI_WM_BOX_BOTTOM | CTUI_WM_BOX_FLUSH) &&
+  CTUI_LOOK_CONTROL c = ctui_wm_pagectl_frame(&f, 3, 0x112233, 0, 0);
+  CTUI_LOOK_CONTROL d = ctui_wm_pagectl_frame(&f, 5, 0x112233, 0, 0);
+  CTUI_TEST_ASSERT(c.kind == CTUI_LOOK_CTL_BOX && c.span == 4 &&
+                       c.place == (CTUI_LOOK_BOX_TOP | CTUI_LOOK_BOX_FLUSH) &&
+                       d.place ==
+                           (CTUI_LOOK_BOX_BOTTOM | CTUI_LOOK_BOX_FLUSH) &&
                        !c.under && (c.tint & 0xffffffu) == 0xc82020u,
                    "an error's icon: red, clear round it; its top and bottom "
                    "rows");
   f.style = CTUI_WM_CSS_BORDER_SOLID;
-  c = ctui_wm_pagectl_frame(&f, 4, 0x112233, CTUI_WM_CTL_TINT | 0x445566, 0);
-  CTUI_TEST_ASSERT(c.place == 0 && c.under == (CTUI_WM_CTL_TINT | 0x112233u) &&
-                       c.tint == (CTUI_WM_CTL_TINT | 0x445566u) && !c.fill,
+  c = ctui_wm_pagectl_frame(&f, 4, 0x112233, CTUI_LOOK_CTL_TINT | 0x445566, 0);
+  CTUI_TEST_ASSERT(c.place == 0 &&
+                       c.under == (CTUI_LOOK_CTL_TINT | 0x112233u) &&
+                       c.tint == (CTUI_LOOK_CTL_TINT | 0x445566u) && !c.fill,
                    "a flat line: in the ink, over the paper; a middle row "
                    "(no edge rows: nothing flush)");
   g_v.top = 3;
@@ -316,15 +320,15 @@ static void test_panels(void) {
   CTUI_TEST_ASSERT(out[CTUI_WM_CSS_PANEL_FACE] == 0,
                    "no look: no panels' colours");
   drawn_begin();
-  CTUI_WM_LOOK l;
-  ctui_wm_look_builtin("win95", &l);
+  CTUI_LOOK l;
+  ctui_look_builtin("win95", &l);
   ctui_wm_pagelook_roles(&l, g_roles);
   g_v.roles = g_roles;
   ctui_wm_pagectl_panels(&g_v, 0xffffff, out);
   CTUI_TEST_ASSERT(
-      out[CTUI_WM_CSS_PANEL_PAPER] == (CTUI_WM_CTL_TINT | 0xffffffu) &&
-          out[CTUI_WM_CSS_PANEL_FACE] == (CTUI_WM_CTL_TINT | 0xc0c0c0u) &&
-          out[CTUI_WM_CSS_PANEL_LIGHT] == (CTUI_WM_CTL_TINT | 0xdfdfdfu) &&
+      out[CTUI_WM_CSS_PANEL_PAPER] == (CTUI_LOOK_CTL_TINT | 0xffffffu) &&
+          out[CTUI_WM_CSS_PANEL_FACE] == (CTUI_LOOK_CTL_TINT | 0xc0c0c0u) &&
+          out[CTUI_WM_CSS_PANEL_LIGHT] == (CTUI_LOOK_CTL_TINT | 0xdfdfdfu) &&
           out[CTUI_WM_CSS_PANEL_RED] &&
           out[CTUI_WM_CSS_PANEL_RED] != out[CTUI_WM_CSS_PANEL_BLUE],
       "the paper, 95's face and halfway to it, a tint a hue "
@@ -358,16 +362,16 @@ static void test_panels(void) {
                             .cols = 4,
                             .style = CTUI_WM_CSS_BORDER_SOLID,
                             .flush = CTUI_WM_MARKUP_FLUSH_TOP};
-  CTUI_WM_CONTROL a = ctui_wm_pagectl_frame(&f, 3, 0xffffff, 0, 0x1abcdef);
-  CTUI_WM_CONTROL b = ctui_wm_pagectl_frame(&f, 5, 0xffffff, 0, 0x1abcdef);
+  CTUI_LOOK_CONTROL a = ctui_wm_pagectl_frame(&f, 3, 0xffffff, 0, 0x1abcdef);
+  CTUI_LOOK_CONTROL b = ctui_wm_pagectl_frame(&f, 5, 0xffffff, 0, 0x1abcdef);
   f.last = 3;
-  CTUI_WM_CONTROL c = ctui_wm_pagectl_frame(&f, 3, 0xffffff, 0, 0);
-  CTUI_TEST_ASSERT((a.place & CTUI_WM_BOX_FLUSH) &&
-                       !(b.place & CTUI_WM_BOX_FLUSH) && a.fill == 0x1abcdefu &&
-                       (c.place & CTUI_WM_BOX_FLUSH_TOP) &&
-                       !(c.place & CTUI_WM_BOX_FLUSH),
-                   "the top edge's padding in its row, the bottom one through "
-                   "the middle; the fill passed on");
+  CTUI_LOOK_CONTROL c = ctui_wm_pagectl_frame(&f, 3, 0xffffff, 0, 0);
+  CTUI_TEST_ASSERT(
+      (a.place & CTUI_LOOK_BOX_FLUSH) && !(b.place & CTUI_LOOK_BOX_FLUSH) &&
+          a.fill == 0x1abcdefu && (c.place & CTUI_LOOK_BOX_FLUSH_TOP) &&
+          !(c.place & CTUI_LOOK_BOX_FLUSH),
+      "the top edge's padding in its row, the bottom one through "
+      "the middle; the fill passed on");
   f.style = CTUI_WM_MARKUP_FRAME_INFO;
   CTUI_TEST_ASSERT(!ctui_wm_pagectl_frame(&f, 3, 0xffffff, 0, 0x1abcdef).fill,
                    "an icon: no fill");
@@ -380,15 +384,15 @@ static void test_panels(void) {
 
 /* two widgets' placements don't share ids */
 static void test_bases(void) {
-  CTUI_WM_DRAWN_UNDER a = {0}, b = {0};
-  ctui_wm_drawn_under_begin(&a);
-  ctui_wm_drawn_under_begin(&b);
+  CTUI_DRAWN_UNDER a = {0}, b = {0};
+  ctui_drawn_under_begin(&a);
+  ctui_drawn_under_begin(&b);
   CTUI_TEST_ASSERT(a.base && b.base && a.base != b.base &&
                        (a.base > b.base ? a.base - b.base : b.base - a.base) >=
                            0x10000,
                    "each its own range of placement ids");
-  ctui_wm_drawn_under_end(&a);
-  ctui_wm_drawn_under_end(&b);
+  ctui_drawn_under_end(&a);
+  ctui_drawn_under_end(&b);
 }
 
 /* n5: the view's pictures -- picture 0 there (a 4 x 4 one, its left half
@@ -408,15 +412,15 @@ static unsigned pic(void *ctx, int img, int cols, int rows) {
 
 static void test_pictures(void) {
   drawn_begin();
-  CTUI_WM_LOOK l;
-  ctui_wm_look_builtin("win95", &l);
+  CTUI_LOOK l;
+  ctui_look_builtin("win95", &l);
   ctui_wm_pagelook_roles(&l, g_roles);
   g_v.roles = g_roles;
   g_v.picture = pic;
   const char *page = "<p>x <img src=a.png width=32 height=32 alt=a> y</p>"
                      "<p>z <img src=b.png alt=bee></p>";
   ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(page, strlen(page)));
-  ctui_wm_drawn_under_begin(&g_u);
+  ctui_drawn_under_begin(&g_u);
   draw();
   /* 2 lines high: in the line after "x ", its top row risen over it */
   const CTUI_CELL *a = cell(0, 2), *b = cell(1, 5);
@@ -474,7 +478,7 @@ static void test_pictures(void) {
   ctui_wm_pagectl_pictures_clear();
   CTUI_TEST_ASSERT(access(path, F_OK) != 0, "its files removed at exit");
   g_v.picture = NULL;
-  ctui_wm_drawn_under_clear(&g_u);
+  ctui_drawn_under_clear(&g_u);
   drawn_end();
 }
 
@@ -675,7 +679,7 @@ static void test_selected_controls(void) {
                        (g_v.ctls[sel].ctl & CTUI_WM_MARKUP_CTL_KIND) ==
                            CTUI_WM_MARKUP_CTL_CHECK &&
                        (ctui_wm_pagectl_control(g_v.ctls[sel].ctl, 0).flags &
-                        CTUI_WM_CTL_FOCUSED),
+                        CTUI_LOOK_CTL_FOCUSED),
                    "a selected check box with no label after it: focused "
                    "itself, no rectangle over its cells");
   g_v.sel = -1;

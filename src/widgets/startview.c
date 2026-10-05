@@ -1,6 +1,6 @@
 #include "widgets/startview.h"
 
-#include "widgets/drawn.h"
+#include "look/drawn.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -16,12 +16,12 @@ CTUI_WM_STARTVIEW ctui_wm_startview_make(void) {
                              .conn = {.fd = -1}};
 }
 
-int ctui_wm_startview_load(CTUI_WM_STARTVIEW *sv, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *s = ctui_wm_json_get(msg, "start");
-  if (!s || s->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_startview_load(CTUI_WM_STARTVIEW *sv, const CTUI_JSON *msg) {
+  const CTUI_JSON *s = ctui_json_get(msg, "start");
+  if (!s || s->type != CTUI_JSON_OBJECT) {
     return 0;
   }
-  sv->open = ctui_wm_json_bool(ctui_wm_json_get(s, "open"), 0);
+  sv->open = ctui_json_bool(ctui_json_get(s, "open"), 0);
   return 1;
 }
 
@@ -34,12 +34,12 @@ void ctui_wm_startview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   int row = (self->h - 1) / 2;
-  CTUI_WM_CONTROL button = {.kind = CTUI_WM_CTL_BUTTON,
-                            .picto = CTUI_WM_PICTO_LOGO,
-                            .flags = sv->open ? CTUI_WM_CTL_PRESSED : 0};
+  CTUI_LOOK_CONTROL button = {.kind = CTUI_LOOK_CTL_BUTTON,
+                              .picto = CTUI_LOOK_PICTO_LOGO,
+                              .flags = sv->open ? CTUI_LOOK_CTL_PRESSED : 0};
   sv->w =
-      ctui_wm_drawn_or_text(self, comp, row, 0, &button, CTUI_WM_STARTVIEW_COLS,
-                            NULL, self->w, sv->fg, sv->bg);
+      ctui_drawn_or_text(self, comp, row, 0, &button, CTUI_WM_STARTVIEW_COLS,
+                         NULL, self->w, sv->fg, sv->bg);
   if (!sv->w) {
     /* no look: the word, lit while the menu is open */
     char text[64];
@@ -55,14 +55,14 @@ int ctui_wm_startview_click(const CTUI_WM_STARTVIEW *sv, int col, char *out,
   if (col < 0 || col >= sv->w) {
     return 0;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "{\"cmd\":\"start\",\"zone\":", 22);
-  ctui_wm_json_quote(&b, sv->zone ? sv->zone : "");
-  ctui_wm_buf_printf(&b,
-                     ",\"col\":%d,\"cols\":%d,\"rows\":%d,\"xpixel\":%d,"
-                     "\"ypixel\":%d}",
-                     sv->x + col, sv->cols, sv->rows, sv->xpixel, sv->ypixel);
-  return ctui_wm_buf_move(&b, out, cap);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "{\"cmd\":\"start\",\"zone\":", 22);
+  ctui_json_quote(&b, sv->zone ? sv->zone : "");
+  ctui_buf_printf(&b,
+                  ",\"col\":%d,\"cols\":%d,\"rows\":%d,\"xpixel\":%d,"
+                  "\"ypixel\":%d}",
+                  sv->x + col, sv->cols, sv->rows, sv->xpixel, sv->ypixel);
+  return ctui_buf_move(&b, out, cap);
 }
 
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
@@ -86,7 +86,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_STARTVIEW *sv = conn->widget->widget_data;
   if (!msg) {
     sv->open = 0;

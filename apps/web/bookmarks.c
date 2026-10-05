@@ -3,7 +3,7 @@
 
 #include "bookmarks.h"
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -39,8 +39,8 @@ void ctui_wm_bookmarks_free(CTUI_WM_BOOKMARKS *bm) {
 /* s[0..n) with HTML's few entities decoded and blanks (control
  * characters too) collapsed, trimmed -- a URL's dropped: malloc'd */
 static char *text_of(const char *s, size_t n, int url) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "", 0);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "", 0);
   int space = 0;
   for (size_t i = 0; i < n;) {
     static const struct {
@@ -63,10 +63,10 @@ static char *text_of(const char *s, size_t n, int url) {
       space = !url && b.len > 0;
     } else {
       if (space) {
-        ctui_wm_buf_add(&b, " ", 1);
+        ctui_buf_add(&b, " ", 1);
         space = 0;
       }
-      ctui_wm_buf_add(&b, &c, 1);
+      ctui_buf_add(&b, &c, 1);
     }
     i += k;
   }
@@ -204,11 +204,11 @@ int ctui_wm_bookmarks_load(CTUI_WM_BOOKMARKS *bm, const char *path) {
   if (!f) {
     return 0;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   char buf[8192];
   for (;;) {
     size_t k = fread(buf, 1, sizeof buf, f);
-    ctui_wm_buf_add(&b, buf, k);
+    ctui_buf_add(&b, buf, k);
     if (k < sizeof buf || b.len >= (8u << 20)) {
       break;
     }
@@ -220,7 +220,7 @@ int ctui_wm_bookmarks_load(CTUI_WM_BOOKMARKS *bm, const char *path) {
 }
 
 /* s with &, <, >, " written as entities */
-static void escaped(CTUI_WM_BUF *b, const char *s) {
+static void escaped(CTUI_BUF *b, const char *s) {
   for (; *s; s++) {
     const char *e = *s == '&'   ? "&amp;"
                     : *s == '<' ? "&lt;"
@@ -228,58 +228,57 @@ static void escaped(CTUI_WM_BUF *b, const char *s) {
                     : *s == '"' ? "&quot;"
                                 : NULL;
     if (e) {
-      ctui_wm_buf_add(b, e, strlen(e));
+      ctui_buf_add(b, e, strlen(e));
     } else {
-      ctui_wm_buf_add(b, s, 1);
+      ctui_buf_add(b, s, 1);
     }
   }
 }
 
 char *ctui_wm_bookmarks_format(const CTUI_WM_BOOKMARKS *bm, size_t *len) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b,
-                     "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n"
-                     "<!-- This is an automatically generated file.\n"
-                     "     It will be read and overwritten.\n"
-                     "     DO NOT EDIT! -->\n"
-                     "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; "
-                     "charset=UTF-8\">\n"
-                     "<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n"
-                     "<DL><p>\n");
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n"
+                      "<!-- This is an automatically generated file.\n"
+                      "     It will be read and overwritten.\n"
+                      "     DO NOT EDIT! -->\n"
+                      "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; "
+                      "charset=UTF-8\">\n"
+                      "<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n"
+                      "<DL><p>\n");
   /* the folders open (each a <DL> of its own) */
   int open = 0;
   for (int i = 0; i < bm->n; i++) {
     const CTUI_WM_BOOKMARK *k = &bm->b[i];
     for (; open > k->depth; open--) {
       for (int d = 0; d < open; d++) {
-        ctui_wm_buf_add(&b, "    ", 4);
+        ctui_buf_add(&b, "    ", 4);
       }
-      ctui_wm_buf_add(&b, "</DL><p>\n", 9);
+      ctui_buf_add(&b, "</DL><p>\n", 9);
     }
     for (int d = 0; d <= open; d++) {
-      ctui_wm_buf_add(&b, "    ", 4);
+      ctui_buf_add(&b, "    ", 4);
     }
     if (!k->url) {
-      ctui_wm_buf_add(&b, "<DT><H3>", 8);
+      ctui_buf_add(&b, "<DT><H3>", 8);
       escaped(&b, k->title);
-      ctui_wm_buf_add(&b, "</H3>\n", 6);
+      ctui_buf_add(&b, "</H3>\n", 6);
       for (int d = 0; d <= open; d++) {
-        ctui_wm_buf_add(&b, "    ", 4);
+        ctui_buf_add(&b, "    ", 4);
       }
-      ctui_wm_buf_add(&b, "<DL><p>\n", 8);
+      ctui_buf_add(&b, "<DL><p>\n", 8);
       open++;
       continue;
     }
-    ctui_wm_buf_add(&b, "<DT><A HREF=\"", 13);
+    ctui_buf_add(&b, "<DT><A HREF=\"", 13);
     escaped(&b, k->url);
-    ctui_wm_buf_add(&b, "\">", 2);
+    ctui_buf_add(&b, "\">", 2);
     escaped(&b, k->title);
-    ctui_wm_buf_add(&b, "</A>\n", 5);
+    ctui_buf_add(&b, "</A>\n", 5);
   }
   for (; open > 0; open--) {
-    ctui_wm_buf_add(&b, "</DL><p>\n", 9);
+    ctui_buf_add(&b, "</DL><p>\n", 9);
   }
-  ctui_wm_buf_add(&b, "</DL><p>\n", 9);
+  ctui_buf_add(&b, "</DL><p>\n", 9);
   *len = b.s ? b.len : 0;
   return b.s;
 }

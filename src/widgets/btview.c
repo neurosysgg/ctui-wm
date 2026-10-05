@@ -3,7 +3,7 @@
 
 #include "widgets/btview.h"
 
-#include "widgets/drawn.h"
+#include "look/drawn.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,35 +35,35 @@ void ctui_wm_btview_clear(CTUI_WM_BTVIEW *bv) {
   bv->loaded = bv->has_adapter = 0;
 }
 
-int ctui_wm_btview_load(CTUI_WM_BTVIEW *bv, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *b = ctui_wm_json_get(msg, "bluetooth");
-  if (!b || b->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_btview_load(CTUI_WM_BTVIEW *bv, const CTUI_JSON *msg) {
+  const CTUI_JSON *b = ctui_json_get(msg, "bluetooth");
+  if (!b || b->type != CTUI_JSON_OBJECT) {
     return 0;
   }
   ctui_wm_btview_clear(bv);
-  bv->loaded = ctui_wm_json_bool(ctui_wm_json_get(b, "loaded"), 0);
-  const CTUI_WM_JSON *a = ctui_wm_json_get(b, "adapter");
-  if (a && a->type == CTUI_WM_JSON_OBJECT) {
+  bv->loaded = ctui_json_bool(ctui_json_get(b, "loaded"), 0);
+  const CTUI_JSON *a = ctui_json_get(b, "adapter");
+  if (a && a->type == CTUI_JSON_OBJECT) {
     bv->has_adapter = 1;
-    bv->powered = ctui_wm_json_bool(ctui_wm_json_get(a, "powered"), 0);
-    bv->blocked = ctui_wm_json_bool(ctui_wm_json_get(a, "blocked"), 0);
-    bv->discovering = ctui_wm_json_bool(ctui_wm_json_get(a, "discovering"), 0);
+    bv->powered = ctui_json_bool(ctui_json_get(a, "powered"), 0);
+    bv->blocked = ctui_json_bool(ctui_json_get(a, "blocked"), 0);
+    bv->discovering = ctui_json_bool(ctui_json_get(a, "discovering"), 0);
   }
-  const CTUI_WM_JSON *devs = ctui_wm_json_get(b, "devices");
-  if (devs && devs->type == CTUI_WM_JSON_ARRAY && devs->count) {
+  const CTUI_JSON *devs = ctui_json_get(b, "devices");
+  if (devs && devs->type == CTUI_JSON_ARRAY && devs->count) {
     bv->devices = calloc((size_t)devs->count, sizeof *bv->devices);
     for (int i = 0; i < devs->count; i++) {
-      const CTUI_WM_JSON *j = &devs->items[i];
+      const CTUI_JSON *j = &devs->items[i];
       CTUI_WM_BTVIEW_DEV *d = &bv->devices[bv->count++];
-      const char *state = ctui_wm_json_str(ctui_wm_json_get(j, "state"), "");
-      d->address = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "address"), ""));
-      d->name = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "name"), ""));
+      const char *state = ctui_json_str(ctui_json_get(j, "state"), "");
+      d->address = strdup(ctui_json_str(ctui_json_get(j, "address"), ""));
+      d->name = strdup(ctui_json_str(ctui_json_get(j, "name"), ""));
       snprintf(d->kind, sizeof d->kind, "%s",
-               ctui_wm_json_str(ctui_wm_json_get(j, "kind"), ""));
+               ctui_json_str(ctui_json_get(j, "kind"), ""));
       d->connected = strcmp(state, "connected") == 0;
       d->connecting = strcmp(state, "connecting") == 0;
       d->paired = strcmp(state, "new") != 0;
-      d->battery = ctui_wm_json_int(ctui_wm_json_get(j, "battery"), -1);
+      d->battery = ctui_json_int(ctui_json_get(j, "battery"), -1);
     }
   }
   if (bv->first >= bv->count) {
@@ -81,18 +81,18 @@ static void add_hit(CTUI_WM_BTVIEW *bv, int row, int col0, int col1,
 }
 
 /* a device's glyph, and its pictogram in a look (drawn.h) into *picto */
-static const char *glyph(const CTUI_WM_BTVIEW_DEV *d, CTUI_WM_PICTO *picto) {
+static const char *glyph(const CTUI_WM_BTVIEW_DEV *d, CTUI_LOOK_PICTO *picto) {
   static const struct {
     const char *kind, *glyph;
-    CTUI_WM_PICTO picto;
+    CTUI_LOOK_PICTO picto;
   } glyphs[] = {
-      {"audio", "🎧", CTUI_WM_PICTO_HEADPHONES},
-      {"mouse", "🖱", CTUI_WM_PICTO_MOUSE},
-      {"keyboard", "⌨", CTUI_WM_PICTO_KEYBOARD},
-      {"phone", "📱", CTUI_WM_PICTO_PHONE},
-      {"tablet", "📱", CTUI_WM_PICTO_PHONE},
-      {"gaming", "🎮", CTUI_WM_PICTO_GAMEPAD},
-      {"computer", "💻", CTUI_WM_PICTO_COMPUTER},
+      {"audio", "🎧", CTUI_LOOK_PICTO_HEADPHONES},
+      {"mouse", "🖱", CTUI_LOOK_PICTO_MOUSE},
+      {"keyboard", "⌨", CTUI_LOOK_PICTO_KEYBOARD},
+      {"phone", "📱", CTUI_LOOK_PICTO_PHONE},
+      {"tablet", "📱", CTUI_LOOK_PICTO_PHONE},
+      {"gaming", "🎮", CTUI_LOOK_PICTO_GAMEPAD},
+      {"computer", "💻", CTUI_LOOK_PICTO_COMPUTER},
   };
   for (size_t i = 0; i < sizeof glyphs / sizeof *glyphs; i++) {
     if (strcmp(d->kind, glyphs[i].kind) == 0) {
@@ -100,7 +100,7 @@ static const char *glyph(const CTUI_WM_BTVIEW_DEV *d, CTUI_WM_PICTO *picto) {
       return glyphs[i].glyph;
     }
   }
-  *picto = CTUI_WM_PICTO_BLUETOOTH;
+  *picto = CTUI_LOOK_PICTO_BLUETOOTH;
   return GLYPH_BT;
 }
 
@@ -111,12 +111,12 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   for (int i = 0; i < bv->count; i++) {
     any |= bv->devices[i].connected;
   }
-  int col = ctui_wm_drawn_picto(self, comp, 0, 0, CTUI_WM_PICTO_BLUETOOTH, 0, 0,
-                                !bv->powered || bv->blocked, GLYPH_BT, self->w,
-                                any           ? bv->good_fg
-                                : bv->powered ? bv->fg
-                                              : bv->dim_fg,
-                                bv->bg);
+  int col = ctui_drawn_picto(self, comp, 0, 0, CTUI_LOOK_PICTO_BLUETOOTH, 0, 0,
+                             !bv->powered || bv->blocked, GLYPH_BT, self->w,
+                             any           ? bv->good_fg
+                             : bv->powered ? bv->fg
+                                           : bv->dim_fg,
+                             bv->bg);
   col += 1;
   if (!any) {
     ctui_widget_puts_cut(self, comp, 0, col,
@@ -154,22 +154,21 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                                  bv->fg, bv->bg);
   const char *sw = bv->blocked ? "off (blocked)" : bv->powered ? "on" : "off";
   /* blocked stays words: rfkill's to undo, not ours */
-  CTUI_WM_CONTROL toggle = {.kind = CTUI_WM_CTL_TOGGLE,
-                            .flags = bv->powered ? CTUI_WM_CTL_CHECKED : 0};
-  int w =
-      ctui_wm_drawn_or_text(self, comp, 0, col, bv->blocked ? NULL : &toggle,
-                            CTUI_WM_DRAWN_TOGGLE_COLS, sw, self->w - col,
-                            bv->powered ? bv->good_fg : bv->dim_fg, bv->bg);
+  CTUI_LOOK_CONTROL toggle = {.kind = CTUI_LOOK_CTL_TOGGLE,
+                              .flags = bv->powered ? CTUI_LOOK_CTL_CHECKED : 0};
+  int w = ctui_drawn_or_text(self, comp, 0, col, bv->blocked ? NULL : &toggle,
+                             CTUI_DRAWN_TOGGLE_COLS, sw, self->w - col,
+                             bv->powered ? bv->good_fg : bv->dim_fg, bv->bg);
   /* rfkill: switching it back on is rfkill's (or the key's) job */
   if (!bv->blocked) {
     add_hit(bv, 0, 0, col + w, CTUI_WM_BTVIEW_POWER, 0);
   }
   if (bv->powered && self->w >= col + w + 3) {
-    ctui_wm_drawn_end_chip(self, comp, 0,
-                           bv->discovering ? CTUI_WM_GLYPH_BUSY
-                                           : CTUI_WM_GLYPH_REFRESH,
-                           bv->discovering ? GLYPH_BUSY : GLYPH_SCAN,
-                           bv->discovering ? bv->warn_fg : bv->fg, bv->bg);
+    ctui_drawn_end_chip(self, comp, 0,
+                        bv->discovering ? CTUI_LOOK_GLYPH_BUSY
+                                        : CTUI_LOOK_GLYPH_REFRESH,
+                        bv->discovering ? GLYPH_BUSY : GLYPH_SCAN,
+                        bv->discovering ? bv->warn_fg : bv->fg, bv->bg);
     add_hit(bv, 0, self->w - 2, self->w, CTUI_WM_BTVIEW_SCAN, 0);
   }
 }
@@ -183,18 +182,18 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        : d->connecting ? bv->warn_fg
                        : d->paired     ? bv->fg
                                        : bv->dim_fg;
-  CTUI_WM_PICTO picto;
+  CTUI_LOOK_PICTO picto;
   const char *g = glyph(d, &picto);
   /* greyed: not in use (in range, or paired and away) */
-  ctui_wm_drawn_picto(self, comp, row, 0, picto, 0, 0, !on && !d->paired, g, 2,
-                      tone, bv->bg);
+  ctui_drawn_picto(self, comp, row, 0, picto, 0, 0, !on && !d->paired, g, 2,
+                   tone, bv->bg);
   int end = self->w;
   if (on) {
-    ctui_wm_drawn_end_chip(self, comp, row,
-                           d->connecting ? CTUI_WM_GLYPH_BUSY
-                                         : CTUI_WM_GLYPH_CLOSE,
-                           d->connecting ? GLYPH_BUSY : GLYPH_DISCONNECT,
-                           d->connecting ? bv->warn_fg : bv->fg, bv->bg);
+    ctui_drawn_end_chip(self, comp, row,
+                        d->connecting ? CTUI_LOOK_GLYPH_BUSY
+                                      : CTUI_LOOK_GLYPH_CLOSE,
+                        d->connecting ? GLYPH_BUSY : GLYPH_DISCONNECT,
+                        d->connecting ? bv->warn_fg : bv->fg, bv->bg);
     add_hit(bv, row, self->w - 2, self->w, CTUI_WM_BTVIEW_DISCONNECT, i);
     end -= 2;
   }
@@ -261,14 +260,14 @@ int ctui_wm_btview_click(const CTUI_WM_BTVIEW *bv, int row, int col, char *out,
     } else {
       action = d->paired ? "connect" : "pair";
     }
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b,
-                       "{\"cmd\":\"bluetooth\",\"action\":\"%s\","
-                       "\"address\":",
-                       action);
-    ctui_wm_json_quote(&b, d->address);
-    ctui_wm_buf_add(&b, "}", 1);
-    return ctui_wm_buf_move(&b, out, cap);
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b,
+                    "{\"cmd\":\"bluetooth\",\"action\":\"%s\","
+                    "\"address\":",
+                    action);
+    ctui_json_quote(&b, d->address);
+    ctui_buf_add(&b, "}", 1);
+    return ctui_buf_move(&b, out, cap);
   }
   return 0;
 }
@@ -299,7 +298,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_BTVIEW *bv = conn->widget->widget_data;
   if (!msg) {
     ctui_wm_btview_clear(bv);

@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_ICONS_H
 #define CTUI_WM_ICONS_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include <poll.h>
 #include <sys/types.h>
@@ -55,7 +55,7 @@ struct CTUI_WM_ICONS {
   int running; /* the icon a child is looking up, -1 = none */
   pid_t pid;
   int fd;
-  CTUI_WM_BUF out;
+  CTUI_BUF out;
   CTUI_WM_ICONS_FILTER filter; /* fn NULL: none */
   /* called when a lookup has finished */
   void (*changed)(CTUI_WM_ICONS *ic, void *userdata);
@@ -103,12 +103,6 @@ const char *ctui_wm_icons_pixmap(CTUI_WM_ICONS *ic, const unsigned char *rgba,
  * is (named by their hash); NULL if they aren't a PNG or can't be written */
 const char *ctui_wm_icons_png(CTUI_WM_ICONS *ic, const unsigned char *png,
                               size_t len);
-
-/* w x h RGBA as a PNG file (8-bit RGBA, no filtering, ctui's DEFLATE;
- * past its input cap, ~362x362 px, stored blocks uncompressed); 0 on
- * success */
-int ctui_wm_icons_write_png(const char *path, const unsigned char *rgba, int w,
-                            int h);
 
 /* the supervisor's poll loop: the running lookup's pipe (0 or 1 fds) */
 int ctui_wm_icons_prepare(CTUI_WM_ICONS *ic, struct pollfd *pfds, int cap);

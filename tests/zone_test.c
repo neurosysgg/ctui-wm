@@ -16,9 +16,9 @@
 #include <string.h>
 #include <unistd.h>
 
-static CTUI_WM_JSON *parse(const char *text) {
+static CTUI_JSON *parse(const char *text) {
   char err[256] = "";
-  CTUI_WM_JSON *v = ctui_wm_json_parse(text, err, sizeof err);
+  CTUI_JSON *v = ctui_json_parse(text, err, sizeof err);
   if (!v) {
     fprintf(stderr, "bad test JSON: %s\n", err);
   }
@@ -26,36 +26,36 @@ static CTUI_WM_JSON *parse(const char *text) {
 }
 
 static void test_color(void) {
-  CTUI_WM_JSON *v = parse("{\"a\": \"cyan\", \"b\": \"default\"}");
-  CTUI_TEST_ASSERT(ctui_wm_color(ctui_wm_json_get(v, "a"), CTUI_COLOR_RED) ==
+  CTUI_JSON *v = parse("{\"a\": \"cyan\", \"b\": \"default\"}");
+  CTUI_TEST_ASSERT(ctui_wm_color(ctui_json_get(v, "a"), CTUI_COLOR_RED) ==
                        CTUI_COLOR_CYAN,
                    "a known name");
-  CTUI_TEST_ASSERT(ctui_wm_color(ctui_wm_json_get(v, "b"), CTUI_COLOR_RED) ==
+  CTUI_TEST_ASSERT(ctui_wm_color(ctui_json_get(v, "b"), CTUI_COLOR_RED) ==
                        CTUI_COLOR_DEFAULT,
                    "\"default\" is a name too");
   CTUI_TEST_ASSERT(ctui_wm_color(NULL, CTUI_COLOR_RED) == CTUI_COLOR_RED,
                    "absent: the fallback");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 }
 
 static void test_build(void) {
   char err[256] = "";
-  CTUI_WM_JSON *v = parse("{\"widget\": \"clock\", \"fg\": \"green\"}");
+  CTUI_JSON *v = parse("{\"widget\": \"clock\", \"fg\": \"green\"}");
   CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) != NULL,
                    "good colours build");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   v = parse("{\"widget\": \"clock\", \"fg\": \"grey\"}");
   CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) == NULL &&
                        strstr(err, "clock: unknown color \"grey\""),
                    "an unknown colour fails, naming widget and colour");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   v = parse("{\"widget\": \"clock\", \"bg\": 3}");
   CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) == NULL &&
                        strstr(err, "(not a string)"),
                    "so does a colour that isn't a string");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   v = parse("{\"widget\": \"column\", \"children\": ["
             "{\"widget\": \"clock\"}, {\"widget\": \"label\", "
@@ -63,12 +63,12 @@ static void test_build(void) {
   CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) == NULL &&
                        strstr(err, "label: unknown color \"purple\""),
                    "inside a split, the child's error comes up");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   v = parse("{\"widget\": \"clock\"}");
   CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) != NULL,
                    "a failed build leaves nothing behind for the next one");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   v = parse("{\"widget\": \"column\", \"gap\": 2, \"children\": ["
             "{\"widget\": \"clock\", \"size\": 3}, {\"widget\": \"clock\"}, "
             "{\"widget\": \"clock\", \"size\": \"40%\"}]}");
@@ -78,14 +78,14 @@ static void test_build(void) {
                        sp->weights[1] == -2 && sp->weights[3] == -2 &&
                        sp->weights[4] == 4000,
                    "\"gap\": fixed-size spacers between the children");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   v = parse("{\"widget\": \"row\", \"gap\": -1, \"children\": ["
             "{\"widget\": \"clock\"}]}");
   CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) == NULL &&
                        strstr(err, "row: \"gap\" can't be negative"),
                    "a negative gap fails");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 }
 
 static CTUI_WM_CONFIG *load(const char *text, char *err, size_t cap) {
@@ -207,7 +207,7 @@ static void test_names(void) {
 }
 
 static void test_content_nth(void) {
-  CTUI_WM_JSON *v =
+  CTUI_JSON *v =
       parse("{\"widget\": \"row\", \"children\": [{\"widget\": \"clock\"}, "
             "{\"widget\": \"column\", \"children\": [{\"widget\": "
             "\"network\"}, {\"widget\": \"battery\"}]}, "
@@ -216,52 +216,51 @@ static void test_content_nth(void) {
                          "network", "battery", "devices"};
   int ok = 1;
   for (int i = 0; i < 6; i++) {
-    const CTUI_WM_JSON *c = ctui_wm_content_nth(v, i);
+    const CTUI_JSON *c = ctui_wm_content_nth(v, i);
     ok = ok && c &&
-         strcmp(ctui_wm_json_str(ctui_wm_json_get(c, "widget"), ""),
-                order[i]) == 0;
+         strcmp(ctui_json_str(ctui_json_get(c, "widget"), ""), order[i]) == 0;
   }
   CTUI_TEST_ASSERT(ok, "depth-first: a split, then its children in order");
   CTUI_TEST_ASSERT(!ctui_wm_content_nth(v, 6) && !ctui_wm_content_nth(v, -1),
                    "past the end or negative: none");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 }
 
 static void test_plugin_widget(void) {
   char err[256] = "";
   setenv("CTUI_WM_PLUGIN_PATH", "plugins", 1);
-  CTUI_WM_JSON *v = parse("{\"widget\": \"viz\", \"mode\": \"wave\"}");
+  CTUI_JSON *v = parse("{\"widget\": \"viz\", \"mode\": \"wave\"}");
   CTUI_WIDGET *w = ctui_wm_build(v, err, sizeof err);
   CTUI_TEST_ASSERT(w && w->render && !w->gfx_render,
                    "\"viz\" builds through plugins/viz.so; text only while "
                    "kitty wasn't negotiated (%s)",
                    err);
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   v = parse("{\"widget\": \"viz\", \"mode\": \"fire\"}");
   CTUI_TEST_ASSERT(!ctui_wm_build(v, err, sizeof err) &&
                        strstr(err, "viz: \"mode\""),
                    "the plugin's own errors come through: %s", err);
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   v = parse("{\"widget\": \"lock\"}");
   CTUI_TEST_ASSERT(!ctui_wm_build(v, err, sizeof err) &&
                        strstr(err, "has no widget"),
                    "a plugin without the widget slot: %s", err);
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   v = parse("{\"widget\": \"clcok\"}");
   CTUI_TEST_ASSERT(!ctui_wm_build(v, err, sizeof err) &&
                        strstr(err, "unknown widget \"clcok\" (clcok: no "
                                    "clcok.so"),
                    "an unknown name: %s", err);
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   v = parse("{\"widget\": \"../lock\"}");
   CTUI_TEST_ASSERT(!ctui_wm_build(v, err, sizeof err) &&
                        strcmp(err, "unknown widget \"../lock\"") == 0,
                    "only a plain name is looked up as a file");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 }
 
 int main(void) {

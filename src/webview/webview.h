@@ -2,9 +2,9 @@
 #define CTUI_WM_APP_WEBVIEW_H
 
 #include "app/appshell.h"
+#include "look/drawn.h"
 #include "web/fetch.h"
 #include "web/page.h"
-#include "widgets/drawn.h"
 
 #include "ctui.h"
 
@@ -42,7 +42,7 @@ typedef struct {
    * text, dimmed text, the accent (0xRRGGBB) */
   uint32_t paper, face, text, dim, accent;
   int drawn; /* controls drawn: pictures decoded */
-  CTUI_WM_DRAWN_UNDER under;
+  CTUI_DRAWN_UNDER under;
   int cw, ch; /* kitty's cell size the pages were laid out for */
   /* the terminal @media was told about (cols x rows, its paper dark), and
    * the size it has now while a resize settles (vp_timer running) */
@@ -85,7 +85,7 @@ int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
  * through u (the app's, one per place it draws) */
 void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p,
                                CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                               CTUI_WM_DRAWN_UNDER *u);
+                               CTUI_DRAWN_UNDER *u);
 /* what was drawn under the page (its pictures, its controls) taken away:
  * when the app draws something else where it was */
 void ctui_wm_webview_hide(CTUI_WM_WEBVIEW *w);

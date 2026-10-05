@@ -27,14 +27,14 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 static void load(const CTUI_WM_TRAY *t, CTUI_WM_TRAYBAR *tb) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_tray_json(t, &b);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "tray JSON parses and is one line");
   CTUI_TEST_ASSERT(ctui_wm_traybar_load(tb, msg), "widget takes the snapshot");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   free(b.s);
 }
 
@@ -106,7 +106,7 @@ int main(void) {
   CTUI_TEST_ASSERT(strcmp(t.items[1].service, ":1.100") == 0,
                    "items know their service");
 
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_tray_json(&t, &b);
   CTUI_TEST_ASSERT(strstr(b.s, "\"title\":\"Firewall \\\"public\\\"\"") &&
                        strstr(b.s, "\"menu\":true") && !strstr(b.s, ":1.9/") &&
@@ -166,14 +166,14 @@ int main(void) {
                    "passive shown on request, right aligned");
 
   char err[128] = "";
-  CTUI_WM_JSON *labels = ctui_wm_json_parse(
+  CTUI_JSON *labels = ctui_json_parse(
       "{\"steam\": \"St\", \"firewall-applet\": \"\"}", err, sizeof err);
   tb.labels = labels;
   load(&t, &tb);
   CTUI_TEST_ASSERT(tb.count == 2 && strcmp(tb.items[0].label, "St") == 0,
                    "labels rename by id, \"\" hides");
   tb.labels = NULL;
-  ctui_wm_json_free(labels);
+  ctui_json_free(labels);
   ctui_app_free(&app);
   ctui_screen_free(screen);
 

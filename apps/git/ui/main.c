@@ -43,7 +43,7 @@ char g_name_at[512];
 char g_confirm_text[4300], g_confirm_what[64];
 const char *g_confirm_args[12];
 char g_confirm_arg[4096];
-CTUI_WM_BUF g_confirm_patch;
+CTUI_BUF g_confirm_patch;
 int g_confirm_moves;
 
 char g_status[512];
@@ -129,7 +129,7 @@ static void signals_setup(void) {
 
 /* the top of the repo dir is in, into out: 0, or -1 if it's in none */
 static int repo_top(const char *dir, char *out, size_t cap) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   const char *args[] = {"rev-parse", "--show-toplevel", NULL};
   int st = ctui_wm_git_run(dir, args, &b);
   int ok = st == 0 && b.s && b.s[0];

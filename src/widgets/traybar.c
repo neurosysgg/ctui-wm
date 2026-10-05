@@ -3,7 +3,7 @@
 
 #include "widgets/traybar.h"
 
-#include "widgets/icon.h"
+#include "look/icon.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,37 +31,37 @@ void ctui_wm_traybar_clear(CTUI_WM_TRAYBAR *tb) {
   tb->count = 0;
 }
 
-int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *tb, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *list = ctui_wm_json_get(msg, "tray");
-  if (!list || list->type != CTUI_WM_JSON_ARRAY) {
+int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *tb, const CTUI_JSON *msg) {
+  const CTUI_JSON *list = ctui_json_get(msg, "tray");
+  if (!list || list->type != CTUI_JSON_ARRAY) {
     return 0;
   }
   ctui_wm_traybar_clear(tb);
   tb->items =
       calloc((size_t)(list->count ? list->count : 1), sizeof *tb->items);
   for (int i = 0; i < list->count; i++) {
-    const CTUI_WM_JSON *j = &list->items[i];
-    const char *key = ctui_wm_json_str(ctui_wm_json_get(j, "key"), NULL);
+    const CTUI_JSON *j = &list->items[i];
+    const char *key = ctui_json_str(ctui_json_get(j, "key"), NULL);
     if (!key) {
       continue;
     }
-    const char *id = ctui_wm_json_str(ctui_wm_json_get(j, "id"), "");
-    const char *label = ctui_wm_json_str(ctui_wm_json_get(j, "title"), "");
+    const char *id = ctui_json_str(ctui_json_get(j, "id"), "");
+    const char *label = ctui_json_str(ctui_json_get(j, "title"), "");
     if (!*label) {
       label = *id ? id : key;
     }
-    const CTUI_WM_JSON *named = *id ? ctui_wm_json_get(tb->labels, id) : NULL;
+    const CTUI_JSON *named = *id ? ctui_json_get(tb->labels, id) : NULL;
     if (named) {
-      label = ctui_wm_json_str(named, label);
+      label = ctui_json_str(named, label);
       if (!*label) {
         continue;
       }
     }
-    const char *status = ctui_wm_json_str(ctui_wm_json_get(j, "status"), "");
+    const char *status = ctui_json_str(ctui_json_get(j, "status"), "");
     CTUI_WM_TRAYBAR_ITEM *item = &tb->items[tb->count++];
     item->key = strdup(key);
     item->label = strdup(label);
-    item->icon = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "icon_path"), ""));
+    item->icon = strdup(ctui_json_str(ctui_json_get(j, "icon_path"), ""));
     item->attention = strcmp(status, "NeedsAttention") == 0;
     item->passive = strcmp(status, "Passive") == 0;
   }
@@ -86,9 +86,9 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       continue;
     }
     int w;
-    unsigned int id = tb->icons ? ctui_wm_icon_id(item->icon) : 0;
+    unsigned int id = tb->icons ? ctui_icon_id(item->icon) : 0;
     if (id) {
-      w = CTUI_WM_ICON_COLS;
+      w = CTUI_ICON_COLS;
     } else {
       w = ctui_utf8_width(item->label);
       w = w < tb->max_width ? w : tb->max_width;
@@ -106,7 +106,7 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   for (int k = 0; k < n; k++) {
     const CTUI_WM_TRAYBAR_ITEM *item = &tb->items[shown[k]];
     if (ids[k]) {
-      ctui_wm_icon_put(self, comp, row, col, ids[k], tb->bg);
+      ctui_icon_put(self, comp, row, col, ids[k], tb->bg);
     } else {
       ctui_widget_puts_cut(self, comp, row, col, item->label, widths[k],
                            item->attention ? tb->attention_fg : tb->fg, tb->bg);
@@ -136,21 +136,21 @@ int ctui_wm_traybar_click(const CTUI_WM_TRAYBAR *tb, int col,
     if (col < hit->col0 || col >= hit->col1) {
       continue;
     }
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_add(&b, "{\"cmd\":\"tray\",\"key\":", 20);
-    ctui_wm_json_quote(&b, tb->items[hit->item].key);
-    ctui_wm_buf_printf(&b, ",\"action\":\"%s\",\"delta\":%d", what, delta);
+    CTUI_BUF b = {0};
+    ctui_buf_add(&b, "{\"cmd\":\"tray\",\"key\":", 20);
+    ctui_json_quote(&b, tb->items[hit->item].key);
+    ctui_buf_printf(&b, ",\"action\":\"%s\",\"delta\":%d", what, delta);
     if (tb->zone) {
-      ctui_wm_buf_add(&b, ",\"zone\":", 8);
-      ctui_wm_json_quote(&b, tb->zone);
-      ctui_wm_buf_printf(&b,
-                         ",\"col\":%d,\"cols\":%d,\"rows\":%d,\"xpixel\":%d,"
-                         "\"ypixel\":%d",
-                         tb->x + hit->col0, tb->cols, tb->rows, tb->xpixel,
-                         tb->ypixel);
+      ctui_buf_add(&b, ",\"zone\":", 8);
+      ctui_json_quote(&b, tb->zone);
+      ctui_buf_printf(&b,
+                      ",\"col\":%d,\"cols\":%d,\"rows\":%d,\"xpixel\":%d,"
+                      "\"ypixel\":%d",
+                      tb->x + hit->col0, tb->cols, tb->rows, tb->xpixel,
+                      tb->ypixel);
     }
-    ctui_wm_buf_add(&b, "}", 1);
-    return ctui_wm_buf_move(&b, out, cap);
+    ctui_buf_add(&b, "}", 1);
+    return ctui_buf_move(&b, out, cap);
   }
   return 0;
 }
@@ -176,7 +176,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_TRAYBAR *tb = conn->widget->widget_data;
   if (!msg) {
     ctui_wm_traybar_clear(tb);

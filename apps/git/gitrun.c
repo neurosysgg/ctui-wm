@@ -140,7 +140,7 @@ static int on_out(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   }
   if (j->out_max && j->out.len + (size_t)r > j->out_max) {
-    ctui_wm_buf_add(&j->out, buf, j->out_max - j->out.len);
+    ctui_buf_add(&j->out, buf, j->out_max - j->out.len);
     j->cut = 1;
     kill(j->pid, SIGTERM); /* its stderr ends too: then it's done */
     ctui_io_unwatch(j->w);
@@ -152,7 +152,7 @@ static int on_out(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return 1;
   }
-  ctui_wm_buf_add(&j->out, buf, r);
+  ctui_buf_add(&j->out, buf, r);
   if (j->on_data) {
     j->on_data(j);
   }
@@ -308,11 +308,10 @@ void ctui_wm_git_take(CTUI_WM_GIT_JOB *j, size_t n) {
 
 void ctui_wm_git_clear(CTUI_WM_GIT_JOB *j) {
   free(j->out.s);
-  j->out = (CTUI_WM_BUF){0};
+  j->out = (CTUI_BUF){0};
 }
 
-int ctui_wm_git_run(const char *repo, const char *const *args,
-                    CTUI_WM_BUF *out) {
+int ctui_wm_git_run(const char *repo, const char *const *args, CTUI_BUF *out) {
   const char *argv[ARGS];
   if (argv_make(repo, args, argv) != 0) {
     return -1;
@@ -331,11 +330,11 @@ int ctui_wm_git_run(const char *repo, const char *const *args,
       }
       break;
     }
-    ctui_wm_buf_add(out, buf, r);
+    ctui_buf_add(out, buf, r);
   }
   close(fd);
   if (!out->s) {
-    ctui_wm_buf_add(out, "", 0);
+    ctui_buf_add(out, "", 0);
   }
   return reap(pid);
 }

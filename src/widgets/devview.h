@@ -2,7 +2,7 @@
 #define CTUI_WM_DEVVIEW_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -57,7 +57,7 @@ typedef struct {
 CTUI_WM_DEVVIEW ctui_wm_devview_make(void);
 
 /* replaces the state with a {"devices": {...}} snapshot; 1 if it was one */
-int ctui_wm_devview_load(CTUI_WM_DEVVIEW *dv, const CTUI_WM_JSON *msg);
+int ctui_wm_devview_load(CTUI_WM_DEVVIEW *dv, const CTUI_JSON *msg);
 void ctui_wm_devview_clear(CTUI_WM_DEVVIEW *dv);
 
 void ctui_wm_devview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

@@ -34,7 +34,7 @@ void ctui_wm_super_windows_icons(SUPER *sv) {
 
 void ctui_wm_super_windows_send(SUPER *sv, int client) {
   ctui_wm_super_windows_icons(sv);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_windows_json(&sv->windows, &b);
   ctui_wm_super_pinned_json(sv, &b);
   if (client < 0) {
@@ -69,25 +69,25 @@ static const CHILD *terminal_named(const SUPER *sv, const char *zone) {
   return strcmp(name, zone) == 0 ? c : NULL;
 }
 
-void ctui_wm_super_terminal_state(SUPER *sv, const CTUI_WM_JSON *msg) {
-  const char *zone = ctui_wm_json_str(ctui_wm_json_get(msg, "zone"), "");
-  const CTUI_WM_JSON *tabs = ctui_wm_json_get(msg, "tabs");
+void ctui_wm_super_terminal_state(SUPER *sv, const CTUI_JSON *msg) {
+  const char *zone = ctui_json_str(ctui_json_get(msg, "zone"), "");
+  const CTUI_JSON *tabs = ctui_json_get(msg, "tabs");
   if (!sv->windows_on || !terminal_named(sv, zone) || !tabs ||
-      tabs->type != CTUI_WM_JSON_ARRAY) {
+      tabs->type != CTUI_JSON_ARRAY) {
     return;
   }
   const char *title = "";
   for (int i = 0; i < tabs->count; i++) {
-    if (ctui_wm_json_bool(ctui_wm_json_get(&tabs->items[i], "active"), 0)) {
-      title = ctui_wm_json_str(ctui_wm_json_get(&tabs->items[i], "title"), "");
+    if (ctui_json_bool(ctui_json_get(&tabs->items[i], "active"), 0)) {
+      title = ctui_json_str(ctui_json_get(&tabs->items[i], "title"), "");
     }
   }
   /* written out again: the store keeps it as text, valid by construction */
-  CTUI_WM_BUF b = {0};
-  ctui_wm_json_write(&b, tabs);
+  CTUI_BUF b = {0};
+  ctui_json_write(&b, tabs);
   ctui_wm_windows_set_terminal(
       &sv->windows, zone, title, b.s,
-      ctui_wm_json_bool(ctui_wm_json_get(msg, "focused"), 0));
+      ctui_json_bool(ctui_json_get(msg, "focused"), 0));
   free(b.s);
 }
 
@@ -142,10 +142,10 @@ void ctui_wm_super_terminal_wm(SUPER *sv, int force) {
     return;
   }
   snprintf(sv->wm_term_sent, sizeof sv->wm_term_sent, "%s", now);
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"wm\":\"terminal\",\"id\":");
-  ctui_wm_json_quote(&b, zone);
-  ctui_wm_buf_printf(&b, ",\"x\":%d}", focused);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"wm\":\"terminal\",\"id\":");
+  ctui_json_quote(&b, zone);
+  ctui_buf_printf(&b, ",\"x\":%d}", focused);
   ctui_wm_hub_broadcast(sv->hub, "wm", b.s);
   free(b.s);
 }
@@ -205,35 +205,34 @@ void ctui_wm_super_windows_apply(SUPER *sv) {
 }
 
 /* {"cmd":"window","action","id"}; "menu" opens the app menu */
-void ctui_wm_super_window_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg) {
+void ctui_wm_super_window_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
   if (strcmp(action, "menu") == 0) {
     ctui_wm_super_task_menu(sv, msg);
   } else if (strcmp(action, "do") == 0) {
     ctui_wm_super_window_do(sv, msg);
-  } else if (strcmp(ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""),
+  } else if (strcmp(ctui_json_str(ctui_json_get(msg, "id"), ""),
                     CTUI_WM_WINDOWS_TERMINAL) == 0) {
     /* the terminal zone's entry (Alt+Tab, a window list): any action
      * but close means go there */
     if (strcmp(action, "close") != 0) {
       ctui_wm_super_terminal_focus(
-          sv, ctui_wm_json_int(ctui_wm_json_get(msg, "tab"), 0),
-          ctui_wm_json_int(ctui_wm_json_get(msg, "window"), 0),
-          ctui_wm_json_int(ctui_wm_json_get(msg, "group"), 0));
+          sv, ctui_json_int(ctui_json_get(msg, "tab"), 0),
+          ctui_json_int(ctui_json_get(msg, "window"), 0),
+          ctui_json_int(ctui_json_get(msg, "group"), 0));
     }
   } else if (sv->windows_on) {
-    ctui_wm_windows_command(
-        &sv->windows, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""));
+    ctui_wm_windows_command(&sv->windows,
+                            ctui_json_str(ctui_json_get(msg, "action"), ""),
+                            ctui_json_str(ctui_json_get(msg, "id"), ""));
   }
 }
 
 /* --- media players (MPRIS) --- */
 
 void ctui_wm_super_media_send(SUPER *sv, int client) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_media_json(&sv->media, ctui_wm_super_now_ms(), &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "media", b.s);
@@ -266,20 +265,19 @@ void ctui_wm_super_media_apply(SUPER *sv) {
 }
 
 /* {"cmd":"media","name","action"} */
-void ctui_wm_super_media_command(SUPER *sv, int client,
-                                 const CTUI_WM_JSON *msg) {
+void ctui_wm_super_media_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   if (sv->media_on) {
     ctui_wm_media_action(&sv->media,
-                         ctui_wm_json_str(ctui_wm_json_get(msg, "name"), ""),
-                         ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""));
+                         ctui_json_str(ctui_json_get(msg, "name"), ""),
+                         ctui_json_str(ctui_json_get(msg, "action"), ""));
   }
 }
 
 /* --- volume (pactl) --- */
 
 void ctui_wm_super_volume_send(SUPER *sv, int client) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_volume_json(&sv->volume, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "volume", b.s);
@@ -330,8 +328,8 @@ static void volume_menu_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
 
 /* {"cmd":"volume","action":"menu","kind":"sink"|"source", + the click}:
  * that kind's devices to pick the default from, where the click was */
-static void volume_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
-  const char *kind = ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), "");
+static void volume_menu(SUPER *sv, const CTUI_JSON *msg) {
+  const char *kind = ctui_json_str(ctui_json_get(msg, "kind"), "");
   int k = strcmp(kind, "sink") == 0     ? CTUI_WM_AUDIO_SINK
           : strcmp(kind, "source") == 0 ? CTUI_WM_AUDIO_SOURCE
                                         : -1;
@@ -358,28 +356,26 @@ static void volume_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
 }
 
 /* {"cmd":"volume","action","kind","key","value","max"} */
-void ctui_wm_super_volume_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg) {
+void ctui_wm_super_volume_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   if (sv->volume_on &&
-      strcmp(ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""), "menu") ==
-          0) {
+      strcmp(ctui_json_str(ctui_json_get(msg, "action"), ""), "menu") == 0) {
     volume_menu(sv, msg);
   } else if (sv->volume_on) {
     sv->volume_cmd_at = ctui_wm_super_now_ms();
-    ctui_wm_volume_command(
-        &sv->volume, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),
-        ctui_wm_json_int(ctui_wm_json_get(msg, "value"), 0),
-        ctui_wm_json_int(ctui_wm_json_get(msg, "max"), 0));
+    ctui_wm_volume_command(&sv->volume,
+                           ctui_json_str(ctui_json_get(msg, "action"), ""),
+                           ctui_json_str(ctui_json_get(msg, "kind"), ""),
+                           ctui_json_str(ctui_json_get(msg, "key"), ""),
+                           ctui_json_int(ctui_json_get(msg, "value"), 0),
+                           ctui_json_int(ctui_json_get(msg, "max"), 0));
   }
 }
 
 /* --- network (NetworkManager) --- */
 
 void ctui_wm_super_network_send(SUPER *sv, int client) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_network_json(&sv->network, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "network", b.s);
@@ -426,21 +422,21 @@ void ctui_wm_super_network_apply(SUPER *sv) {
 
 /* {"cmd":"network","action","ssid","device","value"} */
 void ctui_wm_super_network_command(SUPER *sv, int client,
-                                   const CTUI_WM_JSON *msg) {
+                                   const CTUI_JSON *msg) {
   (void)client;
   if (sv->network_on) {
-    ctui_wm_network_command(
-        &sv->network, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "ssid"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "device"), ""),
-        ctui_wm_json_int(ctui_wm_json_get(msg, "value"), 0));
+    ctui_wm_network_command(&sv->network,
+                            ctui_json_str(ctui_json_get(msg, "action"), ""),
+                            ctui_json_str(ctui_json_get(msg, "ssid"), ""),
+                            ctui_json_str(ctui_json_get(msg, "device"), ""),
+                            ctui_json_int(ctui_json_get(msg, "value"), 0));
   }
 }
 
 /* --- batteries and the power profile (UPower) --- */
 
 void ctui_wm_super_battery_send(SUPER *sv, int client) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_battery_json(&sv->battery, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "battery", b.s);
@@ -523,9 +519,9 @@ static int idle_blocked(void *userdata) {
  * it over (its timers too) */
 void ctui_wm_super_idle_apply(SUPER *sv) {
   const CTUI_WM_IDLE_CFG *ic = &sv->cfg->idle;
-  CTUI_WM_BUF now = {0};
+  CTUI_BUF now = {0};
   if (ic->enabled) {
-    ctui_wm_json_write(&now, ic->settings);
+    ctui_json_write(&now, ic->settings);
   }
   if (sv->idle_on && (!ic->enabled || strcmp(now.s, sv->idle_settings) != 0)) {
     ctui_wm_idle_close(&sv->idle);
@@ -557,32 +553,30 @@ void ctui_wm_super_idle_apply(SUPER *sv) {
 
 /* {"cmd":"battery","action":"profile"|"brightness"|"block",...} */
 void ctui_wm_super_battery_command(SUPER *sv, int client,
-                                   const CTUI_WM_JSON *msg) {
+                                   const CTUI_JSON *msg) {
   (void)client;
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
   if (sv->battery_on && strcmp(action, "profile") == 0) {
-    ctui_wm_battery_set_profile(
-        &sv->battery, ctui_wm_json_str(ctui_wm_json_get(msg, "value"), ""));
+    ctui_wm_battery_set_profile(&sv->battery,
+                                ctui_json_str(ctui_json_get(msg, "value"), ""));
   } else if (sv->battery_on && strcmp(action, "brightness") == 0 &&
              sv->psvc[0] && sv->psvc[0]->command &&
              sv->psvc[0]->command(sv->psvc[0], msg)) {
     /* one of the lights' rows */
   } else if (sv->battery_on && strcmp(action, "brightness") == 0) {
     /* "delta": a wheel step, from wherever the last one left it */
-    const char *display =
-        ctui_wm_json_str(ctui_wm_json_get(msg, "display"), "");
-    const CTUI_WM_JSON *delta = ctui_wm_json_get(msg, "delta");
+    const char *display = ctui_json_str(ctui_json_get(msg, "display"), "");
+    const CTUI_JSON *delta = ctui_json_get(msg, "delta");
     if (delta) {
       ctui_wm_brightness_step(&sv->battery.brightness, display,
-                              ctui_wm_json_int(delta, 0));
+                              ctui_json_int(delta, 0));
     } else {
-      ctui_wm_brightness_set(
-          &sv->battery.brightness, display,
-          ctui_wm_json_int(ctui_wm_json_get(msg, "value"), 0));
+      ctui_wm_brightness_set(&sv->battery.brightness, display,
+                             ctui_json_int(ctui_json_get(msg, "value"), 0));
     }
   } else if (sv->battery_on && strcmp(action, "block") == 0) {
-    ctui_wm_battery_set_block(
-        &sv->battery, ctui_wm_json_int(ctui_wm_json_get(msg, "value"), 0));
+    ctui_wm_battery_set_block(&sv->battery,
+                              ctui_json_int(ctui_json_get(msg, "value"), 0));
   }
 }
 
@@ -599,12 +593,12 @@ static const struct {
     {"keyboard", "apex", "keyboard"},
 };
 
-static const CTUI_WM_JSON *psvc_config(const SUPER *sv, int i) {
+static const CTUI_JSON *psvc_config(const SUPER *sv, int i) {
   return i == 0 ? sv->cfg->lights : i == 1 ? sv->cfg->mouse : sv->cfg->keyboard;
 }
 
 /* the lights' brightness rows */
-static void psvc_rows(CTUI_WM_BUF *out, int *n, void *userdata) {
+static void psvc_rows(CTUI_BUF *out, int *n, void *userdata) {
   SUPER *sv = userdata;
   for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
     if (sv->psvc[i] && sv->psvc[i]->displays) {
@@ -614,7 +608,7 @@ static void psvc_rows(CTUI_WM_BUF *out, int *n, void *userdata) {
 }
 
 /* the mice's extras by their batteries */
-static void psvc_extras(CTUI_WM_BUF *out, int *n, void *userdata) {
+static void psvc_extras(CTUI_BUF *out, int *n, void *userdata) {
   SUPER *sv = userdata;
   for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
     if (sv->psvc[i] && sv->psvc[i]->extras) {
@@ -663,10 +657,10 @@ void ctui_wm_super_psvc_stop(SUPER *sv) {
 /* starts a service when its object is there, stops it when it's gone, and
  * starts it over when it changed */
 static void psvc_apply_one(SUPER *sv, int i) {
-  const CTUI_WM_JSON *cfg = psvc_config(sv, i);
-  CTUI_WM_BUF now = {0};
+  const CTUI_JSON *cfg = psvc_config(sv, i);
+  CTUI_BUF now = {0};
   if (cfg) {
-    ctui_wm_json_write(&now, cfg);
+    ctui_json_write(&now, cfg);
   }
   if (sv->psvc_settings[i] && now.s &&
       strcmp(sv->psvc_settings[i], now.s) == 0) {
@@ -711,10 +705,9 @@ void ctui_wm_super_psvc_apply(SUPER *sv) {
 }
 
 /* {"cmd":"lights"|"mouse"|"keyboard",...} */
-void ctui_wm_super_psvc_command(SUPER *sv, int client,
-                                const CTUI_WM_JSON *msg) {
+void ctui_wm_super_psvc_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
-  const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
+  const char *cmd = ctui_json_str(ctui_json_get(msg, "cmd"), "");
   for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
     if (strcmp(cmd, PSERVICES[i].cmd) == 0 && sv->psvc[i] &&
         sv->psvc[i]->command) {
@@ -726,7 +719,7 @@ void ctui_wm_super_psvc_command(SUPER *sv, int client,
 /* --- bluetooth (bluez) --- */
 
 void ctui_wm_super_bluetooth_send(SUPER *sv, int client) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_bluetooth_json(&sv->bluetooth, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "bluetooth", b.s);
@@ -761,13 +754,12 @@ void ctui_wm_super_bluetooth_apply(SUPER *sv) {
 
 /* {"cmd":"bluetooth","action","address","value"} */
 void ctui_wm_super_bluetooth_command(SUPER *sv, int client,
-                                     const CTUI_WM_JSON *msg) {
+                                     const CTUI_JSON *msg) {
   (void)client;
   if (sv->bluetooth_on) {
     ctui_wm_bluetooth_command(
-        &sv->bluetooth, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "address"), ""),
-        ctui_wm_json_int(ctui_wm_json_get(msg, "value"), 0),
-        ctui_wm_super_now_ms());
+        &sv->bluetooth, ctui_json_str(ctui_json_get(msg, "action"), ""),
+        ctui_json_str(ctui_json_get(msg, "address"), ""),
+        ctui_json_int(ctui_json_get(msg, "value"), 0), ctui_wm_super_now_ms());
   }
 }

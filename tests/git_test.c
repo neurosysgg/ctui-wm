@@ -310,7 +310,7 @@ static void test_hunks(void) {
   CTUI_TEST_ASSERT(ctui_wm_git_hunk_at(&v, 2, &f, &t) == -1 &&
                        ctui_wm_git_hunk_at(&v, 14, &f, &t) == -1,
                    "hunks: a file's header and a binary note are in none");
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   CTUI_TEST_ASSERT(ctui_wm_git_hunk_patch(&v, 10, &out) == 0 && out.s &&
                        !strcmp(out.s, "diff --git a/f b/f\nindex 1..2 100644\n"
                                       "--- a/f\n+++ b/f\n@@ -9,2 +9,2 @@\n"
@@ -445,7 +445,7 @@ static void test_config(void) {
       "\"repos\": [\"/x\"] } }",
       "t", err, sizeof err);
   CTUI_TEST_ASSERT(
-      cfg && ctui_wm_json_llong(ctui_wm_json_get(cfg->git, "depth"), 0) == 3,
+      cfg && ctui_json_llong(ctui_json_get(cfg->git, "depth"), 0) == 3,
       "config: \"git\" read (%s)", err);
   ctui_wm_config_free(cfg);
   const char *bad[] = {
@@ -574,7 +574,7 @@ static void test_repo(void) {
               (mkdir(repo, 0755), repo));
   CTUI_TEST_ASSERT(rc == 0, "repo: a scratch repo made");
 
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   const char *log[] = {"log", CTUI_WM_GIT_LOG_FORMAT, "--decorate=full", NULL};
   int st = ctui_wm_git_run(repo, log, &out);
   CTUI_WM_GIT_COMMIT c1, c2;
@@ -672,7 +672,7 @@ static void test_repo(void) {
                         "--",
                         "h",
                         NULL};
-  out = (CTUI_WM_BUF){0};
+  out = (CTUI_BUF){0};
   ctui_wm_git_run(repo, diff, &out);
   ctui_wm_git_view_patch(&v, out.s ? out.s : "", out.len);
   free(out.s);
@@ -680,7 +680,7 @@ static void test_repo(void) {
   for (int i = v.line_count - 1; i >= 0 && second < 0; i--) {
     second = v.lines[i].kind == CTUI_WM_GIT_L_HUNK ? i + 1 : -1;
   }
-  CTUI_WM_BUF hp = {0};
+  CTUI_BUF hp = {0};
   int made = ctui_wm_git_hunk_patch(&v, second, &hp);
   char pf[600];
   snprintf(pf, sizeof pf, "%s/hunk.patch", g_dir);
@@ -692,11 +692,11 @@ static void test_repo(void) {
   free(hp.s);
   ctui_wm_git_view_free(&v);
   const char *apply[] = {"apply", "--cached", pf, NULL};
-  out = (CTUI_WM_BUF){0};
+  out = (CTUI_BUF){0};
   int applied = ctui_wm_git_run(repo, apply, &out);
   free(out.s);
   const char *cached[] = {"diff", "--cached", "-U0", "--", "h", NULL};
-  out = (CTUI_WM_BUF){0};
+  out = (CTUI_BUF){0};
   ctui_wm_git_run(repo, cached, &out);
   CTUI_TEST_ASSERT(made == 0 && applied == 0 && out.s &&
                        strstr(out.s, "+xxv") && !strstr(out.s, "+three"),
@@ -711,11 +711,11 @@ static void test_repo(void) {
   const char *sl[] = {"stash", "list", CTUI_WM_GIT_STASH_FORMAT, NULL};
   CTUI_WM_GIT_REF *refs = NULL;
   int nrefs = 0, heads = 0, tags = 0, stashes = 0, on_main = 0;
-  out = (CTUI_WM_BUF){0};
+  out = (CTUI_BUF){0};
   ctui_wm_git_run(repo, fer, &out);
   ctui_wm_git_refs_parse(out.s ? out.s : "", out.len, 0, &refs, &nrefs);
   free(out.s);
-  out = (CTUI_WM_BUF){0};
+  out = (CTUI_BUF){0};
   ctui_wm_git_run(repo, sl, &out);
   ctui_wm_git_refs_parse(out.s ? out.s : "", out.len, 1, &refs, &nrefs);
   free(out.s);
@@ -730,7 +730,7 @@ static void test_repo(void) {
                    "on main), 1 tag, 1 stash");
   ctui_wm_git_refs_free(refs, nrefs);
 
-  CTUI_WM_BUF top = {0};
+  CTUI_BUF top = {0};
   const char *rp[] = {"rev-parse", "--show-toplevel", NULL};
   char sub[600];
   snprintf(sub, sizeof sub, "%s/scan", g_dir);
@@ -819,7 +819,7 @@ static void test_gh(void) {
                    "gh: nothing past GitHub's 1000 results");
   s.count = 3;
 
-  CTUI_WM_BUF md = {0};
+  CTUI_BUF md = {0};
   ctui_wm_gh_card_md(t, t->pushed + 9 * 86400, &md);
   CTUI_TEST_ASSERT(
       md.s && !strncmp(md.s, "# jonas\\/tig\n", 13) &&
@@ -830,14 +830,14 @@ static void test_gh(void) {
           strstr(md.s, "<https://github.com/jonas/tig>"),
       "gh: a card: counts, license, ages, links (a homepage gets https://)");
   free(md.s);
-  md = (CTUI_WM_BUF){0};
+  md = (CTUI_BUF){0};
   ctui_wm_gh_card_md(&s.items[2], 0, &md);
   CTUI_TEST_ASSERT(
       md.s && strstr(md.s, "\\*bold\\* \\[x\\]\\(y\\) \\<b\\> 2") &&
           strstr(md.s, "none given"),
       "gh: a card's text escaped for markdown (%s)", md.s ? md.s : "");
   free(md.s);
-  md = (CTUI_WM_BUF){0};
+  md = (CTUI_BUF){0};
   ctui_wm_gh_card_md(ab, 0, &md);
   CTUI_TEST_ASSERT(md.s && strstr(md.s, "[!NOTE]") && strstr(md.s, "Archived"),
                    "gh: an archived repo says so");

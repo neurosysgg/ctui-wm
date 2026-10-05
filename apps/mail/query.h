@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_MAIL_QUERY_H
 #define CTUI_WM_MAIL_QUERY_H
 
-#include "base/buf.h" /* CTUI_WM_BUF */
+#include "json/buf.h" /* CTUI_BUF */
 
 #include <stddef.h>
 
@@ -34,6 +34,6 @@ void ctui_wm_mail_query_free(CTUI_WM_QUERY *q);
 
 /* q as one line, strings quoted (literals as {N} followed by the bytes,
  * the way a log or a test reads it) */
-void ctui_wm_mail_query_text(const CTUI_WM_QUERY *q, CTUI_WM_BUF *out);
+void ctui_wm_mail_query_text(const CTUI_WM_QUERY *q, CTUI_BUF *out);
 
 #endif

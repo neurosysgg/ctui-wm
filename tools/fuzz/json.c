@@ -5,27 +5,27 @@
 #include "fuzz.h"
 
 #include "base/config.h"
-#include "base/json.h"
+#include "json/json.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   char *text = fuzz_str(data, size);
   char err[256];
-  CTUI_WM_JSON *v = ctui_wm_json_parse(text, err, sizeof err);
+  CTUI_JSON *v = ctui_json_parse(text, err, sizeof err);
   if (v) {
-    CTUI_WM_BUF b = {0};
-    ctui_wm_json_write(&b, v);
-    CTUI_WM_JSON *back = b.s ? ctui_wm_json_parse(b.s, err, sizeof err) : NULL;
-    CTUI_WM_BUF b2 = {0};
+    CTUI_BUF b = {0};
+    ctui_json_write(&b, v);
+    CTUI_JSON *back = b.s ? ctui_json_parse(b.s, err, sizeof err) : NULL;
+    CTUI_BUF b2 = {0};
     if (back) {
-      ctui_wm_json_write(&b2, back);
+      ctui_json_write(&b2, back);
     }
     FUZZ_CHECK(back, "what json_write wrote doesn't parse: %s", b.s);
     FUZZ_CHECK(b2.s && !strcmp(b.s, b2.s),
                "writing it again changed it: %s -> %s", b.s, b2.s);
-    ctui_wm_json_free(back);
+    ctui_json_free(back);
     free(b2.s);
     free(b.s);
-    ctui_wm_json_free(v);
+    ctui_json_free(v);
     CTUI_WM_CONFIG *cfg =
         ctui_wm_config_parse(text, "fuzz.json", err, sizeof err);
     if (cfg) {

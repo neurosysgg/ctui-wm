@@ -184,8 +184,8 @@ static int g_wm_cursor_size;
 static char *wm_cursor_write(const char *text, char *err, size_t cap) {
   const char *p1[] = {"wm", "cursor", NULL};
   const char *p2[] = {"wm", "cursor_size", NULL};
-  CTUI_WM_JSON v = {.type = CTUI_WM_JSON_STRING, .string = g_wm_cursor};
-  CTUI_WM_JSON n = {.type = CTUI_WM_JSON_NUMBER, .number = g_wm_cursor_size};
+  CTUI_JSON v = {.type = CTUI_JSON_STRING, .string = g_wm_cursor};
+  CTUI_JSON n = {.type = CTUI_JSON_NUMBER, .number = g_wm_cursor_size};
   char *a = ctui_wm_jsonedit_set(text, p1, &v, err, cap);
   char *b = a ? ctui_wm_jsonedit_set(a, p2, &n, err, cap) : NULL;
   free(a);

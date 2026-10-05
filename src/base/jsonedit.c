@@ -27,32 +27,32 @@ typedef struct {
 /* --- writing values --- */
 
 /* s as a JSON string, UTF-8 kept: a config is read by people */
-static void quote(CTUI_WM_BUF *b, const char *s) {
-  ctui_wm_buf_add(b, "\"", 1);
+static void quote(CTUI_BUF *b, const char *s) {
+  ctui_buf_add(b, "\"", 1);
   for (; s && *s; s++) {
     unsigned char c = (unsigned char)*s;
     if (c == '"' || c == '\\') {
-      ctui_wm_buf_printf(b, "\\%c", c);
+      ctui_buf_printf(b, "\\%c", c);
     } else if (c == '\n') {
-      ctui_wm_buf_add(b, "\\n", 2);
+      ctui_buf_add(b, "\\n", 2);
     } else if (c == '\t') {
-      ctui_wm_buf_add(b, "\\t", 2);
+      ctui_buf_add(b, "\\t", 2);
     } else if (c < 0x20) {
-      ctui_wm_buf_printf(b, "\\u%04x", c);
+      ctui_buf_printf(b, "\\u%04x", c);
     } else {
-      ctui_wm_buf_add(b, s, 1);
+      ctui_buf_add(b, s, 1);
     }
   }
-  ctui_wm_buf_add(b, "\"", 1);
+  ctui_buf_add(b, "\"", 1);
 }
 
 /* the fewest digits that parse back to n: 0.1, not %.17g's
  * 0.10000000000000001 */
-static void number(CTUI_WM_BUF *b, double n) {
+static void number(CTUI_BUF *b, double n) {
   char s[64];
   if (fabs(n) < 1e15 && n == (double)(long long)n) { /* the cast in range */
     snprintf(s, sizeof s, "%lld", (long long)n);     /* 600, not 6e+02 */
-    ctui_wm_buf_add(b, s, strlen(s));
+    ctui_buf_add(b, s, strlen(s));
     return;
   }
   for (int prec = 1; prec <= 17; prec++) {
@@ -60,77 +60,76 @@ static void number(CTUI_WM_BUF *b, double n) {
     for (char *p = s; *p; p++) {
       *p = *p == ',' ? '.' : *p;
     }
-    CTUI_WM_JSON *back = ctui_wm_json_parse(s, NULL, 0);
+    CTUI_JSON *back = ctui_json_parse(s, NULL, 0);
     int same = back && back->number == n;
-    ctui_wm_json_free(back);
+    ctui_json_free(back);
     if (same) {
       break;
     }
   }
-  ctui_wm_buf_add(b, s, strlen(s));
+  ctui_buf_add(b, s, strlen(s));
 }
 
-static void write_inline(CTUI_WM_BUF *b, const CTUI_WM_JSON *v) {
-  if (!v || v->type == CTUI_WM_JSON_NULL) {
-    ctui_wm_buf_add(b, "null", 4);
-  } else if (v->type == CTUI_WM_JSON_BOOL) {
-    ctui_wm_buf_printf(b, "%s", v->boolean ? "true" : "false");
-  } else if (v->type == CTUI_WM_JSON_NUMBER) {
+static void write_inline(CTUI_BUF *b, const CTUI_JSON *v) {
+  if (!v || v->type == CTUI_JSON_NULL) {
+    ctui_buf_add(b, "null", 4);
+  } else if (v->type == CTUI_JSON_BOOL) {
+    ctui_buf_printf(b, "%s", v->boolean ? "true" : "false");
+  } else if (v->type == CTUI_JSON_NUMBER) {
     number(b, v->number);
-  } else if (v->type == CTUI_WM_JSON_STRING) {
+  } else if (v->type == CTUI_JSON_STRING) {
     quote(b, v->string);
   } else {
-    int obj = v->type == CTUI_WM_JSON_OBJECT;
-    ctui_wm_buf_add(b, obj ? "{" : "[", 1);
+    int obj = v->type == CTUI_JSON_OBJECT;
+    ctui_buf_add(b, obj ? "{" : "[", 1);
     for (int i = 0; i < v->count; i++) {
-      ctui_wm_buf_add(b, i ? ", " : " ", i ? 2 : 1);
+      ctui_buf_add(b, i ? ", " : " ", i ? 2 : 1);
       if (obj) {
         quote(b, v->keys[i]);
-        ctui_wm_buf_add(b, ": ", 2);
+        ctui_buf_add(b, ": ", 2);
       }
       write_inline(b, &v->items[i]);
     }
-    ctui_wm_buf_add(b, v->count ? " " : "", v->count ? 1 : 0);
-    ctui_wm_buf_add(b, obj ? "}" : "]", 1);
+    ctui_buf_add(b, v->count ? " " : "", v->count ? 1 : 0);
+    ctui_buf_add(b, obj ? "}" : "]", 1);
   }
 }
 
 /* one line up to this long, else a member per line */
 #define INLINE_MAX 60
 
-void ctui_wm_jsonedit_write(CTUI_WM_BUF *b, const CTUI_WM_JSON *v,
+void ctui_wm_jsonedit_write(CTUI_BUF *b, const CTUI_JSON *v,
                             const char *indent) {
-  CTUI_WM_BUF one = {0};
+  CTUI_BUF one = {0};
   write_inline(&one, v);
   int container =
-      v && (v->type == CTUI_WM_JSON_ARRAY || v->type == CTUI_WM_JSON_OBJECT);
+      v && (v->type == CTUI_JSON_ARRAY || v->type == CTUI_JSON_OBJECT);
   if (!container || one.len <= INLINE_MAX) {
-    ctui_wm_buf_add(b, one.s, one.len);
+    ctui_buf_add(b, one.s, one.len);
     free(one.s);
     return;
   }
   free(one.s);
-  int obj = v->type == CTUI_WM_JSON_OBJECT;
-  CTUI_WM_BUF inner = {0};
-  ctui_wm_buf_printf(&inner, "%s  ", indent);
-  ctui_wm_buf_add(b, obj ? "{\n" : "[\n", 2);
+  int obj = v->type == CTUI_JSON_OBJECT;
+  CTUI_BUF inner = {0};
+  ctui_buf_printf(&inner, "%s  ", indent);
+  ctui_buf_add(b, obj ? "{\n" : "[\n", 2);
   for (int i = 0; i < v->count; i++) {
-    ctui_wm_buf_add(b, inner.s, inner.len);
+    ctui_buf_add(b, inner.s, inner.len);
     if (obj) {
       quote(b, v->keys[i]);
-      ctui_wm_buf_add(b, ": ", 2);
+      ctui_buf_add(b, ": ", 2);
     }
     ctui_wm_jsonedit_write(b, &v->items[i], inner.s);
-    ctui_wm_buf_add(b, i + 1 < v->count ? ",\n" : "\n",
-                    i + 1 < v->count ? 2 : 1);
+    ctui_buf_add(b, i + 1 < v->count ? ",\n" : "\n", i + 1 < v->count ? 2 : 1);
   }
-  ctui_wm_buf_printf(b, "%s%s", indent, obj ? "}" : "]");
+  ctui_buf_printf(b, "%s%s", indent, obj ? "}" : "]");
   free(inner.s);
 }
 
 /* --- trees: the result the text should parse to --- */
 
-static void drop(CTUI_WM_JSON *v) {
+static void drop(CTUI_JSON *v) {
   free(v->string);
   for (int i = 0; i < v->count; i++) {
     drop(&v->items[i]);
@@ -143,13 +142,13 @@ static void drop(CTUI_WM_JSON *v) {
   memset(v, 0, sizeof *v);
 }
 
-static void clone(CTUI_WM_JSON *dst, const CTUI_WM_JSON *src) {
-  *dst = (CTUI_WM_JSON){.type = src->type,
-                        .boolean = src->boolean,
-                        .number = src->number,
-                        .count = src->count};
+static void clone(CTUI_JSON *dst, const CTUI_JSON *src) {
+  *dst = (CTUI_JSON){.type = src->type,
+                     .boolean = src->boolean,
+                     .number = src->number,
+                     .count = src->count};
   dst->string = src->string ? strdup(src->string) : NULL;
-  if (src->type == CTUI_WM_JSON_STRING && !dst->string) {
+  if (src->type == CTUI_JSON_STRING && !dst->string) {
     dst->string = strdup("");
   }
   if (src->count) {
@@ -158,7 +157,7 @@ static void clone(CTUI_WM_JSON *dst, const CTUI_WM_JSON *src) {
       clone(&dst->items[i], &src->items[i]);
     }
   }
-  if (src->type == CTUI_WM_JSON_OBJECT && src->count) {
+  if (src->type == CTUI_JSON_OBJECT && src->count) {
     dst->keys = calloc((size_t)src->count, sizeof *dst->keys);
     for (int i = 0; i < src->count; i++) {
       dst->keys[i] = strdup(src->keys[i] ? src->keys[i] : "");
@@ -166,7 +165,7 @@ static void clone(CTUI_WM_JSON *dst, const CTUI_WM_JSON *src) {
   }
 }
 
-static CTUI_WM_JSON *add_member(CTUI_WM_JSON *obj, const char *key) {
+static CTUI_JSON *add_member(CTUI_JSON *obj, const char *key) {
   obj->items =
       realloc(obj->items, (size_t)(obj->count + 1) * sizeof *obj->items);
   obj->keys = realloc(obj->keys, (size_t)(obj->count + 1) * sizeof *obj->keys);
@@ -175,9 +174,8 @@ static CTUI_WM_JSON *add_member(CTUI_WM_JSON *obj, const char *key) {
   return &obj->items[obj->count++];
 }
 
-static int index_of(const CTUI_WM_JSON *obj, const char *key) {
-  for (int i = 0; obj && obj->type == CTUI_WM_JSON_OBJECT && i < obj->count;
-       i++) {
+static int index_of(const CTUI_JSON *obj, const char *key) {
+  for (int i = 0; obj && obj->type == CTUI_JSON_OBJECT && i < obj->count; i++) {
     if (obj->keys[i] && strcmp(obj->keys[i], key) == 0) {
       return i;
     }
@@ -198,8 +196,8 @@ static int item_of(const char *p) {
 }
 
 /* v's member or item named by p, or NULL */
-static CTUI_WM_JSON *step(const CTUI_WM_JSON *v, const char *p) {
-  if (v && v->type == CTUI_WM_JSON_ARRAY) {
+static CTUI_JSON *step(const CTUI_JSON *v, const char *p) {
+  if (v && v->type == CTUI_JSON_ARRAY) {
     int i = item_of(p);
     return i >= 0 && i < v->count ? &v->items[i] : NULL;
   }
@@ -207,7 +205,7 @@ static CTUI_WM_JSON *step(const CTUI_WM_JSON *v, const char *p) {
   return i >= 0 ? &v->items[i] : NULL;
 }
 
-static void drop_item(CTUI_WM_JSON *arr, int i) {
+static void drop_item(CTUI_JSON *arr, int i) {
   drop(&arr->items[i]);
   memmove(&arr->items[i], &arr->items[i + 1],
           (size_t)(arr->count - i - 1) * sizeof *arr->items);
@@ -216,21 +214,21 @@ static void drop_item(CTUI_WM_JSON *arr, int i) {
 
 /* in root (an object tree): path set to v (v NULL: its member or item
  * removed); objects missing on the way made */
-static void tree_edit(CTUI_WM_JSON *root, const char *const *path,
-                      const CTUI_WM_JSON *v) {
-  CTUI_WM_JSON *obj = root;
+static void tree_edit(CTUI_JSON *root, const char *const *path,
+                      const CTUI_JSON *v) {
+  CTUI_JSON *obj = root;
   for (; path[1]; path++) {
-    CTUI_WM_JSON *next = step(obj, path[0]);
+    CTUI_JSON *next = step(obj, path[0]);
     if (!next) {
-      if (!v || obj->type != CTUI_WM_JSON_OBJECT) {
+      if (!v || obj->type != CTUI_JSON_OBJECT) {
         return;
       }
       next = add_member(obj, path[0]);
-      next->type = CTUI_WM_JSON_OBJECT;
+      next->type = CTUI_JSON_OBJECT;
     }
     obj = next;
   }
-  if (obj->type == CTUI_WM_JSON_ARRAY) {
+  if (obj->type == CTUI_JSON_ARRAY) {
     int i = item_of(path[0]);
     if (i < 0 || i >= obj->count) {
       return;
@@ -256,7 +254,7 @@ static void tree_edit(CTUI_WM_JSON *root, const char *const *path,
     }
     return;
   }
-  CTUI_WM_JSON *slot = i >= 0 ? &obj->items[i] : add_member(obj, path[0]);
+  CTUI_JSON *slot = i >= 0 ? &obj->items[i] : add_member(obj, path[0]);
   drop(slot);
   clone(slot, v);
 }
@@ -320,17 +318,16 @@ static void add_edit(EDIT *edits, int *n, size_t start, size_t end,
   edits[(*n)++] = (EDIT){.start = start, .end = end, .text = text};
 }
 
-static char *buf_take(CTUI_WM_BUF *b) { return b->s ? b->s : strdup(""); }
+static char *buf_take(CTUI_BUF *b) { return b->s ? b->s : strdup(""); }
 
 /* the edits adding key: value as obj's last member */
-static int insert_edits(const char *text, const CTUI_WM_JSON *obj,
-                        const char *key, const CTUI_WM_JSON *value, EDIT *edits,
-                        int *n) {
+static int insert_edits(const char *text, const CTUI_JSON *obj, const char *key,
+                        const CTUI_JSON *value, EDIT *edits, int *n) {
   size_t close = obj->end - 1;
-  const CTUI_WM_JSON *last = obj->count ? &obj->items[obj->count - 1] : NULL;
+  const CTUI_JSON *last = obj->count ? &obj->items[obj->count - 1] : NULL;
   size_t after = last ? skip_ws(text, last->end) : 0;
   int trailing = last && text[after] == ',';
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   if (first_on_line(text, close)) {
     /* a member per line: a new line before the closing brace's, indented
      * like the last member (or one step in from the brace) */
@@ -339,16 +336,16 @@ static int insert_edits(const char *text, const CTUI_WM_JSON *obj,
       indent = indent_at(text, last->key_start);
     } else {
       char *outer = indent_at(text, close);
-      CTUI_WM_BUF in = {0};
-      ctui_wm_buf_printf(&in, "%s  ", outer);
+      CTUI_BUF in = {0};
+      ctui_buf_printf(&in, "%s  ", outer);
       indent = in.s;
       free(outer);
     }
-    ctui_wm_buf_add(&b, indent, strlen(indent));
+    ctui_buf_add(&b, indent, strlen(indent));
     quote(&b, key);
-    ctui_wm_buf_add(&b, ": ", 2);
+    ctui_buf_add(&b, ": ", 2);
     ctui_wm_jsonedit_write(&b, value, indent);
-    ctui_wm_buf_add(&b, trailing ? ",\n" : "\n", trailing ? 2 : 1);
+    ctui_buf_add(&b, trailing ? ",\n" : "\n", trailing ? 2 : 1);
     free(indent);
     if (last && !trailing) {
       add_edit(edits, n, last->end, last->end, strdup(","));
@@ -360,19 +357,19 @@ static int insert_edits(const char *text, const CTUI_WM_JSON *obj,
   char *indent = indent_at(text, obj->start);
   if (!last) {
     /* {} or { }: the object written again, with its member */
-    CTUI_WM_JSON one = {.type = CTUI_WM_JSON_OBJECT, .count = 1};
-    one.items = (CTUI_WM_JSON *)value;
+    CTUI_JSON one = {.type = CTUI_JSON_OBJECT, .count = 1};
+    one.items = (CTUI_JSON *)value;
     one.keys = (char **)&key;
     ctui_wm_jsonedit_write(&b, &one, indent);
     add_edit(edits, n, obj->start, obj->end, buf_take(&b));
   } else {
     /* on one line: after the last member */
-    ctui_wm_buf_add(&b, trailing ? " " : ", ", trailing ? 1 : 2);
+    ctui_buf_add(&b, trailing ? " " : ", ", trailing ? 1 : 2);
     quote(&b, key);
-    ctui_wm_buf_add(&b, ": ", 2);
+    ctui_buf_add(&b, ": ", 2);
     ctui_wm_jsonedit_write(&b, value, indent);
     if (trailing) {
-      ctui_wm_buf_add(&b, ",", 1);
+      ctui_buf_add(&b, ",", 1);
     }
     size_t at = trailing ? after + 1 : last->end;
     add_edit(edits, n, at, at, buf_take(&b));
@@ -382,9 +379,9 @@ static int insert_edits(const char *text, const CTUI_WM_JSON *obj,
 }
 
 /* the edits removing obj's member i */
-static void remove_edits(const char *text, const CTUI_WM_JSON *obj, int i,
+static void remove_edits(const char *text, const CTUI_JSON *obj, int i,
                          EDIT *edits, int *n) {
-  const CTUI_WM_JSON *m = &obj->items[i];
+  const CTUI_JSON *m = &obj->items[i];
   size_t from = m->key_start, to = m->end;
   size_t q = skip_blanks(text, to);
   int comma = text[q] == ',';
@@ -433,7 +430,7 @@ static size_t comment_above(const char *text, size_t pos) {
 /* where item i of arr begins with the comment lines right above it (an
  * item on a line of its own: the doc comment over a widget belongs to
  * it), at the first non-blank */
-static size_t item_lead(const char *text, const CTUI_WM_JSON *arr, int i) {
+static size_t item_lead(const char *text, const CTUI_JSON *arr, int i) {
   size_t at = arr->items[i].start;
   if (!first_on_line(text, at)) {
     return at;
@@ -450,9 +447,9 @@ static size_t item_lead(const char *text, const CTUI_WM_JSON *arr, int i) {
 }
 
 /* the edits removing item i of arr (with its comment lines) */
-static void item_remove_edits(const char *text, const CTUI_WM_JSON *arr, int i,
+static void item_remove_edits(const char *text, const CTUI_JSON *arr, int i,
                               EDIT *edits, int *n) {
-  const CTUI_WM_JSON *m = &arr->items[i];
+  const CTUI_JSON *m = &arr->items[i];
   size_t from = item_lead(text, arr, i), to = m->end;
   size_t q = skip_blanks(text, to);
   int comma = text[q] == ',';
@@ -502,14 +499,14 @@ static void item_remove_edits(const char *text, const CTUI_WM_JSON *arr, int i,
 }
 
 /* the edits putting v in arr at index at (count = after the last) */
-static void item_insert_edits(const char *text, const CTUI_WM_JSON *arr, int at,
-                              const CTUI_WM_JSON *v, EDIT *edits, int *n) {
-  CTUI_WM_BUF b = {0};
+static void item_insert_edits(const char *text, const CTUI_JSON *arr, int at,
+                              const CTUI_JSON *v, EDIT *edits, int *n) {
+  CTUI_BUF b = {0};
   if (arr->count == 0) {
     /* [] or [ ]: the array written again, with its item */
     char *indent = indent_at(text, arr->start);
-    CTUI_WM_JSON one = {.type = CTUI_WM_JSON_ARRAY, .count = 1};
-    one.items = (CTUI_WM_JSON *)v;
+    CTUI_JSON one = {.type = CTUI_JSON_ARRAY, .count = 1};
+    one.items = (CTUI_JSON *)v;
     ctui_wm_jsonedit_write(&b, &one, indent);
     free(indent);
     add_edit(edits, n, arr->start, arr->end, buf_take(&b));
@@ -520,31 +517,31 @@ static void item_insert_edits(const char *text, const CTUI_WM_JSON *arr, int at,
     size_t lead = item_lead(text, arr, at);
     if (first_on_line(text, arr->items[at].start)) {
       char *indent = indent_at(text, arr->items[at].start);
-      ctui_wm_buf_add(&b, indent, strlen(indent));
+      ctui_buf_add(&b, indent, strlen(indent));
       ctui_wm_jsonedit_write(&b, v, indent);
-      ctui_wm_buf_add(&b, ",\n", 2);
+      ctui_buf_add(&b, ",\n", 2);
       free(indent);
       size_t ls = line_start(text, lead);
       add_edit(edits, n, ls, ls, buf_take(&b));
     } else {
       char *indent = indent_at(text, arr->start);
       ctui_wm_jsonedit_write(&b, v, indent);
-      ctui_wm_buf_add(&b, ", ", 2);
+      ctui_buf_add(&b, ", ", 2);
       free(indent);
       add_edit(edits, n, lead, lead, buf_take(&b));
     }
     return;
   }
-  const CTUI_WM_JSON *last = &arr->items[arr->count - 1];
+  const CTUI_JSON *last = &arr->items[arr->count - 1];
   int lines = first_on_line(text, last->start); /* an item per line */
   size_t after = skip_ws(text, last->end);
   int trailing = text[after] == ',';
   size_t close = arr->end - 1;
   if (lines && first_on_line(text, close)) {
     char *indent = indent_at(text, last->start);
-    ctui_wm_buf_add(&b, indent, strlen(indent));
+    ctui_buf_add(&b, indent, strlen(indent));
     ctui_wm_jsonedit_write(&b, v, indent);
-    ctui_wm_buf_add(&b, trailing ? ",\n" : "\n", trailing ? 2 : 1);
+    ctui_buf_add(&b, trailing ? ",\n" : "\n", trailing ? 2 : 1);
     free(indent);
     if (!trailing) {
       add_edit(edits, n, last->end, last->end, strdup(","));
@@ -556,9 +553,9 @@ static void item_insert_edits(const char *text, const CTUI_WM_JSON *arr, int at,
   /* after the last item on its line */
   char *indent = indent_at(text, last->start);
   if (lines) {
-    ctui_wm_buf_printf(&b, ",\n%s", indent);
+    ctui_buf_printf(&b, ",\n%s", indent);
   } else {
-    ctui_wm_buf_add(&b, ", ", 2);
+    ctui_buf_add(&b, ", ", 2);
   }
   ctui_wm_jsonedit_write(&b, v, indent);
   free(indent);
@@ -566,7 +563,7 @@ static void item_insert_edits(const char *text, const CTUI_WM_JSON *arr, int at,
 }
 
 /* the edits swapping arr's items i and i + 1, each with its comments */
-static void item_swap_edits(const char *text, const CTUI_WM_JSON *arr, int i,
+static void item_swap_edits(const char *text, const CTUI_JSON *arr, int i,
                             EDIT *edits, int *n) {
   size_t a0 = item_lead(text, arr, i), a1 = arr->items[i].end;
   size_t b0 = item_lead(text, arr, i + 1), b1 = arr->items[i + 1].end;
@@ -614,19 +611,19 @@ static char *apply(const char *text, EDIT *edits, int n) {
 
 /* text with the edits made, checked: it must parse to doc changed by
  * change(doc) (doc is changed); NULL with err if not */
-static char *finish(const char *text, CTUI_WM_JSON *doc, EDIT *edits, int n,
+static char *finish(const char *text, CTUI_JSON *doc, EDIT *edits, int n,
                     char *err, size_t err_cap) {
   char perr[256];
   char *res = apply(text, edits, n);
   if (!res) {
     snprintf(err, err_cap, "two changes to one place");
   }
-  CTUI_WM_JSON *got = res ? ctui_wm_json_parse(res, perr, sizeof perr) : NULL;
+  CTUI_JSON *got = res ? ctui_json_parse(res, perr, sizeof perr) : NULL;
   if (res && !got) {
     snprintf(err, err_cap, "the edit broke the file (%s)", perr);
-  } else if (got && !ctui_wm_json_equal(doc, got)) {
+  } else if (got && !ctui_json_equal(doc, got)) {
     snprintf(err, err_cap, "the edit didn't come out as intended");
-    ctui_wm_json_free(got);
+    ctui_json_free(got);
     got = NULL;
   }
   if (!got) {
@@ -634,27 +631,26 @@ static char *finish(const char *text, CTUI_WM_JSON *doc, EDIT *edits, int n,
     free(res);
     res = NULL;
   }
-  ctui_wm_json_free(got);
+  ctui_json_free(got);
   return res;
 }
 
 /* doc's value at path[0..depth) for an edit at path[depth]: the object
  * or array holding it (down while the path exists; *depth = where it
  * stopped). NULL with err if the path runs through something else */
-static const CTUI_WM_JSON *holder(const CTUI_WM_JSON *doc,
-                                  const char *const *path, int *depth,
-                                  char *err, size_t err_cap) {
-  const CTUI_WM_JSON *obj = doc;
+static const CTUI_JSON *holder(const CTUI_JSON *doc, const char *const *path,
+                               int *depth, char *err, size_t err_cap) {
+  const CTUI_JSON *obj = doc;
   int d = 0;
   for (; path[d + 1]; d++) {
-    const CTUI_WM_JSON *next = step(obj, path[d]);
+    const CTUI_JSON *next = step(obj, path[d]);
     if (!next) {
       break;
     }
     obj = next;
   }
-  int arr = obj->type == CTUI_WM_JSON_ARRAY;
-  if (!(obj->type == CTUI_WM_JSON_OBJECT || (arr && !path[d + 1])) ||
+  int arr = obj->type == CTUI_JSON_ARRAY;
+  if (!(obj->type == CTUI_JSON_OBJECT || (arr && !path[d + 1])) ||
       (arr && item_of(path[d]) < 0) || (!arr && item_of(path[d]) >= 0)) {
     if (d) {
       snprintf(err, err_cap, "\"%s\" isn't %s", path[d - 1],
@@ -669,42 +665,42 @@ static const CTUI_WM_JSON *holder(const CTUI_WM_JSON *doc,
 }
 
 /* the set (v) or remove (v NULL) */
-static char *edit(const char *text, const char *const *path,
-                  const CTUI_WM_JSON *v, char *err, size_t err_cap) {
+static char *edit(const char *text, const char *const *path, const CTUI_JSON *v,
+                  char *err, size_t err_cap) {
   char perr[256];
   if (!path || !path[0]) {
     snprintf(err, err_cap, "no path");
     return NULL;
   }
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, perr, sizeof perr);
+  CTUI_JSON *doc = ctui_json_parse(text, perr, sizeof perr);
   if (!doc) {
     snprintf(err, err_cap, "%s", perr);
     return NULL;
   }
   EDIT edits[MAX_EDITS];
   int n = 0, depth = 0;
-  const CTUI_WM_JSON *obj = holder(doc, path, &depth, err, err_cap);
+  const CTUI_JSON *obj = holder(doc, path, &depth, err, err_cap);
   if (!obj) {
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return NULL;
   }
-  if (obj->type == CTUI_WM_JSON_ARRAY) {
+  if (obj->type == CTUI_JSON_ARRAY) {
     int i = item_of(path[depth]);
     if (i >= obj->count) {
       if (!v) {
-        ctui_wm_json_free(doc);
+        ctui_json_free(doc);
         return strdup(text);
       }
       snprintf(err, err_cap, "no item %d there (%d)", i, obj->count);
-      ctui_wm_json_free(doc);
+      ctui_json_free(doc);
       return NULL;
     }
     if (!v) {
       item_remove_edits(text, obj, i, edits, &n);
     } else {
-      const CTUI_WM_JSON *old = &obj->items[i];
+      const CTUI_JSON *old = &obj->items[i];
       char *indent = indent_at(text, old->start);
-      CTUI_WM_BUF b = {0};
+      CTUI_BUF b = {0};
       ctui_wm_jsonedit_write(&b, v, indent);
       free(indent);
       add_edit(edits, &n, old->start, old->end, buf_take(&b));
@@ -713,14 +709,14 @@ static char *edit(const char *text, const char *const *path,
     int i = index_of(obj, path[depth]);
     if (!v) {
       if (path[depth + 1] || i < 0) {
-        ctui_wm_json_free(doc);
+        ctui_json_free(doc);
         return strdup(text);
       }
       remove_edits(text, obj, i, edits, &n);
     } else if (!path[depth + 1] && i >= 0) {
-      const CTUI_WM_JSON *old = &obj->items[i];
+      const CTUI_JSON *old = &obj->items[i];
       char *indent = indent_at(text, old->key_start);
-      CTUI_WM_BUF b = {0};
+      CTUI_BUF b = {0};
       ctui_wm_jsonedit_write(&b, v, indent);
       free(indent);
       add_edit(edits, &n, old->start, old->end, buf_take(&b));
@@ -729,18 +725,18 @@ static char *edit(const char *text, const char *const *path,
       for (int k = depth + 1; path[k]; k++) {
         if (item_of(path[k]) >= 0) {
           snprintf(err, err_cap, "no list \"%s\" to go into", path[k - 1]);
-          ctui_wm_json_free(doc);
+          ctui_json_free(doc);
           return NULL;
         }
       }
-      CTUI_WM_JSON value;
+      CTUI_JSON value;
       clone(&value, v);
       int last = depth;
       while (path[last + 1]) {
         last++;
       }
       for (int k = last; k > depth; k--) {
-        CTUI_WM_JSON wrap = {.type = CTUI_WM_JSON_OBJECT};
+        CTUI_JSON wrap = {.type = CTUI_JSON_OBJECT};
         *add_member(&wrap, path[k]) = value;
         value = wrap;
       }
@@ -750,18 +746,18 @@ static char *edit(const char *text, const char *const *path,
   }
   tree_edit(doc, path, v);
   char *res = finish(text, doc, edits, n, err, err_cap);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   return res;
 }
 
 /* the array at path in doc, or NULL with err */
-static CTUI_WM_JSON *array_at(CTUI_WM_JSON *doc, const char *const *path,
-                              char *err, size_t err_cap) {
-  CTUI_WM_JSON *v = doc;
+static CTUI_JSON *array_at(CTUI_JSON *doc, const char *const *path, char *err,
+                           size_t err_cap) {
+  CTUI_JSON *v = doc;
   for (int d = 0; v && path && path[d]; d++) {
     v = step(v, path[d]);
   }
-  if (!v || v->type != CTUI_WM_JSON_ARRAY) {
+  if (!v || v->type != CTUI_JSON_ARRAY) {
     snprintf(err, err_cap, "no list there");
     return NULL;
   }
@@ -769,20 +765,19 @@ static CTUI_WM_JSON *array_at(CTUI_WM_JSON *doc, const char *const *path,
 }
 
 char *ctui_wm_jsonedit_insert(const char *text, const char *const *path, int at,
-                              const CTUI_WM_JSON *v, char *err,
-                              size_t err_cap) {
+                              const CTUI_JSON *v, char *err, size_t err_cap) {
   char perr[256];
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, perr, sizeof perr);
+  CTUI_JSON *doc = ctui_json_parse(text, perr, sizeof perr);
   if (!doc) {
     snprintf(err, err_cap, "%s", perr);
     return NULL;
   }
-  CTUI_WM_JSON *arr = array_at(doc, path, err, err_cap);
+  CTUI_JSON *arr = array_at(doc, path, err, err_cap);
   if (!arr || !v || at < 0 || at > arr->count) {
     if (arr) {
       snprintf(err, err_cap, "no place %d in a list of %d", at, arr->count);
     }
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return NULL;
   }
   EDIT edits[MAX_EDITS];
@@ -796,40 +791,40 @@ char *ctui_wm_jsonedit_insert(const char *text, const char *const *path, int at,
   clone(&arr->items[at], v);
   arr->count++;
   char *res = finish(text, doc, edits, n, err, err_cap);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   return res;
 }
 
 char *ctui_wm_jsonedit_swap(const char *text, const char *const *path, int i,
                             char *err, size_t err_cap) {
   char perr[256];
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, perr, sizeof perr);
+  CTUI_JSON *doc = ctui_json_parse(text, perr, sizeof perr);
   if (!doc) {
     snprintf(err, err_cap, "%s", perr);
     return NULL;
   }
-  CTUI_WM_JSON *arr = array_at(doc, path, err, err_cap);
+  CTUI_JSON *arr = array_at(doc, path, err, err_cap);
   if (!arr || i < 0 || i + 1 >= arr->count) {
     if (arr) {
       snprintf(err, err_cap, "no items %d and %d in a list of %d", i, i + 1,
                arr->count);
     }
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return NULL;
   }
   EDIT edits[MAX_EDITS];
   int n = 0;
   item_swap_edits(text, arr, i, edits, &n);
-  CTUI_WM_JSON t = arr->items[i];
+  CTUI_JSON t = arr->items[i];
   arr->items[i] = arr->items[i + 1];
   arr->items[i + 1] = t;
   char *res = finish(text, doc, edits, n, err, err_cap);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   return res;
 }
 
 char *ctui_wm_jsonedit_set(const char *text, const char *const *path,
-                           const CTUI_WM_JSON *v, char *err, size_t err_cap) {
+                           const CTUI_JSON *v, char *err, size_t err_cap) {
   if (!v) {
     snprintf(err, err_cap, "no value");
     return NULL;
@@ -850,11 +845,11 @@ char *ctui_wm_jsonedit_load(const char *path, char *err, size_t err_cap) {
     snprintf(err, err_cap, "%s: %s", path, strerror(errno));
     return NULL;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   char chunk[4096];
   size_t got;
   while ((got = fread(chunk, 1, sizeof chunk, f)) > 0) {
-    ctui_wm_buf_add(&b, chunk, got);
+    ctui_buf_add(&b, chunk, got);
   }
   int bad = ferror(f);
   fclose(f);
@@ -901,12 +896,12 @@ static int write_file(const char *path, const char *text, mode_t mode,
 int ctui_wm_jsonedit_save(const char *path, const char *text, char *err,
                           size_t err_cap) {
   char perr[256];
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, perr, sizeof perr);
+  CTUI_JSON *doc = ctui_json_parse(text, perr, sizeof perr);
   if (!doc) {
     snprintf(err, err_cap, "not saved: %s", perr);
     return -1;
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   /* a symlinked config (dotfiles) keeps its link: the target is written */
   char real[PATH_MAX];
   const char *target = realpath(path, real) ? real : path;

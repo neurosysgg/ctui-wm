@@ -8,7 +8,7 @@
 
 #include "svc.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -218,18 +218,17 @@ static int page(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
   char perr[128];
-  CTUI_WM_JSON *v =
-      ctui_wm_json_parse(r->body ? r->body : "", perr, sizeof perr);
-  if (!v || v->type != CTUI_WM_JSON_ARRAY) {
+  CTUI_JSON *v = ctui_json_parse(r->body ? r->body : "", perr, sizeof perr);
+  if (!v || v->type != CTUI_JSON_ARRAY) {
     snprintf(j->err, sizeof j->err, "not GitHub's answer%s%s", v ? "" : ": ",
              v ? "" : perr);
-    ctui_wm_json_free(v);
+    ctui_json_free(v);
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
   int starred = !strcmp(j->kind, "starred");
   for (int i = 0; i < v->count; i++) {
-    const char *name = ctui_wm_json_str(
-        ctui_wm_json_get(&v->items[i], starred ? "full_name" : "login"), NULL);
+    const char *name = ctui_json_str(
+        ctui_json_get(&v->items[i], starred ? "full_name" : "login"), NULL);
     const char *slash = name ? strchr(name, '/') : NULL;
     if (!name || (starred ? !slash || !name_ok(name, (size_t)(slash - name)) ||
                                 !name_ok(slash + 1, strlen(slash + 1))
@@ -240,12 +239,12 @@ static int page(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
     snprintf(url, sizeof url, "https://github.com/%s%s", name,
              starred ? "/releases.atom" : ".atom");
     if (ctui_wm_feeds_svc_follow(j, url, name) != 0) {
-      ctui_wm_json_free(v);
+      ctui_json_free(v);
       return CTUI_WM_FEEDS_SVC_FAIL;
     }
   }
   int full = v->count >= PER_PAGE;
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   if (full) {
     j->n++;
     return page_url(j);

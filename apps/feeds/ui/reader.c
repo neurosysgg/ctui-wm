@@ -43,7 +43,7 @@ char g_filter[256];
 int g_view, g_view_row, g_view_page;
 CTUI_WM_WEBVIEW g_wv;
 CTUI_WM_PAGE g_item;
-static CTUI_WM_DRAWN_UNDER g_item_under; /* what's drawn under its text */
+static CTUI_DRAWN_UNDER g_item_under; /* what's drawn under its text */
 CTUI_WIDGET g_mv_area;
 
 CTUI_DIALOG g_dlg = {.progress = -1};
@@ -344,7 +344,7 @@ void ctui_wm_feeds_rd_hide(int page, int item) {
     ctui_wm_webview_hide(&g_wv);
   }
   if (item) {
-    ctui_wm_drawn_under_clear(&g_item_under);
+    ctui_drawn_under_clear(&g_item_under);
   }
 }
 
@@ -1025,7 +1025,7 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
 
   save_dirty();
   ctui_wm_feeds_notice_close(&g_notice);
-  ctui_wm_drawn_under_clear(&g_item_under);
+  ctui_drawn_under_clear(&g_item_under);
   free(g_item_under.put);
   free(g_item_under.next);
   ctui_wm_page_free(&g_item);

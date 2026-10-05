@@ -30,7 +30,7 @@ unsigned ctui_wm_mail_flags(const CTUI_WM_IMAP_VAL *list) {
 /* s's text as header text (decoded, cleaned) into out, cut at a
  * character's start */
 static void text_into(const char *s, char *out, size_t cap) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   if (s) {
     ctui_wm_mail_header_text(s, strlen(s), &b);
   }
@@ -46,7 +46,7 @@ static void text_into(const char *s, char *out, size_t cap) {
 }
 
 int ctui_wm_mail_addresses(const CTUI_WM_IMAP_VAL *list, int names_only,
-                           CTUI_WM_BUF *out) {
+                           CTUI_BUF *out) {
   int count = 0;
   for (int i = 0; list && list->kind == CTUI_WM_IMAP_LIST && i < list->n; i++) {
     const CTUI_WM_IMAP_VAL *a = &list->items[i];
@@ -59,30 +59,30 @@ int ctui_wm_mail_addresses(const CTUI_WM_IMAP_VAL *list, int names_only,
       continue; /* a group's start or end */
     }
     const char *name = ctui_wm_imap_str(&a->items[0]);
-    CTUI_WM_BUF nm = {0};
+    CTUI_BUF nm = {0};
     if (name && name[0]) {
       ctui_wm_mail_header_text(name, strlen(name), &nm);
     }
-    CTUI_WM_BUF addr = {0};
-    ctui_wm_buf_printf(&addr, "%s%s%s", mb ? mb : "",
-                       host && host[0] ? "@" : "", host ? host : "");
-    CTUI_WM_BUF clean = {0};
+    CTUI_BUF addr = {0};
+    ctui_buf_printf(&addr, "%s%s%s", mb ? mb : "", host && host[0] ? "@" : "",
+                    host ? host : "");
+    CTUI_BUF clean = {0};
     ctui_wm_mail_header_text(addr.s ? addr.s : "", addr.len, &clean);
     free(addr.s);
     if (count++) {
-      ctui_wm_buf_add(out, ", ", 2);
+      ctui_buf_add(out, ", ", 2);
     }
     if (nm.len && names_only) {
-      ctui_wm_buf_add(out, nm.s, nm.len);
+      ctui_buf_add(out, nm.s, nm.len);
     } else if (nm.len) {
-      ctui_wm_buf_printf(out, "%s <%s>", nm.s, clean.s ? clean.s : "");
+      ctui_buf_printf(out, "%s <%s>", nm.s, clean.s ? clean.s : "");
     } else if (clean.s) {
-      ctui_wm_buf_add(out, clean.s, clean.len);
+      ctui_buf_add(out, clean.s, clean.len);
     }
     free(nm.s);
     free(clean.s);
   }
-  ctui_wm_buf_add(out, "", 0);
+  ctui_buf_add(out, "", 0);
   return count;
 }
 
@@ -104,10 +104,10 @@ static void first_into(const CTUI_WM_IMAP_VAL *list, char *out, size_t cap) {
       }
     }
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_mail_addresses(&one, 1, &b);
   if (n > 1) {
-    ctui_wm_buf_printf(&b, " +%d", n - 1);
+    ctui_buf_printf(&b, " +%d", n - 1);
   }
   /* cut at a character's start */
   size_t len = b.len < cap - 1 ? b.len : cap - 1;
@@ -146,7 +146,7 @@ int ctui_wm_mail_summary(long long seq, const CTUI_WM_IMAP_VAL *fetch,
 }
 
 static char *addresses(const CTUI_WM_IMAP_VAL *env, int i) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_mail_addresses(i < env->n ? &env->items[i] : NULL, 0, &b);
   return b.s;
 }
@@ -167,19 +167,19 @@ int ctui_wm_mail_head(const CTUI_WM_IMAP_VAL *fetch, CTUI_WM_MAIL_HEAD *h) {
     h->date = ctui_wm_mail_date(
         ctui_wm_imap_str(ctui_wm_imap_item(fetch, "INTERNALDATE")));
   }
-  CTUI_WM_BUF subj = {0};
+  CTUI_BUF subj = {0};
   const char *s = ctui_wm_imap_str(&env->items[1]);
   ctui_wm_mail_header_text(s ? s : "", s ? strlen(s) : 0, &subj);
-  ctui_wm_buf_add(&subj, "", 0);
+  ctui_buf_add(&subj, "", 0);
   h->subject = subj.s;
   h->from = addresses(env, 2);
   h->reply_to = addresses(env, 4);
   h->to = addresses(env, 5);
   h->cc = addresses(env, 6);
   const char *id = ctui_wm_imap_str(&env->items[9]);
-  CTUI_WM_BUF mid = {0};
+  CTUI_BUF mid = {0};
   ctui_wm_mail_header_text(id ? id : "", id ? strlen(id) : 0, &mid);
-  ctui_wm_buf_add(&mid, "", 0);
+  ctui_buf_add(&mid, "", 0);
   h->message_id = mid.s;
   if (!h->subject || !h->from || !h->reply_to || !h->to || !h->cc ||
       !h->message_id) {

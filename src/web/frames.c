@@ -13,7 +13,7 @@ static uint32_t keep(CTUI_WM_FRAMES *f, const char *s) {
     return 0;
   }
   size_t at = f->pool.len;
-  ctui_wm_buf_add(&f->pool, s, strlen(s) + 1);
+  ctui_buf_add(&f->pool, s, strlen(s) + 1);
   return f->pool.len > at ? (uint32_t)at : 0;
 }
 
@@ -162,7 +162,7 @@ static int set_of(const CTUI_WM_DOM *d, int e, CTUI_WM_FRAMES *f, int parent,
 
 int ctui_wm_frames_parse(const char *html, size_t len, CTUI_WM_FRAMES *out) {
   memset(out, 0, sizeof *out);
-  ctui_wm_buf_add(&out->pool, "", 1);
+  ctui_buf_add(&out->pool, "", 1);
   CTUI_WM_DOM *d = ctui_wm_dom_parse(html, len);
   if (!d) {
     return 0;

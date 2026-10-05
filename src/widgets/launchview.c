@@ -4,7 +4,7 @@
 #include "widgets/launchview.h"
 
 #include "base/config.h"
-#include "widgets/icon.h"
+#include "look/icon.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -206,19 +206,19 @@ static int icon_slot(CTUI_WM_LAUNCHVIEW *lv, const char *name) {
   return lv->icon_count++;
 }
 
-int ctui_wm_launchview_load(CTUI_WM_LAUNCHVIEW *lv, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *icons = ctui_wm_json_get(msg, "launcher_icons");
-  if (icons && icons->type == CTUI_WM_JSON_OBJECT) {
+int ctui_wm_launchview_load(CTUI_WM_LAUNCHVIEW *lv, const CTUI_JSON *msg) {
+  const CTUI_JSON *icons = ctui_json_get(msg, "launcher_icons");
+  if (icons && icons->type == CTUI_JSON_OBJECT) {
     for (int i = 0; i < icons->count; i++) {
       int k = icon_slot(lv, icons->keys[i]);
       if (k >= 0) {
         free(lv->icons[k].path);
-        lv->icons[k].path = strdup(ctui_wm_json_str(&icons->items[i], ""));
+        lv->icons[k].path = strdup(ctui_json_str(&icons->items[i], ""));
       }
     }
     return 1;
   }
-  const CTUI_WM_JSON *h = ctui_wm_json_get(msg, "launcher");
+  const CTUI_JSON *h = ctui_json_get(msg, "launcher");
   if (!h || !ctui_wm_launcher_hist_load(&lv->l, h)) {
     return 0;
   }
@@ -320,10 +320,9 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     int k = c->kind == CTUI_WM_CAND_APP
                 ? icon_slot(lv, lv->l.apps.apps[c->app].icon)
                 : -1;
-    ids[r] =
-        k >= 0 && lv->icons[k].path ? ctui_wm_icon_id(lv->icons[k].path) : 0;
+    ids[r] = k >= 0 && lv->icons[k].path ? ctui_icon_id(lv->icons[k].path) : 0;
     if (ids[r]) {
-      text_col = 2 + CTUI_WM_ICON_COLS + 1;
+      text_col = 2 + CTUI_ICON_COLS + 1;
     }
   }
   for (int r = 0; r < lv->list_rows && lv->top + r < lv->l.cand_count; r++) {
@@ -335,13 +334,13 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     if (selected) {
       fill(self, comp, row, bg);
     }
-    ctui_wm_icon_put(self, comp, row, 2, ids[r], bg);
+    ctui_icon_put(self, comp, row, 2, ids[r], bg);
     int after =
         put_cut(self, comp, row, text_col, self->w - 1, c->label, fg, bg);
     put_cut(self, comp, row, after + 2, self->w - 1, c->detail,
             selected ? fg : lv->dim_fg, bg);
   }
-  if (ctui_wm_icon_enabled() && ctui_wm_hubconn_connected(&lv->conn)) {
+  if (ctui_icon_enabled() && ctui_wm_hubconn_connected(&lv->conn)) {
     char *req = ctui_wm_launchview_icon_request(lv);
     if (req) {
       ctui_wm_hubconn_send(&lv->conn, req);
@@ -351,20 +350,20 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 char *ctui_wm_launchview_icon_request(CTUI_WM_LAUNCHVIEW *lv) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "%s",
-                     "{\"cmd\":\"launcher\",\"action\":\"icons\",\"names\":[");
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "%s",
+                  "{\"cmd\":\"launcher\",\"action\":\"icons\",\"names\":[");
   int n = 0;
   for (int i = 0; i < lv->icon_count; i++) {
     if (!lv->icons[i].path) {
       if (n++) {
-        ctui_wm_buf_add(&b, ",", 1);
+        ctui_buf_add(&b, ",", 1);
       }
-      ctui_wm_json_quote(&b, lv->icons[i].name);
+      ctui_json_quote(&b, lv->icons[i].name);
       lv->icons[i].path = strdup(""); /* asked; the answer replaces it */
     }
   }
-  ctui_wm_buf_add(&b, "]}", 2);
+  ctui_buf_add(&b, "]}", 2);
   if (!n) {
     free(b.s);
     return NULL;
@@ -403,17 +402,17 @@ static int accept(CTUI_WM_LAUNCHVIEW *lv, int sel, unsigned mods, char *out,
       !ctui_wm_launcher_search(&lv->l, arg, NULL, url, sizeof url, NULL, 0)) {
     return 0;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b,
-                     "{\"cmd\":\"launcher\",\"action\":\"run\","
-                     "\"kind\":\"%s\",\"mode\":\"%s\",\"arg\":",
-                     RUN_KINDS[kind], mode);
-  ctui_wm_json_quote(&b, kind == CTUI_WM_RUN_SEARCH ? url : arg);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b,
+                  "{\"cmd\":\"launcher\",\"action\":\"run\","
+                  "\"kind\":\"%s\",\"mode\":\"%s\",\"arg\":",
+                  RUN_KINDS[kind], mode);
+  ctui_json_quote(&b, kind == CTUI_WM_RUN_SEARCH ? url : arg);
   if (kind == CTUI_WM_RUN_SEARCH) {
-    ctui_wm_buf_add(&b, ",\"line\":", 8);
-    ctui_wm_json_quote(&b, arg);
+    ctui_buf_add(&b, ",\"line\":", 8);
+    ctui_json_quote(&b, arg);
   }
-  ctui_wm_buf_add(&b, "}", 1);
+  ctui_buf_add(&b, "}", 1);
   int fits = b.len < cap;
   if (fits) {
     memcpy(out, b.s, b.len + 1);
@@ -681,13 +680,13 @@ static int handle_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_LAUNCHVIEW *lv = conn->widget->widget_data;
   if (!msg) {
     ctui_app_quit(); /* the supervisor's gone: nothing would run it */
     return 0;
   }
-  if (ctui_wm_json_get(msg, "launcher_close")) {
+  if (ctui_json_get(msg, "launcher_close")) {
     ctui_logf(E_INF,
               "[CTUI_WM:LAUNCHER] - popup closed by the supervisor @ "
               "tick %d\n",

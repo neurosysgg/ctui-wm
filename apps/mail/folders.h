@@ -40,6 +40,6 @@ void ctui_wm_mail_folders_sort(CTUI_WM_MAIL_FOLDER *f, int n);
 
 /* a mailbox name in IMAP's modified UTF-7 (RFC 3501 5.1.3: "Entw&APw-rfe")
  * as UTF-8 appended to out; a bad shift sequence is kept as it is */
-void ctui_wm_mail_mutf7(const char *s, CTUI_WM_BUF *out);
+void ctui_wm_mail_mutf7(const char *s, CTUI_BUF *out);
 
 #endif

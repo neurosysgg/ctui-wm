@@ -7,7 +7,7 @@
 #include "store_internal.h"
 #include "svc.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -114,8 +114,8 @@ static int find_in(const LISTS *a, const char *service, const char *kind,
 
 /* --- the file --- */
 
-static const char *jstr(const CTUI_WM_JSON *o, const char *key) {
-  return ctui_wm_json_str(ctui_wm_json_get(o, key), NULL);
+static const char *jstr(const CTUI_JSON *o, const char *key) {
+  return ctui_json_str(ctui_json_get(o, key), NULL);
 }
 
 static int state_of(const char *s) {
@@ -144,17 +144,16 @@ static int lists_parse(const char *dir, LISTS *a, unsigned long long *ino,
     return -1;
   }
   char perr[128];
-  CTUI_WM_JSON *v = ctui_wm_json_parse(text, perr, sizeof perr);
+  CTUI_JSON *v = ctui_json_parse(text, perr, sizeof perr);
   free(text);
   if (!v) {
     snprintf(err, err_cap, "%s: %s", path, perr);
     return -1;
   }
-  const CTUI_WM_JSON *arr = ctui_wm_json_get(v, "lists");
+  const CTUI_JSON *arr = ctui_json_get(v, "lists");
   int r = 0;
-  for (int i = 0; arr && arr->type == CTUI_WM_JSON_ARRAY && i < arr->count;
-       i++) {
-    const CTUI_WM_JSON *o = &arr->items[i];
+  for (int i = 0; arr && arr->type == CTUI_JSON_ARRAY && i < arr->count; i++) {
+    const CTUI_JSON *o = &arr->items[i];
     const char *svc = jstr(o, "service"), *kind = jstr(o, "kind"),
                *acc = jstr(o, "account");
     if (!svc || !kind || !acc || find_in(a, svc, kind, acc) >= 0) {
@@ -171,15 +170,15 @@ static int lists_parse(const char *dir, LISTS *a, unsigned long long *ino,
     l->account = dup0(acc);
     l->folder = dup0(jstr(o, "folder"));
     l->err = dup0(jstr(o, "err"));
-    l->synced = ctui_wm_json_llong(ctui_wm_json_get(o, "synced"), 0);
-    l->next = ctui_wm_json_llong(ctui_wm_json_get(o, "next"), 0);
-    l->fails = ctui_wm_json_int(ctui_wm_json_get(o, "fails"), 0);
+    l->synced = ctui_json_llong(ctui_json_get(o, "synced"), 0);
+    l->next = ctui_json_llong(ctui_json_get(o, "next"), 0);
+    l->fails = ctui_json_int(ctui_json_get(o, "fails"), 0);
     if (!l->service || !l->kind || !l->account || !l->folder || !l->err) {
       r = -1;
       break;
     }
-    const CTUI_WM_JSON *m = ctui_wm_json_get(o, "members");
-    for (int k = 0; m && m->type == CTUI_WM_JSON_ARRAY && k < m->count; k++) {
+    const CTUI_JSON *m = ctui_json_get(o, "members");
+    for (int k = 0; m && m->type == CTUI_JSON_ARRAY && k < m->count; k++) {
       const char *url = jstr(&m->items[k], "url");
       if (!url || !url[0] || member_find(l, url) >= 0) {
         continue;
@@ -191,7 +190,7 @@ static int lists_parse(const char *dir, LISTS *a, unsigned long long *ino,
       }
     }
   }
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   if (r != 0) {
     lists_free(a);
     snprintf(err, err_cap, "out of memory");
@@ -201,36 +200,36 @@ static int lists_parse(const char *dir, LISTS *a, unsigned long long *ino,
 
 static int lists_write(const char *dir, const LISTS *a,
                        unsigned long long *ino) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_feeds_put(&b, "{\"lists\": [\n");
   for (int i = 0; i < a->n; i++) {
     const CTUI_WM_FEEDS_LIST *l = &a->v[i];
     ctui_wm_feeds_put(&b, "  {\"service\": ");
-    ctui_wm_json_quote(&b, l->service);
+    ctui_json_quote(&b, l->service);
     ctui_wm_feeds_put(&b, ", \"kind\": ");
-    ctui_wm_json_quote(&b, l->kind);
+    ctui_json_quote(&b, l->kind);
     ctui_wm_feeds_put(&b, ", \"account\": ");
-    ctui_wm_json_quote(&b, l->account);
+    ctui_json_quote(&b, l->account);
     ctui_wm_feeds_put(&b, ", \"folder\": ");
-    ctui_wm_json_quote(&b, l->folder);
-    ctui_wm_buf_printf(&b, ",\n   \"synced\": %lld, \"next\": %lld", l->synced,
-                       l->next);
+    ctui_json_quote(&b, l->folder);
+    ctui_buf_printf(&b, ",\n   \"synced\": %lld, \"next\": %lld", l->synced,
+                    l->next);
     if (l->fails) {
-      ctui_wm_buf_printf(&b, ", \"fails\": %d", l->fails);
+      ctui_buf_printf(&b, ", \"fails\": %d", l->fails);
     }
     if (l->err[0]) {
       ctui_wm_feeds_put(&b, ", \"err\": ");
-      ctui_wm_json_quote(&b, l->err);
+      ctui_json_quote(&b, l->err);
     }
     ctui_wm_feeds_put(&b, ",\n   \"members\": [");
     for (int k = 0; k < l->nm; k++) {
       ctui_wm_feeds_put(&b, k ? ",\n    {\"url\": " : "\n    {\"url\": ");
-      ctui_wm_json_quote(&b, l->m[k].url);
+      ctui_json_quote(&b, l->m[k].url);
       if (l->m[k].title[0]) {
         ctui_wm_feeds_put(&b, ", \"title\": ");
-        ctui_wm_json_quote(&b, l->m[k].title);
+        ctui_json_quote(&b, l->m[k].title);
       }
-      ctui_wm_buf_printf(&b, ", \"state\": \"%s\"}", STATES[l->m[k].state]);
+      ctui_buf_printf(&b, ", \"state\": \"%s\"}", STATES[l->m[k].state]);
     }
     ctui_wm_feeds_put(&b, i + 1 < a->n ? "]},\n" : "]}\n");
   }
@@ -546,7 +545,7 @@ static void want_free(SYNC *y) {
 
 /* the followed members not subscribed yet, subscribed (their names into
  * names): how many, or -1 */
-static int subscribe(CTUI_WM_FEEDS *s, SYNC *y, CTUI_WM_BUF *names, char *err,
+static int subscribe(CTUI_WM_FEEDS *s, SYNC *y, CTUI_BUF *names, char *err,
                      size_t err_cap) {
   if (!y->want) {
     return 0; /* a failed sync's: nothing to want */
@@ -565,10 +564,9 @@ static int subscribe(CTUI_WM_FEEDS *s, SYNC *y, CTUI_WM_BUF *names, char *err,
                                      y->out_folder[0] ? y->out_folder : NULL,
                                      err, err_cap);
   for (int i = 0; names && added > 0 && i < y->nwant; i++) {
-    ctui_wm_buf_printf(names, "%s%s", names->len ? ", " : "",
-                       y->want[i].title && y->want[i].title[0]
-                           ? y->want[i].title
-                           : y->want[i].url);
+    ctui_buf_printf(names, "%s%s", names->len ? ", " : "",
+                    y->want[i].title && y->want[i].title[0] ? y->want[i].title
+                                                            : y->want[i].url);
   }
   return added;
 }
@@ -597,8 +595,8 @@ int ctui_wm_feeds_list_add(CTUI_WM_FEEDS *s, const char *service,
 
 int ctui_wm_feeds_list_synced(CTUI_WM_FEEDS *s, int i,
                               const CTUI_WM_FEEDS_FOLLOW *f, int n,
-                              const char *fail, long long now,
-                              CTUI_WM_BUF *names, char *err, size_t err_cap) {
+                              const char *fail, long long now, CTUI_BUF *names,
+                              char *err, size_t err_cap) {
   if (i < 0 || i >= s->nlists) {
     snprintf(err, err_cap, "no such list");
     return -1;

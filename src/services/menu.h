@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_MENU_H
 #define CTUI_WM_MENU_H
 
-#include "base/buf.h"
 #include "base/bus.h"
+#include "json/buf.h"
 
 /* A tray item's menu (com.canonical.dbusmenu), read by the supervisor and
  * shown by a `ctui-wm menu` popup. At most one menu is open at a time,
@@ -92,7 +92,7 @@ void ctui_wm_menu_size(const CTUI_WM_MENU *m, int *cols, int *lines);
  * "toggle": ""|"check"|"radio", "state", "icon"?, "items"?: [...]}]}};
  * "icon" is icon_path when there is one; hidden items
  * are left out, a submenu has "items" */
-void ctui_wm_menu_json(const CTUI_WM_MENU *m, CTUI_WM_BUF *out);
+void ctui_wm_menu_json(const CTUI_WM_MENU *m, CTUI_BUF *out);
 
 /* --- on a bus --- */
 

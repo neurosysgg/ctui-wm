@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_HUBCONN_H
 #define CTUI_WM_HUBCONN_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -17,7 +17,7 @@ struct CTUI_WM_HUBCONN {
   CTUI_WIDGET *widget; /* whose handlers the watch/timer run as */
   /* returns 1 if the message changed something visible. msg == NULL: the
    * connection dropped (show stale/empty state) */
-  int (*on_message)(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg);
+  int (*on_message)(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg);
   void *userdata;
 
   /* internal */
@@ -39,7 +39,7 @@ void ctui_wm_hubconn_start(CTUI_WM_HUBCONN *conn);
 #define CTUI_WM_HUBCONN_CMD_MAX 4096
 
 /* sends one message (a JSON object, no newline); -1 if not connected or
- * the line is empty (a command that didn't fit, see ctui_wm_buf_move()) */
+ * the line is empty (a command that didn't fit, see ctui_buf_move()) */
 int ctui_wm_hubconn_send(CTUI_WM_HUBCONN *conn, const char *line);
 
 int ctui_wm_hubconn_connected(const CTUI_WM_HUBCONN *conn);

@@ -20,7 +20,7 @@ const char *ctui_wm_live_service(CTUI_WM_LIVE_PAGE page) {
 }
 
 void ctui_wm_live_clear(CTUI_WM_LIVE *l) {
-  ctui_wm_json_free(l->doc);
+  ctui_json_free(l->doc);
   free(l->rows);
   l->doc = NULL;
   l->rows = NULL;
@@ -28,8 +28,8 @@ void ctui_wm_live_clear(CTUI_WM_LIVE *l) {
   l->loaded = 0;
 }
 
-static void add(CTUI_WM_LIVE *l, CTUI_WM_LIVE_KIND kind,
-                const CTUI_WM_JSON *item, const char *title) {
+static void add(CTUI_WM_LIVE *l, CTUI_WM_LIVE_KIND kind, const CTUI_JSON *item,
+                const char *title) {
   CTUI_WM_LIVE_ROW *n = realloc(l->rows, (size_t)(l->count + 1) * sizeof *n);
   if (!n) {
     return;
@@ -38,10 +38,10 @@ static void add(CTUI_WM_LIVE *l, CTUI_WM_LIVE_KIND kind,
   l->rows[l->count++] = (CTUI_WM_LIVE_ROW){kind, item, title};
 }
 
-static void add_list(CTUI_WM_LIVE *l, const CTUI_WM_JSON *list,
+static void add_list(CTUI_WM_LIVE *l, const CTUI_JSON *list,
                      CTUI_WM_LIVE_KIND kind, const char *title,
                      int even_empty) {
-  int n = list && list->type == CTUI_WM_JSON_ARRAY ? list->count : 0;
+  int n = list && list->type == CTUI_JSON_ARRAY ? list->count : 0;
   if (!n && !even_empty) {
     return;
   }
@@ -51,27 +51,27 @@ static void add_list(CTUI_WM_LIVE *l, const CTUI_WM_JSON *list,
   }
 }
 
-static const char *str(const CTUI_WM_JSON *o, const char *key) {
-  return ctui_wm_json_str(ctui_wm_json_get(o, key), "");
+static const char *str(const CTUI_JSON *o, const char *key) {
+  return ctui_json_str(ctui_json_get(o, key), "");
 }
 
-static int flag(const CTUI_WM_JSON *o, const char *key) {
-  return ctui_wm_json_bool(ctui_wm_json_get(o, key), 0);
+static int flag(const CTUI_JSON *o, const char *key) {
+  return ctui_json_bool(ctui_json_get(o, key), 0);
 }
 
-static int num(const CTUI_WM_JSON *o, const char *key) {
-  return ctui_wm_json_int(ctui_wm_json_get(o, key), 0);
+static int num(const CTUI_JSON *o, const char *key) {
+  return ctui_json_int(ctui_json_get(o, key), 0);
 }
 
-int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *st = ctui_wm_json_get(msg, ctui_wm_live_role(l->page));
-  if (!st || st->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_JSON *msg) {
+  const CTUI_JSON *st = ctui_json_get(msg, ctui_wm_live_role(l->page));
+  if (!st || st->type != CTUI_JSON_OBJECT) {
     return 0;
   }
   /* the message goes when the handler returns: a copy of our own */
-  CTUI_WM_BUF b = {0};
-  ctui_wm_json_write(&b, st);
-  CTUI_WM_JSON *doc = b.s ? ctui_wm_json_parse(b.s, NULL, 0) : NULL;
+  CTUI_BUF b = {0};
+  ctui_json_write(&b, st);
+  CTUI_JSON *doc = b.s ? ctui_json_parse(b.s, NULL, 0) : NULL;
   free(b.s);
   if (!doc) {
     return 0;
@@ -82,21 +82,20 @@ int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg) {
   l->loaded = flag(doc, "loaded");
   switch (l->page) {
   case CTUI_WM_LIVE_SOUND:
-    add_list(l, ctui_wm_json_get(doc, "sinks"), CTUI_WM_LIVE_SINK, "Output", 1);
-    add_list(l, ctui_wm_json_get(doc, "sources"), CTUI_WM_LIVE_SOURCE, "Input",
-             1);
-    add_list(l, ctui_wm_json_get(doc, "streams"), CTUI_WM_LIVE_STREAM,
+    add_list(l, ctui_json_get(doc, "sinks"), CTUI_WM_LIVE_SINK, "Output", 1);
+    add_list(l, ctui_json_get(doc, "sources"), CTUI_WM_LIVE_SOURCE, "Input", 1);
+    add_list(l, ctui_json_get(doc, "streams"), CTUI_WM_LIVE_STREAM,
              "Apps playing", 0);
     break;
   case CTUI_WM_LIVE_NETWORK: {
-    add_list(l, ctui_wm_json_get(doc, "wired"), CTUI_WM_LIVE_WIRED, "Wired", 0);
-    const CTUI_WM_JSON *wifi = ctui_wm_json_get(doc, "wifi");
+    add_list(l, ctui_json_get(doc, "wired"), CTUI_WM_LIVE_WIRED, "Wired", 0);
+    const CTUI_JSON *wifi = ctui_json_get(doc, "wifi");
     if (flag(wifi, "hardware") || flag(wifi, "device")) {
       add(l, CTUI_WM_LIVE_HEAD, NULL, "Wi-Fi");
       add(l, CTUI_WM_LIVE_WIFI, wifi, NULL);
-      const CTUI_WM_JSON *nets = ctui_wm_json_get(doc, "networks");
+      const CTUI_JSON *nets = ctui_json_get(doc, "networks");
       for (int i = 0; flag(wifi, "enabled") && nets &&
-                      nets->type == CTUI_WM_JSON_ARRAY && i < nets->count;
+                      nets->type == CTUI_JSON_ARRAY && i < nets->count;
            i++) {
         add(l, CTUI_WM_LIVE_NET, &nets->items[i], NULL);
       }
@@ -104,30 +103,29 @@ int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg) {
     break;
   }
   case CTUI_WM_LIVE_POWER: {
-    add_list(l, ctui_wm_json_get(doc, "profiles"), CTUI_WM_LIVE_PROFILE,
+    add_list(l, ctui_json_get(doc, "profiles"), CTUI_WM_LIVE_PROFILE,
              "Power profile", 0);
-    const CTUI_WM_JSON *block = ctui_wm_json_get(doc, "block");
+    const CTUI_JSON *block = ctui_json_get(doc, "block");
     if (flag(block, "available")) {
       add(l, CTUI_WM_LIVE_HEAD, NULL, "Sleep");
       add(l, CTUI_WM_LIVE_BLOCK, block, NULL);
     }
-    add_list(l, ctui_wm_json_get(doc, "displays"), CTUI_WM_LIVE_DISPLAY,
+    add_list(l, ctui_json_get(doc, "displays"), CTUI_WM_LIVE_DISPLAY,
              "Brightness", 0);
-    add_list(l, ctui_wm_json_get(doc, "devices"), CTUI_WM_LIVE_BATTERY,
+    add_list(l, ctui_json_get(doc, "devices"), CTUI_WM_LIVE_BATTERY,
              "Batteries", 0);
-    add_list(l, ctui_wm_json_get(block, "others"), CTUI_WM_LIVE_AWAKE,
+    add_list(l, ctui_json_get(block, "others"), CTUI_WM_LIVE_AWAKE,
              "Keeping it awake", 0);
     break;
   }
   case CTUI_WM_LIVE_MOUSE: {
     /* the battery widget's extras that open the hidpp popup: the mice */
-    const CTUI_WM_JSON *ex = ctui_wm_json_get(doc, "extras");
-    for (int i = 0; ex && ex->type == CTUI_WM_JSON_ARRAY && i < ex->count;
-         i++) {
-      const CTUI_WM_JSON *e = &ex->items[i];
-      const CTUI_WM_JSON *m = ctui_wm_json_get(e, "mouse");
+    const CTUI_JSON *ex = ctui_json_get(doc, "extras");
+    for (int i = 0; ex && ex->type == CTUI_JSON_ARRAY && i < ex->count; i++) {
+      const CTUI_JSON *e = &ex->items[i];
+      const CTUI_JSON *m = ctui_json_get(e, "mouse");
       if (strcmp(str(e, "widget"), "hidpp") != 0 || !m ||
-          m->type != CTUI_WM_JSON_OBJECT) {
+          m->type != CTUI_JSON_OBJECT) {
         continue;
       }
       add(l, CTUI_WM_LIVE_HEAD, e, NULL);
@@ -141,12 +139,12 @@ int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg) {
     break;
   }
   case CTUI_WM_LIVE_BLUETOOTH: {
-    const CTUI_WM_JSON *a = ctui_wm_json_get(doc, "adapter");
-    if (a && a->type == CTUI_WM_JSON_OBJECT) {
+    const CTUI_JSON *a = ctui_json_get(doc, "adapter");
+    if (a && a->type == CTUI_JSON_OBJECT) {
       add(l, CTUI_WM_LIVE_HEAD, NULL, "Adapter");
       add(l, CTUI_WM_LIVE_ADAPTER, a, NULL);
-      add_list(l, ctui_wm_json_get(doc, "devices"), CTUI_WM_LIVE_DEVICE,
-               "Devices", 1);
+      add_list(l, ctui_json_get(doc, "devices"), CTUI_WM_LIVE_DEVICE, "Devices",
+               1);
     }
     break;
   }
@@ -171,14 +169,14 @@ static const char *const LOD_NAMES[] = {"low", "medium", "high"};
 
 /* a mouse's numbers in a list, "125 250 [1k] 2k" (the one it has in []);
  * k: 1000 as "1k" */
-static void num_list(const CTUI_WM_JSON *list, int now, int k, char *out,
+static void num_list(const CTUI_JSON *list, int now, int k, char *out,
                      size_t cap) {
   size_t len = 0;
   out[0] = '\0';
-  for (int i = 0; list && list->type == CTUI_WM_JSON_ARRAY && i < list->count &&
+  for (int i = 0; list && list->type == CTUI_JSON_ARRAY && i < list->count &&
                   len + 1 < cap;
        i++) {
-    int v = ctui_wm_json_int(&list->items[i], 0);
+    int v = ctui_json_int(&list->items[i], 0);
     char one[16];
     if (k && v >= 1000 && v % 1000 == 0) {
       snprintf(one, sizeof one, "%dk", v / 1000);
@@ -192,7 +190,7 @@ static void num_list(const CTUI_WM_JSON *list, int now, int k, char *out,
 
 static void mouse_cell(const CTUI_WM_LIVE_ROW *r, int col, char *out,
                        size_t cap) {
-  const CTUI_WM_JSON *m = ctui_wm_json_get(r->item, "mouse");
+  const CTUI_JSON *m = ctui_json_get(r->item, "mouse");
   int onboard = strcmp(str(m, "mode"), "onboard") == 0;
   switch (r->kind) {
   case CTUI_WM_LIVE_HEAD:
@@ -211,7 +209,7 @@ static void mouse_cell(const CTUI_WM_LIVE_ROW *r, int col, char *out,
       snprintf(out, cap, "‹ %d ›", num(m, "dpi"));
     } else {
       char list[96];
-      num_list(ctui_wm_json_get(m, "presets"), num(m, "dpi"), 0, list,
+      num_list(ctui_json_get(m, "presets"), num(m, "dpi"), 0, list,
                sizeof list);
       snprintf(out, cap, "%d-%d · %s", num(m, "dpi_min"), num(m, "dpi_max"),
                list);
@@ -223,7 +221,7 @@ static void mouse_cell(const CTUI_WM_LIVE_ROW *r, int col, char *out,
     } else if (col == 1) {
       snprintf(out, cap, "%d Hz", num(m, "rate"));
     } else {
-      num_list(ctui_wm_json_get(m, "rates"), num(m, "rate"), 1, out, cap);
+      num_list(ctui_json_get(m, "rates"), num(m, "rate"), 1, out, cap);
     }
     break;
   case CTUI_WM_LIVE_MOUSE_LOD: {
@@ -263,7 +261,7 @@ CTUI_WM_LIVE_CTL ctui_wm_live_control(const CTUI_WM_LIVE *l, int i, int col,
     return CTUI_WM_LIVE_CTL_NONE;
   }
   const CTUI_WM_LIVE_ROW *r = &l->rows[i];
-  const CTUI_WM_JSON *o = r->item;
+  const CTUI_JSON *o = r->item;
   switch (r->kind) {
   case CTUI_WM_LIVE_SINK:
   case CTUI_WM_LIVE_SOURCE:
@@ -285,7 +283,7 @@ CTUI_WM_LIVE_CTL ctui_wm_live_control(const CTUI_WM_LIVE *l, int i, int col,
   case CTUI_WM_LIVE_PROFILE:
     if (col == 0) {
       *cells = 2;
-      *value = strcmp(ctui_wm_json_str(o, ""), str(l->doc, "profile")) == 0;
+      *value = strcmp(ctui_json_str(o, ""), str(l->doc, "profile")) == 0;
       return CTUI_WM_LIVE_CTL_MARK;
     }
     break;
@@ -326,7 +324,7 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
     return;
   }
   const CTUI_WM_LIVE_ROW *r = &l->rows[i];
-  const CTUI_WM_JSON *o = r->item;
+  const CTUI_JSON *o = r->item;
   if (l->page == CTUI_WM_LIVE_MOUSE) {
     mouse_cell(r, col, out, cap);
     return;
@@ -402,7 +400,7 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
                                       : "");
     break;
   case CTUI_WM_LIVE_PROFILE: {
-    const char *name = ctui_wm_json_str(o, "");
+    const char *name = ctui_json_str(o, "");
     int on = strcmp(name, str(l->doc, "profile")) == 0;
     if (col == 0) {
       snprintf(out, cap, "%s %s%s", on ? "●" : " ", l->drawn ? " " : "", name);
@@ -432,7 +430,7 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
     } else if (col == 1) {
       snprintf(out, cap, "%d%% %s", num(o, "percent"), str(o, "state"));
     } else {
-      long long t = ctui_wm_json_llong(ctui_wm_json_get(o, "time"), 0);
+      long long t = ctui_json_llong(ctui_json_get(o, "time"), 0);
       if (t > 0) {
         snprintf(out, cap, "%s, %lld:%02lld h %s", str(o, "kind"), t / 3600,
                  t / 60 % 60,
@@ -480,17 +478,17 @@ int ctui_wm_live_next(const CTUI_WM_LIVE *l, int i, int dir) {
 /* {"cmd":cmd,"action":action,key:value} (+ extra, already JSON) */
 static int build(char *out, size_t cap, const char *cmd, const char *action,
                  const char *key, const char *value, const char *extra) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"%s\",\"action\":\"%s\"", cmd, action);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"%s\",\"action\":\"%s\"", cmd, action);
   if (key) {
-    ctui_wm_buf_printf(&b, ",\"%s\":", key);
-    ctui_wm_json_quote(&b, value);
+    ctui_buf_printf(&b, ",\"%s\":", key);
+    ctui_json_quote(&b, value);
   }
   if (extra) {
-    ctui_wm_buf_printf(&b, ",%s", extra);
+    ctui_buf_printf(&b, ",%s", extra);
   }
-  ctui_wm_buf_add(&b, "}", 1);
-  return ctui_wm_buf_move(&b, out, cap) ? 0 : -1;
+  ctui_buf_add(&b, "}", 1);
+  return ctui_buf_move(&b, out, cap) ? 0 : -1;
 }
 
 #define WHAT(...)                                                              \
@@ -501,36 +499,36 @@ static int build(char *out, size_t cap, const char *cmd, const char *action,
   } while (0)
 
 /* the neighbour of now in list (dir -1/1; 0: the next, round), or -1 */
-static int list_step(const CTUI_WM_JSON *list, int now, int dir) {
-  int n = list && list->type == CTUI_WM_JSON_ARRAY ? list->count : 0;
+static int list_step(const CTUI_JSON *list, int now, int dir) {
+  int n = list && list->type == CTUI_JSON_ARRAY ? list->count : 0;
   if (n == 0) {
     return -1;
   }
   int at = -1;
   for (int i = 0; i < n; i++) {
-    if (ctui_wm_json_int(&list->items[i], 0) == now) {
+    if (ctui_json_int(&list->items[i], 0) == now) {
       at = i;
     }
   }
   if (dir == 0) {
     /* past the last (or not in it): the first above now, else the first */
     for (int i = 0; i < n; i++) {
-      if (ctui_wm_json_int(&list->items[i], 0) > now) {
-        return ctui_wm_json_int(&list->items[i], 0);
+      if (ctui_json_int(&list->items[i], 0) > now) {
+        return ctui_json_int(&list->items[i], 0);
       }
     }
-    return ctui_wm_json_int(&list->items[0], 0);
+    return ctui_json_int(&list->items[0], 0);
   }
   if (at < 0 || at + dir < 0 || at + dir >= n) {
     return -1;
   }
-  return ctui_wm_json_int(&list->items[at + dir], 0);
+  return ctui_json_int(&list->items[at + dir], 0);
 }
 
 int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
                          char *out, size_t cap, char *what, size_t what_cap) {
   const CTUI_WM_LIVE_ROW *r = i >= 0 && i < l->count ? &l->rows[i] : NULL;
-  const CTUI_WM_JSON *o = r ? r->item : NULL;
+  const CTUI_JSON *o = r ? r->item : NULL;
   if (what) {
     what[0] = '\0';
   }
@@ -540,7 +538,7 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
     return build(out, cap, "network", "scan", NULL, NULL, NULL);
   }
   if (l->page == CTUI_WM_LIVE_NETWORK && strcmp(verb, "wifi") == 0) {
-    const CTUI_WM_JSON *wifi = ctui_wm_json_get(l->doc, "wifi");
+    const CTUI_JSON *wifi = ctui_json_get(l->doc, "wifi");
     int on = !flag(wifi, "enabled");
     WHAT("Wi-Fi %s", on ? "on" : "off");
     return build(out, cap, "network", "wifi", NULL, NULL,
@@ -548,8 +546,8 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
   }
   if (l->page == CTUI_WM_LIVE_BLUETOOTH &&
       (strcmp(verb, "power") == 0 || strcmp(verb, "scan") == 0)) {
-    const CTUI_WM_JSON *a = ctui_wm_json_get(l->doc, "adapter");
-    if (!a || a->type != CTUI_WM_JSON_OBJECT) {
+    const CTUI_JSON *a = ctui_json_get(l->doc, "adapter");
+    if (!a || a->type != CTUI_JSON_OBJECT) {
       return -1;
     }
     int power = strcmp(verb, "power") == 0;
@@ -654,7 +652,7 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
   }
   case CTUI_WM_LIVE_PROFILE:
     if (strcmp(verb, "enter") == 0) {
-      const char *name = ctui_wm_json_str(o, "");
+      const char *name = ctui_json_str(o, "");
       WHAT("Power profile: %s", name);
       return build(out, cap, "battery", "profile", "value", name, NULL);
     }
@@ -678,7 +676,7 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
   case CTUI_WM_LIVE_MOUSE_LOD:
   case CTUI_WM_LIVE_MOUSE_MODE: {
     /* the hidpp popup's commands (plugins/hidpp/hidppview.c) */
-    const CTUI_WM_JSON *m = ctui_wm_json_get(o, "mouse");
+    const CTUI_JSON *m = ctui_json_get(o, "mouse");
     const char *serial = str(o, "serial"), *name = str(m, "name");
     int enter = strcmp(verb, "enter") == 0;
     int dir = strcmp(verb, "up") == 0 ? 1 : strcmp(verb, "down") == 0 ? -1 : 0;
@@ -701,14 +699,14 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
         snprintf(extra, sizeof extra, "\"dpi_step\":%d", dir);
         return build(out, cap, "mouse", "set", "serial", serial, extra);
       }
-      int dpi = list_step(ctui_wm_json_get(m, "presets"), num(m, "dpi"), 0);
+      int dpi = list_step(ctui_json_get(m, "presets"), num(m, "dpi"), 0);
       if (dpi < 0) {
         return -1;
       }
       WHAT("%s: %d dpi", name, dpi);
       snprintf(extra, sizeof extra, "\"dpi\":%d", dpi);
     } else if (r->kind == CTUI_WM_LIVE_MOUSE_RATE) {
-      int rate = list_step(ctui_wm_json_get(m, "rates"), num(m, "rate"), dir);
+      int rate = list_step(ctui_json_get(m, "rates"), num(m, "rate"), dir);
       if (rate < 0) {
         return -1;
       }

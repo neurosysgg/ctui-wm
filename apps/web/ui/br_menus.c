@@ -207,18 +207,18 @@ void ctui_wm_web_br_menu_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   int level = *(const int *)self->widget_data, n = 0, *cur = NULL;
   const CTUI_WM_WEB_ITEM *items =
       ctui_wm_web_menus_level(&g_menus, level, &n, &cur);
-  CTUI_WM_DRAWN_UNDER *under = &g_menu_under[level];
+  CTUI_DRAWN_UNDER *under = &g_menu_under[level];
   if (items && !ctui_wm_web_br_chrome(comp->cols) && self->w >= 4 &&
       self->h >= 3) {
     if (under->nput) {
-      ctui_wm_drawn_under_clear(under);
+      ctui_drawn_under_clear(under);
     }
     menu_render_text(self, comp, items, n, *cur);
     return;
   }
-  ctui_wm_drawn_under_begin(under);
+  ctui_drawn_under_begin(under);
   if (!items || self->w < 4 || self->h < 1) {
-    ctui_wm_drawn_under_end(under);
+    ctui_drawn_under_end(under);
     return;
   }
   CTUI_CELL face = ctui_wm_pagelook_cell(g_text, g_face, 0);
@@ -250,19 +250,19 @@ void ctui_wm_web_br_menu_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                               strlen(it->keys), c);
       }
     }
-    CTUI_WM_CONTROL box = {
-        .kind = CTUI_WM_CTL_BOX,
+    CTUI_LOOK_CONTROL box = {
+        .kind = CTUI_LOOK_CTL_BOX,
         .span = self->w,
-        .box = CTUI_WM_BOX_OUTSET,
+        .box = CTUI_LOOK_BOX_OUTSET,
         .sides = 0xf,
-        .place = (uint8_t)((r == 0 ? CTUI_WM_BOX_TOP : 0) |
-                           (r == self->h - 1 ? CTUI_WM_BOX_BOTTOM : 0) |
-                           CTUI_WM_BOX_FLUSH | CTUI_WM_BOX_FLUSH_X |
-                           CTUI_WM_BOX_THICK),
-        .under = CTUI_WM_CTL_TINT | g_face,
-        .fill = CTUI_WM_CTL_TINT | g_face};
-    if (ctui_wm_drawn_under_z(under, self, r, 0, &box, self->w, 1,
-                              CTUI_WM_DRAWN_UNDER_Z + 8 + level)) {
+        .place = (uint8_t)((r == 0 ? CTUI_LOOK_BOX_TOP : 0) |
+                           (r == self->h - 1 ? CTUI_LOOK_BOX_BOTTOM : 0) |
+                           CTUI_LOOK_BOX_FLUSH | CTUI_LOOK_BOX_FLUSH_X |
+                           CTUI_LOOK_BOX_THICK),
+        .under = CTUI_LOOK_CTL_TINT | g_face,
+        .fill = CTUI_LOOK_CTL_TINT | g_face};
+    if (ctui_drawn_under_z(under, self, r, 0, &box, self->w, 1,
+                           CTUI_DRAWN_UNDER_Z + 8 + level)) {
       /* its edges show where the cells are bare: all but the cursor's */
       ctui_wm_web_br_bare(
           self, comp, r, 0, sel ? 1 : self->w,
@@ -272,7 +272,7 @@ void ctui_wm_web_br_menu_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       }
     }
   }
-  ctui_wm_drawn_under_end(under);
+  ctui_drawn_under_end(under);
 }
 
 /* the drop-down laid out again (opened, closed, another menu) */

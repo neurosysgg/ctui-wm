@@ -10,8 +10,8 @@
 
 #include "svc.h"
 
-#include "base/json.h"
 #include "markup/xml.h"
+#include "json/json.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -249,32 +249,32 @@ static int followings(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
                                                   : "");
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
-  CTUI_WM_JSON *v = ctui_wm_json_parse(r->body ? r->body : "", NULL, 0);
-  const CTUI_WM_JSON *c = ctui_wm_json_get(v, "collection");
-  if (!c || c->type != CTUI_WM_JSON_ARRAY) {
+  CTUI_JSON *v = ctui_json_parse(r->body ? r->body : "", NULL, 0);
+  const CTUI_JSON *c = ctui_json_get(v, "collection");
+  if (!c || c->type != CTUI_JSON_ARRAY) {
     snprintf(j->err, sizeof j->err, UNOFFICIAL ": not its answer");
-    ctui_wm_json_free(v);
+    ctui_json_free(v);
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
   for (int i = 0; i < c->count; i++) {
-    const CTUI_WM_JSON *u = &c->items[i];
-    long long id = ctui_wm_json_llong(ctui_wm_json_get(u, "id"), 0);
-    const char *name = ctui_wm_json_str(ctui_wm_json_get(u, "username"), NULL);
+    const CTUI_JSON *u = &c->items[i];
+    long long id = ctui_json_llong(ctui_json_get(u, "id"), 0);
+    const char *name = ctui_json_str(ctui_json_get(u, "username"), NULL);
     if (id <= 0) {
       continue;
     }
     char feed[160];
     feed_of(id, feed, sizeof feed);
     if (ctui_wm_feeds_svc_follow(j, feed, name && name[0] ? name : feed) != 0) {
-      ctui_wm_json_free(v);
+      ctui_json_free(v);
       return CTUI_WM_FEEDS_SVC_FAIL;
     }
   }
-  const char *next = ctui_wm_json_str(ctui_wm_json_get(v, "next_href"), NULL);
+  const char *next = ctui_json_str(ctui_json_get(v, "next_href"), NULL);
   int more = next && c->count > 0 && !strncmp(next, API "/", strlen(API) + 1) &&
              strlen(next) < sizeof j->url - 128 && !strpbrk(next, " \r\n");
   int rc = more ? ask_followings(j, next) : CTUI_WM_FEEDS_SVC_DONE;
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   return rc;
 }
 

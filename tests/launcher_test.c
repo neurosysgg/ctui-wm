@@ -10,7 +10,7 @@
 #include "base/config.h"
 #include "compositor/kwin.h"
 #include "launcher/launcher.h"
-#include "widgets/icon.h"
+#include "look/icon.h"
 #include "widgets/launchview.h"
 #include "widgets/winlist.h"
 #include "xdg/apps.h"
@@ -732,11 +732,11 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
   CTUI_TEST_ASSERT(!req, "once");
   free(req);
   char ierr[128];
-  CTUI_WM_JSON *icons = ctui_wm_json_parse(
+  CTUI_JSON *icons = ctui_json_parse(
       "{\"launcher_icons\":{\"folder\":\"/f.png\"}}", ierr, sizeof ierr);
   CTUI_TEST_ASSERT(ctui_wm_launchview_load(&lv, icons), "the answer's taken");
-  ctui_wm_json_free(icons);
-  ctui_wm_icon_enable(1);
+  ctui_json_free(icons);
+  ctui_icon_enable(1);
   screen = render_lv(&lv, 8, 70);
   CTUI_TEST_ASSERT(
       cell_at(screen, 1, 2)->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
@@ -745,8 +745,8 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
           cell_at(screen, 1, 5)->ch == 'F',
       "the icon in front, the label behind it");
   ctui_screen_free(screen);
-  ctui_wm_icon_enable(0);
-  ctui_wm_icon_reset();
+  ctui_icon_enable(0);
+  ctui_icon_reset();
   type(&lv, "\x15");
 
   /* the cursor */
@@ -825,7 +825,7 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
   const char *pins[] = {"secret.desktop", NULL};
   lv.pinned = pins;
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(
+  CTUI_JSON *msg = ctui_json_parse(
       "{\"launcher\":{\"history\":[{\"key\":\"fire-starter --x\","
       "\"app\":false,\"count\":3,\"last\":1}]}}",
       err, sizeof err);
@@ -833,11 +833,11 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
                        cand_index(&lv.l, "Firewall Helper") >= 0 &&
                        cand_index(&lv.l, "fire-starter --x") >= 0,
                    "the history loads; the pinned NoDisplay app is offered");
-  ctui_wm_json_free(msg);
-  msg = ctui_wm_json_parse("{\"windows\":[]}", err, sizeof err);
+  ctui_json_free(msg);
+  msg = ctui_json_parse("{\"windows\":[]}", err, sizeof err);
   CTUI_TEST_ASSERT(!ctui_wm_launchview_load(&lv, msg),
                    "other messages aren't taken");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 
   /* mouse: hover selects, a click runs */
   screen = render_lv(&lv, 8, 70);
@@ -877,7 +877,7 @@ static void test_tasks(void) {
       "{\"id\":\"zen.desktop\",\"name\":\"Zen\",\"icon_path\":\"\","
       "\"windows\":[\"{c}\"]}]}";
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(snap, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(snap, err, sizeof err);
   CTUI_TEST_ASSERT(msg && ctui_wm_winlist_load(&wl, msg), "snapshot loads");
   CTUI_TEST_ASSERT(wl.count == 4 && wl.items[0].launcher &&
                        strcmp(wl.items[0].id, "files.desktop") == 0 &&
@@ -919,7 +919,7 @@ static void test_tasks(void) {
                        strcmp(wl.items[0].id, "{a}") == 0,
                    "\"pinned\": false: just the windows");
   ctui_wm_winlist_clear(&wl);
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
 }
 
 static void test_kwin(void) {
@@ -928,9 +928,9 @@ static void test_kwin(void) {
   ctui_wm_windows_init(&k);
   ctui_wm_kwin_attach(&kw, &k);
   char err[128] = "";
-  CTUI_WM_JSON *e1 = ctui_wm_json_parse(
+  CTUI_JSON *e1 = ctui_json_parse(
       "{\"ev\":\"window\",\"id\":\"{a}\",\"caption\":\"A\"}", err, sizeof err);
-  CTUI_WM_JSON *e2 = ctui_wm_json_parse(
+  CTUI_JSON *e2 = ctui_json_parse(
       "{\"ev\":\"window\",\"id\":\"{b}\",\"caption\":\"B\"}", err, sizeof err);
   ctui_wm_windows_event(&k, e1);
   unsigned before = k.next_seq;
@@ -950,14 +950,14 @@ static void test_kwin(void) {
   CTUI_TEST_ASSERT(ctui_wm_windows_place(&k, "{nope}", "DP-1", 0, 0, 1, 1) ==
                        -1,
                    "not for an unknown window");
-  CTUI_WM_BUF script = {0};
+  CTUI_BUF script = {0};
   ctui_wm_kwin_script(&script, "org.test");
   CTUI_TEST_ASSERT(strstr(script.s, "c.action === \"place\"") &&
                        strstr(script.s, "w.frameGeometry ="),
                    "the script knows the place action");
   free(script.s);
-  ctui_wm_json_free(e1);
-  ctui_wm_json_free(e2);
+  ctui_json_free(e1);
+  ctui_json_free(e2);
   ctui_wm_windows_free(&k);
 }
 

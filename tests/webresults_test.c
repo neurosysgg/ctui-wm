@@ -8,12 +8,12 @@
  * a wiki result followed in the app, back without the net. */
 #define _GNU_SOURCE
 
-#include "base/json.h"
 #include "base/sites.h"
 #include "markup/view.h"
 #include "web/fetch.h"
 #include "web/page.h"
 #include "web/results.h"
+#include "json/json.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -131,9 +131,9 @@ static void test_match(void) {
       "a NUL, or too long for out: no match");
 }
 
-static const char *field(const CTUI_WM_JSON *it, const char *f, int escape) {
+static const char *field(const CTUI_JSON *it, const char *f, int escape) {
   static char out[512];
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_results_field(it, f, escape, &b);
   snprintf(out, sizeof out, "%s", b.s ? b.s : "");
   free(b.s);
@@ -142,7 +142,7 @@ static const char *field(const CTUI_WM_JSON *it, const char *f, int escape) {
 
 static void test_fields(void) {
   char err[128];
-  CTUI_WM_JSON *it = ctui_wm_json_parse(
+  CTUI_JSON *it = ctui_json_parse(
       "{\"a\": {\"b\": [\"x\", 2, {\"c\": 1}, true]}, \"n\": 3, \"f\": 0.25, "
       "\"s\": \"two words\", \"z\": null, \"e\": \"\"}",
       err, sizeof err);
@@ -168,7 +168,7 @@ static void test_fields(void) {
                            "https://h.test/two%20words/<3>"),
                    "in a link, the values escaped (not the template): '%s'",
                    field(it, "https://h.test/{s}/<{n}>", 1));
-  ctui_wm_json_free(it);
+  ctui_json_free(it);
 }
 
 static void test_resolve(void) {
@@ -217,7 +217,7 @@ static void test_resolve(void) {
 /* url's page made from body into a malloc'd string, NULL on -1/1 (err) */
 static char *made(const char *url, const char *body, const char *type, int *rc,
                   char *err, size_t cap) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   *rc = ctui_wm_results_convert(&g_sites, url, body, strlen(body), type, &b,
                                 err, cap);
   if (*rc != 0) {

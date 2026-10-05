@@ -18,9 +18,9 @@ static int same_key(const char *a, const char *b) {
   return ctui_wm_rwm_key_same(&ka, &kb);
 }
 
-static const CTUI_WM_JSON *keys_of(const CTUI_WM_JSON *doc) {
-  const CTUI_WM_JSON *k = ctui_wm_json_get(ctui_wm_json_get(doc, "wm"), "keys");
-  return k && k->type == CTUI_WM_JSON_OBJECT ? k : NULL;
+static const CTUI_JSON *keys_of(const CTUI_JSON *doc) {
+  const CTUI_JSON *k = ctui_json_get(ctui_json_get(doc, "wm"), "keys");
+  return k && k->type == CTUI_JSON_OBJECT ? k : NULL;
 }
 
 static CTUI_WM_KEYS_ITEM *grow(CTUI_WM_KEYS *k) {
@@ -35,7 +35,7 @@ static CTUI_WM_KEYS_ITEM *grow(CTUI_WM_KEYS *k) {
   return it;
 }
 
-int ctui_wm_keys_load(const CTUI_WM_JSON *doc, CTUI_WM_KEYS *out) {
+int ctui_wm_keys_load(const CTUI_JSON *doc, CTUI_WM_KEYS *out) {
   *out = (CTUI_WM_KEYS){0};
   const char *key, *action;
   for (int i = 0; ctui_wm_rwm_default_key(i, &key, &action) == 0; i++) {
@@ -47,10 +47,10 @@ int ctui_wm_keys_load(const CTUI_WM_JSON *doc, CTUI_WM_KEYS *out) {
     snprintf(it->action, sizeof it->action, "%s", action);
     snprintf(it->dflt, sizeof it->dflt, "%s", action);
   }
-  const CTUI_WM_JSON *keys = keys_of(doc);
+  const CTUI_JSON *keys = keys_of(doc);
   for (int j = 0; keys && j < keys->count; j++) {
     const char *spec = keys->keys[j];
-    const char *act = ctui_wm_json_str(&keys->items[j], NULL);
+    const char *act = ctui_json_str(&keys->items[j], NULL);
     int i = ctui_wm_keys_find(out, spec);
     CTUI_WM_KEYS_ITEM *it = i >= 0 ? &out->items[i] : grow(out);
     if (!it) {
@@ -111,7 +111,7 @@ char *ctui_wm_keys_write(const char *text, const char *spec, const char *action,
        ctui_wm_keys_check_action(action, err, cap) != 0)) {
     return NULL;
   }
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, err, cap);
+  CTUI_JSON *doc = ctui_json_parse(text, err, cap);
   if (!doc) {
     return NULL;
   }
@@ -127,7 +127,7 @@ char *ctui_wm_keys_write(const char *text, const char *spec, const char *action,
       !action || (dflt && strcmp(action, dflt) == 0) || (!dflt && !action[0]);
   /* the config's members for this key, as it spells them (one, unless it
    * says the same key twice) */
-  const CTUI_WM_JSON *keys = keys_of(doc);
+  const CTUI_JSON *keys = keys_of(doc);
   char *names[16];
   int n = 0;
   for (int j = 0; keys && j < keys->count && n < 16; j++) {
@@ -135,7 +135,7 @@ char *ctui_wm_keys_write(const char *text, const char *spec, const char *action,
       names[n++] = strdup(keys->keys[j]);
     }
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   char *cur = strdup(text);
   /* the first kept (set in place) unless it all goes */
   for (int j = drop ? 0 : 1; cur && j < n; j++) {
@@ -146,7 +146,7 @@ char *ctui_wm_keys_write(const char *text, const char *spec, const char *action,
   }
   if (cur && !drop) {
     const char *path[] = {"wm", "keys", n ? names[0] : spec, NULL};
-    CTUI_WM_JSON v = {.type = CTUI_WM_JSON_STRING, .string = (char *)action};
+    CTUI_JSON v = {.type = CTUI_JSON_STRING, .string = (char *)action};
     char *next = ctui_wm_jsonedit_set(cur, path, &v, err, cap);
     free(cur);
     cur = next;

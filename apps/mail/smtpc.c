@@ -3,7 +3,7 @@
 
 #include "b64.h"
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -151,8 +151,8 @@ int ctui_wm_smtpc_open(CTUI_WM_SMTPC *s, const char *host, int port,
  * then the failure comes. */
 static int sasl(CTUI_WM_SMTPC *s, const char *mech, const char *b64, char *err,
                 size_t err_cap) {
-  CTUI_WM_BUF line = {0};
-  ctui_wm_buf_printf(&line, "AUTH %s %s", mech, b64);
+  CTUI_BUF line = {0};
+  ctui_buf_printf(&line, "AUTH %s %s", mech, b64);
   if (!line.s) {
     snprintf(err, err_cap, "out of memory");
     return -1;
@@ -196,7 +196,7 @@ int ctui_wm_smtpc_login(CTUI_WM_SMTPC *s, CTUI_WM_MAIL_AUTH auth,
   if (auth == CTUI_WM_MAIL_AUTH_NONE) {
     return 0;
   }
-  CTUI_WM_BUF raw = {0};
+  CTUI_BUF raw = {0};
   const char *mech = NULL;
   if (auth == CTUI_WM_MAIL_AUTH_OAUTH2) {
     if (!(s->caps.auth & CTUI_WM_SMTP_AUTH_XOAUTH2)) {
@@ -204,16 +204,16 @@ int ctui_wm_smtpc_login(CTUI_WM_SMTPC *s, CTUI_WM_MAIL_AUTH auth,
       return -1;
     }
     mech = "XOAUTH2";
-    ctui_wm_buf_printf(&raw, "user=%s\001auth=Bearer %s\001\001", user, secret);
+    ctui_buf_printf(&raw, "user=%s\001auth=Bearer %s\001\001", user, secret);
   } else if (auth != CTUI_WM_MAIL_AUTH_PASSWORD) {
     snprintf(err, err_cap, "%s: an unsupported way to log in", s->host);
     return -1;
   } else if (s->caps.auth & CTUI_WM_SMTP_AUTH_PLAIN) {
     mech = "PLAIN";
-    ctui_wm_buf_add(&raw, "\0", 1);
-    ctui_wm_buf_add(&raw, user, strlen(user));
-    ctui_wm_buf_add(&raw, "\0", 1);
-    ctui_wm_buf_add(&raw, secret, strlen(secret));
+    ctui_buf_add(&raw, "\0", 1);
+    ctui_buf_add(&raw, user, strlen(user));
+    ctui_buf_add(&raw, "\0", 1);
+    ctui_buf_add(&raw, secret, strlen(secret));
   } else if (s->caps.auth & CTUI_WM_SMTP_AUTH_LOGIN) {
     return login(s, user, secret, err, err_cap);
   } else {
@@ -274,7 +274,7 @@ int ctui_wm_smtpc_send(CTUI_WM_SMTPC *s, const char *from,
            params) != 0) {
     return -1;
   }
-  CTUI_WM_BUF bad = {0};
+  CTUI_BUF bad = {0};
   for (int i = 0; i < nrcpt; i++) {
     char why[512];
     if (cmdf(s, "RCPT TO", 250, 251, why, sizeof why, "RCPT TO:<%s>",
@@ -287,8 +287,8 @@ int ctui_wm_smtpc_send(CTUI_WM_SMTPC *s, const char *from,
       return -1;
     }
     char *text = strstr(why, "RCPT TO: ");
-    ctui_wm_buf_printf(&bad, "%s<%s> refused (%s)", bad.len ? "; " : "",
-                       rcpts[i], text ? text + 9 : why);
+    ctui_buf_printf(&bad, "%s<%s> refused (%s)", bad.len ? "; " : "", rcpts[i],
+                    text ? text + 9 : why);
   }
   if (bad.len) {
     snprintf(err, err_cap, "%s: %s", s->host, bad.s);

@@ -9,7 +9,7 @@
 
 static int vms_init(const CTUI_WM_CONFIG *cfg) {
   ctui_wm_vmsbar_default_uri(
-      ctui_wm_json_str(ctui_wm_json_get(cfg ? cfg->vms : NULL, "uri"), ""));
+      ctui_json_str(ctui_json_get(cfg ? cfg->vms : NULL, "uri"), ""));
   return 0;
 }
 

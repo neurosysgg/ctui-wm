@@ -949,7 +949,7 @@ static void test_more(CTUI_WM_PAGE *p) {
   const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
   for (int l = 0; d && l < p->view.lines.nlinks; l++) {
     int e = ctui_wm_markup_link_node(p->view.doc, &p->view.lines, l);
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     if (e > 0) {
       ctui_wm_dom_text_content(d, e, &b);
     }
@@ -1139,7 +1139,7 @@ static int select_text(CTUI_WM_PAGE *p, const char *text) {
   const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
   for (int l = 0; d && l < p->view.lines.nlinks; l++) {
     int e = ctui_wm_markup_link_node(p->view.doc, &p->view.lines, l);
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     if (e > 0) {
       ctui_wm_dom_text_content(d, e, &b);
     }

@@ -114,8 +114,8 @@ typedef struct {
   long long modseq, uidnext;
   int fresh;
   int expunged;
-  CTUI_WM_MAIL_HEAD head;              /* the receiver's */
-  CTUI_WM_BUF secs[CTUI_WM_MAIL_SECS]; /* the receiver's */
+  CTUI_WM_MAIL_HEAD head;           /* the receiver's */
+  CTUI_BUF secs[CTUI_WM_MAIL_SECS]; /* the receiver's */
   char err[512];
 } CTUI_WM_MAIL_EV;
 

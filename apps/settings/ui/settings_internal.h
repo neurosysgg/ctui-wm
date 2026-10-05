@@ -181,7 +181,7 @@ extern CTUI_WM_OUTMAN *g_om;
 extern char g_om_err[256];
 extern CTUI_TABLE g_disp_table;
 
-void ctui_wm_settings_saved_load(const CTUI_WM_JSON *doc);
+void ctui_wm_settings_saved_load(const CTUI_JSON *doc);
 void ctui_wm_settings_disp_open(void);
 void ctui_wm_settings_disp_edit(int i);
 int ctui_wm_settings_disp_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
@@ -262,7 +262,7 @@ extern CTUI_TABLE g_zones_table, g_widgets_table;
 extern int g_zlevel;
 extern int g_zone_sel;
 
-void ctui_wm_settings_zones_load(const CTUI_WM_JSON *doc);
+void ctui_wm_settings_zones_load(const CTUI_JSON *doc);
 void ctui_wm_settings_zone_crumb(char *out, size_t cap);
 void ctui_wm_settings_zone_open(int i);
 void ctui_wm_settings_zone_into(int i);

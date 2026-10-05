@@ -2,8 +2,8 @@
 #define CTUI_WM_NOTELIST_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
 #include "base/kittyctl.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -63,7 +63,7 @@ CTUI_WM_NOTELIST ctui_wm_notelist_make(int popup_mode);
 
 /* replaces the notes with a {"notifications": [...]} snapshot; returns 1
  * if it was one */
-int ctui_wm_notelist_load(CTUI_WM_NOTELIST *nl, const CTUI_WM_JSON *msg);
+int ctui_wm_notelist_load(CTUI_WM_NOTELIST *nl, const CTUI_JSON *msg);
 void ctui_wm_notelist_clear(CTUI_WM_NOTELIST *nl);
 
 /* rows the shown cards need at width -- the popup panel's height */

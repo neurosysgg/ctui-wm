@@ -185,15 +185,13 @@ static const struct {
                   {"bluetooth", 44, 10}, {"devices", 48, 8},
                   {"wiz", 46, 12},       {"hidpp", 48, 7}};
 
-void ctui_wm_super_wpopup_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg) {
+void ctui_wm_super_wpopup_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   long now = ctui_wm_super_now_ms();
-  const char *action =
-      ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "open");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "open");
   if (strcmp(action, "closing") == 0) {
     snprintf(sv->wpop.closed_key, sizeof sv->wpop.closed_key, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""));
+             ctui_json_str(ctui_json_get(msg, "key"), ""));
     sv->wpop.closed_at = now;
     if (strcmp(sv->wpop.key, sv->wpop.closed_key) == 0) {
       sv->wpop.key[0] = '\0';
@@ -201,13 +199,13 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
     return;
   }
   char screen[64], zone[64], key[200];
-  int index = ctui_wm_json_int(ctui_wm_json_get(msg, "index"), -1);
+  int index = ctui_json_int(ctui_json_get(msg, "index"), -1);
   /* or a widget by name, not in the config ("wiz", the lights' popup),
    * with an argument for it: SCREEN/ZONE/NAME=ARG */
-  const char *named = ctui_wm_json_str(ctui_wm_json_get(msg, "widget"), NULL);
-  const char *arg = ctui_wm_json_str(ctui_wm_json_get(msg, "arg"), "");
-  if (sscanf(ctui_wm_json_str(ctui_wm_json_get(msg, "zone"), ""),
-             "%63[^/]/%63s", screen, zone) != 2 ||
+  const char *named = ctui_json_str(ctui_json_get(msg, "widget"), NULL);
+  const char *arg = ctui_json_str(ctui_json_get(msg, "arg"), "");
+  if (sscanf(ctui_json_str(ctui_json_get(msg, "zone"), ""), "%63[^/]/%63s",
+             screen, zone) != 2 ||
       (index < 0 && !named) || (named && strpbrk(named, "/= ")) ||
       strpbrk(arg, "/ ")) {
     return;
@@ -234,14 +232,14 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
     return;
   }
   const CHILD *host = ctui_wm_super_find_child(sv, screen, zone);
-  const CTUI_WM_JSON *content =
+  const CTUI_JSON *content =
       host && !named ? ctui_wm_content_nth(host->cfg->content, index) : NULL;
   if (!host || (!content && !named)) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - widget popup: no %s\n", key);
     return;
   }
   const char *widget =
-      named ? named : ctui_wm_json_str(ctui_wm_json_get(content, "widget"), "");
+      named ? named : ctui_json_str(ctui_json_get(content, "widget"), "");
   int cols = 44, lines = 10;
   for (size_t i = 0; i < sizeof WPOP_SIZES / sizeof *WPOP_SIZES; i++) {
     if (strcmp(widget, WPOP_SIZES[i].widget) == 0) {
@@ -249,19 +247,19 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
       lines = WPOP_SIZES[i].lines;
     }
   }
-  const CTUI_WM_JSON *pop = ctui_wm_json_get(content, "popup");
-  cols = ctui_wm_json_int(ctui_wm_json_get(pop, "columns"), cols);
-  lines = ctui_wm_json_int(ctui_wm_json_get(pop, "lines"), lines);
+  const CTUI_JSON *pop = ctui_json_get(content, "popup");
+  cols = ctui_json_int(ctui_json_get(pop, "columns"), cols);
+  lines = ctui_json_int(ctui_json_get(pop, "lines"), lines);
   cols = (cols > 10 ? cols : 10) + sv->cfg->popups.cols;
   lines = (lines > 2 ? lines : 2) + sv->cfg->popups.rows;
 
   /* the zone's cell size in logical px (kitty reports device px), as for
    * the tray menu; a zone in the lower half gets the popup above it */
-  int zcols = ctui_wm_json_int(ctui_wm_json_get(msg, "cols"), 0);
-  int zrows = ctui_wm_json_int(ctui_wm_json_get(msg, "rows"), 0);
-  int xpixel = ctui_wm_json_int(ctui_wm_json_get(msg, "xpixel"), 0);
-  int ypixel = ctui_wm_json_int(ctui_wm_json_get(msg, "ypixel"), 0);
-  int col = ctui_wm_json_int(ctui_wm_json_get(msg, "col"), 0);
+  int zcols = ctui_json_int(ctui_json_get(msg, "cols"), 0);
+  int zrows = ctui_json_int(ctui_json_get(msg, "rows"), 0);
+  int xpixel = ctui_json_int(ctui_json_get(msg, "xpixel"), 0);
+  int ypixel = ctui_json_int(ctui_json_get(msg, "ypixel"), 0);
+  int col = ctui_json_int(ctui_json_get(msg, "col"), 0);
   zcols = zcols > 0 ? zcols : 1;
   zrows = zrows > 0 ? zrows : 1;
   int cell_w = xpixel > 0 ? (int)ceil(xpixel / host->out_scale / zcols)
@@ -278,7 +276,7 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
   }
   /* under the row clicked (a tall column's), else above it; without a
    * row, under the zone -- above it for a zone in the lower half */
-  int row = ctui_wm_json_int(ctui_wm_json_get(msg, "row"), -1);
+  int row = ctui_json_int(ctui_json_get(msg, "row"), -1);
   int y;
   if (row >= 0) {
     int at = host->rect.y + row * cell_h;

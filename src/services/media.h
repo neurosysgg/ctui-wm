@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_MEDIA_H
 #define CTUI_WM_MEDIA_H
 
-#include "base/buf.h"
 #include "base/bus.h"
+#include "json/buf.h"
 
 /* Media players (MPRIS), followed by the supervisor: every
  * org.mpris.MediaPlayer2.* name on the bus, its identity, playback status,
@@ -75,7 +75,7 @@ const CTUI_WM_PLAYER *ctui_wm_media_current(const CTUI_WM_MEDIA *m);
  * "length","position","rate","can_next","can_prev","can_play",
  * "can_pause","can_raise"},...]}; length/position in microseconds,
  * position as of now_ms */
-void ctui_wm_media_json(const CTUI_WM_MEDIA *m, long now_ms, CTUI_WM_BUF *out);
+void ctui_wm_media_json(const CTUI_WM_MEDIA *m, long now_ms, CTUI_BUF *out);
 
 /* follows the players on bus. 0 on success. */
 int ctui_wm_media_bus(CTUI_WM_MEDIA *m, sd_bus *bus);

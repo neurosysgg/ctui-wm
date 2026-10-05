@@ -3,9 +3,9 @@
 
 #include "webview/iframes.h"
 
+#include "look/drawn.h"
 #include "webview/pagectl.h"
 #include "webview/scripts.h"
-#include "widgets/drawn.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -20,7 +20,7 @@ typedef struct {
   /* the same, its box's rows scrolled away above the screen counted in
    * (they're its page's first rows): what the pointer is matched on */
   CTUI_WIDGET hit;
-  CTUI_WM_DRAWN_UNDER under;
+  CTUI_DRAWN_UNDER under;
   int loaded; /* its first page came (or failed): judged once */
   int text;   /* empty or failed: its link line instead */
   CTUI_WM_SCRIPTS_SLOT scripts; /* web v2 set 4 */
@@ -58,7 +58,7 @@ static void drop(void) {
   for (int i = 0; i < g_n; i++) {
     free(g_f[i].src);
     ctui_wm_scripts_slot_drop(&g_f[i].scripts);
-    ctui_wm_drawn_under_clear(&g_f[i].under);
+    ctui_drawn_under_clear(&g_f[i].under);
     free(g_f[i].under.put);
     free(g_f[i].under.next);
     ctui_wm_page_free(&g_f[i].page);
@@ -281,7 +281,7 @@ void ctui_wm_iframes_draw(CTUI_WM_PAGE *top, CTUI_WIDGET *self,
         box ? (box->col + box->cols > self->w ? self->w - box->col : box->cols)
             : 0;
     if (!box || last < first || cols <= 0) {
-      ctui_wm_drawn_under_clear(&f->under);
+      ctui_drawn_under_clear(&f->under);
       continue;
     }
     f->w.x = self->x + box->col;
@@ -313,7 +313,7 @@ void ctui_wm_iframes_draw(CTUI_WM_PAGE *top, CTUI_WIDGET *self,
       fit(top, img, box, p);
       continue;
     }
-    ctui_wm_drawn_under_clear(&f->under);
+    ctui_drawn_under_clear(&f->under);
     CTUI_CELL blank = ctui_wm_markup_view_cell(&p->view, 0);
     for (int r = 0; r < f->w.h; r++) {
       for (int c = 0; c < f->w.w; c++) {

@@ -6,7 +6,7 @@
 
 #include "store.h"
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 /* feeds.json's list: url, name, folder */
 typedef struct {
@@ -38,7 +38,7 @@ int ctui_wm_feeds_opml_read(const char *doc, size_t n, SUBS *l, char *err,
 void ctui_wm_feeds_subs_free(SUBS *l);
 
 /* s appended to b */
-void ctui_wm_feeds_put(CTUI_WM_BUF *b, const char *s);
+void ctui_wm_feeds_put(CTUI_BUF *b, const char *s);
 
 /* the state folder's lock (flock, exclusive; never taken twice by one
  * process: a second fd would wait for the first): its fd, or -1 */

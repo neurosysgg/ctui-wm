@@ -33,13 +33,13 @@ static void take(SUPER *sv) {
 
 /* the popup, exactly over the area (grown to fit its toolbar if the area
  * is smaller) */
-static void show(SUPER *sv, const CTUI_WM_JSON *msg) {
-  const char *file = ctui_wm_json_str(ctui_wm_json_get(msg, "file"), "");
-  const char *output = ctui_wm_json_str(ctui_wm_json_get(msg, "output"), "");
-  int x = ctui_wm_json_int(ctui_wm_json_get(msg, "x"), 0);
-  int y = ctui_wm_json_int(ctui_wm_json_get(msg, "y"), 0);
-  int w = ctui_wm_json_int(ctui_wm_json_get(msg, "w"), 0);
-  int h = ctui_wm_json_int(ctui_wm_json_get(msg, "h"), 0);
+static void show(SUPER *sv, const CTUI_JSON *msg) {
+  const char *file = ctui_json_str(ctui_json_get(msg, "file"), "");
+  const char *output = ctui_json_str(ctui_json_get(msg, "output"), "");
+  int x = ctui_json_int(ctui_json_get(msg, "x"), 0);
+  int y = ctui_json_int(ctui_json_get(msg, "y"), 0);
+  int w = ctui_json_int(ctui_json_get(msg, "w"), 0);
+  int h = ctui_json_int(ctui_json_get(msg, "h"), 0);
   /* the popup may go to an output without zones of its own (hosted by
    * another screen's kitty), but only to one that's there */
   int known = 0;
@@ -101,10 +101,9 @@ static void copy(SUPER *sv, const char *file) {
             n, ctui_tick_advance());
 }
 
-void ctui_wm_super_shot_command(SUPER *sv, int client,
-                                const CTUI_WM_JSON *msg) {
+void ctui_wm_super_shot_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
   if (strcmp(action, "take") == 0) {
     take(sv);
   } else if (strcmp(action, "captured") == 0) {
@@ -113,6 +112,6 @@ void ctui_wm_super_shot_command(SUPER *sv, int client,
   } else if (strcmp(action, "failed") == 0) {
     sv->shot_busy_until = 0; /* cancelled, or no capture */
   } else if (strcmp(action, "copy") == 0) {
-    copy(sv, ctui_wm_json_str(ctui_wm_json_get(msg, "file"), ""));
+    copy(sv, ctui_json_str(ctui_json_get(msg, "file"), ""));
   }
 }

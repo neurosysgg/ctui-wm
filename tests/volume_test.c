@@ -85,14 +85,14 @@ static void count_change(CTUI_WM_VOLUME *v, void *userdata) {
 }
 
 static void load(const CTUI_WM_VOLUME *v, CTUI_WM_VOLVIEW *vv) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_volume_json(v, &b);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "volume JSON parses and is one line");
   CTUI_TEST_ASSERT(ctui_wm_volview_load(vv, msg), "widget takes the snapshot");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   free(b.s);
 }
 
@@ -150,7 +150,7 @@ int main(void) {
                        !ctui_wm_volume_find(&v, "speaker", "3066"),
                    "no client, no key, no such kind: nothing");
 
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_volume_json(&v, &b);
   CTUI_TEST_ASSERT(
       strncmp(b.s, "{\"volume\":{\"loaded\":true,\"sinks\":[{", 35) == 0 &&

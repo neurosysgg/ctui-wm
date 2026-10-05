@@ -124,18 +124,18 @@ static void send_zones(CTUI_WM_LAYOUTVIEW *lv) {
     return;
   }
   lv->changed = 0;
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"layout\",\"action\":\"set\",\"screen\":");
-  ctui_wm_json_quote(&b, lv->screen);
-  ctui_wm_buf_printf(&b, ",\"zones\":[");
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"layout\",\"action\":\"set\",\"screen\":");
+  ctui_json_quote(&b, lv->screen);
+  ctui_buf_printf(&b, ",\"zones\":[");
   for (int i = 0; i < lv->count; i++) {
     const CTUI_WM_LZONE *z = &lv->zones[i];
-    ctui_wm_buf_printf(&b, "%s{\"name\":", i ? "," : "");
-    ctui_wm_json_quote(&b, z->name);
-    ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", z->x, z->y,
-                       z->w, z->h);
+    ctui_buf_printf(&b, "%s{\"name\":", i ? "," : "");
+    ctui_json_quote(&b, z->name);
+    ctui_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", z->x, z->y,
+                    z->w, z->h);
   }
-  ctui_wm_buf_add(&b, "]}", 2);
+  ctui_buf_add(&b, "]}", 2);
   ctui_wm_hubconn_send(&lv->conn, b.s);
   free(b.s);
 }
@@ -152,9 +152,9 @@ static int on_send_timer(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_LAYOUTVIEW *lv = conn->userdata;
-  if (!msg || ctui_wm_json_get(msg, "layout_close")) {
+  if (!msg || ctui_json_get(msg, "layout_close")) {
     ctui_app_quit(); /* done, or the supervisor is gone */
     return 0;
   }
@@ -361,7 +361,7 @@ CTUI_WIDGET *ctui_wm_layoutview_new(const CTUI_WM_CONFIG *cfg,
   lv->gap = 64;
   const CTUI_WM_ZONE *bd = ctui_wm_config_find(cfg, screen, "backdrop");
   if (bd && bd->backdrop) {
-    lv->gap = ctui_wm_json_int(ctui_wm_json_get(bd->content, "gap"), 64);
+    lv->gap = ctui_json_int(ctui_json_get(bd->content, "gap"), 64);
   }
   memcpy(lv->lines.rgb, LINE_RGB, 3);
   memcpy(lv->lines.hl_rgb, PICK_RGB, 3);

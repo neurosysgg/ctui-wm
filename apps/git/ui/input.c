@@ -87,7 +87,7 @@ static void dialog_done(int pick) {
       }
     }
     free(g_confirm_patch.s);
-    g_confirm_patch = (CTUI_WM_BUF){0};
+    g_confirm_patch = (CTUI_BUF){0};
   } else if (pick == 0 || pick == 1) {
     snprintf(g_filter, sizeof g_filter, "%s", pick == 0 ? g_filter_text : "");
     ctui_wm_git_log_start();

@@ -33,7 +33,7 @@ static size_t g_len;
 static int g_body_html;
 /* the message's inline pictures: a part's bytes (decoded) by its index in
  * g_head.parts, NULL none */
-static CTUI_WM_BUF *g_res;
+static CTUI_BUF *g_res;
 static int g_nres;
 /* the box: this message, its sender always, not now */
 static int g_asking;
@@ -142,7 +142,7 @@ void ctui_wm_mail_web_resource(int part, char *bytes, size_t len) {
     return;
   }
   if (g_nres < g_head.parts.n) {
-    CTUI_WM_BUF *g = realloc(g_res, (size_t)g_head.parts.n * sizeof *g);
+    CTUI_BUF *g = realloc(g_res, (size_t)g_head.parts.n * sizeof *g);
     if (!g) {
       free(bytes);
       return;
@@ -152,7 +152,7 @@ void ctui_wm_mail_web_resource(int part, char *bytes, size_t len) {
     g_nres = g_head.parts.n;
   }
   free(g_res[part].s);
-  g_res[part] = (CTUI_WM_BUF){.s = bytes, .len = len, .cap = len};
+  g_res[part] = (CTUI_BUF){.s = bytes, .len = len, .cap = len};
 }
 
 /* the message's address for its page: mid: (RFC 2392) and its Message-ID

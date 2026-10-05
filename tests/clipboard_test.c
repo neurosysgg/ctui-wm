@@ -40,14 +40,14 @@ static void record_own(CTUI_WM_CLIPBOARD *c, const char *text, size_t len,
 }
 
 static void load(const CTUI_WM_CLIPBOARD *c, CTUI_WM_CLIPVIEW *cv) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_clipboard_json(c, &b);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "clipboard JSON parses and is one line");
   CTUI_TEST_ASSERT(ctui_wm_clipview_load(cv, msg), "widget takes the snapshot");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   free(b.s);
 }
 
@@ -137,25 +137,24 @@ int main(void) {
   memcpy(longtext + CTUI_WM_CLIPBOARD_PREVIEW - 1, "\xc3\xa4", 2); /* ä */
   longtext[sizeof longtext - 1] = '\0';
   ctui_wm_clipboard_add(&c, longtext, strlen(longtext));
-  CTUI_WM_BUF j = {0};
+  CTUI_BUF j = {0};
   ctui_wm_clipboard_json(&c, &j);
   char err[128] = "";
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(j.s, err, sizeof err);
-  const CTUI_WM_JSON *items =
-      ctui_wm_json_get(ctui_wm_json_get(doc, "clipboard"), "items");
+  CTUI_JSON *doc = ctui_json_parse(j.s, err, sizeof err);
+  const CTUI_JSON *items =
+      ctui_json_get(ctui_json_get(doc, "clipboard"), "items");
   CTUI_TEST_ASSERT(items && items->count == 3, "every entry in the JSON");
   const char *preview =
-      ctui_wm_json_str(ctui_wm_json_get(&items->items[0], "text"), "");
+      ctui_json_str(ctui_json_get(&items->items[0], "text"), "");
   CTUI_TEST_ASSERT(
       strlen(preview) == CTUI_WM_CLIPBOARD_PREVIEW - 1 &&
-          ctui_wm_json_num(ctui_wm_json_get(&items->items[0], "size"), 0) ==
-              599,
+          ctui_json_num(ctui_json_get(&items->items[0], "size"), 0) == 599,
       "the preview is cut before a split UTF-8 character; size "
       "is the whole");
-  CTUI_TEST_ASSERT(
-      ctui_wm_json_num(ctui_wm_json_get(&items->items[1], "lines"), 0) == 3,
-      "lines: a trailing newline doesn't count");
-  ctui_wm_json_free(doc);
+  CTUI_TEST_ASSERT(ctui_json_num(ctui_json_get(&items->items[1], "lines"), 0) ==
+                       3,
+                   "lines: a trailing newline doesn't count");
+  ctui_json_free(doc);
   free(j.s);
 
   /* --- the save file --- */

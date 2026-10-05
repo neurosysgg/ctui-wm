@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_CLIPBOARD_H
 #define CTUI_WM_CLIPBOARD_H
 
-#include "base/buf.h"
 #include "base/bus.h"
+#include "json/buf.h"
 
 #include <stddef.h>
 
@@ -87,7 +87,7 @@ void ctui_wm_clipboard_set_history(CTUI_WM_CLIPBOARD *c, int history);
  * "items":[{"id","text","lines","size"}]}} -- text is the first
  * CTUI_WM_CLIPBOARD_PREVIEW bytes (cut on a UTF-8 boundary), lines how
  * many lines the whole entry has, size its length in bytes */
-void ctui_wm_clipboard_json(const CTUI_WM_CLIPBOARD *c, CTUI_WM_BUF *out);
+void ctui_wm_clipboard_json(const CTUI_WM_CLIPBOARD *c, CTUI_BUF *out);
 
 /* the save file: {"items": ["newest", ...]}. save() writes it (to a temp
  * file renamed over it, 0600) and clears dirty; load() replaces the

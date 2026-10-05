@@ -590,7 +590,7 @@ static void test_imap_parse(void) {
                        ctui_wm_imap_literal("* OK {}", 7) == -1 &&
                        ctui_wm_imap_literal("}", 1) == -1,
                    "a line ending in a literal's count");
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   CTUI_TEST_ASSERT(ctui_wm_imap_quote(&b, "INBOX") == 0 &&
                        ctui_wm_imap_quote(&b, " a\"b\\") == 0 &&
                        ctui_wm_imap_quote(&b, "nil") == 0 &&
@@ -743,7 +743,7 @@ static void test_header_text(void) {
       {"", "", "empty"},
   };
   for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     ctui_wm_mail_header_text(cases[i].in, strlen(cases[i].in), &b);
     const char *got = b.s ? b.s : "";
     CTUI_TEST_ASSERT(!strcmp(got, cases[i].want),

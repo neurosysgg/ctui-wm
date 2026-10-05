@@ -2,7 +2,7 @@
 #define CTUI_WM_CLIPVIEW_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -65,7 +65,7 @@ CTUI_WM_CLIPVIEW ctui_wm_clipview_make(void);
 
 /* replaces the entries with a {"clipboard": {...}} snapshot; 1 if it was
  * one */
-int ctui_wm_clipview_load(CTUI_WM_CLIPVIEW *cv, const CTUI_WM_JSON *msg);
+int ctui_wm_clipview_load(CTUI_WM_CLIPVIEW *cv, const CTUI_JSON *msg);
 void ctui_wm_clipview_clear(CTUI_WM_CLIPVIEW *cv);
 
 void ctui_wm_clipview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

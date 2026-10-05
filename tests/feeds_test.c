@@ -741,12 +741,12 @@ static void test_svc(void) {
   ctui_wm_feeds_svc_job_free(&j);
 
   /* a full page asks for the next */
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "[", 1);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "[", 1);
   for (int i = 0; i < 100; i++) {
-    ctui_wm_buf_printf(&b, "%s{\"login\":\"u%d\"}", i ? "," : "", i);
+    ctui_buf_printf(&b, "%s{\"login\":\"u%d\"}", i ? "," : "", i);
   }
-  ctui_wm_buf_add(&b, "]", 1);
+  ctui_buf_add(&b, "]", 1);
   ctui_wm_feeds_svc_begin(&j, gh, "following", "someone");
   ctui_wm_feeds_svc_step(&j, NULL);
   r = (CTUI_WM_FETCHED){.status = 200, .body = b.s, .len = b.len};
@@ -1092,7 +1092,7 @@ static void test_lists(void) {
   CTUI_WM_FEEDS_FOLLOW f2[] = {fl("https://a.org/rss"), fl("https://c.org/rss"),
                                fl("https://d.org/rss"),
                                fl("https://e.org/rss")};
-  CTUI_WM_BUF names = {0};
+  CTUI_BUF names = {0};
   added = ctui_wm_feeds_list_synced(&s, 0, f2, 4, NULL, 2000, &names, g_err,
                                     sizeof g_err);
   int b = ctui_wm_feeds_find(&s, "https://b.org/rss");

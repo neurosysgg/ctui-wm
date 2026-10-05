@@ -3,9 +3,9 @@
 
 #include "compositor/outputs.h"
 
-#include "base/json.h"
 #include "ctui.h"
 #include "xdg-output-unstable-v1-client-protocol.h"
+#include "json/json.h"
 
 #include <errno.h>
 #include <math.h>
@@ -318,42 +318,40 @@ static int kscreen_query(CTUI_WM_OUTPUT *out, int max) {
     return -1;
   }
   char err[256];
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, err, sizeof err);
+  CTUI_JSON *doc = ctui_json_parse(text, err, sizeof err);
   free(text);
-  const CTUI_WM_JSON *outputs = ctui_wm_json_get(doc, "outputs");
-  if (!outputs || outputs->type != CTUI_WM_JSON_ARRAY) {
+  const CTUI_JSON *outputs = ctui_json_get(doc, "outputs");
+  if (!outputs || outputs->type != CTUI_JSON_ARRAY) {
     ctui_logf(E_ERR,
               "[CTUI_WM:OUTPUTS] - unexpected kscreen-doctor output (%s)\n",
               doc ? "no outputs array" : err);
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return -1;
   }
 
   int count = 0;
   for (int i = 0; i < outputs->count && count < max; i++) {
-    const CTUI_WM_JSON *o = &outputs->items[i];
-    if (!ctui_wm_json_bool(ctui_wm_json_get(o, "enabled"), 0)) {
+    const CTUI_JSON *o = &outputs->items[i];
+    if (!ctui_json_bool(ctui_json_get(o, "enabled"), 0)) {
       continue;
     }
-    const char *mode_id =
-        ctui_wm_json_str(ctui_wm_json_get(o, "currentModeId"), "");
-    const CTUI_WM_JSON *modes = ctui_wm_json_get(o, "modes");
-    const CTUI_WM_JSON *size = NULL;
+    const char *mode_id = ctui_json_str(ctui_json_get(o, "currentModeId"), "");
+    const CTUI_JSON *modes = ctui_json_get(o, "modes");
+    const CTUI_JSON *size = NULL;
     for (int m = 0; modes && m < modes->count; m++) {
-      const char *id =
-          ctui_wm_json_str(ctui_wm_json_get(&modes->items[m], "id"), "");
+      const char *id = ctui_json_str(ctui_json_get(&modes->items[m], "id"), "");
       if (strcmp(id, mode_id) == 0) {
-        size = ctui_wm_json_get(&modes->items[m], "size");
+        size = ctui_json_get(&modes->items[m], "size");
       }
     }
     if (!size) {
       continue;
     }
-    double scale = ctui_wm_json_num(ctui_wm_json_get(o, "scale"), 1.0);
-    double w = ctui_wm_json_num(ctui_wm_json_get(size, "width"), 0) / scale;
-    double h = ctui_wm_json_num(ctui_wm_json_get(size, "height"), 0) / scale;
+    double scale = ctui_json_num(ctui_json_get(o, "scale"), 1.0);
+    double w = ctui_json_num(ctui_json_get(size, "width"), 0) / scale;
+    double h = ctui_json_num(ctui_json_get(size, "height"), 0) / scale;
     /* kscreen rotation: 1 none, 2 left, 4 inverted, 8 right */
-    int rot = ctui_wm_json_int(ctui_wm_json_get(o, "rotation"), 1);
+    int rot = ctui_json_int(ctui_json_get(o, "rotation"), 1);
     if (rot == 2 || rot == 8) {
       double t = w;
       w = h;
@@ -362,17 +360,17 @@ static int kscreen_query(CTUI_WM_OUTPUT *out, int max) {
 
     CTUI_WM_OUTPUT *dst = &out[count++];
     snprintf(dst->name, sizeof dst->name, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(o, "name"), "?"));
+             ctui_json_str(ctui_json_get(o, "name"), "?"));
     dst->width = (int)lround(w);
     dst->height = (int)lround(h);
     dst->scale = scale > 0 ? scale : 1.0;
-    const CTUI_WM_JSON *pos = ctui_wm_json_get(o, "pos");
-    dst->x = ctui_wm_json_int(ctui_wm_json_get(pos, "x"), 0);
-    dst->y = ctui_wm_json_int(ctui_wm_json_get(pos, "y"), 0);
+    const CTUI_JSON *pos = ctui_json_get(o, "pos");
+    dst->x = ctui_json_int(ctui_json_get(pos, "x"), 0);
+    dst->y = ctui_json_int(ctui_json_get(pos, "y"), 0);
     ctui_logf(E_INF, "[CTUI_WM:OUTPUTS] - %s is %dx%d logical @ tick %d\n",
               dst->name, dst->width, dst->height, ctui_tick_advance());
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   return count;
 }
 

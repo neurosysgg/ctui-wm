@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_VMSBAR_H
 #define CTUI_WM_VMSBAR_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -69,7 +69,7 @@ void ctui_wm_vmsbar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the plugin's widget slot (plugin.h); uri: the config's "vms" "uri"
  * (NULL: libvirt's default) unless the widget's own "uri" says */
-CTUI_WIDGET *ctui_wm_vmsbar_build(const CTUI_WM_JSON *settings, char *err,
+CTUI_WIDGET *ctui_wm_vmsbar_build(const CTUI_JSON *settings, char *err,
                                   size_t err_cap);
 /* the config's "vms" "uri", from the plugin's init */
 void ctui_wm_vmsbar_default_uri(const char *uri);

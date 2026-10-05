@@ -1,7 +1,7 @@
 /* The river window manager: the manage and render sequences */
 
-#include "base/json.h"
 #include "rwm_internal.h"
+#include "json/json.h"
 
 #include <linux/input-event-codes.h>
 #include <stdio.h>
@@ -76,17 +76,17 @@ void ctui_wm_rwm_win_menu(RWM *r, WIN *w, int x, int y) {
   if (!w || !w->ident || !w->out || w->closed) {
     return;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"window-menu\",\"id\":");
-  ctui_wm_json_quote(&b, w->ident);
-  ctui_wm_buf_printf(&b, ",\"output\":");
-  ctui_wm_json_quote(&b, w->out->name);
-  ctui_wm_buf_printf(&b,
-                     ",\"x\":%d,\"y\":%d,\"fullscreen\":%s,"
-                     "\"floating\":%s}",
-                     x - w->out->box.x, y - w->out->box.y,
-                     w->mode == MODE_FULLSCREEN ? "true" : "false",
-                     w->mode == MODE_FLOAT ? "true" : "false");
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"window-menu\",\"id\":");
+  ctui_json_quote(&b, w->ident);
+  ctui_buf_printf(&b, ",\"output\":");
+  ctui_json_quote(&b, w->out->name);
+  ctui_buf_printf(&b,
+                  ",\"x\":%d,\"y\":%d,\"fullscreen\":%s,"
+                  "\"floating\":%s}",
+                  x - w->out->box.x, y - w->out->box.y,
+                  w->mode == MODE_FULLSCREEN ? "true" : "false",
+                  w->mode == MODE_FLOAT ? "true" : "false");
   ctui_wm_rwm_hub_send(r, b.s);
   free(b.s);
 }

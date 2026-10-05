@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_PROMPT_H
 #define CTUI_WM_PROMPT_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 /* Questions the agents (nmagent.h, ...) ask the user: a Wi-Fi password, a
  * bluetooth passkey to confirm, an admin password. They queue here in the
@@ -103,7 +103,7 @@ int ctui_wm_prompts_cancel(CTUI_WM_PROMPTS *p, unsigned id);
  * "error","accept","busy","fields":[{"label","value","secret"}]},
  * "queued":N} or {"prompt":null,"queued":0}. Secret fields' values are
  * never in it. */
-void ctui_wm_prompts_json(const CTUI_WM_PROMPTS *p, CTUI_WM_BUF *out);
+void ctui_wm_prompts_json(const CTUI_WM_PROMPTS *p, CTUI_BUF *out);
 
 /* untrusted text for a prompt's text: a device's name, a command line,
  * an SSID. Control characters (C0, DEL, C1: a newline could push the

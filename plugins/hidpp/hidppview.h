@@ -2,7 +2,7 @@
 #define CTUI_WM_HIDPP_HIDPPVIEW_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -81,7 +81,7 @@ void ctui_wm_hidppview_clear(CTUI_WM_HIDPPVIEW *v);
 
 /* the mice (extras with "widget": "hidpp") of a {"battery": {"extras":
  * [...]}} snapshot; 1 if it was one */
-int ctui_wm_hidppview_load(CTUI_WM_HIDPPVIEW *v, const CTUI_WM_JSON *msg);
+int ctui_wm_hidppview_load(CTUI_WM_HIDPPVIEW *v, const CTUI_JSON *msg);
 
 void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
@@ -95,7 +95,7 @@ int ctui_wm_hidppview_key(CTUI_WM_HIDPPVIEW *v, int type, uint32_t ch,
                           char *out, size_t cap);
 
 /* the widget, for the plugin's `widget` slot */
-CTUI_WIDGET *ctui_wm_hidppview_build(const CTUI_WM_JSON *settings, char *err,
+CTUI_WIDGET *ctui_wm_hidppview_build(const CTUI_JSON *settings, char *err,
                                      size_t cap);
 
 #endif

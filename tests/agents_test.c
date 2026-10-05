@@ -55,11 +55,11 @@ static void on_changed(CTUI_WM_PROMPTS *p, void *userdata) {
   g_seen.changes++;
 }
 
-static CTUI_WM_JSON *prompts_json(const CTUI_WM_PROMPTS *p) {
-  CTUI_WM_BUF b = {0};
+static CTUI_JSON *prompts_json(const CTUI_WM_PROMPTS *p) {
+  CTUI_BUF b = {0};
   ctui_wm_prompts_json(p, &b);
   char err[128] = "";
-  CTUI_WM_JSON *v = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *v = ctui_json_parse(b.s, err, sizeof err);
   free(b.s);
   return v;
 }
@@ -70,11 +70,10 @@ static void test_queue(void) {
   p.changed = on_changed;
   memset(&g_seen, 0, sizeof g_seen);
 
-  CTUI_WM_JSON *v = prompts_json(&p);
-  CTUI_TEST_ASSERT(v &&
-                       ctui_wm_json_get(v, "prompt")->type == CTUI_WM_JSON_NULL,
+  CTUI_JSON *v = prompts_json(&p);
+  CTUI_TEST_ASSERT(v && ctui_json_get(v, "prompt")->type == CTUI_JSON_NULL,
                    "nothing queued: \"prompt\": null");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   unsigned a = ctui_wm_prompts_add(&p, "Wi-Fi password", "Needs one.",
                                    "Connect", on_done, NULL);
@@ -85,24 +84,22 @@ static void test_queue(void) {
                    "prompts queue, each change announced");
 
   v = prompts_json(&p);
-  const CTUI_WM_JSON *q = ctui_wm_json_get(v, "prompt");
-  const CTUI_WM_JSON *fields = ctui_wm_json_get(q, "fields");
+  const CTUI_JSON *q = ctui_json_get(v, "prompt");
+  const CTUI_JSON *fields = ctui_json_get(q, "fields");
+  CTUI_TEST_ASSERT(ctui_json_uint(ctui_json_get(q, "id"), 0) == a &&
+                       strcmp(ctui_json_str(ctui_json_get(q, "accept"), ""),
+                              "Connect") == 0 &&
+                       ctui_json_num(ctui_json_get(v, "queued"), 0) == 2 &&
+                       fields && fields->count == 2,
+                   "the oldest is the one shown, with its fields");
   CTUI_TEST_ASSERT(
-      ctui_wm_json_uint(ctui_wm_json_get(q, "id"), 0) == a &&
-          strcmp(ctui_wm_json_str(ctui_wm_json_get(q, "accept"), ""),
-                 "Connect") == 0 &&
-          ctui_wm_json_num(ctui_wm_json_get(v, "queued"), 0) == 2 && fields &&
-          fields->count == 2,
-      "the oldest is the one shown, with its fields");
-  CTUI_TEST_ASSERT(
-      strcmp(ctui_wm_json_str(ctui_wm_json_get(&fields->items[0], "value"), ""),
+      strcmp(ctui_json_str(ctui_json_get(&fields->items[0], "value"), ""),
              "me") == 0 &&
-          strcmp(ctui_wm_json_str(ctui_wm_json_get(&fields->items[1], "value"),
-                                  "x"),
+          strcmp(ctui_json_str(ctui_json_get(&fields->items[1], "value"), "x"),
                  "") == 0 &&
-          ctui_wm_json_bool(ctui_wm_json_get(&fields->items[1], "secret"), 0),
+          ctui_json_bool(ctui_json_get(&fields->items[1], "secret"), 0),
       "a plain field's value goes out, a secret one's never");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   const char *vals[] = {"me", "hunter22"};
   CTUI_TEST_ASSERT(!ctui_wm_prompts_answer(&p, a, 1, vals, 2) &&
@@ -124,13 +121,12 @@ static void test_queue(void) {
   ctui_wm_prompts_set_error(&p, a, "Wrong.");
   ctui_wm_prompts_new_round(&p, a);
   v = prompts_json(&p);
-  q = ctui_wm_json_get(v, "prompt");
+  q = ctui_json_get(v, "prompt");
   CTUI_TEST_ASSERT(
-      ctui_wm_json_num(ctui_wm_json_get(q, "round"), 0) == 1 &&
-          strcmp(ctui_wm_json_str(ctui_wm_json_get(q, "error"), ""),
-                 "Wrong.") == 0,
+      ctui_json_num(ctui_json_get(q, "round"), 0) == 1 &&
+          strcmp(ctui_json_str(ctui_json_get(q, "error"), ""), "Wrong.") == 0,
       "an error and a new round go out");
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 
   g_seen.remove = 1;
   CTUI_TEST_ASSERT(ctui_wm_prompts_cancel(&p, a) && g_seen.cancelled &&
@@ -302,19 +298,19 @@ static void test_bt_plan(void) {
 
 /* --- the popup --- */
 
-static CTUI_WM_JSON *parse(const char *s) {
+static CTUI_JSON *parse(const char *s) {
   char err[128] = "";
-  return ctui_wm_json_parse(s, err, sizeof err);
+  return ctui_json_parse(s, err, sizeof err);
 }
 
 static int key(CTUI_WM_PROMPTVIEW *pv, CTUI_KEYTYPE type, uint32_t ch,
-               CTUI_WM_BUF *out) {
+               CTUI_BUF *out) {
   CTUI_KEYPRESS_EVENT_DATA kp = {.type = type, .ch = ch};
   return ctui_wm_promptview_key(pv, &kp, out);
 }
 
 static void type_text(CTUI_WM_PROMPTVIEW *pv, const char *s) {
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   for (; *s; s++) {
     key(pv, CTUI_KEY_CHAR, (unsigned char)*s, &out);
   }
@@ -404,14 +400,14 @@ static void test_pk(void) {
 
 static void test_view_input(void) {
   CTUI_WM_PROMPTVIEW pv = ctui_wm_promptview_make();
-  CTUI_WM_JSON *m = parse(PROMPT_MSG);
+  CTUI_JSON *m = parse(PROMPT_MSG);
   CTUI_TEST_ASSERT(ctui_wm_promptview_load(&pv, m) && pv.have &&
                        pv.field_count == 2 &&
                        strcmp(pv.fields[0].input, "me") == 0,
                    "a prompt loads; a plain field starts with its value");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
 
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   CTUI_TEST_ASSERT(key(&pv, CTUI_KEY_ENTER, 0, &out) ==
                            CTUI_WM_PROMPTVIEW_REDRAW &&
                        pv.focus == 1 && !out.s,
@@ -422,19 +418,19 @@ static void test_view_input(void) {
                    "typing and backspace edit the focused field");
 
   int what = key(&pv, CTUI_KEY_ENTER, 0, &out);
-  CTUI_WM_JSON *ans = out.s ? parse(out.s) : NULL;
-  const CTUI_WM_JSON *vals = ctui_wm_json_get(ans, "values");
+  CTUI_JSON *ans = out.s ? parse(out.s) : NULL;
+  const CTUI_JSON *vals = ctui_json_get(ans, "values");
   CTUI_TEST_ASSERT(
       (what & CTUI_WM_PROMPTVIEW_SEND) && ans &&
-          strcmp(ctui_wm_json_str(ctui_wm_json_get(ans, "action"), ""),
-                 "answer") == 0 &&
-          ctui_wm_json_num(ctui_wm_json_get(ans, "id"), 0) == 7 && vals &&
+          strcmp(ctui_json_str(ctui_json_get(ans, "action"), ""), "answer") ==
+              0 &&
+          ctui_json_num(ctui_json_get(ans, "id"), 0) == 7 && vals &&
           vals->count == 2 &&
-          strcmp(ctui_wm_json_str(&vals->items[1], ""), "hunter2") == 0,
+          strcmp(ctui_json_str(&vals->items[1], ""), "hunter2") == 0,
       "Enter on the last field answers with every field");
   CTUI_TEST_ASSERT(out.cap == 16384,
                    "the answer sits in one buffer that never grew");
-  ctui_wm_json_free(ans);
+  ctui_json_free(ans);
   ctui_wm_promptview_wipe_buf(&out);
   CTUI_TEST_ASSERT(!pv.fields[1].input[0] && !pv.fields[0].input[0] && pv.sent,
                    "sending wipes what was typed");
@@ -446,30 +442,29 @@ static void test_view_input(void) {
             "\"error\":\"Wrong.\",\"accept\":\"OK\",\"busy\":false,"
             "\"fields\":[{\"label\":\"Password\",\"secret\":true}]}}");
   ctui_wm_promptview_load(&pv, m);
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   CTUI_TEST_ASSERT(!pv.sent && pv.focus == 0 && pv.field_count == 1 &&
                        strcmp(pv.error, "Wrong.") == 0,
                    "a new round starts over, showing the error");
   type_text(&pv, "abc");
   what = key(&pv, CTUI_KEY_ESC, 0, &out);
   ans = out.s ? parse(out.s) : NULL;
-  CTUI_TEST_ASSERT(
-      (what & CTUI_WM_PROMPTVIEW_SEND) && ans &&
-          strcmp(ctui_wm_json_str(ctui_wm_json_get(ans, "action"), ""),
-                 "cancel") == 0 &&
-          !strstr(out.s, "abc") && !pv.fields[0].input[0],
-      "Esc cancels, sending nothing typed, and wipes it");
-  ctui_wm_json_free(ans);
+  CTUI_TEST_ASSERT((what & CTUI_WM_PROMPTVIEW_SEND) && ans &&
+                       strcmp(ctui_json_str(ctui_json_get(ans, "action"), ""),
+                              "cancel") == 0 &&
+                       !strstr(out.s, "abc") && !pv.fields[0].input[0],
+                   "Esc cancels, sending nothing typed, and wipes it");
+  ctui_json_free(ans);
   ctui_wm_promptview_wipe_buf(&out);
 
   m = parse("{\"prompt\":null,\"queued\":0}");
   CTUI_TEST_ASSERT(ctui_wm_promptview_load(&pv, m) && !pv.have,
                    "\"prompt\": null: nothing left (the popup closes)");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   m = parse("{\"network\":{}}");
   CTUI_TEST_ASSERT(!ctui_wm_promptview_load(&pv, m),
                    "another service's message isn't a prompt");
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
 }
 
 static CTUI_SCREEN *render(CTUI_WIDGET *w, int rows, int cols) {
@@ -487,9 +482,9 @@ static CTUI_SCREEN *render(CTUI_WIDGET *w, int rows, int cols) {
 
 static void test_view_render(void) {
   CTUI_WM_PROMPTVIEW pv = ctui_wm_promptview_make();
-  CTUI_WM_JSON *m = parse(PROMPT_MSG);
+  CTUI_JSON *m = parse(PROMPT_MSG);
   ctui_wm_promptview_load(&pv, m);
-  ctui_wm_json_free(m);
+  ctui_json_free(m);
   /* "The Wi-Fi network "Campus" needs your password." wraps at 30 */
   int h = ctui_wm_promptview_height(&pv, 30);
   CTUI_TEST_ASSERT(h == 1 + 2 + 1 + 2 + 1 + 1,
@@ -520,7 +515,7 @@ static void test_view_render(void) {
                    "the buttons at the bottom");
   ctui_screen_free(s);
 
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   key(&pv, CTUI_KEY_CHAR, 0x12, &out); /* ctrl+r */
   s = render(&w, h, 30);
   CTUI_TEST_ASSERT(ctui_test_row_contains(s, 5, "secret"),

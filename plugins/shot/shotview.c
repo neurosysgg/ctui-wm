@@ -117,12 +117,12 @@ static int save_to(CTUI_WM_SHOTVIEW *v, const char *path) {
 }
 
 static int copy_cmd(const CTUI_WM_SHOTVIEW *v, char *out, size_t cap) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"screenshot\",\"action\":\"copy\","
-                         "\"file\":");
-  ctui_wm_json_quote(&b, v->saved[0] ? v->saved : v->file);
-  ctui_wm_buf_add(&b, "}", 1);
-  return ctui_wm_buf_move(&b, out, cap);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"screenshot\",\"action\":\"copy\","
+                      "\"file\":");
+  ctui_json_quote(&b, v->saved[0] ? v->saved : v->file);
+  ctui_buf_add(&b, "}", 1);
+  return ctui_buf_move(&b, out, cap);
 }
 
 int ctui_wm_shotview_press(CTUI_WM_SHOTVIEW *v, CTUI_WM_SHOT_BUTTON b,
@@ -370,14 +370,13 @@ void ctui_wm_shotview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
  * renderer would replace the text render, toolbar and all) */
 /* one kitty command (ctui's builder: what kitty would refuse is logged,
  * not sent) */
-static void gfx(CTUI_WM_BUF *b, const CTUI_KITTY_GFX *g, const void *p,
-                size_t n) {
+static void gfx(CTUI_BUF *b, const CTUI_KITTY_GFX *g, const void *p, size_t n) {
   size_t cap = ctui_util_base64_len(n) + 128;
   char *out = malloc(cap);
   const char *err = NULL;
   size_t len = out ? ctui_kitty_gfx_build(g, p, n, out, cap, &err) : 0;
   if (len) {
-    ctui_wm_buf_add(b, out, len);
+    ctui_buf_add(b, out, len);
   } else {
     ctui_logf(E_ERR, "[CTUI_WM:SHOT] - kitty command not sent: %s\n",
               err ? err : "out of memory");
@@ -386,7 +385,7 @@ static void gfx(CTUI_WM_BUF *b, const CTUI_KITTY_GFX *g, const void *p,
 }
 
 /* an RGBA image as id, sent in the protocol's 4096-byte chunks */
-static void send_rgba(CTUI_WM_BUF *b, unsigned id, const unsigned char *rgba,
+static void send_rgba(CTUI_BUF *b, unsigned id, const unsigned char *rgba,
                       int w, int h) {
   size_t n = (size_t)w * (size_t)h * 4;
   CTUI_KITTY_GFX g = {
@@ -406,9 +405,9 @@ static void send_rgba(CTUI_WM_BUF *b, unsigned id, const unsigned char *rgba,
     g.m = cont.m;
     char head[128];
     size_t hn = ctui_kitty_gfx_head(off ? &cont : &g, 1, head, sizeof head);
-    ctui_wm_buf_add(b, head, hn);
-    ctui_wm_buf_add(b, b64 + off, chunk);
-    ctui_wm_buf_add(b, "\x1b\\", 2);
+    ctui_buf_add(b, head, hn);
+    ctui_buf_add(b, b64 + off, chunk);
+    ctui_buf_add(b, "\x1b\\", 2);
   }
   free(b64);
 }
@@ -440,7 +439,7 @@ static unsigned char *frame_piece(const CTUI_WM_SHOTVIEW *v, int w, int h,
  * its wide bottom, a soft shadow inside -- so a shot of a still screen
  * still reads as a picture lying on it. Pixel-exact: each piece is placed
  * at a cell plus a pixel offset. Sent once per grid size. */
-static void frame(CTUI_WIDGET *self, CTUI_WM_BUF *b) {
+static void frame(CTUI_WIDGET *self, CTUI_BUF *b) {
   CTUI_WM_SHOTVIEW *v = self->widget_data;
   struct winsize ws;
   if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || !ws.ws_col || !ws.ws_row ||
@@ -472,8 +471,8 @@ static void frame(CTUI_WIDGET *self, CTUI_WM_BUF *b) {
       send_rgba(b, id, px, piece[i].w, piece[i].h);
       free(px);
     }
-    ctui_wm_buf_printf(b, "\x1b[%d;%dH", self->y + 1 + piece[i].y / ch,
-                       self->x + 1 + piece[i].x / cw);
+    ctui_buf_printf(b, "\x1b[%d;%dH", self->y + 1 + piece[i].y / ch,
+                    self->x + 1 + piece[i].x / cw);
     CTUI_KITTY_GFX put = {.a = 'p',
                           .i = id,
                           .p = 1,
@@ -490,14 +489,14 @@ static void frame(CTUI_WIDGET *self, CTUI_WM_BUF *b) {
 
 static void place(CTUI_WIDGET *self) {
   CTUI_WM_SHOTVIEW *v = self->widget_data;
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   if (!v->placed) {
     CTUI_KITTY_GFX load = {
         .a = 't', .t = 'f', .f = 100, .i = SHOT_IMAGE_ID, .q = 1};
     gfx(&b, &load, v->file, strlen(v->file));
     v->placed = 1;
   }
-  ctui_wm_buf_printf(&b, "\x1b[%d;%dH", self->y + 1, self->x + 1);
+  ctui_buf_printf(&b, "\x1b[%d;%dH", self->y + 1, self->x + 1);
   CTUI_KITTY_GFX put = {
       .a = 'p', .i = SHOT_IMAGE_ID, .p = 1, .C = 1, .z = SHOT_IMAGE_Z, .q = 1};
   gfx(&b, &put, NULL, 0);
@@ -544,9 +543,9 @@ static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 1;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   (void)conn;
-  if (!msg || ctui_wm_json_get(msg, "shot_close")) {
+  if (!msg || ctui_json_get(msg, "shot_close")) {
     ctui_app_quit(); /* a new shot, or the supervisor is gone */
   }
   return 0;
@@ -588,10 +587,10 @@ static void setup(CTUI_WIDGET *self) {
 }
 
 /* "#rrggbb" (or fallback's) into rgb */
-static void hex(const CTUI_WM_JSON *v, const char *fallback,
+static void hex(const CTUI_JSON *v, const char *fallback,
                 unsigned char rgb[3]) {
   unsigned x = 0;
-  if (sscanf(ctui_wm_json_str(v, fallback), "#%6x", &x) != 1) {
+  if (sscanf(ctui_json_str(v, fallback), "#%6x", &x) != 1) {
     sscanf(fallback, "#%6x", &x);
   }
   rgb[0] = (unsigned char)(x >> 16);
@@ -599,12 +598,12 @@ static void hex(const CTUI_WM_JSON *v, const char *fallback,
   rgb[2] = (unsigned char)x;
 }
 
-CTUI_WIDGET *ctui_wm_shotview_build(const CTUI_WM_JSON *s,
+CTUI_WIDGET *ctui_wm_shotview_build(const CTUI_JSON *s,
                                     const CTUI_WM_CONFIG *cfg, char *err,
                                     size_t cap) {
-  const char *file = ctui_wm_json_str(ctui_wm_json_get(s, "file"), "");
+  const char *file = ctui_json_str(ctui_json_get(s, "file"), "");
   CTUI_WM_SHOTVIEW *v = calloc(1, sizeof *v);
-  const CTUI_WM_JSON *sc = cfg ? cfg->screenshot : NULL;
+  const CTUI_JSON *sc = cfg ? cfg->screenshot : NULL;
   ctui_wm_shot_settings(sc, &v->cfg);
   snprintf(v->file, sizeof v->file, "%s", file);
   if (ctui_wm_shot_png_size(v->file, &v->img_w, &v->img_h) != 0) {
@@ -613,10 +612,10 @@ CTUI_WIDGET *ctui_wm_shotview_build(const CTUI_WM_JSON *s,
     return NULL;
   }
   /* dark text on the light frame */
-  hex(ctui_wm_json_get(sc, "fg"), "#2b2b2b", v->fg);
-  hex(ctui_wm_json_get(sc, "dim_fg"), "#6e6a64", v->dim_fg);
-  hex(ctui_wm_json_get(sc, "sel_fg"), "#1d5bd6", v->sel_fg);
-  hex(ctui_wm_json_get(sc, "frame"), "#f1efe9", v->bar);
+  hex(ctui_json_get(sc, "fg"), "#2b2b2b", v->fg);
+  hex(ctui_json_get(sc, "dim_fg"), "#6e6a64", v->dim_fg);
+  hex(ctui_json_get(sc, "sel_fg"), "#1d5bd6", v->sel_fg);
+  hex(ctui_json_get(sc, "frame"), "#f1efe9", v->bar);
   v->bar[3] = 255;
   v->conn.fd = -1;
   CTUI_WIDGET *w = malloc(sizeof *w);

@@ -3,7 +3,8 @@
 
 #include "widgets/backdrop.h"
 
-#include "widgets/icon.h"
+#include "look/icon.h"
+#include "look/png.h"
 #include "xdg/icons.h"
 
 #include <math.h>
@@ -165,7 +166,7 @@ static void add_image(CTUI_WM_BACKDROP *bd, const CANVAS *cv, int px0, int py0,
   int i = bd->img_count++;
   char path[4096 + 256];
   snprintf(path, sizeof path, "%s/%s-%d.png", bd->dir, bd->name, i);
-  if (ctui_wm_icons_write_png(path, rgba, w, h) == 0) {
+  if (ctui_look_png_write(path, rgba, w, h) == 0) {
     bd->imgs[i].id = BD_FIRST_ID + (unsigned)i;
     bd->imgs[i].row = row;
     bd->imgs[i].col = col;
@@ -247,7 +248,7 @@ void ctui_wm_backdrop_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 void ctui_wm_backdrop_draw(CTUI_WM_BACKDROP *bd, CTUI_WIDGET *self,
                            CTUI_COMPOSITOR *comp) {
-  if (!ctui_wm_icon_enabled() || !bd->line_count) {
+  if (!ctui_icon_enabled() || !bd->line_count) {
     return; /* no kitty graphics: just the fill */
   }
   if (bd->grid_cols != comp->cols || bd->grid_rows != comp->rows) {

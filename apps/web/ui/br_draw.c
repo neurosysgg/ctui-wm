@@ -99,7 +99,7 @@ static int btn_enabled(int b) {
 
 /* whether the chrome is drawn at this width */
 int ctui_wm_web_br_chrome(int cols) {
-  return ctui_wm_drawn_on() && cols >= CHROME_MIN_COLS;
+  return ctui_drawn_on() && cols >= CHROME_MIN_COLS;
 }
 
 static int top_rows(int cols) {
@@ -109,7 +109,7 @@ static int top_rows(int cols) {
 /* the throbber's columns: about square over the chrome's rows */
 int ctui_wm_web_br_throb_cols(void) {
   int cw, ch;
-  if (ctui_wm_drawn_cell_px(&cw, &ch) != 0) {
+  if (ctui_drawn_cell_px(&cw, &ch) != 0) {
     return 6;
   }
   int n = (CHROME_ROWS * ch + cw / 2) / cw;
@@ -137,9 +137,9 @@ int ctui_wm_web_br_tb_enabled(int b) {
 static void bar_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   static const char *const labels[TBS] = {"Back", "Forward", "Reload", "Home",
                                           "Stop"};
-  static const CTUI_WM_PICTO pictos[TBS] = {
-      CTUI_WM_PICTO_BACK, CTUI_WM_PICTO_FORWARD, CTUI_WM_PICTO_RELOAD,
-      CTUI_WM_PICTO_HOME, CTUI_WM_PICTO_STOP};
+  static const CTUI_LOOK_PICTO pictos[TBS] = {
+      CTUI_LOOK_PICTO_BACK, CTUI_LOOK_PICTO_FORWARD, CTUI_LOOK_PICTO_RELOAD,
+      CTUI_LOOK_PICTO_HOME, CTUI_LOOK_PICTO_STOP};
   const CTUI_STYLE *st = &g_sh->style;
   CTUI_CELL face = ctui_wm_pagelook_cell(g_text, g_face, 0);
   for (int r = 0; r < MENU_ROWS + CHROME_ROWS; r++) {
@@ -147,22 +147,22 @@ static void bar_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   ctui_wm_web_br_menu_bar_draw(self, comp);
   const int R = MENU_ROWS; /* the toolbar's first row */
-  ctui_wm_drawn_under_begin(&g_bar_under);
+  ctui_drawn_under_begin(&g_bar_under);
   for (int b = 0; b < TBS; b++) {
     int on = ctui_wm_web_br_tb_enabled(b), col = b * TB_COLS;
-    CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_BUTTON,
-                         .picto = pictos[b],
-                         .value = 1,
-                         .max = TB_ROWS,
-                         .flags = (on ? 0u : CTUI_WM_CTL_OFF) |
-                                  (g_pressed == b ? CTUI_WM_CTL_PRESSED : 0u),
-                         .tint =
-                             b == TB_STOP ? CTUI_WM_CTL_TINT | STOP_RED : 0};
+    CTUI_LOOK_CONTROL c = {
+        .kind = CTUI_LOOK_CTL_BUTTON,
+        .picto = pictos[b],
+        .value = 1,
+        .max = TB_ROWS,
+        .flags = (on ? 0u : CTUI_LOOK_CTL_OFF) |
+                 (g_pressed == b ? CTUI_LOOK_CTL_PRESSED : 0u),
+        .tint = b == TB_STOP ? CTUI_LOOK_CTL_TINT | STOP_RED : 0};
     int lw = ctui_utf8_width(labels[b]);
     ctui_widget_puts_cell(self, comp, R + 1, col + (TB_COLS - lw) / 2,
                           labels[b], strlen(labels[b]), &face);
-    if (ctui_wm_drawn_under_rows(&g_bar_under, self, R, col, &c, TB_COLS,
-                                 TB_ROWS)) {
+    if (ctui_drawn_under_rows(&g_bar_under, self, R, col, &c, TB_COLS,
+                              TB_ROWS)) {
       for (int r = 0; r < TB_ROWS; r++) {
         ctui_wm_web_br_bare(self, comp, R + r, col, TB_COLS,
                             on ? g_text : g_dim, -1, -1);
@@ -185,7 +185,7 @@ static void bar_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   ctui_widget_puts_cell(self, comp, R + 2, 1, loc, n, &face);
   int fw = tcol - 1 - LOC_COL;
-  CTUI_WM_CONTROL field = {.kind = CTUI_WM_CTL_FIELD};
+  CTUI_LOOK_CONTROL field = {.kind = CTUI_LOOK_CTL_FIELD};
   ctui_wm_web_br_addr_follow();
   g_addr.style = st;
   g_addr.secret = g_editing == EDIT_FIELD && g_field_secret;
@@ -193,23 +193,23 @@ static void bar_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                            ? g_field_label
                            : "an address, or words to search";
   ctui_entry_draw(self, comp, R + 2, LOC_COL + 1, fw - 2, &g_addr, in_bar());
-  if (ctui_wm_drawn_under(&g_bar_under, self, R + 2, LOC_COL, &field, fw)) {
+  if (ctui_drawn_under(&g_bar_under, self, R + 2, LOC_COL, &field, fw)) {
     ctui_wm_web_br_bare(self, comp, R + 2, LOC_COL, fw,
                         in_bar() ? g_text : g_dim, st->sel_fg, st->sel_bg);
   } else {
     recolour(self, comp, R + 2, LOC_COL, fw, in_bar() ? g_text : g_dim, g_field,
              st->sel_fg, st->sel_bg, g_accent_text, g_accent);
   }
-  ctui_wm_drawn_under_end(&g_bar_under);
+  ctui_drawn_under_end(&g_bar_under);
   /* the throbber: the logo, busy while the page's fetches run */
-  const CTUI_WM_LOOK *l = ctui_wm_drawn_look();
-  CTUI_WM_CONTROL t = {.kind = CTUI_WM_CTL_PICTO,
-                       .picto = CTUI_WM_PICTO_LOGO,
-                       .value =
-                           g_loading ? (int)(g_frame % THROB_FRAMES) + 1 : 0,
-                       .max = THROB_FRAMES};
-  unsigned id = l ? ctui_wm_drawn_id(&t, l, tc, CHROME_ROWS) : 0;
-  ctui_wm_drawn_put(self, comp, R, tcol, id, tc, CHROME_ROWS, st->bg);
+  const CTUI_LOOK *l = ctui_drawn_look();
+  CTUI_LOOK_CONTROL t = {.kind = CTUI_LOOK_CTL_PICTO,
+                         .picto = CTUI_LOOK_PICTO_LOGO,
+                         .value =
+                             g_loading ? (int)(g_frame % THROB_FRAMES) + 1 : 0,
+                         .max = THROB_FRAMES};
+  unsigned id = l ? ctui_drawn_id(&t, l, tc, CHROME_ROWS) : 0;
+  ctui_drawn_put(self, comp, R, tcol, id, tc, CHROME_ROWS, st->bg);
   for (int r = 0; r < CHROME_ROWS; r++) {
     recolour(self, comp, R + r, tcol, tc, g_text, g_face, -1, -1, 0, 0);
   }
@@ -221,7 +221,7 @@ void ctui_wm_web_br_bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (g_bar_under.nput) {
-    ctui_wm_drawn_under_clear(&g_bar_under);
+    ctui_drawn_under_clear(&g_bar_under);
   }
   if (g_menus.open >= 0 && g_menus.open != CTUI_WM_WEB_MENU_PAGE) {
     ctui_wm_web_br_menu_bar_text(self, comp);
@@ -231,17 +231,17 @@ void ctui_wm_web_br_bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_CELL face = g_look ? ctui_wm_pagelook_cell(g_text, g_face, 0)
                           : (CTUI_CELL){.fg = st->fg, .bg = st->bg};
   ctui_wm_web_br_fill(self, comp, 0, 0, self->w, &face);
-  static const CTUI_WM_GLYPH glyphs[BTNS] = {
-      CTUI_WM_GLYPH_BACK, CTUI_WM_GLYPH_PLAY, CTUI_WM_GLYPH_REFRESH};
+  static const CTUI_LOOK_GLYPH glyphs[BTNS] = {
+      CTUI_LOOK_GLYPH_BACK, CTUI_LOOK_GLYPH_PLAY, CTUI_LOOK_GLYPH_REFRESH};
   static const char *const texts[BTNS] = {"◀", "▶", "↻"};
   for (int b = 0; b < BTNS; b++) {
     int loading = b == BTN_LOAD && (g_wv.page.job || g_loading);
-    CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_BUTTON,
-                         .glyph = loading ? CTUI_WM_GLYPH_CLOSE : glyphs[b],
-                         .flags = btn_enabled(b) ? 0 : CTUI_WM_CTL_OFF};
+    CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_BUTTON,
+                           .glyph = loading ? CTUI_LOOK_GLYPH_CLOSE : glyphs[b],
+                           .flags = btn_enabled(b) ? 0 : CTUI_LOOK_CTL_OFF};
     int col = b * BTN_COLS;
-    int drawn = ctui_wm_drawn_or_text(self, comp, 0, col, &c, BTN_COLS, NULL,
-                                      BTN_COLS, st->fg, st->bg);
+    int drawn = ctui_drawn_or_text(self, comp, 0, col, &c, BTN_COLS, NULL,
+                                   BTN_COLS, st->fg, st->bg);
     if (drawn) {
       if (g_look) {
         recolour(self, comp, 0, col, BTN_COLS, g_text, g_face, -1, -1, 0, 0);
@@ -384,7 +384,7 @@ static int control_says(CTUI_WM_PAGE *p, int ln, char *what, size_t cap) {
   }
   if (!form) {
     /* what a page's script listens to clicks on (its scripts run) */
-    CTUI_WM_BUF t = {0};
+    CTUI_BUF t = {0};
     ctui_wm_dom_text(d, e, &t, 40);
     snprintf(what, cap, "\"%s\": the page's script does what a click does",
              t.s ? t.s : "");
@@ -507,9 +507,9 @@ static int status_what(char *what, size_t cap, int netscape) {
 static int panel(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int col, int cols,
                  const char *text, uint32_t fg) {
   const CTUI_STYLE *st = &g_sh->style;
-  CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_PANEL};
+  CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_PANEL};
   ctui_widget_puts_cut(self, comp, 0, col + 1, text, cols - 2, st->fg, st->bg);
-  if (ctui_wm_drawn_under(&g_status_under, self, 0, col, &c, cols)) {
+  if (ctui_drawn_under(&g_status_under, self, 0, col, &c, cols)) {
     ctui_wm_web_br_bare(self, comp, 0, col, cols, fg, -1, -1);
     return 1;
   }
@@ -521,15 +521,14 @@ static void status_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh->style;
   CTUI_CELL face = ctui_wm_pagelook_cell(g_text, g_face, 0);
   ctui_wm_web_br_fill(self, comp, 0, 0, self->w, &face);
-  ctui_wm_drawn_under_begin(&g_status_under);
+  ctui_drawn_under_begin(&g_status_under);
   /* the key: whole for https, broken for http */
   if (g_wv.page.cur.url) {
     int https = !strncmp(g_wv.page.cur.url, "https:", 6);
-    ctui_wm_drawn_picto(self, comp, 0, 0, CTUI_WM_PICTO_KEY, 0, 0, !https,
-                        https ? "🔒" : " ", CTUI_WM_DRAWN_PICTO_COLS, st->fg,
-                        st->bg);
-    recolour(self, comp, 0, 0, CTUI_WM_DRAWN_PICTO_COLS, g_text, g_face, -1, -1,
-             0, 0);
+    ctui_drawn_picto(self, comp, 0, 0, CTUI_LOOK_PICTO_KEY, 0, 0, !https,
+                     https ? "🔒" : " ", CTUI_DRAWN_PICTO_COLS, st->fg, st->bg);
+    recolour(self, comp, 0, 0, CTUI_DRAWN_PICTO_COLS, g_text, g_face, -1, -1, 0,
+             0);
   }
   /* the keys leave what's going on two thirds of the bar */
   const int widths[] = {self->w, 90, 0};
@@ -540,7 +539,7 @@ static void status_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   int hc = ctui_utf8_width(hint) + 2;
   int hcol = self->w - hc, pcol = hcol - 1 - PROG_COLS;
-  int tcol = CTUI_WM_DRAWN_PICTO_COLS + 1, tw = pcol - 1 - tcol;
+  int tcol = CTUI_DRAWN_PICTO_COLS + 1, tw = pcol - 1 - tcol;
   char what[1200];
   int err = status_what(what, sizeof what, 1);
   if (tw > 4 && ctui_wm_inspector_prompting()) {
@@ -550,14 +549,14 @@ static void status_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     panel(self, comp, tcol, tw, what, err ? 0xe07a7a : g_text);
   }
   panel(self, comp, hcol, hc, hint, g_dim);
-  ctui_wm_drawn_under_end(&g_status_under);
+  ctui_drawn_under_end(&g_status_under);
   /* the progress bar: the page's bytes and its sheets', or busy when
    * their sizes aren't known */
   long long got, total;
   int left = ctui_wm_page_loading(&g_wv.page, &got, &total);
   left += ctui_wm_panes_loading(&got, &total);
   left += ctui_wm_iframes_loading(&got, &total);
-  CTUI_WM_CONTROL bar = {.kind = CTUI_WM_CTL_LEVEL, .max = 1};
+  CTUI_LOOK_CONTROL bar = {.kind = CTUI_LOOK_CTL_LEVEL, .max = 1};
   if (left && total > got) {
     bar.value = (int)(got * 1000 / total);
     bar.max = 1000;
@@ -565,8 +564,8 @@ static void status_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     bar.value = (int)(g_frame % 8) + 1;
     bar.max = 8;
   }
-  if (pcol > tcol && ctui_wm_drawn_or_text(self, comp, 0, pcol, &bar, PROG_COLS,
-                                           NULL, PROG_COLS, st->fg, st->bg)) {
+  if (pcol > tcol && ctui_drawn_or_text(self, comp, 0, pcol, &bar, PROG_COLS,
+                                        NULL, PROG_COLS, st->fg, st->bg)) {
     recolour(self, comp, 0, pcol, PROG_COLS, g_text, g_face, -1, -1, 0, 0);
   }
 }
@@ -577,7 +576,7 @@ void ctui_wm_web_br_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (g_status_under.nput) {
-    ctui_wm_drawn_under_clear(&g_status_under);
+    ctui_drawn_under_clear(&g_status_under);
   }
   const CTUI_STYLE *st = &g_sh->style;
   CTUI_CELL face = g_look ? ctui_wm_pagelook_cell(g_text, g_face, 0)

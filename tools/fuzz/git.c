@@ -20,7 +20,7 @@ static void gh(const char *s) {
   FUZZ_CHECK(n < 0 || (again == 0 && r.count == n),
              "a repeated page added %d (first %d)", again, n);
   for (int i = 0; i < r.count; i++) {
-    CTUI_WM_BUF md = {0};
+    CTUI_BUF md = {0};
     ctui_wm_gh_card_md(&r.items[i], 1790000000, &md);
     CTUI_WM_MARKUP *m = ctui_wm_markup_md(md.s ? md.s : "", md.len);
     CTUI_WM_MARKUP_LINES l = {0};

@@ -430,13 +430,13 @@ static void report(CTUI_WM_TABSTRIP *ts) {
   if (!ts->zone) {
     return;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"state\",\"zone\":");
-  ctui_wm_json_quote(&b, ts->zone);
-  ctui_wm_buf_printf(
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"state\",\"zone\":");
+  ctui_json_quote(&b, ts->zone);
+  ctui_buf_printf(
       &b, ",\"focused\":%s,\"tabs\":", ts->mux.focused ? "true" : "false");
   ctui_wm_mux_summary(&ts->mux, &b);
-  ctui_wm_buf_add(&b, "}", 1);
+  ctui_buf_add(&b, "}", 1);
   if (ts->reported && strcmp(ts->reported, b.s) == 0) {
     free(b.s);
     return;
@@ -458,7 +458,7 @@ static int fill_tab(CTUI_WM_TABSTRIP *ts, int total_lines) {
   /* the launcher's shift+Enter: the command first, in an interactive shell
    * (aliases work), then that shell stays, so the output does too */
   const char *cmd = ts->had_windows ? NULL : getenv("CTUI_WM_SHELL_CMD");
-  CTUI_WM_BUF line = {0};
+  CTUI_BUF line = {0};
   if (cmd && *cmd) {
     const char *sh = ts->shell ? ts->shell : getenv("SHELL");
     args[0] = sh && *sh ? sh : "/bin/sh";
@@ -468,9 +468,9 @@ static int fill_tab(CTUI_WM_TABSTRIP *ts, int total_lines) {
      * shell reports the error and stays) */
     const char *base = strrchr(args[0], '/');
     int fish = strcmp(base ? base + 1 : args[0], "fish") == 0;
-    ctui_wm_buf_printf(&line, "%s",
-                       fish ? "eval $argv[2]; exec $argv[1]"
-                            : "eval \"$1\"; exec \"$0\"");
+    ctui_buf_printf(&line, "%s",
+                    fish ? "eval $argv[2]; exec $argv[1]"
+                         : "eval \"$1\"; exec \"$0\"");
     args[2] = line.s;
     args[3] = args[0];
     args[4] = cmd;
@@ -681,17 +681,17 @@ static void tab_menu(CTUI_WM_TABSTRIP *ts, CTUI_WIDGET *self, int tab_id,
   if (!ts->zone || ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0) {
     return;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"%s\",\"zone\":",
-                     group   ? "group-menu"
-                     : panes ? "split-menu"
-                             : "menu");
-  ctui_wm_json_quote(&b, ts->zone);
-  ctui_wm_buf_printf(&b,
-                     ",\"tab\":%d,\"group\":%d,\"col\":%d,\"row\":%d,"
-                     "\"cols\":%d,\"rows\":%d,\"xpixel\":%d,\"ypixel\":%d}",
-                     tab_id, group, self->x + col, self->y + row, ws.ws_col,
-                     ws.ws_row, ws.ws_xpixel, ws.ws_ypixel);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"%s\",\"zone\":",
+                  group   ? "group-menu"
+                  : panes ? "split-menu"
+                          : "menu");
+  ctui_json_quote(&b, ts->zone);
+  ctui_buf_printf(&b,
+                  ",\"tab\":%d,\"group\":%d,\"col\":%d,\"row\":%d,"
+                  "\"cols\":%d,\"rows\":%d,\"xpixel\":%d,\"ypixel\":%d}",
+                  tab_id, group, self->x + col, self->y + row, ws.ws_col,
+                  ws.ws_row, ws.ws_xpixel, ws.ws_ypixel);
   if (ctui_wm_hub_tell(ctui_wm_hub_socket(), b.s) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:TABSTRIP] - no supervisor for the tab menu\n");
   }

@@ -27,15 +27,15 @@ static void set(char **field, const char *v) {
 }
 
 static void load(const CTUI_WM_MEDIA *m, long now, CTUI_WM_MEDIAVIEW *mv) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_media_json(m, now, &b);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "media JSON parses and is one line");
   CTUI_TEST_ASSERT(ctui_wm_mediaview_load(mv, msg, now),
                    "widget takes the snapshot");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   free(b.s);
 }
 
@@ -99,7 +99,7 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_media_position(zen, 900000) == 275000000,
                    "position stops at the length");
 
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_media_json(&m, 8000, &b);
   CTUI_TEST_ASSERT(strncmp(b.s,
                            "{\"media\":[{\"name\":\"org.mpris."

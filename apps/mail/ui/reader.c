@@ -369,7 +369,7 @@ static int box_load(int acc, const char *name) {
 /* the UIDs whose lines are known, as a set (runs of neighbouring rows as
  * lo:hi: the UIDs between them are theirs), malloc'd; NULL if none */
 static char *known_set(void) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   for (long long i = 0; i < g_count;) {
     if (!box_row(g_count - 1 - i)) {
       i++;
@@ -506,7 +506,7 @@ void ctui_wm_mail_rd_want_rows(void) {
     g_asked[c] = 1;
     /* the chunk's rows without a line, as UID runs (rows go down as UIDs
      * go up) */
-    CTUI_WM_BUF set = {0};
+    CTUI_BUF set = {0};
     int end = (c + 1) * CHUNK > g_count ? (int)g_count : (c + 1) * CHUNK;
     for (int r = end - 1; r >= c * CHUNK;) {
       if (box_row(r)) {
@@ -838,23 +838,23 @@ void ctui_wm_mail_rd_message_open(int row) {
   }
 }
 
-static void html_escape(const char *s, CTUI_WM_BUF *out) {
+static void html_escape(const char *s, CTUI_BUF *out) {
   for (; *s; s++) {
     switch (*s) {
     case '<':
-      ctui_wm_buf_add(out, "&lt;", 4);
+      ctui_buf_add(out, "&lt;", 4);
       break;
     case '>':
-      ctui_wm_buf_add(out, "&gt;", 4);
+      ctui_buf_add(out, "&gt;", 4);
       break;
     case '&':
-      ctui_wm_buf_add(out, "&amp;", 5);
+      ctui_buf_add(out, "&amp;", 5);
       break;
     case '\n':
-      ctui_wm_buf_add(out, "<br>", 4);
+      ctui_buf_add(out, "<br>", 4);
       break;
     default:
-      ctui_wm_buf_add(out, s, 1);
+      ctui_buf_add(out, s, 1);
     }
   }
 }
@@ -873,7 +873,7 @@ static void body_show(void) {
       html |= !strcmp(p->subtype, "html");
     }
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   for (int i = 0; i < g_head.parts.n; i++) {
     const CTUI_WM_MAIL_PART *p = &g_head.parts.p[i];
     if (!(p->show & bit) || !g_text[i]) {
@@ -881,15 +881,15 @@ static void body_show(void) {
     }
     if (!html) {
       if (b.len) {
-        ctui_wm_buf_add(&b, "\n\n", 2);
+        ctui_buf_add(&b, "\n\n", 2);
       }
-      ctui_wm_buf_add(&b, g_text[i], strlen(g_text[i]));
+      ctui_buf_add(&b, g_text[i], strlen(g_text[i]));
     } else if (!strcmp(p->subtype, "html")) {
-      ctui_wm_buf_add(&b, g_text[i], strlen(g_text[i]));
+      ctui_buf_add(&b, g_text[i], strlen(g_text[i]));
     } else {
-      ctui_wm_buf_add(&b, "<p>", 3);
+      ctui_buf_add(&b, "<p>", 3);
       html_escape(g_text[i], &b);
-      ctui_wm_buf_add(&b, "</p>", 4);
+      ctui_buf_add(&b, "</p>", 4);
     }
   }
   const char *s = b.s ? b.s : "";
@@ -969,22 +969,22 @@ static void sections_came(CTUI_WM_MAIL_EV *e) {
   for (int k = 0; k < e->n && k < g_nsecpart; k++) {
     int i = g_secpart[k];
     const CTUI_WM_MAIL_PART *p = &g_head.parts.p[i];
-    const CTUI_WM_BUF *raw = &e->secs[k];
+    const CTUI_BUF *raw = &e->secs[k];
     if (!p->show) {
       /* an inline picture: its bytes */
-      CTUI_WM_BUF pic = {0};
+      CTUI_BUF pic = {0};
       if (raw->s) {
         ctui_wm_mail_decode(p->encoding, raw->s, raw->len, &pic);
       }
       ctui_wm_mail_web_resource(i, pic.s, pic.len);
       continue;
     }
-    CTUI_WM_BUF out = {0};
+    CTUI_BUF out = {0};
     char cs[64];
     snprintf(cs, sizeof cs, "%s", p->charset);
     if (!cs[0] && !strcmp(p->subtype, "html") && raw->s) {
       /* no charset said: the page's own <meta>, else UTF-8 */
-      CTUI_WM_BUF dec = {0};
+      CTUI_BUF dec = {0};
       ctui_wm_mail_decode(p->encoding, raw->s, raw->len, &dec);
       if (dec.s) {
         ctui_wm_charset_sniff(dec.s, dec.len < 4096 ? dec.len : 4096, cs,
@@ -1113,7 +1113,7 @@ void ctui_wm_mail_rd_attachment(int open) {
 
 static void attachment_came(CTUI_WM_MAIL_EV *e) {
   g_att_op.active = 0;
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   ctui_wm_mail_decode(g_att_op.enc, e->secs[0].s ? e->secs[0].s : "",
                       e->secs[0].len, &out);
   int fd = open(g_att_op.path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,

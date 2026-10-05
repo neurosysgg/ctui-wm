@@ -20,7 +20,7 @@ static int b64v(char c) {
                                 : -1;
 }
 
-static void utf8_put(unsigned cp, CTUI_WM_BUF *out) {
+static void utf8_put(unsigned cp, CTUI_BUF *out) {
   char b[4];
   int n;
   if (cp < 0x80) {
@@ -42,14 +42,14 @@ static void utf8_put(unsigned cp, CTUI_WM_BUF *out) {
     b[3] = (char)(0x80 | (cp & 0x3F));
     n = 4;
   }
-  ctui_wm_buf_add(out, b, (size_t)n);
+  ctui_buf_add(out, b, (size_t)n);
 }
 
 /* s[0..n) (between '&' and '-') as UTF-16BE in base64: 0 with its
  * characters appended, -1 (out untouched) if it isn't */
-static int shifted(const char *s, size_t n, CTUI_WM_BUF *out) {
+static int shifted(const char *s, size_t n, CTUI_BUF *out) {
   unsigned bits = 0, acc = 0, hi = 0;
-  CTUI_WM_BUF tmp = {0};
+  CTUI_BUF tmp = {0};
   for (size_t i = 0; i < n; i++) {
     int v = b64v(s[i]);
     if (v < 0) {
@@ -87,34 +87,34 @@ static int shifted(const char *s, size_t n, CTUI_WM_BUF *out) {
     free(tmp.s);
     return -1;
   }
-  ctui_wm_buf_add(out, tmp.s, tmp.len);
+  ctui_buf_add(out, tmp.s, tmp.len);
   free(tmp.s);
   return 0;
 }
 
-void ctui_wm_mail_mutf7(const char *s, CTUI_WM_BUF *out) {
+void ctui_wm_mail_mutf7(const char *s, CTUI_BUF *out) {
   size_t n = strlen(s), i = 0;
   while (i < n) {
     if (s[i] != '&') {
       /* 8-bit (a server with UTF8=ACCEPT on) as UTF-8, checked later */
-      ctui_wm_buf_add(out, s + i, 1);
+      ctui_buf_add(out, s + i, 1);
       i++;
       continue;
     }
     const char *end = memchr(s + i + 1, '-', n - i - 1);
     if (!end) {
-      ctui_wm_buf_add(out, s + i, n - i);
+      ctui_buf_add(out, s + i, n - i);
       break;
     }
     size_t len = (size_t)(end - (s + i + 1));
     if (len == 0) {
-      ctui_wm_buf_add(out, "&", 1);
+      ctui_buf_add(out, "&", 1);
     } else if (shifted(s + i + 1, len, out) != 0) {
-      ctui_wm_buf_add(out, s + i, len + 2);
+      ctui_buf_add(out, s + i, len + 2);
     }
     i += len + 2;
   }
-  ctui_wm_buf_add(out, "", 0);
+  ctui_buf_add(out, "", 0);
 }
 
 static const struct {
@@ -201,10 +201,10 @@ int ctui_wm_mail_folder_from(const CTUI_WM_IMAP_RESP *r,
     snprintf(f->label, sizeof f->label, "Inbox");
     return 1;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_mail_mutf7(leaf, &b);
   /* as header text: valid UTF-8, no control characters */
-  CTUI_WM_BUF clean = {0};
+  CTUI_BUF clean = {0};
   ctui_wm_mail_header_text(b.s ? b.s : "", b.len, &clean);
   free(b.s);
   const char *label = clean.s && clean.s[0] ? clean.s : leaf;
@@ -255,7 +255,7 @@ static int cmp_key(const void *a, const void *b) {
 /* per level: its rank as a letter, its name in lower case, then \1 (below
  * any character a name has), so a folder's kids follow it */
 static char *key_of(const CTUI_WM_MAIL_FOLDER *f, int n, int i) {
-  CTUI_WM_BUF k = {0};
+  CTUI_BUF k = {0};
   const char *name = f[i].name;
   size_t start = 0, len = strlen(name);
   for (size_t p = 0; p <= len; p++) {
@@ -263,12 +263,12 @@ static char *key_of(const CTUI_WM_MAIL_FOLDER *f, int n, int i) {
       continue;
     }
     char r = (char)('A' + rank(f, n, name, p));
-    ctui_wm_buf_add(&k, &r, 1);
+    ctui_buf_add(&k, &r, 1);
     for (size_t q = start; q < p; q++) {
       char c = (char)tolower((unsigned char)name[q]);
-      ctui_wm_buf_add(&k, &c, 1);
+      ctui_buf_add(&k, &c, 1);
     }
-    ctui_wm_buf_add(&k, "\x01", 1);
+    ctui_buf_add(&k, "\x01", 1);
     start = p + 1;
   }
   return k.s;

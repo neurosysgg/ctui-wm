@@ -158,12 +158,11 @@ static void menu(SUPER *sv, const char *output) {
 }
 
 void ctui_wm_super_session_command(SUPER *sv, int client,
-                                   const CTUI_WM_JSON *msg) {
+                                   const CTUI_JSON *msg) {
   (void)client;
-  const char *action =
-      ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "menu");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "menu");
   if (strcmp(action, "menu") == 0) {
-    const char *output = ctui_wm_json_str(ctui_wm_json_get(msg, "output"), "");
+    const char *output = ctui_json_str(ctui_json_get(msg, "output"), "");
     menu(sv, *output                    ? output
              : sv->cfg->launcher.screen ? sv->cfg->launcher.screen
                                         : "");

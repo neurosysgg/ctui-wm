@@ -41,7 +41,7 @@ static void tray_icons(SUPER *sv) {
 
 void ctui_wm_super_tray_send(SUPER *sv, int client) {
   tray_icons(sv);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_tray_json(&sv->tray, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "tray", b.s);
@@ -102,7 +102,7 @@ static int menu_icons_resolve(SUPER *sv) {
 
 void ctui_wm_super_menu_send(SUPER *sv, int client) {
   menu_icons_resolve(sv);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_menu_json(&sv->menu, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "menu", b.s);
@@ -120,17 +120,17 @@ void ctui_wm_super_menu_changed(CTUI_WM_MENU *m, void *userdata) {
 
 /* where a click that may open a menu was: {"zone", "col", "row"?, "cols",
  * "rows", "xpixel", "ypixel"} from the widget */
-void ctui_wm_super_menu_click_from(SUPER *sv, const CTUI_WM_JSON *msg) {
-  const char *zone = ctui_wm_json_str(ctui_wm_json_get(msg, "zone"), "");
+void ctui_wm_super_menu_click_from(SUPER *sv, const CTUI_JSON *msg) {
+  const char *zone = ctui_json_str(ctui_json_get(msg, "zone"), "");
   if (sscanf(zone, "%63[^/]/%63s", sv->click.screen, sv->click.zone) != 2) {
     sv->click.screen[0] = sv->click.zone[0] = '\0';
   }
-  sv->click.col = ctui_wm_json_int(ctui_wm_json_get(msg, "col"), 0);
-  sv->click.row = ctui_wm_json_int(ctui_wm_json_get(msg, "row"), -1);
-  sv->click.cols = ctui_wm_json_int(ctui_wm_json_get(msg, "cols"), 0);
-  sv->click.rows = ctui_wm_json_int(ctui_wm_json_get(msg, "rows"), 0);
-  sv->click.xpixel = ctui_wm_json_int(ctui_wm_json_get(msg, "xpixel"), 0);
-  sv->click.ypixel = ctui_wm_json_int(ctui_wm_json_get(msg, "ypixel"), 0);
+  sv->click.col = ctui_json_int(ctui_json_get(msg, "col"), 0);
+  sv->click.row = ctui_json_int(ctui_json_get(msg, "row"), -1);
+  sv->click.cols = ctui_json_int(ctui_json_get(msg, "cols"), 0);
+  sv->click.rows = ctui_json_int(ctui_json_get(msg, "rows"), 0);
+  sv->click.xpixel = ctui_json_int(ctui_json_get(msg, "xpixel"), 0);
+  sv->click.ypixel = ctui_json_int(ctui_json_get(msg, "ypixel"), 0);
 }
 
 int ctui_wm_super_menu_anchor(SUPER *sv, const char *key) {
@@ -210,9 +210,8 @@ static void menu_launch(SUPER *sv) {
    * it: its strips would see the popup in their `ls` */
   const CHILD *in = host;
   if (!sv->menu_center && host->cfg &&
-      strcmp(
-          ctui_wm_json_str(ctui_wm_json_get(host->cfg->content, "widget"), ""),
-          "terminal") == 0) {
+      strcmp(ctui_json_str(ctui_json_get(host->cfg->content, "widget"), ""),
+             "terminal") == 0) {
     in = ctui_wm_super_overlay_host(sv, host->screen);
     in = in ? in : host;
   }
@@ -282,12 +281,11 @@ void ctui_wm_super_menu_check(SUPER *sv) {
 
 /* {"cmd": "menu", "action": "click"|"show"|"close", "gen", "id"} from the
  * popup; one about an older menu is dropped */
-void ctui_wm_super_menu_command(SUPER *sv, int client,
-                                const CTUI_WM_JSON *msg) {
+void ctui_wm_super_menu_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
-  unsigned gen = ctui_wm_json_uint(ctui_wm_json_get(msg, "gen"), 0);
-  int id = ctui_wm_json_int(ctui_wm_json_get(msg, "id"), 0);
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
+  unsigned gen = ctui_json_uint(ctui_json_get(msg, "gen"), 0);
+  int id = ctui_json_int(ctui_json_get(msg, "id"), 0);
   if (!sv->menu.open || gen != sv->menu.gen) {
     return;
   }
@@ -297,7 +295,7 @@ void ctui_wm_super_menu_command(SUPER *sv, int client,
     sv->menu_closed_at = ctui_wm_super_now_ms();
     /* a terminal zone's menu, left by a key: the keyboard back to the zone
      * (a click elsewhere has taken it already) */
-    if (ctui_wm_json_bool(ctui_wm_json_get(msg, "key"), 0) &&
+    if (ctui_json_bool(ctui_json_get(msg, "key"), 0) &&
         (strncmp(sv->menu.key, "tab:", 4) == 0 ||
          strncmp(sv->menu.key, "group:", 6) == 0 ||
          strncmp(sv->menu.key, "arrange:", 8) == 0)) {
@@ -315,15 +313,13 @@ void ctui_wm_super_menu_command(SUPER *sv, int client,
 /* {"cmd":"tray","key","action","delta"} plus where the click was
  * ("zone", "col", "cols", "rows", "xpixel", "ypixel"), in case it opens
  * a menu */
-void ctui_wm_super_tray_command(SUPER *sv, int client,
-                                const CTUI_WM_JSON *msg) {
+void ctui_wm_super_tray_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   ctui_wm_super_menu_click_from(sv, msg);
   if (sv->tray_on) {
-    ctui_wm_tray_action(&sv->tray,
-                        ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),
-                        ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
-                        ctui_wm_json_int(ctui_wm_json_get(msg, "delta"), 0));
+    ctui_wm_tray_action(&sv->tray, ctui_json_str(ctui_json_get(msg, "key"), ""),
+                        ctui_json_str(ctui_json_get(msg, "action"), ""),
+                        ctui_json_int(ctui_json_get(msg, "delta"), 0));
   }
 }
 
@@ -373,27 +369,26 @@ static void icons_changed(CTUI_WM_ICONS *ic, void *userdata) {
 
 /* --- the app icons' period filter (look/filter.h) --- */
 
-static CTUI_WM_LOOK g_icon_look; /* the filter's look, as long as it's set */
+static CTUI_LOOK g_icon_look; /* the filter's look, as long as it's set */
 
 static void icon_filter(const unsigned char *src, int w, int h,
                         unsigned char *out, int size, void *arg) {
-  CTUI_WM_LOOK l = *(const CTUI_WM_LOOK *)arg;
+  CTUI_LOOK l = *(const CTUI_LOOK *)arg;
   l.filter.size = size; /* the look's, or its bigger sibling's */
-  ctui_wm_filter_icon(src, w, h, &l, out);
+  ctui_look_filter_icon(src, w, h, &l, out);
 }
 
 void ctui_wm_super_icons_apply(SUPER *sv) {
-  CTUI_WM_LOOK l;
+  CTUI_LOOK l;
   char err[160];
   CTUI_WM_ICONS_FILTER f = {0};
-  if (ctui_wm_look_parse(sv->cfg->look, &l, err, sizeof err) == 1 &&
-      l.filter.on) {
+  if (ctui_look_parse(sv->cfg->look, &l, err, sizeof err) == 1 && l.filter.on) {
     g_icon_look = l;
     const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     f = (CTUI_WM_ICONS_FILTER){.fn = icon_filter,
                                .arg = &g_icon_look,
                                .size = l.filter.size,
-                               .key = ctui_wm_filter_hash(&l)};
+                               .key = ctui_look_filter_hash(&l)};
     if (data && data[0]) {
       snprintf(f.overrides, sizeof f.overrides, "%s/ctui-wm/looks/%s/icons",
                data, l.name);

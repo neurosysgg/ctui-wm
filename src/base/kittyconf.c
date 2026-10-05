@@ -3,8 +3,8 @@
 
 #include "base/kittyconf.h"
 
-#include "base/json.h"
 #include "base/spawn.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -41,7 +41,7 @@ static long now_ms(void) {
 }
 
 /* everything p writes to its stdout, until EOF or the deadline; 0 on EOF */
-static int read_all(int fd, CTUI_WM_BUF *b, long deadline) {
+static int read_all(int fd, CTUI_BUF *b, long deadline) {
   char buf[4096];
   for (;;) {
     long left = deadline - now_ms();
@@ -64,7 +64,7 @@ static int read_all(int fd, CTUI_WM_BUF *b, long deadline) {
       return -1;
     }
     if (n > 0) {
-      ctui_wm_buf_add(b, buf, (size_t)n);
+      ctui_buf_add(b, buf, (size_t)n);
     }
   }
 }
@@ -73,15 +73,15 @@ int ctui_wm_kitty_conf_check(const char *const *lines, int n, char **why) {
   for (int i = 0; i < n; i++) {
     why[i] = NULL;
   }
-  CTUI_WM_BUF in = {0};
-  ctui_wm_buf_add(&in, "[", 1);
+  CTUI_BUF in = {0};
+  ctui_buf_add(&in, "[", 1);
   for (int i = 0; i < n; i++) {
     if (i) {
-      ctui_wm_buf_add(&in, ",", 1);
+      ctui_buf_add(&in, ",", 1);
     }
-    ctui_wm_json_quote(&in, lines[i]);
+    ctui_json_quote(&in, lines[i]);
   }
-  ctui_wm_buf_add(&in, "]", 1);
+  ctui_buf_add(&in, "]", 1);
 
   const char *argv[] = {"kitty", "+runpy", SCRIPT, NULL};
   CTUI_WM_SPAWN s = {.argv = argv,
@@ -101,33 +101,33 @@ int ctui_wm_kitty_conf_check(const char *const *lines, int n, char **why) {
   p.in = -1;
   free(in.s);
 
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   int rc = w == (ssize_t)in.len
                ? read_all(p.out, &out, now_ms() + KITTY_CONF_TIMEOUT_MS)
                : -1;
   int status = ctui_wm_spawn_wait(&p, 0);
-  CTUI_WM_JSON *doc = NULL;
+  CTUI_JSON *doc = NULL;
   char err[128];
   if (rc == 0 && status == 0 && out.s) {
-    doc = ctui_wm_json_parse(out.s, err, sizeof err);
+    doc = ctui_json_parse(out.s, err, sizeof err);
   }
-  if (doc == NULL || doc->type != CTUI_WM_JSON_ARRAY || doc->count != n) {
+  if (doc == NULL || doc->type != CTUI_JSON_ARRAY || doc->count != n) {
     ctui_logf(E_WRN,
               "[CTUI_WM:KITTY] - kitty didn't check the options (exit %d): "
               "%.200s\n",
               status, out.s ? out.s : "no output");
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     free(out.s);
     return -1;
   }
   for (int i = 0; i < n; i++) {
-    const CTUI_WM_JSON *msgs = &doc->items[i];
-    if (msgs->type == CTUI_WM_JSON_ARRAY && msgs->count > 0) {
-      const char *m = ctui_wm_json_str(&msgs->items[0], "?");
+    const CTUI_JSON *msgs = &doc->items[i];
+    if (msgs->type == CTUI_JSON_ARRAY && msgs->count > 0) {
+      const char *m = ctui_json_str(&msgs->items[0], "?");
       why[i] = strdup(m);
     }
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   free(out.s);
   return 0;
 }

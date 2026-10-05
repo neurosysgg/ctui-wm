@@ -3,9 +3,9 @@
 /* setsid() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "base/json.h"
 #include "base/spawn.h"
 #include "rwm_internal.h"
+#include "json/json.h"
 
 #include <linux/input-event-codes.h>
 #include <signal.h>
@@ -565,11 +565,11 @@ void ctui_wm_rwm_seat_manage(RWM *r, SEAT *s) {
     s->layer_clicked = 0;
     OUT *out = ctui_wm_rwm_out_at(r, s->px, s->py);
     if (out && s->layer_focus == LAYER_ON_DEMAND) {
-      CTUI_WM_BUF b = {0};
-      ctui_wm_buf_printf(&b, "{\"cmd\":\"zone-click\",\"output\":");
-      ctui_wm_json_quote(&b, out->name);
-      ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d}", s->px - out->box.x,
-                         s->py - out->box.y);
+      CTUI_BUF b = {0};
+      ctui_buf_printf(&b, "{\"cmd\":\"zone-click\",\"output\":");
+      ctui_json_quote(&b, out->name);
+      ctui_buf_printf(&b, ",\"x\":%d,\"y\":%d}", s->px - out->box.x,
+                      s->py - out->box.y);
       ctui_wm_rwm_hub_send(r, b.s);
       free(b.s);
     }

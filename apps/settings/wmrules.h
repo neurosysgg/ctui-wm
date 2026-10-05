@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_SETTINGS_WMRULES_H
 #define CTUI_WM_SETTINGS_WMRULES_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <stddef.h>
 
@@ -23,7 +23,7 @@ typedef struct {
 
 /* doc's rules (a parsed config, may be NULL); a rule that isn't an object
  * is left out. 0, or -1 (out of memory) */
-int ctui_wm_rules_load(const CTUI_WM_JSON *doc, CTUI_WM_RULE_LIST *out);
+int ctui_wm_rules_load(const CTUI_JSON *doc, CTUI_WM_RULE_LIST *out);
 void ctui_wm_rules_free(CTUI_WM_RULE_LIST *l);
 
 /* an empty rule appended (every key unsaid): its index, or -1 */

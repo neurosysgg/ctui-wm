@@ -353,18 +353,18 @@ oom:
   return -1;
 }
 
-void ctui_wm_mail_query_text(const CTUI_WM_QUERY *q, CTUI_WM_BUF *out) {
+void ctui_wm_mail_query_text(const CTUI_WM_QUERY *q, CTUI_BUF *out) {
   for (int i = 0; i < q->n; i++) {
     if (i) {
-      ctui_wm_buf_add(out, " ", 1);
+      ctui_buf_add(out, " ", 1);
     }
     const char *s = q->t[i].s;
     if (q->t[i].kind == CTUI_WM_QUERY_ATOM) {
-      ctui_wm_buf_add(out, s, strlen(s));
+      ctui_buf_add(out, s, strlen(s));
     } else if (ctui_wm_imap_quote(out, s) != 0) {
-      ctui_wm_buf_printf(out, "{%zu}", strlen(s));
-      ctui_wm_buf_add(out, s, strlen(s));
+      ctui_buf_printf(out, "{%zu}", strlen(s));
+      ctui_buf_add(out, s, strlen(s));
     }
   }
-  ctui_wm_buf_add(out, "", 0);
+  ctui_buf_add(out, "", 0);
 }

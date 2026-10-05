@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_WEB_FRAMES_H
 #define CTUI_WM_WEB_FRAMES_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -46,9 +46,9 @@ typedef struct {
 
 typedef struct {
   CTUI_WM_FRAME f[CTUI_WM_FRAMES_MAX];
-  int n;            /* f[0] the top set */
-  int panes;        /* the frames, f's order */
-  CTUI_WM_BUF pool; /* "" at offset 0, NUL after each */
+  int n;         /* f[0] the top set */
+  int panes;     /* the frames, f's order */
+  CTUI_BUF pool; /* "" at offset 0, NUL after each */
 } CTUI_WM_FRAMES;
 
 /* the frame set html[0..len) is made of, in out: 1, or 0 if it has none

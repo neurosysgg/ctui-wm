@@ -7,13 +7,14 @@
 
 #include "zone/zone_internal.h"
 
+#include "look/drawn.h"
 #include "widgets/devview.h"
-#include "widgets/drawn.h"
 
 #include "look/lookconf.h"
 
 #include "base/hub.h"
 #include "base/plugin.h"
+#include "widgets/lookicons.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -104,17 +105,17 @@ static int handle_opener(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   struct winsize ws = {0};
   ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   char where[160];
   snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
            ctui_wm_zone_here.zone);
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"zone\":");
-  ctui_wm_json_quote(&b, where);
-  ctui_wm_buf_printf(&b,
-                     ",\"index\":%d,\"col\":%d,\"cols\":%d,\"rows\":%d,"
-                     "\"xpixel\":%d,\"ypixel\":%d}",
-                     index, self->x, ws.ws_col, ws.ws_row, ws.ws_xpixel,
-                     ws.ws_ypixel);
+  ctui_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"zone\":");
+  ctui_json_quote(&b, where);
+  ctui_buf_printf(&b,
+                  ",\"index\":%d,\"col\":%d,\"cols\":%d,\"rows\":%d,"
+                  "\"xpixel\":%d,\"ypixel\":%d}",
+                  index, self->x, ws.ws_col, ws.ws_row, ws.ws_xpixel,
+                  ws.ws_ypixel);
   if (ctui_wm_hub_tell(ctui_wm_hub_socket(), b.s) != 0) {
     ctui_log(E_WRN, "[CTUI_WM:ZONE] - widget popup: no supervisor\n");
   }
@@ -164,7 +165,7 @@ static int plugin_name(const char *name) {
   return 1;
 }
 
-static CTUI_WIDGET *build_plugin(const char *name, const CTUI_WM_JSON *s,
+static CTUI_WIDGET *build_plugin(const char *name, const CTUI_JSON *s,
                                  char *err, size_t cap) {
   static const CTUI_WM_CONFIG empty;
   if (!plugin_name(name)) {
@@ -193,17 +194,17 @@ static CTUI_WIDGET *build_plugin(const char *name, const CTUI_WM_JSON *s,
 
 /* whether content uses a plugin widget anywhere: those may draw kitty
  * pixels, so the zone negotiates kitty graphics for them */
-int ctui_wm_zone_uses_plugin(const CTUI_WM_JSON *v) {
+int ctui_wm_zone_uses_plugin(const CTUI_JSON *v) {
   if (!v) {
     return 0;
   }
-  if (v->type == CTUI_WM_JSON_OBJECT) {
-    const char *name = ctui_wm_json_str(ctui_wm_json_get(v, "widget"), NULL);
+  if (v->type == CTUI_JSON_OBJECT) {
+    const char *name = ctui_json_str(ctui_json_get(v, "widget"), NULL);
     if (name && !builtin(name)) {
       return 1;
     }
   }
-  if (v->type == CTUI_WM_JSON_OBJECT || v->type == CTUI_WM_JSON_ARRAY) {
+  if (v->type == CTUI_JSON_OBJECT || v->type == CTUI_JSON_ARRAY) {
     for (int i = 0; i < v->count; i++) {
       if (ctui_wm_zone_uses_plugin(&v->items[i])) {
         return 1;
@@ -213,11 +214,10 @@ int ctui_wm_zone_uses_plugin(const CTUI_WM_JSON *v) {
   return 0;
 }
 
-CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
+CTUI_WIDGET *ctui_wm_build(const CTUI_JSON *content, char *err,
                            size_t err_cap) {
   int index = g_build_count++;
-  const char *name =
-      ctui_wm_json_str(ctui_wm_json_get(content, "widget"), NULL);
+  const char *name = ctui_json_str(ctui_json_get(content, "widget"), NULL);
   if (!name) {
     snprintf(err, err_cap, "content without a \"widget\" name");
     return NULL;
@@ -256,9 +256,9 @@ void ctui_wm_zone_begin(const CTUI_WM_CONFIG *cfg, const char *screen,
 void ctui_wm_zone_set_look(const CTUI_WM_CONFIG *cfg) {
   /* the widgets draw their controls in it (widgets/drawn.h); a bad one
    * was the supervisor's error at load, text here */
-  CTUI_WM_LOOK look;
+  CTUI_LOOK look;
   char err[160];
-  ctui_wm_drawn_set_look(
-      cfg && ctui_wm_look_parse(cfg->look, &look, err, sizeof err) == 1 ? &look
-                                                                        : NULL);
+  ctui_wm_lookicons_set(
+      cfg && ctui_look_parse(cfg->look, &look, err, sizeof err) == 1 ? &look
+                                                                     : NULL);
 }

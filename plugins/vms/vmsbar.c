@@ -5,7 +5,7 @@
 
 #include "base/config.h"
 #include "base/hub.h"
-#include "widgets/drawn.h"
+#include "look/drawn.h"
 #include "widgets/runtime.h"
 
 #include <libvirt/virterror.h>
@@ -226,10 +226,10 @@ static void bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
   int tw = ctui_utf8_width(tail);
   int bw = self->w - lw - tw - 1;
-  CTUI_WM_CONTROL level = {
-      .kind = CTUI_WM_CTL_LEVEL, .value = pct > 0 ? pct : 0, .max = 100};
-  if (bw > 0 && ctui_wm_drawn_or_text(self, comp, row, lw, &level, bw, NULL, bw,
-                                      b->bar_fg, b->bg)) {
+  CTUI_LOOK_CONTROL level = {
+      .kind = CTUI_LOOK_CTL_LEVEL, .value = pct > 0 ? pct : 0, .max = 100};
+  if (bw > 0 && ctui_drawn_or_text(self, comp, row, lw, &level, bw, NULL, bw,
+                                   b->bar_fg, b->bg)) {
     bw = 0; /* drawn in the look */
   }
   for (int i = 0; i < bw; i++) {
@@ -279,10 +279,10 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   const char *home = getenv("HOME");
-  CTUI_WM_BUF line = {0};
-  ctui_wm_buf_add(&line, "{\"cmd\":\"app\",\"action\":\"tab\",\"cwd\":", 34);
-  ctui_wm_json_quote(&line, home ? home : "/");
-  ctui_wm_buf_add(&line, ",\"argv\":[\"ctui-vms\"]}", 21);
+  CTUI_BUF line = {0};
+  ctui_buf_add(&line, "{\"cmd\":\"app\",\"action\":\"tab\",\"cwd\":", 34);
+  ctui_json_quote(&line, home ? home : "/");
+  ctui_buf_add(&line, ",\"argv\":[\"ctui-vms\"]}", 21);
   if (ctui_wm_hub_tell(ctui_wm_hub_socket(), line.s) != 0) {
     ctui_log(E_WRN, "[CTUI_WM:VMS] - the supervisor isn't answering\n");
   }
@@ -298,11 +298,10 @@ static void setup(CTUI_WIDGET *self) {
   b->timer = ctui_timer_register(50, self, on_timer); /* the first look */
 }
 
-CTUI_WIDGET *ctui_wm_vmsbar_build(const CTUI_WM_JSON *s, char *err,
-                                  size_t cap) {
+CTUI_WIDGET *ctui_wm_vmsbar_build(const CTUI_JSON *s, char *err, size_t cap) {
   CTUI_WM_VMSBAR *b = malloc(sizeof *b);
   *b = ctui_wm_vmsbar_make();
-  double every = ctui_wm_json_num(ctui_wm_json_get(s, "every"), 2);
+  double every = ctui_json_num(ctui_json_get(s, "every"), 2);
   if (every < 0.5 || every > 60) {
     snprintf(err, cap, "vms: \"every\" is seconds, 0.5 to 60");
     free(b);
@@ -310,11 +309,11 @@ CTUI_WIDGET *ctui_wm_vmsbar_build(const CTUI_WM_JSON *s, char *err,
   }
   b->every_ms = (int)(every * 1000);
   snprintf(b->uri, sizeof b->uri, "%s",
-           ctui_wm_json_str(ctui_wm_json_get(s, "uri"), g_default_uri));
-  b->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), b->fg);
-  b->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), b->bg);
-  b->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), b->dim_fg);
-  b->bar_fg = ctui_wm_color(ctui_wm_json_get(s, "bar_fg"), b->bar_fg);
+           ctui_json_str(ctui_json_get(s, "uri"), g_default_uri));
+  b->fg = ctui_wm_color(ctui_json_get(s, "fg"), b->fg);
+  b->bg = ctui_wm_color(ctui_json_get(s, "bg"), b->bg);
+  b->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), b->dim_fg);
+  b->bar_fg = ctui_wm_color(ctui_json_get(s, "bar_fg"), b->bar_fg);
   CTUI_WIDGET *w = malloc(sizeof *w);
   *w = ctui_widget_make(0, 0, 0, 0, b, ctui_wm_vmsbar_render, NULL);
   ctui_wm_after_init(w, setup);

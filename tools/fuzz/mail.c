@@ -113,7 +113,7 @@ static void imap(const uint8_t *data, size_t size) {
   ctui_wm_imap_literal(buf, size);
   free(buf);
   char *text = fuzz_str(data, size);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   if (ctui_wm_imap_quote(&b, text) == 0) {
     FUZZ_CHECK(b.s && !strpbrk(b.s, "\r\n"), "a quoted string with a break");
   }
@@ -151,7 +151,7 @@ static void b64(const uint8_t *data, size_t size) {
 }
 
 static void header(const uint8_t *data, size_t size) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_mail_header_text((const char *)data, size, &b);
   for (size_t i = 0; i < b.len; i++) {
     unsigned char c = (unsigned char)b.s[i];
@@ -230,7 +230,7 @@ static void body(const uint8_t *data, size_t size) {
     return;
   }
   static const char *const enc[] = {"7bit", "quoted-printable", "base64"};
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_mail_text(enc[data[0] % 3], (data[0] & 4) ? "iso-8859-2" : NULL,
                     data[0] & 8, data[0] & 16, (const char *)data + 1, size - 1,
                     &b);
@@ -244,11 +244,11 @@ static void date_name(const uint8_t *data, size_t size) {
   long long t = ctui_wm_mail_date(s);
   char d[32];
   ctui_wm_mail_date_short(t, 1790683200, d, sizeof d);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_mail_mutf7(s, &b);
   FUZZ_CHECK(b.s != NULL, "no name");
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   ctui_wm_mail_ext_value(s, strlen(s), &b);
   FUZZ_CHECK(fuzz_utf8_ok(b.s ? b.s : "", b.len), "an RFC 2231 value not "
                                                   "UTF-8");
@@ -271,7 +271,7 @@ static void hcache(const uint8_t *data, size_t size) {
                  "a subject cut mid-character");
     }
     /* written back, read back the same */
-    CTUI_WM_BUF out = {0};
+    CTUI_BUF out = {0};
     ctui_wm_mail_hcache_box_format("INBOX", &b, &out);
     CTUI_WM_MAIL_BOX r;
     FUZZ_CHECK(out.s &&
@@ -300,7 +300,7 @@ static void hcache(const uint8_t *data, size_t size) {
     for (int i = 1; i < n; i++) {
       FUZZ_CHECK(u[i] > u[i - 1], "a set not ascending");
     }
-    CTUI_WM_BUF b2 = {0};
+    CTUI_BUF b2 = {0};
     ctui_wm_imap_set_of(&b2, u, n);
     unsigned *v;
     int m;
@@ -359,7 +359,7 @@ static void query(const uint8_t *data, size_t size) {
         FUZZ_CHECK(!strpbrk(q.t[i].s, " \r\n\"(){"), "an atom that isn't one");
       }
     }
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     ctui_wm_mail_query_text(&q, &b);
     FUZZ_CHECK(b.s && b.len, "no criteria written");
     free(b.s);
@@ -375,7 +375,7 @@ static void compose(const uint8_t *data, size_t size) {
   int n;
   char err[256];
   if (ctui_wm_mail_addrs(part[0], &v, &n, err, sizeof err) == 0) {
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     for (int i = 0; i < n; i++) {
       FUZZ_CHECK(strchr(v[i].addr, '@') && !strpbrk(v[i].addr, " <>,\r\n"),
                  "a bad address taken: %s", v[i].addr);

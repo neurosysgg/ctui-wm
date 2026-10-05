@@ -325,7 +325,7 @@ void ctui_wm_git_br_delete(void) {
   int n = 0;
   snprintf(g_confirm_arg, sizeof g_confirm_arg, "%s", r->name);
   free(g_confirm_patch.s);
-  g_confirm_patch = (CTUI_WM_BUF){0};
+  g_confirm_patch = (CTUI_BUF){0};
   if (r->kind == CTUI_WM_GIT_R_LOCAL) {
     g_confirm_args[n++] = "branch";
     g_confirm_args[n++] = "-d";

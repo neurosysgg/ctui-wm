@@ -103,7 +103,7 @@ static void test_xml(void) {
                        !ctui_wm_xml_attr(&x, "d", &v, &len),
                    "attributes: quoted (a '>' inside), single, bare");
   ctui_wm_xml_next(&x);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_xml_content(&x, 0, &b);
   CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "A & B \xc3\xa9"),
                    "an element's text, entities decoded");
@@ -129,7 +129,7 @@ static void test_xml(void) {
   const char *nest = "<c type=\"xhtml\"><div><c>in</c><br>x</div></c>after";
   ctui_wm_xml_init(&x, nest, strlen(nest));
   ctui_wm_xml_next(&x);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   ctui_wm_xml_content(&x, 1, &b);
   CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "<div><c>in</c><br>x</div>") &&
                        ctui_wm_xml_next(&x) == CTUI_WM_XML_TEXT &&
@@ -142,9 +142,9 @@ static void test_xml(void) {
 /* --- charsets --- */
 
 static char *utf8(const char *charset, const char *s, size_t n, int *rc) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   *rc = ctui_wm_charset_utf8(charset, s, n, &b);
-  ctui_wm_buf_add(&b, "", 0);
+  ctui_buf_add(&b, "", 0);
   return b.s;
 }
 

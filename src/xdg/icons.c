@@ -5,6 +5,7 @@
 
 #include "base/spawn.h"
 #include "ctui.h"
+#include "look/png.h"
 #include "xdg/icontheme.h"
 #include "xdg/png.h"
 
@@ -78,7 +79,7 @@ static void stop(CTUI_WM_ICONS *ic, int abandon) {
     ic->pid = 0;
   }
   free(ic->out.s);
-  ic->out = (CTUI_WM_BUF){0};
+  ic->out = (CTUI_BUF){0};
   ic->running = -1;
 }
 
@@ -165,14 +166,14 @@ static int find_icon(const char *name, const char *theme_path, char *out,
 static int desktop_icon(const char *app, char *out, size_t cap) {
   const char *home = getenv("HOME"), *data = getenv("XDG_DATA_HOME");
   const char *dirs = getenv("XDG_DATA_DIRS");
-  CTUI_WM_BUF list = {0};
+  CTUI_BUF list = {0};
   if (data && *data) {
-    ctui_wm_buf_printf(&list, "%s", data);
+    ctui_buf_printf(&list, "%s", data);
   } else {
-    ctui_wm_buf_printf(&list, "%s/.local/share", home ? home : "");
+    ctui_buf_printf(&list, "%s/.local/share", home ? home : "");
   }
-  ctui_wm_buf_printf(&list, ":%s",
-                     dirs && *dirs ? dirs : "/usr/local/share:/usr/share");
+  ctui_buf_printf(&list, ":%s",
+                  dirs && *dirs ? dirs : "/usr/local/share:/usr/share");
   int found = 0;
   for (char *save = NULL, *d = strtok_r(list.s, ":", &save); d && !found;
        d = strtok_r(NULL, ":", &save)) {
@@ -293,8 +294,8 @@ static const char *lookup(CTUI_WM_ICONS *ic, const char *kind, const char *a,
   if (!a || !a[0]) {
     return NULL;
   }
-  CTUI_WM_BUF key = {0};
-  ctui_wm_buf_printf(&key, "%s\t%s\t%s", kind, a, b ? b : "");
+  CTUI_BUF key = {0};
+  ctui_buf_printf(&key, "%s\t%s\t%s", kind, a, b ? b : "");
   CTUI_WM_ICON *icon = find(ic, key.s);
   if (!icon) {
     add(ic, key.s, NULL);
@@ -342,14 +343,14 @@ void ctui_wm_icons_dispatch(CTUI_WM_ICONS *ic, const struct pollfd *pfds,
   char buf[4096];
   ssize_t got;
   while ((got = read(ic->fd, buf, sizeof buf)) > 0) {
-    ctui_wm_buf_add(&ic->out, buf, (size_t)got);
+    ctui_buf_add(&ic->out, buf, (size_t)got);
   }
   if (got < 0 && (errno == EAGAIN || errno == EINTR)) {
     return;
   }
   /* EOF: the answer is the first line */
   CTUI_WM_ICON *icon = &ic->icons[ic->running];
-  ctui_wm_buf_add(&ic->out, "", 0);
+  ctui_buf_add(&ic->out, "", 0);
   char *line = ic->out.s;
   line[strcspn(line, "\n")] = '\0';
   free(icon->path);
@@ -363,139 +364,11 @@ void ctui_wm_icons_dispatch(CTUI_WM_ICONS *ic, const struct pollfd *pfds,
   }
 }
 
-/* --- PNG --- */
-
-static uint32_t crc32_of(uint32_t crc, const unsigned char *p, size_t n) {
-  static uint32_t table[256];
-  if (!table[1]) {
-    for (uint32_t i = 0; i < 256; i++) {
-      uint32_t c = i;
-      for (int k = 0; k < 8; k++) {
-        c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-      }
-      table[i] = c;
-    }
-  }
-  crc = ~crc;
-  for (size_t i = 0; i < n; i++) {
-    crc = table[(crc ^ p[i]) & 0xFF] ^ (crc >> 8);
-  }
-  return ~crc;
-}
-
 static void be32(unsigned char *p, uint32_t v) {
   p[0] = (unsigned char)(v >> 24);
   p[1] = (unsigned char)(v >> 16);
   p[2] = (unsigned char)(v >> 8);
   p[3] = (unsigned char)v;
-}
-
-static int chunk(FILE *f, const char *type, const unsigned char *data,
-                 size_t len) {
-  unsigned char head[8], tail[4];
-  be32(head, (uint32_t)len);
-  memcpy(head + 4, type, 4);
-  uint32_t crc = crc32_of(crc32_of(0, head + 4, 4), data, len);
-  be32(tail, crc);
-  return fwrite(head, 1, 8, f) == 8 && fwrite(data, 1, len, f) == len &&
-                 fwrite(tail, 1, 4, f) == 4
-             ? 0
-             : -1;
-}
-
-/* raw as a zlib stream of stored (uncompressed) blocks: what
- * ctui_deflate_compress() declines (past its input cap) still makes a
- * PNG, ~4 bytes a pixel; NULL out of memory */
-static unsigned char *zlib_stored(const unsigned char *raw, size_t len,
-                                  size_t *out_len) {
-  size_t blocks = len / 65535 + 1;
-  unsigned char *z = malloc(2 + blocks * 5 + len + 4);
-  if (!z) {
-    return NULL;
-  }
-  unsigned char *o = z;
-  *o++ = 0x78;
-  *o++ = 0x01;
-  uint32_t a = 1, b = 0;
-  size_t at = 0;
-  do {
-    size_t n = len - at > 65535 ? 65535 : len - at;
-    *o++ = at + n == len; /* BFINAL, BTYPE 00 */
-    o[0] = (unsigned char)n;
-    o[1] = (unsigned char)(n >> 8);
-    o[2] = (unsigned char)~n;
-    o[3] = (unsigned char)(~n >> 8);
-    o += 4;
-    memcpy(o, raw + at, n);
-    o += n;
-    /* Adler-32, the sums reduced every 5552 bytes (zlib's NMAX) */
-    for (size_t i = 0; i < n;) {
-      size_t end = n - i > 5552 ? i + 5552 : n;
-      for (; i < end; i++) {
-        a += raw[at + i];
-        b += a;
-      }
-      a %= 65521;
-      b %= 65521;
-    }
-    at += n;
-  } while (at < len);
-  be32(o, b << 16 | a);
-  o += 4;
-  *out_len = (size_t)(o - z);
-  return z;
-}
-
-int ctui_wm_icons_write_png(const char *path, const unsigned char *rgba, int w,
-                            int h) {
-  if (w <= 0 || h <= 0) {
-    return -1;
-  }
-  /* each row starts with its filter type: 0, none */
-  size_t row = (size_t)w * 4, raw_len = (row + 1) * (size_t)h;
-  unsigned char *raw = malloc(raw_len);
-  if (!raw) {
-    return -1;
-  }
-  for (int y = 0; y < h; y++) {
-    raw[(row + 1) * (size_t)y] = 0;
-    memcpy(raw + (row + 1) * (size_t)y + 1, rgba + row * (size_t)y, row);
-  }
-  size_t z_len;
-  unsigned char *z = ctui_deflate_compress(raw, raw_len, &z_len);
-  if (!z) {
-    /* past ctui's cap (a page's picture): stored, kitty reads it once */
-    z = zlib_stored(raw, raw_len, &z_len);
-  }
-  free(raw);
-  if (!z) {
-    return -1;
-  }
-  /* written next to it and renamed in, so a zone never reads half a file */
-  char tmp[4096 + 32];
-  snprintf(tmp, sizeof tmp, "%s.%ld.tmp", path, (long)getpid());
-  FILE *f = fopen(tmp, "wb");
-  unsigned char ihdr[13];
-  be32(ihdr, (uint32_t)w);
-  be32(ihdr + 4, (uint32_t)h);
-  memcpy(ihdr + 8, "\x08\x06\x00\x00\x00", 5); /* 8-bit RGBA */
-  int r = f && fwrite("\x89PNG\r\n\x1a\n", 1, 8, f) == 8 &&
-                  chunk(f, "IHDR", ihdr, sizeof ihdr) == 0 &&
-                  chunk(f, "IDAT", z, z_len) == 0 &&
-                  chunk(f, "IEND", NULL, 0) == 0
-              ? 0
-              : -1;
-  if (f && fclose(f) != 0) {
-    r = -1;
-  }
-  free(z);
-  if (r == 0 && rename(tmp, path) != 0) {
-    r = -1;
-  }
-  if (r != 0) {
-    unlink(tmp);
-  }
-  return r;
 }
 
 const char *ctui_wm_icons_pixmap(CTUI_WM_ICONS *ic, const unsigned char *rgba,
@@ -522,8 +395,7 @@ const char *ctui_wm_icons_pixmap(CTUI_WM_ICONS *ic, const unsigned char *rgba,
     snprintf(path, sizeof path, "%s/px-%016llx.png", ic->dir,
              (unsigned long long)hash);
     struct stat st;
-    int ok =
-        stat(path, &st) == 0 || ctui_wm_icons_write_png(path, rgba, w, h) == 0;
+    int ok = stat(path, &st) == 0 || ctui_look_png_write(path, rgba, w, h) == 0;
     if (!ok) {
       ctui_logf(E_WRN, "[CTUI_WM:ICONS] - can't write %s\n", path);
     }
@@ -633,7 +505,7 @@ static int filter_file(const CTUI_WM_ICONS *ic, const char *path, char *out,
     }
     unsigned char *dst = malloc((size_t)size * (size_t)size * 4);
     ic->filter.fn(src, w, hh, dst, size, ic->filter.arg);
-    int r = ctui_wm_icons_write_png(want[i].file, dst, size, size);
+    int r = ctui_look_png_write(want[i].file, dst, size, size);
     free(dst);
     if (r != 0) {
       ctui_logf(E_WRN, "[CTUI_WM:ICONS] - can't write %s\n", want[i].file);

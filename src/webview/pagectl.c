@@ -5,7 +5,8 @@
 
 #include "base/config.h"
 #include "look/filter.h"
-#include "widgets/icon.h"
+#include "look/icon.h"
+#include "look/png.h"
 #include "xdg/icons.h"
 
 #include "ctui.h"
@@ -17,50 +18,52 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-CTUI_WM_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper) {
-  CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_BUTTON,
-                       .under = CTUI_WM_CTL_TINT | (paper & 0xffffffu)};
+CTUI_LOOK_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper) {
+  CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_BUTTON,
+                         .under = CTUI_LOOK_CTL_TINT | (paper & 0xffffffu)};
   switch (ctl & CTUI_WM_MARKUP_CTL_KIND) {
   case CTUI_WM_MARKUP_CTL_FIELD:
-    c.kind = CTUI_WM_CTL_FIELD;
+    c.kind = CTUI_LOOK_CTL_FIELD;
     break;
   case CTUI_WM_MARKUP_CTL_SELECT:
-    c.kind = CTUI_WM_CTL_FIELD;
-    c.glyph = CTUI_WM_GLYPH_DOWN;
+    c.kind = CTUI_LOOK_CTL_FIELD;
+    c.glyph = CTUI_LOOK_GLYPH_DOWN;
     break;
   case CTUI_WM_MARKUP_CTL_CHECK:
-    c.kind = CTUI_WM_CTL_CHECK;
+    c.kind = CTUI_LOOK_CTL_CHECK;
     break;
   case CTUI_WM_MARKUP_CTL_RADIO:
-    c.kind = CTUI_WM_CTL_RADIO;
+    c.kind = CTUI_LOOK_CTL_RADIO;
     break;
   case CTUI_WM_MARKUP_CTL_CHIP:
-    c.kind = CTUI_WM_CTL_FRAME;
+    c.kind = CTUI_LOOK_CTL_FRAME;
     break;
   default:
     break;
   }
-  c.flags = ((ctl & CTUI_WM_MARKUP_CTL_ON) ? CTUI_WM_CTL_CHECKED : 0) |
-            ((ctl & CTUI_WM_MARKUP_CTL_OFF) ? CTUI_WM_CTL_OFF : 0) |
-            ((ctl & CTUI_WM_MARKUP_CTL_SEL) ? CTUI_WM_CTL_FOCUSED : 0);
+  c.flags = ((ctl & CTUI_WM_MARKUP_CTL_ON) ? CTUI_LOOK_CTL_CHECKED : 0) |
+            ((ctl & CTUI_WM_MARKUP_CTL_OFF) ? CTUI_LOOK_CTL_OFF : 0) |
+            ((ctl & CTUI_WM_MARKUP_CTL_SEL) ? CTUI_LOOK_CTL_FOCUSED : 0);
   return c;
 }
 
-CTUI_WM_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground) {
-  ground |= CTUI_WM_CTL_TINT;
-  return (CTUI_WM_CONTROL){.kind = CTUI_WM_CTL_BOX,
-                           .box = CTUI_WM_BOX_DOTTED,
-                           .sides = 0xf,
-                           .place = CTUI_WM_BOX_TOP | CTUI_WM_BOX_BOTTOM |
-                                    CTUI_WM_BOX_FLUSH | CTUI_WM_BOX_FLUSH_X,
-                           .tint = ink & CTUI_WM_CTL_TINT ? ink : 0,
-                           .under = ground,
-                           .fill = ground};
+CTUI_LOOK_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground) {
+  ground |= CTUI_LOOK_CTL_TINT;
+  return (CTUI_LOOK_CONTROL){.kind = CTUI_LOOK_CTL_BOX,
+                             .box = CTUI_LOOK_BOX_DOTTED,
+                             .sides = 0xf,
+                             .place = CTUI_LOOK_BOX_TOP | CTUI_LOOK_BOX_BOTTOM |
+                                      CTUI_LOOK_BOX_FLUSH |
+                                      CTUI_LOOK_BOX_FLUSH_X,
+                             .tint = ink & CTUI_LOOK_CTL_TINT ? ink : 0,
+                             .under = ground,
+                             .fill = ground};
 }
 
-_Static_assert((int)CTUI_WM_BOX_FIELD == (int)CTUI_WM_MARKUP_FRAME_FIELD &&
-                   (int)CTUI_WM_BOX_ERROR == (int)CTUI_WM_MARKUP_FRAME_ERROR &&
-                   (int)CTUI_WM_BOX_OUTSET == (int)CTUI_WM_CSS_BORDER_OUTSET,
+_Static_assert((int)CTUI_LOOK_BOX_FIELD == (int)CTUI_WM_MARKUP_FRAME_FIELD &&
+                   (int)CTUI_LOOK_BOX_ERROR ==
+                       (int)CTUI_WM_MARKUP_FRAME_ERROR &&
+                   (int)CTUI_LOOK_BOX_OUTSET == (int)CTUI_WM_CSS_BORDER_OUTSET,
                "a frame's style is its box");
 
 /* the message boxes' icons: information blue, an error red */
@@ -69,53 +72,54 @@ _Static_assert((int)CTUI_WM_BOX_FIELD == (int)CTUI_WM_MARKUP_FRAME_FIELD &&
 /* a picture not there: its icon's hill */
 #define HILL_GREEN 0x208020u
 
-CTUI_WM_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
-                                      uint32_t paper, uint32_t ink,
-                                      uint32_t fill) {
+CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
+                                        uint32_t paper, uint32_t ink,
+                                        uint32_t fill) {
   int top = line == f->first, bottom = line == f->last;
   int ft = f->flush & (CTUI_WM_MARKUP_FLUSH_ROWS | CTUI_WM_MARKUP_FLUSH_TOP);
   int fb = f->flush & (CTUI_WM_MARKUP_FLUSH_ROWS | CTUI_WM_MARKUP_FLUSH_BOTTOM);
   /* its edge rows along their outer side or through the middle, each by
    * its own (padding in the top edge's row, none in the bottom one's) */
   int flush = top && bottom ? ft && fb : top ? ft : bottom ? fb : 0;
-  CTUI_WM_CONTROL c = {
-      .kind = CTUI_WM_CTL_BOX,
+  CTUI_LOOK_CONTROL c = {
+      .kind = CTUI_LOOK_CTL_BOX,
       .span = f->cols,
       .box = f->style,
       .sides = f->sides,
       .place =
-          (uint8_t)((top ? CTUI_WM_BOX_TOP : 0) |
-                    (bottom ? CTUI_WM_BOX_BOTTOM : 0) |
-                    (flush ? CTUI_WM_BOX_FLUSH : 0) |
-                    (top && bottom && ft && !fb ? CTUI_WM_BOX_FLUSH_TOP : 0) |
-                    (f->flush & CTUI_WM_MARKUP_FLUSH_COLS ? CTUI_WM_BOX_FLUSH_X
-                                                          : 0) |
+          (uint8_t)((top ? CTUI_LOOK_BOX_TOP : 0) |
+                    (bottom ? CTUI_LOOK_BOX_BOTTOM : 0) |
+                    (flush ? CTUI_LOOK_BOX_FLUSH : 0) |
+                    (top && bottom && ft && !fb ? CTUI_LOOK_BOX_FLUSH_TOP : 0) |
+                    (f->flush & CTUI_WM_MARKUP_FLUSH_COLS
+                         ? CTUI_LOOK_BOX_FLUSH_X
+                         : 0) |
                     (f->flush & CTUI_WM_MARKUP_FLUSH_LEFT
-                         ? CTUI_WM_BOX_FLUSH_LEFT
+                         ? CTUI_LOOK_BOX_FLUSH_LEFT
                          : 0) |
                     (f->flush & CTUI_WM_MARKUP_FLUSH_RIGHT
-                         ? CTUI_WM_BOX_FLUSH_RIGHT
+                         ? CTUI_LOOK_BOX_FLUSH_RIGHT
                          : 0) |
-                    (f->px >= 2 ? CTUI_WM_BOX_THICK : 0))};
-  if (f->style >= CTUI_WM_BOX_INFO) {
+                    (f->px >= 2 ? CTUI_LOOK_BOX_THICK : 0))};
+  if (f->style >= CTUI_LOOK_BOX_INFO) {
     /* over the box it's in: clear around it */
-    c.tint = f->style == CTUI_WM_BOX_ERROR  ? CTUI_WM_CTL_TINT | ERROR_RED
-             : f->style == CTUI_WM_BOX_INFO ? CTUI_WM_CTL_TINT | INFO_BLUE
-                                            : 0;
+    c.tint = f->style == CTUI_LOOK_BOX_ERROR  ? CTUI_LOOK_CTL_TINT | ERROR_RED
+             : f->style == CTUI_LOOK_BOX_INFO ? CTUI_LOOK_CTL_TINT | INFO_BLUE
+                                              : 0;
   } else {
-    c.under = CTUI_WM_CTL_TINT | (paper & 0xffffffu);
-    c.tint = ink & CTUI_WM_CTL_TINT ? ink : 0;
-    c.fill = fill & CTUI_WM_CTL_TINT ? fill : 0;
+    c.under = CTUI_LOOK_CTL_TINT | (paper & 0xffffffu);
+    c.tint = ink & CTUI_LOOK_CTL_TINT ? ink : 0;
+    c.fill = fill & CTUI_LOOK_CTL_TINT ? fill : 0;
   }
   return c;
 }
 
-/* a cell's foreground as CTUI_WM_CTL_TINT | 0xRRGGBB, 0 when it isn't
+/* a cell's foreground as CTUI_LOOK_CTL_TINT | 0xRRGGBB, 0 when it isn't
  * one in RGB */
 static uint32_t fg_of(CTUI_CELL c) {
   return c.color_mode == CTUI_COLOR_MODE_RGB ||
                  c.color_mode == CTUI_COLOR_MODE_RGB_FG
-             ? CTUI_WM_CTL_TINT | (uint32_t)c.fg_r << 16 |
+             ? CTUI_LOOK_CTL_TINT | (uint32_t)c.fg_r << 16 |
                    (uint32_t)c.fg_g << 8 | c.fg_b
              : 0;
 }
@@ -218,7 +222,7 @@ void ctui_wm_pagectl_pictures_clear(void) {
 static int fitted(const unsigned char *rgba, int w, int h, int fit, int pw,
                   int ph, unsigned char *out) {
   if (fit == CTUI_WM_CSS_FIT_FILL || w <= 0 || h <= 0) {
-    ctui_wm_filter_web(rgba, w, h, out, pw, ph);
+    ctui_look_filter_web(rgba, w, h, out, pw, ph);
     return 0;
   }
   if (fit == CTUI_WM_CSS_FIT_COVER || fit == CTUI_WM_CSS_FIT_NONE) {
@@ -241,7 +245,7 @@ static int fitted(const unsigned char *rgba, int w, int h, int fit, int pw,
              rgba + ((size_t)(y0 + y) * (size_t)w + (size_t)x0) * 4,
              (size_t)cw * 4);
     }
-    ctui_wm_filter_web(cut, cw, ch, out, pw, ph);
+    ctui_look_filter_web(cut, cw, ch, out, pw, ph);
     free(cut);
     return 0;
   }
@@ -261,7 +265,7 @@ static int fitted(const unsigned char *rgba, int w, int h, int fit, int pw,
   if (!small) {
     return -1;
   }
-  ctui_wm_filter_web(rgba, w, h, small, fw, fh);
+  ctui_look_filter_web(rgba, w, h, small, fw, fh);
   memset(out, 0, (size_t)pw * (size_t)ph * 4);
   int x0 = (pw - fw) / 2, y0 = (ph - fh) / 2;
   for (int y = 0; y < fh; y++) {
@@ -293,7 +297,7 @@ static int picture_file(const unsigned char *rgba, int w, int h, uint64_t key,
   mkdir(ctui_wm_runtime_dir(), 0700);
   unsigned char *out = malloc((size_t)pw * (size_t)ph * 4);
   int rc = out ? fitted(rgba, w, h, fit, (int)pw, (int)ph, out) : -1;
-  rc = rc ? rc : ctui_wm_icons_write_png(path, out, (int)pw, (int)ph);
+  rc = rc ? rc : ctui_look_png_write(path, out, (int)pw, (int)ph);
   free(out);
   if (rc != 0) {
     ctui_logf(E_WRN,
@@ -314,7 +318,7 @@ unsigned ctui_wm_pagectl_animation(const unsigned char *rgba, int w, int h,
   key ^= (uint64_t)fit * 0x9e3779b97f4a7c15ULL;
   g_failed[0] = 0;
   int cw, ch;
-  if (!rgba || !ctui_wm_drawn_on() || ctui_wm_drawn_cell_px(&cw, &ch) != 0 ||
+  if (!rgba || !ctui_drawn_on() || ctui_drawn_cell_px(&cw, &ch) != 0 ||
       cols < 1 || rows < 1) {
     return 0;
   }
@@ -327,7 +331,7 @@ unsigned ctui_wm_pagectl_animation(const unsigned char *rgba, int w, int h,
     return 0;
   }
   int placed;
-  unsigned id = ctui_wm_icon_id_placed(path, cols, rows, &placed);
+  unsigned id = ctui_icon_id_placed(path, cols, rows, &placed);
   if (!id || !placed || nmore < 1) {
     return id;
   }
@@ -355,7 +359,7 @@ unsigned ctui_wm_pagectl_picture(const unsigned char *rgba, int w, int h,
 
 void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,
                             uint32_t *out) {
-  const CTUI_WM_LOOK *l = ctui_wm_drawn_look();
+  const CTUI_LOOK *l = ctui_drawn_look();
   for (int i = 0; i < CTUI_WM_CSS_PANELS; i++) {
     out[i] = 0;
   }
@@ -363,24 +367,24 @@ void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,
     return;
   }
   paper &= 0xffffffu;
-  const unsigned char *fc = l->color[CTUI_WM_LOOK_FACE];
+  const unsigned char *fc = l->color[CTUI_LOOK_FACE];
   uint32_t face = (uint32_t)fc[0] << 16 | (uint32_t)fc[1] << 8 | fc[2];
-  out[CTUI_WM_CSS_PANEL_PAPER] = CTUI_WM_CTL_TINT | paper;
-  out[CTUI_WM_CSS_PANEL_LIGHT] = CTUI_WM_CTL_TINT | mix(face, 128, paper);
-  out[CTUI_WM_CSS_PANEL_FACE] = CTUI_WM_CTL_TINT | face;
+  out[CTUI_WM_CSS_PANEL_PAPER] = CTUI_LOOK_CTL_TINT | paper;
+  out[CTUI_WM_CSS_PANEL_LIGHT] = CTUI_LOOK_CTL_TINT | mix(face, 128, paper);
+  out[CTUI_WM_CSS_PANEL_FACE] = CTUI_LOOK_CTL_TINT | face;
   for (int h = CTUI_WM_CSS_HUE_RED; h <= CTUI_WM_CSS_HUE_MAGENTA; h++) {
     /* a hue's pale tint: the theme's colour for it, faint on the paper */
     uint32_t ink =
         fg_of(ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(h)));
     out[CTUI_WM_CSS_PANEL_RED + h - CTUI_WM_CSS_HUE_RED] =
-        ink ? CTUI_WM_CTL_TINT | mix(ink & 0xffffffu, 56, paper) : 0;
+        ink ? CTUI_LOOK_CTL_TINT | mix(ink & 0xffffffu, 56, paper) : 0;
   }
 }
 
 /* the frames shown: a row each, nested ones over those they're in, all
  * under the controls */
 static void frames_draw(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
-                        CTUI_WM_DRAWN_UNDER *u, uint32_t paper) {
+                        CTUI_DRAWN_UNDER *u, uint32_t paper) {
   int w = v->width < self->w ? v->width : self->w;
   /* flat lines in the ink the text tier's box drawing has, or the hue
    * the page gave them */
@@ -403,7 +407,7 @@ static void frames_draw(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
             in[nin - 1].f->col + in[nin - 1].f->cols < f->col + f->cols)) {
       nin--;
     }
-    uint32_t ground = nin ? in[nin - 1].ground : CTUI_WM_CTL_TINT | paper;
+    uint32_t ground = nin ? in[nin - 1].ground : CTUI_LOOK_CTL_TINT | paper;
     uint32_t ink = f->ink ? fg_of(ctui_wm_markup_view_cell(
                                 v, ctui_wm_markup_hue_role(f->ink)))
                           : dim;
@@ -423,49 +427,48 @@ static void frames_draw(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
       const CTUI_WM_MARKUP_IMAGE *im;
       int nim = v->doc ? ctui_wm_markup_images(v->doc, &im) : 0;
       int iframe = f->img >= 0 && f->img < nim && im[f->img].iframe;
-      if (f->first >= v->top && f->cols >= CTUI_WM_DRAWN_PICTO_COLS &&
-          !iframe) {
-        CTUI_WM_CONTROL ic = {.kind = CTUI_WM_CTL_PICTO,
-                              .picto = CTUI_WM_PICTO_IMAGE,
-                              .tint = CTUI_WM_CTL_TINT | HILL_GREEN};
-        ctui_wm_drawn_under_z(u, self, f->first - v->top, f->col, &ic,
-                              CTUI_WM_DRAWN_PICTO_COLS, 1,
-                              CTUI_WM_DRAWN_UNDER_Z - 63 + f->depth);
+      if (f->first >= v->top && f->cols >= CTUI_DRAWN_PICTO_COLS && !iframe) {
+        CTUI_LOOK_CONTROL ic = {.kind = CTUI_LOOK_CTL_PICTO,
+                                .picto = CTUI_LOOK_PICTO_IMAGE,
+                                .tint = CTUI_LOOK_CTL_TINT | HILL_GREEN};
+        ctui_drawn_under_z(u, self, f->first - v->top, f->col, &ic,
+                           CTUI_DRAWN_PICTO_COLS, 1,
+                           CTUI_DRAWN_UNDER_Z - 63 + f->depth);
       }
       pic = *f;
-      pic.style = CTUI_WM_BOX_INSET;
+      pic.style = CTUI_LOOK_BOX_INSET;
       f = &pic;
     }
     for (int li = f->first > v->top ? f->first : v->top;
          li <= f->last && li < v->top + self->h && cols > 0; li++) {
-      CTUI_WM_CONTROL c = ctui_wm_pagectl_frame(f, li, ground, ink, fill);
-      ctui_wm_drawn_under_z(u, self, li - v->top, f->col, &c, cols, 1,
-                            CTUI_WM_DRAWN_UNDER_Z - 64 + f->depth);
+      CTUI_LOOK_CONTROL c = ctui_wm_pagectl_frame(f, li, ground, ink, fill);
+      ctui_drawn_under_z(u, self, li - v->top, f->col, &c, cols, 1,
+                         CTUI_DRAWN_UNDER_Z - 64 + f->depth);
     }
   }
 }
 
 void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
-                          CTUI_COMPOSITOR *comp, CTUI_WM_DRAWN_UNDER *u,
+                          CTUI_COMPOSITOR *comp, CTUI_DRAWN_UNDER *u,
                           uint32_t paper) {
-  v->controls = ctui_wm_drawn_on();
+  v->controls = ctui_drawn_on();
   ctui_wm_pagectl_panels(v, paper, v->panels);
   ctui_wm_markup_view_draw(v, self, comp);
-  ctui_wm_drawn_under_begin(u);
+  ctui_drawn_under_begin(u);
   if (v->controls) {
     frames_draw(v, self, u, paper);
   }
   for (int i = 0; v->controls && i < v->nctls; i++) {
     const CTUI_WM_MARKUP_VIEW_CTL *k = &v->ctls[i];
-    CTUI_WM_CONTROL c =
+    CTUI_LOOK_CONTROL c =
         k->ctl == CTUI_WM_MARKUP_CTL_FOCUS
             ? ctui_wm_pagectl_focus(
-                  k->ink, k->ground ? k->ground : CTUI_WM_CTL_TINT | paper)
+                  k->ink, k->ground ? k->ground : CTUI_LOOK_CTL_TINT | paper)
             : ctui_wm_pagectl_control(k->ctl, paper);
     if (k->ctl == CTUI_WM_MARKUP_CTL_FOCUS) {
       c.span = k->cols;
     }
-    ctui_wm_drawn_under(u, self, k->row, k->col, &c, k->cols);
+    ctui_drawn_under(u, self, k->row, k->col, &c, k->cols);
   }
-  ctui_wm_drawn_under_end(u);
+  ctui_drawn_under_end(u);
 }

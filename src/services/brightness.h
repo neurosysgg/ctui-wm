@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_BRIGHTNESS_H
 #define CTUI_WM_BRIGHTNESS_H
 
-#include "base/buf.h"
 #include "base/bus.h"
+#include "json/buf.h"
 
 /* Monitor brightness, the way Plasma's brightness sliders do it:
  * powerdevil's org.kde.ScreenBrightness on the session bus, one object per
@@ -55,7 +55,7 @@ struct CTUI_WM_BRIGHTNESS {
   void *userdata;
   /* more rows after the monitors' (a plugin's lights): display objects,
    * each after a ',' when *n is non-zero (counted up) */
-  void (*more)(CTUI_WM_BUF *out, int *n, void *userdata);
+  void (*more)(CTUI_BUF *out, int *n, void *userdata);
   void *more_data;
   /* set by ctui_wm_brightness_bus() */
   sd_bus *bus;
@@ -69,7 +69,7 @@ struct CTUI_WM_BRIGHTNESS {
   int local, job, job_fd;
   int job_pidfd; /* a pidfd: the supervisor's waitpid(-1) may reap it */
   char *job_display;
-  CTUI_WM_BUF job_out;
+  CTUI_BUF job_out;
 };
 
 void ctui_wm_brightness_init(CTUI_WM_BRIGHTNESS *br);
@@ -84,7 +84,7 @@ int ctui_wm_brightness_percent(const CTUI_WM_DISPLAY *d);
 
 /* ,"displays":[{"name","label","percent","internal"}], the loaded ones:
  * a JSON member for battery.h's snapshot */
-void ctui_wm_brightness_json(const CTUI_WM_BRIGHTNESS *br, CTUI_WM_BUF *out);
+void ctui_wm_brightness_json(const CTUI_WM_BRIGHTNESS *br, CTUI_BUF *out);
 
 /* follows powerdevil's displays on bus (the session bus). 0 on success. */
 int ctui_wm_brightness_bus(CTUI_WM_BRIGHTNESS *br, sd_bus *bus);

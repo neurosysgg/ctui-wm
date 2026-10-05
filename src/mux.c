@@ -29,14 +29,13 @@ const char *ctui_wm_mux_layout_label(const char *name) {
   return "Split";
 }
 
-static int json_int(const CTUI_WM_JSON *obj, const char *key) {
-  return ctui_wm_json_int(ctui_wm_json_get(obj, key), 0);
+static int json_int(const CTUI_JSON *obj, const char *key) {
+  return ctui_json_int(ctui_json_get(obj, key), 0);
 }
 
-static int is_strip(const CTUI_WM_JSON *win) {
-  const char *v = ctui_wm_json_str(
-      ctui_wm_json_get(ctui_wm_json_get(win, "user_vars"), CTUI_WM_STRIP_VAR),
-      "");
+static int is_strip(const CTUI_JSON *win) {
+  const char *v = ctui_json_str(
+      ctui_json_get(ctui_json_get(win, "user_vars"), CTUI_WM_STRIP_VAR), "");
   return strcmp(v, CTUI_WM_STRIP_VALUE) == 0;
 }
 
@@ -52,14 +51,14 @@ static CTUI_WM_MUX_WINDOW *find_window(const CTUI_WM_MUX_TAB *t, int id) {
 /* the window the user was last in: the active one unless that's the
  * strip, else the newest non-strip entry of kitty's focus history (which
  * lists previously active windows, oldest first) */
-static int last_real_window(CTUI_WM_MUX_TAB *t, const CTUI_WM_JSON *tab,
+static int last_real_window(CTUI_WM_MUX_TAB *t, const CTUI_JSON *tab,
                             int active) {
   if (active && active != t->strip) {
     return active;
   }
-  const CTUI_WM_JSON *hist = ctui_wm_json_get(tab, "active_window_history");
+  const CTUI_JSON *hist = ctui_json_get(tab, "active_window_history");
   for (int i = hist ? hist->count - 1 : -1; i >= 0; i--) {
-    int id = ctui_wm_json_int(&hist->items[i], 0);
+    int id = ctui_json_int(&hist->items[i], 0);
     CTUI_WM_MUX_WINDOW *w = find_window(t, id);
     if (w && !w->is_strip) {
       return id;
@@ -123,16 +122,15 @@ int ctui_wm_mux_groups_parse(const char *s, CTUI_WM_MUX_GROUP **out) {
 }
 
 char *ctui_wm_mux_groups_format(const CTUI_WM_MUX_GROUP *g, int depth) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "", 0);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "", 0);
   for (int i = 0; i < depth; i++) {
-    ctui_wm_buf_printf(&b, "%s%d,%d,", i ? "/" : "", g[i].id,
-                       g[i].folded ? 1 : 0);
+    ctui_buf_printf(&b, "%s%d,%d,", i ? "/" : "", g[i].id, g[i].folded ? 1 : 0);
     for (const char *c = g[i].name ? g[i].name : ""; *c; c++) {
       if (*c == '%' || *c == ',' || *c == '/') {
-        ctui_wm_buf_printf(&b, "%%%02X", (unsigned char)*c);
+        ctui_buf_printf(&b, "%%%02X", (unsigned char)*c);
       } else {
-        ctui_wm_buf_add(&b, c, 1);
+        ctui_buf_add(&b, c, 1);
       }
     }
   }
@@ -148,19 +146,19 @@ static CTUI_WM_MUX_GROUP *groups_dup(const CTUI_WM_MUX_GROUP *g, int depth) {
   return out;
 }
 
-static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs);
+static void from_tabs(CTUI_WM_MUX *mux, const CTUI_JSON *tabs);
 
 /* window_id's place in the tab's "groups" (kitty's layout order, which a
  * move_window swap changes; "windows" keeps the order they were made) */
-static int group_pos(const CTUI_WM_JSON *tab, int window_id) {
-  const CTUI_WM_JSON *groups = ctui_wm_json_get(tab, "groups");
+static int group_pos(const CTUI_JSON *tab, int window_id) {
+  const CTUI_JSON *groups = ctui_json_get(tab, "groups");
   int pos = 0;
   for (int i = 0;
-       groups && groups->type == CTUI_WM_JSON_ARRAY && i < groups->count; i++) {
-    const CTUI_WM_JSON *wins = ctui_wm_json_get(&groups->items[i], "windows");
-    for (int j = 0; wins && wins->type == CTUI_WM_JSON_ARRAY && j < wins->count;
+       groups && groups->type == CTUI_JSON_ARRAY && i < groups->count; i++) {
+    const CTUI_JSON *wins = ctui_json_get(&groups->items[i], "windows");
+    for (int j = 0; wins && wins->type == CTUI_JSON_ARRAY && j < wins->count;
          j++, pos++) {
-      if (ctui_wm_json_int(&wins->items[j], 0) == window_id) {
+      if (ctui_json_int(&wins->items[j], 0) == window_id) {
         return pos;
       }
     }
@@ -170,7 +168,7 @@ static int group_pos(const CTUI_WM_JSON *tab, int window_id) {
 
 /* t's windows in layout order, so panes count (super+N, the strip) the way
  * they sit on screen */
-static void order_by_groups(CTUI_WM_MUX_TAB *t, const CTUI_WM_JSON *tab) {
+static void order_by_groups(CTUI_WM_MUX_TAB *t, const CTUI_JSON *tab) {
   for (int i = 1; i < t->window_count; i++) { /* insertion: stable, few */
     CTUI_WM_MUX_WINDOW w = t->windows[i];
     int p = group_pos(tab, w.id), j = i;
@@ -182,55 +180,55 @@ static void order_by_groups(CTUI_WM_MUX_TAB *t, const CTUI_WM_JSON *tab) {
   }
 }
 
-int ctui_wm_mux_from_ls(CTUI_WM_MUX *mux, CTUI_WM_JSON *ls) {
+int ctui_wm_mux_from_ls(CTUI_WM_MUX *mux, CTUI_JSON *ls) {
   memset(mux, 0, sizeof(*mux));
-  const CTUI_WM_JSON *tabs = ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count
-                                 ? ctui_wm_json_get(&ls->items[0], "tabs")
-                                 : NULL;
-  int ok = tabs && tabs->type == CTUI_WM_JSON_ARRAY;
+  const CTUI_JSON *tabs = ls && ls->type == CTUI_JSON_ARRAY && ls->count
+                              ? ctui_json_get(&ls->items[0], "tabs")
+                              : NULL;
+  int ok = tabs && tabs->type == CTUI_JSON_ARRAY;
   if (ok) {
     from_tabs(mux, tabs);
   }
-  ctui_wm_json_free(ls);
+  ctui_json_free(ls);
   return ok ? 0 : -1;
 }
 
-static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
-  const CTUI_WM_JSON *strip_cmdline = NULL;
+static void from_tabs(CTUI_WM_MUX *mux, const CTUI_JSON *tabs) {
+  const CTUI_JSON *strip_cmdline = NULL;
   mux->tabs =
       calloc((size_t)(tabs->count ? tabs->count : 1), sizeof(*mux->tabs));
   mux->tab_count = tabs->count;
   for (int i = 0; i < tabs->count; i++) {
-    const CTUI_WM_JSON *tab = &tabs->items[i];
+    const CTUI_JSON *tab = &tabs->items[i];
     CTUI_WM_MUX_TAB *t = &mux->tabs[i];
     t->id = json_int(tab, "id");
-    t->is_active = ctui_wm_json_bool(ctui_wm_json_get(tab, "is_active"), 0);
+    t->is_active = ctui_json_bool(ctui_json_get(tab, "is_active"), 0);
 
-    const CTUI_WM_JSON *wins = ctui_wm_json_get(tab, "windows");
-    int n = wins && wins->type == CTUI_WM_JSON_ARRAY ? wins->count : 0;
+    const CTUI_JSON *wins = ctui_json_get(tab, "windows");
+    int n = wins && wins->type == CTUI_JSON_ARRAY ? wins->count : 0;
     t->windows = calloc((size_t)(n ? n : 1), sizeof(*t->windows));
     t->window_count = n;
     int active = 0;
-    const CTUI_WM_JSON *strip_win = NULL;
+    const CTUI_JSON *strip_win = NULL;
     int strip_top = 0;
     for (int j = 0; j < n; j++) {
-      const CTUI_WM_JSON *win = &wins->items[j];
+      const CTUI_JSON *win = &wins->items[j];
       CTUI_WM_MUX_WINDOW *w = &t->windows[j];
       w->id = json_int(win, "id");
       w->is_strip = is_strip(win);
       /* kitty flags the active window of every tab while the panel has
        * keyboard focus; only the visible tab's counts */
-      w->is_focused = t->is_active &&
-                      ctui_wm_json_bool(ctui_wm_json_get(win, "is_focused"), 0);
+      w->is_focused =
+          t->is_active && ctui_json_bool(ctui_json_get(win, "is_focused"), 0);
       mux->focused |= w->is_focused;
       w->lines = json_int(win, "lines");
-      w->title = dup(ctui_wm_json_str(ctui_wm_json_get(win, "title"), ""));
-      w->cwd = dup(ctui_wm_json_str(ctui_wm_json_get(win, "cwd"), NULL));
-      double at = ctui_wm_json_num(ctui_wm_json_get(win, "last_focused_at"), 0);
+      w->title = dup(ctui_json_str(ctui_json_get(win, "title"), ""));
+      w->cwd = dup(ctui_json_str(ctui_json_get(win, "cwd"), NULL));
+      double at = ctui_json_num(ctui_json_get(win, "last_focused_at"), 0);
       if (!w->is_strip && at > t->focused_at) {
         t->focused_at = at;
       }
-      if (ctui_wm_json_bool(ctui_wm_json_get(win, "is_active"), 0)) {
+      if (ctui_json_bool(ctui_json_get(win, "is_active"), 0)) {
         active = w->id;
       }
       if (!w->is_strip) {
@@ -252,11 +250,10 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
     }
     order_by_groups(t, tab);
     if (strip_win) {
-      const CTUI_WM_JSON *win = strip_win;
-      const char *panes =
-          ctui_wm_json_str(ctui_wm_json_get(ctui_wm_json_get(win, "user_vars"),
-                                            CTUI_WM_PANES_VAR),
-                           "");
+      const CTUI_JSON *win = strip_win;
+      const char *panes = ctui_json_str(
+          ctui_json_get(ctui_json_get(win, "user_vars"), CTUI_WM_PANES_VAR),
+          "");
       t->panes_folded = panes[0] == '1';
       const char *comma = strchr(panes, ',');
       const char *name = comma ? strchr(comma + 1, ',') : NULL;
@@ -266,12 +263,12 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
                 : dup("");
       t->panes_name = dup(name ? name + 1 : "");
       t->depth = ctui_wm_mux_groups_parse(
-          ctui_wm_json_str(ctui_wm_json_get(ctui_wm_json_get(win, "user_vars"),
-                                            CTUI_WM_GROUP_VAR),
-                           ""),
+          ctui_json_str(
+              ctui_json_get(ctui_json_get(win, "user_vars"), CTUI_WM_GROUP_VAR),
+              ""),
           &t->groups);
-      const CTUI_WM_JSON *cmd = ctui_wm_json_get(win, "cmdline");
-      if (cmd && cmd->type == CTUI_WM_JSON_ARRAY && cmd->count) {
+      const CTUI_JSON *cmd = ctui_json_get(win, "cmdline");
+      if (cmd && cmd->type == CTUI_JSON_ARRAY && cmd->count) {
         strip_cmdline = cmd;
       }
     }
@@ -282,19 +279,19 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
     t->last = last_real_window(t, tab, active);
     CTUI_WM_MUX_WINDOW *last = find_window(t, t->last);
     t->title = dup(last ? last->title
-                        : ctui_wm_json_str(ctui_wm_json_get(tab, "title"), ""));
+                        : ctui_json_str(ctui_json_get(tab, "title"), ""));
   }
   if (strip_cmdline) {
     mux->strip_argv =
         calloc((size_t)strip_cmdline->count + 1, sizeof(*mux->strip_argv));
     for (int i = 0; i < strip_cmdline->count; i++) {
-      mux->strip_argv[i] = dup(ctui_wm_json_str(&strip_cmdline->items[i], ""));
+      mux->strip_argv[i] = dup(ctui_json_str(&strip_cmdline->items[i], ""));
     }
   }
 }
 
 int ctui_wm_mux_load(CTUI_WM_MUX *mux, const CTUI_WM_KITTY *k) {
-  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(k);
+  CTUI_JSON *ls = ctui_wm_kitty_ls(k);
   if (!ls) {
     memset(mux, 0, sizeof(*mux));
     return -1;
@@ -373,7 +370,7 @@ int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
   /* the strip itself stays in kitty's cwd (it writes ctui.log there); it
    * hands the shell's cwd (and command) on via the environment */
   char cwd_env[4200];
-  CTUI_WM_BUF cmd_env = {0};
+  CTUI_BUF cmd_env = {0};
   const char *env[3] = {NULL};
   int n = 0;
   snprintf(cwd_env, sizeof cwd_env, "CTUI_WM_SHELL_CWD=%s", cwd ? cwd : "");
@@ -381,7 +378,7 @@ int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
     env[n++] = cwd_env;
   }
   if (cmd) {
-    ctui_wm_buf_printf(&cmd_env, "CTUI_WM_SHELL_CMD=%s", cmd);
+    ctui_buf_printf(&cmd_env, "CTUI_WM_SHELL_CMD=%s", cmd);
     env[n++] = cmd_env.s;
   }
 
@@ -389,10 +386,10 @@ int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
    * the strip tags itself once its SIGUSR1 handler is in place. The group
    * var is fine: a new tab joins the active one's groups */
   CTUI_WM_MUX_TAB *at = ctui_wm_mux_active_tab(mux);
-  CTUI_WM_BUF group = {0};
+  CTUI_BUF group = {0};
   if (at && at->depth) {
     char *path = ctui_wm_mux_groups_format(at->groups, at->depth);
-    ctui_wm_buf_printf(&group, "%s=%s", CTUI_WM_GROUP_VAR, path);
+    ctui_buf_printf(&group, "%s=%s", CTUI_WM_GROUP_VAR, path);
     free(path);
   }
   CTUI_WM_LAUNCH spec = {.type = "tab",
@@ -515,10 +512,10 @@ int ctui_wm_mux_set_panes(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
   if (folded < 0) {
     folded = !tab->panes_folded;
   }
-  CTUI_WM_BUF var = {0};
-  ctui_wm_buf_printf(&var, "%s=%d,%s,%s", CTUI_WM_PANES_VAR, folded,
-                     layout ? layout : tab->panes_layout,
-                     name ? name : tab->panes_name);
+  CTUI_BUF var = {0};
+  ctui_buf_printf(&var, "%s=%d,%s,%s", CTUI_WM_PANES_VAR, folded,
+                  layout ? layout : tab->panes_layout,
+                  name ? name : tab->panes_name);
   int rc = ctui_wm_kitty_set_var(k, tab->strip, var.s);
   free(var.s);
   return rc;
@@ -541,9 +538,9 @@ int ctui_wm_mux_rename_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
   CTUI_WM_KITTY_FIELD f[] = {CTUI_WM_KF_STR("match", match),
                              CTUI_WM_KF_BOOL("temporary", 0),
                              CTUI_WM_KF_STR("title", name)};
-  CTUI_WM_JSON *data = NULL;
+  CTUI_JSON *data = NULL;
   int rc = ctui_wm_kitty_send(k, "set-window-title", f, *name ? 3 : 2, &data);
-  ctui_wm_json_free(data);
+  ctui_json_free(data);
   return rc;
 }
 
@@ -552,17 +549,17 @@ const char *ctui_wm_mux_tab_name(const CTUI_WM_MUX_TAB *tab) {
 }
 
 /* s cut to CTUI_WM_MUX_SUMMARY_COLS columns, quoted */
-static void quote_cut(CTUI_WM_BUF *out, const char *s) {
+static void quote_cut(CTUI_BUF *out, const char *s) {
   size_t n = ctui_utf8_prefix(s, CTUI_WM_MUX_SUMMARY_COLS, NULL);
   char *cut = malloc(n + 1);
   memcpy(cut, s, n);
   cut[n] = '\0';
-  ctui_wm_json_quote(out, cut);
+  ctui_json_quote(out, cut);
   free(cut);
 }
 
-void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "[", 1);
+void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_BUF *out) {
+  ctui_buf_add(out, "[", 1);
   int sent = 0;
   for (int i = 0; i < mux->tab_count; i++) {
     const CTUI_WM_MUX_TAB *t = &mux->tabs[i];
@@ -581,26 +578,25 @@ void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_WM_BUF *out) {
                mux->tabs[i + count].groups[d].id == t->groups[d].id) {
           count++;
         }
-        ctui_wm_buf_printf(out, "%s{\"group\":%d,\"name\":", sent++ ? "," : "",
-                           t->groups[d].id);
+        ctui_buf_printf(out, "%s{\"group\":%d,\"name\":", sent++ ? "," : "",
+                        t->groups[d].id);
         quote_cut(out, t->groups[d].name ? t->groups[d].name : "");
-        ctui_wm_buf_printf(out, ",\"depth\":%d,\"folded\":%s,\"count\":%d}", d,
-                           t->groups[d].folded ? "true" : "false", count);
+        ctui_buf_printf(out, ",\"depth\":%d,\"folded\":%s,\"count\":%d}", d,
+                        t->groups[d].folded ? "true" : "false", count);
       }
       hidden |= t->groups[d].folded;
     }
     if (hidden && !t->is_active) {
       continue;
     }
-    ctui_wm_buf_printf(out, "%s{\"tab\":%d,\"title\":", sent++ ? "," : "",
-                       t->id);
+    ctui_buf_printf(out, "%s{\"tab\":%d,\"title\":", sent++ ? "," : "", t->id);
     quote_cut(out, ctui_wm_mux_tab_name(t));
-    ctui_wm_buf_printf(out,
-                       ",\"depth\":%d,\"panes\":%d,\"folded\":%s,"
-                       "\"active\":%s}",
-                       t->depth, t->panes,
-                       t->panes >= 2 && t->panes_folded ? "true" : "false",
-                       t->is_active ? "true" : "false");
+    ctui_buf_printf(out,
+                    ",\"depth\":%d,\"panes\":%d,\"folded\":%s,"
+                    "\"active\":%s}",
+                    t->depth, t->panes,
+                    t->panes >= 2 && t->panes_folded ? "true" : "false",
+                    t->is_active ? "true" : "false");
     /* a split tab: its panes below it, as a group's tabs (folded: the one
      * you're in) */
     for (int j = 0; t->panes >= 2 && j < t->window_count; j++) {
@@ -609,14 +605,14 @@ void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_WM_BUF *out) {
           (t->panes_folded && !(t->is_active && w->id == t->last))) {
         continue;
       }
-      ctui_wm_buf_printf(out, ",{\"tab\":%d,\"window\":%d,\"title\":", t->id,
-                         w->id);
+      ctui_buf_printf(out, ",{\"tab\":%d,\"window\":%d,\"title\":", t->id,
+                      w->id);
       quote_cut(out, w->title ? w->title : "");
-      ctui_wm_buf_printf(out, ",\"depth\":%d,\"active\":%s}", t->depth + 1,
-                         t->is_active && w->id == t->last ? "true" : "false");
+      ctui_buf_printf(out, ",\"depth\":%d,\"active\":%s}", t->depth + 1,
+                      t->is_active && w->id == t->last ? "true" : "false");
     }
   }
-  ctui_wm_buf_add(out, "]", 1);
+  ctui_buf_add(out, "]", 1);
 }
 
 /* --- arranging a tab's windows --- */
@@ -654,12 +650,12 @@ int ctui_wm_mux_arrange_plan(const char *name, int n, CTUI_WM_MUX_CELL *cells,
   return total;
 }
 
-static int group_of(const CTUI_WM_JSON *tab, int window_id) {
-  const CTUI_WM_JSON *groups = ctui_wm_json_get(tab, "groups");
+static int group_of(const CTUI_JSON *tab, int window_id) {
+  const CTUI_JSON *groups = ctui_json_get(tab, "groups");
   for (int i = 0; groups && i < groups->count; i++) {
-    const CTUI_WM_JSON *wins = ctui_wm_json_get(&groups->items[i], "windows");
+    const CTUI_JSON *wins = ctui_json_get(&groups->items[i], "windows");
     for (int j = 0; wins && j < wins->count; j++) {
-      if (ctui_wm_json_int(&wins->items[j], 0) == window_id) {
+      if (ctui_json_int(&wins->items[j], 0) == window_id) {
         return json_int(&groups->items[i], "id");
       }
     }
@@ -667,36 +663,36 @@ static int group_of(const CTUI_WM_JSON *tab, int window_id) {
   return 0;
 }
 
-static int is_leaf(const CTUI_WM_JSON *v, int group) {
-  return v && v->type == CTUI_WM_JSON_NUMBER && ctui_wm_json_int(v, 0) == group;
+static int is_leaf(const CTUI_JSON *v, int group) {
+  return v && v->type == CTUI_JSON_NUMBER && ctui_json_int(v, 0) == group;
 }
 
 /* the pair holding group as a direct child, both children present */
-static const CTUI_WM_JSON *pair_of(const CTUI_WM_JSON *pair, int group) {
-  if (!pair || pair->type != CTUI_WM_JSON_OBJECT) {
+static const CTUI_JSON *pair_of(const CTUI_JSON *pair, int group) {
+  if (!pair || pair->type != CTUI_JSON_OBJECT) {
     return NULL;
   }
-  const CTUI_WM_JSON *one = ctui_wm_json_get(pair, "one");
-  const CTUI_WM_JSON *two = ctui_wm_json_get(pair, "two");
+  const CTUI_JSON *one = ctui_json_get(pair, "one");
+  const CTUI_JSON *two = ctui_json_get(pair, "two");
   if ((is_leaf(one, group) || is_leaf(two, group)) && one && two) {
     return pair;
   }
-  const CTUI_WM_JSON *in = pair_of(one, group);
+  const CTUI_JSON *in = pair_of(one, group);
   return in ? in : pair_of(two, group);
 }
 
-int ctui_wm_mux_split_of(const CTUI_WM_JSON *tab, int window_id, int *top) {
+int ctui_wm_mux_split_of(const CTUI_JSON *tab, int window_id, int *top) {
   *top = 0;
   int group = group_of(tab, window_id);
-  const CTUI_WM_JSON *root =
-      ctui_wm_json_get(ctui_wm_json_get(tab, "layout_state"), "pairs");
-  const CTUI_WM_JSON *pair = group ? pair_of(root, group) : NULL;
+  const CTUI_JSON *root =
+      ctui_json_get(ctui_json_get(tab, "layout_state"), "pairs");
+  const CTUI_JSON *pair = group ? pair_of(root, group) : NULL;
   if (!pair) {
     return -1;
   }
-  int horizontal = ctui_wm_json_bool(ctui_wm_json_get(pair, "horizontal"), 1);
-  *top = pair == root && !horizontal &&
-         is_leaf(ctui_wm_json_get(pair, "one"), group);
+  int horizontal = ctui_json_bool(ctui_json_get(pair, "horizontal"), 1);
+  *top =
+      pair == root && !horizontal && is_leaf(ctui_json_get(pair, "one"), group);
   return horizontal;
 }
 
@@ -704,17 +700,17 @@ int ctui_wm_mux_split_of(const CTUI_WM_JSON *tab, int window_id, int *top) {
  * ctui_wm_mux_split_of()); -2 if kitty didn't answer */
 static int split_now(const CTUI_WM_KITTY *k, int tab_id, int window_id,
                      int *top) {
-  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(k);
-  const CTUI_WM_JSON *tabs = ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count
-                                 ? ctui_wm_json_get(&ls->items[0], "tabs")
-                                 : NULL;
+  CTUI_JSON *ls = ctui_wm_kitty_ls(k);
+  const CTUI_JSON *tabs = ls && ls->type == CTUI_JSON_ARRAY && ls->count
+                              ? ctui_json_get(&ls->items[0], "tabs")
+                              : NULL;
   int rc = -2;
   for (int i = 0; tabs && i < tabs->count; i++) {
     if (json_int(&tabs->items[i], "id") == tab_id) {
       rc = ctui_wm_mux_split_of(&tabs->items[i], window_id, top);
     }
   }
-  ctui_wm_json_free(ls);
+  ctui_json_free(ls);
   return rc;
 }
 
@@ -1079,8 +1075,8 @@ int ctui_wm_mux_regroup_apply(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
     char *was = ctui_wm_mux_groups_format(t->groups, t->depth);
     char *now = ctui_wm_mux_groups_format(r->paths[i], r->depths[i]);
     if (strcmp(was, now) != 0 && t->strip) {
-      CTUI_WM_BUF var = {0};
-      ctui_wm_buf_printf(&var, "%s=%s", CTUI_WM_GROUP_VAR, now);
+      CTUI_BUF var = {0};
+      ctui_buf_printf(&var, "%s=%s", CTUI_WM_GROUP_VAR, now);
       rc |= ctui_wm_kitty_set_var(k, t->strip, var.s);
       free(var.s);
     }
@@ -1226,10 +1222,10 @@ int ctui_wm_mux_unsplit(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
   if (!t || t->panes < 2 || !mux->strip_argv || !mux->strip_argv[0]) {
     return -1;
   }
-  CTUI_WM_BUF group = {0};
+  CTUI_BUF group = {0};
   if (t->depth) {
     char *path = ctui_wm_mux_groups_format(t->groups, t->depth);
-    ctui_wm_buf_printf(&group, "%s=%s", CTUI_WM_GROUP_VAR, path);
+    ctui_buf_printf(&group, "%s=%s", CTUI_WM_GROUP_VAR, path);
     free(path);
   }
   const char *env[] = {CTUI_WM_STRIP_ADOPT "=1", NULL};
@@ -1275,52 +1271,51 @@ int ctui_wm_mux_unsplit(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
 
 /* in the pair tree under node: whether group is there, and whether it's
  * on the tree's top edge (in the first child of every stack on the way) */
-static int find_top(const CTUI_WM_JSON *node, int group, int *top) {
+static int find_top(const CTUI_JSON *node, int group, int *top) {
   if (is_leaf(node, group)) {
     *top = 1;
     return 1;
   }
-  if (!node || node->type != CTUI_WM_JSON_OBJECT) {
+  if (!node || node->type != CTUI_JSON_OBJECT) {
     return 0;
   }
-  int stacked = !ctui_wm_json_bool(ctui_wm_json_get(node, "horizontal"), 1);
-  if (find_top(ctui_wm_json_get(node, "one"), group, top)) {
+  int stacked = !ctui_json_bool(ctui_json_get(node, "horizontal"), 1);
+  if (find_top(ctui_json_get(node, "one"), group, top)) {
     return 1;
   }
-  if (find_top(ctui_wm_json_get(node, "two"), group, top)) {
+  if (find_top(ctui_json_get(node, "two"), group, top)) {
     *top &= !stacked;
     return 1;
   }
   return 0;
 }
 
-int ctui_wm_mux_at_top(const CTUI_WM_JSON *tab, int window_id) {
+int ctui_wm_mux_at_top(const CTUI_JSON *tab, int window_id) {
   int group = group_of(tab, window_id);
-  const CTUI_WM_JSON *root =
-      ctui_wm_json_get(ctui_wm_json_get(tab, "layout_state"), "pairs");
+  const CTUI_JSON *root =
+      ctui_json_get(ctui_json_get(tab, "layout_state"), "pairs");
   /* the root is the strip over the rest: the panes' top is the rest's */
-  const CTUI_WM_JSON *rest = ctui_wm_json_get(root, "two");
+  const CTUI_JSON *rest = ctui_json_get(root, "two");
   int top = 0;
   return group && find_top(rest, group, &top) && top;
 }
 
 int ctui_wm_mux_move_pane(const CTUI_WM_KITTY *k, const char *dir) {
-  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(k);
-  const CTUI_WM_JSON *tabs = ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count
-                                 ? ctui_wm_json_get(&ls->items[0], "tabs")
-                                 : NULL;
+  CTUI_JSON *ls = ctui_wm_kitty_ls(k);
+  const CTUI_JSON *tabs = ls && ls->type == CTUI_JSON_ARRAY && ls->count
+                              ? ctui_json_get(&ls->items[0], "tabs")
+                              : NULL;
   int rc = -1;
   for (int i = 0; tabs && i < tabs->count; i++) {
-    const CTUI_WM_JSON *tab = &tabs->items[i];
-    if (!ctui_wm_json_bool(ctui_wm_json_get(tab, "is_active"), 0)) {
+    const CTUI_JSON *tab = &tabs->items[i];
+    if (!ctui_json_bool(ctui_json_get(tab, "is_active"), 0)) {
       continue;
     }
-    const CTUI_WM_JSON *wins = ctui_wm_json_get(tab, "windows");
+    const CTUI_JSON *wins = ctui_json_get(tab, "windows");
     for (int j = 0; wins && j < wins->count; j++) {
-      const CTUI_WM_JSON *w = &wins->items[j];
+      const CTUI_JSON *w = &wins->items[j];
       int id = json_int(w, "id");
-      if (!ctui_wm_json_bool(ctui_wm_json_get(w, "is_active"), 0) ||
-          is_strip(w) ||
+      if (!ctui_json_bool(ctui_json_get(w, "is_active"), 0) || is_strip(w) ||
           (strcmp(dir, "top") == 0 && ctui_wm_mux_at_top(tab, id))) {
         continue;
       }
@@ -1329,6 +1324,6 @@ int ctui_wm_mux_move_pane(const CTUI_WM_KITTY *k, const char *dir) {
       rc = ctui_wm_kitty_action(k, id, action);
     }
   }
-  ctui_wm_json_free(ls);
+  ctui_json_free(ls);
   return rc;
 }

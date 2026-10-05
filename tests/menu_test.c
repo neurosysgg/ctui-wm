@@ -6,8 +6,8 @@
  * rendering that JSON. Reading GetLayout and the Event/AboutToShow calls
  * are covered by the private-bus run with tools/sni_item.py --menu (see
  * HISTORY.md). */
+#include "look/icon.h"
 #include "services/menu.h"
-#include "widgets/icon.h"
 #include "widgets/menuview.h"
 
 #include "drawn_fixture.h"
@@ -73,7 +73,7 @@ static void test_tree(void) {
                    "size: the widest visible label (\"Disabled\"; hidden "
                    "ones don't count) plus room for marks, top-level rows");
 
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_menu_json(&m, &b);
   CTUI_TEST_ASSERT(
       !strstr(b.s, "Hidden") && strstr(b.s, "\"gen\":7") &&
@@ -89,13 +89,13 @@ static void test_tree(void) {
 
 /* the menu's JSON into a popup */
 static void load(CTUI_WM_MENUVIEW *mv, const CTUI_WM_MENU *m) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_menu_json(m, &b);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && ctui_wm_menuview_load(mv, msg),
                    "popup takes the menu JSON");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   free(b.s);
 }
 
@@ -198,7 +198,7 @@ static void test_icons(void) {
   CTUI_TEST_ASSERT(ctui_wm_menu_has_icons(&m.root), "an icon name counts");
   ctui_wm_menu_size(&m, &cols, &lines);
   CTUI_TEST_ASSERT(cols == plain + 3, "the popup is 3 columns wider for them");
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_menu_json(&m, &b);
   CTUI_TEST_ASSERT(!strstr(b.s, "\"icon\""), "no icon until its PNG is known");
   free(b.s);
@@ -207,7 +207,7 @@ static void test_icons(void) {
                    "looked up and found nothing: no icon column");
   free(open->icon_path);
   open->icon_path = strdup("/cache/open.png");
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   ctui_wm_menu_json(&m, &b);
   CTUI_TEST_ASSERT(strstr(b.s, "\"icon\":\"/cache/open.png\""),
                    "the PNG goes out with the entry");
@@ -215,7 +215,7 @@ static void test_icons(void) {
 
   CTUI_WM_MENUVIEW mv = ctui_wm_menuview_make();
   load(&mv, &m);
-  ctui_wm_icon_enable(1);
+  ctui_icon_enable(1);
   int rows = 3;
   cols = 24;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
@@ -233,8 +233,8 @@ static void test_icons(void) {
                    "the icon after the toggle column; others keep its room");
   ctui_app_free(&app);
   ctui_screen_free(screen);
-  ctui_wm_icon_enable(0);
-  ctui_wm_icon_reset();
+  ctui_icon_enable(0);
+  ctui_icon_reset();
   ctui_wm_menuview_clear(&mv);
   ctui_wm_menu_free(&m);
 }
@@ -261,7 +261,7 @@ static void test_local(void) {
   CTUI_TEST_ASSERT(m.open && !m.loaded && g_changes == 0,
                    "a local menu isn't shown until it's filled in");
   ctui_wm_menu_loaded(&m);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_menu_json(&m, &b);
   CTUI_TEST_ASSERT(m.loaded && g_changes == 1 &&
                        strstr(b.s, "\"title\":\"Zen\"") &&

@@ -55,6 +55,6 @@ void ctui_wm_mail_parts_free(CTUI_WM_MAIL_PARTS *ps);
  * into out: name, else RFC 2231's name* or its pieces name*0, name*1*,
  * ... joined. 1, or 0 if there's none */
 int ctui_wm_mail_param(const CTUI_WM_IMAP_VAL *params, const char *name,
-                       CTUI_WM_BUF *out);
+                       CTUI_BUF *out);
 
 #endif

@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_TRAY_H
 #define CTUI_WM_TRAY_H
 
-#include "base/buf.h"
 #include "base/bus.h"
+#include "json/buf.h"
 
 /* The system tray (StatusNotifierItem), run by the supervisor. ctui-wm is
  * a *host*: it registers org.kde.StatusNotifierHost-<pid> with the
@@ -97,7 +97,7 @@ int ctui_wm_tray_has_menu(const CTUI_WM_TRAY_ITEM *item);
  * {"tray":[{"key","id","title","icon","status","category","tooltip",
  *  "menu"},...]} in registration order; "menu" is true if the item has a
  * dbusmenu */
-void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_WM_BUF *out);
+void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_BUF *out);
 
 /* joins the bus: host name, watcher (queued), item signals. 0 on
  * success. */

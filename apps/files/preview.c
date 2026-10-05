@@ -2,8 +2,8 @@
 
 #include "preview.h"
 
-#include "base/buf.h"
 #include "xdg/mime.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -70,14 +70,14 @@ static void list_dir(CTUI_WM_FILES_PREVIEW *p, const char *path, int *count) {
   }
   closedir(d);
   qsort(names, (size_t)n, sizeof *names, by_name);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   for (int i = 0; i < n; i++) {
-    ctui_wm_buf_add(&b, names[i], strlen(names[i]));
-    ctui_wm_buf_add(&b, "\n", 1);
+    ctui_buf_add(&b, names[i], strlen(names[i]));
+    ctui_buf_add(&b, "\n", 1);
     free(names[i]);
   }
   if (*count > n) {
-    ctui_wm_buf_printf(&b, "\xe2\x80\xa6 and %d more\n", *count - n);
+    ctui_buf_printf(&b, "\xe2\x80\xa6 and %d more\n", *count - n);
   }
   p->body = b.s;
   p->len = b.len;

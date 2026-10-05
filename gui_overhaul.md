@@ -8,6 +8,11 @@ and period filters that downgrade app-provided icons. Steps 1 (`src/look/`,
 session 104), 2 (the top bar, session 106), 3-5 and round 2's 7-8
 (session 107) are built (HISTORY.md); step 6, tuning with the user,
 began in session 108 (live in their config). The steps are at the end.
+**Moved to ctui in session 154** (`mus_overhaul.md` m2, ctui-mus its
+second user): `src/look/`, `widgets/drawn.c` and `widgets/icon.c` are
+ctui's `look/` now, renamed `ctui_wm_` -> `ctui_` (`CTUI_LOOK_*`);
+ctui-wm keeps the icon-theme part (`src/widgets/lookicons.c`). The paths
+below are as they were then.
 
 ## The idea
 

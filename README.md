@@ -223,14 +223,17 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   systemd scope and tells about failed launches;
   `src/widgets/launchview.c`: the launcher popup
 - `src/xdg/icons.c`: icon lookup and the PNG cache (supervisor);
-  `src/widgets/icon.c` puts them in cells (zones)
+  ctui's `look/icon.c` puts them in cells (zones), `src/widgets/lookicons.c`
+  sets the look there (ctui's `look/`: the drawn controls, moved to ctui
+  in session 154)
 - `src/base/hub.c`, `src/base/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
 - `tests/`: `make test`
 - `tools/memprobe.py`: memory/CPU snapshot of a running ctui-wm, and a
   scaling benchmark (zones, tabs, scrollback, widgets) that starts its own
   supervisor on DP-1
-- `src/base/config.c`, `src/base/json.c`: config model and JSONC parser
+- `src/base/config.c`: config model; the JSONC parser is ctui's
+  `json/json.c`
 - `src/compositor/outputs.c`: output sizes from the compositor
 - `contrib/ctui-wm.service`: systemd user unit; `contrib/ctui-wm-session`:
   the plasmashell/ctui-wm switch; `contrib/ctui-wm-docs.desktop`: the

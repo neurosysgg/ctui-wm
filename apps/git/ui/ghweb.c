@@ -20,7 +20,7 @@ static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
 static CTUI_WM_FETCH *g_fx;
 static CTUI_WM_WEBVIEW g_wv; /* its page: the README */
 static CTUI_WM_PAGE g_card;
-static CTUI_WM_DRAWN_UNDER g_card_under;
+static CTUI_DRAWN_UNDER g_card_under;
 
 static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
@@ -58,7 +58,7 @@ void ctui_wm_git_web_free(void) {
   if (!g_fx) {
     return;
   }
-  ctui_wm_drawn_under_clear(&g_card_under);
+  ctui_drawn_under_clear(&g_card_under);
   free(g_card_under.put);
   free(g_card_under.next);
   ctui_wm_page_free(&g_card);
@@ -79,12 +79,12 @@ void ctui_wm_git_web_draw(CTUI_WM_PAGE *p, CTUI_WIDGET *self,
     ctui_wm_webview_hide(&g_wv);
     ctui_wm_webview_draw_page(&g_wv, p, self, comp, &g_card_under);
   } else {
-    ctui_wm_drawn_under_clear(&g_card_under);
+    ctui_drawn_under_clear(&g_card_under);
     ctui_wm_webview_draw(&g_wv, self, comp);
   }
 }
 
 void ctui_wm_git_web_hide(void) {
   ctui_wm_webview_hide(&g_wv);
-  ctui_wm_drawn_under_clear(&g_card_under);
+  ctui_drawn_under_clear(&g_card_under);
 }

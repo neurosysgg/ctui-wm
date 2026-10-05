@@ -76,15 +76,15 @@ int ctui_wm_palette_from_kitty(CTUI_WM_PALETTE *p) {
       continue;
     }
     snprintf(k.path, sizeof k.path, "%s", g.gl_pathv[i]);
-    CTUI_WM_JSON *data = NULL;
+    CTUI_JSON *data = NULL;
     if (ctui_wm_kitty_call(&k, "get-colors", NULL, &data) == 0 && data &&
-        data->type == CTUI_WM_JSON_STRING &&
+        data->type == CTUI_JSON_STRING &&
         ctui_wm_palette_parse(p, data->string) > 0) {
       ctui_logf(E_INF, "[CTUI_WM:RASTER] - colours from %s @ tick %d\n", k.path,
                 ctui_tick_advance());
       rc = 0;
     }
-    ctui_wm_json_free(data);
+    ctui_json_free(data);
   }
   globfree(&g);
   return rc;

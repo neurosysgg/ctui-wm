@@ -22,15 +22,15 @@ static void clear_ids(SUPER *sv) {
   sv->sw.count = 0;
 }
 
-static void take_ids(SUPER *sv, const CTUI_WM_JSON *ids) {
-  if (!ids || ids->type != CTUI_WM_JSON_ARRAY) {
+static void take_ids(SUPER *sv, const CTUI_JSON *ids) {
+  if (!ids || ids->type != CTUI_JSON_ARRAY) {
     return;
   }
   clear_ids(sv);
   sv->sw.ids =
       calloc((size_t)(ids->count ? ids->count : 1), sizeof *sv->sw.ids);
   for (int i = 0; i < ids->count; i++) {
-    const char *id = ctui_wm_json_str(&ids->items[i], NULL);
+    const char *id = ctui_json_str(&ids->items[i], NULL);
     if (id) {
       sv->sw.ids[sv->sw.count++] = strdup(id);
     }
@@ -46,7 +46,7 @@ void ctui_wm_super_switcher_send(SUPER *sv, int client) {
   const char *sel = sv->sw.sel >= 0 && sv->sw.sel < sv->sw.count
                         ? sv->sw.ids[sv->sw.sel]
                         : "";
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_windows_json_pick(&sv->windows, sv->sw.ids, sv->sw.count, sel, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "switcher", b.s);
@@ -67,9 +67,9 @@ void ctui_wm_super_switcher_hello(SUPER *sv, int client) {
 void ctui_wm_super_switcher_gone(SUPER *sv) { sv->sw.launched_at = 0; }
 
 void ctui_wm_super_switcher_command(SUPER *sv, int client,
-                                    const CTUI_WM_JSON *msg) {
+                                    const CTUI_JSON *msg) {
   (void)client;
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
   if (strcmp(action, "hide") == 0) {
     if (sv->sw.since) {
       ctui_logf(E_DBG, "[CTUI_WM:SWITCHER] - hide @ tick %d\n",
@@ -86,10 +86,10 @@ void ctui_wm_super_switcher_command(SUPER *sv, int client,
   if (strcmp(action, "show") == 0 || !sv->sw.since) {
     sv->sw.since = ctui_wm_super_now_ms();
     snprintf(sv->sw.output, sizeof sv->sw.output, "%s",
-             ctui_wm_json_str(ctui_wm_json_get(msg, "output"), ""));
+             ctui_json_str(ctui_json_get(msg, "output"), ""));
   }
-  take_ids(sv, ctui_wm_json_get(msg, "ids"));
-  sv->sw.sel = ctui_wm_json_int(ctui_wm_json_get(msg, "sel"), 0);
+  take_ids(sv, ctui_json_get(msg, "ids"));
+  sv->sw.sel = ctui_json_int(ctui_json_get(msg, "sel"), 0);
   ctui_wm_super_switcher_send(sv, -1);
 }
 
@@ -98,8 +98,8 @@ long ctui_wm_super_switcher_next_ms(const SUPER *sv, long now) {
     return -1;
   }
   /* "wm": {"switcher": {"delay": ms}} */
-  double delay = ctui_wm_json_num(
-      ctui_wm_json_get(ctui_wm_json_get(sv->cfg->wm, "switcher"), "delay"),
+  double delay = ctui_json_num(
+      ctui_json_get(ctui_json_get(sv->cfg->wm, "switcher"), "delay"),
       SWITCHER_DELAY_MS);
   long at = sv->sw.since + (delay > 0 ? (long)delay : 0);
   return at > now ? at - now : 0;

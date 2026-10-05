@@ -51,7 +51,7 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
  * header alone (the mux itself is the fixture's, left as it was) */
 static void test_panes(CTUI_WM_MUX *mux) {
   char err[256] = "";
-  CTUI_WM_JSON *vars = ctui_wm_json_parse(
+  CTUI_JSON *vars = ctui_json_parse(
       "[{\"tabs\": [{\"id\": 1, \"is_active\": true, \"windows\": ["
       " {\"id\": 1, \"title\": \"s\", \"user_vars\": {\"ctui_wm\": "
       "\"strip\", \"ctui_wm_panes\": \"1,quad\"}},"
@@ -67,7 +67,7 @@ static void test_panes(CTUI_WM_MUX *mux) {
           strcmp(ctui_wm_mux_panes_label(&m2.tabs[0]), "Quarters") == 0,
       "no name: the layout's label");
   ctui_wm_mux_free(&m2);
-  vars = ctui_wm_json_parse(
+  vars = ctui_json_parse(
       "[{\"tabs\": [{\"id\": 1, \"windows\": [{\"id\": 1, \"user_vars\":"
       " {\"ctui_wm\": \"strip\", \"ctui_wm_panes\": \"0,halves,logs, live\"}}"
       "]}]}]",
@@ -125,7 +125,7 @@ static void test_panes(CTUI_WM_MUX *mux) {
   CTUI_TEST_ASSERT(screen->cells[col].bg == CTUI_COLOR_WHITE &&
                        screen->cells[col].fg == CTUI_COLOR_BLACK,
                    "the keyboard elsewhere: the idle colours instead");
-  CTUI_WM_BUF sum = {0};
+  CTUI_BUF sum = {0};
   ctui_wm_mux_summary(&ts.mux, &sum);
   CTUI_TEST_ASSERT(
       sum.s && strstr(sum.s, "{\"tab\":1,\"title\":\"Split\",\"depth\":0,"
@@ -195,7 +195,7 @@ static void test_arrange_plan(void) {
 /* a tab's split tree from `ls`: pairs name window groups, not windows */
 static void test_split_of(void) {
   char err[128] = "";
-  CTUI_WM_JSON *tab = ctui_wm_json_parse(
+  CTUI_JSON *tab = ctui_json_parse(
       "{\"groups\": [{\"id\": 1, \"windows\": [1]},"
       " {\"id\": 9, \"windows\": [2]}, {\"id\": 4, \"windows\": [3]}],"
       " \"layout_state\": {\"pairs\": {\"horizontal\": false, \"one\": 1,"
@@ -208,19 +208,19 @@ static void test_split_of(void) {
                    "window 3 (group 4) sits beside window 2");
   CTUI_TEST_ASSERT(ctui_wm_mux_split_of(tab, 7, &top) == -1,
                    "a window not in the tab has no split");
-  ctui_wm_json_free(tab);
-  tab = ctui_wm_json_parse("{\"groups\": [{\"id\": 1, \"windows\": [1]}],"
-                           " \"layout_state\": {\"pairs\": {\"one\": 1}}}",
-                           err, sizeof err);
+  ctui_json_free(tab);
+  tab = ctui_json_parse("{\"groups\": [{\"id\": 1, \"windows\": [1]}],"
+                        " \"layout_state\": {\"pairs\": {\"one\": 1}}}",
+                        err, sizeof err);
   CTUI_TEST_ASSERT(ctui_wm_mux_split_of(tab, 1, &top) == -1,
                    "a lone window isn't in a split");
-  ctui_wm_json_free(tab);
+  ctui_json_free(tab);
 
   /* two strips in a tab (session 66, live): a repair strip on top with
    * the panes var, the first one squeezed to the bottom */
   CTUI_WM_MUX m;
   ctui_wm_mux_from_ls(
-      &m, ctui_wm_json_parse(
+      &m, ctui_json_parse(
               "[{\"tabs\": [{\"id\": 1, \"is_active\": true,"
               " \"groups\": [{\"id\": 1, \"windows\": [1]},"
               "  {\"id\": 2, \"windows\": [2]}, {\"id\": 3, \"windows\": [3]},"
@@ -242,7 +242,7 @@ static void test_split_of(void) {
       "closes itself), its panes var read");
   ctui_wm_mux_free(&m);
   ctui_wm_mux_from_ls(
-      &m, ctui_wm_json_parse(
+      &m, ctui_json_parse(
               "[{\"tabs\": [{\"id\": 1, \"windows\": ["
               " {\"id\": 3, \"title\": \"a\"},"
               " {\"id\": 5, \"user_vars\": {\"ctui_wm\": \"strip\"}},"
@@ -450,7 +450,7 @@ static void test_groups(void) {
   CTUI_WIDGET *widgets[] = {&strip};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
-  CTUI_WM_BUF sum = {0};
+  CTUI_BUF sum = {0};
   ctui_wm_mux_summary(&mux, &sum);
   CTUI_TEST_ASSERT(
       sum.s &&
@@ -496,7 +496,7 @@ static void test_groups(void) {
                              " 1 t1  \xe2\x96\xb8 build (4)  4 t4 \xe2\x94\x8a"
                              " 6 t6  + "),
       "folded: name and count, only the active tab inside shows");
-  sum = (CTUI_WM_BUF){0};
+  sum = (CTUI_BUF){0};
   ctui_wm_mux_summary(&ts.mux, &sum);
   CTUI_TEST_ASSERT(
       sum.s &&
@@ -555,7 +555,7 @@ static void test_at_top(void) {
   /* panes in layout order: a swap (move_window) reorders "groups" only */
   CTUI_WM_MUX m;
   ctui_wm_mux_from_ls(
-      &m, ctui_wm_json_parse(
+      &m, ctui_json_parse(
               "[{\"tabs\": [{\"id\": 1, \"is_active\": true, \"windows\": "
               "[{\"id\": 1, \"user_vars\": {\"ctui_wm\": \"strip\"}}, "
               "{\"id\": 2}, {\"id\": 3}], \"groups\": [{\"id\": 1, "
@@ -566,7 +566,7 @@ static void test_at_top(void) {
                        ctui_wm_mux_pane(&m.tabs[0], 2) == 2,
                    "panes count in layout order, not creation order");
   ctui_wm_mux_free(&m);
-  CTUI_WM_JSON *tab = ctui_wm_json_parse(
+  CTUI_JSON *tab = ctui_json_parse(
       "{\"groups\": [{\"id\": 1, \"windows\": [1]}, {\"id\": 2, "
       "\"windows\": [2]}, {\"id\": 3, \"windows\": [3]}, {\"id\": 4, "
       "\"windows\": [4]}], \"layout_state\": {\"pairs\": {\"horizontal\": "
@@ -578,7 +578,7 @@ static void test_at_top(void) {
                        !ctui_wm_mux_at_top(tab, 1) &&
                        !ctui_wm_mux_at_top(tab, 9),
                    "up from 2 or 3 would hit the strip, from 4 it's 3");
-  ctui_wm_json_free(tab);
+  ctui_json_free(tab);
 }
 
 int main(void) {
@@ -587,7 +587,7 @@ int main(void) {
   char err[256] = "";
   CTUI_WM_MUX mux;
   CTUI_TEST_ASSERT(
-      ctui_wm_mux_from_ls(&mux, ctui_wm_json_parse(LS, err, sizeof err)) == 0,
+      ctui_wm_mux_from_ls(&mux, ctui_json_parse(LS, err, sizeof err)) == 0,
       "fixture parses into a model");
   CTUI_TEST_ASSERT(mux.tab_count == 2, "two tabs (got %d)", mux.tab_count);
 

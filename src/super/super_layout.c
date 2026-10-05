@@ -62,7 +62,7 @@ void ctui_wm_super_layout_broadcast(SUPER *sv) {
   static CTUI_WM_LAYOUT_STATE st;
   for (int i = 0; i < n; i++) {
     layout_state(sv, screens[i], &st);
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     ctui_wm_layout_state_write(&b, &st);
     ctui_wm_hub_broadcast(sv->hub, role("layout", st.screen), b.s);
     ctui_wm_hub_broadcast(sv->hub, role("backdrop", st.screen), b.s);
@@ -77,7 +77,7 @@ void ctui_wm_super_layout_hello(SUPER *sv, int client, const char *screen) {
   for (int i = 0; i < n; i++) {
     if (strcmp(screens[i]->screen, screen) == 0) {
       layout_state(sv, screens[i], &st);
-      CTUI_WM_BUF b = {0};
+      CTUI_BUF b = {0};
       ctui_wm_layout_state_write(&b, &st);
       ctui_wm_hub_send(sv->hub, client, b.s);
       free(b.s);
@@ -196,23 +196,23 @@ static void open_editors(SUPER *sv) {
 }
 
 /* an editor's drag: screen's zones (px) as the new running layout */
-static void layout_set(SUPER *sv, const CTUI_WM_JSON *msg) {
-  const char *screen = ctui_wm_json_str(ctui_wm_json_get(msg, "screen"), "");
-  const CTUI_WM_JSON *zs = ctui_wm_json_get(msg, "zones");
+static void layout_set(SUPER *sv, const CTUI_JSON *msg) {
+  const char *screen = ctui_json_str(ctui_json_get(msg, "screen"), "");
+  const CTUI_JSON *zs = ctui_json_get(msg, "zones");
   const CHILD *any = NULL;
   for (int i = 0; i < sv->child_count && !any; i++) {
     if (strcmp(sv->children[i].screen, screen) == 0) {
       any = &sv->children[i];
     }
   }
-  if (!any || !zs || zs->type != CTUI_WM_JSON_ARRAY) {
+  if (!any || !zs || zs->type != CTUI_JSON_ARRAY) {
     return;
   }
   CTUI_WM_LZONE zones[CTUI_WM_LAYOUT_MAX_ZONES];
   int n = 0;
   for (int i = 0; i < zs->count && n < CTUI_WM_LAYOUT_MAX_ZONES; i++) {
-    const CTUI_WM_JSON *v = &zs->items[i];
-    const char *name = ctui_wm_json_str(ctui_wm_json_get(v, "name"), "");
+    const CTUI_JSON *v = &zs->items[i];
+    const char *name = ctui_json_str(ctui_json_get(v, "name"), "");
     const CHILD *c = ctui_wm_super_find_child(sv, screen, name);
     int seen = 0;
     for (int j = 0; j < n && !seen; j++) {
@@ -224,10 +224,10 @@ static void layout_set(SUPER *sv, const CTUI_WM_JSON *msg) {
     CTUI_WM_LZONE *z = &zones[n++];
     snprintf(z->name, sizeof z->name, "%s", name);
     z->edge = c->cfg->edge;
-    z->x = ctui_wm_json_int(ctui_wm_json_get(v, "x"), c->rect.x);
-    z->y = ctui_wm_json_int(ctui_wm_json_get(v, "y"), c->rect.y);
-    z->w = ctui_wm_json_int(ctui_wm_json_get(v, "w"), c->rect.w);
-    z->h = ctui_wm_json_int(ctui_wm_json_get(v, "h"), c->rect.h);
+    z->x = ctui_json_int(ctui_json_get(v, "x"), c->rect.x);
+    z->y = ctui_json_int(ctui_json_get(v, "y"), c->rect.y);
+    z->w = ctui_json_int(ctui_json_get(v, "w"), c->rect.w);
+    z->h = ctui_json_int(ctui_json_get(v, "h"), c->rect.h);
   }
   char *base = sv->layout_text ? strdup(sv->layout_text)
                                : ctui_wm_config_read(sv->config_path);
@@ -317,11 +317,9 @@ static int layout_save(SUPER *sv) {
   return 0;
 }
 
-void ctui_wm_super_layout_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg) {
+void ctui_wm_super_layout_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
-  const char *action =
-      ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "toggle");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "toggle");
   int up = editing(sv);
   long now = ctui_wm_super_now_ms();
   int launching =

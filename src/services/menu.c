@@ -3,7 +3,7 @@
 
 #include "services/menu.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -111,45 +111,45 @@ void ctui_wm_menu_size(const CTUI_WM_MENU *m, int *cols, int *lines) {
   *lines = n > 0 ? n : 1;
 }
 
-static void node_json(const CTUI_WM_MENU_NODE *node, CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "[", 1);
+static void node_json(const CTUI_WM_MENU_NODE *node, CTUI_BUF *out) {
+  ctui_buf_add(out, "[", 1);
   int first = 1;
   for (int i = 0; i < node->count; i++) {
     const CTUI_WM_MENU_NODE *c = &node->children[i];
     if (!c->visible) {
       continue;
     }
-    ctui_wm_buf_printf(out, "%s{\"id\":%d,\"label\":", first ? "" : ",", c->id);
+    ctui_buf_printf(out, "%s{\"id\":%d,\"label\":", first ? "" : ",", c->id);
     first = 0;
-    ctui_wm_json_quote(out, c->label ? c->label : "");
+    ctui_json_quote(out, c->label ? c->label : "");
     static const char *const toggles[] = {"", "check", "radio"};
-    ctui_wm_buf_printf(
+    ctui_buf_printf(
         out, ",\"enabled\":%s,\"separator\":%s,\"toggle\":\"%s\",\"state\":%d",
         c->enabled ? "true" : "false", c->separator ? "true" : "false",
         toggles[c->toggle], c->state);
     if (c->icon_path && *c->icon_path) {
-      ctui_wm_buf_add(out, ",\"icon\":", 8);
-      ctui_wm_json_quote(out, c->icon_path);
+      ctui_buf_add(out, ",\"icon\":", 8);
+      ctui_json_quote(out, c->icon_path);
     }
     if (c->submenu) {
-      ctui_wm_buf_add(out, ",\"items\":", 9);
+      ctui_buf_add(out, ",\"items\":", 9);
       node_json(c, out);
     }
-    ctui_wm_buf_add(out, "}", 1);
+    ctui_buf_add(out, "}", 1);
   }
-  ctui_wm_buf_add(out, "]", 1);
+  ctui_buf_add(out, "]", 1);
 }
 
-void ctui_wm_menu_json(const CTUI_WM_MENU *m, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(out, "{\"menu\":{\"open\":%s,\"gen\":%u,\"key\":",
-                     m->open ? "true" : "false", m->gen);
-  ctui_wm_json_quote(out, m->key ? m->key : "");
-  ctui_wm_buf_add(out, ",\"title\":", 9);
-  ctui_wm_json_quote(out, m->title ? m->title : "");
-  ctui_wm_buf_printf(out, ",\"up\":%s,\"anchor_y\":%d,\"cell_h\":%d,\"items\":",
-                     m->up ? "true" : "false", m->anchor_y, m->cell_h);
+void ctui_wm_menu_json(const CTUI_WM_MENU *m, CTUI_BUF *out) {
+  ctui_buf_printf(out, "{\"menu\":{\"open\":%s,\"gen\":%u,\"key\":",
+                  m->open ? "true" : "false", m->gen);
+  ctui_json_quote(out, m->key ? m->key : "");
+  ctui_buf_add(out, ",\"title\":", 9);
+  ctui_json_quote(out, m->title ? m->title : "");
+  ctui_buf_printf(out, ",\"up\":%s,\"anchor_y\":%d,\"cell_h\":%d,\"items\":",
+                  m->up ? "true" : "false", m->anchor_y, m->cell_h);
   node_json(&m->root, out);
-  ctui_wm_buf_add(out, "}}", 2);
+  ctui_buf_add(out, "}}", 2);
 }
 
 /* --- reading GetLayout --- */

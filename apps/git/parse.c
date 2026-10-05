@@ -338,8 +338,8 @@ static void text_line(CTUI_WM_GIT_VIEW *v, int kind, const char *fmt, ...) {
   va_end(ap);
   n = n < 0 ? 0 : n >= (int)sizeof buf ? (int)sizeof buf - 1 : n;
   size_t at = v->text.len;
-  ctui_wm_buf_add(&v->text, buf, n);
-  ctui_wm_buf_add(&v->text, "\n", 1);
+  ctui_buf_add(&v->text, buf, n);
+  ctui_buf_add(&v->text, "\n", 1);
   line_add(v, at, n, kind);
 }
 
@@ -569,7 +569,7 @@ int ctui_wm_git_view_build(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len) {
   }
   size_t base = v->text.len;
   int line0 = v->line_count;
-  ctui_wm_buf_add(&v->text, patch, plen);
+  ctui_buf_add(&v->text, patch, plen);
   for (int i = 0; i < p.line_count; i++) {
     CTUI_WM_GIT_LINE *l = &p.lines[i];
     line_add(v, base + l->start, l->len, l->kind);
@@ -588,7 +588,7 @@ int ctui_wm_git_view_build(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len) {
 
 void ctui_wm_git_view_patch(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len) {
   ctui_wm_git_view_free(v);
-  ctui_wm_buf_add(&v->text, buf, len);
+  ctui_buf_add(&v->text, buf, len);
   patch_scan(v, v->text.s ? v->text.s : "", len, 0);
   pairs(v);
 }
@@ -624,8 +624,7 @@ int ctui_wm_git_hunk_at(const CTUI_WM_GIT_VIEW *v, int line, int *from,
   return 0;
 }
 
-int ctui_wm_git_hunk_patch(const CTUI_WM_GIT_VIEW *v, int line,
-                           CTUI_WM_BUF *out) {
+int ctui_wm_git_hunk_patch(const CTUI_WM_GIT_VIEW *v, int line, CTUI_BUF *out) {
   int from, to;
   if (ctui_wm_git_hunk_at(v, line, &from, &to) != 0) {
     return -1;
@@ -644,8 +643,8 @@ int ctui_wm_git_hunk_patch(const CTUI_WM_GIT_VIEW *v, int line,
   for (int pass = 0; pass < 2; pass++) {
     int a = pass ? from : head, b = pass ? to : first_hunk;
     for (int i = a; i < b; i++) {
-      ctui_wm_buf_add(out, v->text.s + v->lines[i].start, v->lines[i].len);
-      ctui_wm_buf_add(out, "\n", 1);
+      ctui_buf_add(out, v->text.s + v->lines[i].start, v->lines[i].len);
+      ctui_buf_add(out, "\n", 1);
     }
   }
   return 0;

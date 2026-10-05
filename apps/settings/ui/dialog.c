@@ -73,9 +73,9 @@ int ctui_wm_settings_section_off_ask(PAGE *p, int i) {
   const CTUI_WM_SETTING *s = &p->def->settings[i];
   char err[256];
   char *text = ctui_wm_jsonedit_load(g_sh.config, err, sizeof err);
-  CTUI_WM_JSON *doc = text ? ctui_wm_json_parse(text, NULL, 0) : NULL;
+  CTUI_JSON *doc = text ? ctui_json_parse(text, NULL, 0) : NULL;
   int n = ctui_wm_settings_members(doc, s);
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   free(text);
   if (n == 0) {
     return 0;

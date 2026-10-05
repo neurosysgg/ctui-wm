@@ -1,9 +1,9 @@
 #ifndef CTUI_WM_BATTERY_H
 #define CTUI_WM_BATTERY_H
 
-#include "base/buf.h"
 #include "base/bus.h"
 #include "services/brightness.h"
+#include "json/buf.h"
 
 /* Batteries and the power profile, followed by the supervisor on the
  * system bus: every device UPower reports a battery for (the laptop's own,
@@ -83,7 +83,7 @@ struct CTUI_WM_BATTERY {
   CTUI_WM_BRIGHTNESS brightness; /* the monitors, on the session bus */
   /* the "extras" array (plugin services': plugin.h), each after a ','
    * when *n is non-zero (counted up); NULL = none */
-  void (*extras)(CTUI_WM_BUF *out, int *n, void *userdata);
+  void (*extras)(CTUI_BUF *out, int *n, void *userdata);
   void *extras_data;
   /* called after every change, e.g. to push the new state to the hub */
   void (*changed)(CTUI_WM_BATTERY *b, void *userdata);
@@ -130,7 +130,7 @@ void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *b,
  * "action". profile: "" without power-profiles-daemon. block.available:
  * powerdevil's PolicyAgent is there, or known missing (logind then); on:
  * the user wants ours. */
-void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out);
+void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_BUF *out);
 
 /* follows UPower and power-profiles-daemon on bus. 0 on success. */
 int ctui_wm_battery_bus(CTUI_WM_BATTERY *b, sd_bus *bus);

@@ -104,8 +104,8 @@ static const char SCRIPT[] =
     "send({ev: \"desktop\", id: workspace.currentDesktop.id});\n"
     "poll();\n";
 
-void ctui_wm_kwin_script(CTUI_WM_BUF *out, const char *service) {
-  ctui_wm_buf_printf(out, SCRIPT, service);
+void ctui_wm_kwin_script(CTUI_BUF *out, const char *service) {
+  ctui_buf_printf(out, SCRIPT, service);
 }
 
 /* --- commands (the long poll) --- */
@@ -145,10 +145,10 @@ static int kwin_command(void *impl, const char *action, const char *id) {
       k->queued == CTUI_WM_KWIN_QUEUE) {
     return -1;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"action\":\"%s\",\"id\":", action);
-  ctui_wm_json_quote(&b, id);
-  ctui_wm_buf_add(&b, "}", 1);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"action\":\"%s\",\"id\":", action);
+  ctui_json_quote(&b, id);
+  ctui_buf_add(&b, "}", 1);
   k->queue[k->queued++] = b.s;
   ctui_logf(E_INF, "[CTUI_WM:KWIN] - %s %s @ tick %d\n", action, id,
             ctui_tick_advance());
@@ -162,12 +162,12 @@ static int kwin_place(void *impl, const char *id, const char *output, int x,
   if (!ctui_wm_windows_find(k->ws, id) || k->queued == CTUI_WM_KWIN_QUEUE) {
     return -1;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "{\"action\":\"place\",\"id\":", 23);
-  ctui_wm_json_quote(&b, id);
-  ctui_wm_buf_add(&b, ",\"output\":", 10);
-  ctui_wm_json_quote(&b, output);
-  ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", x, y, w, h);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "{\"action\":\"place\",\"id\":", 23);
+  ctui_json_quote(&b, id);
+  ctui_buf_add(&b, ",\"output\":", 10);
+  ctui_json_quote(&b, output);
+  ctui_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", x, y, w, h);
   k->queue[k->queued++] = b.s;
   ctui_logf(E_INF, "[CTUI_WM:KWIN] - place %s at %s %dx%d+%d+%d @ tick %d\n",
             id, output, w, h, x, y, ctui_tick_advance());
@@ -239,10 +239,10 @@ static int method_event(sd_bus_message *m, void *userdata, sd_bus_error *err) {
     return r;
   }
   char perr[128];
-  CTUI_WM_JSON *ev = ctui_wm_json_parse(line, perr, sizeof perr);
+  CTUI_JSON *ev = ctui_json_parse(line, perr, sizeof perr);
   if (ev) {
     ctui_wm_windows_event(k->ws, ev);
-    ctui_wm_json_free(ev);
+    ctui_json_free(ev);
   } else {
     ctui_logf(E_WRN, "[CTUI_WM:KWIN] - bad event from the script: %s\n", perr);
   }
@@ -348,7 +348,7 @@ int ctui_wm_kwin_bus(CTUI_WM_KWIN *k, sd_bus *bus, const char *dir) {
               strerror(errno));
     return -1;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_kwin_script(&b, unique);
   fputs(b.s, f);
   fclose(f);

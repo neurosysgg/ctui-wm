@@ -3,7 +3,7 @@
 
 #include "ghtree.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -201,14 +201,14 @@ static void list_free(LIST *l) {
 /* tree's items (a git/trees "tree" array) appended to l, their paths under
  * dir ("" = the top); one old already has is left out, a new directory is
  * unread if unread. -1 without memory. */
-static int items_add(LIST *l, const CTUI_WM_JSON *tree, const char *dir,
+static int items_add(LIST *l, const CTUI_JSON *tree, const char *dir,
                      const CTUI_WM_GH_TREE *old, int unread) {
   for (int i = 0; i < tree->count; i++) {
-    const CTUI_WM_JSON *o = &tree->items[i];
-    const char *path = ctui_wm_json_str(ctui_wm_json_get(o, "path"), NULL);
-    const char *type = ctui_wm_json_str(ctui_wm_json_get(o, "type"), "");
-    const char *mode = ctui_wm_json_str(ctui_wm_json_get(o, "mode"), "");
-    const char *sha = ctui_wm_json_str(ctui_wm_json_get(o, "sha"), "");
+    const CTUI_JSON *o = &tree->items[i];
+    const char *path = ctui_json_str(ctui_json_get(o, "path"), NULL);
+    const char *type = ctui_json_str(ctui_json_get(o, "type"), "");
+    const char *mode = ctui_json_str(ctui_json_get(o, "mode"), "");
+    const char *sha = ctui_json_str(ctui_json_get(o, "sha"), "");
     if (!path_ok(path) || (strcmp(type, "tree") && strcmp(type, "commit") &&
                            strcmp(type, "blob"))) {
       continue;
@@ -242,7 +242,7 @@ static int items_add(LIST *l, const CTUI_WM_JSON *tree, const char *dir,
       memcpy(x->sha, sha, 40);
     }
     if (x->type != CTUI_WM_GH_DIR && x->type != CTUI_WM_GH_SUB) {
-      x->size = ctui_wm_json_llong(ctui_wm_json_get(o, "size"), -1);
+      x->size = ctui_json_llong(ctui_json_get(o, "size"), -1);
     }
   }
   return 0;
@@ -298,11 +298,9 @@ static int finish(LIST *l, CTUI_WM_GH_TREE *t) {
 }
 
 /* v's "tree" array, else NULL with err set */
-static const CTUI_WM_JSON *tree_items(const CTUI_WM_JSON *v, char *err,
-                                      size_t cap) {
-  const CTUI_WM_JSON *tree = ctui_wm_json_get(v, "tree");
-  if (v->type != CTUI_WM_JSON_OBJECT || !tree ||
-      tree->type != CTUI_WM_JSON_ARRAY) {
+static const CTUI_JSON *tree_items(const CTUI_JSON *v, char *err, size_t cap) {
+  const CTUI_JSON *tree = ctui_json_get(v, "tree");
+  if (v->type != CTUI_JSON_OBJECT || !tree || tree->type != CTUI_JSON_ARRAY) {
     snprintf(err, cap, "not a tree (no \"tree\")");
     return NULL;
   }
@@ -312,22 +310,22 @@ static const CTUI_WM_JSON *tree_items(const CTUI_WM_JSON *v, char *err,
 int ctui_wm_gh_tree_parse(const char *json, CTUI_WM_GH_TREE *t, char *err,
                           size_t cap) {
   ctui_wm_gh_tree_free(t);
-  CTUI_WM_JSON *v = ctui_wm_json_parse(json, err, cap);
+  CTUI_JSON *v = ctui_json_parse(json, err, cap);
   if (!v) {
     return -1;
   }
-  const CTUI_WM_JSON *tree = tree_items(v, err, cap);
+  const CTUI_JSON *tree = tree_items(v, err, cap);
   LIST l = {0};
   if (!tree || items_add(&l, tree, "", NULL, 0) != 0) {
     if (tree) {
       snprintf(err, cap, "out of memory");
     }
     list_free(&l);
-    ctui_wm_json_free(v);
+    ctui_json_free(v);
     return -1;
   }
-  t->truncated = ctui_wm_json_bool(ctui_wm_json_get(v, "truncated"), 0);
-  ctui_wm_json_free(v);
+  t->truncated = ctui_json_bool(ctui_json_get(v, "truncated"), 0);
+  ctui_json_free(v);
   /* cut: git's order walks a directory's entries right after it, so only
    * the directories the last one is in can be missing some */
   char *last = t->truncated && l.n ? strdup(l.e[l.n - 1].path) : NULL;
@@ -355,11 +353,11 @@ int ctui_wm_gh_tree_parse(const char *json, CTUI_WM_GH_TREE *t, char *err,
 
 int ctui_wm_gh_tree_merge(CTUI_WM_GH_TREE *t, const char *json, const char *dir,
                           char *err, size_t cap) {
-  CTUI_WM_JSON *v = ctui_wm_json_parse(json, err, cap);
+  CTUI_JSON *v = ctui_json_parse(json, err, cap);
   if (!v) {
     return -1;
   }
-  const CTUI_WM_JSON *tree = tree_items(v, err, cap);
+  const CTUI_JSON *tree = tree_items(v, err, cap);
   LIST l = {0};
   int rc = tree ? 0 : -1;
   /* a copy of t's entries, so a failure leaves t as it was */
@@ -377,7 +375,7 @@ int ctui_wm_gh_tree_merge(CTUI_WM_GH_TREE *t, const char *json, const char *dir,
   if (rc == 0 && items_add(&l, tree, dir ? dir : "", t, 1) != 0) {
     rc = -1;
   }
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
   CTUI_WM_GH_TREE nt = {.truncated = t->truncated};
   if (rc != 0 || finish(&l, &nt) != 0) {
     if (rc != 0) {

@@ -4,7 +4,7 @@
 
 #include "web/page_internal.h"
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -57,7 +57,7 @@ static int hex(int c) {
 
 /* a data: URI's bytes into out -- base64, or percent-encoded (an SVG's
  * text often is): 0, or -1 (none) */
-static int data_uri(const char *u, CTUI_WM_BUF *out) {
+static int data_uri(const char *u, CTUI_BUF *out) {
   const char *comma = strchr(u, ',');
   if (!comma) {
     return -1;
@@ -68,7 +68,7 @@ static int data_uri(const char *u, CTUI_WM_BUF *out) {
       int lo = hi >= 0 ? hex((unsigned char)s[2]) : -1;
       char ch = lo >= 0 ? (char)(hi << 4 | lo) : *s;
       s += lo >= 0 ? 2 : 0;
-      ctui_wm_buf_add(out, &ch, 1);
+      ctui_buf_add(out, &ch, 1);
     }
     return out->s ? 0 : -1;
   }
@@ -84,7 +84,7 @@ static int data_uri(const char *u, CTUI_WM_BUF *out) {
     if (bits >= 8) {
       bits -= 8;
       char ch = (char)(acc >> bits & 0xff);
-      ctui_wm_buf_add(out, &ch, 1);
+      ctui_buf_add(out, &ch, 1);
     }
   }
   return out->s ? 0 : -1;
@@ -219,7 +219,7 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
   if (is_own) {
     pic_decode(p, &c, own, olen);
   } else if (!strncasecmp(url, "data:", 5)) {
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     if (data_uri(url, &b) == 0) {
       pic_decode(p, &c, b.s, b.len);
     } else {

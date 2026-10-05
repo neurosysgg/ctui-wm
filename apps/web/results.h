@@ -1,9 +1,9 @@
 #ifndef CTUI_WM_WEB_RESULTS_H
 #define CTUI_WM_WEB_RESULTS_H
 
-#include "base/json.h"
 #include "base/sites.h"
 #include "web/page.h"
+#include "json/json.h"
 
 #include <stddef.h>
 
@@ -28,14 +28,14 @@ int ctui_wm_results_match(const char *tmpl, const char *mark,
 
 /* a result's field (base/sites.h: a dot path, or a template of them) as
  * text into out; escape = URL-escape the values put into a template */
-void ctui_wm_results_field(const CTUI_WM_JSON *item, const char *field,
-                           int escape, CTUI_WM_BUF *out);
+void ctui_wm_results_field(const CTUI_JSON *item, const char *field, int escape,
+                           CTUI_BUF *out);
 
 /* the page source over sites (which stays the caller's) */
 int ctui_wm_results_resolve(void *sites, const char *url, char *out,
                             size_t cap);
 int ctui_wm_results_convert(void *sites, const char *url, const char *body,
-                            size_t len, const char *type, CTUI_WM_BUF *out,
+                            size_t len, const char *type, CTUI_BUF *out,
                             char *err, size_t err_cap);
 /* url is a wiki's article (resolved to its API): its own page has the
  * wiki's scripts */

@@ -3,7 +3,7 @@
 
 #include "services/devices.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -191,9 +191,9 @@ static int volume_cmp(const void *pa, const void *pb) {
   return c ? c : strcmp(a->path, b->path);
 }
 
-void ctui_wm_devices_json(const CTUI_WM_DEVICES *dv, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(out, "{\"devices\":{\"loaded\":%s,\"volumes\":[",
-                     dv->loaded ? "true" : "false");
+void ctui_wm_devices_json(const CTUI_WM_DEVICES *dv, CTUI_BUF *out) {
+  ctui_buf_printf(out, "{\"devices\":{\"loaded\":%s,\"volumes\":[",
+                  dv->loaded ? "true" : "false");
   const CTUI_WM_DEV_VOLUME *order[dv->volume_count + 1];
   int n = 0;
   for (int i = 0; i < dv->volume_count; i++) {
@@ -209,25 +209,25 @@ void ctui_wm_devices_json(const CTUI_WM_DEVICES *dv, CTUI_WM_BUF *out) {
     char size[32], fallback[48];
     ctui_wm_devices_size(v->size, size, sizeof size);
     const char *name = volume_name(v, fallback, sizeof fallback);
-    ctui_wm_buf_add(out, i ? ",{\"id\":" : "{\"id\":", i ? 7 : 6);
-    ctui_wm_json_quote(out, v->path);
-    ctui_wm_buf_add(out, ",\"name\":", 8);
-    ctui_wm_json_quote(out, name);
-    ctui_wm_buf_add(out, ",\"size\":", 8);
-    ctui_wm_json_quote(out, size);
-    ctui_wm_buf_add(out, ",\"device\":", 10);
-    ctui_wm_json_quote(out, str(v->device));
-    ctui_wm_buf_add(out, ",\"mount\":", 9);
-    ctui_wm_json_quote(out, str(v->mount));
-    ctui_wm_buf_printf(out,
-                       ",\"removable\":%s,\"optical\":%s,\"state\":\"%s\","
-                       "\"error\":",
-                       removable(d) ? "true" : "false",
-                       d && d->optical ? "true" : "false", state_of(v));
-    ctui_wm_json_quote(out, str(v->error));
-    ctui_wm_buf_add(out, "}", 1);
+    ctui_buf_add(out, i ? ",{\"id\":" : "{\"id\":", i ? 7 : 6);
+    ctui_json_quote(out, v->path);
+    ctui_buf_add(out, ",\"name\":", 8);
+    ctui_json_quote(out, name);
+    ctui_buf_add(out, ",\"size\":", 8);
+    ctui_json_quote(out, size);
+    ctui_buf_add(out, ",\"device\":", 10);
+    ctui_json_quote(out, str(v->device));
+    ctui_buf_add(out, ",\"mount\":", 9);
+    ctui_json_quote(out, str(v->mount));
+    ctui_buf_printf(out,
+                    ",\"removable\":%s,\"optical\":%s,\"state\":\"%s\","
+                    "\"error\":",
+                    removable(d) ? "true" : "false",
+                    d && d->optical ? "true" : "false", state_of(v));
+    ctui_json_quote(out, str(v->error));
+    ctui_buf_add(out, "}", 1);
   }
-  ctui_wm_buf_add(out, "]}}", 3);
+  ctui_buf_add(out, "]}}", 3);
 }
 
 /* --- plug-in notes --- */

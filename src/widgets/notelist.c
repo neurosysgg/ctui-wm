@@ -3,7 +3,7 @@
 
 #include "widgets/notelist.h"
 
-#include "widgets/icon.h"
+#include "look/icon.h"
 #include "widgets/runtime.h"
 
 #include <stdio.h>
@@ -45,38 +45,38 @@ void ctui_wm_notelist_clear(CTUI_WM_NOTELIST *nl) {
   nl->count = 0;
 }
 
-int ctui_wm_notelist_load(CTUI_WM_NOTELIST *nl, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *list = ctui_wm_json_get(msg, "notifications");
-  if (!list || list->type != CTUI_WM_JSON_ARRAY) {
+int ctui_wm_notelist_load(CTUI_WM_NOTELIST *nl, const CTUI_JSON *msg) {
+  const CTUI_JSON *list = ctui_json_get(msg, "notifications");
+  if (!list || list->type != CTUI_JSON_ARRAY) {
     return 0;
   }
   ctui_wm_notelist_clear(nl);
   nl->notes =
       calloc((size_t)(list->count ? list->count : 1), sizeof *nl->notes);
   for (int i = 0; i < list->count; i++) {
-    const CTUI_WM_JSON *j = &list->items[i];
-    int popup = ctui_wm_json_bool(ctui_wm_json_get(j, "popup"), 0);
+    const CTUI_JSON *j = &list->items[i];
+    int popup = ctui_json_bool(ctui_json_get(j, "popup"), 0);
     if (nl->popup_mode && !popup) {
       continue;
     }
     CTUI_WM_NOTELIST_NOTE *n = &nl->notes[nl->count++];
-    n->id = ctui_wm_json_uint(ctui_wm_json_get(j, "id"), 0);
-    n->app = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "app"), ""));
-    n->summary = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "summary"), ""));
-    n->body = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "body"), ""));
-    n->icon = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "icon_path"), ""));
-    n->urgency = ctui_wm_json_int(ctui_wm_json_get(j, "urgency"), 1);
-    n->time = ctui_wm_json_llong(ctui_wm_json_get(j, "time"), 0);
+    n->id = ctui_json_uint(ctui_json_get(j, "id"), 0);
+    n->app = strdup(ctui_json_str(ctui_json_get(j, "app"), ""));
+    n->summary = strdup(ctui_json_str(ctui_json_get(j, "summary"), ""));
+    n->body = strdup(ctui_json_str(ctui_json_get(j, "body"), ""));
+    n->icon = strdup(ctui_json_str(ctui_json_get(j, "icon_path"), ""));
+    n->urgency = ctui_json_int(ctui_json_get(j, "urgency"), 1);
+    n->time = ctui_json_llong(ctui_json_get(j, "time"), 0);
     n->popup = popup;
-    const CTUI_WM_JSON *acts = ctui_wm_json_get(j, "actions");
-    int pairs = acts && acts->type == CTUI_WM_JSON_ARRAY ? acts->count : 0;
+    const CTUI_JSON *acts = ctui_json_get(j, "actions");
+    int pairs = acts && acts->type == CTUI_JSON_ARRAY ? acts->count : 0;
     n->actions = pairs ? calloc((size_t)pairs * 2, sizeof(char *)) : NULL;
     for (int a = 0; a < pairs; a++) {
-      const CTUI_WM_JSON *pair = &acts->items[a];
-      const char *key = pair->type == CTUI_WM_JSON_ARRAY && pair->count == 2
-                            ? ctui_wm_json_str(&pair->items[0], NULL)
+      const CTUI_JSON *pair = &acts->items[a];
+      const char *key = pair->type == CTUI_JSON_ARRAY && pair->count == 2
+                            ? ctui_json_str(&pair->items[0], NULL)
                             : NULL;
-      const char *label = key ? ctui_wm_json_str(&pair->items[1], "") : NULL;
+      const char *label = key ? ctui_json_str(&pair->items[1], "") : NULL;
       if (key) {
         n->actions[n->action_count * 2] = strdup(key);
         n->actions[n->action_count * 2 + 1] = strdup(label);
@@ -178,12 +178,12 @@ static int render_card(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     meta_w = ctui_utf8_width(meta);
   }
   /* the app's icon leads the title row */
-  unsigned int icon = ctui_wm_icon_id(n->icon);
-  int title_col = icon ? CTUI_WM_ICON_COLS + 1 : 0;
+  unsigned int icon = ctui_icon_id(n->icon);
+  int title_col = icon ? CTUI_ICON_COLS + 1 : 0;
   if (row < self->h) {
     unsigned char sfg = n->urgency == 2 ? nl->critical_fg : nl->fg;
     if (icon) {
-      ctui_wm_icon_put(self, comp, row, 0, icon, nl->bg);
+      ctui_icon_put(self, comp, row, 0, icon, nl->bg);
     }
     put_clipped(self, comp, row, title_col, w - meta_w,
                 n->summary[0] ? n->summary : "(no summary)", sfg, nl->bg);
@@ -303,13 +303,12 @@ int ctui_wm_notelist_click(const CTUI_WM_NOTELIST *nl, int row, int col,
     if (button != 0) {
       snprintf(out, cap, "{\"cmd\":\"dismiss\",\"id\":%u}", hit->id);
     } else if (hit->action >= 0 || has_action(n, "default")) {
-      CTUI_WM_BUF b = {0};
-      ctui_wm_buf_printf(&b,
-                         "{\"cmd\":\"invoke\",\"id\":%u,\"action\":", hit->id);
-      ctui_wm_json_quote(&b, hit->action >= 0 ? n->actions[hit->action * 2]
-                                              : "default");
-      ctui_wm_buf_add(&b, "}", 1);
-      ctui_wm_buf_move(&b, out, cap);
+      CTUI_BUF b = {0};
+      ctui_buf_printf(&b, "{\"cmd\":\"invoke\",\"id\":%u,\"action\":", hit->id);
+      ctui_json_quote(&b, hit->action >= 0 ? n->actions[hit->action * 2]
+                                           : "default");
+      ctui_buf_add(&b, "}", 1);
+      ctui_buf_move(&b, out, cap);
     } else if (nl->popup_mode) {
       snprintf(out, cap, "{\"cmd\":\"hide\",\"id\":%u}", hit->id);
     } else {
@@ -373,7 +372,7 @@ static void popup_fit(CTUI_WIDGET *self, CTUI_WM_NOTELIST *nl) {
   }
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WIDGET *self = conn->widget;
   CTUI_WM_NOTELIST *nl = self->widget_data;
   if (!msg) {

@@ -11,8 +11,8 @@
 
 #include "app/appshell.h"
 #include "app/tray.h"
-#include "base/buf.h"
 #include "base/spawn.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -277,25 +277,25 @@ static void on_resumed(CTUI_WM_TRAY *t) {
 static void notify_new(const CTUI_WM_MAIL_WATCH_EVENT *e) {
   const char *acc = g.m.acc[e->account].name;
   char summary[600];
-  CTUI_WM_BUF body = {0};
+  CTUI_BUF body = {0};
   if (e->fresh == 1 && e->n_mail == 1) {
     snprintf(summary, sizeof summary, "%s",
              e->mail[0].from[0] ? e->mail[0].from : "New mail");
     const char *subj =
         e->mail[0].subject[0] ? e->mail[0].subject : "(no subject)";
-    ctui_wm_buf_add(&body, subj, strlen(subj));
+    ctui_buf_add(&body, subj, strlen(subj));
   } else {
     snprintf(summary, sizeof summary, "%d new mails", e->fresh);
     for (int i = 0; i < e->n_mail; i++) {
-      ctui_wm_buf_printf(&body, "%s%s: %s", i ? "\n" : "",
-                         e->mail[i].from[0] ? e->mail[i].from : "?",
-                         e->mail[i].subject);
+      ctui_buf_printf(&body, "%s%s: %s", i ? "\n" : "",
+                      e->mail[i].from[0] ? e->mail[i].from : "?",
+                      e->mail[i].subject);
     }
     if (e->fresh > e->n_mail) {
-      ctui_wm_buf_printf(&body, "\n... and %d more", e->fresh - e->n_mail);
+      ctui_buf_printf(&body, "\n... and %d more", e->fresh - e->n_mail);
     }
   }
-  ctui_wm_buf_printf(&body, "\n%s", acc);
+  ctui_buf_printf(&body, "\n%s", acc);
   ctui_wm_tray_notify(&g.tray, "mail-unread", summary, body.s, "email.arrived",
                       acc);
   free(body.s);

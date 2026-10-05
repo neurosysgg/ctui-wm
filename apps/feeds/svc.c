@@ -214,7 +214,7 @@ int ctui_wm_feeds_svc_tag(const char *html, size_t n, const char *tag,
         !ctui_wm_xml_attr(&x, want, &w, &wlen)) {
       continue;
     }
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     ctui_wm_xml_unescape(w, wlen, &b);
     int ok = b.s && b.len < cap;
     if (ok) {
@@ -239,18 +239,18 @@ static void memo_write(void) {
   if (!g_memo_path[0]) {
     return;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "{", 1);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "{", 1);
   for (int i = 0, first = 1; i < MEMOS; i++) {
     if (g_memo[i].key[0]) {
-      ctui_wm_buf_printf(&b, "%s\n  ", first ? "" : ",");
-      ctui_wm_json_quote(&b, g_memo[i].key);
-      ctui_wm_buf_add(&b, ": ", 2);
-      ctui_wm_json_quote(&b, g_memo[i].val);
+      ctui_buf_printf(&b, "%s\n  ", first ? "" : ",");
+      ctui_json_quote(&b, g_memo[i].key);
+      ctui_buf_add(&b, ": ", 2);
+      ctui_json_quote(&b, g_memo[i].val);
       first = 0;
     }
   }
-  ctui_wm_buf_add(&b, "\n}\n", 3);
+  ctui_buf_add(&b, "\n}\n", 3);
   char tmp[4200];
   snprintf(tmp, sizeof tmp, "%s.tmp", g_memo_path);
   FILE *f = b.s ? fopen(tmp, "w") : NULL;
@@ -275,10 +275,10 @@ void ctui_wm_feeds_svc_memo_at(const char *dir) {
   size_t n = fread(buf, 1, sizeof buf - 1, f);
   fclose(f);
   buf[n] = '\0';
-  CTUI_WM_JSON *v = ctui_wm_json_parse(buf, NULL, 0);
+  CTUI_JSON *v = ctui_json_parse(buf, NULL, 0);
   for (int i = 0, k = 0;
-       v && v->type == CTUI_WM_JSON_OBJECT && i < v->count && k < MEMOS; i++) {
-    const char *val = ctui_wm_json_str(&v->items[i], NULL);
+       v && v->type == CTUI_JSON_OBJECT && i < v->count && k < MEMOS; i++) {
+    const char *val = ctui_json_str(&v->items[i], NULL);
     if (val && v->keys[i] && strlen(v->keys[i]) < sizeof g_memo[k].key &&
         strlen(val) < sizeof g_memo[k].val) {
       snprintf(g_memo[k].key, sizeof g_memo[k].key, "%s", v->keys[i]);
@@ -286,7 +286,7 @@ void ctui_wm_feeds_svc_memo_at(const char *dir) {
       k++;
     }
   }
-  ctui_wm_json_free(v);
+  ctui_json_free(v);
 }
 
 const char *ctui_wm_feeds_svc_memo(const char *key) {

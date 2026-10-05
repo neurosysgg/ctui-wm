@@ -3,8 +3,8 @@
 
 #include "widgets/menuview.h"
 
-#include "widgets/drawn.h"
-#include "widgets/icon.h"
+#include "look/drawn.h"
+#include "look/icon.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,28 +32,27 @@ static void item_free(CTUI_WM_MENUVIEW_ITEM *item) {
   *item = (CTUI_WM_MENUVIEW_ITEM){0};
 }
 
-static void items_load(CTUI_WM_MENUVIEW_ITEM *parent,
-                       const CTUI_WM_JSON *list) {
-  if (!list || list->type != CTUI_WM_JSON_ARRAY) {
+static void items_load(CTUI_WM_MENUVIEW_ITEM *parent, const CTUI_JSON *list) {
+  if (!list || list->type != CTUI_JSON_ARRAY) {
     return;
   }
   parent->submenu = 1;
   parent->items =
       calloc((size_t)(list->count ? list->count : 1), sizeof *parent->items);
   for (int i = 0; i < list->count; i++) {
-    const CTUI_WM_JSON *j = &list->items[i];
+    const CTUI_JSON *j = &list->items[i];
     CTUI_WM_MENUVIEW_ITEM *item = &parent->items[parent->count++];
-    item->id = ctui_wm_json_int(ctui_wm_json_get(j, "id"), 0);
-    item->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
-    item->icon = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "icon"), ""));
-    item->enabled = ctui_wm_json_bool(ctui_wm_json_get(j, "enabled"), 1);
-    item->separator = ctui_wm_json_bool(ctui_wm_json_get(j, "separator"), 0);
-    const char *toggle = ctui_wm_json_str(ctui_wm_json_get(j, "toggle"), "");
+    item->id = ctui_json_int(ctui_json_get(j, "id"), 0);
+    item->label = strdup(ctui_json_str(ctui_json_get(j, "label"), ""));
+    item->icon = strdup(ctui_json_str(ctui_json_get(j, "icon"), ""));
+    item->enabled = ctui_json_bool(ctui_json_get(j, "enabled"), 1);
+    item->separator = ctui_json_bool(ctui_json_get(j, "separator"), 0);
+    const char *toggle = ctui_json_str(ctui_json_get(j, "toggle"), "");
     item->toggle = strcmp(toggle, "check") == 0   ? 1
                    : strcmp(toggle, "radio") == 0 ? 2
                                                   : 0;
-    item->state = ctui_wm_json_int(ctui_wm_json_get(j, "state"), -1);
-    items_load(item, ctui_wm_json_get(j, "items"));
+    item->state = ctui_json_int(ctui_json_get(j, "state"), -1);
+    items_load(item, ctui_json_get(j, "items"));
   }
 }
 
@@ -112,23 +111,23 @@ static int find_selectable(const CTUI_WM_MENUVIEW *mv, int row, int step) {
   return -1;
 }
 
-int ctui_wm_menuview_load(CTUI_WM_MENUVIEW *mv, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *m = ctui_wm_json_get(msg, "menu");
-  if (!m || m->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_menuview_load(CTUI_WM_MENUVIEW *mv, const CTUI_JSON *msg) {
+  const CTUI_JSON *m = ctui_json_get(msg, "menu");
+  if (!m || m->type != CTUI_JSON_OBJECT) {
     return 0;
   }
-  unsigned gen = ctui_wm_json_uint(ctui_wm_json_get(m, "gen"), 0);
+  unsigned gen = ctui_json_uint(ctui_json_get(m, "gen"), 0);
   item_free(&mv->root);
-  mv->open = ctui_wm_json_bool(ctui_wm_json_get(m, "open"), 0);
+  mv->open = ctui_json_bool(ctui_json_get(m, "open"), 0);
   if (mv->have_gen && gen != mv->gen) {
     mv->open = 0; /* someone else's menu now */
   }
   mv->gen = gen;
   mv->have_gen = 1;
-  mv->up = ctui_wm_json_bool(ctui_wm_json_get(m, "up"), 0);
-  mv->anchor_y = ctui_wm_json_int(ctui_wm_json_get(m, "anchor_y"), 0);
-  mv->cell_h = ctui_wm_json_int(ctui_wm_json_get(m, "cell_h"), 0);
-  items_load(&mv->root, ctui_wm_json_get(m, "items"));
+  mv->up = ctui_json_bool(ctui_json_get(m, "up"), 0);
+  mv->anchor_y = ctui_json_int(ctui_json_get(m, "anchor_y"), 0);
+  mv->cell_h = ctui_json_int(ctui_json_get(m, "cell_h"), 0);
+  items_load(&mv->root, ctui_json_get(m, "items"));
 
   /* an update may have taken our submenu away: stay as deep as still
    * exists, and keep the selection on something selectable */
@@ -243,7 +242,7 @@ void ctui_wm_menuview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   int toggles = 0, icons = 0;
   for (int i = 0; i < level->count; i++) {
     toggles |= level->items[i].toggle != 0;
-    icons |= ctui_wm_icon_id(level->items[i].icon) != 0;
+    icons |= ctui_icon_id(level->items[i].icon) != 0;
   }
   int rows = ctui_wm_menuview_rows(mv);
   for (int row = 0; row < rows && row < self->h; row++) {
@@ -285,22 +284,21 @@ void ctui_wm_menuview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         mark = item->state == 1 ? "(\xe2\x80\xa2) " : "( ) ";
       }
       /* in a look: a check box / radio button over the brackets */
-      CTUI_WM_CONTROL box = {
-          .kind = item->toggle == 2 ? CTUI_WM_CTL_RADIO : CTUI_WM_CTL_CHECK,
-          .flags = (item->state == 1 ? CTUI_WM_CTL_CHECKED : 0) |
-                   (item->enabled ? 0 : CTUI_WM_CTL_OFF)};
+      CTUI_LOOK_CONTROL box = {
+          .kind = item->toggle == 2 ? CTUI_LOOK_CTL_RADIO : CTUI_LOOK_CTL_CHECK,
+          .flags = (item->state == 1 ? CTUI_LOOK_CTL_CHECKED : 0) |
+                   (item->enabled ? 0 : CTUI_LOOK_CTL_OFF)};
       if (!item->toggle ||
-          !ctui_wm_drawn_or_text(self, comp, row, col, &box,
-                                 CTUI_WM_DRAWN_PICTO_COLS, NULL,
-                                 self->w - 1 - col, fg, bg)) {
+          !ctui_drawn_or_text(self, comp, row, col, &box, CTUI_DRAWN_PICTO_COLS,
+                              NULL, self->w - 1 - col, fg, bg)) {
         put_cut(self, comp, row, col, self->w - 1, mark, fg, bg);
       }
       col += 4;
     }
     if (icons) {
       /* one column for all: labels line up whether or not they have one */
-      ctui_wm_icon_put(self, comp, row, col, ctui_wm_icon_id(item->icon), bg);
-      col += CTUI_WM_ICON_COLS + 1;
+      ctui_icon_put(self, comp, row, col, ctui_icon_id(item->icon), bg);
+      col += CTUI_ICON_COLS + 1;
     }
     int end = item->submenu ? self->w - 3 : self->w - 1;
     put_cut(self, comp, row, col, end, item->label, fg, bg);
@@ -448,7 +446,7 @@ static int handle_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_MENUVIEW *mv = conn->widget->widget_data;
   if (!msg) {
     ctui_app_quit(); /* the supervisor's gone: nobody to click for */

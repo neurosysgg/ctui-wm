@@ -2,8 +2,8 @@
 #define CTUI_WM_MENUVIEW_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
 #include "base/kittyctl.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -60,7 +60,7 @@ CTUI_WM_MENUVIEW ctui_wm_menuview_make(void);
 
 /* takes a {"menu": {...}} message; returns 1 if it was one. A different
  * gen than the first one seen means another menu replaced ours. */
-int ctui_wm_menuview_load(CTUI_WM_MENUVIEW *mv, const CTUI_WM_JSON *msg);
+int ctui_wm_menuview_load(CTUI_WM_MENUVIEW *mv, const CTUI_JSON *msg);
 void ctui_wm_menuview_clear(CTUI_WM_MENUVIEW *mv);
 
 /* the level shown (the root, or the open submenu) and how many rows it

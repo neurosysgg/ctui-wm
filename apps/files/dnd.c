@@ -228,7 +228,7 @@ static int data(CTUI_WM_FILES_DND *d, const char *meta, const char *payload) {
     return 0;
   }
   if (payload && *payload) {
-    ctui_wm_buf_add(&d->b64, payload, strlen(payload));
+    ctui_buf_add(&d->b64, payload, strlen(payload));
     return 0;
   }
   if (more) {

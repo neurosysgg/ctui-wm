@@ -52,7 +52,7 @@ int ctui_wm_super_notify_icons_owed(const SUPER *sv) {
 /* to client, or (client < 0) every notification list and the popup */
 void ctui_wm_super_notify_send(SUPER *sv, int client) {
   notify_icons(sv);
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_notify_json(&sv->notify, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "notifications", b.s);
@@ -118,18 +118,16 @@ static void notify_changed(CTUI_WM_NOTIFY *n, void *userdata) {
 
 /* {"cmd":"dismiss"|"hide"|"invoke"|"clear","id","action"} from a
  * notification list or the popup */
-void ctui_wm_super_notify_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg) {
+void ctui_wm_super_notify_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
-  const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
-  unsigned id = ctui_wm_json_uint(ctui_wm_json_get(msg, "id"), 0);
+  const char *cmd = ctui_json_str(ctui_json_get(msg, "cmd"), "");
+  unsigned id = ctui_json_uint(ctui_json_get(msg, "id"), 0);
   if (strcmp(cmd, "dismiss") == 0) {
     ctui_wm_notify_close(&sv->notify, id, CTUI_WM_CLOSED_DISMISSED);
   } else if (strcmp(cmd, "hide") == 0) {
     ctui_wm_notify_hide(&sv->notify, id);
   } else if (strcmp(cmd, "invoke") == 0) {
-    const char *key =
-        ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "default");
+    const char *key = ctui_json_str(ctui_json_get(msg, "action"), "default");
     ctui_wm_super_dev_note_action(sv, id, key);
     ctui_wm_notify_invoke(&sv->notify, id, key);
   } else if (strcmp(cmd, "clear") == 0) {
@@ -140,7 +138,7 @@ void ctui_wm_super_notify_command(SUPER *sv, int client,
 /* --- the on-screen display --- */
 
 void ctui_wm_super_osd_send(SUPER *sv, int client) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_osd_json(&sv->osd, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "osd", b.s);

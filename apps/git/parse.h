@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_GIT_PARSE_H
 #define CTUI_WM_GIT_PARSE_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include <stddef.h>
 
@@ -139,7 +139,7 @@ typedef struct {
 } CTUI_WM_GIT_FILE;
 
 typedef struct {
-  CTUI_WM_BUF text;
+  CTUI_BUF text;
   CTUI_WM_GIT_LINE *lines;
   int line_count, line_cap;
   CTUI_WM_GIT_FILE *files;
@@ -160,8 +160,7 @@ int ctui_wm_git_hunk_at(const CTUI_WM_GIT_VIEW *v, int line, int *from,
                         int *to);
 /* the patch `git apply` takes for the hunk line is in: its file's header
  * (diff --git up to the first @@) and that hunk alone. 0, or -1 */
-int ctui_wm_git_hunk_patch(const CTUI_WM_GIT_VIEW *v, int line,
-                           CTUI_WM_BUF *out);
+int ctui_wm_git_hunk_patch(const CTUI_WM_GIT_VIEW *v, int line, CTUI_BUF *out);
 
 /* the repos under dir, depth levels down (1 = dir's children), hidden
  * dirs and a repo's insides skipped; each path is added to *paths

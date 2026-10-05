@@ -24,13 +24,13 @@
 /* --- a page from the app's own (no net) --- */
 
 static const char *g_html;
-static int local(void *ctx, const char *url, CTUI_WM_BUF *html, char *to,
+static int local(void *ctx, const char *url, CTUI_BUF *html, char *to,
                  size_t cap) {
   (void)ctx, (void)to, (void)cap;
   if (strncmp(url, "about:", 6)) {
     return -1; /* fetched (net_http) */
   }
-  ctui_wm_buf_add(html, g_html, strlen(g_html));
+  ctui_buf_add(html, g_html, strlen(g_html));
   return 0;
 }
 

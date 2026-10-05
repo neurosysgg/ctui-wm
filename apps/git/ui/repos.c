@@ -231,10 +231,10 @@ void ctui_wm_git_repos_scan(void) {
     }
   }
   ctui_wm_git_repos_free();
-  const CTUI_WM_JSON *git = g_cfg ? g_cfg->git : NULL;
-  const CTUI_WM_JSON *scan = ctui_wm_json_get(git, "scan");
-  const CTUI_WM_JSON *extra = ctui_wm_json_get(git, "repos");
-  long long depth = ctui_wm_json_llong(ctui_wm_json_get(git, "depth"), 2);
+  const CTUI_JSON *git = g_cfg ? g_cfg->git : NULL;
+  const CTUI_JSON *scan = ctui_json_get(git, "scan");
+  const CTUI_JSON *extra = ctui_json_get(git, "repos");
+  long long depth = ctui_json_llong(ctui_json_get(git, "depth"), 2);
   char **paths = NULL;
   const char **roots = NULL;
   int count = 0, cap = 0;
@@ -252,7 +252,7 @@ void ctui_wm_git_repos_scan(void) {
   for (int i = 0; i < nroots; i++) {
     char dir[4096];
     if (scan) {
-      const char *s = ctui_wm_json_str(&scan->items[i], NULL);
+      const char *s = ctui_json_str(&scan->items[i], NULL);
       if (!s) {
         continue;
       }
@@ -266,7 +266,7 @@ void ctui_wm_git_repos_scan(void) {
     roots[i] = strdup(dir);
   }
   for (int i = 0; extra && i < extra->count; i++) {
-    const char *s = ctui_wm_json_str(&extra->items[i], NULL);
+    const char *s = ctui_json_str(&extra->items[i], NULL);
     char dir[4096];
     if (!s) {
       continue;

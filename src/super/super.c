@@ -91,7 +91,7 @@ static void notify_systemd(const char *msg) {
 
 /* {"cmd":"restore"} (`ctui-wm restore`): everything from scratch, the
  * hard way out of zones a reload would keep as they are */
-static void restore_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
+static void restore_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   (void)msg;
   ctui_wm_super_teardown(sv, "`ctui-wm restore`");
@@ -100,7 +100,7 @@ static void restore_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
 
 /* {"cmd":"reload"} (ctui-settings, having saved the config): what a
  * SIGHUP does, from the main loop's signal read like one */
-static void reload_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
+static void reload_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)sv;
   (void)client;
   (void)msg;
@@ -111,7 +111,7 @@ static void reload_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
 /* {"cmd": ...} from a zone or a popup, to the service it's for */
 static const struct {
   const char *cmd;
-  void (*run)(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+  void (*run)(SUPER *sv, int client, const CTUI_JSON *msg);
 } COMMANDS[] = {
     {"menu", ctui_wm_super_menu_command},
     {"widget_popup", ctui_wm_super_wpopup_command},
@@ -146,13 +146,13 @@ static const struct {
     {"reload", reload_command},
 };
 
-static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
+static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_JSON *msg,
                    void *userdata) {
   SUPER *sv = userdata;
   const char *role = ctui_wm_hub_role(hub, client);
   if (strcmp(role, "wm") == 0) {
     ctui_wm_super_wm_hub(sv, client, msg);
-    if (!msg || !ctui_wm_json_get(msg, "cmd")) {
+    if (!msg || !ctui_json_get(msg, "cmd")) {
       return;
     }
   }
@@ -181,7 +181,7 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     }
     return;
   }
-  if (ctui_wm_json_get(msg, "hello")) {
+  if (ctui_json_get(msg, "hello")) {
     if (strncmp(role, "chooser:", 8) == 0) {
       ctui_wm_super_chooser_hello(sv, role);
     }
@@ -237,7 +237,7 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     }
     return;
   }
-  const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
+  const char *cmd = ctui_json_str(ctui_json_get(msg, "cmd"), "");
   for (size_t i = 0; i < sizeof COMMANDS / sizeof *COMMANDS; i++) {
     if (strcmp(cmd, COMMANDS[i].cmd) == 0) {
       COMMANDS[i].run(sv, client, msg);
@@ -403,7 +403,7 @@ static int reexec(SUPER *sv) {
       ctui_wm_super_zone_unflip(sv, &sv->children[i]);
     }
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_super_handoff_write(sv, &b);
   int keep[CTUI_WM_MAX_SHARED + 1], nkeep = 0;
   int mfd = memfd_create("ctui-wm-handoff", 0);
@@ -451,17 +451,17 @@ static int reexec(SUPER *sv) {
 }
 
 /* the handoff an old binary left in fd (--handoff), NULL if unreadable */
-static CTUI_WM_JSON *handoff_read(int fd) {
-  CTUI_WM_BUF b = {0};
+static CTUI_JSON *handoff_read(int fd) {
+  CTUI_BUF b = {0};
   char chunk[4096];
   ssize_t n;
   lseek(fd, 0, SEEK_SET);
   while ((n = read(fd, chunk, sizeof chunk)) > 0) {
-    ctui_wm_buf_add(&b, chunk, (size_t)n);
+    ctui_buf_add(&b, chunk, (size_t)n);
   }
   close(fd);
   char err[256];
-  CTUI_WM_JSON *h = b.s ? ctui_wm_json_parse(b.s, err, sizeof err) : NULL;
+  CTUI_JSON *h = b.s ? ctui_json_parse(b.s, err, sizeof err) : NULL;
   if (!h) {
     ctui_logf(E_ERR, "[CTUI_WM:SUPER] - unreadable handoff: %s\n",
               b.s ? err : "empty");
@@ -523,9 +523,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   }
 
   sv.hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, &sv);
-  CTUI_WM_JSON *handoff = handoff_fd >= 0 ? handoff_read(handoff_fd) : NULL;
+  CTUI_JSON *handoff = handoff_fd >= 0 ? handoff_read(handoff_fd) : NULL;
   /* the window manager the old image ran is ours still (same pid) */
-  sv.wm_pid = (pid_t)ctui_wm_json_int(ctui_wm_json_get(handoff, "wm"), 0);
+  sv.wm_pid = (pid_t)ctui_json_int(ctui_json_get(handoff, "wm"), 0);
   apply_all(&sv);
   ctui_wm_super_kitty_warn(&sv, sv.cfg);
 
@@ -547,7 +547,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     ctui_wm_super_zone_focus_later(&sv, name, 1500);
   }
   if (handoff) {
-    ctui_wm_json_free(handoff);
+    ctui_json_free(handoff);
     ctui_wm_super_upgrade_zones(&sv);
     ctui_wm_super_wm_upgrade(&sv);
   }
@@ -978,8 +978,8 @@ int ctui_wm_super_check(const char *config_path) {
   int n = ctui_wm_super_plan_children(&sv, cfg, &children);
   int nh = ctui_wm_super_plan_hosts(&sv, children, n, &hosts);
   int bad = 0;
-  CTUI_WM_LOOK look;
-  if (ctui_wm_look_parse(cfg->look, &look, err, sizeof err) < 0) {
+  CTUI_LOOK look;
+  if (ctui_look_parse(cfg->look, &look, err, sizeof err) < 0) {
     fprintf(stderr, "ctui-wm: %s\n", err);
     bad++;
   }
@@ -1010,7 +1010,7 @@ int ctui_wm_super_check(const char *config_path) {
       bad++;
     }
   }
-  CTUI_WM_BUF report = {0};
+  CTUI_BUF report = {0};
   int refused = ctui_wm_super_kitty_check(cfg, &report);
   for (const char *l = report.s; refused > 0 && l && *l;) {
     const char *nl = strchr(l, '\n');

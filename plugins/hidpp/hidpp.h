@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_HIDPP_H
 #define CTUI_WM_HIDPP_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <poll.h>
 
@@ -133,8 +133,8 @@ struct CTUI_WM_HIDPP {
 };
 
 /* the store from a "mouse" config object; -1 with why in err */
-int ctui_wm_hidpp_init(CTUI_WM_HIDPP *h, const CTUI_WM_JSON *settings,
-                       char *err, size_t cap);
+int ctui_wm_hidpp_init(CTUI_WM_HIDPP *h, const CTUI_JSON *settings, char *err,
+                       size_t cap);
 void ctui_wm_hidpp_free(CTUI_WM_HIDPP *h);
 
 CTUI_WM_HIDPP_DEV *ctui_wm_hidpp_find(CTUI_WM_HIDPP *h, const char *serial);
@@ -168,14 +168,13 @@ int ctui_wm_hidpp_dpi_step(const CTUI_WM_HIDPP_DEV *d, int dpi, int dir);
  * non-zero (counted up); "mouse": name, online, ready, mode "host" |
  * "onboard", profile, dpi, dpi_min, dpi_max, rate, rates [Hz...], lod
  * (-1 none), presets */
-void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_WM_BUF *out, int *n);
+void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_BUF *out, int *n);
 
 /* a widget's {"cmd":"mouse","serial","action":"set","dpi"?|"dpi_step"?
  * (+1/-1),"rate"?,"lod"?} (host mode with these: kept and sent) or
  * {"action":"onboard"} (back to the mouse's own profiles, the wants forgotten):
  * 1 if it was one of ours. The wants are saved (state_path) */
-int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_WM_JSON *msg,
-                          long now_ms);
+int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_JSON *msg, long now_ms);
 
 /* the wants kept for serial, or NULL (the mouse is left alone) */
 const CTUI_WM_HIDPP_WANT *ctui_wm_hidpp_want(const CTUI_WM_HIDPP *h,

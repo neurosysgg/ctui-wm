@@ -217,19 +217,19 @@ int ctui_wm_outline_move(CTUI_WM_OUTLINE *o, int n) {
 }
 
 void ctui_wm_inspect_label(const CTUI_WM_DOM *d, int node, size_t max,
-                           CTUI_WM_BUF *b) {
+                           CTUI_BUF *b) {
   size_t start = b->len;
   if (d->nodes[node].type == CTUI_WM_DOM_TEXT) {
-    CTUI_WM_BUF t = {0};
+    CTUI_BUF t = {0};
     ctui_wm_dom_text(d, node, &t, max);
-    ctui_wm_buf_printf(b, "\"%s%s\"", t.s ? t.s : "", t.len >= max ? "…" : "");
+    ctui_buf_printf(b, "\"%s%s\"", t.s ? t.s : "", t.len >= max ? "…" : "");
     free(t.s);
     return;
   }
-  ctui_wm_buf_printf(b, "%s", ctui_wm_dom_name(d, node));
+  ctui_buf_printf(b, "%s", ctui_wm_dom_name(d, node));
   const char *id = ctui_wm_dom_attr(d, node, "id");
   if (id && *id) {
-    ctui_wm_buf_printf(b, "#%s", id);
+    ctui_buf_printf(b, "#%s", id);
   }
   const char *cls = ctui_wm_dom_attr(d, node, "class");
   const char *c = cls ? cls : "";
@@ -243,26 +243,26 @@ void ctui_wm_inspect_label(const CTUI_WM_DOM *d, int node, size_t max,
       e++;
     }
     if (e > c) {
-      ctui_wm_buf_printf(b, ".%.*s", (int)(e - c), c);
+      ctui_buf_printf(b, ".%.*s", (int)(e - c), c);
     }
     c = e;
   }
   if (b->len - start > max) {
     b->len = start + max;
-    ctui_wm_buf_add(b, "…", strlen("…"));
+    ctui_buf_add(b, "…", strlen("…"));
   }
-  ctui_wm_buf_add(b, "", 0);
+  ctui_buf_add(b, "", 0);
 }
 
 /* --- queries --- */
 
-static void tree(const CTUI_WM_DOM *d, int root, CTUI_WM_BUF *out) {
+static void tree(const CTUI_WM_DOM *d, int root, CTUI_BUF *out) {
   int depth = 0;
   for (int n = root; n >= 0;) {
     if (!blank(d, n)) {
-      ctui_wm_buf_printf(out, "%*s", depth * 2, "");
+      ctui_buf_printf(out, "%*s", depth * 2, "");
       ctui_wm_inspect_label(d, n, 72, out);
-      ctui_wm_buf_add(out, "\n", 1);
+      ctui_buf_add(out, "\n", 1);
     }
     if (d->nodes[n].first >= 0) {
       n = d->nodes[n].first;
@@ -278,7 +278,7 @@ static void tree(const CTUI_WM_DOM *d, int root, CTUI_WM_BUF *out) {
 }
 
 int ctui_wm_inspect_query(const CTUI_WM_DOM *d, const char *sel, int how,
-                          const char *attr, CTUI_WM_BUF *out, char *err,
+                          const char *attr, CTUI_BUF *out, char *err,
                           size_t cap) {
   CTUI_WM_CSS_SEL *s = ctui_wm_css_sel_parse(sel, err, cap);
   if (!s) {
@@ -291,31 +291,31 @@ int ctui_wm_inspect_query(const CTUI_WM_DOM *d, const char *sel, int how,
     snprintf(err, cap, "out of memory");
     return -1;
   }
-  ctui_wm_buf_add(out, "", 0);
+  ctui_buf_add(out, "", 0);
   for (int i = 0; i < n; i++) {
     const CTUI_WM_DOM_NODE *x = &d->nodes[m[i]];
     switch (how) {
     case CTUI_WM_QUERY_HTML:
-      ctui_wm_buf_add(out, d->src + x->off, x->len);
-      ctui_wm_buf_add(out, "\n", 1);
+      ctui_buf_add(out, d->src + x->off, x->len);
+      ctui_buf_add(out, "\n", 1);
       break;
     case CTUI_WM_QUERY_ATTR: {
       const char *v = ctui_wm_dom_attr(d, m[i], attr);
       if (v) {
-        ctui_wm_buf_printf(out, "%s\n", v);
+        ctui_buf_printf(out, "%s\n", v);
       }
       break;
     }
     case CTUI_WM_QUERY_PATH:
       ctui_wm_dom_path(d, m[i], out);
-      ctui_wm_buf_add(out, "\n", 1);
+      ctui_buf_add(out, "\n", 1);
       break;
     case CTUI_WM_QUERY_TREE:
       tree(d, m[i], out);
       break;
     default:
       ctui_wm_dom_text(d, m[i], out, 0);
-      ctui_wm_buf_add(out, "\n", 1);
+      ctui_buf_add(out, "\n", 1);
     }
   }
   free(m);

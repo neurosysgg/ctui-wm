@@ -20,7 +20,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-static void on_msg(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
+static void on_msg(CTUI_WM_HUB *hub, int client, const CTUI_JSON *msg,
                    void *userdata) {
   (void)hub, (void)client, (void)msg, (void)userdata;
 }

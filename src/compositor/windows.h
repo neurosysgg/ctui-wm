@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_WINDOWS_H
 #define CTUI_WM_WINDOWS_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <poll.h>
 
@@ -109,7 +109,7 @@ int ctui_wm_windows_set_terminal(CTUI_WM_WINDOWS *ws, const char *zone,
  * {"ev":"active","id"}, {"ev":"desktop","id"} or {"ev":"keyboard","id":
  * "layer"|"window"} (layer_focus). Unknown or malformed
  * events are no change. */
-int ctui_wm_windows_event(CTUI_WM_WINDOWS *ws, const CTUI_WM_JSON *ev);
+int ctui_wm_windows_event(CTUI_WM_WINDOWS *ws, const CTUI_JSON *ev);
 
 /* the window with id, or NULL */
 CTUI_WM_WINDOW *ctui_wm_windows_find(CTUI_WM_WINDOWS *ws, const char *id);
@@ -119,7 +119,7 @@ CTUI_WM_WINDOW *ctui_wm_windows_find(CTUI_WM_WINDOWS *ws, const char *id);
  * "active","desktop"}, and with a terminal zone "terminal":{"zone",
  * "focused","title","icon_path","tabs":[...]}. "active" is "" while the
  * terminal has the focus. */
-void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out);
+void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_BUF *out);
 
 /* the same snapshot for just the windows ids names (n of them), in that
  * order (unknown ids left out), with active as the active one: the Alt+Tab
@@ -128,7 +128,7 @@ void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out);
 #define CTUI_WM_WINDOWS_TERMINAL "terminal"
 
 void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws, char *const *ids,
-                               int n, const char *active, CTUI_WM_BUF *out);
+                               int n, const char *active, CTUI_BUF *out);
 
 /* --- the backend's side, -1 (logged) without one that can --- */
 

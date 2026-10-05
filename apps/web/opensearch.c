@@ -3,8 +3,8 @@
 
 #include "opensearch.h"
 
-#include "base/buf.h"
 #include "markup/xml.h"
+#include "json/buf.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -33,7 +33,7 @@ static void attr(const CTUI_WM_XML *x, const char *name, char *out,
   if (!ctui_wm_xml_attr(x, name, &v, &len)) {
     return;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_xml_unescape(v, len, &b);
   snprintf(out, cap, "%s", b.s ? b.s : "");
   free(b.s);
@@ -41,7 +41,7 @@ static void attr(const CTUI_WM_XML *x, const char *name, char *out,
 
 /* the element's text, trimmed, into out */
 static void text(CTUI_WM_XML *x, char *out, size_t cap) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_xml_content(x, 0, &b);
   const char *s = b.s ? b.s : "";
   while (isspace((unsigned char)*s)) {
@@ -74,13 +74,13 @@ int ctui_wm_opensearch_is(const char *s, size_t n) {
 }
 
 /* appends s percent-encoded where a URL can't take it as it is */
-static void enc(CTUI_WM_BUF *b, const char *s) {
+static void enc(CTUI_BUF *b, const char *s) {
   for (; *s; s++) {
     unsigned char c = (unsigned char)*s;
     if (c > ' ' && c < 0x7f && !strchr("\"#%&+<>\\^`|", c)) {
-      ctui_wm_buf_add(b, s, 1);
+      ctui_buf_add(b, s, 1);
     } else {
-      ctui_wm_buf_printf(b, "%%%02X", c);
+      ctui_buf_printf(b, "%%%02X", c);
     }
   }
 }
@@ -91,22 +91,22 @@ int ctui_wm_opensearch_template(const char *t, char *out, size_t cap) {
   } fill[] = {{"inputEncoding", "UTF-8"}, {"outputEncoding", "UTF-8"},
               {"language", "*"},          {"count", "20"},
               {"startIndex", "1"},        {"startPage", "1"}};
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   int ok = 1, query = 0;
   for (const char *p = t; *p && ok;) {
     if (!strncmp(p, "{{{s}}}", 7) || !strncmp(p, "%s", 2)) {
-      ctui_wm_buf_add(&b, "{q}", 3);
+      ctui_buf_add(&b, "{q}", 3);
       p += p[0] == '%' ? 2 : 7;
       query = 1;
       continue;
     }
     if (*p != '{') {
-      ctui_wm_buf_add(&b, p++, 1);
+      ctui_buf_add(&b, p++, 1);
       continue;
     }
     const char *end = strchr(p, '}');
     if (!end) {
-      ctui_wm_buf_add(&b, p++, 1);
+      ctui_buf_add(&b, p++, 1);
       continue;
     }
     char name[64];
@@ -114,7 +114,7 @@ int ctui_wm_opensearch_template(const char *t, char *out, size_t cap) {
     snprintf(name, sizeof name, "%.*s", (int)(len < 63 ? len : 63), p + 1);
     p = end + 1;
     if (!strcmp(name, "searchTerms") || !strcmp(name, "q")) {
-      ctui_wm_buf_add(&b, "{q}", 3);
+      ctui_buf_add(&b, "{q}", 3);
       query = 1;
       continue;
     }
@@ -129,7 +129,7 @@ int ctui_wm_opensearch_template(const char *t, char *out, size_t cap) {
     }
     ok = i < sizeof fill / sizeof *fill;
     if (ok) {
-      ctui_wm_buf_add(&b, fill[i].value, strlen(fill[i].value));
+      ctui_buf_add(&b, fill[i].value, strlen(fill[i].value));
     }
   }
   ok = ok && query && b.s && b.len < cap;
@@ -145,8 +145,8 @@ static int url_of(CTUI_WM_XML *x, int moz, char *out, size_t cap) {
   attr(x, "method", method, sizeof method);
   attr(x, "template", tmpl, sizeof tmpl);
   int self = x->self, post = method[0] && strcasecmp(method, "get");
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, tmpl, strlen(tmpl));
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, tmpl, strlen(tmpl));
   int params = strchr(tmpl, '?') != NULL;
   for (int t, depth = 0;
        !self && (t = ctui_wm_xml_next(x)) != CTUI_WM_XML_END;) {
@@ -168,9 +168,9 @@ static int url_of(CTUI_WM_XML *x, int moz, char *out, size_t cap) {
     if (!name[0]) {
       continue;
     }
-    ctui_wm_buf_add(&b, params++ ? "&" : "?", 1);
+    ctui_buf_add(&b, params++ ? "&" : "?", 1);
     enc(&b, name);
-    ctui_wm_buf_add(&b, "=", 1);
+    ctui_buf_add(&b, "=", 1);
     /* the value's parameters stay {x}: the template reads them next */
     for (const char *v = value; *v;) {
       size_t lit = strcspn(v, "{");
@@ -180,7 +180,7 @@ static int url_of(CTUI_WM_XML *x, int moz, char *out, size_t cap) {
       v += lit;
       if (*v) {
         size_t p = strcspn(v, "}");
-        ctui_wm_buf_add(&b, v, v[p] ? p + 1 : p);
+        ctui_buf_add(&b, v, v[p] ? p + 1 : p);
         v += v[p] ? p + 1 : p;
       }
     }

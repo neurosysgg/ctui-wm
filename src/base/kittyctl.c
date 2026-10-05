@@ -103,7 +103,7 @@ static int write_all(int fd, const char *s, size_t n) {
  * Each chunk is scanned once (a big `ls` is many chunks): from where the
  * last scan stopped, less a marker's length for one split across reads. */
 static char *read_reply(int fd) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   long deadline = now_ms() + CTUI_WM_KITTY_TIMEOUT_MS;
   size_t open_at = (size_t)-1, scanned = 0;
   for (;;) {
@@ -153,37 +153,37 @@ static char *read_reply(int fd) {
     if (r <= 0) {
       break;
     }
-    ctui_wm_buf_add(&b, chunk, (size_t)r);
+    ctui_buf_add(&b, chunk, (size_t)r);
   }
   free(b.s);
   return NULL;
 }
 
 int ctui_wm_kitty_call(const CTUI_WM_KITTY *k, const char *cmd,
-                       const char *payload, CTUI_WM_JSON **data) {
+                       const char *payload, CTUI_JSON **data) {
   if (data) {
     *data = NULL;
   }
-  CTUI_WM_BUF req = {0};
-  ctui_wm_buf_add(&req, DCS_OPEN, sizeof DCS_OPEN - 1);
-  ctui_wm_buf_printf(&req, "{\"cmd\":\"%s\",\"version\":" CTUI_WM_KITTY_VERSION,
-                     cmd);
+  CTUI_BUF req = {0};
+  ctui_buf_add(&req, DCS_OPEN, sizeof DCS_OPEN - 1);
+  ctui_buf_printf(&req, "{\"cmd\":\"%s\",\"version\":" CTUI_WM_KITTY_VERSION,
+                  cmd);
   if (!data) {
-    ctui_wm_buf_printf(&req, ",\"no_response\":true");
+    ctui_buf_printf(&req, ",\"no_response\":true");
   }
   if (k->self_id) {
-    ctui_wm_buf_printf(&req, ",\"kitty_window_id\":%d", k->self_id);
+    ctui_buf_printf(&req, ",\"kitty_window_id\":%d", k->self_id);
   }
   if (payload) {
-    ctui_wm_buf_printf(&req, ",\"payload\":");
-    ctui_wm_buf_add(&req, payload, strlen(payload));
+    ctui_buf_printf(&req, ",\"payload\":");
+    ctui_buf_add(&req, payload, strlen(payload));
   }
-  ctui_wm_buf_add(&req, "}", 1);
-  ctui_wm_buf_add(&req, DCS_CLOSE, sizeof DCS_CLOSE - 1);
+  ctui_buf_add(&req, "}", 1);
+  ctui_buf_add(&req, DCS_CLOSE, sizeof DCS_CLOSE - 1);
 
   int rc = -1;
   char *reply = NULL;
-  CTUI_WM_JSON *doc = NULL;
+  CTUI_JSON *doc = NULL;
   int fd = connect_to(k);
   if (fd < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:KITTY] - %s: can't connect to %s: %s\n", cmd,
@@ -207,22 +207,22 @@ int ctui_wm_kitty_call(const CTUI_WM_KITTY *k, const char *cmd,
   }
   ctui_logf(E_DBG, "[CTUI_WM:KITTY] - %s reply: %.200s\n", cmd, reply);
   char err[256];
-  doc = ctui_wm_json_parse(reply, err, sizeof err);
+  doc = ctui_json_parse(reply, err, sizeof err);
   if (!doc) {
     ctui_logf(E_ERR, "[CTUI_WM:KITTY] - %s: unparsable reply (%s)\n", cmd, err);
     goto out;
   }
-  if (!ctui_wm_json_bool(ctui_wm_json_get(doc, "ok"), 0)) {
+  if (!ctui_json_bool(ctui_json_get(doc, "ok"), 0)) {
     ctui_logf(E_WRN, "[CTUI_WM:KITTY] - %s failed: %s\n", cmd,
-              ctui_wm_json_str(ctui_wm_json_get(doc, "error"), "?"));
+              ctui_json_str(ctui_json_get(doc, "error"), "?"));
     goto out;
   }
-  CTUI_WM_JSON *d = ctui_wm_json_get(doc, "data");
+  CTUI_JSON *d = ctui_json_get(doc, "data");
   if (d) {
     /* detach "data" from the reply so it outlives it */
     *data = malloc(sizeof(**data));
     **data = *d;
-    d->type = CTUI_WM_JSON_NULL;
+    d->type = CTUI_JSON_NULL;
     d->string = NULL;
     d->items = NULL;
     d->keys = NULL;
@@ -235,7 +235,7 @@ out:
   if (fd >= 0) {
     close(fd);
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   free(reply);
   free(req.s);
   return rc;
@@ -351,10 +351,10 @@ static const char *field_type(char t) {
 }
 
 int ctui_wm_kitty_payload(const char *cmd, const CTUI_WM_KITTY_FIELD *f, int n,
-                          CTUI_WM_BUF *out) {
+                          CTUI_BUF *out) {
   static const char *const sides[] = {"top", "right", "bottom", "left"};
   char type[256];
-  ctui_wm_buf_add(out, "{", 1);
+  ctui_buf_add(out, "{", 1);
   for (int i = 0; i < n; i++) {
     const char *why = NULL;
     if (spec_type(cmd, f[i].name, type, sizeof type) != 0) {
@@ -375,40 +375,39 @@ int ctui_wm_kitty_payload(const char *cmd, const CTUI_WM_KITTY_FIELD *f, int n,
                 cmd, f[i].name, why, type);
       return -1;
     }
-    ctui_wm_buf_printf(out, "%s\"%s\":", i ? "," : "", f[i].name);
+    ctui_buf_printf(out, "%s\"%s\":", i ? "," : "", f[i].name);
     switch (f[i].type) {
     case 's':
-      ctui_wm_json_quote(out, f[i].s);
+      ctui_json_quote(out, f[i].s);
       break;
     case 'b':
-      ctui_wm_buf_printf(out, f[i].i ? "true" : "false");
+      ctui_buf_printf(out, f[i].i ? "true" : "false");
       break;
     case 'i':
-      ctui_wm_buf_printf(out, "%ld", f[i].i);
+      ctui_buf_printf(out, "%ld", f[i].i);
       break;
     case 'f':
-      ctui_wm_buf_printf(out, "%g", f[i].f);
+      ctui_buf_printf(out, "%g", f[i].f);
       break;
     case 'l':
-      ctui_wm_json_quote_list(out, f[i].l);
+      ctui_json_quote_list(out, f[i].l);
       break;
     default: /* 'd': the four paddings */
-      ctui_wm_buf_add(out, "{", 1);
+      ctui_buf_add(out, "{", 1);
       for (int k = 0; k < 4; k++) {
-        ctui_wm_buf_printf(out, "%s\"padding-%s\":%g", k ? "," : "", sides[k],
-                           f[i].d[k]);
+        ctui_buf_printf(out, "%s\"padding-%s\":%g", k ? "," : "", sides[k],
+                        f[i].d[k]);
       }
-      ctui_wm_buf_add(out, "}", 1);
+      ctui_buf_add(out, "}", 1);
     }
   }
-  ctui_wm_buf_add(out, "}", 1);
+  ctui_buf_add(out, "}", 1);
   return 0;
 }
 
 int ctui_wm_kitty_send(const CTUI_WM_KITTY *k, const char *cmd,
-                       const CTUI_WM_KITTY_FIELD *f, int n,
-                       CTUI_WM_JSON **data) {
-  CTUI_WM_BUF p = {0};
+                       const CTUI_WM_KITTY_FIELD *f, int n, CTUI_JSON **data) {
+  CTUI_BUF p = {0};
   if (n > 0 && ctui_wm_kitty_payload(cmd, f, n, &p) != 0) {
     free(p.s);
     if (data) {
@@ -421,23 +420,23 @@ int ctui_wm_kitty_send(const CTUI_WM_KITTY *k, const char *cmd,
   return rc;
 }
 
-CTUI_WM_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k) {
-  CTUI_WM_JSON *data;
+CTUI_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k) {
+  CTUI_JSON *data;
   CTUI_WM_KITTY_FIELD f[] = {CTUI_WM_KF_STR("output_format", "json")};
   if (ctui_wm_kitty_send(k, "ls", f, 1, &data) != 0) {
     return NULL;
   }
   /* ls answers with its JSON as a string */
   char err[256];
-  CTUI_WM_JSON *ls = NULL;
-  const char *text = ctui_wm_json_str(data, NULL);
+  CTUI_JSON *ls = NULL;
+  const char *text = ctui_json_str(data, NULL);
   if (text) {
-    ls = ctui_wm_json_parse(text, err, sizeof err);
+    ls = ctui_json_parse(text, err, sizeof err);
     if (!ls) {
       ctui_logf(E_ERR, "[CTUI_WM:KITTY] - ls: unparsable output (%s)\n", err);
     }
   }
-  ctui_wm_json_free(data);
+  ctui_json_free(data);
   return ls;
 }
 
@@ -450,11 +449,11 @@ static char **escape_list(const char *const *list) {
   }
   char **out = calloc((size_t)n + 1, sizeof *out);
   for (int i = 0; out && i < n; i++) {
-    CTUI_WM_BUF v = {0};
+    CTUI_BUF v = {0};
     for (const char *c = list[i]; *c; c++) {
-      ctui_wm_buf_add(&v, c, 1);
+      ctui_buf_add(&v, c, 1);
       if (*c == '$') {
-        ctui_wm_buf_add(&v, "$", 1);
+        ctui_buf_add(&v, "$", 1);
       }
     }
     out[i] = v.s ? v.s : strdup("");
@@ -469,7 +468,7 @@ static void free_list(char **list) {
   free(list);
 }
 
-int ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec, CTUI_WM_BUF *p) {
+int ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec, CTUI_BUF *p) {
   CTUI_WM_KITTY_FIELD f[16];
   int n = 0;
   f[n++] = (CTUI_WM_KITTY_FIELD)CTUI_WM_KF_STR("type", spec->type ? spec->type
@@ -541,13 +540,13 @@ int ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec, CTUI_WM_BUF *p) {
 }
 
 int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec) {
-  CTUI_WM_BUF p = {0};
-  CTUI_WM_JSON *data;
+  CTUI_BUF p = {0};
+  CTUI_JSON *data;
   int id = -1;
   if (ctui_wm_kitty_launch_payload(spec, &p) == 0 &&
       ctui_wm_kitty_call(k, "launch", p.s, &data) == 0) {
-    id = atoi(ctui_wm_json_str(data, "-1"));
-    ctui_wm_json_free(data);
+    id = atoi(ctui_json_str(data, "-1"));
+    ctui_json_free(data);
   }
   ctui_logf(E_INF, "[CTUI_WM:KITTY] - launched %s %d @ tick %d\n",
             spec->type ? spec->type : "window", id, ctui_tick_advance());
@@ -557,9 +556,9 @@ int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec) {
 
 static int send_void(const CTUI_WM_KITTY *k, const char *cmd,
                      const CTUI_WM_KITTY_FIELD *f, int n, int wait) {
-  CTUI_WM_JSON *data = NULL;
+  CTUI_JSON *data = NULL;
   int rc = ctui_wm_kitty_send(k, cmd, f, n, wait ? &data : NULL);
-  ctui_wm_json_free(data);
+  ctui_json_free(data);
   return rc;
 }
 
@@ -625,13 +624,13 @@ int ctui_wm_kitty_set_padding(const CTUI_WM_KITTY *k, int window_id,
 
 int ctui_wm_kitty_color8(unsigned char rgb[3]) {
   CTUI_WM_KITTY k;
-  CTUI_WM_JSON *data = NULL;
+  CTUI_JSON *data = NULL;
   if (ctui_wm_kitty_from_env(&k) != 0 ||
       ctui_wm_kitty_call(&k, "get-colors", NULL, &data) != 0) {
     return -1;
   }
   int found = -1;
-  const char *text = ctui_wm_json_str(data, "");
+  const char *text = ctui_json_str(data, "");
   for (const char *line = text; found != 0 && *line;) {
     char hex[16];
     if (sscanf(line, "color8 %15s", hex) == 1) {
@@ -640,6 +639,6 @@ int ctui_wm_kitty_color8(unsigned char rgb[3]) {
     const char *nl = strchr(line, '\n');
     line = nl ? nl + 1 : line + strlen(line);
   }
-  ctui_wm_json_free(data);
+  ctui_json_free(data);
   return found;
 }

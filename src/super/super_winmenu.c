@@ -40,12 +40,12 @@ static void wm_do(SUPER *sv, const char *id, const char *action) {
               action);
     return;
   }
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"wm\":\"do\",\"id\":");
-  ctui_wm_json_quote(&b, id);
-  ctui_wm_buf_printf(&b, ",\"do\":");
-  ctui_wm_json_quote(&b, action);
-  ctui_wm_buf_add(&b, "}", 1);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"wm\":\"do\",\"id\":");
+  ctui_json_quote(&b, id);
+  ctui_buf_printf(&b, ",\"do\":");
+  ctui_json_quote(&b, action);
+  ctui_buf_add(&b, "}", 1);
   ctui_wm_hub_broadcast(sv->hub, "wm", b.s);
   free(b.s);
 }
@@ -101,11 +101,11 @@ static CTUI_WM_MENU_NODE *item(CTUI_WM_MENU_NODE *parent, int id,
 
 /* {"cmd":"window-menu","id","output","x","y","fullscreen","floating"}
  * from the WM: the menu at x/y (logical px) on output */
-void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
+void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   static const char KEY[] = "window";
-  const char *id = ctui_wm_json_str(ctui_wm_json_get(msg, "id"), "");
-  const char *output = ctui_wm_json_str(ctui_wm_json_get(msg, "output"), "");
+  const char *id = ctui_json_str(ctui_json_get(msg, "id"), "");
+  const char *output = ctui_json_str(ctui_json_get(msg, "output"), "");
   if (sv->menu.open && strcmp(sv->menu.key, KEY) == 0) {
     ctui_wm_menu_close(&sv->menu);
     return;
@@ -114,8 +114,8 @@ void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   sv->menu.changed = ctui_wm_super_menu_changed;
   sv->menu.userdata = sv;
   sv->menu_center = 2;
-  sv->menu_x = ctui_wm_json_int(ctui_wm_json_get(msg, "x"), 0);
-  sv->menu_y = ctui_wm_json_int(ctui_wm_json_get(msg, "y"), 0);
+  sv->menu_x = ctui_json_int(ctui_json_get(msg, "x"), 0);
+  sv->menu_y = ctui_json_int(ctui_json_get(msg, "y"), 0);
   snprintf(sv->menu_screen, sizeof sv->menu_screen, "%s", output);
   sv->menu_not_before = 0;
   CTUI_WM_MENU_NODE *root = ctui_wm_menu_open_local(&sv->menu, KEY, "Window");
@@ -123,8 +123,8 @@ void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   sv->menu.up = 0;
   sv->menu.anchor_y = 0;
   sv->menu.cell_h = 0;
-  int fullscreen = ctui_wm_json_bool(ctui_wm_json_get(msg, "fullscreen"), 0);
-  int floating = ctui_wm_json_bool(ctui_wm_json_get(msg, "floating"), 0);
+  int fullscreen = ctui_json_bool(ctui_json_get(msg, "fullscreen"), 0);
+  int floating = ctui_json_bool(ctui_json_get(msg, "floating"), 0);
   item(root, WINMENU_MINIMIZE, "Minimize", "window-minimize");
   item(root, WINMENU_MAXIMIZE, floating ? "Maximize" : "Float",
        floating ? "window-maximize" : "window-restore");
@@ -152,25 +152,25 @@ void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
 
 /* {"cmd":"window","action":"do","do","id"?}: a key action on a window (the
  * focused one without an id) */
-void ctui_wm_super_window_do(SUPER *sv, const CTUI_WM_JSON *msg) {
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "do"), "");
+void ctui_wm_super_window_do(SUPER *sv, const CTUI_JSON *msg) {
+  const char *action = ctui_json_str(ctui_json_get(msg, "do"), "");
   if (*action) {
-    wm_do(sv, ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""), action);
+    wm_do(sv, ctui_json_str(ctui_json_get(msg, "id"), ""), action);
   }
 }
 
 /* {"cmd":"zone-click","output","x","y"} from the WM: a click gave a zone
  * the keyboard at x/y (logical px on output). In a terminal zone, the
  * pane there gets it (CTUI_WM_CLICK_VAR, the zone's kitty watcher) */
-void ctui_wm_super_zone_click(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
+void ctui_wm_super_zone_click(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
-  const char *output = ctui_wm_json_str(ctui_wm_json_get(msg, "output"), "");
-  int x = ctui_wm_json_int(ctui_wm_json_get(msg, "x"), -1);
-  int y = ctui_wm_json_int(ctui_wm_json_get(msg, "y"), -1);
+  const char *output = ctui_json_str(ctui_json_get(msg, "output"), "");
+  int x = ctui_json_int(ctui_json_get(msg, "x"), -1);
+  int y = ctui_json_int(ctui_json_get(msg, "y"), -1);
   for (int i = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
     const char *widget =
-        ctui_wm_json_str(ctui_wm_json_get(c->cfg->content, "widget"), "");
+        ctui_json_str(ctui_json_get(c->cfg->content, "widget"), "");
     if (c->parked || c->pid <= 0 || strcmp(c->screen, output) != 0 ||
         strcmp(widget, "terminal") != 0 || x < c->rect.x || y < c->rect.y ||
         x >= c->rect.x + c->rect.w || y >= c->rect.y + c->rect.h) {
@@ -467,8 +467,8 @@ static void group_items(CTUI_WM_MENU_NODE *root, const CTUI_WM_MUX *mux,
  * arrange-menu`, a key): the tab menu's Arrange as on its own, for the
  * zone with that kitty socket, centered like the other menus a key opens */
 /* the zone a `ctui-wm ctl` message's "socket" names, NULL if none */
-static const CHILD *ctl_zone(const SUPER *sv, const CTUI_WM_JSON *msg) {
-  const char *sock = ctui_wm_json_str(ctui_wm_json_get(msg, "socket"), "");
+static const CHILD *ctl_zone(const SUPER *sv, const CTUI_JSON *msg) {
+  const char *sock = ctui_json_str(ctui_json_get(msg, "socket"), "");
   for (int i = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
     if (strcmp(ctui_wm_zone_socket(c->screen, c->zone), sock) == 0) {
@@ -482,7 +482,7 @@ static const CHILD *ctl_zone(const SUPER *sv, const CTUI_WM_JSON *msg) {
 /* {"cmd":"tab","action":"rename"|"rename-group","socket"} (`ctui-wm ctl
  * rename[-group]`, a key): the rename prompt for the zone's active tab,
  * or its innermost group (the tab if it's in none) */
-static void rename_ask(SUPER *sv, const CTUI_WM_JSON *msg, int group) {
+static void rename_ask(SUPER *sv, const CTUI_JSON *msg, int group) {
   const CHILD *c = ctl_zone(sv, msg);
   if (!c) {
     return;
@@ -502,7 +502,7 @@ static void rename_ask(SUPER *sv, const CTUI_WM_JSON *msg, int group) {
   ctui_wm_mux_free(&mux);
 }
 
-static void arrange_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
+static void arrange_menu(SUPER *sv, const CTUI_JSON *msg) {
   const CHILD *c = ctl_zone(sv, msg);
   if (!c) {
     return;
@@ -554,9 +554,9 @@ static void arrange_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
  * "rename-group": rename_ask(). "repair": see
  * ctui_wm_super_strip_repair(); "state": ctui_wm_super_terminal_state();
  * "move-pane" ("dir"): ctui_wm_mux_move_pane() in the terminal zone */
-void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
+void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
   if (strcmp(action, "repair") == 0) {
     ctui_wm_super_strip_repair(sv, msg);
     return;
@@ -573,8 +573,7 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
       memset(&k, 0, sizeof k);
       snprintf(k.path, sizeof k.path, "%s",
                ctui_wm_zone_socket(c->screen, c->zone));
-      ctui_wm_mux_move_pane(&k,
-                            ctui_wm_json_str(ctui_wm_json_get(msg, "dir"), ""));
+      ctui_wm_mux_move_pane(&k, ctui_json_str(ctui_json_get(msg, "dir"), ""));
     }
     return;
   }
@@ -599,7 +598,7 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
       z = &s->zones[i];
     }
   }
-  if (!z || strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"), ""),
+  if (!z || strcmp(ctui_json_str(ctui_json_get(z->content, "widget"), ""),
                    "terminal") != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - tab menu: %s/%s is no terminal zone\n",
               sv->click.screen, sv->click.zone);
@@ -620,8 +619,8 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   sv->menu.anchor_y = host->rect.y + (sv->click.row + 1) * sv->menu.cell_h;
   snprintf(sv->tabmenu_zone, sizeof sv->tabmenu_zone, "%s/%s", sv->click.screen,
            sv->click.zone);
-  sv->tabmenu_tab = ctui_wm_json_int(ctui_wm_json_get(msg, "tab"), 0);
-  sv->tabmenu_group = ctui_wm_json_int(ctui_wm_json_get(msg, "group"), 0);
+  sv->tabmenu_tab = ctui_json_int(ctui_json_get(msg, "tab"), 0);
+  sv->tabmenu_group = ctui_json_int(ctui_json_get(msg, "group"), 0);
   CTUI_WM_KITTY k;
   CTUI_WM_MUX mux;
   if (tab_load(sv, &k, &mux) != 0) {

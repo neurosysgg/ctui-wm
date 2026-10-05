@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_SETTINGS_LIVE_H
 #define CTUI_WM_SETTINGS_LIVE_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <stddef.h>
 
@@ -45,13 +45,13 @@ typedef enum {
 
 typedef struct {
   CTUI_WM_LIVE_KIND kind;
-  const CTUI_WM_JSON *item; /* in the state's doc; NULL for a heading */
-  const char *title;        /* a heading's */
+  const CTUI_JSON *item; /* in the state's doc; NULL for a heading */
+  const char *title;     /* a heading's */
 } CTUI_WM_LIVE_ROW;
 
 typedef struct {
   CTUI_WM_LIVE_PAGE page;
-  CTUI_WM_JSON *doc; /* the state, copied */
+  CTUI_JSON *doc; /* the state, copied */
   CTUI_WM_LIVE_ROW *rows;
   int count;
   int loaded; /* the service answered (has its data) */
@@ -67,7 +67,7 @@ const char *ctui_wm_live_role(CTUI_WM_LIVE_PAGE page);
 const char *ctui_wm_live_service(CTUI_WM_LIVE_PAGE page);
 
 /* msg (a hub message) taken in if it's page's state: 1, else 0 */
-int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg);
+int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_JSON *msg);
 void ctui_wm_live_clear(CTUI_WM_LIVE *l);
 
 /* What a cell's text starts with, for a screen that draws controls (the

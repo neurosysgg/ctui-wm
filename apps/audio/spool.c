@@ -3,7 +3,7 @@
 
 #include "spool.h"
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -174,12 +174,12 @@ int ctui_wm_audio_source_prefault(CTUI_WM_AUDIO_SOURCE *s, size_t from,
 }
 
 int ctui_wm_audio_source_sync(CTUI_WM_AUDIO_SOURCE *s) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"rate\": %d, \"channels\": %d, \"frames\": %zu, ",
-                     s->rate, s->channels, ctui_wm_audio_source_frames(s));
-  ctui_wm_buf_printf(&b, "\"origin\": ");
-  ctui_wm_json_quote(&b, s->origin);
-  ctui_wm_buf_printf(&b, "}\n");
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"rate\": %d, \"channels\": %d, \"frames\": %zu, ",
+                  s->rate, s->channels, ctui_wm_audio_source_frames(s));
+  ctui_buf_printf(&b, "\"origin\": ");
+  ctui_json_quote(&b, s->origin);
+  ctui_buf_printf(&b, "}\n");
   /* written beside and renamed over: a crash leaves the old one or the
    * new one, never half of either */
   char tmp[CTUI_WM_AUDIO_PATH + 8];
@@ -224,16 +224,16 @@ int ctui_wm_audio_source_open(CTUI_WM_AUDIO_SOURCE *s, const char *side) {
   size_t len = fread(text, 1, sizeof text - 1, f);
   fclose(f);
   text[len] = '\0';
-  CTUI_WM_JSON *j = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_JSON *j = ctui_json_parse(text, NULL, 0);
   if (!j) {
     return -1;
   }
-  s->rate = ctui_wm_json_int(ctui_wm_json_get(j, "rate"), 0);
-  s->channels = ctui_wm_json_int(ctui_wm_json_get(j, "channels"), 0);
-  long long frames = ctui_wm_json_llong(ctui_wm_json_get(j, "frames"), -1);
+  s->rate = ctui_json_int(ctui_json_get(j, "rate"), 0);
+  s->channels = ctui_json_int(ctui_json_get(j, "channels"), 0);
+  long long frames = ctui_json_llong(ctui_json_get(j, "frames"), -1);
   snprintf(s->origin, sizeof s->origin, "%s",
-           ctui_wm_json_str(ctui_wm_json_get(j, "origin"), ""));
-  ctui_wm_json_free(j);
+           ctui_json_str(ctui_json_get(j, "origin"), ""));
+  ctui_json_free(j);
   if (s->rate <= 0 || s->channels < 1 || s->channels > 2 || frames < 0) {
     return -1;
   }

@@ -2,8 +2,8 @@
 #define CTUI_WM_APP_PAGECTL_H
 
 #include "base/plugin.h"
+#include "look/drawn.h"
 #include "markup/view.h"
-#include "widgets/drawn.h"
 
 #include "ctui.h"
 
@@ -26,22 +26,22 @@
  * their text through u, on paper (0xRRGGBB: the page's, around a check
  * box) */
 void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
-                          CTUI_COMPOSITOR *comp, CTUI_WM_DRAWN_UNDER *u,
+                          CTUI_COMPOSITOR *comp, CTUI_DRAWN_UNDER *u,
                           uint32_t paper);
 
 /* the look's control for a view's (CTUI_WM_MARKUP_CTL_* bits), on paper */
-CTUI_WM_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper);
+CTUI_LOOK_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper);
 /* the look's focus rectangle round a selected link's text in ink (95's
- * dotted one, at the cells' edges), on ground (CTUI_WM_CTL_TINT |
+ * dotted one, at the cells' edges), on ground (CTUI_LOOK_CTL_TINT |
  * 0xRRGGBB: the paper, a panel) */
-CTUI_WM_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground);
+CTUI_LOOK_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground);
 /* the look's control for frame f's row on the layout's line (a box's
  * edges, a table's, a code block's field, an icon), on paper, a flat
- * line in ink (CTUI_WM_CTL_TINT | 0xRRGGBB; 0: the look's shadow), fill
+ * line in ink (CTUI_LOOK_CTL_TINT | 0xRRGGBB; 0: the look's shadow), fill
  * inside (the same; 0: the paper) */
-CTUI_WM_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
-                                      uint32_t paper, uint32_t ink,
-                                      uint32_t fill);
+CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
+                                        uint32_t paper, uint32_t ink,
+                                        uint32_t fill);
 /* a page's picture (rgba, w x h) as kitty's image id for a box cols x
  * rows cells big (a markup view's picture), drawn the way a 90s browser
  * showed it (look/filter.h: the web colours, dithered) at the cells'
@@ -67,7 +67,7 @@ const char *ctui_wm_pagectl_failed(void);
 void ctui_wm_pagectl_pictures_clear(void);
 
 /* the colours a page's backgrounds are painted in, on paper, by their
- * CTUI_WM_CSS_PANEL_* (out: CTUI_WM_CSS_PANELS of them, CTUI_WM_CTL_TINT
+ * CTUI_WM_CSS_PANEL_* (out: CTUI_WM_CSS_PANELS of them, CTUI_LOOK_CTL_TINT
  * | 0xRRGGBB, 0 none): the paper, the look's face and halfway to it, a
  * hue's colour (v's) faint on the paper; all 0 without a look */
 void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,

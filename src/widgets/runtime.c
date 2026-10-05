@@ -19,11 +19,11 @@ int ctui_wm_zone_kitty(void) { return g_kitty; }
 
 void ctui_wm_zone_kitty_set(int on) { g_kitty = on; }
 
-unsigned char ctui_wm_color(const CTUI_WM_JSON *v, unsigned char fallback) {
+unsigned char ctui_wm_color(const CTUI_JSON *v, unsigned char fallback) {
   if (!v) {
     return fallback;
   }
-  const char *name = ctui_wm_json_str(v, NULL);
+  const char *name = ctui_json_str(v, NULL);
   unsigned char color;
   if (ctui_wm_color_name(name, &color) == 0) {
     return color;

@@ -34,7 +34,7 @@ static void dock_flip(void) { g_side = !g_side; }
 /* each tab but the tree: the first line shown, the cursor's (Network) */
 static int g_top[TABS], g_cur[TABS];
 /* Styles: its text, for which element of which document */
-static CTUI_WM_BUF g_why;
+static CTUI_BUF g_why;
 static int g_why_node = -1;
 static const CTUI_WM_MARKUP *g_why_doc;
 
@@ -88,7 +88,7 @@ void ctui_wm_inspector_free(void) {
   clear_matches();
   ctui_wm_outline_free(&g_ol);
   free(g_why.s);
-  g_why = (CTUI_WM_BUF){0};
+  g_why = (CTUI_BUF){0};
 }
 
 static int is_match(int node) {
@@ -131,7 +131,7 @@ static void unmark(void) {
 }
 
 static void label(int node, char *out, size_t cap) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_inspect_label(dom(), node, 120, &b);
   snprintf(out, cap, "%s", b.s ? b.s : "");
   free(b.s);
@@ -249,19 +249,19 @@ static void why_update(void) {
     return;
   }
   free(g_why.s);
-  g_why = (CTUI_WM_BUF){0};
+  g_why = (CTUI_BUF){0};
   g_why_node = node;
   g_why_doc = g_in.page->view.doc;
   g_top[TAB_STYLES] = 0;
   if (node > 0) {
     char l[300];
     label(node, l, sizeof l);
-    ctui_wm_buf_add(&g_why, l, strlen(l));
-    ctui_wm_buf_add(&g_why, "\n\n", 2);
+    ctui_buf_add(&g_why, l, strlen(l));
+    ctui_buf_add(&g_why, "\n\n", 2);
   }
   if (node <= 0 || ctui_wm_page_explain(g_in.page, node, &g_why) != 0) {
     const char *s = "not an element (the tree's cursor: an element)\n";
-    ctui_wm_buf_add(&g_why, s, strlen(s));
+    ctui_buf_add(&g_why, s, strlen(s));
   }
 }
 
@@ -363,7 +363,7 @@ static void edit_start(int kind) {
     return;
   }
   const CTUI_WM_DOM_NODE *x = &d->nodes[node];
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   if (kind == PROMPT_TAG) {
     if (x->type != CTUI_WM_DOM_ELEM) {
       g_in.status(1, "e: an element's tag (T edits a text)");
@@ -384,7 +384,7 @@ static void edit_start(int kind) {
       for (int c = x->first; c >= 0; c = d->nodes[c].next) {
         size_t n;
         const char *t = ctui_wm_dom_chars(d, c, &n);
-        ctui_wm_buf_add(&b, t, n);
+        ctui_buf_add(&b, t, n);
       }
     } else {
       ctui_wm_dom_text(d, node, &b, 0);
@@ -517,7 +517,7 @@ static int panel_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   } else if (is_char(kp, 'y')) {
     int node = element(ctui_wm_outline_node(&g_ol));
     if (node > 0) {
-      CTUI_WM_BUF b = {0};
+      CTUI_BUF b = {0};
       ctui_wm_dom_path(dom(), node, &b);
       if (b.s) {
         g_in.copy(b.s);
@@ -529,7 +529,7 @@ static int panel_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     /* the cursor's element as the selector (its path), for n / N */
     int node = element(ctui_wm_outline_node(&g_ol));
     if (node > 0) {
-      CTUI_WM_BUF b = {0};
+      CTUI_BUF b = {0};
       ctui_wm_dom_path(dom(), node, &b);
       ctui_entry_set(&g_entry, b.s ? b.s : "");
       free(b.s);

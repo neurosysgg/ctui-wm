@@ -2,7 +2,7 @@
 #define CTUI_WM_PLUGIN_H
 
 #include "base/config.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -42,9 +42,9 @@ struct CTUI_WM_SERVICE {
   void *impl;
   /* display objects for the "displays" array, each after a ',' when *n is
    * non-zero (counted up) */
-  void (*displays)(CTUI_WM_SERVICE *s, CTUI_WM_BUF *out, int *n);
+  void (*displays)(CTUI_WM_SERVICE *s, CTUI_BUF *out, int *n);
   /* a widget's hub command: 1 if it was the service's (and handled) */
-  int (*command)(CTUI_WM_SERVICE *s, const CTUI_WM_JSON *msg);
+  int (*command)(CTUI_WM_SERVICE *s, const CTUI_JSON *msg);
   /* one pollfd for the main loop (0: none), and handling it */
   int (*prepare)(CTUI_WM_SERVICE *s, struct pollfd *pfd);
   void (*dispatch)(CTUI_WM_SERVICE *s, const struct pollfd *pfd, long now_ms);
@@ -62,7 +62,7 @@ struct CTUI_WM_SERVICE {
    * with "arg" as a popup). Appended: a service built before it has
    * none, so the host only reads it from services that set it (plugins
    * are installed together, config_size catches the rest) */
-  void (*extras)(CTUI_WM_SERVICE *s, CTUI_WM_BUF *out, int *n);
+  void (*extras)(CTUI_WM_SERVICE *s, CTUI_BUF *out, int *n);
 };
 
 /* reading archives (the `archive` slot, plugins/archive: libarchive), for
@@ -523,8 +523,7 @@ typedef struct {
    * `ctui-wm check` too, so it only builds: anything it starts (fds,
    * timers) goes through ctui_wm_after_init(). A zone using it negotiates
    * kitty graphics (ctui_wm_zone_kitty()) */
-  CTUI_WIDGET *(*widget)(const CTUI_WM_JSON *settings, char *err,
-                         size_t err_cap);
+  CTUI_WIDGET *(*widget)(const CTUI_JSON *settings, char *err, size_t err_cap);
 
   /* `ctui-wm wm` (plugins/river/rwm.h): river's window manager, re-reading
    * config_path on SIGHUP; the exit status */

@@ -29,30 +29,30 @@ void ctui_wm_promptview_wipe(CTUI_WM_PROMPTVIEW *pv) {
   }
 }
 
-void ctui_wm_promptview_wipe_buf(CTUI_WM_BUF *b) {
+void ctui_wm_promptview_wipe_buf(CTUI_BUF *b) {
   if (b->s) {
     explicit_bzero(b->s, b->cap);
     free(b->s);
   }
-  *b = (CTUI_WM_BUF){0};
+  *b = (CTUI_BUF){0};
 }
 
-static void copy(char *dst, size_t cap, const CTUI_WM_JSON *v) {
-  snprintf(dst, cap, "%s", ctui_wm_json_str(v, ""));
+static void copy(char *dst, size_t cap, const CTUI_JSON *v) {
+  snprintf(dst, cap, "%s", ctui_json_str(v, ""));
 }
 
-int ctui_wm_promptview_load(CTUI_WM_PROMPTVIEW *pv, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *p = ctui_wm_json_get(msg, "prompt");
+int ctui_wm_promptview_load(CTUI_WM_PROMPTVIEW *pv, const CTUI_JSON *msg) {
+  const CTUI_JSON *p = ctui_json_get(msg, "prompt");
   if (!p) {
     return 0;
   }
-  if (p->type != CTUI_WM_JSON_OBJECT) {
+  if (p->type != CTUI_JSON_OBJECT) {
     pv->have = 0;
     ctui_wm_promptview_wipe(pv);
     return 1;
   }
-  unsigned id = ctui_wm_json_uint(ctui_wm_json_get(p, "id"), 0);
-  int round = ctui_wm_json_int(ctui_wm_json_get(p, "round"), 0);
+  unsigned id = ctui_json_uint(ctui_json_get(p, "id"), 0);
+  int round = ctui_json_int(ctui_json_get(p, "round"), 0);
   int fresh = !pv->have || id != pv->id || round != pv->round;
   if (fresh) {
     ctui_wm_promptview_wipe(pv);
@@ -66,23 +66,23 @@ int ctui_wm_promptview_load(CTUI_WM_PROMPTVIEW *pv, const CTUI_WM_JSON *msg) {
   pv->have = 1;
   pv->id = id;
   pv->round = round;
-  copy(pv->title, sizeof pv->title, ctui_wm_json_get(p, "title"));
-  copy(pv->text, sizeof pv->text, ctui_wm_json_get(p, "text"));
-  copy(pv->error, sizeof pv->error, ctui_wm_json_get(p, "error"));
-  copy(pv->accept, sizeof pv->accept, ctui_wm_json_get(p, "accept"));
-  pv->busy = ctui_wm_json_bool(ctui_wm_json_get(p, "busy"), 0);
-  const CTUI_WM_JSON *fields = ctui_wm_json_get(p, "fields");
-  int n = fields && fields->type == CTUI_WM_JSON_ARRAY ? fields->count : 0;
+  copy(pv->title, sizeof pv->title, ctui_json_get(p, "title"));
+  copy(pv->text, sizeof pv->text, ctui_json_get(p, "text"));
+  copy(pv->error, sizeof pv->error, ctui_json_get(p, "error"));
+  copy(pv->accept, sizeof pv->accept, ctui_json_get(p, "accept"));
+  pv->busy = ctui_json_bool(ctui_json_get(p, "busy"), 0);
+  const CTUI_JSON *fields = ctui_json_get(p, "fields");
+  int n = fields && fields->type == CTUI_JSON_ARRAY ? fields->count : 0;
   n = n < CTUI_WM_PROMPT_MAX_FIELDS ? n : CTUI_WM_PROMPT_MAX_FIELDS;
   for (int i = 0; i < n; i++) {
-    const CTUI_WM_JSON *f = &fields->items[i];
+    const CTUI_JSON *f = &fields->items[i];
     CTUI_WM_PROMPTVIEW_FIELD *pf = &pv->fields[i];
-    copy(pf->label, sizeof pf->label, ctui_wm_json_get(f, "label"));
-    pf->secret = ctui_wm_json_bool(ctui_wm_json_get(f, "secret"), 0);
+    copy(pf->label, sizeof pf->label, ctui_json_get(f, "label"));
+    pf->secret = ctui_json_bool(ctui_json_get(f, "secret"), 0);
     if (i >= pv->field_count) { /* new: starts with its given value */
       explicit_bzero(pf->input, sizeof pf->input);
       if (!pf->secret) {
-        copy(pf->input, sizeof pf->input, ctui_wm_json_get(f, "value"));
+        copy(pf->input, sizeof pf->input, ctui_json_get(f, "value"));
       }
     }
   }
@@ -278,31 +278,31 @@ void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 /* --- input --- */
 
-static void cancel_msg(CTUI_WM_PROMPTVIEW *pv, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(out,
-                     "{\"cmd\":\"prompt\",\"action\":\"cancel\","
-                     "\"id\":%u}",
-                     pv->id);
+static void cancel_msg(CTUI_WM_PROMPTVIEW *pv, CTUI_BUF *out) {
+  ctui_buf_printf(out,
+                  "{\"cmd\":\"prompt\",\"action\":\"cancel\","
+                  "\"id\":%u}",
+                  pv->id);
   pv->sent = 1;
   ctui_wm_promptview_wipe(pv);
 }
 
-static void answer_msg(CTUI_WM_PROMPTVIEW *pv, CTUI_WM_BUF *out) {
+static void answer_msg(CTUI_WM_PROMPTVIEW *pv, CTUI_BUF *out) {
   out->s = malloc(ANSWER_CAP);
   out->cap = ANSWER_CAP;
   out->len = 0;
   out->s[0] = '\0';
-  ctui_wm_buf_printf(out,
-                     "{\"cmd\":\"prompt\",\"action\":\"answer\","
-                     "\"id\":%u,\"round\":%d,\"values\":[",
-                     pv->id, pv->round);
+  ctui_buf_printf(out,
+                  "{\"cmd\":\"prompt\",\"action\":\"answer\","
+                  "\"id\":%u,\"round\":%d,\"values\":[",
+                  pv->id, pv->round);
   for (int i = 0; i < pv->field_count; i++) {
     if (i) {
-      ctui_wm_buf_add(out, ",", 1);
+      ctui_buf_add(out, ",", 1);
     }
-    ctui_wm_json_quote(out, pv->fields[i].input);
+    ctui_json_quote(out, pv->fields[i].input);
   }
-  ctui_wm_buf_add(out, "]}", 2);
+  ctui_buf_add(out, "]}", 2);
   pv->sent = 1;
   ctui_wm_promptview_wipe(pv);
 }
@@ -314,8 +314,7 @@ static size_t prev_char(const char *s, size_t at) {
 }
 
 int ctui_wm_promptview_key(CTUI_WM_PROMPTVIEW *pv,
-                           const CTUI_KEYPRESS_EVENT_DATA *kp,
-                           CTUI_WM_BUF *out) {
+                           const CTUI_KEYPRESS_EVENT_DATA *kp, CTUI_BUF *out) {
   if (!pv->have) {
     return 0;
   }
@@ -395,7 +394,7 @@ int ctui_wm_promptview_key(CTUI_WM_PROMPTVIEW *pv,
 }
 
 int ctui_wm_promptview_click(CTUI_WM_PROMPTVIEW *pv, int row, int col,
-                             CTUI_WM_BUF *out) {
+                             CTUI_BUF *out) {
   if (!pv->have) {
     return 0;
   }
@@ -421,7 +420,7 @@ int ctui_wm_promptview_click(CTUI_WM_PROMPTVIEW *pv, int row, int col,
 
 /* --- running it --- */
 
-static void act(CTUI_WM_PROMPTVIEW *pv, int what, CTUI_WM_BUF *out) {
+static void act(CTUI_WM_PROMPTVIEW *pv, int what, CTUI_BUF *out) {
   if (what & CTUI_WM_PROMPTVIEW_SEND) {
     ctui_logf(E_INF, "[CTUI_WM:PROMPT] - prompt %u: %s @ tick %d\n", pv->id,
               strstr(out->s, "\"cancel\"") ? "cancel" : "answer",
@@ -433,7 +432,7 @@ static void act(CTUI_WM_PROMPTVIEW *pv, int what, CTUI_WM_BUF *out) {
 
 static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_PROMPTVIEW *pv = self->widget_data;
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   int what = ctui_wm_promptview_key(pv, ev->event_data, &out);
   act(pv, what, &out);
   return what != 0;
@@ -446,7 +445,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       !ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
-  CTUI_WM_BUF out = {0};
+  CTUI_BUF out = {0};
   int what =
       ctui_wm_promptview_click(pv, m->row - self->y, m->col - self->x, &out);
   act(pv, what, &out);
@@ -475,7 +474,7 @@ static void quit(CTUI_WM_PROMPTVIEW *pv, const char *why) {
   ctui_app_quit();
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WIDGET *self = conn->widget;
   CTUI_WM_PROMPTVIEW *pv = self->widget_data;
   if (!msg) {

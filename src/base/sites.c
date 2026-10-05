@@ -4,8 +4,8 @@
 #include "base/sites.h"
 
 #include "base/charset.h"
-#include "base/json.h"
 #include "base/jsonedit.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -68,8 +68,8 @@ static char *lower_dup(const char *k) {
 }
 
 /* an optional string member, NULL when missing or empty */
-static char *opt(const CTUI_WM_JSON *v, const char *name) {
-  const char *s = ctui_wm_json_str(ctui_wm_json_get(v, name), "");
+static char *opt(const CTUI_JSON *v, const char *name) {
+  const char *s = ctui_json_str(ctui_json_get(v, name), "");
   return *s ? strdup(s) : NULL;
 }
 
@@ -87,16 +87,16 @@ static int key_ok(const char *k) {
 }
 
 /* a string, or an array of them, into a list (empty ones dropped) */
-static char **str_list(const CTUI_WM_JSON *v, int *n) {
+static char **str_list(const CTUI_JSON *v, int *n) {
   *n = 0;
-  if (!v || (v->type != CTUI_WM_JSON_STRING && v->type != CTUI_WM_JSON_ARRAY)) {
+  if (!v || (v->type != CTUI_JSON_STRING && v->type != CTUI_JSON_ARRAY)) {
     return NULL;
   }
-  int many = v->type == CTUI_WM_JSON_ARRAY;
+  int many = v->type == CTUI_JSON_ARRAY;
   int cap = many ? v->count : 1;
   char **l = cap ? calloc((size_t)cap, sizeof *l) : NULL;
   for (int i = 0; l && i < cap; i++) {
-    const char *s = ctui_wm_json_str(many ? &v->items[i] : v, "");
+    const char *s = ctui_json_str(many ? &v->items[i] : v, "");
     if (*s) {
       l[(*n)++] = strdup(s);
     }
@@ -105,10 +105,10 @@ static char **str_list(const CTUI_WM_JSON *v, int *n) {
 }
 
 /* "results": {...}, NULL if missing or without a url */
-static CTUI_WM_SITE_RESULTS *results_of(const CTUI_WM_JSON *v) {
-  const CTUI_WM_JSON *o = ctui_wm_json_get(v, "results");
-  if (!o || o->type != CTUI_WM_JSON_OBJECT ||
-      !*ctui_wm_json_str(ctui_wm_json_get(o, "url"), "")) {
+static CTUI_WM_SITE_RESULTS *results_of(const CTUI_JSON *v) {
+  const CTUI_JSON *o = ctui_json_get(v, "results");
+  if (!o || o->type != CTUI_JSON_OBJECT ||
+      !*ctui_json_str(ctui_json_get(o, "url"), "")) {
     return NULL;
   }
   CTUI_WM_SITE_RESULTS *r = calloc(1, sizeof *r);
@@ -119,9 +119,9 @@ static CTUI_WM_SITE_RESULTS *results_of(const CTUI_WM_JSON *v) {
   r->list = opt(o, "list");
   r->title = opt(o, "title");
   r->text = opt(o, "text");
-  r->link = str_list(ctui_wm_json_get(o, "link"), &r->nlink);
-  r->extra = str_list(ctui_wm_json_get(o, "extra"), &r->nextra);
-  r->html = ctui_wm_json_bool(ctui_wm_json_get(o, "html"), 0);
+  r->link = str_list(ctui_json_get(o, "link"), &r->nlink);
+  r->extra = str_list(ctui_json_get(o, "extra"), &r->nextra);
+  r->html = ctui_json_bool(ctui_json_get(o, "html"), 0);
   return r;
 }
 
@@ -138,28 +138,28 @@ int ctui_wm_sites_merge(CTUI_WM_SITES *s, const char *json, int user, char *err,
                         size_t err_cap) {
   err[0] = '\0';
   char perr[128];
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(json, perr, sizeof perr);
-  if (!doc || doc->type != CTUI_WM_JSON_OBJECT) {
+  CTUI_JSON *doc = ctui_json_parse(json, perr, sizeof perr);
+  if (!doc || doc->type != CTUI_JSON_OBJECT) {
     snprintf(err, err_cap, "%s", doc ? "not a JSON object" : perr);
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return -1;
   }
-  const CTUI_WM_JSON *sites = ctui_wm_json_get(doc, "sites");
-  if (sites && sites->type != CTUI_WM_JSON_OBJECT) {
+  const CTUI_JSON *sites = ctui_json_get(doc, "sites");
+  if (sites && sites->type != CTUI_JSON_OBJECT) {
     snprintf(err, err_cap, "\"sites\" is not an object");
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return -1;
   }
-  const char *def = ctui_wm_json_str(ctui_wm_json_get(doc, "default"), "");
+  const char *def = ctui_json_str(ctui_json_get(doc, "default"), "");
   if (*def) {
     free(s->def);
     s->def = lower_dup(def);
   }
   for (int i = 0; sites && i < sites->count; i++) {
     const char *key = sites->keys[i];
-    const CTUI_WM_JSON *v = &sites->items[i];
+    const CTUI_JSON *v = &sites->items[i];
     int at = find_key(s, key);
-    if (v->type == CTUI_WM_JSON_NULL) {
+    if (v->type == CTUI_JSON_NULL) {
       if (at >= 0) {
         site_free(&s->sites[at]);
         memmove(s->sites + at, s->sites + at + 1,
@@ -168,8 +168,8 @@ int ctui_wm_sites_merge(CTUI_WM_SITES *s, const char *json, int user, char *err,
       }
       continue;
     }
-    const char *url = ctui_wm_json_str(ctui_wm_json_get(v, "url"), "");
-    if (!key_ok(key) || v->type != CTUI_WM_JSON_OBJECT || !*url) {
+    const char *url = ctui_json_str(ctui_json_get(v, "url"), "");
+    if (!key_ok(key) || v->type != CTUI_JSON_OBJECT || !*url) {
       snprintf(err, err_cap, "\"%s\" skipped: %s", key,
                !key_ok(key) ? "not a usable key" : "no \"url\"");
       continue;
@@ -185,7 +185,7 @@ int ctui_wm_sites_merge(CTUI_WM_SITES *s, const char *json, int user, char *err,
     e.suggest = opt(v, "suggest");
     e.feed = opt(v, "feed");
     e.results = results_of(v);
-    const CTUI_WM_JSON *wk = ctui_wm_json_get(v, "wiki");
+    const CTUI_JSON *wk = ctui_json_get(v, "wiki");
     char *api = opt(wk, "api"), *page = opt(wk, "page");
     if (api && page && strstr(page, "{t}")) {
       e.wiki_api = api;
@@ -194,11 +194,11 @@ int ctui_wm_sites_merge(CTUI_WM_SITES *s, const char *json, int user, char *err,
       free(api);
       free(page);
     }
-    const CTUI_WM_JSON *al = ctui_wm_json_get(v, "aliases");
-    if (al && al->type == CTUI_WM_JSON_ARRAY && al->count) {
+    const CTUI_JSON *al = ctui_json_get(v, "aliases");
+    if (al && al->type == CTUI_JSON_ARRAY && al->count) {
       e.aliases = calloc((size_t)al->count, sizeof *e.aliases);
       for (int k = 0; k < al->count; k++) {
-        const char *a = ctui_wm_json_str(&al->items[k], "");
+        const char *a = ctui_json_str(&al->items[k], "");
         if (key_ok(a)) {
           e.aliases[e.naliases++] = lower_dup(a);
         }
@@ -215,7 +215,7 @@ int ctui_wm_sites_merge(CTUI_WM_SITES *s, const char *json, int user, char *err,
     }
     s->sites[s->n++] = e;
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   return 0;
 }
 
@@ -314,7 +314,7 @@ const CTUI_WM_SITE *ctui_wm_sites_default(const CTUI_WM_SITES *s) {
 
 int ctui_wm_sites_fill(const char *tmpl, const char *charset, const char *query,
                        char *out, size_t cap) {
-  CTUI_WM_BUF q = {0};
+  CTUI_BUF q = {0};
   ctui_wm_charset_from_utf8(charset, query, strlen(query), &q);
   size_t k = 0;
   int fits = 1;

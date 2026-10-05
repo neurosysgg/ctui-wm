@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_WEATHER_H
 #define CTUI_WM_WEATHER_H
 
-#include "base/buf.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
@@ -81,7 +81,7 @@ typedef struct {
   pid_t pid;
   int fd;
   CTUI_IO_WATCH *watch;
-  CTUI_WM_BUF out;
+  CTUI_BUF out;
   time_t next_due;
   int backoff_s;
   CTUI_TIMER *timer;
@@ -91,7 +91,7 @@ CTUI_WM_WEATHER ctui_wm_weather_make(void);
 
 /* the URL the next fetch asks for: the geocoding search while there are no
  * coordinates yet, else the forecast */
-void ctui_wm_weather_url(const CTUI_WM_WEATHER *w, CTUI_WM_BUF *out);
+void ctui_wm_weather_url(const CTUI_WM_WEATHER *w, CTUI_BUF *out);
 
 /* a geocoding reply: takes the first result (or the first whose country
  * code, country or region matches the part of "location" after a comma)
@@ -117,7 +117,7 @@ void ctui_wm_weather_paint(const CTUI_WM_WEATHER *w, int i, int now, float lo,
 /* a WMO code as a width-1 glyph, a short text and a color */
 void ctui_wm_weather_describe(int code, int is_day, const char **glyph,
                               const char **text, unsigned char *color);
-/* the code's drawn sky: CTUI_WM_SKY_* parts (look/picto.h), 0 for an
+/* the code's drawn sky: CTUI_LOOK_SKY_* parts (look/picto.h), 0 for an
  * unknown code */
 unsigned ctui_wm_weather_sky(int code, int is_day);
 

@@ -22,7 +22,7 @@
 typedef struct {
   int row, col, cols; /* in the view's cells */
   int ctl;            /* CTUI_WM_MARKUP_CTL_* bits, never EDGE */
-  /* a FOCUS's: its text's colour, the panel it is on (CTUI_WM_CTL_TINT-
+  /* a FOCUS's: its text's colour, the panel it is on (CTUI_LOOK_CTL_TINT-
    * style: 0x1000000 | 0xRRGGBB; 0 = the paper's) */
   uint32_t ink, ground;
 } CTUI_WM_MARKUP_VIEW_CTL;
@@ -62,7 +62,7 @@ typedef struct {
   int laid_controls; /* controls when last laid out (chips or not) */
   /* with controls: the colours a run's background (a highlight, a
    * badge) and a fieldset's legend are painted in, by
-   * CTUI_WM_CSS_PANEL_* (CTUI_WM_CTL_TINT-style: 0x1000000 | 0xRRGGBB;
+   * CTUI_WM_CSS_PANEL_* (CTUI_LOOK_CTL_TINT-style: 0x1000000 | 0xRRGGBB;
    * 0 none) -- the app's (pagectl.h) */
   uint32_t panels[CTUI_WM_CSS_PANELS];
   CTUI_WM_MARKUP_VIEW_CTL *ctls;

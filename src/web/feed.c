@@ -4,8 +4,8 @@
 #include "web/feed.h"
 
 #include "base/charset.h"
-#include "base/json.h"
 #include "markup/xml.h"
+#include "json/json.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -163,7 +163,7 @@ static char *dup_n(const char *s, size_t n) {
 }
 
 /* b's text trimmed, as a new string (b freed): NULL if it's empty */
-static char *take(CTUI_WM_BUF *b) {
+static char *take(CTUI_BUF *b) {
   char *s = b->s;
   size_t n = b->len;
   b->s = NULL;
@@ -188,14 +188,14 @@ static char *text_html(char *text) {
   if (!text) {
     return NULL;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   for (const char *c = text; *c; c++) {
     const char *e = *c == '&'    ? "&amp;"
                     : *c == '<'  ? "&lt;"
                     : *c == '>'  ? "&gt;"
                     : *c == '\n' ? "<br>"
                                  : NULL;
-    ctui_wm_buf_add(&b, e ? e : c, e ? strlen(e) : 1);
+    ctui_buf_add(&b, e ? e : c, e ? strlen(e) : 1);
   }
   free(text);
   return take(&b);
@@ -207,13 +207,13 @@ static char *html_text(char *html) {
     return NULL;
   }
   CTUI_WM_XML x;
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_xml_init(&x, html, strlen(html));
   for (int t; (t = ctui_wm_xml_next(&x)) != CTUI_WM_XML_END;) {
     if (t == CTUI_WM_XML_TEXT) {
       ctui_wm_xml_unescape(x.text, x.text_len, &b);
     } else if (t == CTUI_WM_XML_CDATA) {
-      ctui_wm_buf_add(&b, x.text, x.text_len);
+      ctui_buf_add(&b, x.text, x.text_len);
     }
   }
   free(html);
@@ -221,7 +221,7 @@ static char *html_text(char *html) {
 }
 
 static char *elem_text(CTUI_WM_XML *x) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_xml_content(x, 0, &b);
   return take(&b);
 }
@@ -232,7 +232,7 @@ static char *attr(const CTUI_WM_XML *x, const char *name) {
   if (!ctui_wm_xml_attr(x, name, &v, &len)) {
     return NULL;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_xml_unescape(v, len, &b);
   return take(&b);
 }
@@ -251,7 +251,7 @@ static char *atom_html(CTUI_WM_XML *x) {
   int xhtml = type && !strcasecmp(type, "xhtml");
   free(type);
   if (xhtml) {
-    CTUI_WM_BUF b = {0};
+    CTUI_BUF b = {0};
     ctui_wm_xml_content(x, 1, &b);
     return take(&b);
   }
@@ -548,36 +548,36 @@ static int parse_xml(CTUI_WM_FEED *f, const char *s, size_t n, int max) {
 
 /* --- JSON Feed --- */
 
-static char *jstr(const CTUI_WM_JSON *v, const char *key) {
-  const char *s = ctui_wm_json_str(ctui_wm_json_get(v, key), NULL);
+static char *jstr(const CTUI_JSON *v, const char *key) {
+  const char *s = ctui_json_str(ctui_json_get(v, key), NULL);
   return s && *s ? strdup(s) : NULL;
 }
 
 static int parse_json(CTUI_WM_FEED *f, const char *s, int max) {
   char err[128];
-  CTUI_WM_JSON *j = ctui_wm_json_parse(s, err, sizeof err);
-  const char *version = ctui_wm_json_str(ctui_wm_json_get(j, "version"), "");
+  CTUI_JSON *j = ctui_json_parse(s, err, sizeof err);
+  const char *version = ctui_json_str(ctui_json_get(j, "version"), "");
   if (!j || !strstr(version, "jsonfeed.org")) {
-    ctui_wm_json_free(j);
+    ctui_json_free(j);
     return 0;
   }
   f->kind = CTUI_WM_FEED_JSON;
   f->title = jstr(j, "title");
   f->link = jstr(j, "home_page_url");
   f->desc = jstr(j, "description");
-  const CTUI_WM_JSON *items = ctui_wm_json_get(j, "items");
+  const CTUI_JSON *items = ctui_json_get(j, "items");
   int rc = 0;
-  for (int i = 0; items && items->type == CTUI_WM_JSON_ARRAY &&
-                  i < items->count && rc == 0;
+  for (int i = 0;
+       items && items->type == CTUI_JSON_ARRAY && i < items->count && rc == 0;
        i++) {
-    const CTUI_WM_JSON *v = &items->items[i];
+    const CTUI_JSON *v = &items->items[i];
     CTUI_WM_FEED_ITEM *it = add_item(f);
     if (!it) {
       rc = -1;
       break;
     }
-    const CTUI_WM_JSON *id = ctui_wm_json_get(v, "id");
-    if (id && id->type == CTUI_WM_JSON_NUMBER) {
+    const CTUI_JSON *id = ctui_json_get(v, "id");
+    if (id && id->type == CTUI_JSON_NUMBER) {
       char b[32];
       snprintf(b, sizeof b, "%.0f", id->number);
       it->id = strdup(b);
@@ -598,23 +598,23 @@ static int parse_json(CTUI_WM_FEED *f, const char *s, int max) {
     }
     it->date = ctui_wm_feed_date(d);
     free(d);
-    const CTUI_WM_JSON *authors = ctui_wm_json_get(v, "authors");
-    const CTUI_WM_JSON *author =
-        authors && authors->type == CTUI_WM_JSON_ARRAY && authors->count > 0
+    const CTUI_JSON *authors = ctui_json_get(v, "authors");
+    const CTUI_JSON *author =
+        authors && authors->type == CTUI_JSON_ARRAY && authors->count > 0
             ? &authors->items[0]
-            : ctui_wm_json_get(v, "author");
+            : ctui_json_get(v, "author");
     it->author = jstr(author, "name");
-    const CTUI_WM_JSON *att = ctui_wm_json_get(v, "attachments");
-    for (int k = 0; att && att->type == CTUI_WM_JSON_ARRAY && k < att->count;
+    const CTUI_JSON *att = ctui_json_get(v, "attachments");
+    for (int k = 0; att && att->type == CTUI_JSON_ARRAY && k < att->count;
          k++) {
-      const CTUI_WM_JSON *a = &att->items[k];
+      const CTUI_JSON *a = &att->items[k];
       add_enc(it, jstr(a, "url"), jstr(a, "mime_type"),
-              ctui_wm_json_llong(ctui_wm_json_get(a, "size_in_bytes"), 0));
+              ctui_json_llong(ctui_json_get(a, "size_in_bytes"), 0));
     }
     rc = finish_item(it, 0);
     keep_newest(f, max);
   }
-  ctui_wm_json_free(j);
+  ctui_json_free(j);
   return rc;
 }
 
@@ -646,7 +646,7 @@ CTUI_WM_FEED *ctui_wm_feed_parse_max(const char *s, size_t n,
   if (ctui_wm_charset_sniff(s, n, own, sizeof own)) {
     charset = own;
   }
-  CTUI_WM_BUF text = {0};
+  CTUI_BUF text = {0};
   ctui_wm_charset_utf8(charset, s, n, &text);
   CTUI_WM_FEED *f = calloc(1, sizeof *f);
   if (!f || !text.s) {

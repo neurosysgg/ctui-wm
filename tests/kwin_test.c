@@ -27,21 +27,21 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 static int event(CTUI_WM_WINDOWS *k, const char *json) {
   char err[128] = "";
-  CTUI_WM_JSON *ev = ctui_wm_json_parse(json, err, sizeof err);
+  CTUI_JSON *ev = ctui_json_parse(json, err, sizeof err);
   int changed = ctui_wm_windows_event(k, ev);
-  ctui_wm_json_free(ev);
+  ctui_json_free(ev);
   return changed;
 }
 
 static void load(const CTUI_WM_WINDOWS *k, CTUI_WM_WINLIST *wl) {
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_windows_json(k, &b);
   char err[128] = "";
-  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "windows JSON parses and is one line");
   CTUI_TEST_ASSERT(ctui_wm_winlist_load(wl, msg), "widget takes the snapshot");
-  ctui_wm_json_free(msg);
+  ctui_json_free(msg);
   free(b.s);
 }
 
@@ -96,7 +96,7 @@ int main(void) {
                        ctui_wm_windows_find(&k, "{a}")->pid == 10,
                    "desktops and pid kept");
 
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   ctui_wm_windows_json(&k, &b);
   CTUI_TEST_ASSERT(
       strstr(b.s, "\"caption\":\"zsh \\u2014 kitty\"") &&
@@ -104,7 +104,7 @@ int main(void) {
           strstr(b.s, "\"active\":\"{a}\",\"desktop\":\"d1\"}"),
       "JSON: ASCII-escaped captions, desktops, active/desktop");
   free(b.s);
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   char *pick[] = {"{c}", "{gone}", "{a}"};
   ctui_wm_windows_json_pick(&k, pick, 3, "{c}", &b);
   char *c_at = strstr(b.s, "\"id\":\"{c}\""),
@@ -133,7 +133,7 @@ int main(void) {
                    "no poll pending, no deadline");
 
   /* --- the script --- */
-  b = (CTUI_WM_BUF){0};
+  b = (CTUI_BUF){0};
   ctui_wm_kwin_script(&b, ":1.42");
   CTUI_TEST_ASSERT(strstr(b.s, "const SVC = \":1.42\"") &&
                        strstr(b.s, "\"/org/ctuiwm/KWin\"") &&
@@ -321,7 +321,7 @@ int main(void) {
       ctui_wm_windows_set_terminal(&k, "DP-1/main", "vim", TABS, 1) &&
           k.term_focused && strcmp(k.active, "{a}") == 0,
       "the terminal takes the focus, the active window is remembered");
-  CTUI_WM_BUF tb = {0};
+  CTUI_BUF tb = {0};
   ctui_wm_windows_json(&k, &tb);
   CTUI_TEST_ASSERT(strstr(tb.s, "\"active\":\"\"") &&
                        strstr(tb.s, "\"terminal\":{\"zone\":\"DP-1/main\","
@@ -417,7 +417,7 @@ int main(void) {
   ctui_screen_free(kscreen);
   ctui_wm_winlist_clear(&kl);
   char *tpick[] = {"{a}", "terminal"};
-  tb = (CTUI_WM_BUF){0};
+  tb = (CTUI_BUF){0};
   ctui_wm_windows_json_pick(&k, tpick, 2, "terminal", &tb);
   CTUI_TEST_ASSERT(strstr(tb.s, "{\"id\":\"terminal\",\"caption\":\"main\","
                                 "\"class\":\"kitty\"") &&

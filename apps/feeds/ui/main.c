@@ -224,11 +224,11 @@ static int import(const char *path, const char *folder) {
     perror(path);
     return 1;
   }
-  CTUI_WM_BUF b = {0};
+  CTUI_BUF b = {0};
   char chunk[65536];
   size_t n;
   while ((n = fread(chunk, 1, sizeof chunk, f)) > 0) {
-    ctui_wm_buf_add(&b, chunk, n);
+    ctui_buf_add(&b, chunk, n);
     if (n < sizeof chunk) {
       break;
     }
@@ -424,7 +424,7 @@ static int sync_all(void) {
     if (!svc) {
       snprintf(j.err, sizeof j.err, "no service \"%s\" here", service);
     }
-    CTUI_WM_BUF names = {0};
+    CTUI_BUF names = {0};
     int added = ctui_wm_feeds_list_synced(
         &s, i, j.follows, j.nfollows,
         rc == CTUI_WM_FEEDS_SVC_DONE ? NULL : j.err, (long long)time(NULL),

@@ -23,22 +23,22 @@ enum {
 
 static const int DEFAULT_PRESETS[] = {400, 800, 1600, 3200, 6400};
 
-int ctui_wm_hidpp_init(CTUI_WM_HIDPP *h, const CTUI_WM_JSON *settings,
-                       char *err, size_t cap) {
+int ctui_wm_hidpp_init(CTUI_WM_HIDPP *h, const CTUI_JSON *settings, char *err,
+                       size_t cap) {
   *h = (CTUI_WM_HIDPP){.epfd = -1, .sysfs = "/sys/class/hidraw"};
-  if (settings && settings->type != CTUI_WM_JSON_OBJECT) {
+  if (settings && settings->type != CTUI_JSON_OBJECT) {
     snprintf(err, cap, "mouse: must be an object");
     return -1;
   }
-  const CTUI_WM_JSON *presets = ctui_wm_json_get(settings, "presets");
+  const CTUI_JSON *presets = ctui_json_get(settings, "presets");
   if (presets) {
-    if (presets->type != CTUI_WM_JSON_ARRAY || presets->count < 1 ||
+    if (presets->type != CTUI_JSON_ARRAY || presets->count < 1 ||
         presets->count > (int)(sizeof h->presets / sizeof *h->presets)) {
       snprintf(err, cap, "mouse: \"presets\" is a list of 1-8 DPI values");
       return -1;
     }
     for (int i = 0; i < presets->count; i++) {
-      int v = ctui_wm_json_int(&presets->items[i], 0);
+      int v = ctui_json_int(&presets->items[i], 0);
       if (v < 50 || v > 100000) {
         snprintf(err, cap, "mouse: \"presets\": %d isn't a DPI value", v);
         return -1;
@@ -51,7 +51,7 @@ int ctui_wm_hidpp_init(CTUI_WM_HIDPP *h, const CTUI_WM_JSON *settings,
       h->presets[h->preset_n++] = DEFAULT_PRESETS[i];
     }
   }
-  const char *state = ctui_wm_json_str(ctui_wm_json_get(settings, "state"), "");
+  const char *state = ctui_json_str(ctui_json_get(settings, "state"), "");
   const char *st = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
   if (*state) {
     snprintf(h->state_path, sizeof h->state_path, "%s", state);
@@ -109,36 +109,36 @@ int ctui_wm_hidpp_load(CTUI_WM_HIDPP *h) {
   fclose(f);
   text[n] = '\0';
   char err[128];
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, err, sizeof err);
-  if (!doc || doc->type != CTUI_WM_JSON_OBJECT) {
+  CTUI_JSON *doc = ctui_json_parse(text, err, sizeof err);
+  if (!doc || doc->type != CTUI_JSON_OBJECT) {
     ctui_logf(E_WRN, "[CTUI_WM:MOUSE] - %s: %s\n", h->state_path,
               doc ? "not an object" : err);
-    ctui_wm_json_free(doc);
+    ctui_json_free(doc);
     return -1;
   }
   for (int i = 0; i < doc->count && h->want_n < CTUI_WM_HIDPP_MAX_DEVS; i++) {
-    const CTUI_WM_JSON *o = &doc->items[i];
+    const CTUI_JSON *o = &doc->items[i];
     CTUI_WM_HIDPP_WANT *w = &h->wants[h->want_n++];
     snprintf(w->serial, sizeof w->serial, "%s", doc->keys[i]);
-    w->dpi = ctui_wm_json_int(ctui_wm_json_get(o, "dpi"), 0);
-    w->rate = ctui_wm_json_int(ctui_wm_json_get(o, "rate"), 0);
-    w->lod = ctui_wm_json_int(ctui_wm_json_get(o, "lod"), -1);
+    w->dpi = ctui_json_int(ctui_json_get(o, "dpi"), 0);
+    w->rate = ctui_json_int(ctui_json_get(o, "rate"), 0);
+    w->lod = ctui_json_int(ctui_json_get(o, "lod"), -1);
   }
-  ctui_wm_json_free(doc);
+  ctui_json_free(doc);
   return 0;
 }
 
 int ctui_wm_hidpp_save(const CTUI_WM_HIDPP *h) {
-  CTUI_WM_BUF s = {0};
-  ctui_wm_buf_add(&s, "{", 1);
+  CTUI_BUF s = {0};
+  ctui_buf_add(&s, "{", 1);
   for (int i = 0; i < h->want_n; i++) {
     const CTUI_WM_HIDPP_WANT *w = &h->wants[i];
-    ctui_wm_buf_add(&s, i ? ",\n  " : "\n  ", i ? 4 : 3);
-    ctui_wm_json_quote(&s, w->serial);
-    ctui_wm_buf_printf(&s, ": {\"dpi\": %d, \"rate\": %d, \"lod\": %d}", w->dpi,
-                       w->rate, w->lod);
+    ctui_buf_add(&s, i ? ",\n  " : "\n  ", i ? 4 : 3);
+    ctui_json_quote(&s, w->serial);
+    ctui_buf_printf(&s, ": {\"dpi\": %d, \"rate\": %d, \"lod\": %d}", w->dpi,
+                    w->rate, w->lod);
   }
-  ctui_wm_buf_add(&s, "\n}\n", 3);
+  ctui_buf_add(&s, "\n}\n", 3);
   char tmp[600];
   snprintf(tmp, sizeof tmp, "%s.tmp", h->state_path);
   FILE *f = fopen(tmp, "w");
@@ -575,7 +575,7 @@ next:
 
 /* --- extras and commands --- */
 
-void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_WM_BUF *out, int *n) {
+void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_BUF *out, int *n) {
   for (int i = 0; i < h->count; i++) {
     const CTUI_WM_HIDPP_DEV *d = &h->devs[i];
     if (!d->f_dpi && d->ready) {
@@ -590,15 +590,15 @@ void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_WM_BUF *out, int *n) {
     } else {
       snprintf(note, sizeof note, "asleep");
     }
-    ctui_wm_buf_printf(out, "%s{\"serial\":", (*n)++ ? "," : "");
-    ctui_wm_json_quote(out, d->serial);
-    ctui_wm_buf_add(out, ",\"note\":", 8);
-    ctui_wm_json_quote(out, note);
-    ctui_wm_buf_add(out, ",\"widget\":\"hidpp\",\"arg\":", 24);
-    ctui_wm_json_quote(out, d->serial);
-    ctui_wm_buf_add(out, ",\"mouse\":{\"name\":", 17);
-    ctui_wm_json_quote(out, d->name);
-    ctui_wm_buf_printf(
+    ctui_buf_printf(out, "%s{\"serial\":", (*n)++ ? "," : "");
+    ctui_json_quote(out, d->serial);
+    ctui_buf_add(out, ",\"note\":", 8);
+    ctui_json_quote(out, note);
+    ctui_buf_add(out, ",\"widget\":\"hidpp\",\"arg\":", 24);
+    ctui_json_quote(out, d->serial);
+    ctui_buf_add(out, ",\"mouse\":{\"name\":", 17);
+    ctui_json_quote(out, d->name);
+    ctui_buf_printf(
         out,
         ",\"online\":%s,\"mode\":\"%s\",\"profile\":%d,\"dpi\":%d,"
         "\"dpi_min\":%d,\"dpi_max\":%d,\"rate\":%d,\"lod\":%d,\"rates\":[",
@@ -608,16 +608,16 @@ void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_WM_BUF *out, int *n) {
     int first = 1;
     for (int b = 0; b < CTUI_WM_HIDPP_RATES; b++) {
       if (d->rates & 1u << b) {
-        ctui_wm_buf_printf(out, "%s%d", first ? "" : ",", 125 << b);
+        ctui_buf_printf(out, "%s%d", first ? "" : ",", 125 << b);
         first = 0;
       }
     }
-    ctui_wm_buf_add(out, "],\"presets\":[", 13);
+    ctui_buf_add(out, "],\"presets\":[", 13);
     for (int p = 0; p < h->preset_n; p++) {
-      ctui_wm_buf_printf(out, "%s%d", p ? "," : "",
-                         ctui_wm_hidpp_dpi_snap(d, h->presets[p]));
+      ctui_buf_printf(out, "%s%d", p ? "," : "",
+                      ctui_wm_hidpp_dpi_snap(d, h->presets[p]));
     }
-    ctui_wm_buf_add(out, "]}}", 3);
+    ctui_buf_add(out, "]}}", 3);
   }
 }
 
@@ -638,14 +638,13 @@ static CTUI_WM_HIDPP_WANT *want_for(CTUI_WM_HIDPP *h,
   return w;
 }
 
-int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_WM_JSON *msg,
-                          long now_ms) {
-  CTUI_WM_HIDPP_DEV *d = ctui_wm_hidpp_find(
-      h, ctui_wm_json_str(ctui_wm_json_get(msg, "serial"), ""));
+int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_JSON *msg, long now_ms) {
+  CTUI_WM_HIDPP_DEV *d =
+      ctui_wm_hidpp_find(h, ctui_json_str(ctui_json_get(msg, "serial"), ""));
   if (!d || !d->ready || !d->f_dpi) {
     return 0;
   }
-  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
   if (strcmp(action, "onboard") == 0) {
     for (int i = 0; i < h->want_n; i++) {
       if (strcasecmp(h->wants[i].serial, d->serial) == 0) {
@@ -676,21 +675,21 @@ int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_WM_JSON *msg,
   if (!w) {
     return 0;
   }
-  const CTUI_WM_JSON *v;
-  if ((v = ctui_wm_json_get(msg, "dpi"))) {
-    w->dpi = ctui_wm_hidpp_dpi_snap(d, ctui_wm_json_int(v, d->dpi));
-  } else if ((v = ctui_wm_json_get(msg, "dpi_step"))) {
+  const CTUI_JSON *v;
+  if ((v = ctui_json_get(msg, "dpi"))) {
+    w->dpi = ctui_wm_hidpp_dpi_snap(d, ctui_json_int(v, d->dpi));
+  } else if ((v = ctui_json_get(msg, "dpi_step"))) {
     w->dpi =
-        ctui_wm_hidpp_dpi_step(d, d->dpi, ctui_wm_json_int(v, 0) < 0 ? -1 : 1);
+        ctui_wm_hidpp_dpi_step(d, d->dpi, ctui_json_int(v, 0) < 0 ? -1 : 1);
   }
-  if ((v = ctui_wm_json_get(msg, "rate"))) {
-    int bit = rate_bit(ctui_wm_json_int(v, 0));
+  if ((v = ctui_json_get(msg, "rate"))) {
+    int bit = rate_bit(ctui_json_int(v, 0));
     if (bit >= 0 && (d->rates & 1u << bit)) {
       w->rate = 125 << bit;
     }
   }
-  if ((v = ctui_wm_json_get(msg, "lod")) && d->has_lod) {
-    int lod = ctui_wm_json_int(v, -1);
+  if ((v = ctui_json_get(msg, "lod")) && d->has_lod) {
+    int lod = ctui_json_int(v, -1);
     w->lod = lod >= 0 && lod <= 2 ? lod : w->lod;
   }
   ctui_wm_hidpp_save(h);

@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_WIDGETS_RUNTIME_H
 #define CTUI_WM_WIDGETS_RUNTIME_H
 
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -14,7 +14,7 @@
 /* a builder turns one content object ({"widget": "clock", ...settings})
  * into a heap-allocated widget. On failure it returns NULL and writes why
  * into err; the zone then shows that message instead of the widget. */
-typedef CTUI_WIDGET *(*CTUI_WM_BUILDER)(const CTUI_WM_JSON *settings, char *err,
+typedef CTUI_WIDGET *(*CTUI_WM_BUILDER)(const CTUI_JSON *settings, char *err,
                                         size_t err_cap);
 
 /* queues setup(widget) to run once ctui_app_init() has reset the
@@ -31,7 +31,7 @@ int ctui_wm_zone_kitty(void);
 /* "red", "cyan", "default", ... -> CTUI_COLOR_*; fallback if absent.
  * An unknown name also gives fallback, and ctui_wm_build() then fails
  * with it */
-unsigned char ctui_wm_color(const CTUI_WM_JSON *v, unsigned char fallback);
+unsigned char ctui_wm_color(const CTUI_JSON *v, unsigned char fallback);
 
 /* word wrap, one line per call: sets *line and *len to the next line of *p
  * that fits width columns (breaking at \n, else at the last space that

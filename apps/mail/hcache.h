@@ -32,15 +32,14 @@ int ctui_wm_mail_hcache_dir(const CTUI_WM_MAIL_ACCOUNT *a, char *out,
 
 /* b as mailbox's file appended to out */
 void ctui_wm_mail_hcache_box_format(const char *mailbox,
-                                    const CTUI_WM_MAIL_BOX *b,
-                                    CTUI_WM_BUF *out);
+                                    const CTUI_WM_MAIL_BOX *b, CTUI_BUF *out);
 /* a file (n bytes) into b (free with box_free): 0, or -1 if it isn't one or
  * is another mailbox's (b empty); a bad line is skipped */
 int ctui_wm_mail_hcache_box_parse(const char *text, size_t n,
                                   const char *mailbox, CTUI_WM_MAIL_BOX *b);
 
 void ctui_wm_mail_hcache_folders_format(const CTUI_WM_MAIL_FOLDER *f, int n,
-                                        CTUI_WM_BUF *out);
+                                        CTUI_BUF *out);
 /* a folders file into *f (malloc'd, the reader's order): 0, or -1 */
 int ctui_wm_mail_hcache_folders_parse(const char *text, size_t n,
                                       CTUI_WM_MAIL_FOLDER **f, int *nf);

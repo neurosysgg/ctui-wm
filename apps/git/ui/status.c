@@ -307,7 +307,7 @@ static void op_done(CTUI_WM_GIT_JOB *j) {
 }
 
 /* patch (if any) into a file of its own, for git apply: its path, or NULL */
-static const char *patch_file(const CTUI_WM_BUF *patch) {
+static const char *patch_file(const CTUI_BUF *patch) {
   const char *dir = getenv("XDG_RUNTIME_DIR");
   snprintf(g_op_patch, sizeof g_op_patch, "%s/ctui-git-XXXXXX",
            dir && *dir ? dir : "/tmp");
@@ -334,7 +334,7 @@ static const char *patch_file(const CTUI_WM_BUF *patch) {
 /* runs git args (a "@PATCH" among them: patch's file) as the one change
  * going on; what says what it did */
 void ctui_wm_git_op_start(const char *what, const char *const *args,
-                          const CTUI_WM_BUF *patch, int moves) {
+                          const CTUI_BUF *patch, int moves) {
   if (ctui_wm_git_mem_shown()) {
     ctui_wm_git_status(1, "a clone in memory is only read: K keeps it");
     return;
@@ -399,7 +399,7 @@ void ctui_wm_git_st_toggle_hunk(void) {
     ctui_wm_git_st_toggle_file();
     return;
   }
-  CTUI_WM_BUF patch = {0};
+  CTUI_BUF patch = {0};
   if (ctui_wm_git_hunk_patch(&g_dv, g_dv_cur, &patch) != 0) {
     ctui_wm_git_status(1, "not in a hunk: move to one ([ ] go hunk to hunk)");
     return;
@@ -449,7 +449,7 @@ void ctui_wm_git_st_discard(int hunk) {
   }
   char q[4300];
   free(g_confirm_patch.s);
-  g_confirm_patch = (CTUI_WM_BUF){0};
+  g_confirm_patch = (CTUI_BUF){0};
   snprintf(g_confirm_arg, sizeof g_confirm_arg, "%s", e->path);
   int n = 0;
   if (sec == SEC_UNTRACKED) {

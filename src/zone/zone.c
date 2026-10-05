@@ -6,7 +6,7 @@
 
 #include "zone/zone_internal.h"
 
-#include "widgets/icon.h"
+#include "look/icon.h"
 
 #include "base/kittyctl.h"
 
@@ -173,7 +173,7 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting %s/%s @ tick %d\n", screen, zone,
             ctui_tick_advance());
   /* icons are kitty images (widgets/icon.h); the text stays truecolor */
-  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   CTUI_WM_KITTY kitty;
   if (z && z->padding && ctui_wm_kitty_from_env(&kitty) == 0 &&
       kitty.self_id > 0 &&

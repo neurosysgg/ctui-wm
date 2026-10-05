@@ -1,6 +1,6 @@
 #include "widgets/osdview.h"
 
-#include "widgets/drawn.h"
+#include "look/drawn.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -14,20 +14,20 @@ CTUI_WM_OSDVIEW ctui_wm_osdview_make(void) {
                            .conn = {.fd = -1}};
 }
 
-int ctui_wm_osdview_load(CTUI_WM_OSDVIEW *ov, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *o = ctui_wm_json_get(msg, "osd");
-  if (!o || o->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_osdview_load(CTUI_WM_OSDVIEW *ov, const CTUI_JSON *msg) {
+  const CTUI_JSON *o = ctui_json_get(msg, "osd");
+  if (!o || o->type != CTUI_JSON_OBJECT) {
     return 0;
   }
   CTUI_WM_OSD_STATE *s = &ov->state;
-  s->visible = ctui_wm_json_bool(ctui_wm_json_get(o, "visible"), 0);
+  s->visible = ctui_json_bool(ctui_json_get(o, "visible"), 0);
   snprintf(s->label, sizeof s->label, "%s",
-           ctui_wm_json_str(ctui_wm_json_get(o, "label"), ""));
+           ctui_json_str(ctui_json_get(o, "label"), ""));
   snprintf(s->text, sizeof s->text, "%s",
-           ctui_wm_json_str(ctui_wm_json_get(o, "text"), ""));
-  s->value = ctui_wm_json_int(ctui_wm_json_get(o, "value"), -1);
-  s->max = ctui_wm_json_int(ctui_wm_json_get(o, "max"), 100);
-  s->seq = ctui_wm_json_uint(ctui_wm_json_get(o, "seq"), 0);
+           ctui_json_str(ctui_json_get(o, "text"), ""));
+  s->value = ctui_json_int(ctui_json_get(o, "value"), -1);
+  s->max = ctui_json_int(ctui_json_get(o, "max"), 100);
+  s->seq = ctui_json_uint(ctui_json_get(o, "seq"), 0);
   if (s->max <= 0) {
     s->max = 100;
   }
@@ -82,10 +82,10 @@ void ctui_wm_osdview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   int value_clamped = s->value < 0 ? 0 : s->value > s->max ? s->max : s->value;
   int filled = (int)((long)value_clamped * bar / s->max);
-  CTUI_WM_CONTROL level = {
-      .kind = CTUI_WM_CTL_LEVEL, .value = value_clamped, .max = s->max};
-  int drawn = ctui_wm_drawn_or_text(self, comp, row, col, &level, bar, NULL,
-                                    bar, ov->bar_fg, ov->bg);
+  CTUI_LOOK_CONTROL level = {
+      .kind = CTUI_LOOK_CTL_LEVEL, .value = value_clamped, .max = s->max};
+  int drawn = ctui_drawn_or_text(self, comp, row, col, &level, bar, NULL, bar,
+                                 ov->bar_fg, ov->bg);
   for (int i = 0; i < bar && !drawn; i++) {
     ctui_widget_puts(self, comp, row, col + i,
                      i < filled ? "\xe2\x96\x88" : "\xe2\x96\x91",
@@ -99,7 +99,7 @@ void ctui_wm_osdview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_OSDVIEW *ov = conn->widget->widget_data;
   if (!msg) {
     ctui_app_quit(); /* the supervisor's gone: nobody will hide us */

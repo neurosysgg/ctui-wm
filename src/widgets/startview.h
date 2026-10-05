@@ -2,7 +2,7 @@
 #define CTUI_WM_STARTVIEW_H
 
 #include "base/hubconn.h"
-#include "base/json.h"
+#include "json/json.h"
 
 #include "ctui.h"
 
@@ -31,7 +31,7 @@ typedef struct {
 CTUI_WM_STARTVIEW ctui_wm_startview_make(void);
 
 /* takes a {"start": {...}} message; 1 if it was one */
-int ctui_wm_startview_load(CTUI_WM_STARTVIEW *sv, const CTUI_WM_JSON *msg);
+int ctui_wm_startview_load(CTUI_WM_STARTVIEW *sv, const CTUI_JSON *msg);
 
 void ctui_wm_startview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 

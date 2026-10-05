@@ -3,7 +3,7 @@
 
 #include "widgets/volview.h"
 
-#include "widgets/drawn.h"
+#include "look/drawn.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,40 +48,40 @@ void ctui_wm_volview_clear(CTUI_WM_VOLVIEW *vv) {
   vv->loaded = 0;
 }
 
-static void load_list(CTUI_WM_VOLVIEW_LIST *list, const CTUI_WM_JSON *arr,
+static void load_list(CTUI_WM_VOLVIEW_LIST *list, const CTUI_JSON *arr,
                       int streams) {
-  if (!arr || arr->type != CTUI_WM_JSON_ARRAY || !arr->count) {
+  if (!arr || arr->type != CTUI_JSON_ARRAY || !arr->count) {
     return;
   }
   list->items = calloc((size_t)arr->count, sizeof *list->items);
   for (int i = 0; i < arr->count; i++) {
-    const CTUI_WM_JSON *j = &arr->items[i];
+    const CTUI_JSON *j = &arr->items[i];
     char key[32];
     if (streams) {
       snprintf(key, sizeof key, "%u",
-               ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0));
+               ctui_json_uint(ctui_json_get(j, "index"), 0));
     }
     CTUI_WM_VOLVIEW_ITEM *it = &list->items[list->count++];
-    it->key = strdup(
-        streams ? key : ctui_wm_json_str(ctui_wm_json_get(j, "name"), ""));
-    it->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
-    it->detail = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "detail"), ""));
-    it->percent = ctui_wm_json_int(ctui_wm_json_get(j, "percent"), 0);
-    it->mute = ctui_wm_json_bool(ctui_wm_json_get(j, "mute"), 0);
-    it->is_default = ctui_wm_json_bool(ctui_wm_json_get(j, "default"), 0);
+    it->key =
+        strdup(streams ? key : ctui_json_str(ctui_json_get(j, "name"), ""));
+    it->label = strdup(ctui_json_str(ctui_json_get(j, "label"), ""));
+    it->detail = strdup(ctui_json_str(ctui_json_get(j, "detail"), ""));
+    it->percent = ctui_json_int(ctui_json_get(j, "percent"), 0);
+    it->mute = ctui_json_bool(ctui_json_get(j, "mute"), 0);
+    it->is_default = ctui_json_bool(ctui_json_get(j, "default"), 0);
   }
 }
 
-int ctui_wm_volview_load(CTUI_WM_VOLVIEW *vv, const CTUI_WM_JSON *msg) {
-  const CTUI_WM_JSON *v = ctui_wm_json_get(msg, "volume");
-  if (!v || v->type != CTUI_WM_JSON_OBJECT) {
+int ctui_wm_volview_load(CTUI_WM_VOLVIEW *vv, const CTUI_JSON *msg) {
+  const CTUI_JSON *v = ctui_json_get(msg, "volume");
+  if (!v || v->type != CTUI_JSON_OBJECT) {
     return 0;
   }
   ctui_wm_volview_clear(vv);
-  vv->loaded = ctui_wm_json_bool(ctui_wm_json_get(v, "loaded"), 0);
-  load_list(&vv->lists[LIST_SINKS], ctui_wm_json_get(v, "sinks"), 0);
-  load_list(&vv->lists[LIST_SOURCES], ctui_wm_json_get(v, "sources"), 0);
-  load_list(&vv->lists[LIST_STREAMS], ctui_wm_json_get(v, "streams"), 1);
+  vv->loaded = ctui_json_bool(ctui_json_get(v, "loaded"), 0);
+  load_list(&vv->lists[LIST_SINKS], ctui_json_get(v, "sinks"), 0);
+  load_list(&vv->lists[LIST_SOURCES], ctui_json_get(v, "sources"), 0);
+  load_list(&vv->lists[LIST_STREAMS], ctui_json_get(v, "streams"), 1);
   return 1;
 }
 
@@ -129,10 +129,10 @@ static void put_bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                         CTUI_WM_VOLVIEW *vv, int row, int list, int item) {
   const CTUI_WM_VOLVIEW_ITEM *it = &vv->lists[list].items[item];
   unsigned char tone = it->mute ? vv->mute_fg : vv->fg;
-  static const CTUI_WM_PICTO pictos[] = {CTUI_WM_PICTO_SPEAKER,
-                                         CTUI_WM_PICTO_MIC, CTUI_WM_PICTO_NOTE};
-  ctui_wm_drawn_picto(self, comp, row, 0, pictos[list], it->percent, vv->max,
-                      it->mute, glyph(list, it), 2, tone, vv->bg);
+  static const CTUI_LOOK_PICTO pictos[] = {
+      CTUI_LOOK_PICTO_SPEAKER, CTUI_LOOK_PICTO_MIC, CTUI_LOOK_PICTO_NOTE};
+  ctui_drawn_picto(self, comp, row, 0, pictos[list], it->percent, vv->max,
+                   it->mute, glyph(list, it), 2, tone, vv->bg);
   add_hit(vv, row, 0, 2, CTUI_WM_VOLVIEW_MUTE, list, item);
   char lv[16], widest[16];
   level(it, lv, sizeof lv);
@@ -147,12 +147,12 @@ static void put_bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   if (bar >= 3) {
     int pct = it->percent < vv->max ? it->percent : vv->max;
     int filled = (int)((double)bar * pct / vv->max + 0.5);
-    CTUI_WM_CONTROL slider = {.kind = CTUI_WM_CTL_SLIDER,
-                              .value = pct,
-                              .max = vv->max,
-                              .flags = it->mute ? CTUI_WM_CTL_OFF : 0};
-    int drawn = ctui_wm_drawn_or_text(self, comp, row, bar0, &slider, bar, NULL,
-                                      bar, vv->fg, vv->bg);
+    CTUI_LOOK_CONTROL slider = {.kind = CTUI_LOOK_CTL_SLIDER,
+                                .value = pct,
+                                .max = vv->max,
+                                .flags = it->mute ? CTUI_LOOK_CTL_OFF : 0};
+    int drawn = ctui_drawn_or_text(self, comp, row, bar0, &slider, bar, NULL,
+                                   bar, vv->fg, vv->bg);
     for (int i = 0; i < bar && !drawn; i++) {
       ctui_widget_puts(self, comp, row, bar0 + i, i < filled ? "━" : "─",
                        i < filled && !it->mute ? vv->bar_fg : vv->dim_fg,
@@ -219,9 +219,9 @@ void ctui_wm_volview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         const CTUI_WM_VOLVIEW_ITEM *it = &vv->lists[list].items[i];
         int c0 = col;
         col += col ? 2 : 0;
-        col += ctui_wm_drawn_picto(
+        col += ctui_drawn_picto(
             self, comp, 0, col,
-            list == LIST_SINKS ? CTUI_WM_PICTO_SPEAKER : CTUI_WM_PICTO_MIC,
+            list == LIST_SINKS ? CTUI_LOOK_PICTO_SPEAKER : CTUI_LOOK_PICTO_MIC,
             it->percent, 100, it->mute, glyph(list, it), self->w - col,
             it->mute ? vv->mute_fg : vv->fg, vv->bg);
         char lv[16];
@@ -257,14 +257,14 @@ static int bar_value(const CTUI_WM_VOLVIEW *vv, const CTUI_WM_VOLVIEW_HIT *hit,
 
 static void command(const CTUI_WM_VOLVIEW *vv, const char *action, int list,
                     const char *key, int value, char *out, size_t cap) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b,
-                     "{\"cmd\":\"volume\",\"action\":\"%s\",\"kind\":\"%s\","
-                     "\"value\":%d,\"max\":%d,\"key\":",
-                     action, g_kind[list], value, vv->max);
-  ctui_wm_json_quote(&b, key);
-  ctui_wm_buf_add(&b, "}", 1);
-  ctui_wm_buf_move(&b, out, cap);
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b,
+                  "{\"cmd\":\"volume\",\"action\":\"%s\",\"kind\":\"%s\","
+                  "\"value\":%d,\"max\":%d,\"key\":",
+                  action, g_kind[list], value, vv->max);
+  ctui_json_quote(&b, key);
+  ctui_buf_add(&b, "}", 1);
+  ctui_buf_move(&b, out, cap);
 }
 
 int ctui_wm_volview_drag(CTUI_WM_VOLVIEW *vv, int action, int row, int col,
@@ -322,18 +322,18 @@ int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
       value = bar_value(vv, hit, col);
     } else if (button == 0 && hit->what == CTUI_WM_VOLVIEW_CYCLE && vv->zone) {
       /* the device list, opened under the name */
-      CTUI_WM_BUF b = {0};
-      ctui_wm_buf_printf(&b,
-                         "{\"cmd\":\"volume\",\"action\":\"menu\","
-                         "\"kind\":\"%s\",\"zone\":",
-                         g_kind[hit->list]);
-      ctui_wm_json_quote(&b, vv->zone);
-      ctui_wm_buf_printf(&b,
-                         ",\"col\":%d,\"row\":%d,\"cols\":%d,\"rows\":%d,"
-                         "\"xpixel\":%d,\"ypixel\":%d}",
-                         vv->x + hit->col0, vv->y + row, vv->cols, vv->lines,
-                         vv->xpixel, vv->ypixel);
-      ctui_wm_buf_move(&b, out, cap);
+      CTUI_BUF b = {0};
+      ctui_buf_printf(&b,
+                      "{\"cmd\":\"volume\",\"action\":\"menu\","
+                      "\"kind\":\"%s\",\"zone\":",
+                      g_kind[hit->list]);
+      ctui_json_quote(&b, vv->zone);
+      ctui_buf_printf(&b,
+                      ",\"col\":%d,\"row\":%d,\"cols\":%d,\"rows\":%d,"
+                      "\"xpixel\":%d,\"ypixel\":%d}",
+                      vv->x + hit->col0, vv->y + row, vv->cols, vv->lines,
+                      vv->xpixel, vv->ypixel);
+      ctui_buf_move(&b, out, cap);
       return 1;
     } else if (button == 0 && hit->what == CTUI_WM_VOLVIEW_CYCLE) {
       action = "default";
@@ -385,7 +385,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   CTUI_WM_VOLVIEW *vv = conn->widget->widget_data;
   if (!msg) {
     ctui_wm_volview_clear(vv);
