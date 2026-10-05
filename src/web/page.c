@@ -1130,6 +1130,16 @@ int ctui_wm_page_settle(CTUI_WM_PAGE *p) {
     ctui_wm_page_parse_cur(p, top, sel);
     p->refreshes = refreshes;
   }
+  if (p->focus_set) {
+    /* a script's focus(): its element's control selected (the index
+     * kept above is another's once the tree changed round it) */
+    p->focus_set = 0;
+    const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
+    int node = d && p->focus.node >= 0 ? ctui_wm_dom_deref(d, p->focus) : -1;
+    if (node > 0) {
+      ctui_wm_markup_view_focus(&p->view, node);
+    }
+  }
   return 1;
 }
 

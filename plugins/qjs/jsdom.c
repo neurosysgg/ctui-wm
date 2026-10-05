@@ -614,6 +614,16 @@ static JSValue h_load(JSContext *cx, JSValueConst this, int argc,
   return JS_NewInt32(cx, r);
 }
 
+static JSValue h_focus(JSContext *cx, JSValueConst this, int argc,
+                       JSValueConst *argv) {
+  (void)this;
+  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
+  if (n && H(focus)) {
+    H(focus)(HCTX, n);
+  }
+  return JS_UNDEFINED;
+}
+
 static const JSCFunctionListEntry HOST[] = {
     JS_CFUNC_DEF("doc", 0, h_doc),
     JS_CFUNC_DEF("kind", 1, h_kind),
@@ -658,6 +668,7 @@ static const JSCFunctionListEntry HOST[] = {
     JS_CFUNC_DEF("post", 3, h_post),
     JS_CFUNC_DEF("history", 1, h_history),
     JS_CFUNC_DEF("load", 3, h_load),
+    JS_CFUNC_DEF("focus", 1, h_focus),
 };
 
 /* --- running code --- */

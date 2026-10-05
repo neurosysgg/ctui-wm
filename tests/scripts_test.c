@@ -363,6 +363,78 @@ static void test_delegated(CTUI_WM_PAGE *p) {
   ctui_wm_scripts_close(s);
 }
 
+/* a field with tabindex= on a scripted page is a Tab stop, and void: its
+ * control closes with it (BeamNG's login: the user name's swallowed the
+ * password field, the button, the form) */
+static void test_void_stop(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS *s =
+      page(p, "<form method=post action=/login><input id=u tabindex=1>"
+              "<input type=password id=pw tabindex=2>"
+              "<input type=submit id=go value=Go> <a id=l href=/x>x</a>"
+              "</form><script></script>");
+  CTUI_TEST_ASSERT(s && select_named(p, "u") && select_named(p, "pw") &&
+                       select_named(p, "go") && select_named(p, "l"),
+                   "every control after a tabindex= field its own");
+  ctui_wm_scripts_close(s);
+}
+
+/* the selected link's element's id, "" none */
+static const char *sel_id(const CTUI_WM_PAGE *p) {
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  int e =
+      p->view.sel >= 0
+          ? ctui_wm_markup_link_node(p->view.doc, &p->view.lines, p->view.sel)
+          : -1;
+  const char *id = d && e > 0 ? ctui_wm_dom_attr(d, e, "id") : NULL;
+  return id ? id : "";
+}
+
+/* what Vue renders by (Wikipedia's search box, Codex): comments as
+ * anchors, SVG's namespace, then focus() on the box it made again under
+ * the typing -- and never a focus() as the page loads (BeamNG's) */
+static void test_vue_dom(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS *s = page(
+      p, "<p><a id=l href=/x>x</a></p><div id=box><input id=old></div>"
+         "<p id=out>-</p><script>"
+         "const NS = 'http://www.w3.org/2000/svg';"
+         "const box = document.getElementById('box');"
+         "const c = document.createComment('v-if');"
+         "box.appendChild(c);"
+         "const svg = document.createElementNS(NS, 'svg');"
+         "const path = document.createElementNS(NS, 'path');"
+         "const g = document.createElement('g');"
+         "svg.appendChild(g);"
+         "document.getElementById('out').textContent = [c.nodeType, c.data,"
+         " c.parentNode === box && box.lastChild === c, path instanceof"
+         " SVGElement, g instanceof SVGElement, box instanceof SVGElement,"
+         " svg instanceof SVGSVGElement, box.namespaceURI === NS,"
+         " typeof HTMLDocument].join(' ');"
+         "const old = document.getElementById('old');"
+         "old.focus();"
+         "old.addEventListener('input', () => {"
+         " box.innerHTML = '';"
+         " const n = document.createElement('input');"
+         " n.id = 'new';"
+         " box.appendChild(n);"
+         " n.focus(); });</script>");
+  show(p);
+  CTUI_TEST_ASSERT(s && has_line(p, "8 v-if true true true false true false "
+                                    "function"),
+                   "a comment, SVG's elements by namespace");
+  CTUI_TEST_ASSERT(!*sel_id(p), "a focus() as the page loads: nothing "
+                                "selected, the keys the app's");
+  CTUI_TEST_ASSERT(select_named(p, "old") &&
+                       ctui_wm_page_follow(p) == CTUI_WM_PAGE_FIELD,
+                   "the field typed into");
+  ctui_wm_page_field_typed(p, "li", 0);
+  show(p);
+  CTUI_TEST_ASSERT(!strcmp(sel_id(p), "new"),
+                   "focus() on the box made again under the typing: it's "
+                   "selected (%s)",
+                   sel_id(p));
+  ctui_wm_scripts_close(s);
+}
+
 static void test_dialogs(CTUI_WM_PAGE *p) {
   g_alerts[0] = '\0';
   g_answer = "Bob";
@@ -668,6 +740,8 @@ int main(void) {
   test_password(&p);
   test_keypad(&p);
   test_delegated(&p);
+  test_void_stop(&p);
+  test_vue_dom(&p);
   test_dialogs(&p);
   test_cancel(&p);
   test_timers(&p);

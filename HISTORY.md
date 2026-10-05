@@ -1914,6 +1914,47 @@ Estimate: a session each.
 
 ## Session log
 
+Session 153 (2026-10-05): **two issues the user named.**
+- **BeamNG's login form didn't work, `p` said "no login form"**
+  (worked the day before). Not the scripts' doing as such: session
+  150's rule makes an element with `tabindex=` a control of its own on a
+  scripted page, and XenForo's user-name `<input tabindex=1>` became
+  one -- void, so no end tag ever closed it (html.c's walk calls
+  el_close only for elements with an end), and that control swallowed
+  the radios, the password field, Log in and the checkbox. The walk
+  now closes a void element's control too (any listened `<img>` had
+  the same hole). tests/scripts_test.c test_void_stop. Found by logging
+  page_login.c's walk under pty_harness; note: `ctui-web URL` on a site
+  whose scripts are let opens the whole page, `r` *enters* reader mode.
+  The user's Zen profile holds BeamNG logins for https://www.beamng.com
+  (checked in logins.json's plain hostnames only; nothing decrypted).
+- **Wikipedia's main page search box vanished on a click.** The click
+  loads `skins.vector.search`: Vue mounts Codex's TypeaheadSearch over
+  the form. It threw `SVGElement is not defined` (Vue's renderer asks
+  where it mounts), then `createComment` (Vue's anchors), leaving the
+  box half-made. prelude.js: `namespaceURI` (SVG's inside an `<svg>` up
+  to a `<foreignObject>`, or made by `createElementNS`), `SVGElement` /
+  `SVGGraphicsElement` / `SVGSVGElement` by namespace, `Comment` (an
+  empty host text node: draws nothing, keeps its place; its data in
+  JS), `HTMLDocument` (VisualEditor's init). Then the typing: the
+  click's `<input>` is gone, Vue focuses its own -- `focus()` was a
+  no-op. plugin.h's script host gets `focus` (appended): only while a
+  field is typed into (`p->field`), else ignored (BeamNG's script
+  focuses its login box at load; honoured, the box took `p` as text);
+  page.c's settle selects the element's link at the next layout
+  (view.h `goto_node`, `ctui_wm_markup_view_focus()`; the index kept
+  across a restyle is another link's once the tree changed); br_input.c
+  `ctui_wm_web_br_field_follow()` (the tick) moves the in-place typing
+  to the field selected now, what was typed carried, else stops it.
+  Codex's box is `size=1` and 100% wide: controls.c takes a field's
+  width from its sheet first (a share: 20 cells). Checked live at 180
+  columns: click, "linux", the suggestions menu, Enter -> the Linux
+  article. Tests 4955/0 (scripts +2, markup +1 line), SAN (scripts,
+  markup, page), lint, fuzz `markup` + `scripts` 60 s clean.
+  Not done: `document.activeElement` is still the body; no "focus"
+  events for a script's focus().
+  User-confirmed ("confirmed working on all fronts"), committed.
+
 Session 152 (2026-10-05): **the user's look at j3: Wikipedia and
 ArchWiki ran no scripts.** Their articles come through the wiki's API
 (i6b's page source, sites with `wiki_api`), a page of ours with no

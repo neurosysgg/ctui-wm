@@ -155,6 +155,11 @@ int ctui_wm_web_br_menu_mouse(const CTUI_MOUSE_EVENT_DATA *m);
 
 /* --- br_input.c --- */
 void ctui_wm_web_br_field_edit(const CTUI_KEYPRESS_EVENT_DATA *first);
+/* the field typed into in place gone or another since the page's scripts
+ * changed the page (Wikipedia's search box made again by Vue and focused):
+ * the typing moves to the text field selected now, else stops; 1 if it
+ * did */
+int ctui_wm_web_br_field_follow(void);
 int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
 int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
 

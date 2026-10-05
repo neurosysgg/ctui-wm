@@ -193,6 +193,10 @@ typedef struct {
   /* the element the focus is on (the selected link's: page_events.c), a
    * ref into the shown document's tree; node -1 none */
   CTUI_WM_DOM_REF focus;
+  /* a script moved the focus (focus(), while a field is typed into):
+   * the next settle selects its element's control, wherever the tree's
+   * change put it */
+  int focus_set;
   /* its scripts run (the app let them, web v2 set 4): the document is
    * shown whole, never as "an app" (markup.h's state); back to 0 when
    * another document is shown */

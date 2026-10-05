@@ -676,6 +676,20 @@ static void h_post(void *ctx, const char *url, const char *type,
   }
 }
 
+static void h_focus(void *ctx, CTUI_WM_SCRIPT_NODE h) {
+  CTUI_WM_SCRIPTS *s = S;
+  const CTUI_WM_DOM *d = dom(s);
+  int n = unpack(d, h);
+  /* only from a field being typed into (Vue's box made again under the
+   * typing): otherwise the keys stay the app's -- BeamNG's login box,
+   * focused as the page loads, would take `p` */
+  if (n > 0 && !s->closed && s->p->field > 0) {
+    s->p->focus = ctui_wm_dom_ref(d, n);
+    s->p->focus_set = 1;
+    ctui_wm_page_restyle(s->p);
+  }
+}
+
 static void h_history(void *ctx, int depth) {
   S->pushed = depth > 0 ? depth : 0;
 }
@@ -1064,6 +1078,7 @@ CTUI_WM_SCRIPTS *ctui_wm_scripts_open(CTUI_WM_PAGE *p,
       .post = h_post,
       .history = h_history,
       .load = h_load,
+      .focus = h_focus,
   };
   /* the controls' edits made to the tree first: scripts read the page as
    * the user left it */

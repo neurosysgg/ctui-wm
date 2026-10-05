@@ -12,6 +12,7 @@ void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc) {
   v->sel = -1;
   v->goto_anchor[0] = '\0';
   v->goto_top = 0;
+  v->goto_node = 0;
   v->mark_from = v->mark_to = 0;
   v->width = 0; /* laid out on the next render */
   v->keep_span = 0;
@@ -119,6 +120,24 @@ int ctui_wm_markup_view_anchor(CTUI_WM_MARKUP_VIEW *v, const char *id) {
   }
   scroll_to(v, li);
   return 1;
+}
+
+int ctui_wm_markup_view_focus(CTUI_WM_MARKUP_VIEW *v, int node) {
+  if (v->width == 0) {
+    v->goto_node = node + 1;
+    return 1;
+  }
+  for (int l = 0; l < v->lines.nlinks; l++) {
+    int li = v->lines.link_line[l];
+    if (li >= 0 && ctui_wm_markup_link_node(v->doc, &v->lines, l) == node) {
+      v->sel = l;
+      if (v->page > 0 && (li < v->top || li >= v->top + v->page)) {
+        scroll_to(v, li - 1);
+      }
+      return 1;
+    }
+  }
+  return 0;
 }
 
 void ctui_wm_markup_view_place(CTUI_WM_MARKUP_VIEW *v, int top, int sel) {
@@ -704,6 +723,11 @@ static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
   v->goto_top = 0;
   if (v->sel >= v->lines.nlinks) {
     v->sel = -1;
+  }
+  if (v->goto_node > 0) {
+    int node = v->goto_node - 1;
+    v->goto_node = 0;
+    ctui_wm_markup_view_focus(v, node);
   }
   return 0;
 }

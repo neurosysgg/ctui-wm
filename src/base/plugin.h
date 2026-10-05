@@ -335,6 +335,11 @@ typedef struct {
    * ok) -- later, never inside this call. 0 on its way, -1 refused at
    * once (why logged; __scriptDone not called) */
   int (*load)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *src, int cookie);
+  /* an element's focus(): the page's focus moves to n while a field is
+   * typed into, its control selected once what the scripts changed shows
+   * (Vue's search box made again, then focused); no "focus" events heard
+   * for it */
+  void (*focus)(void *ctx, CTUI_WM_SCRIPT_NODE n);
 } CTUI_WM_SCRIPT_HOST;
 
 typedef struct CTUI_WM_SCRIPT CTUI_WM_SCRIPT;

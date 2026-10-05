@@ -48,6 +48,39 @@ void ctui_wm_web_br_field_edit(const CTUI_KEYPRESS_EVENT_DATA *first) {
   ctui_wm_web_br_status(0, "");
 }
 
+int ctui_wm_web_br_field_follow(void) {
+  CTUI_WM_PAGE *p = &g_wv.page;
+  if (g_editing != EDIT_INFIELD) {
+    return 0;
+  }
+  ctui_wm_page_settle(p);
+  if (!p->view.width) {
+    return 0; /* the selection's where the next layout puts it */
+  }
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  int now = d && p->view.sel >= 0
+                ? ctui_wm_markup_control(p->view.doc, p->view.sel)
+                : -1;
+  if (now > 0 && now == p->field) {
+    return 0;
+  }
+  if (now <= 0 || !ctui_wm_markup_is_field(d, now)) {
+    g_editing = EDIT_NONE;
+    p->field = -1;
+    return 1;
+  }
+  /* what was typed goes along, unless the new field has text of its own */
+  char typed[4096];
+  snprintf(typed, sizeof typed, "%s", g_infield.buf);
+  p->field = now;
+  ctui_wm_web_br_field_edit(NULL);
+  if (!*g_infield.buf && *typed) {
+    ctui_entry_set(&g_infield, typed);
+    ctui_wm_page_field_typed(p, g_infield.buf, 0);
+  }
+  return 1;
+}
+
 /* the selected link is a text field on the page shown (not a frame's):
  * a key typed goes into it */
 static int field_selected(void) {

@@ -20,6 +20,10 @@
   // standard's "already started"; jQuery runs innerHTML's itself)
   const made = new WeakSet();
   let nmade = 0;
+  // the elements made in SVG's namespace (createElementNS) -- in it before
+  // they're put inside an <svg>
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const svgMade = new WeakSet();
   const loading = new Map(); // cookie -> a <script src> on its way
   let nloads = 0;
   let running = null; // an inline one running (document.currentScript)
@@ -550,6 +554,22 @@
     get length() { return this.textContent.length; }
   }
 
+  // a comment: an empty text node of the host's (it shows nothing, keeps
+  // its place -- Vue's anchors), its text kept here
+  class Comment extends Node {
+    constructor(k, s) { super(k); this.__data = s; }
+    get nodeType() { return 8; }
+    get nodeName() { return "#comment"; }
+    get data() { return this.__data; }
+    set data(v) { this.__data = String(v); }
+    get textContent() { return this.__data; }
+    set textContent(v) { this.__data = v == null ? "" : String(v); }
+    get nodeValue() { return this.__data; }
+    set nodeValue(v) { this.textContent = v; }
+    get length() { return this.__data.length; }
+    cloneNode() { return document.createComment(this.__data); }
+  }
+
   // a space-separated attribute as a list (classList)
   function tokens(el, attr) {
     const get = () => (el.getAttribute(attr) || "").split(/\s+/).filter(Boolean);
@@ -631,6 +651,15 @@
     get tagName() { return (H.name(this.__k) || "").toUpperCase(); }
     get nodeName() { return this.tagName; }
     get localName() { return H.name(this.__k) || ""; }
+    // SVG's inside an <svg> (up to a <foreignObject>) or made in it, else
+    // HTML's: what Vue renders an <svg>'s children by
+    get namespaceURI() {
+      for (let e = this; e && e.nodeType === ELEMENT; e = e.parentNode) {
+        if (svgMade.has(e) || e.localName === "svg") return SVG_NS;
+        if (e.localName.toLowerCase() === "foreignobject") break;
+      }
+      return "http://www.w3.org/1999/xhtml";
+    }
     getAttribute(n) { return H.attr(this.__k, String(n).toLowerCase()); }
     setAttribute(n, v) {
       n = String(n).toLowerCase();
@@ -795,7 +824,8 @@
       return s ? s.options.indexOf(this) : 0;
     }
     get defaultSelected() { return this.hasAttribute("selected"); }
-    focus() {}
+    // the page's focus moved here (the host selects its control)
+    focus() { if (this.isConnected) H.focus(this.__k); }
     blur() {}
     click() { this.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
     // a form sent as the user's would be: a GET's page gone to, a POST
@@ -1060,7 +1090,18 @@
       if (e.localName === "script") { made.add(e); nmade++; }
       return e;
     }
+    createElementNS(ns, t) {
+      const e = this.createElement(String(t).replace(/^[^:]*:/, ""));
+      if (ns === SVG_NS) svgMade.add(e);
+      return e;
+    }
     createTextNode(s) { return wrap(H.createText(String(s))); }
+    createComment(s) {
+      const k = H.createText("");
+      const c = new Comment(k, s === undefined ? "" : String(s));
+      objs.set(k, c);
+      return c;
+    }
     createDocumentFragment() {
       const f = this.createElement("div");
       frags.add(f);
@@ -1397,6 +1438,15 @@
       out["HTML" + name + "Element"] = C;
     }
     out.HTMLUnknownElement = Element;
+    // SVG's: by namespace (Vue's renderer asks it of where it mounts)
+    for (const name of ["SVGElement", "SVGGraphicsElement", "SVGSVGElement"]) {
+      const C = class extends Element {};
+      Object.defineProperty(C, "name", { value: name });
+      Object.defineProperty(C, Symbol.hasInstance, {
+        value: (o) => o instanceof Element && o.namespaceURI === SVG_NS &&
+          (name !== "SVGSVGElement" || o.localName === "svg") });
+      out[name] = C;
+    }
     return out;
   }
 
@@ -1423,7 +1473,7 @@
     document, Event, CustomEvent, KeyboardEvent, MouseEvent, InputEvent, FocusEvent,
     HashChangeEvent, PopStateEvent,
     ...web,
-    EventTarget, Node, Element, Text, Document,
+    EventTarget, Node, Element, Text, Comment, Document, HTMLDocument: Document,
     HTMLElement: Element, ...tagClasses(),
     CSS,
     console: { log: say(0), info: say(0), debug: say(0), warn: say(1), error: say(2) },

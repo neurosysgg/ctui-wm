@@ -6,7 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-05, session 152)
+## State (2026-10-05, session 153)
+
+Session 153 (HISTORY.md): **the user's two issues fixed,
+user-confirmed, committed.** BeamNG's login: a `tabindex=` input on a
+scripted page became a control nothing closed (void), swallowing the
+password field and Log in -- closed now; `p` finds the form. Wikipedia's
+search box: Vue (Codex) needed `SVGElement`, `namespaceURI`,
+`createElementNS`, `createComment`; a script's `focus()` now moves the
+typing to the box Vue made (only while a field is typed into); a
+field's CSS width before `size=`. Tests 4955/0, SAN, lint, fuzz clean.
+**Next: the user's follow-ups** (Wikipedia's suggestions by click,
+BeamNG's reply editor once logged in).
 
 Session 152 (HISTORY.md): **the user's look at j3 found Wikipedia and
 ArchWiki asking nothing** -- their articles come through the wiki's API
@@ -17,8 +28,8 @@ listeners fixed too (BeamNG, cppreference). Tests 4947/0, SAN, lint,
 fuzz clean. The second look: `[show]` selected the whole page (a
 listened wrapper round the content became one control), fixed: only
 listened elements with nothing focusable inside are controls.
-**Next: the user's third look** (Wikipedia navboxes'
-`[show]`, ArchWiki, BeamNG), then commit 151 + 152 together. Open:
+User-confirmed ("very nice"), **committed 09d4ed1** (151 + 152).
+**Next session: a few issues the user names** (ask them). Open:
 BeamNG's `load` handler stopped at 1 s; highlight.js not on the
 library list (the user's call).
 
@@ -665,8 +676,7 @@ both user-confirmed). **j3 built** (session 151, planned with the user:
 notes/js-subset.md "j3: libraries"; HISTORY.md): scripts that scripts
 insert, the CDN libraries' list, jQuery's needs, MediaWiki's loader.
 The user's first look (session 152): wikis through the API ran nothing,
-fixed (asked, then the real page). Waiting on the second look, then
-commit.
+fixed (asked, then the real page). User-confirmed, committed 09d4ed1.
 
 **Next (user, session 148): ctui-web's JavaScript, past the SCP
 frames** -- "the most fun". Where it stands: quickjs-ng in

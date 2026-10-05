@@ -42,6 +42,9 @@ typedef struct {
    * _place): an anchor's id, else a first line + 1; "" / 0 = none */
   char goto_anchor[256];
   int goto_top;
+  /* the element whose link the next layout selects (view_focus()): its
+   * node + 1, 0 none */
+  int goto_node;
   /* an element marked (the SEL role over its text; view_node()): the
    * model spans [mark_from, mark_to), none when they're equal */
   int mark_from, mark_to;
@@ -122,6 +125,11 @@ int ctui_wm_markup_view_anchor(CTUI_WM_MARKUP_VIEW *v, const char *id);
 /* the view put back where it was (a page gone back to): top as its first
  * line (once laid out, when it isn't yet) and link sel selected (-1 none) */
 void ctui_wm_markup_view_place(CTUI_WM_MARKUP_VIEW *v, int top, int sel);
+
+/* the link that is the HTML document's element node selected, scrolled
+ * to when it's off the page -- once laid out if the view isn't yet (a
+ * script's focus()): 1, 0 if laid out and node isn't a link */
+int ctui_wm_markup_view_focus(CTUI_WM_MARKUP_VIEW *v, int node);
 
 /* the HTML document's element node (markup_dom()) marked, and scrolled to
  * when it isn't all in view: 1, or 0 if it shows nothing (then no mark) */

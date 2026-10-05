@@ -436,6 +436,7 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   /* the page's scripts: asked about, their timers */
   changed |= ctui_wm_web_br_scripts_tick();
+  changed |= ctui_wm_web_br_field_follow();
   /* a login form its site has saved logins for: said */
   changed |= ctui_wm_web_br_logins_tick();
   /* a <blink> or <marquee> shown: on with them */
