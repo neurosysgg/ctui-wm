@@ -1914,6 +1914,26 @@ Estimate: a session each.
 
 ## Session log
 
+Session 156 (2026-10-05): **the overhaul's m4: formatting strings**
+(`mus_overhaul.md` "m4" has the whole of it; ctui-mus f5aed6a). The
+user (going to bed): do as much as I'd like; calls asked first --
+commit m4 when clean, the engine plus a few hooks, then start m5
+uncommitted.
+- `src/fmt/` in ctui-mus's headless core: `{field}`, `a|b`, `[...]`
+  parts, 19 functions, whole-number maths and comparisons, a quoted
+  string being a formatting string itself; 35 fields; compiled to ops
+  over a stack of text values, everything capped. Errors give key,
+  column and word (`ctui-mus check`).
+- Hooks: `header_title` (migration escapes old titles), `status_line`,
+  `now_playing_line`, `window_title` (OSC 2, pushed/popped, control
+  characters blanked). `MUS_PLAYER_STATUS.path` added.
+- Checked: fmt_test 93, config_test 106, 15 suites plain and SAN, lint
+  0 new, CMake 15/15, fuzz fmt ~25M runs and config, screens = m3's,
+  headless runs of custom strings, title bytes, a bad live save.
+- Gotcha: `tools/fuzz.sh config` links its sources by hand -- a new
+  dependency of config.c (here src/fmt/) has to go into its list too
+  (the first rerun failed to link, not to fuzz).
+
 Session 155 (2026-10-05): **the overhaul's m3 built: ctui-mus's JSON
 config and layout tree** (`mus_overhaul.md` "m3" has the whole of it;
 user-confirmed, ctui-mus ed33eda). First: m1's leftovers

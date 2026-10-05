@@ -6,7 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-05, session 155)
+## State (2026-10-05, session 156)
+
+Session 156 (HISTORY.md): **the overhaul's m4 done in ctui-mus**
+(ctui-mus f5aed6a, committed on the user's go: "commit when clean"):
+formatting strings (`src/fmt/`, headless; README "Formatting strings"),
+driving the header, the footer, the now-playing line and a new
+`window_title`; the defaults reproduce the old texts (screens = m3's).
+15 suites plain and SAN, lint 0 new, CMake, fuzz clean. **Then m5
+started, uncommitted** (the user: "start m5, uncommitted"), for the
+user's look.
 
 Session 155 (HISTORY.md): **the overhaul's m3 done in ctui-mus**
 (user-confirmed, ctui-mus ed33eda): config.json (GUI-side `src/config/`), the layout tree

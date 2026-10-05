@@ -383,20 +383,53 @@ ctui-mus/); the old files renamed `*.migrated`.
   good and a broken live save (and the same under ASan, exit clean).
   The kitty tier on the real screen: the user's look, confirmed.
 
-**m4: formatting strings** (~1 session, headless).
-- A language of our own (decided 6). A sketch, settled in m4:
-  - `{artist} - {title}`: a field; tags plus the player's own
-    (`{time}`, `{length}`, `{codec}`, `{bitrate}`, ...);
-  - `{album|"Unknown"}`: a fallback when the field is empty;
-  - `[ ({date}) ]`: an optional part, dropped when any field in it is
-    empty;
-  - `{pad(track, 2, "0")}`, `{upper(genre)}`, `{if(rating > 3, "*")}`:
-    a few functions (pad, left, cut, len, upper, lower, if, num maths,
-    compare); `\{` for a literal brace.
-- Compiled once to a small bytecode, evaluated per row.
-- An unknown field or function is an error that names it (`ctui-mus
-  check` reports it).
-- A fuzz case and tests.
+**m4: formatting strings -- done (session 156; ctui-mus f5aed6a).**
+The user's calls: commit when clean; the engine plus a few hooks (the
+header, the footer, the now-playing line, the window title), columns and
+groups with m5's table.
+- **The language** (ctui-mus README "Formatting strings"): `{field}`;
+  `{a|b|"x"}` the first not empty; `[...]` dropped when a `{...}`
+  directly in it comes out empty (an inner part drops alone);
+  functions `if and or not len upper lower left right cut pad padr trim
+  replace num time min max has`; `+ - * / %` on whole numbers (each
+  side's leading number, wrapping, /0 empty); `== != < <= > >=` give
+  `1` or nothing (numeric when both are numbers); empty is false. **A
+  quoted string is itself a formatting string** (`'{time}/{length}'`),
+  so if()'s branches need no second syntax. `\{ \} \[ \] \\`
+  escape. 35 fields: tags, the file (codec, length, path parts), the
+  playback (state, time, remaining, rate, volume, order, output, queue,
+  index/count).
+- **Where it lives**: `src/fmt/` in the headless core (player-core's
+  types in, text out; `make boundary` holds); the config only checks a
+  string, the GUI compiles it. `MUS_PLAYER_STATUS` gained the playing
+  file's `path` (the path fields).
+- **The engine**: compiled once to ops over a stack of text values that
+  sit back to back in one scratch buffer (a value onto its template is a
+  length change; sections cut the template back). Values capped at 4096
+  bytes (cut at a code point), nesting at 32, pad widths at 1024: no
+  input makes evaluation grow without bound. Errors name the column
+  (code points) and the word: `status_line: col 55: no such field "tme"`.
+- **The hooks** (config keys): `header_title` (now a formatting string;
+  the migration escapes an old title's `\ { } [ ]` so it reads the
+  same), `status_line` (default spells out the old footer exactly),
+  `now_playing_line` (`[{artist} - ]{title}[ ({album})]`, the old one),
+  `window_title` (OSC 2, `""` = untouched; the terminal's own title
+  pushed/popped with XTWINOPS 22/23, control characters from tags
+  blanked). Live reload recompiles; a bad string refuses the save with
+  its column.
+- **Found**: the fuzzer's first input (empty) hit a zero-length memcpy
+  from the not-yet-allocated scratch buffer (UB, harmless in practice):
+  the buffer is made before evaluation now.
+- Checked: 15 suites plain and SAN (fmt_test 93, config_test 106),
+  lint 0 new (the analyzer couldn't see each function gets its minimum
+  argument count: unused slots filled with ""), CMake + ctest 15/15,
+  fuzz fmt 12.8M runs + reruns, config rerun, clean; screens.sh identical
+  to m3's binary (the default strings reproduce the old texts, the
+  migrated non-ASCII header too); headless runs of custom strings, the
+  window title bytes, a bad live save, window_title taken out (title
+  popped).
+- Not done here: the header widget's U+FFFD for non-ASCII (m0's known
+  regression, goes with the header in m5).
 
 **m5: the GUI in the look** (~3 sessions; this is the swap).
 - Panels:
