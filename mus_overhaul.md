@@ -213,16 +213,69 @@ lint in the repo it touches, plus the user's look at anything shown.
   real stream). m1's output work should let the tests choose the null
   output.
 
-**m1: the core grows what the GUI needs** (~1-2 sessions, headless).
-- SEEK (decoders seek: FLAC and WAV exactly, MP3 by frame index).
-- Next-track pre-open for gapless.
-- Playback orders and stop-after-current; a play queue.
-- PipeWire output (ALSA and null kept).
-- Status gains duration, bitrate, codec and ReplayGain tags.
-- Tests per decoder (seek, gapless join with no gap in samples), plus
-  a fuzz case for each tag parser.
-- The core's commands stay complete (seek, queue, order, playlist
-  edits), so remote sources and any later API need nothing new.
+**m1: the core grows what the GUI needs -- done (session 154, part 2;
+user-confirmed, ctui-mus d68895d).**
+- **The list is player-core's** (`src/player/sequence.c`, pure, 39
+  tests): the list, the current entry, the orders (default,
+  repeat-list, repeat-track, shuffle-tracks, shuffle-albums, random;
+  the shuffles loop with a fresh order, random never repeats the last),
+  a queue of 64, stop-after-current, previous through a shuffle or
+  random's history. Commands SET_LIST (ownership passes; a generation
+  so the GUI can tell which list an index belongs to), PLAY_INDEX,
+  NEXT/PREV, ORDER, QUEUE_ADD/CLEAR, STOP_AFTER, SEEK; the status
+  gains list_index/generation/count, order, the queue, track_serial,
+  the output's name. A PLAY of a path stays a one-off.
+- **Gapless**: the track and the output have lifetimes of their own;
+  the output stays open while the format holds and the chunk a track
+  ends in is filled from the next one (sample-exact, tested: two files'
+  frames back to back); a format change plays the old output out and
+  opens a new one. No separate pre-open was needed: the decoder runs
+  200 ms ahead of the output, so opening the next file at the EOF is
+  early enough (a slow open of a big MP3 on slow storage would show;
+  noted). A user's skip / seek / stop drops what's buffered (a new
+  `flush` slot on outputs) -- STOP used to play up to 1 s out and
+  block the decode thread meanwhile.
+- **Seek** on every decoder: WAV by offset, FLAC through libFLAC (exact,
+  tested with a seek table and without), MP3 by a frame index built in
+  the existing duration scan, three frames decoded before the target
+  (bit reservoir + overlap): identical to a straight decode (worst
+  difference 0). MP3 is gapless too: the Xing/Info frame skipped, the
+  LAME tag's delay (+529) and padding (-529) trimmed -- a LAME file of
+  3001 samples gives exactly 3001, aligned with the source.
+- **PipeWire output** (`outputs/pipewire.c`): float32, its own node
+  "ctui-mus" (media.role Music), the same SPSC ring as ALSA, emptied on
+  PipeWire's realtime thread; a flush records the ring's head for that
+  thread to skip to (no lock shared). `output=auto|pipewire|alsa|null`
+  in the config; auto = PipeWire, else ALSA, else none.
+- **Status**: codec ("PCM"/"FLAC"/"MP3") and ReplayGain (track/album
+  gain and peak, from Vorbis comments and ID3v2 TXXX, Latin1 or
+  UTF-16; parsed by hand, so a locale's decimal comma can't bite);
+  duration and bitrate were there.
+- **The GUI** (until m5 replaces it): hands its playlist over as the
+  list (a committed search's matches while there is one; a folder is
+  an album for shuffle-albums), follows list_index (the cursor moves
+  with the music), keys `[` `]` seek 5 s, `o` the next order, `a`
+  stop-after, `q` queue the selected track (elsewhere: clear); the
+  footer shows the order, `[stop after]`, `[queue N]`.
+- **Tests never touch a device now**: the player tests pick the null
+  output (`make test` used to open the real default device).
+  `tools/pw-private.sh CMD`: a PipeWire of its own (no hardware: a
+  dummy driver and a null sink, a client.conf drop-in for the stream's
+  ports, a linker loop), under which player_test's PipeWire case runs
+  (0.2 s of audio taken in 0.21 s: really driven). The GUI ran on it
+  too (SAN build, node linked FL/FR, a list advancing). screens.sh's
+  sandbox also hides PipeWire now -- one run before that played a
+  second of a silent WAV to the user's real PipeWire.
+- **Fuzzing set up** (`tools/fuzz.sh mp3|wav|flac|replaygain`,
+  libFuzzer + ASan/UBSan, seeds in tools/fuzz/seeds/). Two old bugs
+  found and fixed, each with a regression test that fails without the
+  fix: a FLAC whose frames are narrower than STREAMINFO says read past
+  the decoder's buffer (a frame of another width now ends the stream,
+  as mp3.c's channel change does); a failed MP3 open leaked the tag's
+  picture. Then 3 minutes each clean.
+- Checked: 15 suites, 433+ passed, plain and SAN (and the PipeWire case
+  under SAN); lint 0 new (4 fixed: test guards, a calloc); CMake +
+  ctest; the screens match m0's but for the known two.
 
 **m2: the look into ctui** (~2 sessions, both repos; decided 1-2).
 - look/, the drawn cache and placeholders, the PNG writer and JSON

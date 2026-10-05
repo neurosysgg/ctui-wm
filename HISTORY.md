@@ -1914,6 +1914,39 @@ Estimate: a session each.
 
 ## Session log
 
+Session 154, part 2 (2026-10-05): **the ctui-mus overhaul's m1 built**
+(ctui-mus d68895d, user-confirmed; `mus_overhaul.md` "m1" has the whole
+of it).
+- **The list moved into player-core** (src/player/sequence.c: orders,
+  queue, stop-after-current; commands SET_LIST / PLAY_INDEX / NEXT /
+  PREV / ORDER / QUEUE_* / STOP_AFTER / SEEK), so the decode thread
+  goes on to the next track itself: **gapless** (the output stays open
+  while the format holds; a chunk a track ends in is filled from the
+  next). **Seek** on WAV, FLAC and MP3 (MP3: a frame index from the
+  duration scan, three frames of preroll: identical to a straight
+  decode); MP3's LAME delay/padding trimmed (3001 samples in, 3001
+  out). **PipeWire output** (float32, its own node; ALSA, then none,
+  as fallbacks; `output=` in the config). Codec and ReplayGain tags in
+  the status. Skip/seek/stop drop the buffered audio (STOP used to play
+  up to 1 s out, blocking the decode thread).
+- The GUI hands its playlist over and follows the core's list_index;
+  keys `[` `]` `o` `a` `q`; the footer shows order / stop-after /
+  queue.
+- **Tests off the real device** (null output); `tools/pw-private.sh`
+  runs a hardware-free PipeWire (dummy driver, null sink, a client.conf
+  drop-in for the stream's ports, a linker loop) for the PipeWire case
+  and the GUI. Found on the way: screens.sh's sandbox didn't hide
+  PipeWire once AUTO preferred it, so one run played a second of a
+  silent WAV to the user's real PipeWire; fixed (the sandbox's runtime
+  dir).
+- **Fuzzing** (`tools/fuzz.sh`, four targets, seeds): two old bugs, both
+  fixed with regression tests that fail without the fix -- a FLAC whose
+  frames are narrower than STREAMINFO read past the decoder's buffer;
+  a failed MP3 open leaked the tag's picture.
+- Checked: 15 suites 436/0 plain and SAN, the PipeWire case (SAN too),
+  lint 0 new, CMake + ctest, screens = m0's but the known two, the GUI
+  under SAN on the private PipeWire.
+
 Session 154 (2026-10-05): **the ctui-mus overhaul scoped, and its m0
 done** (`mus_overhaul.md`).
 - **The study**: ctui-mus's headless core kept (player, router,

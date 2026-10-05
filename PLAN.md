@@ -8,6 +8,15 @@ leaves this file.
 
 ## State (2026-10-05, session 154)
 
+Session 154, part 2 (HISTORY.md): **the ctui-mus overhaul's m1 built**
+(`mus_overhaul.md` "m1"; user-confirmed, ctui-mus d68895d): the list in
+player-core (orders, queue, stop-after), gapless, seek on every
+decoder, MP3's LAME trim, a PipeWire output, ReplayGain/codec in the
+status, the GUI following; tests off the real device
+(`tools/pw-private.sh` for PipeWire); fuzzing set up, two old decoder
+bugs fixed. 436/0 plain and SAN, lint clean. **Next: m2** (the look
+into ctui).
+
 Session 154 (HISTORY.md): **the ctui-mus overhaul scoped**
 (`mus_overhaul.md`: foobar2000-style, its GUI in the look, the core
 kept; phases m0-m8, the user's calls in) **and m0 done in ctui-mus**:
