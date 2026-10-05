@@ -14,6 +14,10 @@ wikis, ...): what works, what's missing, the agreed order.
 `gui_overhaul.md` is the drawn-controls study: sliders, bars and icons
 as pixels drawn from their state and a configurable look (90s style
 first; session 100), its steps not started.
+`mus_overhaul.md` is the ctui-mus overhaul study: its headless core
+kept, a foobar2000-style GUI in the look, configurable layout, remote
+sources last (session 154, phases m0-m8, the user's calls in, nothing
+built).
 `server_remote_control.md` is the local remote control study: a
 contained server (`ctui-remote`, mutual TLS, php-cgi) driving
 `ctui-wm ctl` from the phone (session 105, a pile item, nothing built).

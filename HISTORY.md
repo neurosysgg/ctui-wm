@@ -1914,6 +1914,32 @@ Estimate: a session each.
 
 ## Session log
 
+Session 154 (2026-10-05): **the ctui-mus overhaul scoped, and its m0
+done** (`mus_overhaul.md`).
+- **The study**: ctui-mus's headless core kept (player, router,
+  audiovis, image: the hard boundary stays), its GUI replaced by the
+  look's drawn controls, foobar2000-style (a layout tree of splitters /
+  tabs / panels in JSON, formatting strings, a library with queries),
+  remote sources last. Phases m0-m8. The user's calls: the stashed
+  header.c work dropped; the look moves into ctui (session 108's plan:
+  this is its second user); ctui-mus follows ctui-wm's look when
+  ctui-wm's config exists; no Opus / Vorbis now (a decoder plugin
+  later); remote playback = remote sources (control and network outputs
+  to the pile); formatting strings in a language of our own. Open: which
+  sources first.
+- **m0, in ctui-mus (committed 3d6558b)**: the user's header.c work stashed
+  (it was the non-ASCII header_title fix; the header goes in m5);
+  vendor/ctui 82c1300 -> f80a38b, c-µdsp 4165e4b -> 63e732f;
+  warning-free, 308/0, CMake 14/14. `tools/screens.sh` (pty_harness
+  in a sandbox, deterministic) and `tools/screens-m0.txt` (the old
+  binary's screens): the bump changes only the U+FFFD title and fixes
+  UTF-8 alignment. `make lint` (tools/lint.py from here, its database in
+  build/lint/): 2 real test-helper bugs fixed, 4 false positives
+  baselined. `make SAN=1 test` (build-san/, tools/lsan.supp: PipeWire's
+  module leak) 308/0; the GUI under SAN clean; a gcc SAN-only false
+  positive in spectrogram.c silenced. Found for m1: player_test opens
+  the real default audio device.
+
 Session 153, part 2 (2026-10-05): **the user's follow-ups** (153
 committed first, 917f53a; staged-tree build 4889/0 = full minus 66
 qobuz).

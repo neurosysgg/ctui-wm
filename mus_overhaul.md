@@ -1,0 +1,316 @@
+# ctui-mus overhaul: foobar2000 in the look
+
+Study (session 154, 2026-10-05): ctui-mus (`~/Projects/ctui-mus`)
+rebuilt as a foobar2000-style player. Its headless core is kept, its GUI
+is replaced by controls drawn in the look (`gui_overhaul.md`), and
+nearly everything on screen comes from config. Remote playback is the
+last part. Nothing built yet. The user's answers (session 154) are in
+"Decided"; the phases are at the end.
+
+The user's brief:
+- reuse ctui-mus's existing core;
+- swap the GUI for the current look-based controls;
+- foobar2000-inspired and highly configurable;
+- remote playback maybe, with APIs added later.
+
+## What ctui-mus is today (recon, session 154)
+
+`~/Projects/ctui-mus`, HEAD 576173b. ~9.5k lines of our own code
+(vendored minimp3/stb not counted).
+
+- **The core is headless, and CLAUDE.md enforces it**: nothing outside
+  `src/gui/` includes ctui, and the Makefile compiles the core twice
+  (with and without ctui on the include path) so a stray include fails
+  the build. We keep that boundary as it is. It is also what makes a
+  daemon or remote front-end possible later (see the remote section).
+  - `src/player/`: a decode thread; WAV, FLAC (libFLAC), MP3 (minimp3);
+    tags and embedded covers; ALSA output with a null fallback; a gain
+    stage (`dsp_chain`); `playlist.c` (m3u plus recursive
+    `library_dir` scans), `playlist_sort.c` (group by album, sort by
+    track number), `config.c` / `layout.c` (key=value files).
+  - `src/router/`: the stream router (one decoder, N sinks), ring
+    buffers, the seqlock snapshot.
+  - `src/audiovis/`: four analyses (level, scope, spectrum,
+    spectrogram) over one shared window, via c-µdsp.
+  - `src/image/`: cover decode (stb).
+  - About 12 test suites (player, router, decoders, playlist, sort,
+    config, layout, ...).
+- **The GUI** (`src/gui/`, ~4.5k lines): `main.c` (1534 lines) and
+  `playlist_view.c` (1401 lines) plus 13 pixel widgets of its own:
+  header, status bar, seek bar, playlist pixels, icons, a font of its
+  own, modal, now playing, and the four visualisers. These are drawn
+  with ctui's kitty gfx but are not the look. Layout is three presets
+  of grid / h / v, with four colour themes.
+- **The player is missing things the brief needs**: there is no SEEK
+  command (`MUS_CMD` only has PLAY / STOP / PAUSE / VOLUME / QUIT), no
+  gapless playback, no ReplayGain, no PipeWire output, no next-track
+  pre-open, and no Opus or Vorbis decoding.
+- **Its vendored copies are behind.** `vendor/ctui` is pinned to
+  e9cf8f9, which is old (that is why the CLAUDE.md compatibility check
+  exists). Its c-µdsp diverged once and was merged back (HISTORY.md
+  session ~143).
+- **The user has uncommitted work there**: `src/gui/widgets/header.c`
+  (+39/-9) and a `vendor/ctui` pointer bump. The user: drop it. That
+  happens at the start of m0 (`git stash`, so a copy stays until the
+  stash is cleared).
+
+## What ctui-wm already has that the overhaul reuses
+
+- **The look** (`src/look/`, ~4.4k lines with drawn.c, icon.c and
+  json.c): colour roles plus shape parameters, controls as a function of
+  their state (`CTUI_WM_CTL_SLIDER`, `LEVEL`, `BUTTON` with the
+  ▶ ⏸ ⏮ ⏭ ⏹ glyphs already drawn, `CHIP`, `SCROLL`, `FIELD`
+  (drop-down), `PANEL` (status bar), `TOGGLE`, `CHECK`, `RADIO`,
+  `FRAME`), 16/24 px pictograms in roles, period filters.
+  `widgets/drawn.c` caches the images and `widgets/icon.c` places them
+  as kitty Unicode placeholders. look/ has no ctui-wm headers on
+  purpose. **Session 108 decided** that look/ stays in ctui-wm, behind
+  ctui's `CTUI_STYLE` control hook, *until a ctui-mus overhaul becomes
+  its second user, which is the moment to promote it into ctui*. This
+  overhaul is that moment.
+- **ctui's control hook and scrollbars** (ctui 5d3901f, db9b05b): form,
+  dialog, table, textview and scrollbar already ask the hook first, and
+  fall back to text without one. ctui-mus fills no hook today.
+- **ctui's app widgets**: table (columns, sort marks, column spans),
+  entry, tabs, dialog, form, textview, `ctui_app_run_until()`.
+- **ctui-audio** (`apps/audio/`): a PipeWire connection on a
+  `pw_thread_loop` (`pw.c`, `pwgraph`), libsndfile decoding, a peak
+  meter. Its PipeWire code is the pattern for ctui-mus's output.
+- **The media widget** (`src/services/media.c`): an MPRIS client. If
+  ctui-mus speaks MPRIS, the top bar shows and drives it with no new
+  code.
+- **Qobuz** (`apps/qobuz/`, uncommitted, parked in session 133): it was
+  staged in ctui-wm "to move into ctui-mus with its overhaul". It needs
+  HTTPS (`plugins/net`) and JSON (`src/base/json`), and ctui-mus has
+  neither.
+- **ctui-web's 95 splitter look**, tabs and toolbars as the period
+  reference for a layout editor.
+
+## foobar2000: what "inspired" takes from it
+
+Mapped to what we would build. The fb2k names are the ones its users
+would recognise.
+
+| foobar2000 | here |
+|---|---|
+| Default UI / Columns UI layout: a tree of splitters, tabs and panels, edited in place | a **layout tree** in config (split h/v with sizes, tab stacks, panel leaves), plus a layout-edit mode with drawn splitters (m7) |
+| panels: playlist view, playlist switcher / tabs, album list, facets, album art, track properties, spectrum / scope, seek bar, volume, buttons, status bar | each is a **panel type** with its own settings block; today's visualisers are four of them |
+| **title formatting** (`%artist%`, `[...]`, `$if()`, `$num()`, ...) for columns, grouping, status bar, window title | the same idea in a language of our own (the user: "something sensible"), compiled once (m4) |
+| playlist view: columns, group headers (with art), several playlists | ctui's table with columns from formatting strings, group rows, playlist tabs |
+| media library: watched folders, a tag database, search syntax (`artist HAS x AND date GREATER 2000`), autoplaylists | a tag index (cache file, inotify), the query language, facets (m6) |
+| playback: gapless, ReplayGain, orders (default / repeat / shuffle tracks / shuffle albums / random), stop after current, playback queue | core work, headless and tested (m1, m6) |
+| DSP manager (EQ, resampler, crossfeed, ...) | `dsp_chain` stages; c-µdsp holds the maths (later) |
+| keyboard shortcuts, context and main menus, all remappable | a keymap in config, a menu in the look (m7) |
+| components | plugins, ctui-wm's `plugin.h` way (dlopen, one vtable). A decoder plugin (Opus / Vorbis) is the likely first one, later |
+| converter, tag editor, ReplayGain scanner | later; the scanner is wanted with ReplayGain |
+
+What we leave out: fb2k's Windows-only parts, its own component SDK
+ABI, and skins as bitmaps. The look *is* the skin.
+
+## Decided (the user, session 154)
+
+1. **The look moves into ctui**, as session 108 planned. ctui gets look/
+   (look, paint, control, picto, filter), the drawn-image cache and
+   placeholder placement (drawn.c and icon.c's core), and the PNG
+   writer. Each takes its cache directory as a parameter instead of
+   `$XDG_RUNTIME_DIR/ctui-wm/`. ctui-wm then uses it from ctui: its
+   headers leave here (deps.py), and appshell's hook filler can become
+   ctui's default filler.
+2. **Config format: JSON.** A layout tree, per-panel settings and
+   formatting strings don't fit key=value. ctui-wm's `src/base/json`
+   goes to ctui with the look (lookconf reads it). The old `.conf` is
+   migrated once, the way the `~/ctui-mus/` move was.
+3. **ctui-mus follows ctui-wm's look when ctui-wm's config exists**,
+   and uses its own `"look"` (same schema) otherwise.
+4. **No new decoders now**: WAV / FLAC / MP3 stay. Opus / Vorbis is a
+   possible later decoder plugin (the user's own Opus library is small).
+5. **Remote playback means remote sources** (b below). Remote control
+   and network outputs go to the pile.
+6. **Formatting strings: a language of our own**, something sensible
+   (m4), not fb2k compatibility.
+
+Recommended without a question, standing unless the user objects:
+
+- **Output: PipeWire first, with ALSA and null kept** (the desktop
+  runs PipeWire, and ctui-audio's code shows the way). It also gives
+  ctui-mus its own node in pavucontrol / ctui-settings' Sound page.
+- **It stays a standalone repo**: ctui-mus, not `apps/mus` here. It
+  runs in a kitty tab of the terminal zone like any app.
+- **The text tier stays.** Outside kitty, or with no look, every
+  control falls back to its glyphs, as the apps in ctui-wm do.
+
+## Remote playback: three different things
+
+"Remote playback" could mean any of these; **the user picked b**. a and
+c are kept here for the pile:
+
+- **a. Remote control of ctui-mus** (pile): MPRIS on the session bus (the top
+  bar's media widget, KDE Connect, `playerctl`), a ctl socket
+  (`ctui-mus ctl play|next|seek ...`, which a `ctui-wm ctl` could
+  forward), and later the phone through `server_remote_control.md`'s
+  `ctui-remote`. MPRIS is cheap and useful from day one.
+- **b. Remote sources (play from somewhere else)**: a **source
+  provider** interface in the core (list, search, resolve to a stream,
+  metadata, art), a library backend next to the local folders. Ranked
+  by fit:
+  - HTTP streams and internet radio (Icecast / Shoutcast metadata);
+  - Subsonic / OpenSubsonic and Jellyfin servers (open APIs, plain
+    FLAC / MP3 over HTTP);
+  - Qobuz (moved over from ctui-wm; purchases and streaming at the
+    `streaming-line` limits);
+  - Cider / Apple Music as a *controller only*, because of DRM
+    (notes/music-streaming.md).
+  - Each needs HTTPS: plugins/net's client, promoted or copied the way
+    json is (decided 2).
+  - **Open (user)**: which providers first.
+- **c. Playing to remote outputs** (pile): Snapcast, UPnP/DLNA renderers,
+  Chromecast. The router already takes extra sinks, and a network sink
+  is one more. This is last and only if wanted.
+
+The core API that a and b need is the same one the GUI uses (commands
+in, snapshots out), which the hard boundary already keeps clean. So
+"APIs down the line" costs nothing now, as long as m1's commands stay
+complete (seek, queue, order, playlist edits as commands, not as GUI
+calls).
+
+## Phases
+
+Session counts are rough guesses. Each phase ends with tests, SAN and
+lint in the repo it touches, plus the user's look at anything shown.
+
+**m0: groundwork -- done (session 154, ctui-mus 3d6558b).**
+- The user's header.c work and pointer bump dropped: `git stash`
+  ("pre-overhaul header.c work"), kept until the stash is cleared. It
+  was the fix for the non-ASCII `header_title` regression
+  (HISTORY.md "Still open / parked"); the header goes away in m5, so
+  until then a non-ASCII title shows as U+FFFD.
+- `vendor/ctui` 82c1300 -> f80a38b (39 commits), `vendor/c-µdsp`
+  4165e4b -> 63e732f (its merged line; the old pin is an ancestor).
+  A clean build is warning-free, `make test` passes 14 suites 308/0,
+  and the CMake build + ctest pass 14/14.
+- Screens: `tools/screens.sh [BINARY]` (pty_harness, a sandbox HOME,
+  silent WAVs with non-ASCII names, the text tier, ALSA emptied so the
+  null output plays, a fixed key script) is deterministic;
+  `tools/screens-m0.txt` is the old binary's output, m5's reference.
+  The new pins change only two things: the U+FFFD title above, and
+  UTF-8 names aligned now (the playlist's `[-]` column, the menu's
+  `Ålbum ☆`), ctui's width fix.
+- `make lint` (ctui-wm's tools/lint.py, vendor/ foreign, its database
+  in build/lint/ so CMake keeps the top-level one): 7 findings. Two
+  real ones in playlist_test's helpers (a failed mkstemp / fopen would
+  crash: they fail loudly now); 4 baselined with reasons (spectrum_bars'
+  valid-guarded template, mp3.c's ftell checked by value, a fixture's
+  last `o +=`). No clang-format gate: ctui-mus was never formatted, so
+  that would be a whole-tree diff of its own.
+- `make SAN=1 test` (build-san/, tools/lsan.supp) passes 14 suites
+  308/0. Its one leak is PipeWire's (`pw_context_load_module`,
+  suppressed as ctui-wm does). gcc's -Wstringop-overflow false positive
+  in spectrogram.c under SAN's flags is gone (the parameter spelled as
+  the pointer it is). The GUI under SAN, driven by the key script, has
+  no reports.
+- **Found, for m1**: player_test opens ALSA's default device, the
+  user's real PipeWire, on every `make test` (silent fixtures, but a
+  real stream). m1's output work should let the tests choose the null
+  output.
+
+**m1: the core grows what the GUI needs** (~1-2 sessions, headless).
+- SEEK (decoders seek: FLAC and WAV exactly, MP3 by frame index).
+- Next-track pre-open for gapless.
+- Playback orders and stop-after-current; a play queue.
+- PipeWire output (ALSA and null kept).
+- Status gains duration, bitrate, codec and ReplayGain tags.
+- Tests per decoder (seek, gapless join with no gap in samples), plus
+  a fuzz case for each tag parser.
+- The core's commands stay complete (seek, queue, order, playlist
+  edits), so remote sources and any later API need nothing new.
+
+**m2: the look into ctui** (~2 sessions, both repos; decided 1-2).
+- look/, the drawn cache and placeholders, the PNG writer and JSON
+  move to `../ctui` with its tests, PROGRESS.md and docs.
+- ctui-wm switches to them: headers leave, deps.py, every suite and
+  bench unchanged.
+- The ctui-mus compatibility check.
+- Watch the cost: look/ + drawn + icon is ~30-40 KB of text in each
+  binary that links it.
+
+**m3: config and the layout tree** (~1-2 sessions).
+- `~/.config/ctui-mus/config.json` (XDG, with a one-time migration from
+  `~/.ctui-mus/.conf`).
+- The panel registry; the layout tree (split / tabs / panel, sizes in
+  cells or fractions); keymap; look (decided 3: ctui-wm's when its
+  config exists).
+- Live reload on save.
+- The three old presets ship as example layouts, the four themes as
+  looks.
+- `ctui-mus check` validates a config, as `ctui-wm check` does.
+
+**m4: formatting strings** (~1 session, headless).
+- A language of our own (decided 6). A sketch, settled in m4:
+  - `{artist} - {title}`: a field; tags plus the player's own
+    (`{time}`, `{length}`, `{codec}`, `{bitrate}`, ...);
+  - `{album|"Unknown"}`: a fallback when the field is empty;
+  - `[ ({date}) ]`: an optional part, dropped when any field in it is
+    empty;
+  - `{pad(track, 2, "0")}`, `{upper(genre)}`, `{if(rating > 3, "*")}`:
+    a few functions (pad, left, cut, len, upper, lower, if, num maths,
+    compare); `\{` for a literal brace.
+- Compiled once to a small bytecode, evaluated per row.
+- An unknown field or function is an error that names it (`ctui-mus
+  check` reports it).
+- A fuzz case and tests.
+
+**m5: the GUI in the look** (~3 sessions; this is the swap).
+- Panels:
+  - toolbar: transport buttons and chips, a seek bar (SLIDER with
+    drag), volume, and a playback-order drop-down (FIELD + menu);
+  - playlist view: ctui's table, columns and group rows from
+    formatting strings, the scrollbar, group headers with cover art;
+  - playlist tabs;
+  - album art;
+  - track properties;
+  - status bar (PANELs from formatting strings);
+  - the four visualisers, recoloured from the look's roles.
+- Drawn splitters between panels (drag to resize, sizes saved).
+- `src/gui/widgets/`'s own font, icons, header and playlist pixels go
+  away, replaced by the look.
+- The text tier works throughout (dumps compared under pty_harness).
+
+**m6: library and playlists** (~2-3 sessions).
+- Watched folders with a tag index (a cache file, refreshed with
+  inotify).
+- The query language (fb2k's HAS / IS / GREATER / AND / OR / NOT /
+  SORT BY, a subset) and autoplaylists.
+- Several saved playlists (m3u8 kept as the format), with edits as core
+  commands.
+- An album list / facets panel (Genre > Artist > Album, from config).
+- ReplayGain applied (track/album from tags), and a scanner (EBU R128
+  via c-µdsp's loudness).
+
+**m7: editing it all in place** (~2 sessions).
+- Layout-edit mode: add, split, remove and move panels; drag the
+  splitters; the result is written back to config.
+- Menus in the look (main and context): the table, columns, the
+  query box.
+- Remappable keys; a preferences page (ctui's form, which the hook
+  draws).
+
+**m8: remote sources** (remote b, per provider ~1-2 sessions).
+- The provider interface.
+- HTTPS (plugins/net's client promoted or copied).
+- Providers in the order the user picks (open): radio / HTTP, Subsonic /
+  Jellyfin, Qobuz (apps/qobuz moved over, its tests and fake with it),
+  Cider as a controller.
+
+**Later / pile**: an Opus / Vorbis decoder plugin, remote control
+(remote a: MPRIS, which the top bar's media widget would show at once;
+a ctl socket; a daemon mode; the phone), network outputs (remote c), a
+DSP manager (EQ, crossfeed), the converter, a tag editor, export to
+video (`.todo.md`).
+
+Total m0-m7 is roughly 13-18 sessions before remote sources; m5 is the
+first point where the user sees the new player.
+
+## Open (user)
+
+- Which remote sources first (m8): radio / HTTP streams, Subsonic /
+  Jellyfin, Qobuz, Cider as a controller.

@@ -6,7 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-05, session 153)
+## State (2026-10-05, session 154)
+
+Session 154 (HISTORY.md): **the ctui-mus overhaul scoped**
+(`mus_overhaul.md`: foobar2000-style, its GUI in the look, the core
+kept; phases m0-m8, the user's calls in) **and m0 done in ctui-mus**:
+the user's header.c work stashed, ctui and c-µdsp bumped (308/0,
+warning-free), `tools/screens.sh` + `screens-m0.txt` (the bump changes
+only the header's U+FFFD and UTF-8 alignment), `make lint` and
+`make SAN=1 test` added and clean. Committed (ctui-mus 3d6558b, the
+study here alongside). **Next: m1** (seek, gapless,
+orders and queue, PipeWire output; the tests off the real audio
+device). Open: which remote sources first (m8).
 
 Session 153 (HISTORY.md): **the user's two issues fixed,
 user-confirmed, committed.** BeamNG's login: a `tabindex=` input on a
