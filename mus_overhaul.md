@@ -272,7 +272,11 @@ user-confirmed, ctui-mus d68895d).**
   fix: a FLAC whose frames are narrower than STREAMINFO says read past
   the decoder's buffer (a frame of another width now ends the stream,
   as mp3.c's channel change does); a failed MP3 open leaked the tag's
-  picture. Then 3 minutes each clean.
+  picture. Then 3 minutes each clean. (Session 155: an mp3 run's leak
+  report from before that fix, never looked at, prompted a 5-minute
+  rerun on d68895d: 929k runs, clean.) Docs: README, DESIGN.md (m1's
+  "Resolved" entries; seek no longer "not yet") and CLAUDE.md (tests
+  off the device, lint/SAN/fuzz before committing).
 - Checked: 15 suites, 433+ passed, plain and SAN (and the PipeWire case
   under SAN); lint 0 new (4 fixed: test guards, a calloc); CMake +
   ctest; the screens match m0's but for the known two.
@@ -312,16 +316,72 @@ pushed, the submodule bumped with ctui-wm's renames).**
   ctui-mus doesn't use any of it yet -- m3 bumps its vendor/ctui and
   adds `json/` (m5 `look/`) to its build.
 
-**m3: config and the layout tree** (~1-2 sessions).
-- `~/.config/ctui-mus/config.json` (XDG, with a one-time migration from
-  `~/.ctui-mus/.conf`).
-- The panel registry; the layout tree (split / tabs / panel, sizes in
-  cells or fractions); keymap; look (decided 3: ctui-wm's when its
-  config exists).
-- Live reload on save.
-- The three old presets ship as example layouts, the four themes as
-  looks.
-- `ctui-mus check` validates a config, as `ctui-wm check` does.
+**m3: config and the layout tree -- done (session 155; user-confirmed,
+ctui-mus ed33eda).** The user's calls: `theme`
+stays for today's GUI until m5 (the look is read and checked only); full
+XDG (config in ~/.config/ctui-mus/, the playlist in ~/.local/share/
+ctui-mus/); the old files renamed `*.migrated`.
+- **Where it lives**: ctui's json.c includes ctui.h, so the config can't
+  be the core's: `src/player/config.c` + `layout.c` (and their headless
+  tests) became the GUI-side `src/config/` (config, layout, keymap,
+  migrate). main.c hands player-core the output, the playlist module
+  its paths; `make boundary` unchanged. `vendor/ctui` f80a38b -> 7b66e9e;
+  the build takes ctui's `json/` and of `look/` only look, lookconf,
+  filter, resample (the rest with m5). New test class `tests/gui/`
+  (plain asserts, linked with ctui's objects like the app; Makefile and
+  CMake).
+- **config.json**: playlist, library_dirs, output, theme, header_title,
+  seekbar_rounded, look, keys, layout; strict (an unknown key, a wrong
+  type is an error with its path: `layout.children[1].panel: no such
+  panel (...)`), `~/` expanded, a first run writes a commented default.
+  **Look**: the config's own, else ctui-wm's when its config.json has
+  one (a broken one there is a note, not an error), `false` for none.
+- **Layout tree**: `panel` (a registry of seven: library, tracks,
+  now_playing, level, scope, spectrum, spectrogram; each placed once),
+  `split` h / v / grid, `tabs`; any node `name` (in the menu, a named
+  split / tabs framed and titled), `shown`, `size` (a share or "20c" ->
+  CTUI_SPLIT's weights), `color` (a theme role), `title`.
+  `src/gui/layout_view.c` builds the widgets (panel tiles made once by
+  main.c; splits, frames, tab bars per build), refreshes on a toggle,
+  cleans the kitty images of what leaves the screen. The menu lists the
+  named nodes. Tabs switch by the `tab_next` key (`w`) for now -- ctui-mus
+  doesn't enable the mouse; clicks with m5.
+- **Keymap**: 16 actions (play_pause ... tab_next), one printable ASCII
+  key each or a list, `[]` unbinds, digits reserved (the library's
+  jumps), a clash is an error; the transport gate, playlist view (search,
+  group, sort) and the modal's hotkey read it.
+- **Live reload**: inotify on the config's folder (rename-saves), polled
+  every 250 ms; a good save rebuilds the layout, theme, keys, header,
+  seek bar at once (playlist / library_dirs / output: "take a restart"
+  in the path row); a bad one is refused whole, the reason in the path
+  row, the running config kept.
+- **Migration**: ~/.ctui-mus/.conf + the selected layouts/ preset ->
+  config.json (keys as they were, the preset as a tree, auto_open as
+  `shown`; unknown theme/output -> the default, as the old parser did);
+  a playlist at the old default place moves; old files `*.migrated`.
+  The old ~/ctui-mus -> ~/.ctui-mus move is gone (two steps back).
+- **`ctui-mus check [-c FILE | FILE]`**: the error and exit 1, or "ok"
+  with the look's source, the menu, the panels left out; with no
+  config.json yet, whether the old .conf would migrate. `-c FILE` runs
+  the player on another config. On the user's machine (read only): their
+  .conf migrates cleanly.
+- **Examples**: `examples/layouts/` the three presets, `examples/looks/`
+  the four themes (theme + nt-dark tinted with its outer colour).
+- **Found and fixed**: `now_playing_tick` re-laid out the now-playing
+  widget through a NULL compositor when the panel had never been on
+  screen (a tab's other page; the old GUI with the playlist hidden at
+  start would have hit it too) -- a segfault on the first tick. The
+  config fuzzer (`tools/fuzz.sh config`: the text as a config and as an
+  old .conf, whose migration must always parse) found the migration
+  writing strings with ctui_json_quote(): a byte that isn't UTF-8 became
+  U+FFFD (3 bytes for 1: a title past its cap, a path another path);
+  strings are written byte-exact now (regression test).
+- Checked: 14 suites 482/0 plain and SAN; lint 0 new; CMake + ctest
+  14/14; fuzz config 1.28M runs clean after the fix; screens.sh (its
+  sandbox's old .conf goes through the migration) identical to m1's
+  binary; headless runs of a tabs/sizes layout, the menu toggle, `w`, a
+  good and a broken live save (and the same under ASan, exit clean).
+  The kitty tier on the real screen: the user's look, confirmed.
 
 **m4: formatting strings** (~1 session, headless).
 - A language of our own (decided 6). A sketch, settled in m4:

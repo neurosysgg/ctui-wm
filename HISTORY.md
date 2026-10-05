@@ -1914,6 +1914,29 @@ Estimate: a session each.
 
 ## Session log
 
+Session 155 (2026-10-05): **the overhaul's m3 built: ctui-mus's JSON
+config and layout tree** (`mus_overhaul.md` "m3" has the whole of it;
+user-confirmed, ctui-mus ed33eda). First: m1's leftovers
+-- an mp3 fuzz run's never-read leak report (from before the picture
+fix) prompted a 5-minute rerun, clean; m1's docs finished (DESIGN.md's
+"seek not yet" spots, README status, CLAUDE.md's testing rules).
+- The user's calls: `theme` stays until m5, full XDG, old files renamed
+  `*.migrated`.
+- `src/config/` (GUI-side: ctui's JSON includes ctui.h) replaces
+  player/config.c + layout.c: config.json (strict, errors with paths,
+  ctui-wm's look followed), a layout tree (panel / split / tabs, names
+  in the menu, shares or cells), a keymap, the migration from
+  ~/.ctui-mus/. `src/gui/layout_view.c` builds the widgets; saves apply
+  live (inotify); `ctui-mus check`; examples for the presets and themes.
+- Two bugs found: a segfault re-laying out a never-shown now-playing
+  panel (NULL compositor), and the migration turning non-UTF-8 bytes
+  into U+FFFD (fuzz-found; strings written byte-exact now).
+- Checked: 482/0 plain and SAN, lint 0 new, CMake 14/14, fuzz clean,
+  screens identical to m1's, headless live-reload runs (ASan too).
+- Gotcha: ctui-mus's SAN and plain builds both write `./ctui-mus`; a
+  plain `make` after `make SAN=1 ctui-mus` doesn't relink (the binary
+  looks newer than the plain objects) -- `rm ctui-mus` first.
+
 Session 154, part 3 (2026-10-05): **the overhaul's m2: JSON and the
 look moved into ctui** (`mus_overhaul.md` "m2"; ctui 7b66e9e pushed,
 committed with the submodule bump; the user's go).

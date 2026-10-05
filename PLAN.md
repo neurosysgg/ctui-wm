@@ -6,7 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-05, session 154)
+## State (2026-10-05, session 155)
+
+Session 155 (HISTORY.md): **the overhaul's m3 done in ctui-mus**
+(user-confirmed, ctui-mus ed33eda): config.json (GUI-side `src/config/`), the layout tree
+(panels / splits / tabs, `layout_view.c`), a keymap, live reload,
+`ctui-mus check`, the migration from ~/.ctui-mus/ (the user's own
+.conf checks clean, read only). 482/0 plain and SAN, lint, CMake, fuzz
+(one migration bug found and fixed), screens = m1's. **Next: m4, in a
+new session** (formatting strings, headless). Open: tab clicks wait for
+m5's mouse.
 
 Session 154, part 3 (HISTORY.md): **the overhaul's m2 built: JSON and the
 look are ctui's** (`src/json/`, `src/look/`; ctui 7b66e9e pushed,
