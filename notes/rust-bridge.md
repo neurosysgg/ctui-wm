@@ -362,15 +362,148 @@ are another repo's (`ELSEWHERE`). Installed with the rest when built.
   look), a real camera RAW (none on disk; lightcraft's own tests cover
   their corpus).
 
+## The deep-dive (session 160, part 3): what exactly the repos give
+
+Three agents, read-only (their scripts and a CPU bench, not run, in the
+session's scratch dir). Package counts are lockfile closures (upper
+bounds). Everything is the projects' own claim unless said; their timings
+are an Apple M4 Pro's. Both editors below are CPU-complete: no wgpu
+needed anywhere in the parts we'd link.
+
+### A TUI photo editor / RAW developer (lightcraft, photocraft)
+
+- **lightcraft develop + pipeline: 0 crates beyond what ctui-rs pins.**
+  `DevelopSettings` (serde, `#[serde(default)]`: partial JSON merges via
+  `DevelopSettings::merged`) and `develop::controls::CONTROLS`: **~130
+  numeric controls** with id / label / section / min / max / default /
+  step -- a ready-made slider table (`controls::set(&mut s,
+  "light.exposure", v)`). Basics (profile, WB in Kelvin for raw,
+  exposure, contrast, highlights / shadows / whites / blacks, parametric
+  + point curves, vibrance / saturation, 8-band HSL, B&W, colour
+  grading wheels, calibration), texture / clarity / dehaze, vignette,
+  grain, sharpening, luminance + colour NR, lens corrections (distortion,
+  vignetting, CA, defringe, DNG opcodes), Upright / perspective, crop +
+  angle, local masks (brush, linear, radial, luminance / colour range,
+  heuristic sky / subject; 15 local adjustments each), heal / clone
+  spots, red eye. Lens Blur and AI Enhance are schema only (no models).
+- `lightcraft_pipeline::render(src: &Rgb32f, info, &settings, &req) ->
+  Rendered{image: Rgba8, histogram, ..}`; `render_cached(.., &StageCache)`
+  redoes only the stages a slider touches (an exposure drag: the
+  per-pixel pass); `RenderRequest::fit(w, h)` renders at preview size
+  (geometry resamples first), `quality: Draft|Full`. Spatial parameters
+  are relative to the long edge: a preview looks like the export. Tone
+  and colour drags at a 1600-2400 px pane: likely tens of ms on CPU (not
+  measured here); blurs (clarity, dehaze, NR) want Draft while dragging.
+- The catch: **file -> linear source lives in their engine**
+  (`engine::files::load_bytes`, ~150 lines: raw decode, binned demosaic
+  at preview size, camera matrix, highlight reconstruction) -- to copy
+  into our crate. Edits: XMP `lc:settings` merged into a sidecar
+  (`meta::merge_xmp`, other tools' `crs:` kept byte for byte); Lightroom
+  `crs:` is read-only in their engine (~900 lines, deferred). HDR merge
+  and panorama exist (`crates/merge`) but pull codecs' default features
+  (rav1e, +56).
+- **photocraft algo + compose: 0 new crates.** `FilterParams`, a serde
+  enum of **58 filters** (`{"filter":"gaussianBlur","radius":4}`): blurs
+  (gaussian, motion, radial, surface, smart, lens, tilt-shift, iris,
+  spin, ...), sharpen (unsharp, smart, high pass), noise (add, median,
+  dust & scratches, reduce), pixelate (mosaic, crystallize, halftone,
+  ...), stylize (emboss, find edges, oil paint, wind, ...), distort
+  (twirl, pinch, spherize, wave, ripple, polar, displace, ...), render
+  (fibers, lens flare, lighting), Filter Gallery's 47 looks;
+  `algo::apply(surface, &params, area, bounds, selection)` tiled on
+  rayon, selection-aware, cancellable. Adjustments (levels, curves,
+  exposure, hue/sat, colour balance, B&W, channel mixer, gradient map,
+  selective colour, ...) via `compose::adjust::apply`. Flat-slice
+  extras: content-aware fill (10 MP ~218 ms), inpaint, shadows /
+  highlights, magic wand, colour range, select subject / sky / grabcut
+  (classical, no ML). Their headless engine (id + JSON commands, undo)
+  costs +114 crates: only worth it for layers / PSD / text.
+- Shape: `ctuirs_photo_*` (open from bytes at a preview edge,
+  controls_json, set / set_json, render to RGBA + histogram, export
+  JPEG / TIFF16 / PNG at full size, XMP merge) and `ctuirs_fx_*` (list,
+  apply a filter or adjustment to RGBA with an optional mask, fill,
+  select -> mask); undo stays ours (the previous buffer).
+
+### A TUI video editor (filmcraft, effectcraft)
+
+- **filmcraft's engine runs headless: 36 workspace crates + ~111
+  external, no wgpu / egui / tokio, no `unsafe`.** Everything goes
+  through `Session::execute(id, json) -> Result<Value>` (several hundred
+  command ids, each in catch_unwind): `timeline.place / razor / trim
+  (ripple | roll) / roll / slip / slide / move / rateStretch`,
+  `clip.speedDuration`, `sequence.applyVideoTransition`, `effects.apply /
+  setParam / setKeyframe`, `captions.*`, `graphics.newText`,
+  `file.import / save / open / exportMedia`, `jobs.list / cancel`,
+  `edit.undo / redo` (snapshot stack, 200 deep). Projects are JSON
+  `.fcproj`; time in exact ticks.
+- Frames: `render::render_sequence(project, seq, t, opts{scale}, sources)
+  -> Image` (f32 linear premultiplied; `to_rgba8()`), from an
+  `Arc<Project>` snapshot on another thread. Audio:
+  `render::audio::mix_sequence(project, seq, start, frames, sources)` ->
+  planar f32 through the mixer, block-size independent (fits a PipeWire
+  callback); waveform peaks. Scopes (waveform, parade, histogram,
+  vectorscope) as data or painted RGBA, ~1 ms. Captions: SRT, WebVTT,
+  SCC, TTML, EBU-STL, ...; titles (harfrust shaping).
+- Export: their own **H.264 (8-bit, High/Main, CABAC, B-frames, CRF /
+  2-pass) + AAC**, ProRes, DNxHR, MJPEG, image sequences, GIF, WAV;
+  MP4 / MOV / MXF; ~0.4x realtime at 1080p. No VP9 / AV1 / HEVC / Opus
+  encoders in filmcraft (effectcraft has those, separately).
+- Their effects: 93 Premiere-style + ~84 transitions + Lumetri, in
+  filmcraft itself. **effectcraft's ~300 effects** (colour ~40, distort
+  ~37, generate ~26, stylize ~25, blur ~17, keying ~14, transitions
+  ~17, ...; f32 premultiplied, `apply(spec, ctx, buf)`) are a separate
+  crate (`effectcraft-effects`, ~51 externals, no filmcraft) -- but
+  effectcraft pins filmcraft at another rev, so the two can't share one
+  crate graph: a second library, applied as a post-pass.
+- Costs: decode is always full resolution (no reduced-resolution
+  decode); within a cached GOP at 480x270 with light effects ~5-15 ms a
+  frame (scrubbing live), a cold seek 0.3-0.9 s at 1080p, heavy effects
+  ~3 ms each at 1/4 scale. **Memory is the risk**: ~290 MB per live
+  H.264 decoder (up to 4), a 1 GiB frame budget; their playback RSS
+  3-5 GB. Lowering `FRAME_BUDGET` / `MAX_LIVE_DECODERS` (constants in
+  codecs/src/gop.rs) means a patch on our pinned copy.
+- Honest state: ~a week old, "~50-60% ready for real work" by their
+  ROADMAP, developed on macOS (Linux "barely exercised at runtime"),
+  21 PRs on 10-06 alone.
+- Shape: in-process, `ctuirs_film_*` (open / free, exec(id, json),
+  inspect (the timeline as JSON to draw), undo / redo, frame(tick, w, h)
+  -> RGBA, thumb, audio(sample, frames) -> interleaved f32, peaks,
+  scope, export with a progress callback + cancel, tick for jobs) over a
+  Mutex<Session>; filmcraft-cli / MCP only for batch (their MCP hands
+  frames back as base64 PNG: too slow to scrub).
+
+### The rest, per app (ranked by value for effort)
+
+| # | gain | app | crates | packages | effort |
+|---|---|---|---|---|---|
+| 1 | 46 audio effects (EQs, compressor, multiband, limiter, gate, de-esser, de-hum, denoise, de-reverb, reverbs incl. convolution, delays, chorus, phaser, pitch, click removal, mastering) with self-describing params; EBU R128 loudness (checked against ffmpeg) | ctui-audio, ctui-mus | filmcraft-audio-dsp (0 deps, 12k lines, 118 tests, no unsafe) | 1 | M |
+| 2 | Opus and AAC-LC (.m4a) playback (no HE-AAC SBR, no Vorbis / ALAC) | ctui-mus, ctui-audio | filmcraft-opus, -ogg, -aac, -isobmff, -matroska | 13 | S-M |
+| 3 | OCR: copy text out of screenshots, search images (Latin without accents only; models CC-BY-SA, a separate download) | plugins/shot, ctui-files | printcraft-ocr (ocrs + rten) | 80 | M |
+| 4 | EPS, DXF, EMF / WMF thumbnails, SVG without rsvg-convert | ctui-files | vectorcraft eps / cad / metafile / svg / render | 120 | S-M |
+| 5 | docx / RTF / xlsx as text (no zip-bomb limits: ours to add) | ctui-files, ctui-mail | designcraft-textimport | 59 | S |
+| 6 | the PDF viewer / organizer (r2), forms, redaction, signatures | new ctui-pdf, ctui-files | printcraft render / organize / forms / redact / sign | 139 | L |
+| 7 | screen recording: H.264 + AAC in MP4, or VP9 + Opus in WebM (0-dep encoders; no speed figures) | plugins/shot | filmcraft-h264enc + isobmff, or effectcraft vp9enc + opusenc + filmcraft-matroska | 8-13 | M-L |
+| 8 | speech to text for voice notes, as SRT / VTT (Whisper on candle, CPU; MIT weights 151-967 MB, fetched ourselves) | ctui-audio, ctui-mail | filmcraft-speech + captions | 109 | M |
+| 9 | ICC transforms (0 deps; check what lightcraft's moxcms already does) | ctui-files, ctui-web | photocraft-cms | 1 | S |
+| 10 | Knuth-Plass + English hyphenation (modest in cells: porting ~300 lines is cheaper) | ctui-web | designcraft-compose | 58 | M |
+| 11 | word diff (a Myers diff: trivial in C) | ctui-git | printcraft-compare | 1 | S |
+
+Skipped: vector editing (trace, pathops, brush), IDML / EPUB export,
+Lottie / expressions / ExtendScript (boa; we have quickjs), filmcraft's
+scopes outside an editor.
+
 ## Steps
 
 - **r0 the bridge** -- built (above; in ctui-rs, not `plugins/NAME/rs/`
   as first sketched).
 - **r1 plugins/pix** -- built (above).
-- **The deep-dive** (the user's next): what exactly the repos could give
-  (TUI photo / video editors, a subset of their effects, the rest per
-  app).
-- **r2 plugins/pdf** (hayro or printcraft-render: the user's call):
+- **The deep-dive** -- done (above).
+- **Candidates from it** (the user's pick; each a library in ctui-rs):
+  `ctuirs_audiofx` (filmcraft-audio-dsp: ctui-audio's effects, ctui-mus
+  levelling; 1 crate), `ctuirs_photo` + `ctuirs_fx` (a RAW developer /
+  quick-edit app; 0 new crates), Opus / AAC for ctui-mus, the vector
+  previews, `ctuirs_film` (a video editor; the biggest, memory to tame).
+- **r2 plugins/pdf** (hayro or printcraft-render: decided with the viewer):
   thumbnails without pdftoppm, then ctui-pdf.
 - **r3 plugins/av** (filmcraft): video poster frame + probe for
   ctui-files (ffmpeg as fallback); AAC/Opus for ctui-mus as a separate,

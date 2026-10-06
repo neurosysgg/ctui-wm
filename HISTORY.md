@@ -1969,6 +1969,67 @@ pass, SAN too, lint 0 new; pty_harness: the help in two columns at
 then a quit. README's keys updated. Next: m6 part 5 (ReplayGain, plan
 first).
 
+Session 160, part 3 (2026-10-06): **the deep-dive** (notes/rust-bridge.md
+"The deep-dive"; three read-only agents). A TUI RAW developer: lightcraft
+develop + pipeline (~130 controls with ranges, stage-cached renders at
+preview size, CPU-complete) and photocraft's 58 filters + adjustments,
+0 crates beyond ctui-rs's; its file -> linear source code sits in their
+engine (~150 lines to copy). A TUI video editor: filmcraft's engine
+headless (36 + ~111 crates, no GPU; id + JSON commands with undo,
+render_sequence at a scale, mix_sequence, H.264 + AAC export), memory
+the risk (~290 MB per live decoder); effectcraft's ~300 effects a
+separate crate (it pins filmcraft at another rev). The rest ranked:
+audio-dsp (46 effects + R128, 0 deps), Opus / AAC, OCR (Latin only,
+CC-BY-SA models), vector previews, docx text, recording encoders,
+Whisper. Committed with part 2's docs (bf3e89a's HISTORY / PLAN were
+taken by 159's commit landing in between: nothing of theirs lost).
+
+Session 160, part 2 (2026-10-06): **r0 and r1 built and committed**
+(the user's calls: a separate repo for the Rust interop, Cargo.lock,
+hayro-vs-printcraft deferred to the PDF viewer, r0 -> r1 -> a deep-dive).
+**~/Projects/ctui-rs** (new, local): lightcraft a pinned shallow
+submodule (265248c), Cargo.lock seeded from lightcraft's, `crates/common`
+(guard: catch_unwind + a quiet hook keeping the message for err; set_err;
+malloc'd buffers), `crates/pix` + `include/ctuirs/pix.h` (kind, decode,
+thumb, png with tEXt, meta_json, threads, version), tests in Rust and C,
+clippy -D warnings. **ctui-wm**: plugin.h's `pix` slot,
+`plugins/pix/plugin.c`, the Makefile's optional `CTUI_RS_DIR` (cargo
+asked every time, a 0.2 s no-op; `--exclude-libs,ALL`, `-z nodelete`:
+rayon's threads outlive the loader's dlclose), `NO_TESTS`, deps.py's
+`ELSEWHERE`; ctui-web's `page.more` (what img's kind() doesn't know:
+TIFF, PSD, JPEG XL, RAW), ctui-files' `--thumb` child (pix, else the old
+command: 28-42 ms against magick's 115-188; a fax TIFF fell back) and a
+photo's camera line (`ctui_wm_files_photo_line`, the info rows follow
+it). Measured: pix.so 4.4 MB stripped; the PNG encode was the cost
+(default 40-75 ms -> zlib 3 + Up 10-15 ms, within 6% of the size).
+Checked: ctui-rs test + lint, ctui-wm test (all), SAN for the touched
+suites, lint 0 new, the camera line headless. The deep-dive started
+(three agents: photo editing, video editing, the rest per app).
+Committed apart from the parked Qobuz work sharing files with it (staged
+as HEAD + this session's changes).
+
+Session 160 (2026-10-06, a research session alongside 159's part 8):
+**Rust crates behind the plugin ABI, studied** (notes/rust-bridge.md;
+the user: "integrate contained subsets of these reimplementations into
+our own tools via a rust<->c bridge for plugins"). The seven storytold
+Craft workspaces shallow-cloned to a scratch dir and surveyed (five
+agents: printcraft; photocraft + lightcraft; filmcraft; vectorcraft +
+designcraft; effectcraft + cross-repo patterns). Found: no C ABI
+anywhere, crates of the same name independent per repo, a week-old,
+agent-written, fast-moving codebase (pin a rev), `unsafe` forbidden and
+panics denied in library code, everything permissive (symphonia's MPL
+only via filmcraft-codecs). Worth taking: lightcraft codecs + raw + meta
+(TIFF/JXL/PSD/RAW previews, EXIF), printcraft render (really hayro) and
+organize, filmcraft's own demuxers and decoders (video thumbnails;
+AAC/Opus for ctui-mus); SVG / shaping / rasterising better straight from
+upstream (resvg, harfrust + skrifa, tiny-skia); designcraft's EPUB is
+export-only, effectcraft's Lottie a converter. A bridge prototype built
+and measured (scratch: Rust staticlib + C vtable, loaded like img.so):
+268 KB stripped with abort, 272 KB with unwind; a panic under abort
+killed the host (134), under unwind + catch_unwind it came back as -1;
+the default panic hook writes to stderr (a TUI's screen). Steps r0-r4
+in the note; nothing in the tree but the note and its pointers.
+
 Session 159, part 9 (2026-10-06): **m6 part 4 built: the albums
 panel** (user-confirmed: "confirmed working"; ctui-mus 1998a66;
 `mus_overhaul.md` "m6"). The

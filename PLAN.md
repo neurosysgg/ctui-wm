@@ -19,6 +19,15 @@ frames so gapless switches exactly; config `replaygain`, `{replaygain}`).
 **Next: 5b, the scanner** (R128 in c-µdsp,
 a background scan, a cache file).
 
+Session 160 (HISTORY.md, alongside 159): **Rust crates as plugins**
+(the pile's item, notes/rust-bridge.md): storytold's Craft apps studied;
+on the user's calls, **~/Projects/ctui-rs** made (pinned submodules +
+interop crates + Cargo.lock; ac33a71) and **r0 + r1 built and committed**
+here (bf3e89a: the `pix` slot, plugins/pix, ctui-web's TIFF / PSD / JXL /
+RAW pictures, ctui-files' faster thumbnails and camera line). Then the
+deep-dive (what a RAW developer, a video editor and the rest would take).
+**Next: the user picks** from its candidates.
+
 Session 159 (HISTORY.md): **m5 part 7 user-confirmed and committed:
 the chrome out** (ctui-mus deb2666) (the header band, path row, outer border and footer
 gone, the layout to the window's edges; the old header / footer keys
@@ -2372,6 +2381,22 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   an explicit yes/no naming the target and the change (the user's rule).
   p0 read-only view, p1 small writes, p2 create/delete/format/new table
   (enough for a stick), p3 resize; moving a partition's start out.
+
+- **Rust crates as plugins** (user, session 160; r0 + r1 built and
+  committed): notes/rust-bridge.md. storytold's Craft apps behind our
+  plugin ABI through **~/Projects/ctui-rs** (the user's call: a separate
+  repo, pinned submodules + interop code only, Cargo.lock; optional
+  here via `CTUI_RS_DIR`). Built: the bridge (crates/common's guard,
+  quiet panics, malloc'd buffers) and plugins/pix (lightcraft: TIFF /
+  PSD / JPEG XL / RAW in ctui-web, ctui-files thumbnails 3-4x faster
+  than magick, a photo's camera line). The deep-dive done (the note's
+  "deep-dive": a RAW developer from lightcraft's ~130 controls + photocraft's
+  58 filters at 0 new crates; a video editor over filmcraft's headless
+  engine; audio-dsp's 46 effects + R128 for ctui-audio; OCR, vector
+  previews, docx text, recording, speech). **Next: the user picks** from
+  its candidates; r2 pdf (hayro vs printcraft-render decided with the
+  viewer), r3 av, r4 stay.
+  Open: thumbnails and pages in a real kitty, a real camera RAW.
 
 ## Waiting on the user (their call, no hurry)
 
