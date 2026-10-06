@@ -18,8 +18,13 @@ here bumped): config `columns` (▶ | # | Title | Artist | Album | Length
 by default), tags read as rows show, clicks and the wheel, its scrollbar
 in the look. Then **part 3, user-confirmed and committed (ctui-mus 19dd07f): sorting
 by a header click** (▴ -> ▾ -> off; what plays follows; the m3u
-untouched). **Next: m5 goes on**: playlist tabs, album art / properties, the
-visualisers in the look, splitters, the swap.
+untouched). Then **part 4, user-confirmed and committed (ctui-mus
+85e36e2): the `art` and `properties` panels** (the playing track, else
+the selected one; hidden in the default layout's `info` node, or
+`examples/layouts/foobar.json`). **Next session: m5's rest**: the
+visualisers recoloured from the look, drawn splitters (drag to resize,
+sizes saved), the swap (the old header, path row, footer and pixel font
+go; the text tier checked under pty_harness). Playlist tabs moved to m6.
 
 Session 156 (HISTORY.md): **the overhaul's m4 done in ctui-mus**
 (ctui-mus f5aed6a, committed on the user's go: "commit when clean"):

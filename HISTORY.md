@@ -1943,6 +1943,19 @@ as config.json.bak). Then m5 goes on.
   column's text (natural compare), the list = the rows' order as if all
   were open (runs with unread tags natural). 646/0 plain and SAN, lint
   0 new (two analyzer paths through set_columns() before init guarded).
+- Part 3 user-confirmed ("sorting works"), committed (ctui-mus 19dd07f,
+  ctui-wm 8a265e3). **Part 4: the `art` and `properties` panels**
+  (user-confirmed: "confirmed working"; ctui-mus 85e36e2); the user's
+  calls: the playing
+  track else the selected one, playlist tabs moved to m6. A selected
+  track's cover read from its file; both in a hidden `info` node by
+  default, an example `foobar` layout. 670/0 plain and SAN, lint 0 new,
+  CMake 19/19, headless kitty with a FLAC's cover.
+- Gotcha: ffmpeg without `-y -nostdin` in a sandbox script waits on its
+  overwrite prompt (the screenshot run hung until stopped).
+- The user's config.json got an `info` node (art over properties)
+  beside the playlist, on their go (the previous one kept as
+  config.json.bak2). Next session: m5's rest.
 
 Session 156 (2026-10-05): **the overhaul's m4: formatting strings**
 (`mus_overhaul.md` "m4" has the whole of it; ctui-mus f5aed6a). The

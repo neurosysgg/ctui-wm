@@ -500,8 +500,19 @@ groups with m5's table.
   list is resent when the order changes. playlist_view_test 20 (5
   tracks now: 9 before 10, the cycle, the list following); 646/0 plain
   and SAN, lint 0 new; pty_harness header clicks.
-- Left for m5: playlist tabs, album art and
-  track properties panels, the visualisers recoloured from the look,
+- **Part 4 (session 157, user-confirmed, ctui-mus 85e36e2): the `art`
+  and `properties` panels.** The user's calls: they follow the playing
+  track, else the playlist's selected one; playlist tabs wait for m6's
+  several playlists. `art`: the cover fitted (aspect kept, centred) in
+  kitty, a line of text elsewhere; a selected track's cover read from its
+  file (`mus_playlist_cover_load()`, the tags-only open), only when the
+  source changes and the panel shows. `properties`: a Name / Value table
+  (ctui's table) of the tags and format, empty rows left out, the wheel
+  scrolls. Default layout: both in a hidden `info` node; an example
+  `foobar` layout. Tests: track_panels_test (16), cover / info loading
+  in playlist_sort_test; 670/0 plain and SAN, lint 0 new, CMake 19/19;
+  headless sway + kitty with a FLAC's cover.
+- Left for m5: the visualisers recoloured from the look,
   drawn splitters, and the swap itself (the old header, path row, footer
   and pixel font go).
 
@@ -510,7 +521,7 @@ groups with m5's table.
     drag), volume, and a playback-order drop-down (FIELD + menu);
   - playlist view: ctui's table, columns and group rows from
     formatting strings, the scrollbar, group headers with cover art;
-  - playlist tabs;
+  - playlist tabs (moved to m6, with several playlists: the user's call);
   - album art;
   - track properties;
   - status bar (PANELs from formatting strings);
