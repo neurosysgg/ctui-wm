@@ -12,7 +12,12 @@ Session 161 (HISTORY.md): **the user's interjection user-confirmed and
 committed: the keys in ctui-mus's GUI** (ctui-mus 0507fd2) (a `?` help popup, the keys by
 section from the keymap, two columns or scrolled; hover hints in the
 status row; ESC closes a popup / prompt / search before it quits).
-**Next: m6 part 5, ReplayGain** (plan first).
+Then **m6 part 5 planned** (the user's calls, all as recommended;
+`mus_overhaul.md` "m6") **and 5a user-confirmed and committed: ReplayGain
+applied** (ctui-mus 75d77ce) from the tags (by playback order by default, per track's own
+frames so gapless switches exactly; config `replaygain`, `{replaygain}`).
+**Next: 5b, the scanner** (R128 in c-µdsp,
+a background scan, a cache file).
 
 Session 159 (HISTORY.md): **m5 part 7 user-confirmed and committed:
 the chrome out** (ctui-mus deb2666) (the header band, path row, outer border and footer

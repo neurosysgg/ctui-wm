@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 161, part 2 (2026-10-06): **m6 part 5 planned, 5a built:
+ReplayGain applied** (user-confirmed: "let's commit"; ctui-mus
+75d77ce;
+`mus_overhaul.md` "m6"). The user's calls, all as recommended: mode by
+playback order by default, scanning auto + on demand, tag writing with
+m7's editor, sample peak. Found: the tags were already read and
+indexed (FLAC, MP3; WAV has none), c-µdsp's loudness is a momentary
+meter (no gating, the 48 kHz filter at every rate), so 5b's R128 is new
+c-µdsp work. 5a: `mus_replaygain_applied()` and the modes in
+player/format; player-core applies each track's gain to its own frames
+in `decode_one_chunk()` (a gapless chunk's two parts each get their
+own), recomputed at a track start, an order change and
+`MUS_CMD_REPLAYGAIN`; `MUS_PLAYER.replaygain` set before the start,
+the applied gain in the status; config `"replaygain"` (`ctui-mus
+check` prints it), `{replaygain}`. Tests: format_test (11),
+player_test (two FLACs gapless at -6 dB / an untagged preamp, exact at
+the boundary; by order -> shuffle-tracks; off), config_test (9),
+fmt_test (4); 32 suites, SAN, lint 0 new, the config fuzzed 3 min
+(a seed added). pty_harness: a tagged FLAC shows "RG album -7.25 dB",
+"RG track -4.50 dB" after `o` to shuffle-tracks. Next: 5b.
+
 Session 161 (2026-10-06): **the user's interjection, built: the keys
 in ctui-mus's GUI** (user-confirmed: "nice work"; ctui-mus 0507fd2;
 the user:

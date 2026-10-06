@@ -692,10 +692,40 @@ in `src/config/`. Five parts, each shown before it's committed:
     (default Genre > Artist > Album, formatting strings) over the index;
     a filter box (the query); ENTER sends the node's tracks to the
     active playlist, a modifier plays them.
-  - **Part 5, ReplayGain.** Applied (track / album / off, a preamp,
-    clipping prevented) from the tags in player-core; a scanner (EBU
-    R128 with c-µdsp's loudness, in the background, results to the
-    index and optionally the tags -- writing tags is a user call then).
+  - **Part 5, ReplayGain** -- planned in session 161 (the user's calls,
+    all as recommended), split in two:
+    - **5a, applying it** (session 161, user-confirmed, ctui-mus
+      75d77ce). The tags were already
+      read (FLAC Vorbis comments, MP3 ID3 TXXX; `MUS_REPLAYGAIN`) and
+      indexed; now applied in player-core: each track's gain on its
+      own frames as they're decoded (`decode_one_chunk()`), not in the
+      DSP chain, so a gapless chunk holding two tracks gets each its
+      own; volume stays the chain's. `mus_replaygain_applied()`
+      (format.c): the wanted gain + the preamp, else the other gain,
+      else `preamp_untagged`; capped at 1 / the matching tag peak.
+      Config `"replaygain": {"mode", "preamp", "preamp_untagged",
+      "prevent_clipping"}`; **mode default `by_order`** (the user's
+      call): the album's, the track's under shuffle-tracks / random,
+      re-resolved at an order change; `MUS_CMD_REPLAYGAIN` on reload.
+      The status carries the applied gain; `{replaygain}` shows it
+      (`album -6.52 dB`).
+    - **5b, the scanner.** EBU R128 in c-µdsp (the meter's loudness is
+      momentary only, the 48 kHz filter at every rate, no gating): the
+      K-weighting derived per rate, 400 ms blocks with 75 % overlap, the
+      absolute (-70 LUFS) and relative (-10 LU) gates, channel weights,
+      the blocks in a fixed histogram (no allocation; an album = the
+      sum of its tracks'); **sample peak** (the user's call; true peak
+      not now). Tested on EBU Tech 3341's synthetic cases, checked
+      against `ffmpeg -af ebur128`. In ctui-mus a background scanner
+      thread at idle priority decodes with the player's decoders; gain =
+      -18 LUFS - loudness (RG 2.0); an album = the same album (and
+      album artist) in one folder. **Auto + on demand** (the user's
+      call): tracks without gains scanned as the index finds them, and
+      a key (re)scans the marked tracks / an albums node. Results in
+      `replaygain.json` in the cache (path, size, mtime), never in the
+      files: **tag writing waits for m7's tag editor** (the user's
+      call). Tags win over scans; scanned values reach player-core in
+      the list entries (`MUS_SEQ_ENTRY`).
 - Watched folders with a tag index (a cache file, refreshed with
   inotify).
 - The query language (fb2k's HAS / IS / GREATER / AND / OR / NOT /
