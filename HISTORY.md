@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 159, part 8 (2026-10-06): **the user's interjection: sorting
+the tracks by several columns** (user-confirmed: "confirmed working";
+ctui-mus fd0829c). The user's call: Ctrl+click adds (kitty keeps Shift+click for its
+own selection). playlist_view: the sort a list of up to 8 (column,
+descending) keys per playlist (`SORT_KEYS` in the slot state); a plain
+header click sorts by that column alone (▴, ▾, off), a Ctrl+click adds it
+as the next key (▴, ▾, out; the click's modifiers kept by the view's
+mouse handler); the marks drawn by the view in front of the titles
+(`▴1 Artist`; the table's own one-column mark off) -- in front because a
+narrow fixed column (Length, 7) cut a trailing mark off; keymap
+`sort_clear` (`u`). Checked: playlist_view_test 30 (single, multi,
+flip, out, u); 28 suites 848/0 SAN, lint 0 new, CMake 28/28; text tier
+under pty_harness and headless kitty (a click, a Ctrl+click: `▴1 Len…`
+`▴2 Title`). A false alarm on the way: kitty's window was 177 columns,
+not 200, so the "missed" clicks were past the table.
+
 Session 159, part 7 (2026-10-06): **m6 part 3b built: editing the
 playlists** (user-confirmed: "confirmed working"; ctui-mus ee608a4;
 `mus_overhaul.md` "m6").

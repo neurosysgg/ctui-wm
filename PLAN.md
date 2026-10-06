@@ -35,9 +35,10 @@ lists + autoplaylists, playlists/ + playlists.json, the migration, the
 per-playlist view state). Then **3b user-confirmed and committed: the
 edits** (ctui-mus ee608a4; ctui 8d1b3b1 `mark_bg` pushed; marks, delete /
 move / crop / send to, new / rename / close, an autoplaylist from a
-query, a typed prompt in the status row). **Next: the user's
-interjection, sorting the tracks by several columns**, then part 4 (the
-albums panel).
+query, a typed prompt in the status row). Then **the user's
+interjection, user-confirmed and committed: sorting by several columns**
+(ctui-mus fd0829c; Ctrl+click adds a key, numbered marks in front of the
+titles, `u` clears). **Next: part 4, the albums panel.**
 
 Session 158 (HISTORY.md): **m5 part 5 user-confirmed and committed:
 the visualisers in the look** (ctui-mus 09df3fc; the user's calls:
