@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 158 (2026-10-06): **m5 part 5: the visualisers in the look**
+(user-confirmed: "confirmed working"; ctui-mus 09df3fc; `mus_overhaul.md` "m5"). The
+user's calls: groove behind, accent -> warm (bars, the meter past -9
+dBFS, the spectrogram groove -> accent -> warm -> text); a sunken well
+round each picture; the meter's bar painted as the look's LEVEL with its
+numbers as text cells. `src/gui/widgets/vizlook.{c,h}` (colours, ramp,
+well, cell size: the terminal's with a look, so edges land on whole
+pixels); scope / spectrum / spectrogram repainted from it (no look: the
+old colours, no well); the meter's pixel-font text gone (its numbers on
+row 1, or right of the bar on one row). theme.h's heat helper gone.
+vizlook_test 19; 20 suites 689/0 plain and SAN, lint 0 new (a gone
+baseline entry dropped), CMake 20/20, screens.sh identical before and
+after (the text tier untouched); headless sway + kitty + grim, win95 and
+nt-dark, a quiet and a loud file (live reload switching the look).
+- Gotcha: a headless run without a scratch `XDG_DATA_HOME` reads the
+  real `~/.local/share/ctui-mus/playlist.m3u` (it wasn't there, nothing
+  written; the second run had its own).
+
 Session 157 (2026-10-06): **m5's first part user-confirmed, committed**
 (ctui-mus 2229e73; "confirmed working on the existing respected looks
 and the new shuffle"). The user's first try showed no change: their

@@ -6,7 +6,15 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-06, session 157)
+## State (2026-10-06, session 158)
+
+Session 158 (HISTORY.md): **m5 part 5 user-confirmed and committed:
+the visualisers in the look** (ctui-mus 09df3fc; the user's calls:
+groove behind, accent -> warm, a sunken well each, the meter as the
+look's LEVEL with text-cell numbers; `vizlook.{c,h}`). **Next: m5's
+rest**: drawn splitters (drag to resize, sizes saved), the swap (the old
+header, path row, footer and pixel font go; the text tier checked under
+pty_harness).
 
 Session 157 (HISTORY.md): **m5's first part user-confirmed and
 committed** (ctui-mus 2229e73): the look on, the toolbar and status

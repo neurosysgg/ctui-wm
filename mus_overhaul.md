@@ -512,9 +512,29 @@ groups with m5's table.
   `foobar` layout. Tests: track_panels_test (16), cover / info loading
   in playlist_sort_test; 670/0 plain and SAN, lint 0 new, CMake 19/19;
   headless sway + kitty with a FLAC's cover.
-- Left for m5: the visualisers recoloured from the look,
-  drawn splitters, and the swap itself (the old header, path row, footer
-  and pixel font go).
+- **Part 5 (session 158, user-confirmed, ctui-mus 09df3fc): the
+  visualisers in the look.** The user's calls: the groove behind, the
+  accent turning warm (bars at the top, the meter past -9 dBFS, the
+  spectrogram groove -> accent -> warm -> text); a sunken well round
+  each picture (a 1 px line in a flat look); the meter's bar as the
+  look's LEVEL (its chunks), its numbers as text cells.
+  - `src/gui/widgets/vizlook.{c,h}`: the colours from a look (else the
+    old fixed ones: black, green -> yellow -> red, the heat ramp), an
+    n-stop ramp, the well (ctui's paint_box, sunken, the groove's depth)
+    and the cell size (the terminal's with a look, so an edge lands on
+    whole pixels; else the old 8x16 / 4x8). Each frame cache keys on the
+    look's hash and the cell size.
+  - Scope, spectrum and spectrogram paint inside the well; bars stand a
+    gap apart where wide enough. The meter's kitty tier is drawn from
+    render() now (picture + text cells): a sunken groove, the fill in
+    three zones in the look's chunks, a peak tick in the text role; the
+    numbers on row 1, else right of the bar. Its pixel-font text is gone
+    (status_bar.c still uses the font: the swap).
+  - Checked: vizlook_test 19; 689/0 plain and SAN, lint 0 new, CMake
+    20/20, screens.sh identical (the text tier untouched); headless sway
+    + kitty in win95 / nt-dark with quiet and loud files.
+- Left for m5: drawn splitters, and the swap itself (the old header,
+  path row, footer and pixel font go).
 
 - Panels:
   - toolbar: transport buttons and chips, a seek bar (SLIDER with
