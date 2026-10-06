@@ -6,7 +6,15 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-05, session 156)
+## State (2026-10-06, session 157)
+
+Session 157 (HISTORY.md): **m5's first part user-confirmed and
+committed** (ctui-mus 2229e73): the look on, the toolbar and status
+panels, the mouse. A migrated config keeps its old layout, so the new
+panels show only once added (`ctui-mus check` lists "panels left out").
+**Next: m5 goes on** (`mus_overhaul.md` "m5", "Left for m5"): the
+playlist as ctui's table with columns, then playlist tabs, album art /
+properties, the visualisers in the look, splitters, the swap.
 
 Session 156 (HISTORY.md): **the overhaul's m4 done in ctui-mus**
 (ctui-mus f5aed6a, committed on the user's go: "commit when clean"):
@@ -15,7 +23,12 @@ driving the header, the footer, the now-playing line and a new
 `window_title`; the defaults reproduce the old texts (screens = m3's).
 15 suites plain and SAN, lint 0 new, CMake, fuzz clean. **Then m5
 started, uncommitted** (the user: "start m5, uncommitted"), for the
-user's look.
+user's look: the look switched on in kitty, a `toolbar` panel (transport
+chips, seek and volume sliders, order), a `status` panel (sunken panels
+from `status_panels`), both in the default layout; the mouse on (toolbar,
+tab bars); a kitty image-id clash fixed. `mus_overhaul.md` "m5" lists
+what's done and left. **Next: the user looks** (`ctui-mus` with a look,
+or `"look": "win95"` in its config), then commit and go on with m5.
 
 Session 155 (HISTORY.md): **the overhaul's m3 done in ctui-mus**
 (user-confirmed, ctui-mus ed33eda): config.json (GUI-side `src/config/`), the layout tree

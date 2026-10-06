@@ -432,6 +432,44 @@ groups with m5's table.
   regression, goes with the header in m5).
 
 **m5: the GUI in the look** (~3 sessions; this is the swap).
+**Part 1 built in session 156; user-confirmed and committed in session 157
+(ctui-mus 2229e73).** Done so far:
+- **The look on**: the config's look (else ctui-wm's) in kitty
+  (`ctui_icon_enable` + `ctui_drawn_set_look`, again on a reload); all
+  of ctui's `look/` in the build now.
+- **`toolbar` panel** (`src/gui/widgets/toolbar.c`): ⏮ ▶/⏸ ⏹ ⏭ chips, a
+  seek SLIDER (click/drag, seeks on release, shows the drag's time; in
+  half-cell steps, so a playing track makes ~2 pictures per cell, not
+  one per pixel), the time, a speaker pictogram + volume SLIDER (drag,
+  wheel), the order with a ▾ chip (click: the next). One row on the
+  look's face (silver in win95, as a 95 toolbar); glyphs in the text
+  tier. Placement and hit-testing pure (`tests/gui/toolbar_test.c`).
+- **`status` panel** (`statuspanels.c`): config `status_panels` (up to 8
+  formatting strings; default: codec | kbps | Hz | ch | time / length,
+  index / count, volume), each a sunken CTUI_LOOK_CTL_PANEL drawn *under*
+  its text (`ctui_drawn_under`, a placement set per widget); `│` between
+  them as text.
+- Both are frameless panels (`tiles[p]` NULL), placed with `"size":
+  "1c"`; **the default layout** is now v[toolbar, the old grid, status]
+  (migrated presets untouched, so screens.sh = m4's).
+- **The mouse on** (presses, releases, drags): the toolbar, and **tab
+  bars take clicks and the wheel** (m3's open item). Keys and toolbar
+  share `run_action()`.
+- **Found**: ctui-mus's pixel widgets sent kitty images under fixed ids
+  2-9, inside ctui's icon range 1..256 -- the playlist's frame (id 8)
+  replaced the ▾ chip's picture. Their ids are a block of their own now
+  (`widgets/kitty_ids.h`, 0x4D5500 + n). And m4's `{bitrate}` printed
+  the decoders' bits/s although documented as kbps: fixed (/1000).
+- Checked: 17 suites plain and SAN, lint 0 new, CMake 17/17, config fuzz
+  rerun; pty_harness drives (SGR clicks, drags, the wheel; ASan build
+  too, clean); headless sway + kitty + grim screenshots in win95 and
+  nt-dark.
+- Left for m5: the playlist as ctui's table with columns and group rows
+  from formatting strings (rows have only paths until m6's tag index),
+  playlist tabs, album art and track properties panels, the visualisers
+  recoloured from the look, drawn splitters, and the swap itself (the old
+  header, path row, footer and pixel font go).
+
 - Panels:
   - toolbar: transport buttons and chips, a seek bar (SLIDER with
     drag), volume, and a playback-order drop-down (FIELD + menu);

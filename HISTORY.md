@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 157 (2026-10-06): **m5's first part user-confirmed, committed**
+(ctui-mus 2229e73; "confirmed working on the existing respected looks
+and the new shuffle"). The user's first try showed no change: their
+config, migrated from ~/.ctui-mus/, keeps its old layout, which has no
+`toolbar` / `status` (`ctui-mus check` says "panels left out"), and
+nothing else is in the look yet. Their config.json wrapped in
+v[toolbar 1c, the old grid, status 1c] (on their go; the old one kept
+as config.json.bak). Then m5 goes on.
+
 Session 156 (2026-10-05): **the overhaul's m4: formatting strings**
 (`mus_overhaul.md` "m4" has the whole of it; ctui-mus f5aed6a). The
 user (going to bed): do as much as I'd like; calls asked first --
@@ -1933,6 +1942,14 @@ uncommitted.
 - Gotcha: `tools/fuzz.sh config` links its sources by hand -- a new
   dependency of config.c (here src/fmt/) has to go into its list too
   (the first rerun failed to link, not to fuzz).
+- Then **m5 started, uncommitted** (`mus_overhaul.md` "m5"): the look on
+  in kitty; `toolbar` and `status` panels (frameless, in the default
+  layout); the mouse on (toolbar, tab bars); ctui-mus's kitty image ids
+  moved out of ctui's icon range (they replaced the ▾); m4's `{bitrate}`
+  unit fixed. Seen in a headless sway + kitty (win95, nt-dark).
+- Gotcha: ctui's icons and drawn controls take kitty image ids
+  1..CTUI_ICON_MAX (256): an app sending its own images under small
+  fixed ids replaces a control's picture, silently.
 
 Session 155 (2026-10-05): **the overhaul's m3 built: ctui-mus's JSON
 config and layout tree** (`mus_overhaul.md` "m3" has the whole of it;
