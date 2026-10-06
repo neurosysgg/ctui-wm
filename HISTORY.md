@@ -1936,6 +1936,13 @@ as config.json.bak). Then m5 goes on.
   and headless sway + kitty (win95, nt-dark).
 - Gotcha: the MP3 fuzz harness never opened tags-only, so the
   playlist's own read went unfuzzed until now (added).
+- Part 2 user-confirmed ("looks good"), committed (ctui-mus e15975e,
+  ctui-wm 7d0152f). **Part 3: sorting by a header click** (user-confirmed:
+  "sorting works"; ctui-mus 19dd07f): the user's calls -- view and play order, the
+  m3u untouched, ▴ -> ▾ -> off. Sibling track runs sorted by the
+  column's text (natural compare), the list = the rows' order as if all
+  were open (runs with unread tags natural). 646/0 plain and SAN, lint
+  0 new (two analyzer paths through set_columns() before init guarded).
 
 Session 156 (2026-10-05): **the overhaul's m4: formatting strings**
 (`mus_overhaul.md` "m4" has the whole of it; ctui-mus f5aed6a). The

@@ -16,8 +16,10 @@ Then **m5 part 2, user-confirmed and committed: the playlist as ctui's
 table** (ctui-mus e15975e; ctui 254b9b0: spanning rows, the submodule
 here bumped): config `columns` (▶ | # | Title | Artist | Album | Length
 by default), tags read as rows show, clicks and the wheel, its scrollbar
-in the look. **Next: m5 goes on**: column sort, playlist tabs, album
-art / properties, the visualisers in the look, splitters, the swap.
+in the look. Then **part 3, user-confirmed and committed (ctui-mus 19dd07f): sorting
+by a header click** (▴ -> ▾ -> off; what plays follows; the m3u
+untouched). **Next: m5 goes on**: playlist tabs, album art / properties, the
+visualisers in the look, splitters, the swap.
 
 Session 156 (HISTORY.md): **the overhaul's m4 done in ctui-mus**
 (ctui-mus f5aed6a, committed on the user's go: "commit when clean"):

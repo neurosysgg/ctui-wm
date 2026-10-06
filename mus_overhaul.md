@@ -490,7 +490,17 @@ groups with m5's table.
     new, CMake 18/18; fuzz mp3 (tags-only added to the harness) 150 s,
     config (a `columns` seed) and fmt clean; pty_harness and a headless
     sway + kitty in win95 / nt-dark.
-- Left for m5: sorting by a header click, playlist tabs, album art and
+- **Part 3 (session 157, user-confirmed, ctui-mus 19dd07f): sorting
+  by a header click.** The user's calls: the view and the play order
+  (the m3u never rewritten), ▴ -> ▾ -> off. Track rows sort among their
+  siblings (a folder's, a header's, the search's results) by the
+  column's text, digit runs as numbers; headers stay. player-core's list
+  = the rows' order as if all were open; a run whose tags aren't read
+  yet (a closed folder) keeps its natural order until opened, and the
+  list is resent when the order changes. playlist_view_test 20 (5
+  tracks now: 9 before 10, the cycle, the list following); 646/0 plain
+  and SAN, lint 0 new; pty_harness header clicks.
+- Left for m5: playlist tabs, album art and
   track properties panels, the visualisers recoloured from the look,
   drawn splitters, and the swap itself (the old header, path row, footer
   and pixel font go).
