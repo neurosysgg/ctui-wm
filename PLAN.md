@@ -22,7 +22,11 @@ and committed: the menu and the clean-up** (ctui-mus 591000a; ctui
 dialog frame, one z order for every picture, the old pixel code deleted,
 `tools/screens-m5.txt`). **m5 done. Next: m6** (library and playlists:
 watched folders with a tag index, the query language, saved playlists,
-playlist tabs; `mus_overhaul.md` "m6", plan first).
+playlist tabs; `mus_overhaul.md` "m6", plan first). **m6 planned** (the
+user's calls, all as recommended) **and part 1 user-confirmed and
+committed: the tag index** (ctui-mus 792a701; `src/library/`: index,
+scan, scanner thread, inotify watch; `library.json` in the cache dir;
+`ctui-mus scan`). **Next: part 2, the query language.**
 
 Session 158 (HISTORY.md): **m5 part 5 user-confirmed and committed:
 the visualisers in the look** (ctui-mus 09df3fc; the user's calls:

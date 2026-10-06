@@ -620,7 +620,54 @@ groups with m5's table.
   away, replaced by the look.
 - The text tier works throughout (dumps compared under pty_harness).
 
-**m6: library and playlists** (~2-3 sessions).
+**m6: library and playlists** (~2-3 sessions). **Planned in session 159**
+(the user's calls, all as recommended: the foobar2000 model -- the
+`library_dirs` are watched folders feeding a tag index, playlists are
+separate, today's scanned groups become one autoplaylist "Library"; the
+index as JSON in `$XDG_CACHE_HOME/ctui-mus/library.json`, playlists as
+`$XDG_DATA_HOME/ctui-mus/playlists/NAME.m3u8` plus a `playlists.json`
+for their order, the active tab and autoplaylist queries, the current
+`playlist.m3u` becoming the first playlist; a new `albums` panel (the
+facets tree) beside the folder browser, which stays as `library`
+(registry name `folders`, the old name accepted); edits as keymap
+actions now, m7's menus over the same core commands). The headless /
+GUI split as config's: the index, its scan and watch, the query and the
+playlist model in `src/library/` (no ctui), their files (JSON) GUI-side
+in `src/config/`. Five parts, each shown before it's committed:
+  - **Part 1, the index** (session 159, user-confirmed, ctui-mus
+    792a701; HISTORY.md session 159 part 4). `src/library/index.{c,h}`: tracks (path,
+    mtime, size, MUS_TRACK_INFO) sorted by path; a scan of the roots
+    reusing what the previous index had for an unchanged file (mtime +
+    size), else `mus_playlist_info_load()`; a scanner thread publishing
+    each finished index; `watch.c`: inotify on every folder under the
+    roots, a change (debounced) a rescan. `src/config/libstore.c`: the
+    cache file (load at start: the library is there at once; saved
+    after a scan; a broken or old one ignored and rebuilt). The
+    playlist's columns read the index instead of each file. `ctui-mus
+    scan` (headless: scan, write the cache, counts). Tests, a fuzz
+    target for the cache file.
+  - **Part 2, the query language.** `src/library/query.{c,h}`: fb2k's
+    subset over the formatting strings' fields -- `FIELD HAS x`, `IS`,
+    `GREATER` / `LESS`, `MISSING` / `PRESENT`, `AND` / `OR` / `NOT`,
+    parentheses, `SORT BY f [DESCENDING]`, `ALL`; errors with a column
+    as fmt's. Headless, tested, fuzzed.
+  - **Part 3, several playlists.** The playlist model in `src/library/`
+    (a list of entries, edits as functions: add, remove, move, crop,
+    sort); autoplaylists (a query + sort, read-only, refreshed with the
+    index); the store (`playlists/`, `playlists.json`, the migration of
+    `playlist.m3u` and of the scanned groups into the "Library"
+    autoplaylist); a `tabs` panel of playlists over the tracks panel
+    (click, wheel, middle-click closes); keymap actions (new, rename,
+    close, delete, move up / down, crop, send to playlist); what plays is
+    the playlist it was started from.
+  - **Part 4, the albums panel.** A tree from the config's `facets`
+    (default Genre > Artist > Album, formatting strings) over the index;
+    a filter box (the query); ENTER sends the node's tracks to the
+    active playlist, a modifier plays them.
+  - **Part 5, ReplayGain.** Applied (track / album / off, a preamp,
+    clipping prevented) from the tags in player-core; a scanner (EBU
+    R128 with c-µdsp's loudness, in the background, results to the
+    index and optionally the tags -- writing tags is a user call then).
 - Watched folders with a tag index (a cache file, refreshed with
   inotify).
 - The query language (fb2k's HAS / IS / GREATER / AND / OR / NOT /

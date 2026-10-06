@@ -1914,6 +1914,37 @@ Estimate: a session each.
 
 ## Session log
 
+Session 159, part 4 (2026-10-06): **m6 planned, part 1 built: the
+library's tag index** (user-confirmed: "confirmed working"; ctui-mus
+792a701; `mus_overhaul.md` "m6"). The user's calls (all as recommended): foobar2000's model,
+JSON index + m3u8 playlists, a new `albums` panel beside the folder
+browser, edits as keys until m7.
+- ctui-mus `src/library/` (headless): `index.{c,h}` (tracks sorted by
+  path, an atomic reference count, immutable once published), `scan.c`
+  (the walk as the playlist's, an unchanged mtime + size reused, else
+  `mus_playlist_info_load()`; a stop flag), `scanner.{c,h}` (a thread,
+  each finished index published by generation, a seed from disk as
+  generation 1), `watch.{c,h}` (inotify on every folder under the roots,
+  new folders added, dot entries ignored, a settle delay).
+- `src/config/libstore.{c,h}` (GUI-side): `$XDG_CACHE_HOME/ctui-mus/
+  library.json`, version 1, a track with non-UTF-8 path or tags left
+  out (read again each start); `mus_config_cache_dir()`,
+  `mus_config_make_parent()`, `mus_config_write_atomic()` (sizes.c on it
+  now).
+- The GUI: the scanner and the watch started with `library_dirs`, a
+  250 ms tick taking each new index (to the playlist's columns and `g` /
+  `t` metadata; saved after a scan), a rescan a second after the folders
+  settle. `ctui-mus scan` (foreground). `playlist_cache.h` (a never-built
+  sketch) deleted.
+- Checked: library_test 24, libstore_test 13; 25 suites 773/0 SAN, lint
+  0 new, CMake 25/25, fuzz `libstore` (new) 3.3M runs clean; screens.sh
+  unchanged (its sandbox now unsets the XDG dirs); headless kitty: the
+  index written at start, a copied file rescanned within ~1.5 s (only it
+  read), a restart seeded from disk with every file reused.
+- Not yet: the playlist still scans `library_dirs` itself at start (part
+  3 replaces that with the "Library" autoplaylist); the `g` / `t`
+  metadata isn't refreshed by a later index.
+
 Session 159, part 3 (2026-10-06): **m5 part 9: the menu and the
 clean-up** (user-confirmed: "very nice, confirmed working"; ctui-mus
 591000a; `mus_overhaul.md` "m5"). With it m5 is done.
