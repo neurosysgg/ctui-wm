@@ -16,9 +16,13 @@ notice in the status row; stop-after and the queue in the default status
 panel; the library's folder in its title). Then **part 8 user-confirmed
 and committed: frames in the look** (ctui-mus fb57bc0; ctui f7b4b1e
 pushed: RGB style slots, `ctui_look_box_row()`, the submodule here
-bumped; group-box tiles, `theme` gone). **Next: part 9** (the menu drawn
-in the look, the old pixel font / header / footer code deleted, docs and
-a text-tier reference).
+bumped; group-box tiles, `theme` gone). Then **part 9 user-confirmed
+and committed: the menu and the clean-up** (ctui-mus 591000a; ctui
+4ec2a58 pushed, `CTUI_KITTY_IMAGE.z`; the menu as text over the look's
+dialog frame, one z order for every picture, the old pixel code deleted,
+`tools/screens-m5.txt`). **m5 done. Next: m6** (library and playlists:
+watched folders with a tag index, the query language, saved playlists,
+playlist tabs; `mus_overhaul.md` "m6", plan first).
 
 Session 158 (HISTORY.md): **m5 part 5 user-confirmed and committed:
 the visualisers in the look** (ctui-mus 09df3fc; the user's calls:

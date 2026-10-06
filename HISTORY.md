@@ -1914,6 +1914,36 @@ Estimate: a session each.
 
 ## Session log
 
+Session 159, part 3 (2026-10-06): **m5 part 9: the menu and the
+clean-up** (user-confirmed: "very nice, confirmed working"; ctui-mus
+591000a; `mus_overhaul.md` "m5"). With it m5 is done.
+- The menu (`widgets/modal.c`) as text: in kitty with a look over the
+  look's dialog frame (OUTSET rows, the face inside, the title in its
+  top edge), drawn check boxes, the cursor in the accent; else box
+  drawing on a black panel. The old one was a pixel-font picture at z
+  1000, because kitty draws images with z >= 0 over all text. Instead
+  one z order, all below kitty's under-backgrounds threshold
+  (`kitty_ids.h`): frames, controls, the free images (the visualisers
+  and the covers at `MUS_IMAGE_Z`), the menu's frame (`MUS_MENU_Z`); a
+  cell with a background of its own covers what's under it, so the menu
+  hides the images without their being taken away (a hold-and-delete
+  scheme was rejected: ctui's kitty_image caches what it sent and
+  wouldn't resend after a delete).
+- ctui 4ec2a58 (pushed after the user's look):
+  `CTUI_KITTY_IMAGE.z` (0 stays the default; part of the cache key), for
+  the covers. Submodule here and ctui-mus's vendor/ctui at it; 4742/0.
+- Deleted: `font.{c,h}`, `icons.{c,h}`, `header.{c,h}`,
+  `status_bar.{c,h}`, `gfx_util.c`'s blit / fills (the scratch buffer
+  stays), the footer's and menu's kitty ids. README (features, menu,
+  screens) and `src/gui/PROCESS.md` (a closing m5 section, a note on top)
+  brought up to date.
+- `tools/screens.sh` drags a splitter now (SGR press / motion / release;
+  the playlist|viz gutter, the library hidden by the menu step);
+  `tools/screens-m5.txt` the new text-tier reference (stable over runs).
+- Checked: 23 suites 736/0 SAN, lint 0 new (69 sources), CMake 23/23;
+  headless kitty: the menu over the playing visualisers in win95,
+  nt-dark and with no look (all covered), the images back once closed.
+
 Session 159, part 2 (2026-10-06): **m5 part 8: frames in the look**
 (user-confirmed: "confirmed working, nice"; ctui-mus fb57bc0;
 `mus_overhaul.md` "m5"). The

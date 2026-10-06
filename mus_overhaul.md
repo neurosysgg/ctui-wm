@@ -431,7 +431,8 @@ groups with m5's table.
 - Not done here: the header widget's U+FFFD for non-ASCII (m0's known
   regression, goes with the header in m5).
 
-**m5: the GUI in the look** (~3 sessions; this is the swap).
+**m5: the GUI in the look** (~3 sessions; this is the swap). **Done**
+(sessions 156-159, the last part ctui-mus 591000a).
 **Part 1 built in session 156; user-confirmed and committed in session 157
 (ctui-mus 2229e73).** Done so far:
 - **The look on**: the config's look (else ctui-wm's) in kitty
@@ -590,7 +591,10 @@ groups with m5's table.
     come from the look's roles (RGB text where the terminal has
     truecolor, the nearest ANSI otherwise). With no look configured the
     built-in default's colours.
-  - **Part 9, the menu and the clean-up.** The `m` menu drawn as text
+  - **Part 9, the menu and the clean-up** (session 159, user-confirmed,
+    ctui-mus 591000a; HISTORY.md session 159 part 3: the
+    menu over the look's dialog frame, one z order so it covers the
+    images, a drag in screens.sh). The `m` menu drawn as text
     over a look panel (its pixel-font kitty path gone); `font.c`,
     `icons.c`, `header.c`, `status_bar.c` and `gfx_util.c`'s blit /
     rounded fill deleted (its scratch buffer stays for the
@@ -599,7 +603,7 @@ groups with m5's table.
     brought up to date, a new text-tier reference `tools/screens-m5.txt`
     and every screen checked under pty_harness (navigation, the menu,
     search, ESC, a drag), plus headless kitty in win95 / nt-dark / flat.
-  - Then m5 is done; m6 (library and playlists, playlist tabs) next.
+  - m5 is done; m6 (library and playlists, playlist tabs) next.
 
 - Panels:
   - toolbar: transport buttons and chips, a seek bar (SLIDER with
