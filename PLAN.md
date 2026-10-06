@@ -32,8 +32,12 @@ TEXT`; with it the index's 1 MB read cap fixed). Then **part 3a
 user-confirmed and committed: several playlists** (ctui-mus 38274ef;
 lists + autoplaylists, playlists/ + playlists.json, the migration, the
 "Library" from the index, a `playlists` tab panel, `<` / `>`,
-per-playlist view state). **Next: 3b, the edits** (new / rename / close
-/ delete / move / crop / send to, new autoplaylists from a query).
+per-playlist view state). Then **3b user-confirmed and committed: the
+edits** (ctui-mus ee608a4; ctui 8d1b3b1 `mark_bg` pushed; marks, delete /
+move / crop / send to, new / rename / close, an autoplaylist from a
+query, a typed prompt in the status row). **Next: the user's
+interjection, sorting the tracks by several columns**, then part 4 (the
+albums panel).
 
 Session 158 (HISTORY.md): **m5 part 5 user-confirmed and committed:
 the visualisers in the look** (ctui-mus 09df3fc; the user's calls:

@@ -655,7 +655,8 @@ in `src/config/`. Five parts, each shown before it's committed:
     as fmt's. Headless, tested, fuzzed.
   - **Part 3, several playlists** -- split in session 159 into **3a**
     (session 159, user-confirmed, ctui-mus 38274ef; HISTORY.md session
-    159 part 6)
+    159 part 6) and **3b** (session 159, user-confirmed, ctui-mus
+    ee608a4; HISTORY.md session 159 part 7)
     (the model and its files, the migration, the "Library" autoplaylist
     from the index instead of a folder walk at start, plain playlists
     shown flat in their own order, a `playlists` tab bar panel, the view

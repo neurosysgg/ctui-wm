@@ -1914,6 +1914,39 @@ Estimate: a session each.
 
 ## Session log
 
+Session 159, part 7 (2026-10-06): **m6 part 3b built: editing the
+playlists** (user-confirmed: "confirmed working"; ctui-mus ee608a4;
+`mus_overhaul.md` "m6").
+- ctui 8d1b3b1 (pushed after the user's look):
+  `CTUI_STYLE.mark_bg` / `CTUI_STYLE_MARK_BG` -- a marked table row filled
+  as a selection (0 = unfilled, so every older style unchanged). The
+  submodule here and ctui-mus's vendor/ctui at it; 4742/0.
+- ctui-mus `library/playlists.c`: `mus_pls_edit_remove()` (and crop),
+  `_move()` (a block moves whole, one at the end stays), `_append()`, each
+  a new MUS_PLAYLIST for the view's replace(); `mus_pls_remove()`,
+  `mus_pls_unique_name()`. playlist_view: marks per entry (SPACE through
+  the table's marks; kept by path across a replace), `selection()`,
+  `clear_marks()`, `set_blocked()`, `remove()` (a closed playlist's
+  slot). main.c: keymap `playlist_new` N, `playlist_rename` R,
+  `playlist_close` X, `autoplaylist_new` A, `delete` d, `move_up` K,
+  `move_down` J, `crop` C, `send_to` S; a typed prompt in the status row
+  (registered last, Enter seen by nothing else; a given text replaced by
+  the first key; an empty Enter cancels); messages a few seconds there;
+  a closed list's m3u8 kept as `.closed`; autoplaylists refuse track
+  edits. Marks drawn with the look's shadow behind, its highlight text.
+- Found on the way: the rename looped forever (`mus_plstore_file_for()`
+  wrote into the renamed list's own `file`, which then always counted as
+  taken) -- fixed, regression case; the `set_blocked()` call had landed
+  in the close branch (the view took the prompt's keys: a `t` sorted,
+  Enter played) -- moved to startup; an old use-after-free: a folder
+  row's path logged after the reload freed it (the user's log showed
+  garbled names) -- logged first, and playlist_view_test now runs with
+  the log on, so SAN catches it (checked against the old order).
+- Checked: playlists_test 20, plstore_test 14, playlist_view_test 25;
+  28 suites 843/0 SAN, lint 0 new, CMake 28/28; headless kitty: marks,
+  send to a new playlist, move, rename, delete, an autoplaylist from a
+  query, close.
+
 Session 159, part 6 (2026-10-06): **m6 part 3a built: several
 playlists** (user-confirmed: "nice work"; ctui-mus 38274ef;
 `mus_overhaul.md` "m6";
