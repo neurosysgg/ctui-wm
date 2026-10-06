@@ -653,7 +653,16 @@ in `src/config/`. Five parts, each shown before it's committed:
     `GREATER` / `LESS`, `MISSING` / `PRESENT`, `AND` / `OR` / `NOT`,
     parentheses, `SORT BY f [DESCENDING]`, `ALL`; errors with a column
     as fmt's. Headless, tested, fuzzed.
-  - **Part 3, several playlists.** The playlist model in `src/library/`
+  - **Part 3, several playlists** -- split in session 159 into **3a**
+    (session 159, user-confirmed, ctui-mus 38274ef; HISTORY.md session
+    159 part 6)
+    (the model and its files, the migration, the "Library" autoplaylist
+    from the index instead of a folder walk at start, plain playlists
+    shown flat in their own order, a `playlists` tab bar panel, the view
+    keeping each playlist's cursor / sort / collapsed state, switching;
+    MUS_PLAYLIST_ENTRY's 4 KB path buffer a heap string first) and **3b**
+    (the edits as keymap actions, new autoplaylists from a query).
+    The playlist model in `src/library/`
     (a list of entries, edits as functions: add, remove, move, crop,
     sort); autoplaylists (a query + sort, read-only, refreshed with the
     index); the store (`playlists/`, `playlists.json`, the migration of

@@ -1914,6 +1914,43 @@ Estimate: a session each.
 
 ## Session log
 
+Session 159, part 6 (2026-10-06): **m6 part 3a built: several
+playlists** (user-confirmed: "nice work"; ctui-mus 38274ef;
+`mus_overhaul.md` "m6";
+part 3 split into 3a / 3b, plan recorded there).
+- `MUS_PLAYLIST_ENTRY.path` a heap string (was a 4 KB buffer: ~29 MB for
+  the user's 7152 tracks per copy); `MUS_PLAYLIST.flat`;
+  `mus_playlist_free()` NULL-safe.
+- ctui-mus `src/library/playlists.{c,h}` (headless): MUS_PLS_SET of
+  lists (paths in their order) and autoplaylists (a query; "folders":
+  one group per library root, else flat in the query's order) built from
+  the index. `src/config/plstore.{c,h}`: `playlists/NAME.m3u8` +
+  `playlists.json` (order, queries, the active one by name); the first
+  run copies the config's `playlist` as "Default" and adds "Library"
+  (ALL, by folder, shown); a broken playlists.json is never written over
+  (a status-row notice, the defaults in memory); file names sanitized
+  and unique; `mus_plstore_parse()` fuzzed (`plstore`, 13M runs).
+- playlist_view: a slot per playlist (an X-macro list of the ~30
+  globals saved and restored on a switch: cursor, scroll, sort, search,
+  collapsed state, tags read, the list sent); `show()` / `replace()`
+  (a rebuilt playlist: the cursor and the playing track found again by
+  path, the list re-sent when it plays); flat rows; a list sent only
+  when something plays (`play_selected()`, the toolbar's play too); the
+  queue key on a non-playing playlist's track does nothing. Bug found
+  live: `replace()` skipped the shown slot (only written on a switch),
+  so the Library stayed empty -- fixed, regression case.
+- main.c: the playlists started (load / migrate), the autoplaylists
+  rebuilt with each index, a `playlists` panel (ctui's tabs; clicks),
+  keymap `playlist_next` / `playlist_prev` (`>` / `<`), the default
+  layout's playlist node gains the tabs. No folder walk at start any
+  more (the Library comes from the index).
+- Checked: playlists_test 8, plstore_test 12, playlist_view_test 24;
+  28 suites 828/0 SAN, lint 0 new, CMake 28/28; headless kitty: first
+  run migrated, the Library from the index, `<` / `>` switching saved,
+  playing from the Library kept across a switch (`n` while Default was
+  shown, the cursor following once back). screens.sh differs from
+  screens-m5.txt only by the Library shown (a new reference at m6's end).
+
 Session 159, part 5 (2026-10-06): **m6 part 2 built: the query
 language** (user-confirmed: "ya now it works"; ctui-mus de2987f;
 `mus_overhaul.md` "m6").
