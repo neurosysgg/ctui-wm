@@ -26,7 +26,10 @@ playlist tabs; `mus_overhaul.md` "m6", plan first). **m6 planned** (the
 user's calls, all as recommended) **and part 1 user-confirmed and
 committed: the tag index** (ctui-mus 792a701; `src/library/`: index,
 scan, scanner thread, inotify watch; `library.json` in the cache dir;
-`ctui-mus scan`). **Next: part 2, the query language.**
+`ctui-mus scan`). Then **part 2 user-confirmed and committed: the query
+language** (ctui-mus de2987f; `src/library/query.{c,h}`, `ctui-mus query
+TEXT`; with it the index's 1 MB read cap fixed). **Next: part 3**
+(several playlists, tabs, autoplaylists, edits; plan the details first).
 
 Session 158 (HISTORY.md): **m5 part 5 user-confirmed and committed:
 the visualisers in the look** (ctui-mus 09df3fc; the user's calls:

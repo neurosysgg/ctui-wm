@@ -646,7 +646,9 @@ in `src/config/`. Five parts, each shown before it's committed:
     playlist's columns read the index instead of each file. `ctui-mus
     scan` (headless: scan, write the cache, counts). Tests, a fuzz
     target for the cache file.
-  - **Part 2, the query language.** `src/library/query.{c,h}`: fb2k's
+  - **Part 2, the query language** (session 159, user-confirmed,
+    ctui-mus de2987f; HISTORY.md session 159 part 5).
+    `src/library/query.{c,h}`: fb2k's
     subset over the formatting strings' fields -- `FIELD HAS x`, `IS`,
     `GREATER` / `LESS`, `MISSING` / `PRESENT`, `AND` / `OR` / `NOT`,
     parentheses, `SORT BY f [DESCENDING]`, `ALL`; errors with a column

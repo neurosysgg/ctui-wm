@@ -1914,6 +1914,33 @@ Estimate: a session each.
 
 ## Session log
 
+Session 159, part 5 (2026-10-06): **m6 part 2 built: the query
+language** (user-confirmed: "ya now it works"; ctui-mus de2987f;
+`mus_overhaul.md` "m6").
+- ctui-mus `src/library/query.{c,h}` (headless): a tokenizer and a
+  recursive-descent parser into a node array; `HAS` / `IS` (ASCII case
+  folded), `GREATER` / `LESS` (numbers as numbers -- a field without one
+  matches neither, found by the test: an empty date was "less" than 1974
+  bytewise), `MISSING` / `PRESENT`, `ALL`, bare words (title, artist,
+  album, album artist, genre, file name), `AND` (also implicit) / `OR` /
+  `NOT` / parentheses (64 deep), `SORT BY` up to 8 fields with
+  `ASCENDING` / `DESCENDING` (numbers as numbers, text ignoring case,
+  ties in the index's order). Keywords only in capitals; fields as
+  `name` or `%name%`; the text after an operator runs to the next
+  keyword or is quoted; errors by column as fmt's.
+  `mus_query_run()` over an index; `ctui-mus query TEXT` prints the
+  matches. README "Queries".
+- Checked: query_test 28; 26 suites 801/0 SAN, lint 0 new, CMake 26/26,
+  fuzz `query` (new) 3.8M runs clean.
+- The user's first try: "no library index yet" though `scan` had written
+  one. Their 7152 tracks made a 3 MB library.json and the index was read
+  through `mus_config_slurp()`, capped at 1 MB for configs -- so part 1's
+  player never started from its index either (every start re-read every
+  file). Fixed: `mus_config_slurp_max()`, the index capped at 512 MB;
+  `mus_libstore_load()` says why a file it can't use is refused (`query`
+  prints it, `scan` and the player too); libstore_test loads a 2.5 MB
+  index.
+
 Session 159, part 4 (2026-10-06): **m6 planned, part 1 built: the
 library's tag index** (user-confirmed: "confirmed working"; ctui-mus
 792a701; `mus_overhaul.md` "m6"). The user's calls (all as recommended): foobar2000's model,
