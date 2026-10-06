@@ -1,0 +1,381 @@
+# Rust crates behind the plugin ABI: the Craft apps (study, session 160)
+
+The user (session 160): look at storytold/printcraft "and surrounding
+repos and see if we couldn't maybe integrate contained subsets of these
+reimplementations into our own tools via a rust<->c bridge for plugins".
+A bridge prototype was built and measured first (below); then, on the
+user's calls, **r0 and r1 were built** ("Built" below; uncommitted, for
+the user's look). Steps r2-r4 at the end.
+
+## What the repos are
+
+Seven Rust workspaces from github.com/storytold, each a "clean-room
+reimplementation" of an Adobe app, MIT OR Apache-2.0: printcraft
+(Acrobat), photocraft (Photoshop), lightcraft (Lightroom), filmcraft
+(Premiere), effectcraft (After Effects), vectorcraft (Illustrator),
+designcraft (InDesign). ~120 crates between them. Facts that shape
+everything else:
+
+- **Young and agent-written.** printcraft is about a week old
+  (2026-09-30); all seven HEADs were 2026-10-06/07; CLAUDE.md/AGENTS.md
+  run them as autonomous agent projects ("Don't stop to ask"), ROADMAPs
+  dated daily. No Rust API is promised stable (only the CLI/MCP command
+  ids, `docs/agents.md`). Pin a git rev, re-check on each bump.
+- **Clean-room rules** (effectcraft AGENTS.md §2): public specs and
+  observed behaviour only, no GPL/LGPL/AGPL, codecs from spec text
+  (libvpx/libopus/dav1d sources never read), ffmpeg only as a test
+  oracle, permissive deps only. deny.toml where present allows MIT,
+  Apache, BSD, ISC, Zlib, Unicode, BSL, CC0.
+- **Same name, different code.** `geom`, `color`, `psd`, `pdf` exist in
+  several repos as independent implementations (psd: effectcraft 3.2k
+  lines vs photocraft 8.2k+fuzzing). The only cross-repo link is
+  effectcraft's 16 `filmcraft-*` git deps pinned by rev. Nothing is on
+  crates.io: a subset is taken as a git dependency on a workspace member
+  (what effectcraft does), or copied.
+- **Conventions in our favour:** edition 2024, MSRV 1.90-1.95 (we have
+  rustc 1.98), `unsafe_code = "forbid"` (deny in lightcraft and
+  vectorcraft; the only `unsafe` is macOS/sysmem FFI), unwrap / expect /
+  panic denied in library code, sizes checked against limits before
+  allocating. Workspaces unwind (only lightcraft's `dist` profile
+  aborts).
+- **No C ABI anywhere.** No `extern "C"`, cbindgen, staticlib; cdylib
+  only for wasm web apps. Their plug-in systems (effectcraft,
+  photocraft, vectorcraft) are WASM modules in wasmi: they host
+  plug-ins, they can't be hosted by us. The bridge is ours to write.
+- **Every repo has a CLI and most an MCP server** (`apps/*-cli`,
+  `crates/automation` / `crates/mcp`, JSON over stdio). They link the
+  whole engine (printcraft-cli: ~360 packages, boa, rten, an aws-lc C
+  build), so they're heavy binaries, but usable as subprocesses today
+  the way thumb.c uses `pdftoppm` / `magick` / `ffmpeg`.
+
+## The bridge (prototype, measured)
+
+Shape: **a Rust staticlib with a narrow C ABI, the vtable in C.** The
+plugin's `plugin.c` is an ordinary plugin built against `plugin.h`
+(CTUI_WM_PLUGIN_HEADER gets `config_size` and the slot layout right for
+free); it calls a handful of `extern "C"` functions in the Rust half,
+which knows no ctui-wm type. No bindgen, no struct mirroring on the Rust
+side; anything structured comes back as JSON (we parse it already).
+Linked `-shared -Wl,-Bsymbolic -Wl,--gc-sections
+-Wl,--exclude-libs,ALL`: the .so exports only `ctui_wm_plugin`, so two
+Rust plugins in one process (each with its own copy of std) don't see
+each other.
+
+Prototype (scratchpad, an `image` slot answering a gradient): `ldd`
+shows libc + libgcc_s only; loaded through dlopen like img.so, abi 1,
+size 136, config_size 704.
+
+| | stripped .so |
+|---|---|
+| Rust std + the shim, `panic = "abort"` | 268 KB |
+| the same, `panic = "unwind"` | 272 KB |
+| plugins/img.so (C; libpng etc. shared) | 89 KB |
+| plugins/svg.so (C; librsvg shared) | 41 KB |
+
+`opt-level = "s"`, `lto = true`, `codegen-units = 1`. The real crates
+add their own weight on top (not measured; that's r0's first number).
+
+Rules the prototype settled:
+
+- **`panic = "unwind"` and `catch_unwind` in every exported function.**
+  With abort, a panic in the decoder killed the host (exit 134, i.e.
+  ctui-web or ctui-files gone); with unwind it came back as `-1`,
+  "decoder panicked" in `err`. +4 KB. Their crates already catch per
+  page / per slice internally (printcraft raster.rs, h264/hevc
+  decoder.rs), which only works with unwind too.
+- **A silent panic hook** (`std::panic::set_hook`, set in `init`):
+  the default one printed "hostile input / note: run with
+  RUST_BACKTRACE=1" on stderr, which is a TUI's screen. Ours logs
+  through the host's log instead.
+- **Buffers handed to C are libc `malloc`'d** (copied out of the Vec),
+  so the host `free()`s them as with every other slot.
+- **What catch_unwind doesn't cover:** hangs (printcraft's own
+  assessment: 15-minute fuzz runs kept finding OOMs and hangs until
+  10-05, 7 of 11 hangs in their own parser) and Rust's OOM abort.
+  Untrusted input that may be slow goes through a child with a time
+  limit: ctui-files' thumbnails already run in one (thumb.c's argv in a
+  child), so a `ctui-wm thumb FILE OUT` helper (or the child loading the
+  plugin) keeps that; in-process use (ctui-web, a viewer) gets the
+  crates' own caps (printcraft: MAX_SIDE 8192, 64 Mpx, a 20 s
+  watchdog per render in its RenderPool) plus ours.
+- **rayon:** lightcraft, photocraft, filmcraft's video decoders use
+  rayon's global pool, which starts threads in whatever process loads
+  the plugin. Fine in a thumbnail child; in ctui-web cap it
+  (`RAYON_NUM_THREADS` or a local `ThreadPool` in the shim).
+
+Open mechanics (r0 decides):
+
+- **Builds offline and reproducibly.** cargo needs the crates once;
+  either `cargo vendor` into the tree (a closure of ~80 packages is tens
+  of MB of source: the user's call) or `Cargo.lock` committed and the
+  registry cache relied on (`--offline` after one fetch). The Makefile
+  calls `cargo build --release --locked` for `plugins/NAME/rs/` and
+  links the `.a`; `HAVE_RUST` (cargo present) gates them like
+  `HAVE_VMS`, so a machine without Rust builds everything else.
+- **musl:** Arch's rust ships only the gnu std; a musl build needs
+  `rustup target add x86_64-unknown-linux-musl` or skips the Rust
+  plugins (they're optional, nothing else breaks).
+- **lint / fuzz / sanitizers:** `cargo clippy` beside `make lint`;
+  `tools/fuzz.py` cases can link the staticlib if it's built with
+  sanitizer coverage (`RUSTFLAGS=-Cpasses=sancov-module
+  -Cllvm-args=-sanitizer-coverage-level=3
+  -Cllvm-args=-sanitizer-coverage-inline-8bit-counters
+  -Cllvm-args=-sanitizer-coverage-pc-table`), or cargo-fuzz runs on the
+  Rust side alone. ASan sees the C side only.
+- **Where it lives:** `plugins/NAME/plugin.c` (the vtable) +
+  `plugins/NAME/rs/` (Cargo.toml naming the Craft crates by git rev,
+  `src/lib.rs` the extern "C" functions) -- the plugin rule stays "one
+  directory, one .so".
+
+## What's worth taking, by our use
+
+### Pictures: lightcraft codecs + raw + meta (the strongest fit)
+
+All `&[u8]` in, no I/O. ~85-90 packages, pure Rust, no C library.
+
+- `codecs::decode(bytes, DecodeOptions{max_size, max_pixels})`: JPEG
+  (DCT-domain 1/2, 1/4, 1/8 scaling before resampling), PNG, TIFF
+  (16-bit, float), WebP, GIF, BMP, the PSD composite, JPEG XL
+  (jxl-oxide); ICC -> sRGB via moxcms; `to_srgb8()` straight RGBA8.
+  First frame only for GIF/WebP. AVIF and HEIC refused on purpose ("no
+  pure-Rust, permissively licensed AV1/HEVC decoder").
+- `codecs::decode_thumbnail(bytes, max_edge)`: the EXIF IFD1 / MPF
+  preview when there is one.
+- `raw::embedded_preview(&[u8])`: the largest JPEG inside DNG, CR2,
+  CR3, NEF/NRW, ARW, RAF, RW2, PEF, ORF. (Their own full develop is
+  ~50% by their ROADMAP and comes out muted on non-DNG; the preview is
+  what a file manager wants anyway.)
+- `meta::extract(&[u8]) -> Metadata` (make/model/lens, capture time,
+  exposure, f-number, ISO, focal length, flash, orientation, GPS,
+  dimensions, rights) and `file_tag_rows()` (every tag): 14 packages
+  alone. Nothing in our stack does this.
+- Orientation is reported, never applied: the shim (or the host)
+  rotates.
+- Robustness: proptests only, no cargo-fuzz (photocraft's codecs, raw
+  and psd do have cargo-fuzz targets: decode_any, exr, jpeg, png, tiff,
+  psd parse, raw develop, ljpeg).
+
+Uses: (a) the `image` slot as a **fallback** after plugins/img (which
+stays first: fast, animated GIF/WebP), for TIFF, JXL, BMP, PSD, RAW;
+(b) ctui-files thumbnails without `magick` for all of those plus JPEG /
+PNG / WebP (faster: embedded previews, DCT scaling); `magick` stays for
+AVIF, HEIC, EXR; (c) an info panel in ctui-files (EXIF), which is new.
+photocraft-psd (layer listing, 307/309 psd-tools files round-trip) and
+photocraft-cms (ICC without moxcms) are optional extras.
+
+### PDF: printcraft render (and organize)
+
+printcraft doesn't draw pages yet: `crates/render` runs **hayro** (an
+upstream crates.io crate, vendored with 18 patches, many of them fuzz
+fixes) and lopdf for inspection; its own renderer is ~15% done and is
+meant to replace hayro behind the same API.
+
+- Render + text: `render` alone, ~146 packages.
+  `PageRenderer::new(Arc<Vec<u8>>, RenderConfig{password, ..})`,
+  `page_count()`, `render(RenderRequest{page, kind: Pixels|Text, tile,
+  scale /*px per pt*/})` -> premultiplied RGBA8 + `error` + `text`
+  (`PageText`: glyphs with rects, `plain_text()`, `find_opts(needle,
+  case, whole_words)`, `line_rects`, `nearest(x,y)`); "never panics",
+  `catch_unwind` per page, caps MAX_SIDE 8192 / 64 Mpx. `inspect()` ->
+  pages (size, label, crop, rotation), outline, links, fields,
+  attachments, metadata. `OpenError{Invalid, NeedsPassword,
+  WrongPassword, Unsupported}`.
+- Rotate / delete / move / combine / split / extract, page labels,
+  bookmarks, encrypt / decrypt, incremental + full save:
+  `organize` + `cos` (+ crypt, filters), ~43 packages, no hayro.
+- 963 of pdf.js's 983 files render cleanly, 0 crashes (README); text
+  word-F1 0.98 vs pdftotext; saves pass `qpdf --check`. 0 `unsafe` in
+  their crates; the vendored hayro/lopdf not audited.
+- Embedded: Foxit's standard-14 fonts (BSD-3), Adobe CMaps (BSD-3).
+
+The choice for r2 (the user's): **hayro straight from crates.io**
+(stable releases, our own text layer) or **printcraft-render on top of
+it** (text/search, inspect, the watchdog, their fuzz patches, a renderer
+swap coming under the same API). The latter saves the most work; its
+churn is contained in our shim.
+
+Uses: ctui-files PDF thumbnails without `pdftoppm`; a **ctui-pdf**
+viewer (pages through kitty graphics as ctui-web shows pictures, find
+as you type, outline, page labels; tiles for deep zoom are in their
+API); later page organizing (rotate / split / merge from ctui-files).
+
+### Video and audio: filmcraft's own codecs
+
+Clean-room, spec-built, `unsafe` forbidden, tiny closures:
+
+| crate | what | runtime deps |
+|---|---|---|
+| isobmff | MP4/MOV demux + mux | bitstream, thiserror |
+| matroska | MKV/WebM demux + mux | std |
+| ogg | Ogg demux | std |
+| h264 | 8-bit 4:2:0 Baseline/Main/High; no interlaced, no High 10 | rayon |
+| hevc | Main, Main 10 | rayon |
+| vp9 | profiles 0-3, 8/10/12-bit, bit-exact | rayon |
+| av1 | Main 8/10-bit, film grain; slow (no row threading) | rayon |
+| aac | AAC-LC (HE-AAC: core only, half rate) | (rayon optional) |
+| opus | SILK/CELT/hybrid, RFC 8251 vectors range-exact | none |
+
+MP3, FLAC, ALAC, Vorbis go through symphonia (MPL-2.0) in their
+`codecs` crate: left out. YUV -> RGBA is `frame::VideoFrame::to_rgba8()`
+(copy it or take `frame` + `color` + serde).
+
+- **ctui-files video thumbnails** without `ffmpeg`: isobmff + matroska
+  + the four decoders, ~9 external packages. `sync_sample_before`
+  (MP4) / `keyframe_before` (MKV) at 10%, decode forward, convert,
+  downscale; duration / codec / size for the info panel. ffmpeg stays
+  the fallback (interlaced or High 10 H.264, 4:2:2, `Unsupported`).
+  matroska, ogg and av1 have no robustness tests: the child + time
+  limit matters here most.
+- **ctui-mus** (its own repo; it decodes WAV, FLAC via libFLAC, MP3 via
+  minimp3): AAC/M4A and Opus (Ogg, WebM) are the gaps these fill, ~4
+  external packages. The tags are ours to write: isobmff keeps only
+  text atoms (no `covr`, `trkn`/`disk` as garbage), ogg keeps the
+  comment header raw (no parser, no METADATA_BLOCK_PICTURE). ALAC and
+  Vorbis not covered. ctui-mus has no plugin loader of its own; this
+  would be a ctui-mus decision (its decoders/ dir, dlopen'd or linked).
+- The repo says nothing about H.264/HEVC/AAC patents.
+
+### SVG, text, drawn controls: take upstream, not Craft
+
+vectorcraft and designcraft do their heavy lifting with upstream crates
+(usvg/resvg, vello_cpu, skrifa, harfrust, kurbo, krilla, hayro); their
+own code is document models, importers/exporters and layout.
+
+- **SVG:** vectorcraft-svg is an editing importer, lossy (only blur /
+  shadow / glow filters, nested masks dropped, ~100 packages with wasmi
+  via effects). designcraft-images' `render_svg(bytes, max_side)` is
+  ten lines over resvg. So: **resvg directly** (~72 packages, full
+  filters/masks/text, CPU) behind the same `image` slot plugins/svg has,
+  dropping librsvg's glib/cairo/pango from ctui-web's process.
+- **A rasteriser for gui_overhaul's drawn controls:** tiny-skia or
+  vello_cpu (34 packages) directly; neither repo exposes one without its
+  document model.
+- **Text shaping:** designcraft-fonts (1.4k lines, 27 packages: a font
+  DB, `shape()`, outlines over harfrust + skrifa, no fontconfig) is the
+  one subset worth lifting, without its 4.3 MB of bundled fonts -- or
+  harfrust + skrifa directly. Font-file previews in ctui-files with the
+  same plus tiny-skia.
+- **EPS preview:** the TIFF preview inside an EPS is ~50 lines of logic
+  (designcraft images/src/eps.rs): write it in C. vectorcraft's
+  PostScript interpreter is unfuzzed and needs its whole render stack.
+- **WMF/EMF:** vectorcraft-metafile is the only candidate with no good
+  upstream crate, but it pulls doc / effects / brush / text / wasmi.
+  Later, fuzz first.
+- **EPUB:** designcraft's crate is export-only (no OPF/spine reading).
+  An e-book reader would be zip + a small OPF parser + our own HTML
+  engine.
+
+### effectcraft
+
+- **Encoders** (vp9enc, hevcenc, av1enc, opusenc): their own, **zero
+  runtime dependencies**, small synchronous APIs
+  (`Encoder::new(EncoderConfig::new(w,h,fps_n,fps_d))?.encode(&Frame)`,
+  `OpusEncoder::new(ch,bps).encode_float(&pcm)`). The cleanest pieces of
+  all seven repos to bridge, for a screen recorder beside plugins/shot;
+  simple motion search (big files, modest speed, no figures), and a
+  muxer is still needed (filmcraft's isobmff / matroska mux).
+- **Lottie** is an import/export converter, not a player: frames come
+  from importing into their Project and `render_frame` (the whole
+  compositor, ~140 packages). For animated icons: `effectcraft-cli
+  render` as a subprocess, frames cached per size.
+- psd (3.2k, miniz_oxide only), svg, pdf: photocraft's psd is the
+  stronger one.
+
+## Not worth it
+
+Their CLIs linked as libraries (engine closures of 300+ packages), any
+`engine` / `automation` / `ui-egui` / `gpu` crate, vectorcraft-svg,
+designcraft-epub, symphonia via filmcraft-codecs, lottie in-process.
+
+## The user's calls (session 160)
+
+1. All the Rust interop in **a separate repo, `~/Projects/ctui-rs`**,
+   holding nothing but the pinned crates (as git submodules) and the
+   interop code; ctui-wm's support for it optional.
+2. **Cargo.lock** for reproducibility (no `cargo vendor`).
+3. hayro vs printcraft-render: **deferred until the PDF viewer**.
+4. Order: **r0, then r1, then a deep-dive** into exactly what we could
+   gain (TUI photo / video editors with a subset of their effects, ...).
+
+## Built (session 160): r0 the bridge, r1 plugins/pix
+
+**ctui-rs** (local repo, nothing committed yet): `craft/lightcraft` a
+shallow submodule pinned at 265248c (the commit surveyed); a workspace of
+our crates only (`exclude = ["craft"]`; path dependencies into
+lightcraft's own workspace work as they are); `Cargo.lock` seeded from
+lightcraft's, so its tested versions (3 patch-level differences from a
+fresh resolve); `crates/common` (`guard()`: catch_unwind + the quiet hook
+keeping the panic message for `err`; `set_err` cut on a character
+boundary; `malloc_copy` / `malloc_str`; `bytes()`); `crates/pix`
+(staticlib + rlib) and `include/ctuirs/pix.h`: `kind`, `decode` (fit
+max x max, EXIF orientation applied, a RAW's embedded preview), `thumb`
+(EXIF / MPF / RAW previews first), `png` (tEXt pairs; zlib level 3 + Up:
+measured 10-15 ms for a 512 px photo against the default's 40-75 ms,
+within 6% of its size; fdeflate 2 ms but twice the bytes), `meta_json`
+(lightcraft's Metadata as serde JSON + every tag row), `threads`,
+`version`. lightcraft-codecs with `default-features = false, features =
+["parallel", "jxl"]` (its default `avif` pulls rav1e). 83 packages.
+Tests: 4 common + 1 orientation (all 8) + 6 ABI tests with real encoded
+JPEGs (EXIF orientation 6, scaling, cut and noisy files as errors) + a C
+test against the `.a` (BMP decode, scale, PNG round trip with tEXt, junk,
+NULL out-pointers); clippy -D warnings (unwrap / expect / panic denied
+outside tests), rustfmt.
+
+**ctui-wm**: plugin.h's new `pix` slot (`CTUI_WM_PIX_OPS`: thumb, png,
+meta_json) beside the `image` slot (kind letters: img's, plus 't' TIFF,
+'b' BMP, 'd' PSD, 'x' JPEG XL, 'r' RAW); `plugins/pix/plugin.c` the
+vtable; the Makefile's `CTUI_RS_DIR` (default `../ctui-rs`): with it and
+cargo, `cargo build --release --locked -p ctuirs-pix` asked every time
+(a no-op in 0.2 s, no relink), linked `-Wl,--gc-sections
+-Wl,--exclude-libs,ALL -Wl,-z,nodelete`; without, pix and its test left
+out (`NO_TESTS`), `make -n` checked. tools/deps.py: `ctuirs/` headers
+are another repo's (`ELSEWHERE`). Installed with the rest when built.
+
+- **plugins/pix.so: 4.4 MB stripped** (text 4.5 MB), exports only
+  `ctui_wm_plugin`, needs libc / libm / libgcc_s. Loaded with dlopen 0.2 ms.
+- **-z nodelete** was a finding of r0: the loader dlclose()s plugins,
+  and rayon's worker threads outlive that inside the Rust code.
+- **ctui-web**: `CTUI_WM_PAGE.more`, asked (lazily, webview.c's
+  `more_ops()` loading pix) when img's kind() is 0 and pix's isn't:
+  TIFF, PSD, JPEG XL, RAW on pages; frames get it too. page_test's
+  `test_more` (img first, the other only for what img doesn't know, none
+  without it).
+- **ctui-files thumbnails**: a picture's ('i') child is now ctui-files
+  itself, `ctui-files --thumb PATH TARGET MTIME` (before any terminal
+  setup): mmap, pix's thumb at 512, PNG tagged Thumb::URI / Thumb::MTime
+  / Software, 0600 temp file renamed in; anything failing execs the old
+  `sh -c` command (magick). The parent never loads Rust for this.
+  End to end (process, dlopen, decode, PNG, rename): **28-42 ms against
+  magick's 115-188 ms** on a 1600 px JPEG / PNG / PSD; JPEG XL, 16-bit
+  and tiled TIFF, BMP fine; a 1-bit fax TIFF (CCITT) isn't lightcraft's:
+  magick made it (the fallback seen working).
+- **ctui-files camera line**: `ctui_wm_files_photo_line()` (pix's JSON
+  -> "NIKON Z 6  NIKKOR Z 24-70mm f/4 S  1/250 s  f/4  ISO 200  50 mm
+  2024-05-01 14:32": the maker once, short numbers) and `photo_info()`
+  under the info lines; the preview's info rows follow the lines (two,
+  or three with a camera line). pix is loaded into ctui-files for this
+  (the metadata reader only: no threads started). Checked headless under
+  pty_harness on a JPEG with hand-made EXIF.
+- Checked: ctui-rs `make test lint`; ctui-wm `make test` (all suites),
+  `make SAN=1 test` for files_thumb / pix_plugin / page_test, `make lint`
+  0 new. Not yet seen: thumbnails and pages in a real kitty (the user's
+  look), a real camera RAW (none on disk; lightcraft's own tests cover
+  their corpus).
+
+## Steps
+
+- **r0 the bridge** -- built (above; in ctui-rs, not `plugins/NAME/rs/`
+  as first sketched).
+- **r1 plugins/pix** -- built (above).
+- **The deep-dive** (the user's next): what exactly the repos could give
+  (TUI photo / video editors, a subset of their effects, the rest per
+  app).
+- **r2 plugins/pdf** (hayro or printcraft-render: the user's call):
+  thumbnails without pdftoppm, then ctui-pdf.
+- **r3 plugins/av** (filmcraft): video poster frame + probe for
+  ctui-files (ffmpeg as fallback); AAC/Opus for ctui-mus as a separate,
+  ctui-mus-side decision.
+- **r4 upstream crates through the same bridge:** resvg for
+  plugins/svg (librsvg out), harfrust + skrifa + tiny-skia for
+  gui_overhaul's text and controls, effectcraft's encoders for a
+  recorder.

@@ -175,6 +175,10 @@ typedef struct {
   /* the SVG decoder, asked for the first time a picture is an SVG (the
    * app's: it loads it then; NULL, or returning NULL = SVGs fail) */
   const CTUI_WM_IMAGE_OPS *(*svg)(void);
+  /* the decoder for what img's kind() doesn't know (TIFF, PSD, JPEG XL,
+   * camera RAW: plugins/pix), asked the first time one comes (the app's:
+   * it loads it then; NULL, or returning NULL = those fail) */
+  const CTUI_WM_IMAGE_OPS *(*more)(void);
   CTUI_WM_PAGE_PIC *pics;
   int npics, cappics;
   /* the document's requests and messages (a new one asked for starts

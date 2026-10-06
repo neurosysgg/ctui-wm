@@ -153,6 +153,11 @@ static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
   }
   /* an animation: its frames, smaller (a still GIF decoded as one) */
   int kind = ops->kind ? ops->kind(body, len) : 0;
+  const CTUI_WM_IMAGE_OPS *more;
+  if (!kind && ops->kind && p->more && (more = p->more()) &&
+      more->kind(body, len)) {
+    ops = more; /* TIFF, PSD, JPEG XL, RAW, ...: no frames */
+  }
   CTUI_WM_IMAGE_FRAME *fr = NULL;
   int n = 0;
   if (ops->frames && (kind == 'g' || kind == 'w') &&

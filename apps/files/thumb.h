@@ -1,6 +1,8 @@
 #ifndef CTUI_WM_FILES_THUMB_H
 #define CTUI_WM_FILES_THUMB_H
 
+#include "base/plugin.h"
+
 #include <stddef.h>
 #include <sys/types.h>
 #include <time.h>
@@ -41,5 +43,30 @@ int ctui_wm_files_thumb_target(const char *cache, const char *path, char *out,
 char **ctui_wm_files_thumb_argv(const char *path, int kind, time_t mtime,
                                 const char *target);
 void ctui_wm_files_thumb_argv_free(char **argv);
+
+/* argv making a picture's thumbnail (kind 'i') in ctui-files itself:
+ * `SELF --thumb PATH TARGET MTIME` (ctui_wm_files_thumb_make() through
+ * plugins/pix, the command above when that can't), malloc'd as above */
+char **ctui_wm_files_thumb_argv_self(const char *self, const char *path,
+                                     time_t mtime, const char *target);
+
+/* path's thumbnail made at target through pix (plugin.h's `pix` slot,
+ * plugins/pix: ctui-rs's Rust codecs), tagged as the spec says
+ * (Thumb::URI, Thumb::MTime), written to a temp file next to target and
+ * renamed in: 0, or -1 with why in err (the caller falls back to the
+ * command) */
+int ctui_wm_files_thumb_make(const CTUI_WM_PIX_OPS *pix, const char *path,
+                             time_t mtime, const char *target, char *err,
+                             size_t err_cap);
+
+/* the camera line of what pix's meta_json() says (its JSON): model (its
+ * maker in front when the model doesn't say it), lens, exposure, f-number,
+ * ISO, focal length, when taken -- those known, two spaces apart: 0, or -1
+ * when it says none of them */
+int ctui_wm_files_photo_line(const char *meta_json, char *out, size_t cap);
+
+/* path's camera line (above) through pix: 0, or -1 */
+int ctui_wm_files_photo_info(const CTUI_WM_PIX_OPS *pix, const char *path,
+                             char *out, size_t cap);
 
 #endif

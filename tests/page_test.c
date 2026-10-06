@@ -391,6 +391,65 @@ static void test_animation(CTUI_WM_FETCH *fx) {
   ctui_wm_page_free(&p);
 }
 
+/* what img's kind() doesn't know: "TIF" the other decoder's (5 x 5) */
+static int g_more_asked, g_more;
+static int more_kind(const void *data, size_t len) {
+  return len >= 3 && !memcmp(data, "TIF", 3) ? 't' : 0;
+}
+static int more_decode(const void *data, size_t len, int max,
+                       unsigned char **rgba, int *w, int *h, int *nw, int *nh,
+                       char *err, size_t err_cap) {
+  (void)data;
+  (void)len;
+  (void)max;
+  (void)err;
+  (void)err_cap;
+  g_more++;
+  *w = *nw = *h = *nh = 5;
+  *rgba = calloc(25, 4);
+  return 0;
+}
+static const CTUI_WM_IMAGE_OPS MORE = {.kind = more_kind,
+                                       .decode = more_decode};
+static const CTUI_WM_IMAGE_OPS *more_ops(void) {
+  g_more_asked++;
+  return &MORE;
+}
+
+/* a picture img's kind() doesn't know goes to the other decoder (asked for
+ * then, not before) when that one knows it; what neither knows stays
+ * img's; without the other decoder img decodes everything */
+static void test_more(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.img = &ANI;
+  p.more = more_ops;
+  ctui_wm_page_show_html(&p, "about:more",
+                         "<p><img src=\"data:,ANI%204%202%201\"></p>");
+  CTUI_TEST_ASSERT(g_more_asked == 0, "img knows it: the other not asked");
+  ctui_wm_page_free(&p);
+  ctui_wm_page_init(&p, fx);
+  p.img = &ANI;
+  p.more = more_ops;
+  ctui_wm_page_show_html(&p, "about:more",
+                         "<p><img src=\"data:,TIF%20x\"> "
+                         "<img src=\"data:,odd\"></p>");
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(n == 2 && im[0].nw == 5 && im[1].nw == 3 && g_more == 1 &&
+                       g_more_asked == 2,
+                   "TIF by the other decoder (%d, asked %d), the rest img's",
+                   g_more, g_more_asked);
+  ctui_wm_page_free(&p);
+  ctui_wm_page_init(&p, fx);
+  p.img = &ANI;
+  ctui_wm_page_show_html(&p, "about:more", "<p><img src=\"data:,TIF%20x\">");
+  n = ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(n == 1 && im[0].nw == 3 && g_more == 1,
+                   "no other decoder: img's");
+  ctui_wm_page_free(&p);
+}
+
 static int settle(CTUI_WM_PAGE *p);
 
 /* n5: a page's pictures fetched once each by URL (relative ones
@@ -1861,6 +1920,7 @@ int main(void) {
   test_pictures(fx);
   test_svgs(fx);
   test_animation(fx);
+  test_more(fx);
   test_go(fx);
   test_aim(fx);
   test_form(fx);

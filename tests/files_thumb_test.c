@@ -26,6 +26,131 @@ static int md5_is(const char *s, const char *want) {
   return !strcmp(out, want);
 }
 
+/* a fake pix: "PIC" files are 6 x 3, the rest refused; the PNG is its
+ * tEXt pairs as "k=v;" (what was asked for shows) */
+static int fake_thumb(const void *data, size_t len, int max,
+                      unsigned char **rgba, int *w, int *h, int *nw, int *nh,
+                      char *err, size_t err_cap) {
+  (void)nw;
+  (void)nh;
+  if (len < 3 || memcmp(data, "PIC", 3) || max != CTUI_WM_FILES_THUMB_PX) {
+    snprintf(err, err_cap, "not a picture");
+    return -1;
+  }
+  *w = 6;
+  *h = 3;
+  *rgba = calloc(6 * 3, 4);
+  return 0;
+}
+
+static int fake_png(const unsigned char *rgba, int w, int h,
+                    const char *const *text, unsigned char **png,
+                    size_t *png_len, char *err, size_t err_cap) {
+  (void)rgba;
+  (void)err;
+  (void)err_cap;
+  char buf[PATH_MAX * 4];
+  size_t o = (size_t)snprintf(buf, sizeof buf, "%dx%d;", w, h);
+  for (int i = 0; text[i] && text[i + 1] && o < sizeof buf; i += 2) {
+    o += (size_t)snprintf(buf + o, sizeof buf - o, "%s=%s;", text[i],
+                          text[i + 1]);
+  }
+  *png = (unsigned char *)strdup(buf);
+  *png_len = strlen(buf);
+  return 0;
+}
+
+static const CTUI_WM_PIX_OPS PIX = {.thumb = fake_thumb, .png = fake_png};
+
+static void test_make(void) {
+  char src[PATH_MAX], target[PATH_MAX], err[256] = "", got[PATH_MAX * 4] = "";
+  snprintf(src, sizeof src, "%s/a pic.raw", g_root);
+  snprintf(target, sizeof target, "%s/made.png", g_root);
+  FILE *f = fopen(src, "w");
+  if (f) {
+    fputs("PIC", f);
+    fclose(f);
+  }
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_thumb_make(&PIX, src, 1234, target, err, sizeof err) == 0,
+      "made through pix (%s)", err);
+  f = fopen(target, "r");
+  if (f) {
+    if (!fgets(got, sizeof got, f)) {
+      got[0] = '\0';
+    }
+    fclose(f);
+  }
+  CTUI_TEST_ASSERT(strstr(got, "6x3;Thumb::URI=file://") &&
+                       strstr(got, "a%20pic.raw;Thumb::MTime=1234;") &&
+                       strstr(got, "Software=ctui-files;"),
+                   "tagged: %s", got);
+  struct stat st;
+  CTUI_TEST_ASSERT(stat(target, &st) == 0 && (st.st_mode & 0777) == 0600,
+                   "0600, as the spec says");
+  /* refused: nothing left behind, the reason said */
+  f = fopen(src, "w");
+  if (f) {
+    fputs("NOPE", f);
+    fclose(f);
+  }
+  unlink(target);
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_thumb_make(&PIX, src, 1, target, err, sizeof err) == -1 &&
+          strstr(err, "not a picture") && stat(target, &st) != 0,
+      "refused, nothing made (%s)", err);
+  snprintf(src, sizeof src, "%s/missing", g_root);
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_thumb_make(&PIX, src, 1, target, err, sizeof err) == -1 &&
+          strstr(err, "missing"),
+      "a missing file: %s", err);
+  char cmd[PATH_MAX + 64];
+  snprintf(cmd, sizeof cmd, "ls '%s' | grep -c tmp > /dev/null", g_root);
+  CTUI_TEST_ASSERT(system(cmd) != 0, "no temp files left");
+  char **argv =
+      ctui_wm_files_thumb_argv_self("/bin/ctui-files", "/a b", 77, "/c/t.png");
+  CTUI_TEST_ASSERT(
+      argv && !strcmp(argv[0], "/bin/ctui-files") &&
+          !strcmp(argv[1], "--thumb") && !strcmp(argv[2], "/a b") &&
+          !strcmp(argv[3], "/c/t.png") && !strcmp(argv[4], "77") && !argv[5],
+      "SELF --thumb PATH TARGET MTIME");
+  ctui_wm_files_thumb_argv_free(argv);
+}
+
+static void test_photo_line(void) {
+  char out[256];
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_photo_line(
+          "{\"format\":\"jpg\",\"summary\":{\"make\":\"NIKON "
+          "CORPORATION\",\"model\":\"Z 6\",\"lens_model\":\"NIKKOR Z 24-70mm "
+          "f/4 S\",\"exposure_time\":0.004,\"f_number\":4.0,\"iso\":200,"
+          "\"focal_length\":50.0,\"capture_time\":{\"year\":2024,\"month\":5,"
+          "\"day\":1,\"hour\":14,\"minute\":32,\"second\":7}},\"tags\":[]}",
+          out, sizeof out) == 0 &&
+          !strcmp(out, "NIKON Z 6  NIKKOR Z 24-70mm f/4 S  1/250 s  f/4  ISO "
+                       "200  50 mm  2024-05-01 14:32"),
+      "a photo: %s", out);
+  CTUI_TEST_ASSERT(ctui_wm_files_photo_line(
+                       "{\"summary\":{\"make\":\"Canon\",\"model\":\"Canon "
+                       "EOS R5\",\"exposure_time\":2.5,\"f_number\":5.6}}",
+                       out, sizeof out) == 0 &&
+                       !strcmp(out, "Canon EOS R5  2.5 s  f/5.6"),
+                   "the maker once, long and odd values: %s", out);
+  CTUI_TEST_ASSERT(ctui_wm_files_photo_line("{\"summary\":{\"make\":null,"
+                                            "\"keywords\":[]}}",
+                                            out, sizeof out) == -1 &&
+                       ctui_wm_files_photo_line("not json", out, sizeof out) ==
+                           -1,
+                   "nothing to say, or junk: none");
+  char small[12];
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_photo_line(
+          "{\"summary\":{\"model\":\"A long model name\",\"iso\":100}}", small,
+          sizeof small) == 0 &&
+          strlen(small) == 11,
+      "cut to fit: %s", small);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   CTUI_TEST_ASSERT(mkdtemp(g_root) != NULL, "a scratch tree");
@@ -102,6 +227,9 @@ int main(void) {
     fclose(f);
   }
   CTUI_TEST_ASSERT(!strcmp(dim, "512x171"), "512 px wide: %s", dim);
+
+  test_make();
+  test_photo_line();
 
   char rm[PATH_MAX + 16];
   snprintf(rm, sizeof rm, "rm -rf '%s'", g_root);

@@ -92,7 +92,15 @@ static void table_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = g_ih - 2 - tab_rows();
 }
 
-#define PV_INFO 4 /* rows above the body: name, two info lines, a blank */
+/* rows above the body: name, the info's lines (two, or three with a
+ * photo's camera line), a blank */
+static int pv_info(void) {
+  int lines = 1;
+  for (const char *s = g_pv.info; *s; s++) {
+    lines += *s == '\n';
+  }
+  return 2 + (lines < 2 ? 2 : lines > 3 ? 3 : lines);
+}
 
 static void pv_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   (void)comp;
@@ -106,9 +114,9 @@ static void pv_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static void text_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   (void)comp;
   self->x = g_ox + g_pv_x + 1;
-  self->y = g_oy + 1 + tab_rows() + PV_INFO;
+  self->y = g_oy + 1 + tab_rows() + pv_info();
   self->w = g_pv_w > 1 ? g_pv_w - 1 : 0;
-  self->h = g_ih - 2 - tab_rows() - PV_INFO;
+  self->h = g_ih - 2 - tab_rows() - pv_info();
   if (self->h < 0) {
     self->h = 0;
   }
@@ -272,7 +280,7 @@ static void pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                          st->bg);
   }
   const char *s = g_pv.info;
-  for (int r = 1; r < PV_INFO - 1 && *s; r++) {
+  for (int r = 1; r < pv_info() - 1 && *s; r++) {
     size_t n = strcspn(s, "\n");
     char line[512];
     snprintf(line, sizeof line, "%.*s", (int)n, s);

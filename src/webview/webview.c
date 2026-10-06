@@ -43,6 +43,26 @@ static const CTUI_WM_IMAGE_OPS *svg_ops(void) {
   return ops;
 }
 
+/* the decoder for pictures img doesn't know (plugins/pix: ctui-rs's
+ * lightcraft codecs, ~4 MB of Rust), loaded the first time a page has one;
+ * NULL from then on if it can't be (built without ctui-rs, say) */
+static const CTUI_WM_IMAGE_OPS *more_ops(void) {
+  static const CTUI_WM_IMAGE_OPS *ops;
+  static int tried;
+  if (!tried) {
+    tried = 1;
+    char err[256];
+    const CTUI_WM_PLUGIN *pix =
+        ctui_wm_plugin_load("pix", NULL, err, sizeof err);
+    ops = pix && pix->image && pix->image->kind ? pix->image : NULL;
+    if (!ops) {
+      ctui_logf(E_INF, "[CTUI_WM:WEBVIEW] - no TIFF/PSD/JXL/RAW pictures: %s\n",
+                pix ? "no image slot" : err);
+    }
+  }
+  return ops;
+}
+
 /* the view's picture: kept by the page, drawn by pagectl (n5) */
 static unsigned picture(void *ctx, int img, int cols, int rows) {
   CTUI_WM_PAGE *pp = ctx;
@@ -126,6 +146,7 @@ void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows) {
       w->drawn = 1;
       w->page.img = img->image;
       w->page.svg = svg_ops;
+      w->page.more = more_ops;
       w->page.view.picture = picture;
       w->page.view.picture_ctx = &w->page;
       /* iframes drawn in their boxes, where frames are drawn */
@@ -220,6 +241,7 @@ void ctui_wm_webview_setup(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p) {
   p->visited = w->page.visited;
   p->img = w->page.img;
   p->svg = w->page.svg;
+  p->more = w->page.more;
   p->may = w->page.may;
   p->may_ctx = w->page.may_ctx;
   if (w->page.view.picture) {

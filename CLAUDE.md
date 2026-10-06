@@ -41,7 +41,9 @@ JavaScript pages use and how much is sugar (j0-j3, nothing built),
 `scp-wiki.md` the SCP wiki in ctui-web: its sidebar, Wikidot's widgets
 and the authors' scripts (web v2a-c, nothing built), `partitions.md`
 a partition manager of our own (`ctui-parts` over UDisks2: effort and
-danger; p0-p3, nothing built).
+danger; p0-p3, nothing built), `rust-bridge.md` Rust crates behind
+the plugin ABI (storytold's Craft apps: what's worth taking, the
+bridge's rules from a measured prototype; r0-r4, nothing built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
@@ -90,6 +92,14 @@ Differences specific to this repo:
   CLAUDE.md: commit and push only when asked), then `git -C c-udsp pull
   origin main` and commit the pointer here. Only `plugins/viz.so` links
   it; `make UDSP_DIR=../c-µdsp` builds against the checkout meanwhile.
+- ctui-rs (`~/Projects/ctui-rs`, notes/rust-bridge.md) holds the Rust
+  crates behind plugins: pinned upstream projects as submodules, our
+  interop crates exposing C headers (`include/ctuirs/`), `Cargo.lock`.
+  Optional here: the Makefile builds its libraries through cargo when
+  `CTUI_RS_DIR` (default `../ctui-rs`) and cargo exist, else the plugins
+  over them (`plugins/pix`) and their tests are left out. Rust never goes
+  into this repo; a change to a library is made there (its CLAUDE.md,
+  `make test lint`), then `make && make test T=pix` here.
 - Commit when asked; stage files explicitly. ctui-mus
   (`~/Projects/ctui-mus`) vendors ctui as a submodule pinned to an
   older commit -- after any ctui API change, re-run the compatibility

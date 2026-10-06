@@ -115,7 +115,32 @@ static void usage(FILE *f) {
           "FILE opens its folder\nwith it selected. See docs/files.md.\n");
 }
 
+/* `ctui-files --thumb PATH TARGET MTIME`: a picture's thumbnail, in the
+ * child view.c starts (no screen): through plugins/pix (ctui-rs's Rust
+ * codecs: faster, embedded previews, RAW and JPEG XL), else the command
+ * (magick) as before -- pix not built, or a picture it can't read */
+static int thumb_child(char **argv) {
+  time_t mtime = (time_t)strtoll(argv[4], NULL, 10);
+  char err[512] = "";
+  const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("pix", NULL, err, sizeof err);
+  if (p && p->pix && p->pix->thumb && p->pix->png &&
+      ctui_wm_files_thumb_make(p->pix, argv[2], mtime, argv[3], err,
+                               sizeof err) == 0) {
+    return 0;
+  }
+  fprintf(stderr, "ctui-files: thumbnail through pix: %s; the command then\n",
+          p && !p->pix ? "no pix slot" : err);
+  char **cmd = ctui_wm_files_thumb_argv(argv[2], 'i', mtime, argv[3]);
+  if (cmd) {
+    execvp(cmd[0], cmd);
+  }
+  return 1;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 5 && !strcmp(argv[1], "--thumb")) {
+    return thumb_child(argv);
+  }
   if (ctui_wm_appshell_init(&g_sh, "files", &argc, argv) != 0) {
     return 2;
   }

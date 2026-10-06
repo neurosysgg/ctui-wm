@@ -467,6 +467,33 @@ typedef struct {
   void (*close)(void);
 } CTUI_WM_PASS_OPS;
 
+/* pictures beyond plugins/img's (the `pix` slot, plugins/pix: ctui-rs's
+ * libctuirs_pix.a, lightcraft's Rust codecs; notes/rust-bridge.md): TIFF,
+ * BMP, PSD's composite, JPEG XL, camera RAW (its embedded preview), JPEG /
+ * PNG / WebP / GIF's first frame too. Its `image` slot decodes them for
+ * ctui-web when img's kind() doesn't know them (kind(): 't' TIFF, 'b' BMP,
+ * 'd' PSD, 'x' JPEG XL, 'r' RAW, img's letters for the rest); this one
+ * makes ctui-files' thumbnails and reads what a picture says about itself.
+ * Uses nothing of the host's, like `archive`. */
+typedef struct {
+  /* data (len bytes) as a thumbnail fitting max x max (max > 0): an
+   * embedded preview at least that big when there is one (EXIF, MPF, a
+   * RAW's), else a scaled decode; as the image slot's decode() */
+  int (*thumb)(const void *data, size_t len, int max, unsigned char **rgba,
+               int *w, int *h, int *nw, int *nh, char *err, size_t err_cap);
+  /* w x h RGBA as a malloc'd PNG (*png_len bytes) with a tEXt chunk for
+   * each pair of the NULL-ended key, value, ... list text (NULL: none): 0,
+   * or -1 with why in err */
+  int (*png)(const unsigned char *rgba, int w, int h, const char *const *text,
+             unsigned char **png, size_t *png_len, char *err, size_t err_cap);
+  /* what data says about itself as malloc'd JSON (free() it): {"format",
+   * "raw", "summary": {make, model, lens_model, capture_time,
+   * exposure_time, f_number, iso, focal_length, orientation, gps, ...},
+   * "tags": [{"group", "tag", "name", "value"}, ...]}; NULL with why in
+   * err */
+  char *(*meta_json)(const void *data, size_t len, char *err, size_t err_cap);
+} CTUI_WM_PIX_OPS;
+
 /* a Mozilla profile's bookmarks and history (the `places` slot,
  * plugins/moz: SQLite, places.sqlite), for ctui-web's import from
  * Firefox / Zen. Read from a copy (the browser may be running), never
@@ -548,6 +575,8 @@ typedef struct {
   const CTUI_WM_SCRIPT_OPS *script;
   /* a password store (ctui-web's login forms) */
   const CTUI_WM_PASS_OPS *pass;
+  /* pictures beyond img's: thumbnails, metadata (ctui-files) */
+  const CTUI_WM_PIX_OPS *pix;
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

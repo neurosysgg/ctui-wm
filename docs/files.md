@@ -78,6 +78,15 @@ ImageMagick (`magick`), `rsvg-convert`, `pdftoppm` or `ffmpeg`, whichever
 the file needs, and kept there for them too. A small PNG shows as it is.
 Outside kitty the preview stays text.
 
+With ctui-rs built (the `pix` plugin, `../ctui-rs`), pictures are made by
+ctui-files itself instead, three to four times faster than `magick`:
+camera RAW files (their own preview, CR3 included), JPEG XL, PSD, TIFF,
+BMP, JPEG / PNG / WebP / GIF, using a photo's embedded preview when it
+has a big enough one. What it can't read (AVIF, HEIC, a fax TIFF, ...)
+still goes to `magick`. A photo's camera details show as a third line
+under the file's: model, lens, exposure, aperture, ISO, focal length and
+when it was taken.
+
 In a formatted preview (Tab to it), `n` and `p` select the next and
 previous link, and Enter opens it: a web address in your browser, a
 file it names (`other.md`, `docs/`) from the previewed file's folder with

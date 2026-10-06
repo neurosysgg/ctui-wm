@@ -43,6 +43,33 @@ CTUI_WM_FILE *ctui_wm_files_ui_selected(void) {
 
 static void thumb_start(const char *path, int kind, time_t mtime);
 
+/* a photo's camera line under its info (plugins/pix: the EXIF; loaded the
+ * first time a picture is previewed, its metadata reader only -- no
+ * threads; without it, nothing) */
+static void photo_info(const char *path, const CTUI_WM_FILE *f) {
+  static const CTUI_WM_PIX_OPS *pix;
+  static int tried;
+  if (f->is_dir || ctui_wm_files_thumb_kind(g_pv.type) != 'i') {
+    return;
+  }
+  if (!tried) {
+    tried = 1;
+    char err[256];
+    const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("pix", NULL, err, sizeof err);
+    pix = p && p->pix && p->pix->meta_json ? p->pix : NULL;
+    if (!pix) {
+      ctui_logf(E_INF, "[CTUI_WM:FILES] - no photo details: %s\n",
+                p ? "no pix slot" : err);
+    }
+  }
+  char line[256];
+  size_t n = strlen(g_pv.info);
+  if (pix && ctui_wm_files_photo_info(pix, path, line, sizeof line) == 0 &&
+      n + 1 < sizeof g_pv.info) {
+    snprintf(g_pv.info + n, sizeof g_pv.info - n, "\n%s", line);
+  }
+}
+
 /* the selection's picture: the PNG itself, a cached thumbnail, or one
  * being made */
 static void image_for(const char *path, const CTUI_WM_FILE *f) {
@@ -147,6 +174,7 @@ void ctui_wm_files_ui_preview_update(void) {
     snprintf(g_pv.info, sizeof g_pv.info, "%.100s\nfrom %s%.380s", first,
              home ? "~" : "", home ? from + hl : from);
   }
+  photo_info(path, f);
   if (g_kitty && g_thumbs[0]) {
     image_for(path, f);
   }
@@ -227,7 +255,17 @@ static void thumb_start(const char *path, int kind, time_t mtime) {
   if (ctui_wm_files_thumb_target(g_thumbs, path, target, sizeof target) != 0) {
     return;
   }
-  char **argv = ctui_wm_files_thumb_argv(path, kind, mtime, target);
+  /* a picture: ctui-files itself in the child (plugins/pix, the command
+   * when that can't); the rest: the command */
+  char self[PATH_MAX];
+  ssize_t sl = readlink("/proc/self/exe", self, sizeof self - 1);
+  char **argv = NULL;
+  if (kind == 'i' && sl > 0) {
+    self[sl] = '\0';
+    argv = ctui_wm_files_thumb_argv_self(self, path, mtime, target);
+  } else {
+    argv = ctui_wm_files_thumb_argv(path, kind, mtime, target);
+  }
   if (!argv) {
     return;
   }

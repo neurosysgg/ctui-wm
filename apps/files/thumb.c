@@ -5,12 +5,18 @@
 
 #include "ops.h"
 
+#include "ctui.h"
+
 #include <errno.h>
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 /* --- md5 (RFC 1321), for the cache's names --- */
 
@@ -258,4 +264,199 @@ void ctui_wm_files_thumb_argv_free(char **argv) {
     free(argv[i]);
   }
   free(argv);
+}
+
+char **ctui_wm_files_thumb_argv_self(const char *self, const char *path,
+                                     time_t mtime, const char *target) {
+  char mt[32];
+  snprintf(mt, sizeof mt, "%lld", (long long)mtime);
+  const char *args[] = {self, "--thumb", path, target, mt, NULL};
+  size_t n = sizeof args / sizeof *args;
+  char **argv = calloc(n, sizeof *argv);
+  for (size_t i = 0; argv && i + 1 < n; i++) {
+    argv[i] = strdup(args[i]);
+  }
+  return argv;
+}
+
+/* the file's bytes, mapped (a RAW is tens of MB: not copied) */
+static const void *map_file(const char *path, size_t *len, char *err,
+                            size_t err_cap) {
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  struct stat st;
+  int bad = fd < 0 || fstat(fd, &st) != 0;
+  if (bad || st.st_size <= 0) {
+    snprintf(err, err_cap, "%s: %s", path, bad ? strerror(errno) : "empty");
+    if (fd >= 0) {
+      close(fd);
+    }
+    return NULL;
+  }
+  void *m = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+  close(fd);
+  if (m == MAP_FAILED) {
+    snprintf(err, err_cap, "%s: %s", path, strerror(errno));
+    return NULL;
+  }
+  *len = (size_t)st.st_size;
+  return m;
+}
+
+int ctui_wm_files_thumb_make(const CTUI_WM_PIX_OPS *pix, const char *path,
+                             time_t mtime, const char *target, char *err,
+                             size_t err_cap) {
+  size_t len = 0;
+  const void *data = map_file(path, &len, err, err_cap);
+  if (!data) {
+    return -1;
+  }
+  unsigned char *rgba = NULL;
+  int w = 0, h = 0;
+  int rc = pix->thumb(data, len, CTUI_WM_FILES_THUMB_PX, &rgba, &w, &h, NULL,
+                      NULL, err, err_cap);
+  munmap((void *)data, len);
+  if (rc != 0) {
+    return -1;
+  }
+  char uri[PATH_MAX * 3 + 16], mt[32];
+  ctui_wm_files_uri(path, uri, sizeof uri);
+  snprintf(mt, sizeof mt, "%lld", (long long)mtime);
+  const char *text[] = {"Thumb::URI", uri, "Thumb::MTime", mt, "Software",
+                        "ctui-files", NULL};
+  unsigned char *png = NULL;
+  size_t plen = 0;
+  rc = pix->png(rgba, w, h, text, &png, &plen, err, err_cap);
+  free(rgba);
+  if (rc != 0) {
+    return -1;
+  }
+  /* never seen half made: a temp file next to it, renamed in (0600, as
+   * the spec says) */
+  char tmp[PATH_MAX + 32];
+  snprintf(tmp, sizeof tmp, "%s.%ld.tmp.png", target, (long)getpid());
+  int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  size_t done = 0;
+  while (fd >= 0 && done < plen) {
+    ssize_t k = write(fd, png + done, plen - done);
+    if (k < 0 && errno == EINTR) {
+      continue;
+    }
+    if (k <= 0) {
+      break;
+    }
+    done += (size_t)k;
+  }
+  free(png);
+  int ok = fd >= 0 && done == plen;
+  if (fd >= 0 && close(fd) != 0) {
+    ok = 0;
+  }
+  if (ok && rename(tmp, target) != 0) {
+    ok = 0;
+  }
+  if (!ok) {
+    snprintf(err, err_cap, "%s: %s", fd < 0 ? tmp : target, strerror(errno));
+    if (fd >= 0) {
+      unlink(tmp);
+    }
+    return -1;
+  }
+  return 0;
+}
+
+/* a number as short as it reads: 4 -> "4", 5.6 -> "5.6" */
+static void short_num(double v, char *out, size_t cap) {
+  snprintf(out, cap, "%.1f", v);
+  size_t n = strlen(out);
+  if (n > 2 && !strcmp(out + n - 2, ".0")) {
+    out[n - 2] = '\0';
+  }
+}
+
+int ctui_wm_files_photo_line(const char *meta_json, char *out, size_t cap) {
+  char err[64];
+  CTUI_JSON *root = ctui_json_parse(meta_json, err, sizeof err);
+  const CTUI_JSON *m = root ? ctui_json_get(root, "summary") : NULL;
+  out[0] = '\0';
+  if (!m) {
+    ctui_json_free(root);
+    return -1;
+  }
+  size_t o = 0;
+  int parts = 0;
+#define PART(...)                                                              \
+  do {                                                                         \
+    if (o < cap) {                                                             \
+      int k_ = snprintf(out + o, cap - o, "%s", parts++ ? "  " : "");          \
+      o += k_ > 0 ? (size_t)k_ : 0;                                            \
+    }                                                                          \
+    if (o < cap) {                                                             \
+      int k_ = snprintf(out + o, cap - o, __VA_ARGS__);                        \
+      o += k_ > 0 ? (size_t)k_ : 0;                                            \
+    }                                                                          \
+  } while (0)
+  const char *make = ctui_json_str(ctui_json_get(m, "make"), NULL);
+  const char *model = ctui_json_str(ctui_json_get(m, "model"), NULL);
+  if (model) {
+    /* "Canon" + "Canon EOS R5": once; "NIKON CORPORATION" + "NIKON Z 6" */
+    size_t w = make ? strcspn(make, " ") : 0;
+    if (make && w && strncasecmp(model, make, w) != 0) {
+      PART("%.*s %s", (int)w, make, model);
+    } else {
+      PART("%s", model);
+    }
+  }
+  const char *lens = ctui_json_str(ctui_json_get(m, "lens_model"), NULL);
+  if (lens) {
+    PART("%s", lens);
+  }
+  double t = ctui_json_num(ctui_json_get(m, "exposure_time"), 0);
+  char num[32];
+  if (t > 0 && t < 0.5) {
+    PART("1/%.0f s", 1 / t);
+  } else if (t > 0) {
+    short_num(t, num, sizeof num);
+    PART("%s s", num);
+  }
+  double fn = ctui_json_num(ctui_json_get(m, "f_number"), 0);
+  if (fn > 0) {
+    short_num(fn, num, sizeof num);
+    PART("f/%s", num);
+  }
+  double iso = ctui_json_num(ctui_json_get(m, "iso"), 0);
+  if (iso > 0) {
+    PART("ISO %.0f", iso);
+  }
+  double fl = ctui_json_num(ctui_json_get(m, "focal_length"), 0);
+  if (fl > 0) {
+    short_num(fl, num, sizeof num);
+    PART("%s mm", num);
+  }
+  const CTUI_JSON *dt = ctui_json_get(m, "capture_time");
+  double y = ctui_json_num(ctui_json_get(dt, "year"), 0);
+  if (y > 0) {
+    PART("%04.0f-%02.0f-%02.0f %02.0f:%02.0f", y,
+         ctui_json_num(ctui_json_get(dt, "month"), 0),
+         ctui_json_num(ctui_json_get(dt, "day"), 0),
+         ctui_json_num(ctui_json_get(dt, "hour"), 0),
+         ctui_json_num(ctui_json_get(dt, "minute"), 0));
+  }
+#undef PART
+  ctui_json_free(root);
+  return parts ? 0 : -1;
+}
+
+int ctui_wm_files_photo_info(const CTUI_WM_PIX_OPS *pix, const char *path,
+                             char *out, size_t cap) {
+  char err[256];
+  size_t len = 0;
+  const void *data = map_file(path, &len, err, sizeof err);
+  if (!data) {
+    return -1;
+  }
+  char *json = pix->meta_json(data, len, err, sizeof err);
+  munmap((void *)data, len);
+  int rc = json ? ctui_wm_files_photo_line(json, out, cap) : -1;
+  free(json);
+  return rc;
 }

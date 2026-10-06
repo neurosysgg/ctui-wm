@@ -205,6 +205,13 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   its settings, `plugin.c` its vtable. A widget name no built-in has is
   looked up as a plugin (`src/zone/build.c`), and such a zone negotiates kitty
   graphics
+- `plugins/pix/`: pictures through Rust (built only with ctui-rs, the
+  `../ctui-rs` checkout, `make CTUI_RS_DIR=...`; notes/rust-bridge.md):
+  `plugin.c` is the vtable over `libctuirs_pix.a` (lightcraft's codecs,
+  RAW previews, EXIF). ctui-web decodes what plugins/img doesn't know with
+  it (TIFF, PSD, JPEG XL, RAW); ctui-files makes its picture thumbnails
+  with it (`ctui-files --thumb`, in a child) and shows a photo's camera
+  line
 - `src/services/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/services/devices.c`: the UDisks2 client (drives, filesystems, mount,
   unmount, safely remove, the plug-in note's text); `src/widgets/devview.c`

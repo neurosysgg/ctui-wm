@@ -418,6 +418,36 @@ $(B)/plugins/svg/%.o: OBJ_CFLAGS = $(SVG_CFLAGS)
 plugins/svg.so: $(call obj,$(SVG_SRC))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(SVG_LIBS)
 
+# ctui-rs (optional, ../ctui-rs: notes/rust-bridge.md): Rust crates behind
+# a C ABI, built by its cargo into static libraries (Cargo.lock pins them).
+# plugins/pix (lightcraft's codecs: TIFF, PSD, JPEG XL, RAW previews,
+# metadata) only in ctui-web once img doesn't know a picture, and in
+# ctui-files' thumbnail child. Without ctui-rs or cargo it's left out, its
+# test too. Only ctui_wm_plugin is exported (--exclude-libs: each Rust
+# plugin keeps its own std to itself); -z nodelete: Rust's threads (rayon's
+# pool) outlive a dlclose, so the code stays mapped.
+CTUI_RS_DIR ?= ../ctui-rs
+HAVE_CTUI_RS := $(shell [ -f $(CTUI_RS_DIR)/Cargo.toml ] && command -v cargo >/dev/null && echo 1)
+ifeq ($(HAVE_CTUI_RS),1)
+RS_PLUGINS = plugins/pix.so
+else
+NO_TESTS += pix_plugin
+endif
+CTUI_RS_LIB = $(CTUI_RS_DIR)/target/release/libctuirs_
+# cargo knows what's stale: asked every time (a no-op takes ~0.1 s)
+$(CTUI_RS_LIB)%.a: FORCE
+	cargo build --quiet --release --locked --manifest-path $(CTUI_RS_DIR)/Cargo.toml -p ctuirs-$*
+FORCE:
+.PHONY: FORCE
+# (all's own line: a rule's prerequisites are read where it stands)
+all: $(RS_PLUGINS)
+RS_LDFLAGS = -shared -Wl,-Bsymbolic -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,nodelete
+
+PIX_SRC = $(wildcard plugins/pix/*.c)
+$(B)/plugins/pix/%.o: OBJ_CFLAGS = -I$(CTUI_RS_DIR)/include
+plugins/pix.so: $(call obj,$(PIX_SRC)) $(CTUI_RS_LIB)pix.a
+	$(CC) $(CFLAGS) $(RS_LDFLAGS) -o $@ $^ -lm -lpthread -ldl
+
 # the vms bar widget: libvirt, only in a zone that shows it
 VMSW_SRC = $(wildcard plugins/vms/*.c)
 VMSW_HDR = $(wildcard plugins/vms/*.h)
@@ -440,7 +470,7 @@ plugins/river.so: $(call obj,$(RIVER_SRC) $(RIVER_SHARED) $(RIVER_GEN_C))
 # tests/*.c against every source but main.c, the apps' ui/ and the
 # plugins' vtables (the plugins' code linked in directly), with ctui's test
 # driver
-TEST_SRC = $(filter-out $(patsubst %,tests/%_test.c,$(NO_APPS)),$(wildcard tests/*.c))
+TEST_SRC = $(filter-out $(patsubst %,tests/%_test.c,$(NO_APPS) $(NO_TESTS)),$(wildcard tests/*.c))
 TEST_BIN = $(patsubst tests/%.c,$(BIN)/test-%,$(TEST_SRC))
 # `make test T=zone`: only the tests whose name has "zone" in it
 TEST_RUN = $(if $(T),$(foreach t,$(TEST_BIN),\
@@ -495,6 +525,7 @@ fuzz: $(FUZZ_BIN)
 # the loader and the zones against the real plugins
 $(BIN)/test-plugin_test $(BIN)/test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \
 		plugins/wiz.so
+$(BIN)/test-pix_plugin_test: plugins/pix.so
 
 test: $(TEST_RUN)
 	@for t in $(TEST_RUN); do echo "-- $${t#$(BIN)/} --"; $$t || exit 1; done
@@ -577,7 +608,7 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # The config isn't touched (docs/getting-started.md).
 install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
-	plugins/img.so plugins/svg.so plugins/qjs.so $(APP_BINS)
+	plugins/img.so plugins/svg.so plugins/qjs.so $(RS_PLUGINS) $(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
@@ -597,6 +628,7 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service
 	install -Dm644 contrib/ctui-wm-session.target \
 	install -Dm755 plugins/qjs.so $(PREFIX)/lib/ctui-wm/qjs.so
+	$(foreach p,$(RS_PLUGINS),install -Dm755 $(p) $(PREFIX)/lib/ctui-wm/$(notdir $(p));)
 		$(UNIT_DIR)/ctui-wm-session.target
 	install -Dm644 contrib/ctui-wm-docs.desktop \
 		$(PREFIX)/share/applications/ctui-wm-docs.desktop

@@ -43,6 +43,9 @@ SOURCES = ['src/*.[ch]', 'src/*/*.[ch]', 'apps/*/*.[ch]', 'apps/*/ui/*.[ch]',
            'plugins/*/*.[ch]', 'tests/*.[ch]', 'tools/*.c', 'tools/fuzz/*.c']
 OUTSIDE = {'ctui', 'c-udsp', 'quickjs', 'gen'}
 EXEMPT = {'tests', 'tools'}
+# headers of other repos found through -I, which may not be there at all
+# (ctui-rs: optional, ../ctui-rs; the Makefile's CTUI_RS_DIR)
+ELSEWHERE = ('ctuirs/',)
 
 # module -> the modules it may include (fnmatch patterns; itself and
 # OUTSIDE always). Lower layers first.
@@ -148,6 +151,8 @@ def scan():
         with open(f, errors='replace') as fh:
             names = INCLUDE.findall(fh.read())
         for i, name in enumerate(names):
+            if name.startswith(ELSEWHERE):
+                continue
             to = resolve(f, name, dirs)
             if to is None:
                 missing.append((f, name))
