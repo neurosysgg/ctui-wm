@@ -577,7 +577,10 @@ groups with m5's table.
     seeds `window_title` when that's unset); `check` also says when the
     layout has no toolbar / status ("the player's state isn't shown").
     The keys that drove the footer (seek, volume, order) keep working.
-  - **Part 8, frames in the look.** A panel's frame is a group box: in
+  - **Part 8, frames in the look** (session 159, user-confirmed, ctui-mus
+    fb57bc0; HISTORY.md session 159 part 2: RGB style slots
+    in ctui, the helper moved into ctui as `ctui_look_box_row()`, the
+    face filled inside the boxes, the text tier in terminal colours). A panel's frame is a group box: in
     kitty with a look the look's etched BOX rows under the frame's cells
     (CTUI_LOOK_BOX_GROOVE, the title set into the top edge's gap, as
     ctui-wm's appshell draws them; whether that helper moves into ctui

@@ -1914,6 +1914,40 @@ Estimate: a session each.
 
 ## Session log
 
+Session 159, part 2 (2026-10-06): **m5 part 8: frames in the look**
+(user-confirmed: "confirmed working, nice"; ctui-mus fb57bc0;
+`mus_overhaul.md` "m5"). The
+user's call: RGB styles in ctui (over a recolour pass, or terminal
+colours only).
+- ctui f7b4b1e (pushed after the user's look):
+  `CTUI_STYLE.rgb[CTUI_STYLE_SLOTS]` (`0xRRGGBB | CTUI_STYLE_RGB` per
+  slot) and `ctui_style_cell()`; the table and the textview write through
+  it (entry, dialog, form, tabs not yet); `ctui_widget_puts_cut_cell()`;
+  `ctui_look_box_row()`, a framed box's per-row control, promoted from
+  ctui-wm's appshell (which now calls it). 788/0 plain and SAN. The
+  submodule here and ctui-mus's vendor/ctui bumped to it; 4742/0, lint 0
+  new.
+- ctui-mus: `tile.c` rewritten as `MUS_TILE`: in kitty with a look an
+  etched group box (GROOVE rows under the cells, the inside filled with
+  the look's face, the title in the top edge's gap, nested frames a z
+  above their parent's), the content's basic colours on the terminal
+  background turned the look's (default -> text, white -> disabled,
+  cyan -> accent; `mus_tile_ink_role()`); else `┌ TITLE ─┐` in the
+  terminal's colours. `theme.h` deleted; `theme` and the layout's
+  `"color"` read, named unused by `check`; the tables' style from the
+  look (text, disabled, accent title rows, accent cursor, mark warm if it
+  reads); the playlist search's yellow title bar is the tile's
+  `highlight`. The menu keeps the old indigo border until part 9.
+  now_playing's title in the default colour, its track/genre line white
+  (yellow didn't read on silver). examples/looks lose `theme`.
+- Deviation from the sketch: without pictures (text tier, or no look)
+  the terminal's colours, not the default look's: a text cell can't show
+  the face behind it, and the look's text on the terminal's background
+  (95's black on a dark kitty) wouldn't read.
+- Checked: tile_test (new), config_test updated; 23 suites 736/0 SAN,
+  lint 0 new, CMake 23/23, fuzz config 582k runs clean; screens.sh (box
+  drawing frames); headless kitty win95 / nt-dark idle and playing.
+
 Session 159 (2026-10-06): **m5 part 7: the chrome out** (user-confirmed:
 "confirmed working"; ctui-mus deb2666; `mus_overhaul.md` "m5").
 `main.c`'s header band, path row, outer border and footer (`status_bar`)

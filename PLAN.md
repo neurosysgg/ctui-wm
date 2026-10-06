@@ -13,8 +13,12 @@ the chrome out** (ctui-mus deb2666) (the header band, path row, outer border and
 gone, the layout to the window's edges; the old header / footer keys
 read and named unused, `header_title` seeding `window_title`; a config
 notice in the status row; stop-after and the queue in the default status
-panel; the library's folder in its title). **Next: part 8** (frames in
-the look, `theme` dropped), then 9 (the menu and the clean-up).
+panel; the library's folder in its title). Then **part 8 user-confirmed
+and committed: frames in the look** (ctui-mus fb57bc0; ctui f7b4b1e
+pushed: RGB style slots, `ctui_look_box_row()`, the submodule here
+bumped; group-box tiles, `theme` gone). **Next: part 9** (the menu drawn
+in the look, the old pixel font / header / footer code deleted, docs and
+a text-tier reference).
 
 Session 158 (HISTORY.md): **m5 part 5 user-confirmed and committed:
 the visualisers in the look** (ctui-mus 09df3fc; the user's calls:

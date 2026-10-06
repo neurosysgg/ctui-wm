@@ -228,21 +228,8 @@ static int under_box(CTUI_WIDGET *self, int row, int col, int cols,
                      const CTUI_CONTROL *c, int box, int z) {
   int rows = c->rows > 1 ? c->rows : 1;
   for (int r = 0; r < rows; r++) {
-    int top = r == 0, bottom = r == rows - 1;
-    CTUI_LOOK_CONTROL d = {
-        .kind = CTUI_LOOK_CTL_BOX,
-        .span = cols,
-        .box = (uint8_t)box,
-        .sides = 0xf,
-        .place =
-            (uint8_t)((top ? CTUI_LOOK_BOX_TOP : 0) |
-                      (bottom ? CTUI_LOOK_BOX_BOTTOM : 0) |
-                      (box == CTUI_LOOK_BOX_OUTSET
-                           ? CTUI_LOOK_BOX_THICK
-                           : CTUI_LOOK_BOX_FLUSH_X |
-                                 (bottom && !top ? CTUI_LOOK_BOX_FLUSH : 0))),
-        .gap = (uint16_t)(top && c->label_cols > 0 ? c->label : 0),
-        .gap_cols = (uint16_t)(top && c->label_cols > 0 ? c->label_cols : 0)};
+    CTUI_LOOK_CONTROL d =
+        ctui_look_box_row(box, cols, r, rows, c->label, c->label_cols);
     if (!under(self, row + r, col, cols, 1, &d, z, 0)) {
       return r > 0; /* the rows put stay; a first that won't: the glyphs */
     }
