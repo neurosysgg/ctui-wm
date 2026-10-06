@@ -6,7 +6,15 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-06, session 158)
+## State (2026-10-06, session 159)
+
+Session 159 (HISTORY.md): **m5 part 7 user-confirmed and committed:
+the chrome out** (ctui-mus deb2666) (the header band, path row, outer border and footer
+gone, the layout to the window's edges; the old header / footer keys
+read and named unused, `header_title` seeding `window_title`; a config
+notice in the status row; stop-after and the queue in the default status
+panel; the library's folder in its title). **Next: part 8** (frames in
+the look, `theme` dropped), then 9 (the menu and the clean-up).
 
 Session 158 (HISTORY.md): **m5 part 5 user-confirmed and committed:
 the visualisers in the look** (ctui-mus 09df3fc; the user's calls:
@@ -16,7 +24,11 @@ user-confirmed and committed: drawn splitters** (ctui-mus 2e40033; ctui
 f4b5695 pushed: `CTUI_LOOK_CTL_SPLITTER`, the submodule here bumped;
 `splitbox.{c,h}`, `config/sizes.{c,h}`: a one-cell gutter between
 shares, grids by column and row, sizes in
-`$XDG_STATE_HOME/ctui-mus/layout-sizes.json`). **Next: m5's rest**: the swap (the
+`$XDG_STATE_HOME/ctui-mus/layout-sizes.json`). **The swap planned** (`mus_overhaul.md` "m5", parts 7-9; the user's
+calls: etched group-box frames with the title in the edge, `theme`
+dropped for the look's colours, `header_title` gone, a config notice in
+the status row). **Next: part 7, the chrome out** (then 8 frames, 9 the
+menu and clean-up). Previously: m5's rest: the swap (the
 old header, path row, footer and pixel font go; the text tier checked
 under pty_harness).
 

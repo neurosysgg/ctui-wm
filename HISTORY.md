@@ -1914,6 +1914,37 @@ Estimate: a session each.
 
 ## Session log
 
+Session 159 (2026-10-06): **m5 part 7: the chrome out** (user-confirmed:
+"confirmed working"; ctui-mus deb2666; `mus_overhaul.md` "m5").
+`main.c`'s header band, path row, outer border and footer (`status_bar`)
+are no longer placed: the layout fills the window, the transport key
+gate and the ticks hang off the content split. `header.c`,
+`status_bar.c`, `font.c` stay compiled until part 9 deletes them.
+- Config: `header_title`, `status_line`, `now_playing_line`,
+  `seekbar_rounded` left MUS_CONFIG; still accepted whatever they hold,
+  named in `MUS_CONFIG.unused` (`check`: "unused: ..."); a good
+  `header_title` seeds `window_title` when that's unset (the user's own
+  config: `"ctui-mus"` becomes the terminal's title). The `.conf`
+  migration writes `window_title` only when the old file set a title.
+  `check` notes a layout with no `toolbar` / `status`.
+- The config notice takes the status row (`MUS_STATUS_PANELS.notice`):
+  the look's warm where it reads on the face (WCAG ratio >= 3), else the
+  text's colour after a ⚠ (win95's yellow on silver: measured
+  unreadable); no look: yellow (the user's kitty maps colour 3 to pale
+  blue). A restart notice is logged too.
+- The old footer was the only place showing stop-after and the queue:
+  the default first status panel gains ` | stop after` / ` | queue N`.
+- The library's folder (the path row's other use) went into its panel's
+  title, "Library: /folder", unless the layout titles the panel.
+- `theme` kept working (not ignored as planned): the frames and the
+  table still read it until part 8 replaces them.
+- Checked: config_test / statuspanels_test updated (725/0 plain and SAN;
+  four status-line assertions went), lint 0 new, CMake 22/22, fuzz
+  `config` 668k runs clean; screens.sh: no header / path / footer, the
+  layout to the window's edges; headless sway + kitty: nt-dark, win95,
+  flat with a broken config saved live (the notice) and a good one (gone
+  again), `a` showing "stop after".
+
 Session 158 (2026-10-06): **m5 part 5: the visualisers in the look**
 (user-confirmed: "confirmed working"; ctui-mus 09df3fc; `mus_overhaul.md` "m5"). The
 user's calls: groove behind, accent -> warm (bars, the meter past -9

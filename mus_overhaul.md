@@ -557,7 +557,46 @@ groups with m5's table.
     shows the gutters in the text tier; headless kitty drags (grid
     column, grid row, nested v) kept over a restart.
 - Left for m5: the swap itself (the old header, path row, footer and
-  pixel font go).
+  pixel font go). **Planned in session 158** (the user's calls: panels
+  framed as 95's etched group box with the title in the top edge; the
+  `theme` key dropped, every colour from the look; `header_title` gone,
+  `window_title` stays; a config notice takes the status row, a layout
+  without toolbar / status stays as written with a `check` note). Three
+  parts, each shown before it's committed:
+  - **Part 7, the chrome out** (session 159, user-confirmed, ctui-mus
+    deb2666; HISTORY.md session 159 has what differs from this
+    sketch: `theme` kept until part 8, `now_playing_line` unused too,
+    stop-after / queue in the default status panel, the library's folder
+    in its title, a ⚠ where the warm colour doesn't read). `main.c`'s header band (`header.c`),
+    path row, outer border and footer (`status_bar.c`: its pixel-font
+    line, seek bar, volume) go; the layout fills the window. A config
+    notice (a bad save, a broken look) shows in the status row, in the
+    look's warm colour, until a good save. Keys left without a use --
+    `header_title`, `status_line`, `seekbar_rounded`, `theme` -- read and
+    ignored, `ctui-mus check` naming them (a migrated `header_title`
+    seeds `window_title` when that's unset); `check` also says when the
+    layout has no toolbar / status ("the player's state isn't shown").
+    The keys that drove the footer (seek, volume, order) keep working.
+  - **Part 8, frames in the look.** A panel's frame is a group box: in
+    kitty with a look the look's etched BOX rows under the frame's cells
+    (CTUI_LOOK_BOX_GROOVE, the title set into the top edge's gap, as
+    ctui-wm's appshell draws them; whether that helper moves into ctui
+    is decided then), elsewhere plain box drawing `┌─ TITLE ─┐`. The
+    rounded / dithered kitty borders (`tile.c`'s CTUI_BORDER use) and
+    `theme.h` go; the frame, title, table cursor and selection colours
+    come from the look's roles (RGB text where the terminal has
+    truecolor, the nearest ANSI otherwise). With no look configured the
+    built-in default's colours.
+  - **Part 9, the menu and the clean-up.** The `m` menu drawn as text
+    over a look panel (its pixel-font kitty path gone); `font.c`,
+    `icons.c`, `header.c`, `status_bar.c` and `gfx_util.c`'s blit /
+    rounded fill deleted (its scratch buffer stays for the
+    visualisers), `kitty_ids.h` trimmed. `examples/looks/` (the old
+    themes tinted onto nt-dark) reviewed, README and `src/gui/PROCESS.md`
+    brought up to date, a new text-tier reference `tools/screens-m5.txt`
+    and every screen checked under pty_harness (navigation, the menu,
+    search, ESC, a drag), plus headless kitty in win95 / nt-dark / flat.
+  - Then m5 is done; m6 (library and playlists, playlist tabs) next.
 
 - Panels:
   - toolbar: transport buttons and chips, a seek bar (SLIDER with
