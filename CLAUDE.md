@@ -219,8 +219,8 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `key:` sends any string, so `$'key:\e[13;5u'` (no commas in a step).
   The user's own accounts are theirs to run (`! ./ctui-mail`), sending
   above all.
-- ctui itself: `make test` in `../ctui` (the checkout you change; 770 assertions across 23
-  suites as of 2026-10-05).
+- ctui itself: `make test` in `../ctui` (the checkout you change; 774 assertions across 23
+  suites as of 2026-10-06).
 - Against kitty itself (dev-time, the installed kitty; session 81):
   `tools/check_kitty_rc.py [--live]` (remote-control payloads vs its
   protocol_spec; live = a kitten panel in a headless sway),

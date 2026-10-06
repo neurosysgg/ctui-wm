@@ -1922,6 +1922,20 @@ config, migrated from ~/.ctui-mus/, keeps its old layout, which has no
 nothing else is in the look yet. Their config.json wrapped in
 v[toolbar 1c, the old grid, status 1c] (on their go; the old one kept
 as config.json.bak). Then m5 goes on.
+- **Part 2: the playlist as ctui's table** (user-confirmed: "looks
+  good"; ctui-mus e15975e; `mus_overhaul.md` "m5"). The user's calls: spanning group rows
+  in ctui, foobar's default columns, tags read lazily. ctui 254b9b0
+  (pushed): `CTUI_TABLE.row_span`, 774/0; ctui-wm's submodule bumped
+  (4742/0). In ctui-mus: config `columns`, a `{playing}` field,
+  playlist_view.c on the table (header rows span, cells from the
+  columns over lazily read tags, clicks / wheel / a scrollbar in the
+  look), playlist_gfx.c gone, MP3's tags-only open estimating the
+  length (Xing count less the LAME trim, else bytes / bitrate).
+  playlist_view_test (15, player-core stubbed); 19 suites plain and SAN,
+  lint 0 new, CMake 18/18, fuzz mp3 / config / fmt clean; pty_harness
+  and headless sway + kitty (win95, nt-dark).
+- Gotcha: the MP3 fuzz harness never opened tags-only, so the
+  playlist's own read went unfuzzed until now (added).
 
 Session 156 (2026-10-05): **the overhaul's m4: formatting strings**
 (`mus_overhaul.md` "m4" has the whole of it; ctui-mus f5aed6a). The

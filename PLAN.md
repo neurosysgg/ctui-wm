@@ -12,9 +12,12 @@ Session 157 (HISTORY.md): **m5's first part user-confirmed and
 committed** (ctui-mus 2229e73): the look on, the toolbar and status
 panels, the mouse. A migrated config keeps its old layout, so the new
 panels show only once added (`ctui-mus check` lists "panels left out").
-**Next: m5 goes on** (`mus_overhaul.md` "m5", "Left for m5"): the
-playlist as ctui's table with columns, then playlist tabs, album art /
-properties, the visualisers in the look, splitters, the swap.
+Then **m5 part 2, user-confirmed and committed: the playlist as ctui's
+table** (ctui-mus e15975e; ctui 254b9b0: spanning rows, the submodule
+here bumped): config `columns` (▶ | # | Title | Artist | Album | Length
+by default), tags read as rows show, clicks and the wheel, its scrollbar
+in the look. **Next: m5 goes on**: column sort, playlist tabs, album
+art / properties, the visualisers in the look, splitters, the swap.
 
 Session 156 (HISTORY.md): **the overhaul's m4 done in ctui-mus**
 (ctui-mus f5aed6a, committed on the user's go: "commit when clean"):

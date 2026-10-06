@@ -464,11 +464,36 @@ groups with m5's table.
   rerun; pty_harness drives (SGR clicks, drags, the wheel; ASan build
   too, clean); headless sway + kitty + grim screenshots in win95 and
   nt-dark.
-- Left for m5: the playlist as ctui's table with columns and group rows
-  from formatting strings (rows have only paths until m6's tag index),
-  playlist tabs, album art and track properties panels, the visualisers
-  recoloured from the look, drawn splitters, and the swap itself (the old
-  header, path row, footer and pixel font go).
+- **Part 2 (session 157, user-confirmed, ctui-mus e15975e): the
+  playlist as ctui's table.** The user's calls: group rows as spanning
+  rows in ctui, foobar's default columns, tags read lazily for the rows
+  on screen.
+  - ctui: `CTUI_TABLE.row_span` (ctui 254b9b0, pushed): a row drawn as
+    column 0's text across the width in `title_fg`, otherwise a row like
+    any other. ctui-wm's submodule bumped too (4742/0).
+  - Config `columns` (up to 12: title, text, width, align); default
+    ▶ (`{if(playing, if(state == 'paused', '⏸', '▶'))}`) | # | Title
+    (`{title|filename}`) | Artist | Album | Length. A new field
+    `playing` (the row's path is the loaded track's).
+  - playlist_view.c on `CTUI_TABLE`: group / folder / `g` header rows
+    span, a track's cells are the columns over its tags (read the first
+    time the row is drawn, `mus_playlist_info_load()`), its path and the
+    status. Clicks (select, again = play / open), the wheel, the
+    scrollbar in the look (`table_control`, quarter-cell steps). Header
+    clicks are taken and undone (no column sort yet). The pixel
+    playlist (`playlist_gfx.c`) is gone.
+  - MP3's tags-only open estimates the length (a Xing frame's count less
+    the LAME trim, else the bytes at the first frame's bitrate) instead
+    of one frame's worth.
+  - Checked: `tests/gui/playlist_view_test.c` (15, player-core stubbed),
+    fmt/config/mp3 tests; 19 suites plain (626) and SAN (641), lint 0
+    new, CMake 18/18; fuzz mp3 (tags-only added to the harness) 150 s,
+    config (a `columns` seed) and fmt clean; pty_harness and a headless
+    sway + kitty in win95 / nt-dark.
+- Left for m5: sorting by a header click, playlist tabs, album art and
+  track properties panels, the visualisers recoloured from the look,
+  drawn splitters, and the swap itself (the old header, path row, footer
+  and pixel font go).
 
 - Panels:
   - toolbar: transport buttons and chips, a seek bar (SLIDER with
