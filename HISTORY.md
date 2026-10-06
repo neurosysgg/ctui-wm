@@ -1914,6 +1914,40 @@ Estimate: a session each.
 
 ## Session log
 
+Session 161 (2026-10-06): **the user's interjection, built: the keys
+in ctui-mus's GUI** (user-confirmed: "nice work"; ctui-mus 0507fd2;
+the user:
+"list more of the hotkeys in the GUI and have a help popup on '?'"; their
+calls: hover hints in the status row, ESC closes a popup). The footer
+that listed keys left in m5 part 7, so only the menu's hint line was
+left (and it said `[m]` whatever the keymap). Now: a `help` action on
+`?` (bindable); `src/config/keyhelp.{c,h}`: the help's lines by section
+(playback, the playlist, playlists, albums, folders, the window), the
+fixed keys among them, from the keymap so a rebound key shows as bound
+and an unbound one as `-`; `mus_keymap_keys()` / `mus_action_label()`.
+The help is the popup's second face (`widgets/modal.{c,h}`: the menu
+or the help, `?` / `m` switch, so every gate on `g_modal.active` covers
+it): two columns split at the section that evens them when one is too
+tall and two fit (two fit from ~100 columns), scrolled by arrows, PgUp /
+PgDn, Home / End, SPACE and the wheel, "↑ / ↓ more" in the hint row;
+the hints follow the keymap. Hover: the mouse now tracks every motion
+(`CTUI_MOUSE_TRACK_ANY`; every motion handler was already button-safe,
+the toolbar's now redraws only when the part under it changes); a
+toolbar button, a list panel's top edge or the playlists' tabs put a
+hint in the status row (`Play / pause  p`, `Playlist  Enter play ·
+Space mark · ... · ? all keys`), below a prompt and a flash. ESC:
+`quit_on_esc` off while the popup, a prompt or a search being typed is
+open (`esc_sync()`, the last keypress handler); ESC closes the popup,
+cancels the prompt, cancels the search (the whole list back), and quits
+only when nothing is open. Kept: a config key that's another action's
+default is still an error (tested so), so a config already binding `?`
+would need `help` named; the user's binds nothing. Tests: keyhelp_test
+(20), modal_test (24; modal.c now in the GUI tests' link); 32 suites
+pass, SAN too, lint 0 new; pty_harness: the help in two columns at
+110x30, End, a hover hint each, ESC on the help / a prompt / a search,
+then a quit. README's keys updated. Next: m6 part 5 (ReplayGain, plan
+first).
+
 Session 159, part 9 (2026-10-06): **m6 part 4 built: the albums
 panel** (user-confirmed: "confirmed working"; ctui-mus 1998a66;
 `mus_overhaul.md` "m6"). The

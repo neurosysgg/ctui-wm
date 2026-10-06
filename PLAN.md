@@ -6,7 +6,13 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-06, session 159)
+## State (2026-10-06, session 161)
+
+Session 161 (HISTORY.md): **the user's interjection user-confirmed and
+committed: the keys in ctui-mus's GUI** (ctui-mus 0507fd2) (a `?` help popup, the keys by
+section from the keymap, two columns or scrolled; hover hints in the
+status row; ESC closes a popup / prompt / search before it quits).
+**Next: m6 part 5, ReplayGain** (plan first).
 
 Session 159 (HISTORY.md): **m5 part 7 user-confirmed and committed:
 the chrome out** (ctui-mus deb2666) (the header band, path row, outer border and footer
