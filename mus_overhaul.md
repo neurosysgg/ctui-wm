@@ -533,8 +533,31 @@ groups with m5's table.
   - Checked: vizlook_test 19; 689/0 plain and SAN, lint 0 new, CMake
     20/20, screens.sh identical (the text tier untouched); headless sway
     + kitty in win95 / nt-dark with quiet and loud files.
-- Left for m5: drawn splitters, and the swap itself (the old header,
-  path row, footer and pixel font go).
+- **Part 6 (session 158, user-confirmed, ctui-mus 2e40033): drawn
+  splitters.** The user's calls: a one-cell gutter between two shares
+  (none beside a fixed "Nc" child), the sizes in a state file
+  (config.json never rewritten; m7's editor writes the config), a grid's
+  columns and rows draggable (a column's width / a row's height for the
+  whole grid).
+  - ctui f4b5695: `CTUI_LOOK_CTL_SPLITTER` (the face, three raised bumps
+    across its middle, the shadow while PRESSED).
+  - `src/gui/splitbox.{c,h}`: a split as columns x rows (h one row, v one
+    column, a grid near-square, a short last row without the gutters
+    beside its empty cells); pure axis layout / gutter hit / drag (from
+    the press, a share kept at 3+ cells); the look's splitter under the
+    cells (ctui_drawn_under_rows), else `│ ─ ┼`.
+  - `src/config/sizes.{c,h}`: `$XDG_STATE_HOME/ctui-mus/layout-sizes.json`,
+    `{"sizes": {"/1:grid2x2/cols": [113, 61], "/1/2:v": [5, 3, 4, 7]}}`;
+    a list that doesn't match the split's length is ignored. layout_view
+    keeps the sizes on every motion (a relayout reads them) and saves on
+    the release; a hidden share is scaled to the cells the shown ones
+    got.
+  - Checked: splitbox_test 25, sizes_test 15; 729/0 plain and SAN, lint 0
+    new, CMake 22/22, fuzz `sizes` (new; three finds fixed); screens.sh
+    shows the gutters in the text tier; headless kitty drags (grid
+    column, grid row, nested v) kept over a restart.
+- Left for m5: the swap itself (the old header, path row, footer and
+  pixel font go).
 
 - Panels:
   - toolbar: transport buttons and chips, a seek bar (SLIDER with

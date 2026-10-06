@@ -1931,6 +1931,28 @@ nt-dark, a quiet and a loud file (live reload switching the look).
 - Gotcha: a headless run without a scratch `XDG_DATA_HOME` reads the
   real `~/.local/share/ctui-mus/playlist.m3u` (it wasn't there, nothing
   written; the second run had its own).
+- Part 5 user-confirmed ("confirmed working"), committed (ctui-mus
+  09df3fc, ctui-wm a2a5cde). **Part 6: drawn splitters** (user-confirmed:
+  "confirmed working"; ctui-mus 2e40033). The user's calls: a one-cell gutter, sizes
+  in a state file (config.json never rewritten), a grid's columns and
+  rows draggable, fixed "Nc" sizes not. ctui f4b5695 (pushed):
+  `CTUI_LOOK_CTL_SPLITTER` (face + a grip of raised bumps, the shadow
+  while dragged), 779/0; ctui-wm's submodule bumped (4742/0). ctui-mus:
+  `src/gui/splitbox.{c,h}` (a split as columns x rows, gutters between
+  shares, drags from the press, `│ ─ ┼` in the text tier, the look's
+  splitter under the cells in kitty), `src/config/sizes.{c,h}`
+  (`$XDG_STATE_HOME/ctui-mus/layout-sizes.json`, keys like `/1:grid2x2/cols`
+  or `/1/2:v`), layout_view on them (kept on every motion, saved on the
+  release; a hidden share scaled to the cells the shown ones got).
+  splitbox_test 25, sizes_test 15; 22 suites 729/0 plain and SAN, lint 0
+  new, CMake 22/22, a new fuzz target `sizes` (6.1M runs clean after
+  three finds); headless sway + kitty (win95, nt-dark): drags of a grid
+  column, a grid row and a nested v split, kept over a restart.
+- Fuzz finds in the sizes file, all fixed with regression cases: a key
+  with a non-UTF-8 byte didn't read back the same (keys are now plain
+  ASCII or left out), a huge number cast to int before its range check
+  (UB; SAN's float-cast-overflow catches the case), a key given twice
+  kept twice (the later one wins now).
 
 Session 157 (2026-10-06): **m5's first part user-confirmed, committed**
 (ctui-mus 2229e73; "confirmed working on the existing respected looks

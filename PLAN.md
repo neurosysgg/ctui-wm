@@ -11,10 +11,14 @@ leaves this file.
 Session 158 (HISTORY.md): **m5 part 5 user-confirmed and committed:
 the visualisers in the look** (ctui-mus 09df3fc; the user's calls:
 groove behind, accent -> warm, a sunken well each, the meter as the
-look's LEVEL with text-cell numbers; `vizlook.{c,h}`). **Next: m5's
-rest**: drawn splitters (drag to resize, sizes saved), the swap (the old
-header, path row, footer and pixel font go; the text tier checked under
-pty_harness).
+look's LEVEL with text-cell numbers; `vizlook.{c,h}`). Then **part 6
+user-confirmed and committed: drawn splitters** (ctui-mus 2e40033; ctui
+f4b5695 pushed: `CTUI_LOOK_CTL_SPLITTER`, the submodule here bumped;
+`splitbox.{c,h}`, `config/sizes.{c,h}`: a one-cell gutter between
+shares, grids by column and row, sizes in
+`$XDG_STATE_HOME/ctui-mus/layout-sizes.json`). **Next: m5's rest**: the swap (the
+old header, path row, footer and pixel font go; the text tier checked
+under pty_harness).
 
 Session 157 (HISTORY.md): **m5's first part user-confirmed and
 committed** (ctui-mus 2229e73): the look on, the toolbar and status
