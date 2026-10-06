@@ -672,7 +672,23 @@ in `src/config/`. Five parts, each shown before it's committed:
     (click, wheel, middle-click closes); keymap actions (new, rename,
     close, delete, move up / down, crop, send to playlist); what plays is
     the playlist it was started from.
-  - **Part 4, the albums panel.** A tree from the config's `facets`
+  - **Part 4, the albums panel** (session 159, user-confirmed,
+    ctui-mus 1998a66; HISTORY.md session 159 part 9; the default made
+    one level, the album, on the user's look) -- details
+    planned in session 159 (the
+    user's calls: a focused panel; Enter as foobar2000's "Library
+    Selection"): `src/library/albums.{c,h}` builds the tree headless from
+    the index and the config's `facets` (formatting strings; default
+    genre > album artist|artist > album; a track's place in a leaf by
+    disc, track, path), filtered by a query; an `albums` panel (ctui's
+    table, a row per open node, Left / Right close / open); Enter: the
+    node's tracks replace a list "Library Selection" (made when needed),
+    shown and played from its first; `i` adds them to the shown
+    playlist; `/` in the panel: a filter query in the status row. A
+    focus: Tab cycles the list panels on screen (tracks, albums,
+    folders), a click focuses one, only the focused one takes the keys,
+    its title marked; the folder browser's registry name becomes
+    `folders` (`library` still read). Originally sketched as: A tree from the config's `facets`
     (default Genre > Artist > Album, formatting strings) over the index;
     a filter box (the query); ENTER sends the node's tracks to the
     active playlist, a modifier plays them.

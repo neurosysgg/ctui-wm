@@ -1914,6 +1914,43 @@ Estimate: a session each.
 
 ## Session log
 
+Session 159, part 9 (2026-10-06): **m6 part 4 built: the albums
+panel** (user-confirmed: "confirmed working"; ctui-mus 1998a66;
+`mus_overhaul.md` "m6"). The
+user's calls: a focused panel; Enter as foobar2000's Library Selection.
+- ctui-mus `src/library/albums.{c,h}` (headless): the tree from the
+  index by up to 6 formatting-string levels (config `facets`, default
+  `{genre}`, `{album_artist|artist}`, `[{date} - ]{album}`), filtered by
+  a query; tracks sorted by the levels (ASCII case ignored, numbers as
+  numbers -- and grouped the same way, found by the test: "Rock" / "rock"
+  sorted together but grouped apart), then disc, track, path; nodes
+  depth first with parent / children / their tracks' range.
+- `src/gui/albums_view.{c,h}`: the panel as ctui's table (a row per node
+  whose parents are open, ▸ / ▾, counts), Right / Left open / close / to
+  the parent, a click on the arrow toggles, Enter or a click on the
+  selected row hands the node's tracks over, `i` adds; open nodes and
+  the cursor kept by their labels over a rebuild (a new index, a
+  filter). Panel `albums`; the folder browser's registry name `folders`
+  (`library` still read); the default layout's hidden "library" node
+  tabs of albums / folders.
+- main.c: Enter -> "Library Selection" (a list, made when needed,
+  replaced, shown, played from its first; `mus_playlist_view_play_entry()`);
+  `i` (keymap `albums_add`) appends to the shown list; `/` with the
+  panel focused: a filter prompt (an empty Enter clears). The focus: Tab
+  cycles tracks / albums / folders on screen, a press focuses its panel
+  (a handler registered first), only the focused one takes keys (the
+  playlist view's visibility callback is now "focused"), the focused
+  title drawn as the look's active caption (accent behind; underlined
+  in the text tier) -- the search highlight moved to the warm colour.
+- The user's look: the genre and artist levels confuse more than they
+  help on their library (albums with many collaborators) -- the default
+  `facets` is now one level, `[{date} - ]{album}` (a flat album list);
+  the three-level tree is a config example (default text, README).
+- Checked: albums_test 9, albums_view_test 12, config_test (facets);
+  30 suites 873/0 SAN, lint 0 new, CMake 30/30, fuzz config 400k runs;
+  headless kitty with tagged FLACs (metaflac): Tab, open, Enter -> the
+  Library Selection playing, the filter.
+
 Session 159, part 8 (2026-10-06): **the user's interjection: sorting
 the tracks by several columns** (user-confirmed: "confirmed working";
 ctui-mus fd0829c). The user's call: Ctrl+click adds (kitty keeps Shift+click for its

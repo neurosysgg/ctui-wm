@@ -38,7 +38,12 @@ move / crop / send to, new / rename / close, an autoplaylist from a
 query, a typed prompt in the status row). Then **the user's
 interjection, user-confirmed and committed: sorting by several columns**
 (ctui-mus fd0829c; Ctrl+click adds a key, numbered marks in front of the
-titles, `u` clears). **Next: part 4, the albums panel.**
+titles, `u` clears). Then **part 4 user-confirmed and committed: the
+albums panel** (ctui-mus 1998a66; flat by album by default, `facets`
+for a tree; Enter -> Library Selection, `i` adds, `/` filters; a focus
+model: Tab / click). **Next session: part 5, ReplayGain** (applied from
+the tags in player-core; a background EBU R128 scanner with c-µdsp's
+loudness; writing tags is a user call; plan first).
 
 Session 158 (HISTORY.md): **m5 part 5 user-confirmed and committed:
 the visualisers in the look** (ctui-mus 09df3fc; the user's calls:
