@@ -1,11 +1,9 @@
 /* Filter lists (filter.h): uBlock Origin's / Adblock Plus's network
- * rules, a subset, held as patterns and matched one by one (a list of
- * the user's is tens of rules: no index wanted yet). */
+ * rules read from a list's lines; the index and matching are
+ * filter_match.c's. */
 #define _POSIX_C_SOURCE 200809L
 
-#include "web/filter.h"
-
-#include "web/cookies.h"
+#include "web/filter_internal.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -54,33 +52,57 @@ const char CTUI_WM_FILTER_DEFAULT[] =
     "/cdn-cgi/rum$xhr,ping\n"
     "/beacon.min.js$script\n";
 
-typedef struct {
-  char *pat;  /* * and ^ as they are; lower case unless case */
-  char *text; /* the rule as written */
-  int source; /* in f->sources */
-  unsigned host : 1, start : 1, end : 1, exception : 1, matchcase : 1;
-  int types;
-  int party; /* 0 any, 1 first, 2 third */
-  /* domain=: its names, NUL after each, an empty one at the end; ~ kept
-   * before an excluded one; NULL none */
-  char *domains;
-} RULE;
+/* the rules' strings: in chunks of this much (a longer one its own) */
+#define CHUNK (64u << 10)
 
-struct CTUI_WM_FILTER {
-  RULE *rules;
-  int n, cap;
-  char **sources;
-  int nsources;
+struct FILTER_CHUNK {
+  FILTER_CHUNK *next;
+  size_t used, cap;
+  char data[];
 };
 
-CTUI_WM_FILTER *ctui_wm_filter_new(void) {
-  return calloc(1, sizeof(CTUI_WM_FILTER));
+/* n bytes held (aligned: a struct's), NULL without memory */
+static void *hold(CTUI_WM_FILTER *f, size_t n, size_t align) {
+  FILTER_CHUNK *c = f->chunks;
+  size_t at = c ? (c->used + align - 1) / align * align : 0;
+  if (!c || at > c->cap || c->cap - at < n) {
+    size_t cap = n > CHUNK ? n : CHUNK;
+    if (!(c = malloc(sizeof *c + cap))) {
+      return NULL;
+    }
+    c->used = 0;
+    c->cap = cap;
+    c->next = f->chunks;
+    f->chunks = c;
+    at = 0;
+  }
+  c->used = at + n;
+  return c->data + at;
 }
 
-static void rule_free(RULE *r) {
-  free(r->pat);
-  free(r->text);
-  free(r->domains);
+/* n bytes of s kept, NUL-ended (NULL without memory) */
+static char *keep(CTUI_WM_FILTER *f, const char *s, size_t n) {
+  char *d = hold(f, n + 1, 1);
+  if (d) {
+    memcpy(d, s, n);
+    d[n] = '\0';
+  }
+  return d;
+}
+
+CTUI_WM_FILTER *ctui_wm_filter_new(void) {
+  CTUI_WM_FILTER *f = calloc(1, sizeof(CTUI_WM_FILTER));
+  for (int t = 0; f && t < FILTER_TABLES; t++) {
+    f->index[t].any = -1;
+  }
+  return f;
+}
+
+static void regex_free(regex_t *re) {
+  if (re) {
+    regfree(re);
+    free(re);
+  }
 }
 
 void ctui_wm_filter_free(CTUI_WM_FILTER *f) {
@@ -88,13 +110,23 @@ void ctui_wm_filter_free(CTUI_WM_FILTER *f) {
     return;
   }
   for (int i = 0; i < f->n; i++) {
-    rule_free(&f->rules[i]);
+    regex_free(FILTER_RE(&f->rules[i]));
+  }
+  ctui_wm_filter_index_free(f);
+  while (f->chunks) {
+    FILTER_CHUNK *c = f->chunks;
+    f->chunks = c->next;
+    free(c);
   }
   for (int i = 0; i < f->nsources; i++) {
     free(f->sources[i]);
   }
+  for (int i = 0; i < f->nbad; i++) {
+    free(f->bad[i]);
+  }
   free(f->rules);
   free(f->sources);
+  free(f->bad);
   free(f);
 }
 
@@ -115,6 +147,14 @@ static const struct {
     {"ping", CTUI_WM_FILTER_PING},
     {"beacon", CTUI_WM_FILTER_PING},
     {"other", CTUI_WM_FILTER_OTHER},
+    {"media", CTUI_WM_FILTER_MEDIA},
+    {"font", CTUI_WM_FILTER_FONT},
+    {"websocket", CTUI_WM_FILTER_WEBSOCKET},
+    {"object", CTUI_WM_FILTER_OBJECT},
+    {"document", CTUI_WM_FILTER_DOCUMENT},
+    {"doc", CTUI_WM_FILTER_DOCUMENT},
+    {"popup", CTUI_WM_FILTER_POPUP},
+    {"popunder", CTUI_WM_FILTER_POPUP},
 };
 
 int ctui_wm_filter_type(const char *word) {
@@ -131,63 +171,399 @@ static int host_char(char c) {
   return isalnum((unsigned char)c) || c == '.' || c == '-' || c == '_';
 }
 
-/* the options s (n bytes, after the $) into r: 0, or -1 (one not known) */
-static int options(RULE *r, const char *s, size_t n) {
-  int plus = 0, minus = 0;
+/* a|~b (v, n bytes) kept as names, NUL after each, an empty one at the
+ * end, lower case; deny: each as ~ (denyallow=). NULL: not one (a
+ * regex's, an empty name, no memory) */
+static char *names(CTUI_WM_FILTER *f, const char *v, size_t n, int deny) {
+  char buf[4096];
+  size_t o = 0;
+  for (size_t i = 0; i < n;) {
+    size_t k = i;
+    while (k < n && v[k] != '|') {
+      k++;
+    }
+    if (k == i || v[i] == '/' || o + (k - i) + 3 >= sizeof buf ||
+        (deny && v[i] == '~')) {
+      return NULL;
+    }
+    if (deny) {
+      buf[o++] = '~';
+    }
+    for (size_t j = i; j < k; j++) {
+      buf[o++] = (char)tolower((unsigned char)v[j]);
+    }
+    buf[o++] = '\0';
+    i = k + 1;
+  }
+  if (!o) {
+    return NULL;
+  }
+  buf[o] = '\0';
+  return keep(f, buf, o);
+}
+
+/* option value v (n bytes) kept; "" for none */
+static char *value(CTUI_WM_FILTER *f, const char *v, size_t n) {
+  return keep(f, v ? v : "", v ? n : 0);
+}
+
+/* the options s (n bytes, after the $) into r (*types: the ones said,
+ * 0 none; *bad: a $badfilter): 0, or -1 (one not known) */
+static int options(CTUI_WM_FILTER *f, FILTER_RULE *r, FILTER_MORE *m,
+                   const char *s, size_t n, int *types, int *bad) {
+  int plus = 0, minus = 0, redirect = 0, removeparam = 0;
   for (size_t i = 0; i < n;) {
     size_t k = i;
     while (k < n && s[k] != ',') {
       k++;
     }
-    char opt[512];
+    const char *o = s + i;
     size_t len = k - i;
-    if (len == 0 || len >= sizeof opt) {
+    i = k + 1;
+    if (len == 0) {
       return -1;
     }
-    memcpy(opt, s + i, len);
-    opt[len] = '\0';
-    i = k + 1;
-    int neg = opt[0] == '~';
-    const char *o = opt + neg;
-    int t = ctui_wm_filter_type(o);
+    int neg = o[0] == '~';
+    o += neg;
+    len -= (size_t)neg;
+    const char *eq = memchr(o, '=', len);
+    size_t wn = eq ? (size_t)(eq - o) : len;
+    const char *v = eq ? eq + 1 : NULL;
+    size_t vn = eq ? len - wn - 1 : 0;
+    char w[32];
+    if (wn == 0 || wn >= sizeof w) {
+      return -1;
+    }
+    memcpy(w, o, wn);
+    w[wn] = '\0';
+    int t = v ? 0 : ctui_wm_filter_type(w);
     if (t) {
       *(neg ? &minus : &plus) |= t;
-    } else if (!strcasecmp(o, "third-party") || !strcasecmp(o, "3p")) {
-      r->party = neg ? 1 : 2;
-    } else if (!strcasecmp(o, "first-party") || !strcasecmp(o, "1p")) {
-      r->party = neg ? 2 : 1;
-    } else if (!neg && !strcasecmp(o, "match-case")) {
+    } else if (!v && !neg && !strcasecmp(w, "all")) {
+      plus |= CTUI_WM_FILTER_ALL;
+    } else if (!v && (!strcasecmp(w, "third-party") || !strcmp(w, "3p"))) {
+      r->party |= neg ? FILTER_1P : FILTER_3P;
+    } else if (!v && (!strcasecmp(w, "first-party") || !strcmp(w, "1p"))) {
+      r->party |= neg ? FILTER_3P : FILTER_1P;
+    } else if (!v && !neg && !strcmp(w, "strict3p")) {
+      r->party |= FILTER_S3P;
+    } else if (!v && !neg && !strcmp(w, "strict1p")) {
+      r->party |= FILTER_S1P;
+    } else if (!v && !neg && !strcasecmp(w, "match-case")) {
       r->matchcase = 1;
-    } else if (!neg && !strcasecmp(o, "important")) {
-      /* taken as a plain one */
+    } else if (!v && !neg && !strcasecmp(w, "important")) {
+      r->important = 1;
+    } else if (!v && !neg && !strcasecmp(w, "badfilter")) {
+      *bad = 1;
+    } else if (!neg && v && (!strcasecmp(w, "domain") || !strcmp(w, "from"))) {
+      if (m->domains || !(m->domains = names(f, v, vn, 0))) {
+        return -1;
+      }
+    } else if (!neg && v && (!strcmp(w, "to") || !strcmp(w, "denyallow"))) {
+      if (m->to || !(m->to = names(f, v, vn, w[0] == 'd'))) {
+        return -1;
+      }
+    } else if (!neg && v && !strcmp(w, "reason")) {
+      /* said to the user by uBlock Origin; nothing to do */
+    } else if (!neg && !v && strspn(w, "_") == wn) {
+      /* ___: a list's no-op */
     } else if (!neg &&
-               (!strncasecmp(o, "domain=", 7) || !strncasecmp(o, "from=", 5))) {
-      const char *v = strchr(o, '=') + 1;
-      size_t vn = strlen(v);
-      if (!vn || r->domains) {
+               (!strcmp(w, "redirect") || !strcmp(w, "redirect-rule"))) {
+      if (!v || !vn || redirect) {
         return -1;
       }
-      r->domains = malloc(vn + 2);
-      if (!r->domains) {
-        return -1;
-      }
-      for (size_t j = 0; j < vn; j++) {
-        r->domains[j] = v[j] == '|' ? '\0' : (char)tolower((unsigned char)v[j]);
-      }
-      r->domains[vn] = r->domains[vn + 1] = '\0';
+      redirect = w[8] ? 2 : 1;
+      m->arg = value(f, v, vn);
+    } else if (!neg && !v && (!strcmp(w, "empty") || !strcmp(w, "mp4"))) {
+      redirect = 1; /* the old words for two of the stand-ins */
+      m->arg =
+          value(f, w[0] == 'e' ? "empty" : "noopmp4-1s", w[0] == 'e' ? 5 : 10);
+    } else if (!neg && !strcmp(w, "removeparam")) {
+      removeparam = 1;
+      m->arg = value(f, v, vn);
+    } else if (!neg && !v &&
+               (!strcmp(w, "generichide") || !strcmp(w, "ghide"))) {
+      r->hide |= FILTER_HIDE_GENERIC;
+    } else if (!neg && !v &&
+               (!strcmp(w, "specifichide") || !strcmp(w, "shide"))) {
+      r->hide |= FILTER_HIDE_SPECIFIC;
+    } else if (!neg && !v && (!strcmp(w, "elemhide") || !strcmp(w, "ehide"))) {
+      r->hide |= FILTER_HIDE_ALL;
     } else {
       return -1;
     }
   }
-  r->types = (plus ? plus : CTUI_WM_FILTER_ALL) & ~minus;
-  return r->types ? 0 : -1;
+  if (redirect && removeparam) {
+    return -1; /* both at once */
+  }
+  if ((r->hide && !r->exception) || (r->hide && (redirect || removeparam)) ||
+      (redirect || removeparam ? !m->arg : 0)) {
+    return -1;
+  }
+  r->table = r->hide         ? FILTER_HIDE
+             : removeparam   ? FILTER_REMOVEPARAM
+             : redirect == 2 ? FILTER_REDIRECT
+             : r->exception  ? FILTER_ALLOW
+                             : FILTER_BLOCK;
+  *types = plus;
+  r->types = (plus ? plus
+                   : CTUI_WM_FILTER_ALL &
+                         ~(CTUI_WM_FILTER_DOCUMENT | CTUI_WM_FILTER_POPUP)) &
+             ~minus;
+  return r->types || r->hide ? 0 : -1;
 }
 
-typedef enum { TAKEN, COMMENT, COSMETIC, SKIPPED } KIND;
+/* a JavaScript regex (s, n bytes, between its slashes) said in POSIX's
+ * extended ones into out: 0, or -1 (what POSIX hasn't: lookarounds,
+ * backreferences, \b, \x / \u escapes) */
+static int js_regex(const char *s, size_t n, char *out, size_t cap) {
+  size_t o = 0;
+#define PUT(str)                                                               \
+  do {                                                                         \
+    size_t l_ = strlen(str);                                                   \
+    if (o + l_ >= cap) {                                                       \
+      return -1;                                                               \
+    }                                                                          \
+    memcpy(out + o, str, l_);                                                  \
+    o += l_;                                                                   \
+  } while (0)
+  for (size_t i = 0; i < n; i++) {
+    char c = s[i];
+    if (c == '\\' && i + 1 < n) {
+      char e = s[++i];
+      char lit[3] = {'\\', e, '\0'};
+      switch (e) {
+      case 'd':
+        PUT("[0-9]");
+        break;
+      case 'D':
+        PUT("[^0-9]");
+        break;
+      case 'w':
+        PUT("[A-Za-z0-9_]");
+        break;
+      case 'W':
+        PUT("[^A-Za-z0-9_]");
+        break;
+      case 's':
+        PUT("[[:space:]]");
+        break;
+      case 'S':
+        PUT("[^[:space:]]");
+        break;
+      case 't':
+        PUT("\t");
+        break;
+      case 'n':
+        PUT("\n");
+        break;
+      default:
+        if (isalnum((unsigned char)e)) {
+          return -1; /* \b, \x41, A, \1, ... */
+        }
+        if (!strchr(".[]()*+?{}|^$\\", e)) {
+          lit[0] = e; /* \/ \- \: ...: the character itself */
+          lit[1] = '\0';
+        }
+        PUT(lit);
+      }
+    } else if (c == '[') {
+      /* a class: its escapes said as members, - and ] where POSIX wants
+       * them (] first, - last) */
+      char set[512];
+      size_t sn = 0;
+      int neg = 0, close = 0, dash = 0;
+      i++;
+      if (i < n && s[i] == '^') {
+        neg = 1;
+        i++;
+      }
+      for (; i < n && s[i] != ']'; i++) {
+        const char *add = NULL;
+        char one[2] = {s[i], '\0'};
+        if (s[i] == '\\' && i + 1 < n) {
+          char e = s[++i];
+          one[0] = e;
+          add = e == 'd'   ? "0-9"
+                : e == 'w' ? "A-Za-z0-9_"
+                : e == 's' ? "[:space:]"
+                : e == 't' ? "\t"
+                : e == 'n' ? "\n"
+                           : NULL;
+          if (!add && isalnum((unsigned char)e)) {
+            return -1;
+          }
+          if (!add && e == ']') {
+            close = 1;
+            continue;
+          }
+          if (!add && e == '-') {
+            dash = 1;
+            continue;
+          }
+        } else if (s[i] == '[' && i + 1 < n && s[i + 1] == ':') {
+          return -1; /* not JavaScript's */
+        }
+        if (!add) {
+          add = one;
+        }
+        size_t an = strlen(add);
+        if (sn + an + 4 >= sizeof set) {
+          return -1;
+        }
+        memcpy(set + sn, add, an);
+        sn += an;
+      }
+      if (i >= n || (sn == 0 && !close && !dash)) {
+        return -1; /* not closed; [] (never matches) */
+      }
+      set[sn] = '\0';
+      PUT(neg ? "[^" : "[");
+      PUT(close ? "]" : "");
+      PUT(set);
+      PUT(dash ? "-" : "");
+      PUT("]");
+    } else if (c == '(' && i + 1 < n && s[i + 1] == '?') {
+      if (i + 2 < n && s[i + 2] == ':') {
+        PUT("(");
+        i += 2;
+      } else {
+        return -1; /* a lookaround, a named group */
+      }
+    } else if (c == '?' && i > 0 && strchr("*+?}", s[i - 1]) &&
+               !(i > 1 && s[i - 2] == '\\')) {
+      /* lazy: the same matches, only shorter -- nothing to say */
+    } else {
+      char one[2] = {c, '\0'};
+      PUT(one);
+    }
+  }
+  out[o] = '\0';
+  return 0;
+#undef PUT
+}
 
-/* one line (n bytes, trimmed) as a rule into r */
-static KIND parse(const char *s, size_t n, RULE *r) {
-  memset(r, 0, sizeof *r);
+/* past a quantifier at s[i] (and a lazy ? after it): the index after */
+static size_t quantifier(const char *s, size_t n, size_t i) {
+  if (i < n && strchr("*+?", s[i])) {
+    i++;
+  } else if (i < n && s[i] == '{') {
+    while (i < n && s[i] != '}') {
+      i++;
+    }
+    i += i < n;
+  } else {
+    return i;
+  }
+  return i + (i < n && s[i] == '?');
+}
+
+/* the longest run of characters a JavaScript regex (s, n bytes) can't
+ * match without -- outside its groups and classes, not optional -- into
+ * out (lower case unless case): its length, 0 none (an alternation at
+ * the top) */
+static size_t regex_literal(const char *s, size_t n, int matchcase, char *out,
+                            size_t cap) {
+  char run[256];
+  size_t rn = 0, best = 0;
+  for (size_t i = 0; i <= n;) {
+    int ch = -1;
+    if (i < n && s[i] == '|') {
+      return 0;
+    }
+    if (i < n && s[i] == '\\' && i + 1 < n &&
+        !isalnum((unsigned char)s[i + 1])) {
+      ch = (unsigned char)s[i + 1];
+      i += 2;
+    } else if (i < n && !strchr("\\()[].^$*+?{}", s[i])) {
+      ch = (unsigned char)s[i];
+      i++;
+    } else if (i < n && (s[i] == '(' || s[i] == '[')) {
+      /* a group or a class: past it (its insides not said here) */
+      int depth = 0, cls = s[i] == '[';
+      for (; i < n; i++) {
+        if (s[i] == '\\') {
+          i++;
+        } else if (cls ? s[i] == ']' : s[i] == ')' && --depth == 0) {
+          break;
+        } else if (!cls && s[i] == '(') {
+          depth++;
+        } else if (!cls && s[i] == '[') {
+          for (i++; i < n && s[i] != ']'; i++) {
+            i += s[i] == '\\';
+          }
+        }
+      }
+      i = quantifier(s, n, i + 1);
+    } else if (i < n) {
+      /* ., an anchor, \d and the like */
+      i = quantifier(s, n, i + (s[i] == '\\' ? 2 : 1));
+    }
+    /* a character a quantifier follows: ?, * and {0 make it optional;
+     * the run ends after it either way */
+    int q = ch >= 0 && i < n && strchr("*+?{", s[i]);
+    int optional =
+        q && (s[i] != '+' && (s[i] != '{' || (i + 1 < n && s[i + 1] == '0')));
+    if (ch >= 0 && !optional && rn < sizeof run) {
+      run[rn++] = matchcase ? (char)ch : (char)tolower(ch);
+    }
+    if (ch < 0 || q) {
+      i = q ? quantifier(s, n, i) : i + (i == n);
+      if (rn > best && rn < cap) {
+        memcpy(out, run, rn);
+        best = rn;
+      }
+      rn = 0;
+    }
+  }
+  out[best] = '\0';
+  return best;
+}
+
+typedef enum { TAKEN, COMMENT, COSMETIC, SKIPPED, BADFILTER } KIND;
+
+/* the pattern (p, pn bytes: no @@, no options) a host's own -- ||host^
+ * or ||host and nothing more -- for the document too */
+static int own_host(const FILTER_RULE *r) {
+  if (!r->host || FILTER_RE(r)) {
+    return 0;
+  }
+  size_t i = strspn(r->pat, "abcdefghijklmnopqrstuvwxyz0123456789.-_");
+  return i && (!r->pat[i] || !strcmp(r->pat + i, "^"));
+}
+
+/* the rule's text without its $badfilter (s, n bytes: the line), into
+ * out: 0, or -1 */
+static int unbad(const char *s, size_t n, char *out, size_t cap) {
+  if (n >= cap) {
+    return -1;
+  }
+  memcpy(out, s, n);
+  out[n] = '\0';
+  char *d = strrchr(out, '$');
+  for (char *o = d; o && *o;) {
+    char *e = o + 1 + strcspn(o + 1, ",");
+    if ((size_t)(e - o - 1) == 9 && !strncasecmp(o + 1, "badfilter", 9)) {
+      /* $badfilter alone: the $ goes; ,badfilter / $badfilter,: one
+       * comma does */
+      if (*o == '$' && !*e) {
+        *o = '\0';
+      } else if (*o == '$') {
+        memmove(o + 1, e + 1, strlen(e + 1) + 1);
+      } else {
+        memmove(o, e, strlen(e) + 1);
+      }
+      return 0;
+    }
+    o = *e ? e : NULL;
+  }
+  return -1;
+}
+
+/* one line (n bytes, trimmed) as a rule into r, what few have into m */
+static KIND parse_into(CTUI_WM_FILTER *f, const char *s, size_t n,
+                       FILTER_RULE *r, FILTER_MORE *m, char *bad,
+                       size_t badcap) {
   if (n == 0 || s[0] == '!' || s[0] == '[') {
     return COMMENT;
   }
@@ -232,25 +608,63 @@ static KIND parse(const char *s, size_t n, RULE *r) {
     p += 2;
     pn -= 2;
   }
-  /* the options: after the last $ (not a regex's) */
+  /* the options: after the last $ -- a regex's after its closing /, as
+   * one may end in $ */
   const char *dollar = NULL;
+  int regex = 0;
   for (size_t i = pn; i-- > 0;) {
-    if (p[i] == '$') {
+    if (p[i] == '$' && (p[0] != '/' || (i >= 2 && p[i - 1] == '/'))) {
       dollar = p + i;
       break;
     }
   }
-  r->types = CTUI_WM_FILTER_ALL;
+  size_t body = dollar ? (size_t)(dollar - p) : pn;
+  regex = body >= 2 && p[0] == '/' && p[body - 1] == '/';
+  if (!regex && pn && p[0] == '/' && !dollar) {
+    /* /path/x$script: the last $ after all */
+    for (size_t i = pn; i-- > 0;) {
+      if (p[i] == '$') {
+        dollar = p + i;
+        body = i;
+        break;
+      }
+    }
+  }
+  int types = 0, badf = 0;
   if (dollar) {
-    if (options(r, dollar + 1, (size_t)(p + pn - dollar - 1)) != 0) {
-      rule_free(r);
+    if (options(f, r, m, dollar + 1, (size_t)(p + pn - dollar - 1), &types,
+                &badf) != 0) {
       return SKIPPED;
     }
-    pn = (size_t)(dollar - p);
+  } else {
+    options(f, r, m, "", 0, &types, &badf);
   }
-  if (pn >= 2 && p[0] == '/' && p[pn - 1] == '/') {
-    rule_free(r); /* a regex */
-    return SKIPPED;
+  pn = body;
+  if (badf) {
+    return unbad(s, n, bad, badcap) == 0 ? BADFILTER : SKIPPED;
+  }
+  if (regex) {
+    char ere[4096];
+    if (js_regex(p + 1, pn - 2, ere, sizeof ere) != 0 ||
+        !(m->re = malloc(sizeof *m->re))) {
+      return SKIPPED;
+    }
+    if (regcomp(m->re, ere,
+                REG_EXTENDED | REG_NOSUB | (r->matchcase ? 0 : REG_ICASE))) {
+      free(m->re);
+      m->re = NULL;
+      return SKIPPED;
+    }
+    /* pat: what the address must hold (looked for before the regex is
+     * run; its tokens index it) */
+    char lit[256];
+    size_t ln = regex_literal(p + 1, pn - 2, r->matchcase, lit, sizeof lit);
+    if (!(r->text = keep(f, s, n)) || !(r->pat = keep(f, lit, ln))) {
+      regex_free(m->re);
+      m->re = NULL;
+      return SKIPPED;
+    }
+    return TAKEN;
   }
   /* a plain host: the host and those under it */
   int plain = pn > 0 && memchr(p, '.', pn) != NULL;
@@ -272,26 +686,64 @@ static KIND parse(const char *s, size_t n, RULE *r) {
     r->end = 1;
     pn--;
   }
-  if (pn == 0 && !r->domains) {
-    rule_free(r); /* everything: not a rule anyone means */
+  /* everything (nothing, or only stars): only when it's narrowed */
+  size_t stars = 0;
+  while (stars < pn && p[stars] == '*') {
+    stars++;
+  }
+  if (stars == pn && !m->domains && !m->to && !types &&
+      r->table != FILTER_REMOVEPARAM && !r->hide) {
     return SKIPPED;
   }
-  r->pat = malloc(pn + 2);
-  r->text = strndup(s, n);
-  if (!r->pat || !r->text) {
-    rule_free(r);
+  char pat[4096];
+  if (pn + 2 > sizeof pat) {
     return SKIPPED;
   }
   for (size_t i = 0; i < pn; i++) {
-    r->pat[i] = r->matchcase ? p[i] : (char)tolower((unsigned char)p[i]);
+    pat[i] = r->matchcase ? p[i] : (char)tolower((unsigned char)p[i]);
   }
-  r->pat[pn] = '\0';
   /* example.org: up to its end ("example.org.evil" isn't it) */
-  if (plain && r->host && pn && r->pat[pn - 1] != '^') {
-    r->pat[pn] = '^';
-    r->pat[pn + 1] = '\0';
+  if (plain && r->host && pn && pat[pn - 1] != '^') {
+    pat[pn++] = '^';
+  }
+  /* the pattern as the text ends (||host^, /path/x): the text's bytes */
+  if (!(r->text = keep(f, s, n)) ||
+      !(r->pat = pn <= n && !memcmp(r->text + n - pn, pat, pn)
+                     ? r->text + n - pn
+                     : keep(f, pat, pn))) {
+    return SKIPPED;
+  }
+  if (!types && r->table == FILTER_BLOCK && own_host(r)) {
+    r->types |= CTUI_WM_FILTER_DOCUMENT;
   }
   return TAKEN;
+}
+
+/* one line (n bytes, trimmed) as a rule into r (bad: a $badfilter's
+ * rule, BADFILTER) */
+static KIND parse(CTUI_WM_FILTER *f, const char *s, size_t n, FILTER_RULE *r,
+                  char *bad, size_t badcap) {
+  FILTER_MORE m = {0};
+  memset(r, 0, sizeof *r);
+  KIND k = parse_into(f, s, n, r, &m, bad, badcap);
+  if (k == TAKEN && (m.domains || m.to || m.arg || m.re)) {
+    if (!(r->more = hold(f, sizeof m, _Alignof(FILTER_MORE)))) {
+      regex_free(m.re);
+      return SKIPPED;
+    }
+    *r->more = m;
+  }
+  return k;
+}
+
+/* rule text t named by a $badfilter */
+static int badfiltered(const CTUI_WM_FILTER *f, const char *t) {
+  for (int i = 0; i < f->nbad; i++) {
+    if (!strcmp(f->bad[i], t)) {
+      return 1;
+    }
+  }
+  return 0;
 }
 
 int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
@@ -305,7 +757,7 @@ int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
   if (!(sv[f->nsources] = strdup(source ? source : "?"))) {
     return -1;
   }
-  int src = f->nsources++;
+  int src = f->nsources++, rc = 0;
   for (size_t i = 0; i < n;) {
     size_t e = i;
     while (e < n && text[e] != '\n' && text[e] != '\r') {
@@ -319,193 +771,55 @@ int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
       b--;
     }
     i = e + 1;
-    RULE r;
-    KIND kind = parse(text + a, b - a, &r);
+    FILTER_RULE r;
+    char bad[4096];
+    KIND kind = parse(f, text + a, b - a, &r, bad, sizeof bad);
     if (kind == COSMETIC) {
       k.cosmetic++;
     } else if (kind == SKIPPED) {
       k.skipped++;
+    } else if (kind == BADFILTER) {
+      char **x = realloc(f->bad, sizeof *x * (size_t)(f->nbad + 1));
+      if (!x || !(x[f->nbad] = strdup(bad))) {
+        f->bad = x ? x : f->bad;
+        rc = -1;
+        break;
+      }
+      f->bad = x;
+      f->nbad++;
+      for (int j = 0; j < f->n; j++) {
+        if (!strcmp(f->rules[j].text, bad)) {
+          f->rules[j].off = 1;
+        }
+      }
     } else if (kind == TAKEN) {
       if (f->n == f->cap) {
         int cap = f->cap ? f->cap * 2 : 32;
-        RULE *x = realloc(f->rules, sizeof *x * (size_t)cap);
+        FILTER_RULE *x = realloc(f->rules, sizeof *x * (size_t)cap);
         if (!x) {
-          rule_free(&r);
-          if (c) {
-            *c = k;
-          }
-          return -1;
+          regex_free(FILTER_RE(&r));
+          rc = -1;
+          break;
         }
         f->rules = x;
         f->cap = cap;
       }
       r.source = src;
-      f->rules[f->n++] = r;
+      r.off = badfiltered(f, r.text);
+      f->rules[f->n] = r;
+      if (ctui_wm_filter_index(f, f->n) != 0) {
+        regex_free(FILTER_RE(&r));
+        rc = -1;
+        break;
+      }
+      f->n++;
       k.rules++;
     }
   }
   if (c) {
     *c = k;
   }
-  return 0;
-}
-
-/* --- matching --- */
-
-/* a separator (^): not a letter, a digit, _ - . % */
-static int sep(char c) {
-  return !(isalnum((unsigned char)c) || c == '_' || c == '-' || c == '.' ||
-           c == '%');
-}
-
-/* p (with * and ^) matches all of s; lead: or anywhere from its start
- * on (as if p began with *), tail: or only its start (as if p ended in
- * *). One star remembered: O(|p| |s|) at worst */
-static int glob(const char *p, const char *s, int lead, int tail) {
-  const char *sp = lead ? p : NULL, *ss = s;
-  while (*s) {
-    if (!*p && tail) {
-      return 1;
-    }
-    if (*p == '*') {
-      sp = ++p;
-      ss = s;
-      continue;
-    }
-    if (*p && (*p == '^' ? sep(*s) : *p == *s)) {
-      p++;
-      s++;
-      continue;
-    }
-    if (sp) {
-      p = sp;
-      s = ++ss;
-      continue;
-    }
-    return 0;
-  }
-  while (*p == '*' || *p == '^') {
-    p++; /* ^ at the end matches the end */
-  }
-  return !*p;
-}
-
-/* the host of url: its start and its length (0: none) */
-static size_t host_of(const char *url, const char **h) {
-  const char *s = strstr(url, "://");
-  if (!s) {
-    *h = url;
-    return 0;
-  }
-  s += 3;
-  size_t n = strcspn(s, "/?#");
-  const char *at = memchr(s, '@', n);
-  if (at) {
-    n -= (size_t)(at + 1 - s);
-    s = at + 1;
-  }
-  size_t port = 0;
-  while (port < n && s[port] != ':') {
-    port++;
-  }
-  *h = s;
-  return port;
-}
-
-static int pattern(const RULE *r, const char *u) {
-  if (r->host) {
-    const char *h;
-    size_t hn = host_of(u, &h);
-    for (size_t i = 0; i < hn; i++) {
-      if ((i == 0 || h[i - 1] == '.') && glob(r->pat, h + i, 0, !r->end)) {
-        return 1;
-      }
-    }
-    return 0;
-  }
-  return glob(r->pat, u, !r->start, !r->end);
-}
-
-/* page's host (lower case) is d or under it */
-static int under(const char *host, size_t hn, const char *d) {
-  size_t dn = strlen(d);
-  return dn && hn >= dn && !strncmp(host + hn - dn, d, dn) &&
-         (hn == dn || host[hn - dn - 1] == '.');
-}
-
-static int domains(const RULE *r, const char *page) {
-  if (!r->domains) {
-    return 1;
-  }
-  char host[256];
-  const char *h;
-  size_t hn = page ? host_of(page, &h) : 0;
-  if (hn >= sizeof host) {
-    hn = 0;
-  }
-  for (size_t i = 0; i < hn; i++) {
-    host[i] = (char)tolower((unsigned char)h[i]);
-  }
-  host[hn] = '\0';
-  int any_in = 0, in = 0;
-  for (const char *d = r->domains; *d; d += strlen(d) + 1) {
-    if (*d == '~') {
-      if (under(host, hn, d + 1)) {
-        return 0;
-      }
-    } else {
-      any_in = 1;
-      in |= under(host, hn, d);
-    }
-  }
-  return !any_in || in;
-}
-
-static int applies(const RULE *r, const char *lower, const char *url, int third,
-                   const char *page, int type) {
-  return (r->types & type) && (r->party == 0 || (r->party == 2) == third) &&
-         pattern(r, r->matchcase ? url : lower) && domains(r, page);
-}
-
-int ctui_wm_filter_match(const CTUI_WM_FILTER *f, const char *url,
-                         const char *page, int type, char *why, size_t cap) {
-  if (!f || !f->n || !url) {
-    return 0;
-  }
-  size_t n = strlen(url);
-  char stack[2048];
-  char *lower = n < sizeof stack ? stack : malloc(n + 1);
-  if (!lower) {
-    return 0;
-  }
-  memcpy(lower, url, n + 1);
-  for (size_t i = 0; i < n; i++) {
-    lower[i] = (char)tolower((unsigned char)lower[i]);
-  }
-  char a[128], b[128];
-  int third = page && *page &&
-              ctui_wm_cookies_url_site(page, a, sizeof a) == 0 &&
-              (ctui_wm_cookies_url_site(url, b, sizeof b) != 0 || strcmp(a, b));
-  const RULE *hit = NULL;
-  for (int i = 0; i < f->n && !hit; i++) {
-    const RULE *r = &f->rules[i];
-    if (!r->exception && applies(r, lower, url, third, page, type)) {
-      hit = r;
-    }
-  }
-  for (int i = 0; hit && i < f->n; i++) {
-    const RULE *r = &f->rules[i];
-    if (r->exception && applies(r, lower, url, third, page, type)) {
-      hit = NULL;
-    }
-  }
-  if (lower != stack) {
-    free(lower);
-  }
-  if (hit && why && cap) {
-    snprintf(why, cap, "%s (%s)", hit->text, f->sources[hit->source]);
-  }
-  return hit != NULL;
+  return rc;
 }
 
 /* --- the app's --- */

@@ -4,29 +4,39 @@
 #include <stddef.h>
 
 /* What a page may fetch, by filter lists in uBlock Origin's / Adblock
- * Plus's syntax -- the network rules, a subset (the user's call, session
- * 150: a built-in default and the user's own, as uBlock Origin has;
- * scripts and their requests first, the rest is privacy-v1):
+ * Plus's syntax -- the network rules (session 150: a built-in default
+ * and the user's own, as uBlock Origin has; privacy-v1, session 169:
+ * uBlock Origin's whole, indexed for lists of 100 000 rules):
  *
  *   ! a comment                    [Adblock Plus 2.0]  (skipped)
  *   ||analytics.example^           the host and those under it
  *   |https://x.test/a              the address starts so (... | ends so)
  *   /api/event$xhr,1p              anywhere in it; * any run, ^ a
  *                                  separator (or the end)
+ *   /^https?:\/\/[a-z]{8}\.com\//   a regex (JavaScript's: what POSIX's
+ *                                  can't say is skipped)
  *   @@||example.org/js/app.js      an exception: never blocked
  *   example.org  /  0.0.0.0 example.org   a host (hosts-file lines too)
  *
- * Options after $: script, xhr (xmlhttprequest), image, stylesheet (css),
- * subdocument (frame), ping, other -- and ~ before one: all but it --;
- * third-party (3p) / first-party (1p, ~third-party), domain= (from=;
- * a|~b), match-case, important (taken as a plain one). A rule with an
- * option not known is left out (it may mean more than it blocks, as
- * uBlock Origin does); regex rules (/.../) and element hiding (##, #@#,
- * #?#, #$#) too, counted for privacy-v1.
+ * Options after $: the types below (script, xhr / xmlhttprequest, image,
+ * stylesheet / css, subdocument / frame, ping / beacon, media, font,
+ * websocket, object, document / doc, popup / popunder, other, all) --
+ * and ~ before one: all but it --; third-party (3p) / first-party (1p,
+ * ~third-party), strict3p / strict1p (by host, not site), domain= /
+ * from= (the page's: a|~b), to= / denyallow= (the address's),
+ * match-case, important (over exceptions), badfilter (takes the same
+ * rule without it out), reason= (said, ignored); redirect= /
+ * redirect-rule= / removeparam= and an exception's generichide /
+ * specifichide / elemhide are held for privacy-v1's later steps (a
+ * $redirect= one blocks meanwhile). A rule with an option not known is
+ * left out (it may mean more than it blocks, as uBlock Origin does), as
+ * are element hiding (##, #@#, #?#, #$#: counted for pv4).
  *
- * Matching is by the address and the page it's fetched for: a rule
- * blocks when its pattern, its types and its parties all hold and no
- * exception does. */
+ * A rule without types is for all but document and popup -- a host's
+ * own (||host^ and nothing more) for the document too: the page itself
+ * is blocked. Matching is by the address and the page it's fetched for:
+ * a rule blocks when its pattern, its types and its parties all hold and
+ * no exception does (an important one: whatever the exceptions). */
 
 typedef struct CTUI_WM_FILTER CTUI_WM_FILTER;
 
@@ -39,14 +49,21 @@ enum {
   CTUI_WM_FILTER_SUBDOCUMENT = 1 << 4,
   CTUI_WM_FILTER_PING = 1 << 5,
   CTUI_WM_FILTER_OTHER = 1 << 6,
-  CTUI_WM_FILTER_ALL = (1 << 7) - 1,
+  CTUI_WM_FILTER_MEDIA = 1 << 7,
+  CTUI_WM_FILTER_FONT = 1 << 8,
+  CTUI_WM_FILTER_WEBSOCKET = 1 << 9,
+  CTUI_WM_FILTER_OBJECT = 1 << 10,
+  CTUI_WM_FILTER_DOCUMENT = 1 << 11, /* the page itself */
+  CTUI_WM_FILTER_POPUP = 1 << 12,    /* a window a page opens */
+  CTUI_WM_FILTER_ALL = (1 << 13) - 1,
 };
 
 /* the counts of what a list held */
 typedef struct {
   int rules;    /* taken: blocking ones and exceptions */
-  int cosmetic; /* element hiding, left for privacy-v1 */
-  int skipped;  /* a regex, an option not known, a broken line */
+  int cosmetic; /* element hiding, left for privacy-v1's pv4 */
+  int skipped;  /* an option not known, a regex POSIX can't say, a
+                   broken line */
 } CTUI_WM_FILTER_COUNTS;
 
 /* the built-in default list (analytics and beacons a site runs as its

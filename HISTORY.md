@@ -1914,6 +1914,47 @@ Estimate: a session each.
 
 ## Session log
 
+Session 169 (2026-10-08): **ctui-web privacy-v1 planned and pv1 built**
+(PLAN.md's pile item "privacy-v1"; user: "nice work", committed). The user's calls, all
+as recommended: uBO's default subscriptions (EasyList, EasyPrivacy,
+Peter Lowe's, uBlock filters + uBlock Privacy; fetched at run time),
+element hiding generic + site-specific, a blocked page itself gets a
+"blocked" page with Go anyway / trust, cookie management stays apart.
+Found while planning: no Referer is ever sent (plugins/net;
+`document.referrer` is ""), the navigator surface is already flat.
+**pv1, the index** (src/web/filter.c split: filter.c reads lines,
+filter_match.c indexes and matches, filter_internal.h): rules by the
+host they name, by one token of their pattern that an address must
+hold whole (common ones -- http, www, com, js, ... -- avoided), by the
+pages their domain= names (entities, google.*, by the page's public
+suffix), the rest tried always (95 of 119 000). Chains as links (a rule
+in several page buckets), the earliest rule that holds named, as rule
+by rule did. Regex rules: JavaScript's said in POSIX ERE (\d \w \s,
+classes' escapes, (?:, lazy quantifiers dropped; lookarounds, \b,
+backreferences skipped), with the literal they can't match without
+pulled out (looked for with strstr before regexec; its tokens index
+it). Options: the types media / font / websocket / object / document /
+popup / all, strict1p / strict3p, to= / denyallow=, important,
+badfilter, reason=, ___; redirect= (blocks meanwhile), redirect-rule=,
+removeparam, generichide / specifichide / elemhide held in their tables
+for pv4 / pv5. A rule without types: all but document and popup, a
+host's own (||host^, a hosts line) the document too. Measured on
+EasyList + EasyPrivacy + Peter Lowe's + uBO filters + uBO Privacy
+(~119 000 rules; 4.2 MB): 41 ms to read, +13.6 MB (strings in chunks,
+the rare fields behind one pointer, a pattern pointing into its text),
+3.8 us a match warm (8-10 us over 1000 addresses x 3 pages x 5 types
+from real news pages and the lists' hosts; rule by rule: 3.8 ms) --
+0 differ from rule by rule. `ctui_wm_filter_match_all()` (every rule in
+turn, a regex without its literal first) is the measure: tests/filter_test.c
+(20: options, parties, entities, regexes and their literals, a
+made-up list of 800 against 3000 addresses) and the fuzzer compare
+them. Fuzz found two: a line of only `@@` read p[0] past its end; a
+host holding a separator (`a}.ads.example^b`) matched by the pattern
+as far as the separator but looked up whole in the index (now each
+label's host up to each separator in it; the context's host a span of
+the lowered address, not a 256-byte copy) -- both regression tests.
+4962/0, SAN filter, lint 0, fuzz filter 8 min clean.
+
 Session 168 (2026-10-08): **a UI pass over the shell's chrome: what the
 looks don't draw yet, and step 1, the bars** (gui_overhaul.md "Round
 3"). The inventory (the user agreed on the items and the order): drawn

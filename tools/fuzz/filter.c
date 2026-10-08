@@ -1,10 +1,11 @@
-/* ctui-web's filter lists (src/web/filter.c): a list read as it is (its
+/* ctui-web's filter lists (src/web/filter*.c): a list read as it is (its
  * bytes not NUL-ended, as a file's may be cut), then addresses matched
  * against it -- a few of ours and one from the input's end -- for every
- * type, with and without a page; a match always names its rule. */
+ * type, with and without a page; a match always names its rule, and the
+ * index finds what every rule in turn does (the same rule). */
 #include "fuzz.h"
 
-#include "web/filter.h"
+#include "web/filter_internal.h"
 
 static const char *const URLS[] = {"https://analytics.example.com/js/script.js",
                                    "https://www.example.com/api/event",
@@ -14,13 +15,18 @@ static const char *const URLS[] = {"https://analytics.example.com/js/script.js",
                                    "not a url at all",
                                    ""};
 static const char *const PAGES[] = {"https://www.example.com/", NULL,
-                                    "https://sports.news.example/x"};
+                                    "https://sports.news.example/x",
+                                    "https://www.google.co.uk/"};
 
 static void check(const CTUI_WM_FILTER *f, const char *url) {
   for (size_t p = 0; p < sizeof PAGES / sizeof *PAGES; p++) {
-    for (int t = 1; t <= CTUI_WM_FILTER_OTHER; t <<= 1) {
-      char why[160] = "";
-      if (ctui_wm_filter_match(f, url, PAGES[p], t, why, sizeof why)) {
+    for (int t = 1; t <= CTUI_WM_FILTER_POPUP; t <<= 1) {
+      char why[160] = "", all[160] = "";
+      int a = ctui_wm_filter_match(f, url, PAGES[p], t, why, sizeof why);
+      int b = ctui_wm_filter_match_all(f, url, PAGES[p], t, all, sizeof all);
+      FUZZ_CHECK(a == b && !strcmp(why, all),
+                 "the index: %d (%s), every rule: %d (%s)", a, why, b, all);
+      if (a) {
         FUZZ_CHECK(why[0] && strlen(why) < sizeof why,
                    "a match without its rule");
       }

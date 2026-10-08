@@ -6,7 +6,15 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-08, session 168)
+## State (2026-10-08, session 169)
+
+Session 169 (HISTORY.md): **ctui-web privacy-v1 planned** (the pile's
+item; the user's calls in) **and pv1 built, committed**: the filter
+lists indexed (by host, token, domain=), regex rules, uBO's options;
+~119 000 rules of uBO's default lists read in 41 ms, +13.6 MB, a few
+us a match, 0 differ from rule by rule. **Next: pv2** (the filters on
+every fetch, the blocked page, F12's marks).
+
 
 Session 168 (HISTORY.md): **a UI pass over the shell's chrome**
 (gui_overhaul.md "Round 3": what the looks don't draw yet, the user's
@@ -2405,19 +2413,45 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   reorder them.
 
 - **privacy-v1** (user, session 150: "note the full version of this
-  including scripts etc"): the filter lists (src/web/filter.c, session
-  150: a built-in default + the user's file, on linked scripts and the
-  scripts' requests) grown into uBlock Origin's whole: on pictures,
-  sheets, frames and the page itself (the types are there:
-  `$image,stylesheet,subdocument`), element hiding (`##`, counted and
-  left out now), subscribed lists fetched and kept fresh (EasyList,
-  EasyPrivacy, Peter Lowe's: their size wants an index by host / token
-  instead of one-by-one matching), regex rules, `$redirect` /
-  `$removeparam` (tracking parameters off links), a per-site off
-  switch, a view of what each page had blocked (F12's Network marks
-  it). With it the rest of the privacy questions: cookie management
-  (above), `Referer` trimmed across sites, fingerprinting surfaces the
-  engine exposes.
+  including scripts etc"; **planned session 169, the user's calls in,
+  pv1 built** (HISTORY.md session 169), next pv2): the filter lists (src/web/filter.c, session 150: a
+  built-in default + the user's file, on linked scripts and the scripts'
+  requests, matched rule by rule) grown into uBlock Origin's whole.
+  Found while planning: no `Referer` is ever sent (plugins/net, and
+  `document.referrer` is ""), so trimming it is moot; the fingerprint
+  surfaces are already flat (navigator generic, 1 core, no plugins,
+  DPR 1) -- left: `screen` = the viewport, and the HTTP User-Agent
+  `ctui-wm` vs the scripts' `ctui-web`. The user's calls (session 169):
+  uBO's default subscriptions (EasyList, EasyPrivacy, Peter Lowe's,
+  uBlock filters + uBlock Privacy; fetched at run time, never shipped;
+  their scriptlets `##+js` counted and left out); element hiding generic
+  + site-specific (procedural `#?#` counted, left out); a blocked page
+  itself gets a "blocked" page naming the rule, with Go anyway / trust
+  the site; cookie management stays its own item after. Steps:
+  - pv1 (built, session 169): an index -- network rules bucketed by host (`||host^` with no
+    path: a hash of host suffixes) and by a token of their pattern (the
+    longest run of letters/digits not next to a `*`), the address's
+    tokens looked up; regex rules (regcomp; what doesn't compile
+    skipped), `$important` (over exceptions), `$badfilter`,
+    `$document` / `$all`, `$redirect(-rule)` / `$removeparam` parsed
+    for pv5; measured against EasyList + EasyPrivacy (parse time, MB,
+    a match in us).
+  - pv2: on every fetch -- pictures, sheets, frames, the page itself
+    (the blocked page); F12's Network marks a blocked row with its
+    rule; a count in the status bar.
+  - pv3: subscriptions -- a `lists` file in the state folder, each
+    list kept in `lists/`, refreshed in the background past its
+    `! Expires:` (default 4 days), the kept copy offline; `ctui-web
+    filters subscribe URL | unsubscribe | update`.
+  - pv4: element hiding -- a site's own `##` rules as a sheet
+    (`display: none !important`), the generic ones by id / class
+    (hashes checked per element), `#@#`, `$generichide` / `$elemhide`.
+  - pv5: `$removeparam` + a built-in list of tracking parameters
+    (utm_*, fbclid, gclid, ...) off links and navigations; `$redirect`
+    to built-in stand-ins (noop.js, noop.txt, a 1x1 gif / png).
+  - pv6: a per-site off switch (menu + key; `@@||site^$document` in
+    the user's file, as uBO's trusted sites) and the page's blocked
+    list.
 
 - **Qobuz** (moved up, the user, session 129: they have a subscription
   now): **next after ctui-web** -- the 90s-browser n phases' leftovers

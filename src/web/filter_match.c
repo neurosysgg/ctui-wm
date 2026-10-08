@@ -1,0 +1,570 @@
+/* Filter lists (filter.h): the rules indexed and matched. uBlock
+ * Origin's way: a rule is found by the host it names (||host^ and
+ * what follows a separator: the address's host and each host above it
+ * are looked up) or by one token of its pattern (a run of letters,
+ * digits and % that an address matching it must have whole -- a
+ * regex's from the characters it can't match without: the address's
+ * tokens are looked up) or by the pages its domain= names
+ * (the page's host, each above it and its entity -- google.* -- are
+ * looked up); the rest are tried for every address. A rule is
+ * checked whole once found; the earliest that holds is the one named. */
+#define _POSIX_C_SOURCE 200809L
+
+#include "web/filter_internal.h"
+
+#include "web/cookies.h"
+
+#include <ctype.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* an address's tokens are looked up in its first this many bytes */
+#define TOKENS_MAX 8192
+
+uint64_t ctui_wm_filter_hash(const char *s, size_t n) {
+  uint64_t h = 1469598103934665603ull;
+  for (size_t i = 0; i < n; i++) {
+    h = (h ^ (unsigned char)s[i]) * 1099511628211ull;
+  }
+  return h ? h : 1;
+}
+
+/* --- the index --- */
+
+/* key's head in m (made, -1, if it wasn't there): NULL without memory */
+static int *slot(FILTER_MAP *m, uint64_t key) {
+  if ((m->n + 1) * 2 > m->cap) {
+    size_t cap = m->cap ? m->cap * 2 : 64;
+    uint64_t *keys = calloc(cap, sizeof *keys);
+    int *heads = malloc(cap * sizeof *heads);
+    if (!keys || !heads) {
+      free(keys);
+      free(heads);
+      return NULL;
+    }
+    for (size_t i = 0; i < m->cap; i++) {
+      if (m->keys[i]) {
+        size_t j = m->keys[i] & (cap - 1);
+        while (keys[j]) {
+          j = (j + 1) & (cap - 1);
+        }
+        keys[j] = m->keys[i];
+        heads[j] = m->heads[i];
+      }
+    }
+    free(m->keys);
+    free(m->heads);
+    m->keys = keys;
+    m->heads = heads;
+    m->cap = cap;
+  }
+  size_t j = key & (m->cap - 1);
+  while (m->keys[j] && m->keys[j] != key) {
+    j = (j + 1) & (m->cap - 1);
+  }
+  if (!m->keys[j]) {
+    m->keys[j] = key;
+    m->heads[j] = -1;
+    m->n++;
+  }
+  return &m->heads[j];
+}
+
+/* key's head in m, -1 none */
+static int get(const FILTER_MAP *m, uint64_t key) {
+  if (!m->cap) {
+    return -1;
+  }
+  size_t j = key & (m->cap - 1);
+  while (m->keys[j]) {
+    if (m->keys[j] == key) {
+      return m->heads[j];
+    }
+    j = (j + 1) & (m->cap - 1);
+  }
+  return -1;
+}
+
+static int token_char(char c) { return isalnum((unsigned char)c) || c == '%'; }
+
+/* a host's characters (lower case) */
+static int host_char(char c) {
+  return islower((unsigned char)c) || isdigit((unsigned char)c) || c == '.' ||
+         c == '-' || c == '_';
+}
+
+/* the host r names (||host^, ||host/..., ||host:port, ||host|): its
+ * key into *key, 1; 0 not one */
+static int rule_host(const FILTER_RULE *r, uint64_t *key) {
+  if (!r->host || FILTER_RE(r)) {
+    return 0;
+  }
+  char h[256];
+  size_t i = 0;
+  for (; r->pat[i] && i < sizeof h; i++) {
+    h[i] = (char)tolower((unsigned char)r->pat[i]);
+    if (!host_char(h[i])) {
+      break;
+    }
+  }
+  char c = r->pat[i];
+  if (!i || i >= sizeof h ||
+      !(c == '^' || c == '/' || c == ':' || (c == '\0' && r->end))) {
+    return 0;
+  }
+  *key = ctui_wm_filter_hash(h, i);
+  return 1;
+}
+
+/* tokens too common to tell rules apart (each would hold thousands) */
+static const char *const COMMON[] = {
+    "http",   "https",  "www", "com", "net", "org", "js",  "html", "php",
+    "png",    "jpg",    "gif", "css", "cdn", "api", "min", "img",  "static",
+    "assets", "images", "co",  "uk",  "de",  "io",  "v1",  "v2"};
+
+static int common(const char *t, size_t n) {
+  for (size_t i = 0; i < sizeof COMMON / sizeof *COMMON; i++) {
+    if (strlen(COMMON[i]) == n && !strncmp(COMMON[i], t, n)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* the best token of r's pattern -- whole in any address it matches: not
+ * next to a *, at the pattern's start only when it's anchored there, at
+ * its end only when it ends there -- into *key, 1; 0 none */
+static int rule_token(const FILTER_RULE *r, uint64_t *key) {
+  const char *p = r->pat;
+  size_t n = strlen(p);
+  long best = 0;
+  for (size_t i = 0; i < n;) {
+    if (!token_char(p[i])) {
+      i++;
+      continue;
+    }
+    size_t a = i;
+    while (i < n && token_char(p[i])) {
+      i++;
+    }
+    int left = a ? p[a - 1] != '*' : r->host || r->start;
+    int right = i < n ? p[i] != '*' : r->end;
+    char t[256] = "";
+    size_t tn = i - a;
+    if (!left || !right || tn >= sizeof t) {
+      continue;
+    }
+    for (size_t k = 0; k < tn; k++) {
+      t[k] = (char)tolower((unsigned char)p[a + k]);
+    }
+    long score = (long)tn + (common(t, tn) ? 0 : tn > 1 ? 1000 : 100);
+    if (score > best) {
+      best = score;
+      *key = ctui_wm_filter_hash(t, tn);
+    }
+  }
+  return best > 0;
+}
+
+/* rule i put first in the chain at *head: 0, or -1 without memory */
+static int link(CTUI_WM_FILTER *f, int *head, int i) {
+  if (!head) {
+    return -1;
+  }
+  if (f->nlinks == f->caplinks) {
+    int cap = f->caplinks ? f->caplinks * 2 : 256;
+    FILTER_LINK *x = realloc(f->links, sizeof *x * (size_t)cap);
+    if (!x) {
+      return -1;
+    }
+    f->links = x;
+    f->caplinks = cap;
+  }
+  f->links[f->nlinks] = (FILTER_LINK){i, *head};
+  *head = f->nlinks++;
+  return 0;
+}
+
+/* r's domain= names every page it's for (none excluded alone) */
+static int pages_named(const FILTER_RULE *r) {
+  const char *list = FILTER_DOMAINS(r);
+  if (!list || !*list) {
+    return 0;
+  }
+  for (const char *d = list; *d; d += strlen(d) + 1) {
+    if (*d == '~') {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+int ctui_wm_filter_index(CTUI_WM_FILTER *f, int i) {
+  FILTER_RULE *r = &f->rules[i];
+  FILTER_INDEX *x = &f->index[r->table];
+  uint64_t key;
+  int rc = 0;
+  if (rule_host(r, &key)) {
+    rc = link(f, slot(&x->hosts, key), i);
+  } else if (rule_token(r, &key)) {
+    rc = link(f, slot(&x->tokens, key), i);
+  } else if (pages_named(r)) {
+    for (const char *d = FILTER_DOMAINS(r); !rc && *d; d += strlen(d) + 1) {
+      rc = link(f, slot(&x->pages, ctui_wm_filter_hash(d, strlen(d))), i);
+    }
+  } else {
+    rc = link(f, &x->any, i);
+  }
+  x->n += rc == 0;
+  return rc;
+}
+
+void ctui_wm_filter_index_free(CTUI_WM_FILTER *f) {
+  for (int t = 0; t < FILTER_TABLES; t++) {
+    free(f->index[t].hosts.keys);
+    free(f->index[t].hosts.heads);
+    free(f->index[t].tokens.keys);
+    free(f->index[t].tokens.heads);
+    free(f->index[t].pages.keys);
+    free(f->index[t].pages.heads);
+  }
+  free(f->links);
+}
+
+/* --- matching --- */
+
+/* what's fetched, worked out once for all the rules */
+typedef struct {
+  const char *url, *lower; /* lower: in lower case */
+  const char *host;        /* the address's, in lower (hn bytes) */
+  char site[128];
+  char phost[256], psite[128]; /* the page's ("" none) */
+  size_t hn, phn;
+  int third, sthird; /* another site, another host */
+  int type;
+  int all; /* every rule in turn: a regex run without its literal first */
+} CTX;
+
+/* a separator (^): not a letter, a digit, _ - . % */
+static int sep(char c) {
+  return !(isalnum((unsigned char)c) || c == '_' || c == '-' || c == '.' ||
+           c == '%');
+}
+
+/* p (with * and ^) matches all of s; lead: or anywhere from its start
+ * on (as if p began with *), tail: or only its start (as if p ended in
+ * *). One star remembered: O(|p| |s|) at worst */
+static int glob(const char *p, const char *s, int lead, int tail) {
+  const char *sp = lead ? p : NULL, *ss = s;
+  while (*s) {
+    if (!*p && tail) {
+      return 1;
+    }
+    if (*p == '*') {
+      sp = ++p;
+      ss = s;
+      continue;
+    }
+    if (*p && (*p == '^' ? sep(*s) : *p == *s)) {
+      p++;
+      s++;
+      continue;
+    }
+    if (sp) {
+      p = sp;
+      s = ++ss;
+      continue;
+    }
+    return 0;
+  }
+  while (*p == '*' || *p == '^') {
+    p++; /* ^ at the end matches the end */
+  }
+  return !*p;
+}
+
+/* the host of url: its start and its length (0: none) */
+static size_t host_of(const char *url, const char **h) {
+  const char *s = strstr(url, "://");
+  if (!s) {
+    *h = url;
+    return 0;
+  }
+  s += 3;
+  size_t n = strcspn(s, "/?#");
+  const char *at = memchr(s, '@', n);
+  if (at) {
+    n -= (size_t)(at + 1 - s);
+    s = at + 1;
+  }
+  size_t port = 0;
+  while (port < n && s[port] != ':') {
+    port++;
+  }
+  *h = s;
+  return port;
+}
+
+/* url's host into out (lower case, "" none): its length */
+static size_t lower_host(const char *url, char *out, size_t cap) {
+  const char *h;
+  size_t hn = url ? host_of(url, &h) : 0;
+  if (hn >= cap) {
+    hn = 0;
+  }
+  for (size_t i = 0; i < hn; i++) {
+    out[i] = (char)tolower((unsigned char)h[i]);
+  }
+  out[hn] = '\0';
+  return hn;
+}
+
+static int pattern(const FILTER_RULE *r, const CTX *c) {
+  if (FILTER_RE(r)) {
+    return (c->all || !*r->pat ||
+            strstr(r->matchcase ? c->url : c->lower, r->pat)) &&
+           regexec(r->more->re, c->url, 0, NULL, 0) == 0;
+  }
+  const char *u = r->matchcase ? c->url : c->lower;
+  if (r->host) {
+    const char *h;
+    size_t hn = host_of(u, &h);
+    for (size_t i = 0; i < hn; i++) {
+      if ((i == 0 || h[i - 1] == '.') && glob(r->pat, h + i, 0, !r->end)) {
+        return 1;
+      }
+    }
+    return 0;
+  }
+  return glob(r->pat, u, !r->start, !r->end);
+}
+
+/* host (lower case, hn bytes) is d or under it */
+static int under(const char *host, size_t hn, const char *d, size_t dn) {
+  return dn && hn >= dn && !strncmp(host + hn - dn, d, dn) &&
+         (hn == dn || host[hn - dn - 1] == '.');
+}
+
+/* host is under d: d itself, or an entity (google.*: google.com,
+ * www.google.co.uk, ... by the site's public suffix) */
+static int names_host(const char *host, size_t hn, const char *site,
+                      const char *d) {
+  size_t dn = strlen(d);
+  if (dn < 3 || strcmp(d + dn - 2, ".*")) {
+    return under(host, hn, d, dn);
+  }
+  const char *suffix = strchr(site, '.');
+  char full[512];
+  int k = suffix
+              ? snprintf(full, sizeof full, "%.*s%s", (int)(dn - 2), d, suffix)
+              : -1;
+  return k > 0 && (size_t)k < sizeof full && under(host, hn, full, (size_t)k);
+}
+
+/* list (domain= / to=; NULL: any) holds host: one named and none
+ * excluded */
+static int listed(const char *list, const char *host, size_t hn,
+                  const char *site) {
+  if (!list) {
+    return 1;
+  }
+  int any_in = 0, in = 0;
+  for (const char *d = list; *d; d += strlen(d) + 1) {
+    if (*d == '~') {
+      if (names_host(host, hn, site, d + 1)) {
+        return 0;
+      }
+    } else {
+      any_in = 1;
+      in = in || names_host(host, hn, site, d);
+    }
+  }
+  return !any_in || in;
+}
+
+static int parties(int p, const CTX *c) {
+  return !((p & FILTER_1P) && c->third) && !((p & FILTER_3P) && !c->third) &&
+         !((p & FILTER_S1P) && c->sthird) && !((p & FILTER_S3P) && !c->sthird);
+}
+
+static int applies(const FILTER_RULE *r, const CTX *c) {
+  return !r->off && (r->types & c->type) && parties(r->party, c) &&
+         listed(FILTER_DOMAINS(r), c->phost, c->phn, c->psite) &&
+         listed(FILTER_TO(r), c->host, c->hn, c->site) && pattern(r, c);
+}
+
+/* the earliest rule in chain head that holds, if earlier than *best (an
+ * important one's into *imp) */
+static void chain(const CTUI_WM_FILTER *f, int head, const CTX *c, int *best,
+                  int *imp) {
+  for (int l = head; l >= 0; l = f->links[l].next) {
+    int j = f->links[l].rule;
+    const FILTER_RULE *r = &f->rules[j];
+    if (j < (r->important ? *imp : *best) && applies(r, c)) {
+      *(r->important ? imp : best) = j;
+    }
+  }
+}
+
+/* table t's rules for c: the earliest that holds into *best, an
+ * important one's into *imp (INT_MAX none) */
+static void scan(const CTUI_WM_FILTER *f, int t, const CTX *c, int *best,
+                 int *imp) {
+  const FILTER_INDEX *x = &f->index[t];
+  *best = *imp = INT_MAX;
+  if (!x->n) {
+    return;
+  }
+  /* the host from each label on, to its end -- or to a separator in
+   * it, as a rule's ^ / : would match there (a real host has none) */
+  for (size_t i = 0; x->hosts.n && i < c->hn; i++) {
+    for (size_t j = i + 1; (i == 0 || c->host[i - 1] == '.') && j <= c->hn;
+         j++) {
+      if (j == c->hn || sep(c->host[j])) {
+        chain(f, get(&x->hosts, ctui_wm_filter_hash(c->host + i, j - i)), c,
+              best, imp);
+      }
+    }
+  }
+  const char *u = c->lower;
+  for (size_t i = 0; x->tokens.n && u[i] && i < TOKENS_MAX;) {
+    if (!token_char(u[i])) {
+      i++;
+      continue;
+    }
+    size_t a = i;
+    while (u[i] && token_char(u[i])) {
+      i++;
+    }
+    chain(f, get(&x->tokens, ctui_wm_filter_hash(u + a, i - a)), c, best, imp);
+  }
+  /* the page's host and those above it, each as an entity too (its
+   * public suffix as .*) */
+  const char *ps = strchr(c->psite, '.');
+  size_t psn = ps ? strlen(ps) : 0;
+  for (size_t i = 0; x->pages.n && i < c->phn; i++) {
+    if (i && c->phost[i - 1] != '.') {
+      continue;
+    }
+    const char *h = c->phost + i;
+    size_t hn = c->phn - i;
+    chain(f, get(&x->pages, ctui_wm_filter_hash(h, hn)), c, best, imp);
+    if (psn && hn > psn && !strcmp(h + hn - psn, ps)) {
+      char e[260];
+      size_t en = hn - psn;
+      memcpy(e, h, en);
+      memcpy(e + en, ".*", 2);
+      chain(f, get(&x->pages, ctui_wm_filter_hash(e, en + 2)), c, best, imp);
+    }
+  }
+  chain(f, x->any, c, best, imp);
+}
+
+/* c made for url, page, type (lower: url's lower-case copy) */
+static void context(CTX *c, const char *url, const char *lower,
+                    const char *page, int type) {
+  memset(c, 0, sizeof *c);
+  c->url = url;
+  c->lower = lower;
+  c->type = type;
+  c->hn = host_of(lower, &c->host);
+  c->phn = lower_host(page, c->phost, sizeof c->phost);
+  int a =
+      c->phn && ctui_wm_cookies_url_site(page, c->psite, sizeof c->psite) == 0;
+  int b = ctui_wm_cookies_url_site(url, c->site, sizeof c->site) == 0;
+  if (!a) {
+    c->psite[0] = '\0';
+  }
+  if (!b) {
+    c->site[0] = '\0';
+  }
+  c->third = a && (!b || strcmp(c->psite, c->site));
+  c->sthird = c->phn && (c->phn != c->hn || strncmp(c->phost, c->host, c->hn));
+}
+
+/* url (n bytes) in lower case: stack's when it fits, else malloc'd
+ * (NULL without memory) */
+static char *lowered(const char *url, size_t n, char *stack, size_t cap) {
+  char *lower = n < cap ? stack : malloc(n + 1);
+  if (lower) {
+    for (size_t i = 0; i <= n; i++) {
+      lower[i] = (char)tolower((unsigned char)url[i]);
+    }
+  }
+  return lower;
+}
+
+static int named(const CTUI_WM_FILTER *f, int hit, char *why, size_t cap) {
+  if (hit != INT_MAX && why && cap) {
+    snprintf(why, cap, "%s (%s)", f->rules[hit].text,
+             f->sources[f->rules[hit].source]);
+  }
+  return hit != INT_MAX;
+}
+
+int ctui_wm_filter_match(const CTUI_WM_FILTER *f, const char *url,
+                         const char *page, int type, char *why, size_t cap) {
+  if (!f || !f->n || !url) {
+    return 0;
+  }
+  size_t n = strlen(url);
+  char stack[2048];
+  char *lower = lowered(url, n, stack, sizeof stack);
+  if (!lower) {
+    return 0;
+  }
+  CTX c;
+  context(&c, url, lower, page, type);
+  int best, imp, hit;
+  scan(f, FILTER_BLOCK, &c, &best, &imp);
+  hit = imp != INT_MAX ? imp : best;
+  if (hit != INT_MAX && imp == INT_MAX) {
+    int a, ai;
+    scan(f, FILTER_ALLOW, &c, &a, &ai);
+    if (a != INT_MAX || ai != INT_MAX) {
+      hit = INT_MAX;
+    }
+  }
+  if (lower != stack) {
+    free(lower);
+  }
+  return named(f, hit, why, cap);
+}
+
+int ctui_wm_filter_match_all(const CTUI_WM_FILTER *f, const char *url,
+                             const char *page, int type, char *why,
+                             size_t cap) {
+  if (!f || !f->n || !url) {
+    return 0;
+  }
+  size_t n = strlen(url);
+  char stack[2048];
+  char *lower = lowered(url, n, stack, sizeof stack);
+  if (!lower) {
+    return 0;
+  }
+  CTX c;
+  context(&c, url, lower, page, type);
+  c.all = 1;
+  int best = INT_MAX, imp = INT_MAX, allowed = 0;
+  for (int i = 0; i < f->n; i++) {
+    const FILTER_RULE *r = &f->rules[i];
+    if ((r->table == FILTER_BLOCK || r->table == FILTER_ALLOW) &&
+        applies(r, &c)) {
+      if (r->table == FILTER_ALLOW) {
+        allowed = 1;
+      } else if (r->important) {
+        imp = imp < i ? imp : i;
+      } else {
+        best = best < i ? best : i;
+      }
+    }
+  }
+  if (lower != stack) {
+    free(lower);
+  }
+  int hit = imp != INT_MAX ? imp : allowed ? INT_MAX : best;
+  return named(f, hit, why, cap);
+}

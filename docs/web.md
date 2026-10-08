@@ -452,10 +452,22 @@ where you've said so.
   Plausible, Matomo, Umami, Google's, Cloudflare's beacon) and yours in
   `~/.local/state/ctui-web/filters`: `||host.example^` (a host and those
   under it), `/path/part` (anywhere in an address; `*` any run, `^` a
-  separator), `|https://...` (it starts so), `$script,xhr,image,ping,
-  1p,3p,domain=a.example|~b.example` options, `@@` before an exception,
-  plain hosts and hosts-file lines; element hiding (`##`) and regexes
-  are counted and left out. `ctui-web filters` says what's held,
+  separator), `|https://...` (it starts so), `/regex/` (JavaScript's;
+  one with lookarounds, `\b` or backreferences is left out), `@@` before
+  an exception, plain hosts and hosts-file lines. uBlock Origin's
+  options: the types (`script`, `xhr`, `image`, `stylesheet`,
+  `subdocument`, `ping`, `media`, `font`, `websocket`, `object`,
+  `document`, `popup`, `other`, `all`; `~` before one: all but it),
+  `1p` / `3p`, `strict1p` / `strict3p` (by host), `domain=a.example|
+  ~b.example|google.*`, `to=` / `denyallow=` (the address's host),
+  `match-case`, `important` (over exceptions), `badfilter`. A rule
+  without types is for everything but the page itself -- unless it's
+  only a host (`||host.example^`, a hosts-file line). `redirect=`,
+  `removeparam=` and element hiding (`##`) are read and kept for later
+  (a `redirect=` rule blocks meanwhile); a rule with an option not
+  known is left out. Lists of 100 000 rules are fine (EasyList,
+  EasyPrivacy and uBlock Origin's own: ~40 ms to read, ~14 MB, a few
+  microseconds an address). `ctui-web filters` says what's held,
   `filters test URL [PAGE] [TYPE]` which rule blocks an address, and
   `filters default off|on` turns the built-in list off (a `! default:
   off` line in your file).

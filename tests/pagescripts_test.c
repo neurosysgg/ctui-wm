@@ -992,7 +992,7 @@ static void test_filter_rules(void) {
   CTUI_WM_FILTER *f = ctui_wm_filter_new();
   CTUI_WM_FILTER_COUNTS c;
   ctui_wm_filter_add(f, LIST, sizeof LIST - 1, "test", &c);
-  CTUI_TEST_ASSERT(c.rules == 10 && c.cosmetic == 1 && c.skipped == 2,
+  CTUI_TEST_ASSERT(c.rules == 11 && c.cosmetic == 1 && c.skipped == 1,
                    "rules taken, element hiding and the rest counted");
   char why[160];
   const char *pg = "https://www.example.test/";

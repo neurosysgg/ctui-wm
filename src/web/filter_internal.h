@@ -1,0 +1,119 @@
+#ifndef CTUI_WM_WEB_FILTER_INTERNAL_H
+#define CTUI_WM_WEB_FILTER_INTERNAL_H
+
+/* The filter lists (filter.h), split by concern: filter.c (a list's
+ * lines read into rules, the app's lists), filter_match.c (the index and
+ * matching). What they share; private to src/web/filter*.c and the
+ * tests. */
+
+#include "web/filter.h"
+
+#include <regex.h>
+#include <stdint.h>
+
+/* what a rule does: the table it's indexed in */
+enum {
+  FILTER_BLOCK,       /* blocks (a $redirect= one too: pv5 answers it) */
+  FILTER_ALLOW,       /* @@: an exception */
+  FILTER_REDIRECT,    /* $redirect-rule=: only where another blocks (pv5) */
+  FILTER_REMOVEPARAM, /* $removeparam (pv5) */
+  FILTER_HIDE,        /* @@...$generichide / elemhide (pv4) */
+  FILTER_TABLES
+};
+
+/* a rule's parties (all said must hold) */
+enum {
+  FILTER_1P = 1,  /* the same site as the page */
+  FILTER_3P = 2,  /* another site */
+  FILTER_S1P = 4, /* strict1p: the same host */
+  FILTER_S3P = 8, /* strict3p: another host */
+};
+
+/* $generichide / $elemhide (FILTER_HIDE's) */
+enum {
+  FILTER_HIDE_GENERIC = 1,  /* generichide, ghide */
+  FILTER_HIDE_SPECIFIC = 2, /* specifichide, shide */
+  FILTER_HIDE_ALL = 3,      /* elemhide, ehide */
+};
+
+/* what few rules have */
+typedef struct {
+  /* domain= (the page's) and to= / denyallow= (the address's, a
+   * denyallow one as ~): names, NUL after each, an empty one at the end;
+   * ~ kept before an excluded one; NULL none */
+  char *domains, *to;
+  char *arg;   /* $redirect='s resource, $removeparam's value (NULL none) */
+  regex_t *re; /* a /regex/ rule's */
+} FILTER_MORE;
+
+typedef struct {
+  char *pat;           /* * and ^ as they are; lower case unless matchcase (a
+                          regex's: what an address must hold, "" not known) */
+  char *text;          /* the rule as written */
+  FILTER_MORE *more;   /* NULL: none of it */
+  int source;          /* in f->sources */
+  unsigned types : 13, /* CTUI_WM_FILTER_* */
+      table : 3,       /* FILTER_* */
+      party : 4,       /* FILTER_1P ... (0: any) */
+      hide : 2,        /* FILTER_HIDE_* (FILTER_HIDE's) */
+      host : 1, start : 1, end : 1, matchcase : 1, important : 1,
+      exception : 1, /* @@ (FILTER_ALLOW's, or an exempting one in
+                        FILTER_REDIRECT / FILTER_REMOVEPARAM) */
+      off : 1;       /* a $badfilter took it out */
+} FILTER_RULE;
+
+/* a rule's FILTER_MORE fields (NULL: none) */
+#define FILTER_RE(r) ((r)->more ? (r)->more->re : NULL)
+#define FILTER_DOMAINS(r) ((r)->more ? (r)->more->domains : NULL)
+#define FILTER_TO(r) ((r)->more ? (r)->more->to : NULL)
+#define FILTER_ARG(r) ((r)->more ? (r)->more->arg : NULL)
+
+/* a bucket's chain: a rule and the next link (-1 none) */
+typedef struct {
+  int rule, next;
+} FILTER_LINK;
+
+/* an index bucket's head by a key's hash (open addressing, 0 = empty) */
+typedef struct {
+  uint64_t *keys;
+  int *heads;
+  size_t cap, n;
+} FILTER_MAP;
+
+/* a table's rules: by the host they name (||host^...), by a token of
+ * their pattern, by the pages their domain= names (each), or none
+ * (checked for every address) */
+typedef struct {
+  FILTER_MAP hosts, tokens, pages;
+  int any; /* the head of the rules with none */
+  int n;
+} FILTER_INDEX;
+
+/* the rules' strings, allocated in chunks and freed together */
+typedef struct FILTER_CHUNK FILTER_CHUNK;
+
+struct CTUI_WM_FILTER {
+  FILTER_RULE *rules;
+  int n, cap;
+  FILTER_INDEX index[FILTER_TABLES];
+  FILTER_LINK *links;
+  int nlinks, caplinks;
+  FILTER_CHUNK *chunks;
+  char **sources;
+  int nsources;
+  char **bad; /* $badfilter rules' texts without it */
+  int nbad;
+};
+
+/* a string's hash for the index (never 0) */
+uint64_t ctui_wm_filter_hash(const char *s, size_t n);
+/* rule i (in f->rules) put in its table's index: 0, or -1 without
+ * memory (it stays out) */
+int ctui_wm_filter_index(CTUI_WM_FILTER *f, int i);
+void ctui_wm_filter_index_free(CTUI_WM_FILTER *f);
+/* ctui_wm_filter_match by every rule in turn, no index: the tests' and
+ * the fuzzer's measure of the index */
+int ctui_wm_filter_match_all(const CTUI_WM_FILTER *f, const char *url,
+                             const char *page, int type, char *why, size_t cap);
+
+#endif

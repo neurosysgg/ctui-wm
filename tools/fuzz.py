@@ -409,7 +409,15 @@ def seeds(name):
                 b"end.example/x.js|\nhttps://www.example.com/api/event",
                 b"||analytics.$script,xhr,ping,image\r\n/api/event^$xhr,ping"
                 b"\r\n127.0.0.1 localhost\r\n#hosts comment\r\n*$domain=a|~b",
-                from_src[from_src.find(b"||analytics"):][:3000]]
+                from_src[from_src.find(b"||analytics"):][:3000],
+                b"/^https?:\\/\\/[a-z]{8}\\.com\\/[0-9a-z]{1,4}\\.js$/$script,3p\n"
+                b"/colou?r(ab)?\\.[^\\/]+/\n/x|y/\n/(?=a)b/\n"
+                b"||ads.example^$important\n@@||ads.example^\n"
+                b"/b.js$badfilter\n/b.js\n*$3p,denyallow=a.example,"
+                b"domain=google.*|~mail.google.*\n/s$strict3p,to=~x.test\n"
+                b"||r.example^$redirect=noop.js\n$removeparam=utm_source\n"
+                b"@@||e.example^$generichide\n||d.example^$document,popup\n"
+                b"/m$media,font,websocket,~object,reason=x,___\n"]
     if name == "webhome":
         from_src = read(os.path.join(ROOT, "apps", "web", "home.c"))
         return [b"<p><ctui-search size=20 site=d></ctui-search>"
