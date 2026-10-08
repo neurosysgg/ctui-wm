@@ -253,6 +253,28 @@ access logs, Range.
   NoDiscardTest) over `remote/src/` -- a site runs them over its own tree
   (the neuroSYS site has copies); copying them in is the user's call.
 
+## Built (session 166, part 2: the live page)
+
+The user's pick after v1. `public/assets/js/remote.js` (plain JS, no
+build, like the stylesheet): the page asks for itself again as
+phpanta's fragment (`X-Requested-With`: `<title>` + `<main>`) every
+`<main data-poll>` ms (2 s `/`, 10 s `/apps`), only while visible, at
+once on coming back (and from Safari's back/forward cache), and swaps
+in only the parts of `<main>` that changed (keyed by id / tag + class,
+compared by their serialised HTML). Presses are the forms' own POSTs
+sent from the script: fetch follows ctui-remote's 303, so the answer is
+already the page after the press; a poll 300 ms later catches a slow
+effect. Header links go the same way with pushState. An answer that
+isn't a page (an expired token's 403) reloads; no answer greys the
+page. Rendering stays in PHP only: no second copy of the cards in JS.
+`Asset.php` links the script and stylesheet by content (ctui-remote's
+`v-XXXXXXXX` segment: immutable, a change reaches the phone at once).
+`/` with `Accept: application/json` answers `StateJson` (Vary: Accept).
+PHPUnit 12 / 100. No browser here to run the script: `node --check`,
+the server's half checked live (stamped assets immutable, the fragment,
+the JSON from the real desktop); the script user-confirmed on the
+iPhone.
+
 ## Open
 
 - **The allowlist**: v1's is above (session 165); whatever the remote can
@@ -261,9 +283,9 @@ access logs, Range.
   get-text, pixels through shot.so), typing into windows; a JSON
   representation, later `vnd.ctui+json` (then ctui-console,
   notes/web-console.md, sees it too); the other outputs / per-app
-  volume; the page refreshing itself (a little script, or a long-lived
-  reply below).
-- Pushing screen changes instead of polling: a long-lived CGI reply
-  (FileBody flushes); check how it behaves before relying on it.
+  volume.
+- Pushing changes instead of polling (the page polls every 2 s, ~31 ms
+  of php-cgi each): a long-lived CGI reply (FileBody flushes); check
+  how it behaves before relying on it.
 - The global TLS mutex: fine for one phone; per-connection contexts with
   mbedtls threading if more.

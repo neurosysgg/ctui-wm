@@ -27,6 +27,7 @@ use Phpanta\View\Html\HtmlAttribute;
 use Phpanta\View\Html\HtmlTag;
 use Phpanta\View\Html\LinkRel;
 use Phpanta\View\Html\MetaName;
+use Phpanta\View\Html\ScriptType;
 use Phpanta\View\Html\ViewportContent;
 use Phpanta\View\Html\Vocabulary;
 use Phpanta\View\Shell;
@@ -42,9 +43,6 @@ use Phpanta\View\View;
  */
 final class Remote extends App implements Shell
 {
-    /** The stylesheet: a plain file, served by ctui-remote; there is no build. */
-    private const string STYLESHEET = '/assets/css/remote.css';
-
     /**
      * @return string
      */
@@ -109,7 +107,8 @@ final class Remote extends App implements Shell
     }
 
     /**
-     * The page around every view: sized for a phone, the stylesheet, the view.
+     * The page around every view: sized for a phone, the stylesheet, the view, and the script
+     * that keeps it up to date (the page works without it: every button is a form).
      *
      * @param View     $view
      * @param Language $language
@@ -127,9 +126,14 @@ final class Remote extends App implements Shell
                     new Element(HtmlTag::Title)->containing($view->pageTitle()),
                     new Element(HtmlTag::Link)
                         ->attr(HtmlAttribute::Rel, LinkRel::Stylesheet)
-                        ->attr(HtmlAttribute::Href, self::STYLESHEET),
+                        ->attr(HtmlAttribute::Href, Asset::Stylesheet->address()),
                 ),
-                new Element(HtmlTag::Body)->containing($view->content()),
+                new Element(HtmlTag::Body)->containing(
+                    $view->content(),
+                    new Element(HtmlTag::Script)
+                        ->attr(HtmlAttribute::Type, ScriptType::Module)
+                        ->attr(HtmlAttribute::Src, Asset::Script->address()),
+                ),
             ),
         );
     }

@@ -3,6 +3,10 @@
 The phone's side of the remote control ([docs/remote.md](../docs/remote.md)):
 a [Phpanta](https://github.com/neurosysgg/phpanta) app that `ctui-remote`
 runs as `php-cgi`, as you, for a device whose client certificate it pinned.
+The pages are drawn by the server only; the script fetches them again as
+phpanta's fragments (`X-Requested-With`) and swaps what changed, at the
+pace a page's `<main data-poll>` asks for. Assets are linked by content
+(`Asset.php`: `/assets/js/v-XXXXXXXX/...`, immutable at ctui-remote).
 It talks to the running supervisor over its hub
 (`$XDG_RUNTIME_DIR/ctui-wm/hub.sock`, one JSON object per line), the way the
 widgets do: a read says hello as a widget role (`windows`, `media`,
@@ -12,6 +16,8 @@ widgets do: a read says hello as a widget role (`windows`, `media`,
 autoload.php            the framework, then CtuiRemote\ -> src/CtuiRemote/, then the app
 public/index.php        the front controller (ctui-remote's `root` is public/)
 public/assets/css/      the stylesheet, hand-written, no build
+public/assets/js/       remote.js: the page follows the desktop (fetches its fragment,
+                        swaps the cards that changed; presses sent from it), no build
 src/CtuiRemote/
   Remote.php            the app: routes, the page shell
   Hub.php               the hub client

@@ -13,6 +13,8 @@ use CtuiRemote\Desktop\WindowAction;
 use CtuiRemote\IconShelf;
 use CtuiRemote\RemotePath;
 use CtuiRemote\RemoteText;
+use Phpanta\Http\RequestHeader;
+use Phpanta\Support\BareArray;
 use Phpanta\Support\Collection;
 use Phpanta\Text\Translatable;
 use Phpanta\View\Html\Element;
@@ -27,6 +29,9 @@ use Phpanta\View\View;
  */
 final class HomeView extends View
 {
+    /** How often the page is fetched again while it is open, in ms. */
+    public const int POLL_MS = 2000;
+
     /**
      * @param DesktopState|null        $state    Null: the hub did not answer.
      * @param Ui                       $ui
@@ -49,6 +54,17 @@ final class HomeView extends View
     }
 
     /**
+     * The same address answers data to a client that asks for JSON.
+     *
+     * @return list<RequestHeader>
+     */
+    #[BareArray('spread into Vary::on(), as View::varyOn() declares it')]
+    public function varyOn(): array
+    {
+        return [RequestHeader::Accept];
+    }
+
+    /**
      * @return Node
      */
     public function content(): Node
@@ -56,10 +72,10 @@ final class HomeView extends View
         $top = Chrome::top(RemoteText::Desktop, RemotePath::Home, RemotePath::Apps, RemoteText::Apps);
 
         if ($this->state === null) {
-            return new Element(HtmlTag::Main)->containing($top, Ui::note(RemoteText::Unreachable));
+            return self::main()->containing($top, Ui::note(RemoteText::Unreachable));
         }
 
-        return new Element(HtmlTag::Main)->containing(
+        return self::main()->containing(
             $top,
             Notices::of($this->messages),
             $this->media($this->state),
@@ -67,6 +83,17 @@ final class HomeView extends View
             $this->windows($this->state),
             $this->session(),
         );
+    }
+
+    /**
+     * The page's `<main>`: fetched again every {@link self::POLL_MS} by the script, so it follows
+     * the desktop (and comes back by itself once ctui-wm answers again).
+     *
+     * @return Element
+     */
+    private static function main(): Element
+    {
+        return new Element(HtmlTag::Main)->attr(RemoteAttribute::Poll, self::POLL_MS);
     }
 
     /**

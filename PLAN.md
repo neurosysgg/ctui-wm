@@ -22,7 +22,12 @@ the phone. Then set up on the user's desktop (their config, firewalld
 needs 8443 opened for the LAN; Apache on 80/443 untouched) and
 **user-confirmed on the iPhone** (a re-made client certificate needed
 its new fingerprint in `devices`; a refused handshake is now logged as
-a warning): r1-r5 committed together. **Next: the user's pick.**
+a warning): r1-r5 committed together (d4082af). Then the user's pick,
+**the live page, user-confirmed on the phone and committed**: remote.js
+fetches the page's fragment every 2 s and swaps the changed cards,
+presses without a reload; assets linked by content; `/` as JSON for
+`Accept: application/json` (server_remote_control.md "Built (session
+166, part 2)"). **Next: the user's pick.**
 Open, the user's call: copying phpanta's
 rule tests (the neuroSYS site's GuidelineTest / BoundaryTest /
 NoDiscardTest) into `remote/test/`.

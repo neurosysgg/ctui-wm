@@ -238,3 +238,13 @@ meter.muted {
   text-align: left;
   font-weight: 500;
 }
+
+/* the script's states: a press on its way, the desktop out of reach */
+button.busy {
+  opacity: 0.55;
+}
+
+body.offline main {
+  opacity: 0.5;
+  transition: opacity 0.3s;
+}

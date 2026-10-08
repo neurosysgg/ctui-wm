@@ -22,6 +22,10 @@ use Phpanta\View\View;
  */
 final class AppsView extends View
 {
+    /** How often the list is fetched again: icons ctui-wm was still looking up fill in, a new
+     * install shows. Seldom, since each fetch rescans the apps. */
+    public const int POLL_MS = 10000;
+
     /**
      * @param Collection<Launchable>|null $apps     Null: the hub did not answer, or has no launcher.
      * @param Ui                          $ui
@@ -51,16 +55,24 @@ final class AppsView extends View
         $top = Chrome::top(RemoteText::Apps, RemotePath::Apps, RemotePath::Home, RemoteText::Back);
 
         if ($this->apps === null || $this->apps->isEmpty()) {
-            return new Element(HtmlTag::Main)->containing($top, Ui::note(RemoteText::NoApps));
+            return self::main()->containing($top, Ui::note(RemoteText::NoApps));
         }
 
-        return new Element(HtmlTag::Main)->containing(
+        return self::main()->containing(
             $top,
             Notices::of($this->messages),
             new Element(HtmlTag::Ul)->attr(HtmlAttribute::ClassName, 'rows apps')->containing(
                 ...$this->apps->map(fn(Launchable $app): Element => $this->app($app))->toValues(),
             ),
         );
+    }
+
+    /**
+     * @return Element
+     */
+    private static function main(): Element
+    {
+        return new Element(HtmlTag::Main)->attr(RemoteAttribute::Poll, self::POLL_MS);
     }
 
     /**

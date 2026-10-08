@@ -71,8 +71,10 @@ To lock a lost phone out, take its line out of `devices` and reload.
 
 ## What the phone can do
 
-The main page (`/`) shows, each read from ctui-wm when the page loads
-(it doesn't refresh by itself: pull down, or tap Refresh):
+The main page (`/`) shows, each read from ctui-wm, and follows the
+desktop by itself while it's open (every 2 seconds, and at once when you
+come back to it; a press shows its result right away). Greyed out means
+the desktop isn't reachable just then:
 
 | card | shows | buttons |
 |---|---|---|
@@ -97,6 +99,14 @@ certificate along with any page's request).
 
 What's needed in the config: `"media"`, `"volume"`, `"windows"` and
 `"launcher"`, each for its card; one that's off shows as empty.
+
+Without JavaScript the page still works: every button is a form, and the
+page reloads after a press (then it doesn't follow by itself: Refresh).
+
+The same page is data for a client that asks for it (`Accept:
+application/json`): `{"reachable", "player", "sink", "windows"}`, the
+fields as the page shows them, `icon` an address on the server. What a
+client can then do is the page's forms, with the token a page gave it.
 
 ## What it serves
 

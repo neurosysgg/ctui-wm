@@ -277,6 +277,76 @@ final class RemoteTest extends TestCase
         self::assertSame(1, substr_count($body, '<img '));
     }
 
+    /**
+     * The page links its stylesheet and script by content, and tells the script how often to
+     * fetch it again; the apps page less often.
+     *
+     * @return void
+     */
+    public function testThePageNamesItsAssetsByContentAndItsPolling(): void
+    {
+        $this->desktop();
+        $body = self::answer(self::get('/'))->body();
+        $apps = self::answer(self::get('/apps'))->body();
+
+        foreach (['css/remote.css', 'js/remote.js'] as $asset) {
+            [$dir, $name] = explode('/', $asset);
+            $stamp = substr(hash_file('sha256', dirname(__DIR__) . '/public/assets/' . $asset), 0, 8);
+            self::assertStringContainsString("/assets/{$dir}/v-{$stamp}/{$name}", $body);
+        }
+
+        self::assertStringContainsString('<script type="module" src="/assets/js/v-', $body);
+        self::assertStringContainsString('<main data-poll="2000">', $body);
+        self::assertStringContainsString('<main data-poll="10000">', $apps);
+    }
+
+    /**
+     * What the script fetches: the page as a fragment, its title and its <main>, no document.
+     *
+     * @return void
+     */
+    public function testTheScriptGetsTheFragment(): void
+    {
+        $this->desktop();
+        $fragment = self::answer(self::get('/')->with(RequestHeader::RequestedWith, 'XMLHttpRequest'))->body();
+
+        self::assertStringStartsWith('<title>Desktop — ctui-remote</title>', $fragment);
+        self::assertStringContainsString('<main data-poll="2000">', $fragment);
+        self::assertStringNotContainsString('<html', $fragment);
+        self::assertStringNotContainsString('<script', $fragment);
+    }
+
+    /**
+     * The page as data, for a client asking for JSON; without ctui-wm, a 503 that says so.
+     *
+     * @return void
+     */
+    public function testThePageIsDataToAClientThatAsks(): void
+    {
+        $this->desktop();
+        $answer = self::answer(self::get('/')->with(RequestHeader::Accept, 'application/json'));
+        $state  = json_decode($answer->body(), true);
+
+        self::assertSame(HttpStatusCode::Ok, $answer->status());
+        self::assertSame('application/json', $answer->header(ResponseHeader::ContentType)?->value->render());
+        self::assertSame('Accept', $answer->header(ResponseHeader::Vary)?->value->render());
+        self::assertTrue($state['reachable']);
+        self::assertSame(['name' => 'org.mpris.MediaPlayer2.player', 'identity' => 'Player', 'title' => 'Song',
+            'artist' => 'Singer', 'playing' => true, 'can_previous' => false, 'can_next' => true], $state['player']);
+        self::assertSame(['name' => 'speakers', 'label' => 'Speakers', 'percent' => 40, 'muted' => false], $state['sink']);
+        self::assertSame(['terminal', 'w1', 'w2'], array_column($state['windows'], 'id'));
+        self::assertSame([false, true, true], array_column($state['windows'], 'closable'));
+        self::assertNull($state['windows'][1]['icon']);
+
+        $this->hub?->stop();
+        $this->hub = null;
+        putenv('XDG_RUNTIME_DIR=' . sys_get_temp_dir() . '/ctui-remote-test-none');
+        $down = self::answer(self::get('/')->with(RequestHeader::Accept, 'application/json'));
+
+        self::assertSame(HttpStatusCode::ServiceUnavailable, $down->status());
+        self::assertSame('{"reachable":false}', $down->body());
+    }
+
     // ───────────────────────── fixtures ─────────────────────────
 
     private function desktop(): void

@@ -1947,7 +1947,17 @@ on the iPhone**. Two snags on the way, both seen in the log: Safari not
 offering the certificate (the identity profile; quietly a "connection
 lost"), then a re-made client certificate whose new fingerprint wasn't
 in `devices`; a refused handshake was only logged with `-v` -- now a
-warning, as docs/remote.md promised. r1-r5 committed together.
+warning, as docs/remote.md promised. r1-r5 committed together
+(d4082af). Then **part 2, the user's pick: the live page**
+(user-confirmed on the phone, committed): `remote.js` (no build) fetches the
+page as phpanta's fragment at the pace of `<main data-poll>` (2 s, the
+apps 10 s; only while visible) and swaps only the changed parts of
+`<main>`; presses sent from it (fetch follows the 303: the answer is the
+page after the press); `Asset.php` (content-stamped links, immutable at
+ctui-remote); `/` as JSON (`StateJson`). Rendering stays in PHP: JSON
+for other clients, not for the page. PHPUnit 12 / 100; the server's
+half checked live; the script on the user's iPhone (no browser
+here).
 
 Session 165 (2026-10-07, alongside 163-164's ctui-mus work): **the
 remote control's server built** (`server_remote_control.md` "Build plan
