@@ -362,6 +362,105 @@ are another repo's (`ELSEWHERE`). Installed with the rest when built.
   look), a real camera RAW (none on disk; lightcraft's own tests cover
   their corpus).
 
+## Built (session 162): the photo editor, ctui-photo
+
+The user's calls (session 162, before bed; all as recommended): v1 is
+**one picture with its History** (Photoshop 5's window: menus, the tool
+palette, the canvas, docked Navigator / Info / Color / History;
+adjustments and photocraft's filters in dialogs with live previews,
+Camera Raw from lightcraft for RAW files and as a filter; marquee,
+lassos, wand, crop, brush / pencil / eraser, bucket, gradient,
+eyedropper; **no layers**, no new crates); **kitty's pixel mouse added to
+ctui** (mode 1016); **commits local, nothing pushed** (ctui-rs and
+../ctui committed, ctui-wm left for the user's look, the ctui pointer
+bump waiting on the push); the palettes **docked** in PS5's arrangement.
+
+**ctui-rs** (09d9455, ccc4ea6; local): photocraft pinned as a second
+shallow submodule at 909efc0 (the rev the deep-dive read); one staticlib
+`crates/photo` (two Rust staticlibs can't share one .so: each brings its
+std) + `include/ctuirs/photo.h`:
+- `load.rs`: file -> develop's linear source, copied from lightcraft's
+  engine (`files.rs`; less its engine-private Sony `fit_preview`), and the
+  picture being edited -> linear (Camera Raw as a filter).
+- `dev.rs`: a session (an `Arc` source + `StageCache`): get / set by
+  control id, partial JSON merged, reset or Auto (lightcraft's
+  `auto_tone`), renders fitting a box (draft or full) with the
+  histogram; `controls_json()` the 114 controls with their sections and
+  slider tracks.
+- `catalog.rs`: the Filter / Adjustments menus as JSON -- every item's
+  menu, label, the JSON it sends with hidden fields filled, its dialog's
+  params (ranges from photocraft's engine tables, serde names), "global"
+  from `FilterParams::is_global()`; Filter Gallery's 47 looks as Photoshop
+  5's menus (Artistic, Brush Strokes, Sketch, Texture); adjustments in
+  Photoshop's dialog units.
+- `fx.rs`: apply an item on 8-bit RGBA inside a mask, cancellable
+  (`apply_in_with` over the mask's box; adjustments through compose's
+  `apply_depth`, blended by coverage; Equalize and Auto Levels our own
+  LUTs; flat Iris Blur / Lighting Effects params made into a pin / a
+  light).
+- `tools.rs`: wand, lasso polygon, Select > Modify, subject / sky,
+  brush strokes converting only the box they touch, bucket, gradient,
+  content-aware fill over three times the hole's box.
+- `codec.rs`: decode at full size (orientation applied), encode JPEG /
+  PNG / TIFF with an sRGB profile.
+- Tests: 11 in Rust (every catalog item runs; masks keep the rest;
+  cancelling leaves the picture; levels in dialog units; develop of a
+  JPEG and of the picture; selections; painting; content-aware;
+  round trips) + the C ABI from C; clippy -D warnings, rustfmt.
+  `examples/bench.rs` measures.
+- **Measured** here (16 threads), a 6016 x 6016 (36 MP) JPEG: decode
+  0.47 s; develop source at 2048 0.39 s; renders at 1600 x 1000 18 ms,
+  an exposure change 8 ms (draft or full), clarity 9-16 ms, luminance NR
+  9 ms; the full-size source 0.42 s and its render 0.75 s (the OK). Full
+  36 MP filters: Gaussian 4 px 0.78 s, 40 px 2.2 s, Unsharp 0.53 s,
+  Median 3 px 2.8 s, Twirl 0.85 s, Emboss 0.41 s, Oil Paint 3.6 s, a
+  gallery look (Watercolor) 0.79 s, Reduce Noise 1.1 s; adjustments
+  0.87-1.5 s (f32 round trip: why previews run on the view's pixels);
+  a 512 x 512 preview: Gaussian 9 ms, Oil Paint 64 ms; a 60 px brush
+  segment 0.6 ms; magic wand 60 ms; select subject 0.79 s; JPEG encode
+  66 ms, PNG 0.28 s.
+
+**ctui** (2e3f3f7; local): `ctui_mouse_pixels_enable()` (SGR-Pixels,
+1016): `CTUI_MOUSE_EVENT_DATA.px/py`, row/col still the cell under them;
+kitty's leave report ignored; `ctui_cell_px()` / `_set()` in core (the
+look's `ctui_drawn_cell_px()` asks it). input_test +5. ctui-mus
+compatibility: a scratch copy builds against it warning-free, 32 suites
+947/0, `tools/screens.sh` dumps identical.
+
+**ctui-wm**: plugin.h's `photo` slot (`CTUI_WM_PHOTO_OPS`, appended: ABI
+unchanged), `plugins/photo/plugin.c` (photo.so 10.6 MB), the app
+`apps/photo` (docs/photo.md; `NO_APPS` without ctui-rs):
+- the logic (`photo*.c`, tested in photo_test): the document and its
+  history (a step keeps the box it changed, before and after; the whole
+  picture for a crop; selections; a 1 GB cap dropping the oldest), the
+  view (Photoshop's zoom steps, a halving pyramid updated by box,
+  rendering, marching ants), selection masks (rect, ellipse, add /
+  subtract / intersect, inverse), the catalog parsed (items, params, the
+  JSON sent back), the menu bar model, the tool icons (16 x 16 role
+  masks: they take the look).
+- the screen (`ui/`): one text widget + one gfx widget; two shm kitty
+  images under the text -- the chrome (the whole window painted with
+  ctui's look primitives and drawn controls, clear over the picture) and
+  the picture (the view, ants, a tool's outline); everything hit-tested
+  in pixels. A worker thread (jobs.c) runs opening, filters, previews,
+  selections and Camera Raw; Esc cancels. Camera Raw's session lives on
+  the worker (each render carries the sliders; a drag renders in draft).
+  The pointer takes the tool's shape (kitty's OSC 22). Curves (ctui-rs
+  989a782: every channel's points at once) has Photoshop's graph; a
+  filter's progress shows in the status bar (50b4ea6: apply's per-mille
+  counter, photocraft's own reports); Cut / Copy / Paste go through
+  ctui-files' wlsel (a PNG; a paste opens as a new picture); the menus
+  grey what can't apply and Undo names its step. Dodge / Burn / Sponge
+  (327256f: `retouch`, photocraft's kernels by brush coverage); a Clone
+  Stamp in C.
+- Checked: photo_test 41, photo_plugin_test 10, SAN clean, lint 0 new;
+  the app driven headless (sway + kitty + grim): every tool, menus and
+  submenus, a filter with its preview square, Levels previewed on the
+  picture, a gallery look, Camera Raw over the picture (Auto, OK) and
+  over a real Nikon D5100 NEF (raw.pixls.us, CC0) to a 4984 x 3280
+  picture, crop, undo, saving JPEG -- once more under ASan / UBSan /
+  LSan: no reports.
+
 ## The deep-dive (session 160, part 3): what exactly the repos give
 
 Three agents, read-only (their scripts and a CPU bench, not run, in the
@@ -498,7 +597,17 @@ scopes outside an editor.
   as first sketched).
 - **r1 plugins/pix** -- built (above).
 - **The deep-dive** -- done (above).
-- **Candidates from it** (the user's pick; each a library in ctui-rs):
+- **The photo editor** -- built (session 162, above); next: the user's
+  look, then what they pick (layers via photocraft's doc model, the XMP
+  sidecar, the Blur Gallery's pins on the picture).
+- (as planned in session 160:) the photo editor (the user's pick):
+  `ctui-photo`, "more or less a late 90s Photoshop UI-wise, but with
+  whatever modern effects / formats etc we get. And all in TUI": the
+  look's 90s drawn controls (menus, tool palette, dialogs with sliders
+  and a live preview, the canvas in kitty graphics) over `ctuirs_photo`
+  + `ctuirs_fx` (above). Plan first; measure the CPU render costs here
+  before promising interactivity.
+- **Candidates from it** (the rest, for later; each a library in ctui-rs):
   `ctuirs_audiofx` (filmcraft-audio-dsp: ctui-audio's effects, ctui-mus
   levelling; 1 crate), `ctuirs_photo` + `ctuirs_fx` (a RAW developer /
   quick-edit app; 0 new crates), Opus / AAC for ctui-mus, the vector

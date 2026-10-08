@@ -63,7 +63,9 @@ a warning): r1-r5 committed together (d4082af). Then the user's pick,
 fetches the page's fragment every 2 s and swaps the changed cards,
 presses without a reload; assets linked by content; `/` as JSON for
 `Accept: application/json` (server_remote_control.md "Built (session
-166, part 2)"). **Next: the user's pick.**
+166, part 2)"). **Next (the user): ctui-web** -- the pile's first
+items: picture speed (p4-p6), cookie management / user stylesheets /
+tabs, privacy-v1; compact mode moved to the pile's end.
 Open, the user's call: copying phpanta's
 rule tests (the neuroSYS site's GuidelineTest / BoundaryTest /
 NoDiscardTest) into `remote/test/`.
@@ -77,6 +79,14 @@ PHP side lives here in `remote/`. r1-r4 done: client certificates and streamed r
 pinned devices, static files, CGI), the supervisor running it for
 `"remote"`; committed with r5 (session 166). 4894/0 plain + SAN, lint, the http fuzzer clean; live with
 curl and in a headless supervisor. r5 (the pages): session 166, above.
+
+Session 162 (HISTORY.md, overnight): **ctui-photo built**
+(docs/photo.md; notes/rust-bridge.md "Built (session 162)"): Photoshop
+5's window over ctui-rs's new `photo` library (lightcraft's Camera Raw,
+photocraft's filters / adjustments / tools), the mouse in pixels in
+ctui (2e3f3f7, pushed in session 168). The user's quick test (session
+168): "lgtm"; **committed**. ctui-rs's photo commits (09d9455 ..
+327256f) stay local, as that repo is.
 
 Session 161 (HISTORY.md): **the user's interjection user-confirmed and
 committed: the keys in ctui-mus's GUI** (ctui-mus 0507fd2) (a `?` help popup, the keys by
@@ -96,7 +106,7 @@ interop crates + Cargo.lock; ac33a71) and **r0 + r1 built and committed**
 here (bf3e89a: the `pix` slot, plugins/pix, ctui-web's TIFF / PSD / JXL /
 RAW pictures, ctui-files' faster thumbnails and camera line). Then the
 deep-dive (what a RAW developer, a video editor and the rest would take).
-**Next: the user picks** from its candidates.
+Then the photo editor (session 162, above).
 
 Session 159 (HISTORY.md): **m5 part 7 user-confirmed and committed:
 the chrome out** (ctui-mus deb2666) (the header band, path row, outer border and footer
@@ -1234,22 +1244,6 @@ widgets, s0 and image-perf's p4. In this order:
   mode, tabs, user stylesheets, cookie management, a file input's file)
   is unrelated to v2 and stays on the pile.
 
-  Bluetooth as hub clients): a 10-cell `█░` volume bar, `●` the default /
-  connected mark, `▂▄▆█` signal -- the zones' widgets' data as table
-  cells, so they are strings, not draw calls.
-- **ctui-audio**: the record meter (`ui/record.c`), the transport marks
-  `● ◉ ▶ ■` (`ui/view.c`). **plugins/vms** bar rows `━━━━────` (a zone
-  widget: it can call drawn.h today, only missed in step 3).
-- Not controls: ctui-files' thumbnails, ctui-audio's lanes (pixels
-  already), the markup view's text.
-
-**The seam: a hook in `CTUI_STYLE`, the look stays here.** ctui's
-widgets can't include ctui-wm's look, and the look isn't ctui material
-yet (its cache writes PNGs into ctui-wm's runtime dir, icon.c's
-placeholder ids, our PNG writer). So ctui gets one optional callback,
-
-    int (*control)(CTUI_WIDGET *, CTUI_COMPOSITOR *, int row, int col,
-                   int cols, const CTUI_STYLE_CONTROL *c, unsigned char bg);
 ## Apps in the look (planned session 108)
 
 The built-in apps' controls drawn from the same look as the zones':
@@ -1266,6 +1260,22 @@ built. The implementation comes before the pile's next item.
 - ctui's **table**: the sort mark `▾`/`▴`; no scrollbar anywhere (table,
   textview, the markup view).
 - **ctui-settings' live pages** (`apps/settings/live.c`: Sound, Network,
+  Bluetooth as hub clients): a 10-cell `█░` volume bar, `●` the default /
+  connected mark, `▂▄▆█` signal -- the zones' widgets' data as table
+  cells, so they are strings, not draw calls.
+- **ctui-audio**: the record meter (`ui/record.c`), the transport marks
+  `● ◉ ▶ ■` (`ui/view.c`). **plugins/vms** bar rows `━━━━────` (a zone
+  widget: it can call drawn.h today, only missed in step 3).
+- Not controls: ctui-files' thumbnails, ctui-audio's lanes (pixels
+  already), the markup view's text.
+
+**The seam: a hook in `CTUI_STYLE`, the look stays here.** ctui's
+widgets can't include ctui-wm's look, and the look isn't ctui material
+yet (its cache writes PNGs into ctui-wm's runtime dir, icon.c's
+placeholder ids, our PNG writer). So ctui gets one optional callback,
+
+    int (*control)(CTUI_WIDGET *, CTUI_COMPOSITOR *, int row, int col,
+                   int cols, const CTUI_STYLE_CONTROL *c, unsigned char bg);
 
 with `CTUI_STYLE_CONTROL` = kind (toggle, slider, progress, scrollbar,
 sort mark) + value/max + flags (focused, disabled): it returns the cells
@@ -2370,6 +2380,45 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## The pile (the user's items, in this order)
 
+- **ctui-web, next** (the user, session 166: "let's note ctui-web
+  next"; compact mode moved to the end): the three items below, in
+  their order, then the rest of the pile.
+
+- **ctui-web picture speed** (session 142, notes/image-perf.md
+  "Proposed steps"; p1-p3 built, session 147): p1-p3 small (JPEG at turbojpeg's fast
+  factors, a separable fixed-point resampler, the palette table at build
+  time), p4-p6 bigger (coalesced layouts, a decode worker, kitty's raw
+  pixels). The user (session 142): the lag felt while scrolling went
+  with the big-picture fix; the one-time costs are fine for now.
+
+- **ctui-web after v1** (user, session 140; not planned): cookie
+  management (a list to look at and remove, once more are kept), user
+  stylesheets, a v1 JavaScript engine (notes/js-subset.md,
+  notes/ts-engine.md: Next, session 148). Passwords done (session 148,
+  ctui-web fills from Zen); the system-wide manager is
+  notes/password-manager.md's pw3.
+
+- **ctui-web tabs, after v1** (session 167): the open tabs reopened at
+  the next start (the user: not in v1), a frame's Back history and an
+  iframe's scripts kept across a tab switch (made again from the page
+  today), a link's own menu with "Open in New Tab", dragging tabs to
+  reorder them.
+
+- **privacy-v1** (user, session 150: "note the full version of this
+  including scripts etc"): the filter lists (src/web/filter.c, session
+  150: a built-in default + the user's file, on linked scripts and the
+  scripts' requests) grown into uBlock Origin's whole: on pictures,
+  sheets, frames and the page itself (the types are there:
+  `$image,stylesheet,subdocument`), element hiding (`##`, counted and
+  left out now), subscribed lists fetched and kept fresh (EasyList,
+  EasyPrivacy, Peter Lowe's: their size wants an index by host / token
+  instead of one-by-one matching), regex rules, `$redirect` /
+  `$removeparam` (tracking parameters off links), a per-site off
+  switch, a view of what each page had blocked (F12's Network marks
+  it). With it the rest of the privacy questions: cookie management
+  (above), `Referer` trimmed across sites, fingerprinting surfaces the
+  engine exposes.
+
 - **Qobuz** (moved up, the user, session 129: they have a subscription
   now): **next after ctui-web** -- the 90s-browser n phases' leftovers
   and what Next queues for ctui-web finish first. notes/music-streaming.md
@@ -2411,46 +2460,6 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   call).
 - **kitty docks** (the strip as a `tab-dock`, once kitty 0.50 lands):
   "kitty fork" > "Docked windows" above (session 121), not started.
-- **ctui-web compact mode** (user, session 127: "like zen"): the menu
-  bar and toolbar folded away so the page gets the rows, shown again
-  while the pointer is at the top (or a key) -- Zen's compact mode. Not
-  planned.
-
-- **ctui-web picture speed** (session 142, notes/image-perf.md
-  "Proposed steps"; p1-p3 built, session 147): p1-p3 small (JPEG at turbojpeg's fast
-  factors, a separable fixed-point resampler, the palette table at build
-  time), p4-p6 bigger (coalesced layouts, a decode worker, kitty's raw
-  pixels). The user (session 142): the lag felt while scrolling went
-  with the big-picture fix; the one-time costs are fine for now.
-
-- **ctui-web after v1** (user, session 140; not planned): cookie
-  management (a list to look at and remove, once more are kept), user
-  stylesheets, a v1 JavaScript engine (notes/js-subset.md,
-  notes/ts-engine.md: Next, session 148). Passwords done (session 148,
-  ctui-web fills from Zen); the system-wide manager is
-  notes/password-manager.md's pw3.
-
-- **ctui-web tabs, after v1** (session 167): the open tabs reopened at
-  the next start (the user: not in v1), a frame's Back history and an
-  iframe's scripts kept across a tab switch (made again from the page
-  today), a link's own menu with "Open in New Tab", dragging tabs to
-  reorder them.
-
-- **privacy-v1** (user, session 150: "note the full version of this
-  including scripts etc"): the filter lists (src/web/filter.c, session
-  150: a built-in default + the user's file, on linked scripts and the
-  scripts' requests) grown into uBlock Origin's whole: on pictures,
-  sheets, frames and the page itself (the types are there:
-  `$image,stylesheet,subdocument`), element hiding (`##`, counted and
-  left out now), subscribed lists fetched and kept fresh (EasyList,
-  EasyPrivacy, Peter Lowe's: their size wants an index by host / token
-  instead of one-by-one matching), regex rules, `$redirect` /
-  `$removeparam` (tracking parameters off links), a per-site off
-  switch, a view of what each page had blocked (F12's Network marks
-  it). With it the rest of the privacy questions: cookie management
-  (above), `Referer` trimmed across sites, fingerprinting surfaces the
-  engine exposes.
-
 - **ctui-parts** (a partition manager, user, session 145; not
   started): notes/partitions.md. A UDisks2 client (udisksd does the
   writing, our polkit agent the prompts); the use case is USB sticks
@@ -2470,10 +2479,23 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   "deep-dive": a RAW developer from lightcraft's ~130 controls + photocraft's
   58 filters at 0 new crates; a video editor over filmcraft's headless
   engine; audio-dsp's 46 effects + R128 for ctui-audio; OCR, vector
-  previews, docx text, recording, speech). **Next: the user picks** from
-  its candidates; r2 pdf (hayro vs printcraft-render decided with the
-  viewer), r3 av, r4 stay.
-  Open: thumbnails and pages in a real kitty, a real camera RAW.
+  previews, docx text, recording, speech). **The photo editor built**
+  (session 162: ctui-photo, docs/photo.md; user-confirmed and committed
+  in session 168). Open there: layers (photocraft's doc model: +114 crates through
+  its engine, or our own over `apply`), Camera Raw's
+  settings in an XMP sidecar beside the RAW (`meta::merge_xmp`; the
+  user's call: they're remembered in our state now), the Blur Gallery's pins
+  and a crop box's handles on the picture, more than one
+  picture; a paste into the picture (with layers). r2 pdf
+  (hayro vs printcraft-render decided with the viewer), r3 av, r4
+  stay.
+  Open: thumbnails and pages in a real kitty (a real camera RAW was
+  developed in session 162: a Nikon D5100 NEF, raw.pixls.us).
+
+- **ctui-web compact mode** (user, session 127: "like zen"): the menu
+  bar and toolbar folded away so the page gets the rows, shown again
+  while the pointer is at the top (or a key) -- Zen's compact mode. Not
+  planned; moved to the end of the pile (the user, session 166).
 
 ## Waiting on the user (their call, no hurry)
 
@@ -2515,6 +2537,13 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   timers / teardown), not a move. The re-exec pieces (`reexec`,
   `binary_ok`) stay beside it: they need `on_hub`, `apply_all`,
   `services_stop` and the watchdog, all local to super.c.
+- `ctui-web dump file:///...` fails ("No such file or directory"):
+  dump's page_text() fopen()s anything not http(s) as a path; the
+  browser itself opens file:// fine (session 143).
+- Every app links all of src/markup, src/web and src/look (`APP_LIB`, no
+  `--gc-sections`): ctui-qobuz, a CLI, is 3.5 MB with 106
+  `ctui_wm_markup_*` functions in it (session 143). Either
+  `-ffunction-sections -Wl,--gc-sections` or per-app lists.
 - The apps' ui/ files are one global state each (~50 shared globals in
   ctui-vms): fine as a split, a state struct passed around (like
   super's SUPER) would be the next step if they keep growing.
@@ -2532,16 +2561,6 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 - A ctui greeter over greetd's IPC (deferred: tuigreet is fine,
   session 66).
 - ctui-sh gets split out of ctui-wm eventually (session 66).
-- `ctui-web dump file:///...` fails ("No such file or directory"):
-  dump's page_text() fopen()s anything not http(s) as a path; the
-  browser itself opens file:// fine (session 143).
-- Every app links all of src/markup, src/web and src/look (`APP_LIB`, no
-  `--gc-sections`): ctui-qobuz, a CLI, is 3.5 MB with 106
-  `ctui_wm_markup_*` functions in it (session 143). Either
-  `-ffunction-sections -Wl,--gc-sections` or per-app lists.
-  plugin reading the local Firefox-based profile (Zen) via NSS,
-  read-only; a direct Firefox Sync backend as a sub-plugin later; no
-  iCloud route on Linux.
 - ctui-console (session 75, notes/web-console.md): phpanta's admin as a
   ctui app -- an `application/vnd.ctui+json` representation in phpanta
   (admin only), `apps/console` renders it, `tools/api.php` as the signed

@@ -533,6 +533,82 @@ typedef struct {
   void (*visits_free)(CTUI_WM_PLACES_VISIT *v, int n);
 } CTUI_WM_PLACES_OPS;
 
+/* a photo editor's engine (the `photo` slot, plugins/photo: ctui-rs's
+ * libctuirs_photo.a, lightcraft's develop pipeline and codecs, photocraft's
+ * filters, adjustments, selections and painting; notes/rust-bridge.md),
+ * for ctui-photo. The picture is the caller's w x h straight 8-bit sRGB
+ * RGBA, changed in place; a mask w x h bytes of coverage (0 out, 255 in;
+ * NULL: everything). Buffers and strings handed back are malloc'd. Each
+ * call is ctuirs/photo.h's of the same name (see there); err may be
+ * NULL. */
+typedef struct CTUI_WM_PHOTO_DEV CTUI_WM_PHOTO_DEV; /* a develop session */
+
+typedef struct {
+  float size, hardness, opacity, flow, spacing; /* px, 0-1 x3, of the size */
+  float color[4];                               /* straight sRGB 0-1 */
+  int aliased;                                  /* the pencil */
+} CTUI_WM_PHOTO_BRUSH;
+
+typedef struct {
+  const char *(*version)(void);
+  const char *(*kind)(const void *data, size_t len);
+  int (*decode)(const void *data, size_t len, int max, unsigned char **rgba,
+                int *w, int *h, char *err, size_t err_cap);
+  int (*encode)(const unsigned char *rgba, int w, int h, const char *fmt,
+                int quality, unsigned char **out, size_t *out_len, char *err,
+                size_t err_cap);
+  /* the Filter / Adjustments catalog (JSON) and applying an item of it:
+   * 0 done, 1 cancelled, -1; *progress per mille, from other threads */
+  char *(*catalog)(void);
+  int (*apply)(unsigned char *rgba, int w, int h, const unsigned char *mask,
+               const char *json, const int *cancel, int *progress, char *err,
+               size_t err_cap);
+  /* Camera Raw */
+  char *(*dev_controls)(void);
+  CTUI_WM_PHOTO_DEV *(*dev_open)(const void *data, size_t len, int max_edge,
+                                 char *err, size_t err_cap);
+  CTUI_WM_PHOTO_DEV *(*dev_open_rgba)(const unsigned char *rgba, int w, int h,
+                                      int max_edge, char *err, size_t err_cap);
+  int (*dev_size)(const CTUI_WM_PHOTO_DEV *d, int *w, int *h, int *nw, int *nh,
+                  int *raw);
+  int (*dev_get)(const CTUI_WM_PHOTO_DEV *d, const char *id, double *v);
+  int (*dev_set)(CTUI_WM_PHOTO_DEV *d, const char *id, double v);
+  char *(*dev_settings)(const CTUI_WM_PHOTO_DEV *d);
+  int (*dev_merge)(CTUI_WM_PHOTO_DEV *d, const char *json, char *err,
+                   size_t err_cap);
+  int (*dev_reset)(CTUI_WM_PHOTO_DEV *d, int auto_tone);
+  int (*dev_render)(CTUI_WM_PHOTO_DEV *d, int max_w, int max_h, int draft,
+                    unsigned char **rgba, int *w, int *h, unsigned int *hist,
+                    char *err, size_t err_cap);
+  void (*dev_free)(CTUI_WM_PHOTO_DEV *d);
+  /* selections into out */
+  int (*wand)(const unsigned char *rgba, int w, int h, int x, int y,
+              double tolerance, int contiguous, int aa, unsigned char *out);
+  int (*polygon)(const double *xy, int n, int w, int h, int aa,
+                 unsigned char *out);
+  int (*modify)(unsigned char *mask, int w, int h, const char *op, double r,
+                char *err, size_t err_cap);
+  int (*select)(const unsigned char *rgba, int w, int h, const char *what,
+                unsigned char *out, char *err, size_t err_cap);
+  /* painting */
+  int (*stroke)(unsigned char *rgba, int w, int h,
+                const CTUI_WM_PHOTO_BRUSH *brush, const double *xy, int n,
+                const unsigned char *mask, int *box);
+  int (*bucket)(unsigned char *rgba, int w, int h, int x, int y,
+                double tolerance, int contiguous, int aa, const float *color,
+                double opacity, const unsigned char *mask);
+  int (*gradient)(unsigned char *rgba, int w, int h, const double *xy,
+                  const char *shape, const float *fg, const float *bg,
+                  double opacity, const unsigned char *mask);
+  int (*fill_aware)(unsigned char *rgba, int w, int h,
+                    const unsigned char *mask, char *err, size_t err_cap);
+  /* dodge / burn / sponge along a stroke piece (appended) */
+  int (*retouch)(unsigned char *rgba, int w, int h, const char *kind,
+                 const char *range, double strength, double size,
+                 double hardness, const double *xy, int n,
+                 const unsigned char *mask, int *box);
+} CTUI_WM_PHOTO_OPS;
+
 typedef struct {
   /* what the plugin was built against */
   int abi;
@@ -581,6 +657,8 @@ typedef struct {
   const CTUI_WM_PASS_OPS *pass;
   /* pictures beyond img's: thumbnails, metadata (ctui-files) */
   const CTUI_WM_PIX_OPS *pix;
+  /* a photo editor's engine (ctui-photo) */
+  const CTUI_WM_PHOTO_OPS *photo;
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

@@ -38,6 +38,9 @@ can keep your config open in the tab next to it.
 - [ctui-audio](audio.md): a small audio recorder/editor: record from a
   mic or what's playing, or open a sound file; a waveform coloured by its
   sound, zoom, select, play, save as WAV or FLAC.
+- [ctui-photo](photo.md): a photo editor in Photoshop 5's window:
+  filters and adjustments with previews, selections, painting, Camera
+  Raw for RAW files and as a filter (with ctui-rs).
 - [ctui-mail](mail.md): mail with Thunderbird's accounts: folders and
   messages read (HTML as text, nothing remote loaded), attachments saved
   or opened, and a tray watcher announcing new mail.

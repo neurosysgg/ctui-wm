@@ -221,6 +221,11 @@ APP_LIBS_git = $(NET_LIBS) -lpthread
 APP_EXTRA_web = $(NET_CLIENT_SRC) src/base/sites.c
 APP_CFLAGS_web = $(NET_CFLAGS)
 APP_LIBS_web = $(NET_LIBS) -lpthread
+# ctui-photo: its engine is plugins/photo.so (ctui-rs), loaded at start;
+# its worker thread; the clipboard (ctui-files' wlsel: a picture copied as
+# PNG, one pasted as a new picture)
+APP_EXTRA_photo = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c
+APP_LIBS_photo = -lwayland-client -lpthread
 # ctui-remote: the phone's HTTPS server (mutual TLS, static files, the
 # front controller as CGI) on plugins/net's server side, linked in
 # (mbedtls: this binary's)
@@ -258,11 +263,6 @@ $(B)/udsp/%.o: $(UDSP_DIR)/src/%.c
 CTUI_OBJ = $(call ctui_obj,$(CTUI_SRC))
 UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
 
-.DEFAULT_GOAL := all
-all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
-	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
-	plugins/img.so plugins/svg.so plugins/qjs.so $(APP_BINS)
-
 # the JavaScript engine (plugins/qjs/, web v2 set 4): quickjs-ng, vendored
 # as the quickjs/ submodule (MIT + the Unicode License V3 for its tables:
 # docs/third-party.md), only its engine files, built into qjs.so alone
@@ -279,6 +279,11 @@ $(B)/qjs/%.o: $(QJS_DIR)/%.c
 	@mkdir -p $(@D)
 	$(CC) $(filter-out -Wall -Wextra -Wno-format-truncation -std=c11,$(CFLAGS)) \
 		-std=gnu11 -D_GNU_SOURCE -w -fPIC -MMD -MP -c -o $@ $<
+
+.DEFAULT_GOAL := all
+all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
+	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
+	plugins/img.so plugins/svg.so plugins/qjs.so $(APP_BINS)
 
 ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -399,11 +404,6 @@ $(B)/plugins/img/%.o: OBJ_CFLAGS = $(IMG_CFLAGS)
 plugins/img.so: $(call obj,$(IMG_SRC)) $(call ctui_obj,$(CTUI_DIR)/src/look/resample.c)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(IMG_LIBS)
 
-# a web page's SVG pictures (plugins/svg/): librsvg (cairo, glib, pango:
-# ~12 MB) only in ctui-web, once a page has an SVG
-SVG_PKGS = librsvg-2.0
-SVG_CFLAGS = -Iplugins/svg $(shell pkg-config --cflags $(SVG_PKGS))
-SVG_LIBS = $(shell pkg-config --libs $(SVG_PKGS)) -lm
 # a page's scripts (plugins/qjs/): quickjs-ng (above) only in ctui-web,
 # once a page's frame is let run its scripts
 QJS_SRC = $(wildcard plugins/qjs/*.c)
@@ -417,6 +417,11 @@ $(B)/plugins/qjs/jsdom.o: gen/qjs_prelude.h
 plugins/qjs.so: $(call obj,$(QJS_SRC)) $(QJS_ENGINE_OBJ)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -lm
 
+# a web page's SVG pictures (plugins/svg/): librsvg (cairo, glib, pango:
+# ~12 MB) only in ctui-web, once a page has an SVG
+SVG_PKGS = librsvg-2.0
+SVG_CFLAGS = -Iplugins/svg $(shell pkg-config --cflags $(SVG_PKGS))
+SVG_LIBS = $(shell pkg-config --libs $(SVG_PKGS)) -lm
 SVG_SRC = $(wildcard plugins/svg/*.c)
 SVG_HDR = $(wildcard plugins/svg/*.h)
 
@@ -435,9 +440,11 @@ plugins/svg.so: $(call obj,$(SVG_SRC))
 CTUI_RS_DIR ?= ../ctui-rs
 HAVE_CTUI_RS := $(shell [ -f $(CTUI_RS_DIR)/Cargo.toml ] && command -v cargo >/dev/null && echo 1)
 ifeq ($(HAVE_CTUI_RS),1)
-RS_PLUGINS = plugins/pix.so
+RS_PLUGINS = plugins/pix.so plugins/photo.so
 else
-NO_TESTS += pix_plugin
+NO_TESTS += pix_plugin photo_plugin
+# ctui-photo is nothing without its engine
+NO_APPS += photo
 endif
 CTUI_RS_LIB = $(CTUI_RS_DIR)/target/release/libctuirs_
 # cargo knows what's stale: asked every time (a no-op takes ~0.1 s)
@@ -452,6 +459,13 @@ RS_LDFLAGS = -shared -Wl,-Bsymbolic -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl
 PIX_SRC = $(wildcard plugins/pix/*.c)
 $(B)/plugins/pix/%.o: OBJ_CFLAGS = -I$(CTUI_RS_DIR)/include
 plugins/pix.so: $(call obj,$(PIX_SRC)) $(CTUI_RS_LIB)pix.a
+	$(CC) $(CFLAGS) $(RS_LDFLAGS) -o $@ $^ -lm -lpthread -ldl
+
+# plugins/photo (ctui-photo's engine: lightcraft develop, photocraft
+# filters and tools), loaded by ctui-photo only
+PHOTO_SRC = $(wildcard plugins/photo/*.c)
+$(B)/plugins/photo/%.o: OBJ_CFLAGS = -I$(CTUI_RS_DIR)/include
+plugins/photo.so: $(call obj,$(PHOTO_SRC)) $(CTUI_RS_LIB)photo.a
 	$(CC) $(CFLAGS) $(RS_LDFLAGS) -o $@ $^ -lm -lpthread -ldl
 
 # the vms bar widget: libvirt, only in a zone that shows it
@@ -532,6 +546,7 @@ fuzz: $(FUZZ_BIN)
 $(BIN)/test-plugin_test $(BIN)/test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \
 		plugins/wiz.so
 $(BIN)/test-pix_plugin_test: plugins/pix.so
+$(BIN)/test-photo_plugin_test: plugins/photo.so
 
 test: $(TEST_RUN)
 	@for t in $(TEST_RUN); do echo "-- $${t#$(BIN)/} --"; $$t || exit 1; done
@@ -628,13 +643,13 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 	install -Dm755 plugins/moz.so $(PREFIX)/lib/ctui-wm/moz.so
 	install -Dm755 plugins/img.so $(PREFIX)/lib/ctui-wm/img.so
 	install -Dm755 plugins/svg.so $(PREFIX)/lib/ctui-wm/svg.so
+	install -Dm755 plugins/qjs.so $(PREFIX)/lib/ctui-wm/qjs.so
+	$(foreach p,$(RS_PLUGINS),install -Dm755 $(p) $(PREFIX)/lib/ctui-wm/$(notdir $(p));)
 	install -Dm755 plugins/vms.so $(PREFIX)/lib/ctui-wm/vms.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service
 	install -Dm644 contrib/ctui-wm-session.target \
-	install -Dm755 plugins/qjs.so $(PREFIX)/lib/ctui-wm/qjs.so
-	$(foreach p,$(RS_PLUGINS),install -Dm755 $(p) $(PREFIX)/lib/ctui-wm/$(notdir $(p));)
 		$(UNIT_DIR)/ctui-wm-session.target
 	install -Dm644 contrib/ctui-wm-docs.desktop \
 		$(PREFIX)/share/applications/ctui-wm-docs.desktop
@@ -648,15 +663,15 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 	install -Dm644 data/sites.json $(PREFIX)/share/ctui-wm/sites.json
 	rm -rf $(DOC_DIR)
 	install -Dm644 -t $(DOC_DIR) docs/*.md config.example.json
+	# the vendored engine's notices (docs/third-party.md)
+	install -Dm644 $(QJS_DIR)/LICENSE $(DOC_DIR)/third-party/quickjs-ng.LICENSE
+	sed -n '/^UNICODE LICENSE V3/,/^\*\//p' $(QJS_DIR)/libunicode-table.h \
+		| install -Dm644 /dev/stdin $(DOC_DIR)/third-party/unicode.LICENSE
 
 .PHONY: install
 
 # the lock screen's PAM service (contrib/pam.d/ctui-wm-lock): needs root,
 # `sudo make install-pam`. Without it `ctui-wm lock` refuses to lock.
-	# the vendored engine's notices (docs/third-party.md)
-	install -Dm644 $(QJS_DIR)/LICENSE $(DOC_DIR)/third-party/quickjs-ng.LICENSE
-	sed -n '/^UNICODE LICENSE V3/,/^\*\//p' $(QJS_DIR)/libunicode-table.h \
-		| install -Dm644 /dev/stdin $(DOC_DIR)/third-party/unicode.LICENSE
 PAM_DIR ?= /etc/pam.d
 install-pam:
 	install -Dm644 contrib/pam.d/ctui-wm-lock $(DESTDIR)$(PAM_DIR)/ctui-wm-lock

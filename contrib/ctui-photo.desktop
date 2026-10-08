@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-photo
+GenericName=Photo Editor
+Comment=Edit photos and develop camera RAW in the terminal, Photoshop 5 style
+Exec=ctui-photo %f
+Terminal=true
+Icon=image-x-generic
+Categories=Graphics;Photography;RasterGraphics;2DGraphics;
+Keywords=photo;picture;image;editor;raw;camera;filter;photoshop;lightroom;ctui-wm;
+MimeType=image/jpeg;image/png;image/tiff;image/webp;image/bmp;image/gif;image/jxl;image/vnd.adobe.photoshop;image/x-adobe-dng;image/x-nikon-nef;image/x-canon-cr2;image/x-canon-cr3;image/x-sony-arw;image/x-fuji-raf;image/x-olympus-orf;image/x-panasonic-rw2;

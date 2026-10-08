@@ -231,8 +231,8 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `key:` sends any string, so `$'key:\e[13;5u'` (no commas in a step).
   The user's own accounts are theirs to run (`! ./ctui-mail`), sending
   above all.
-- ctui itself: `make test` in `../ctui` (the checkout you change; 774 assertions across 23
-  suites as of 2026-10-06).
+- ctui itself: `make test` in `../ctui` (the checkout you change; 906 assertions across 23
+  suites as of 2026-10-08).
 - ctui-remote headless: `tools/certs ca|server|client DIR ...` in a
   scratch dir (or tests/data/pki: server.crt/key, client-ca.crt, phone.*,
   stranger.*), a config with only a `"remote"` object (`listen`
@@ -251,6 +251,14 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   protocol_spec; live = a kitten panel in a headless sway),
   `tools/check_kitty_watcher.py` (the watchers' kitty internals); in
   ../ctui `tools/check_widths.py` (widths + grapheme clusters vs kitty's
+- ctui-photo headless (needs kitty's graphics): a headless sway running
+  kitty with `--listen-on`, ctui-photo inside it (scratch XDG_* dirs,
+  `CTUI_WM_PLUGIN_PATH=$PWD/plugins`), `grim` for screenshots; drive it
+  with `kitten @ send-text` -- keys as bytes (Ctrl+Shift+A as kitty's
+  `\e[97;6u`), the mouse as SGR reports in pixels (it asks for 1016:
+  `\e[<0;X;YM` press, `\e[<32;X;YM` drag, `...m` release). CC0 camera
+  RAWs from raw.pixls.us (lightcraft's xtask lists them) into a scratch
+  dir of their own.
   own Screen) and `tools/check_kitty_protocol.py` (the graphics builder
   vs kitty's parser). Run them after a width/cluster, builder, RC or
   watcher change, and with every kitty update (PLAN.md "kitty fork").

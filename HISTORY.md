@@ -2048,7 +2048,11 @@ restarted. well_test 3, zone_test + kwin_test cases; 4942/0, SAN on
 well/kwin/zone, lint 0; live, checked with a grim crop of the pane.
 (Something outside this session had removed the build's binaries
 meanwhile -- `./ctui-wm` was missing, the first install a no-op;
-rebuilt.) User-confirmed, committed.
+rebuilt.) User-confirmed, committed. Then **ctui-photo** (session 162's,
+uncommitted till now): the user tried it with a few scratch edits,
+"lgtm"; committed with its docs (ctui-rs's photo commits stay local, as
+that repo is). Qobuz's work (apps/qobuz, base/md5 out of ctui-files'
+thumb.c, fuzz qobuz) stays uncommitted, parked.
 
 Session 167 (2026-10-08): **ctui-web's tabs** (the user's pick from the
 pile; docs/web.md "Tabs"). The user's calls: `target="_blank"` (and a
@@ -2131,7 +2135,9 @@ page after the press); `Asset.php` (content-stamped links, immutable at
 ctui-remote); `/` as JSON (`StateJson`). Rendering stays in PHP: JSON
 for other clients, not for the page. PHPUnit 12 / 100; the server's
 half checked live; the script on the user's iPhone (no browser
-here).
+here). Then the user's order for what follows: **ctui-web next** (picture
+speed, cookie management / user stylesheets / tabs, privacy-v1 moved to
+the pile's top), its compact mode moved to the pile's end.
 
 Session 165 (2026-10-07, alongside 163-164's ctui-mus work): **the
 remote control's server built** (`server_remote_control.md` "Build plan
@@ -2162,6 +2168,50 @@ the .p12 opens), a supervisor in a headless sway on a private bus
 object went, gone with SIGTERM). Committed with r5 (session 166).
 **Next: r5** (phpanta, the `desktop` service, the pages); php-cgi is the
 user's to install.
+
+Session 162 (2026-10-07, overnight: the user asleep, "do as much of the
+photo editor as you'd like"): **ctui-photo built** (notes/rust-bridge.md
+"Built (session 162)", docs/photo.md). Asked first, the user's calls all
+as recommended: one picture + History, no layers; kitty's pixel mouse
+added to ctui; local commits only, nothing pushed, ctui-wm left
+uncommitted for their look; PS5's docked palettes. **ctui-rs** 09d9455 +
+ccc4ea6 + 989a782 + 50b4ea6 + 327256f (local): photocraft pinned, `crates/photo` (develop sessions,
+the filter / adjustment catalog, apply in a mask with a cancel flag,
+selections, painting, content-aware fill, codecs), Rust + C tests, the
+bench (numbers in the note: Camera Raw drags 8-18 ms at a 1600 px pane;
+36 MP filters 0.4-3.6 s). **ctui** 2e3f3f7 (local): the mouse in pixels
+(`ctui_mouse_pixels_enable()`, `px/py`), `ctui_cell_px()` in core;
+ctui-mus compatibility rechecked (builds, 947/0, screens identical).
+**ctui-wm** (uncommitted): the `photo` slot, plugins/photo, apps/photo
+(logic in `photo*.c`, screen in `ui/`: two kitty images under the text,
+a worker thread, Camera Raw, the menus from the catalog, every tool),
+docs/photo.md, contrib/ctui-photo.desktop, CLAUDE.md's recipe for
+driving it headless, the ctui submodule at 2e3f3f7 (unpushed). Later in
+the night: Curves (Ctrl+M: Photoshop's graph, every channel kept;
+ctui-rs 989a782), the pointer's shape per tool (kitty's OSC 22), the
+view's raster cached under a moving brush outline, the chooser starting
+beside the picture, a filter's progress in the status bar (ctui-rs
+50b4ea6: apply's per-mille counter), the menus greyed / checked / Undo
+named after its step, Clear only with a selection, the Navigator's zoom
+slider, a Clone Stamp (S; our own dabs in C, aligned or not), Dodge /
+Burn / Sponge (O; ctui-rs 327256f: photocraft's retouch kernels along a
+stroke piece; a `retouch` slot appended), a RAW's develop settings
+remembered in ctui-photo's own state (not an XMP beside it: the user's
+call), Tab / Shift+Tab hiding the panels, Cut / Copy
+/ Paste over ctui-files' wlsel (a PNG; a paste opens
+as a new picture), the tool icons outlined in the text role (they
+vanished on nt-dark: checked in the user's look, nt-dark + purple), and
+the UI split under ~900 lines a file (tools.c, actions.c, image.c,
+curves.c). Found on
+the way: ctui's kitty image commit takes 1-based cells (the picture sat
+a row up); a gfx widget gets no text render (two widgets); dialogs must
+copy their rows after resetting; the logic's file names must be unique
+across apps (deps.py resolves bare includes). Checked: photo_test 41,
+photo_plugin_test 10, SAN, lint 0 new, the app driven headless through
+every tool, a filter, Levels, a gallery look, Camera Raw over the
+picture and over a real NEF, crop, undo, save -- again under
+ASan/UBSan/LSan, no reports. **Next: the user's look**; then commit
+(push ctui first, bump the pointer) and their pick of what's next.
 
 Session 161, part 2 (2026-10-06): **m6 part 5 planned, 5a built:
 ReplayGain applied** (user-confirmed: "let's commit"; ctui-mus
@@ -2354,6 +2404,11 @@ playlists** (user-confirmed: "confirmed working"; ctui-mus ee608a4;
   edits. Marks drawn with the look's shadow behind, its highlight text.
 - Found on the way: the rename looped forever (`mus_plstore_file_for()`
   wrote into the renamed list's own `file`, which then always counted as
+Session 160, part 4 (2026-10-06): the user picked **the photo editor
+for next session**: "more or less a late 90s photoshop UI wise, but with
+whatever modern effects / formats etc we get. And all in TUI" (PLAN.md's
+pile item, notes/rust-bridge.md's steps).
+
   taken) -- fixed, regression case; the `set_blocked()` call had landed
   in the close branch (the view took the prompt's keys: a `t` sorted,
   Enter played) -- moved to startup; an old use-after-free: a folder

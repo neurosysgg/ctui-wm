@@ -212,6 +212,14 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   it (TIFF, PSD, JPEG XL, RAW); ctui-files makes its picture thumbnails
   with it (`ctui-files --thumb`, in a child) and shows a photo's camera
   line
+- `plugins/photo/`: ctui-photo's engine through Rust (with ctui-rs, like
+  pix): `plugin.c` is the vtable over `libctuirs_photo.a` (lightcraft's
+  develop and codecs, photocraft's filters, adjustments, selections and
+  painting); `apps/photo/` the editor (docs/photo.md): `photo*.c` its
+  logic (the document and its history, the view and its pyramid,
+  selections, the catalog, the menus, the tool icons), `ui/` the screen
+  (two kitty images under the text: the chrome painted in the look, the
+  picture)
 - `src/services/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/services/devices.c`: the UDisks2 client (drives, filesystems, mount,
   unmount, safely remove, the plug-in note's text); `src/widgets/devview.c`
