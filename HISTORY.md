@@ -1914,6 +1914,32 @@ Estimate: a session each.
 
 ## Session log
 
+Session 169, part 2: **pv2 built** (the user: "commit pv1 and go on to
+pv2"; then "ya go ahead and commit"): the filter lists on everything a
+page fetches. `ctui_wm_page_may_load()` takes the type (pictures,
+sheets, frames -- iframes.c / panes.c, judged as their top page's --,
+linked scripts) and asks `ctui_wm_page_filtered()`: blocked ones are
+never fetched, each address once in the Network log with its rule
+(`CTUI_WM_PAGE_REQ.rule`, a `blk` row in F12) and counted in
+`p->filtered` (apart from `p->blocked`, ctui-mail's remote content);
+the scripts' own refusals (scripts.c) log their rows the same way
+(`ctui_wm_page_blocked_req()`). The page itself: fetch_doc asks the
+filters for a top page (`p->party` empty; a frame's was its top page's
+SUBDOCUMENT) as DOCUMENT; blocked, a page saying so (the address, the
+rule, "Go there anyway") is shown at its address (local_doc's tail made
+`show_html()`), `p->shows_blocked` set. Its link
+(`about:blocked?go=URL`, percent-encoded) is taken only from the
+blocked page for that same address and lets it through once
+(`p->pass`); the blocked page's bytes are never kept in history, so
+going back asks the filters again. ctui-web: the status line's
+"— N blocked (F12)", Network's kinds (xhr, frm). Not yet: a redirect
+hop to a blocked host (the fetcher follows it inside), trusting a site
+(pv6). Tests: pagescripts 9 new (a sheet and pictures never asked, each
+once; the blocked page, its link refused for another address or from
+another page, fetched once, blocked again on reload and when gone back
+to). 4969/0, SAN pagescripts + filter, lint 0; live headless (a local
+site whose sheet comes from a blocked host, then that host's page).
+
 Session 169 (2026-10-08): **ctui-web privacy-v1 planned and pv1 built**
 (PLAN.md's pile item "privacy-v1"; user: "nice work", committed). The user's calls, all
 as recommended: uBO's default subscriptions (EasyList, EasyPrivacy,

@@ -592,6 +592,7 @@ static int h_request(void *ctx, const char *method, const char *url,
                            CTUI_WM_FILTER_XHR, why, sizeof why)) {
     ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
                      "request %.200s: refused (filter %s)", abs, why);
+    ctui_wm_page_blocked_req(s->p, 'x', abs, why);
     return -1;
   }
   if (method_of(method, m, sizeof m) != 0 || s->nasks >= ASKS_MAX) {
@@ -1180,6 +1181,7 @@ static int filtered(CTUI_WM_SCRIPTS *s, const char *src, const char *abs) {
   s->refused++;
   ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
                    "script %.200s: not run (filter %s)", src, why);
+  ctui_wm_page_blocked_req(s->p, 'j', abs, why);
   return 1;
 }
 

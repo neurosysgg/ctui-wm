@@ -4,6 +4,7 @@
 #include "webview/panes.h"
 
 #include "look/drawn.h"
+#include "web/filter.h"
 #include "web/frames.h"
 #include "webview/pagectl.h"
 
@@ -115,7 +116,7 @@ int ctui_wm_panes_sync(CTUI_WM_PAGE *top) {
     char url[4096];
     const char *src = ctui_wm_frames_str(&g_frames, g_frames.f[i].src);
     if (src[0] && ctui_wm_page_resolve(top, src, url, sizeof url) == 0 &&
-        ctui_wm_page_may_load(top, url)) {
+        ctui_wm_page_may_load(top, url, CTUI_WM_FILTER_SUBDOCUMENT)) {
       ctui_wm_page_open(&p->page, url);
     }
   }

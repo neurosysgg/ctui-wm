@@ -4,6 +4,7 @@
 
 #include "web/page_internal.h"
 
+#include "web/filter.h"
 #include "json/buf.h"
 
 #include "ctui.h"
@@ -205,7 +206,8 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
   int is_own = strncasecmp(url, "data:", 5) && p->bytes &&
                p->bytes(p->bytes_ctx, url, &own, &olen) == 0;
   if (!is_own && strncasecmp(url, "data:", 5) &&
-      ctui_wm_page_may_fetch(p, url) && !ctui_wm_page_may_load(p, url)) {
+      ctui_wm_page_may_fetch(p, url) &&
+      !ctui_wm_page_may_load(p, url, CTUI_WM_FILTER_IMAGE)) {
     return NULL;
   }
   if (p->npics == p->cappics) {

@@ -813,15 +813,22 @@ void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       const char *kind = q->kind == 'd'   ? "doc"
                          : q->kind == 's' ? "css"
                          : q->kind == 'j' ? "js "
-                                          : "img";
-      if (q->done && q->status) {
+                         : q->kind == 'x' ? "xhr"
+                         : q->kind == 'f' ? "frm"
+                         : q->kind == 'p' ? "img"
+                                          : "   ";
+      if (q->rule) {
+        /* the filter lists kept it from being fetched */
+        snprintf(head, sizeof head, "blk %s %6s %7s ", kind, "", "");
+      } else if (q->done && q->status) {
         snprintf(head, sizeof head, "%3d %s %6s %7s ", q->status, kind,
                  q->done ? size : "", when);
       } else {
         snprintf(head, sizeof head, "%3s %s %6s %7s ", q->done ? "---" : "",
                  kind, "", when);
       }
-      CTUI_CELL c = !q->done                         ? dim
+      CTUI_CELL c = q->rule                          ? warn
+                    : !q->done                       ? dim
                     : q->status >= 400 || !q->status ? bad
                     : q->status >= 300               ? warn
                                                      : paper;
@@ -843,6 +850,10 @@ void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         url += hl;
       }
       put(self, comp, r + 1, &at, w, url, strlen(url), &u);
+      if (q->rule) {
+        put(self, comp, r + 1, &at, w, "  ← ", strlen("  ← "), &u);
+        put(self, comp, r + 1, &at, w, q->rule, strlen(q->rule), &c);
+      }
     }
     if (!n) {
       int at = x0;

@@ -205,6 +205,16 @@ static const struct {
      "<script src=\"" STATIC "/stats.js\"></script>"
      "<script>document.getElementById('out').textContent = 'ran ' +"
      " [typeof pl, typeof mine, typeof stats].join(' ');</script>"},
+    {SITE "/adpage", "text/html",
+     "<link rel=stylesheet href=\"https://ads.example.test/a.css\">"
+     "<link rel=stylesheet href=\"/late.css\">"
+     "<p>A page of the site's own, with words enough to be a document.</p>"
+     "<img src=\"https://ads.example.test/p.png\" alt=ad>"
+     "<img src=\"https://ads.example.test/p.png\" alt=again>"
+     "<p class=gone>hidden by its own sheet</p>"},
+    {"https://ads.example.test/a.css", "text/css", "p { display: none }"},
+    {"https://blocked.example.test/", "text/html",
+     "<p>the blocked site's page itself, with words enough.</p>"},
     {SITE "/js/plausible.outbound-links.js", "text/javascript", "var pl = 1;"},
     {SITE "/mine.js", "text/javascript", "var mine = 1;"},
     {STATIC "/stats.js", "text/javascript", "var stats = 1;"},
@@ -260,9 +270,14 @@ static void json_text(char *out, size_t cap, const char *b, size_t n) {
 /* the last request's Cookie header, as the server saw it */
 static char g_cookie_seen[512];
 
+/* the requests to the filters' blocked hosts that reached the server */
+static int g_ads_asked;
+
 static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
                     char *err, size_t cap) {
   memset(rep, 0, sizeof *rep);
+  g_ads_asked += strstr(req->url, "ads.example.test") != NULL ||
+                 strstr(req->url, "blocked.example.test") != NULL;
   const char *type = NULL, *body = NULL;
   for (size_t i = 0; i < sizeof FILES / sizeof *FILES; i++) {
     if (!strcmp(req->url, FILES[i].url)) {
@@ -1086,6 +1101,82 @@ static void test_filter_rules(void) {
                    "... on again, the user's rules kept");
 }
 
+/* the filters on all a page fetches (privacy-v1 pv2): its sheets and
+ * pictures (each logged once, with its rule), the page itself (the
+ * blocked page, its "go there anyway" taken from it alone) */
+static void test_filtered_fetches(CTUI_WM_PAGE *p) {
+  char path[160];
+  snprintf(path, sizeof path, "%s/state/filters2", g_dir);
+  FILE *fp = fopen(path, "w");
+  if (fp) {
+    fputs("||ads.example.test^\n||blocked.example.test^\n", fp);
+    fclose(fp);
+  }
+  ctui_wm_filter_open(path);
+  g_ads_asked = 0;
+  /* pictures asked for (none is decoded: those asked are blocked) */
+  static const CTUI_WM_IMAGE_OPS NO_DECODER = {0};
+  const CTUI_WM_IMAGE_OPS *img = p->img;
+  p->img = &NO_DECODER;
+  ctui_wm_page_open(p, SITE "/adpage");
+  pump(p, NULL);
+  p->img = img;
+  int rows = 0, rules = 0;
+  for (int i = 0; i < p->nreqs; i++) {
+    if (p->reqs[i].rule) {
+      rows++;
+      rules += strstr(p->reqs[i].rule, "||ads.example.test^") != NULL;
+    }
+  }
+  CTUI_TEST_ASSERT(g_ads_asked == 0 && p->filtered == 2 && rows == 2 &&
+                       rules == 2 && has_line(p, "A page of the site's own") &&
+                       !has_line(p, "hidden by its own sheet"),
+                   "a sheet and a picture blocked, never asked, each once in "
+                   "the Network with its rule (%d %d %d %d)",
+                   g_ads_asked, p->filtered, rows, rules);
+  ctui_wm_page_open(p, "https://blocked.example.test/");
+  pump(p, NULL);
+  CTUI_TEST_ASSERT(g_ads_asked == 0 && p->shows_blocked &&
+                       has_line(p, "This page was blocked") &&
+                       has_line(p, "||blocked.example.test^") && p->cur.url &&
+                       !strcmp(p->cur.url, "https://blocked.example.test/") &&
+                       p->nreqs && p->reqs[0].kind == 'd' && p->reqs[0].rule,
+                   "the page itself: the blocked page at its address, "
+                   "naming the rule");
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_open(p, "about:blocked?go=https%3A%2F%2Fother.test%2F") !=
+              0 &&
+          p->shows_blocked,
+      "its go-there link for another address: refused");
+  ctui_wm_page_open(p,
+                    "about:blocked?go=https%3A%2F%2Fblocked.example.test%2F");
+  pump(p, NULL);
+  CTUI_TEST_ASSERT(g_ads_asked == 1 && !p->shows_blocked &&
+                       has_line(p, "the blocked site's page itself"),
+                   "go there anyway: fetched this once (%d %d %s)", g_ads_asked,
+                   p->shows_blocked, p->err);
+  ctui_wm_page_reload(p);
+  pump(p, NULL);
+  CTUI_TEST_ASSERT(g_ads_asked == 1 && p->shows_blocked,
+                   "... blocked again the next time");
+  ctui_wm_page_open(p, SITE "/plain");
+  pump(p, NULL);
+  ctui_wm_page_back(p);
+  pump(p, NULL);
+  CTUI_TEST_ASSERT(g_ads_asked == 1 && p->shows_blocked &&
+                       has_line(p, "This page was blocked"),
+                   "gone back to: blocked again, its link live");
+  ctui_wm_page_forward(p);
+  pump(p, NULL);
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_open(p, "about:blocked?go=https%3A%2F%2Fblocked.example."
+                           "test%2F") != 0 &&
+          g_ads_asked == 1,
+      "the link from any other page: refused");
+  unlink(path);
+  ctui_wm_filter_close();
+}
+
 /* the app's filters on a page: its linked scripts and its requests */
 static void test_filtered(CTUI_WM_PAGE *p) {
   CTUI_WM_SCRIPTS_SLOT slot = {0};
@@ -1589,6 +1680,7 @@ int main(void) {
   test_more(&p);
   test_filter_rules();
   test_filtered(&p);
+  test_filtered_fetches(&p);
   test_integrity();
   test_inserted(&p);
   test_libraries(&p);

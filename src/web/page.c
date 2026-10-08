@@ -6,11 +6,13 @@
 
 #include "base/charset.h"
 #include "web/cookies.h"
+#include "web/filter.h"
 #include "web/url.h"
 #include "json/buf.h"
 
 #include "ctui.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,8 +40,16 @@ int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *p, const char *url) {
   return is_file(url) && u && (is_file(u) || !strncasecmp(u, "about:", 6));
 }
 
-int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url) {
+int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url, int type) {
   if (!ctui_wm_page_may_fetch(p, url)) {
+    return 0;
+  }
+  char kind = type == CTUI_WM_FILTER_IMAGE         ? 'p'
+              : type == CTUI_WM_FILTER_STYLESHEET  ? 's'
+              : type == CTUI_WM_FILTER_SCRIPT      ? 'j'
+              : type == CTUI_WM_FILTER_SUBDOCUMENT ? 'f'
+                                                   : 'o';
+  if (ctui_wm_page_filtered(p, kind, url, type)) {
     return 0;
   }
   if (p->may && !p->may(p->may_ctx, url)) {
@@ -206,6 +216,9 @@ void ctui_wm_page_clear(CTUI_WM_PAGE *p) {
   p->title[0] = p->base[0] = p->target[0] = p->err[0] = '\0';
   p->outside[0] = '\0';
   p->source = p->refreshes = p->blocked = 0;
+  free(p->pass);
+  p->pass = NULL;
+  p->shows_blocked = 0;
 }
 
 /* the bodies kept past the newest few (either way) or the byte budget
@@ -258,6 +271,14 @@ static void leave(CTUI_WM_PAGE *p, CTUI_WM_PAGE_STOP *s) {
   s->sel = p->view.sel;
   snprintf(s->title, sizeof s->title, "%s", p->title);
   memset(&p->cur, 0, sizeof p->cur);
+  if (p->shows_blocked) {
+    /* the blocked page's bytes aren't kept: gone back to, the filters
+     * are asked again */
+    free(s->body);
+    s->body = NULL;
+    s->len = 0;
+    p->shows_blocked = 0;
+  }
 }
 
 /* --- showing --- */
@@ -441,6 +462,9 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
 static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
                      const char *body, size_t len, const char *type);
 
+static int show_html(CTUI_WM_PAGE *p, const char *url, CTUI_BUF html,
+                     int push_cur);
+
 /* url one of the app's own (p->local): shown now, as fetch_doc() would
  * once it came -- 0, or -1 (not the app's, no memory) */
 static int local_doc(CTUI_WM_PAGE *p, const char *url, int push_cur,
@@ -456,13 +480,21 @@ static int local_doc(CTUI_WM_PAGE *p, const char *url, int push_cur,
                             : local_doc(p, to, push_cur, depth + 1))
                      : -1;
   }
-  char *u = r == 0 ? strdup(url) : NULL;
+  return r == 0 ? show_html(p, url, html, push_cur) : (free(html.s), -1);
+}
+
+/* html (taken) shown now as url's document, as fetch_doc() would once it
+ * came: 0, or -1 (no memory) */
+static int show_html(CTUI_WM_PAGE *p, const char *url, CTUI_BUF html,
+                     int push_cur) {
+  char *u = strdup(url);
   if (!u) {
     free(html.s);
     return -1;
   }
   ctui_wm_page_stop(p);
   ctui_wm_page_logs_clear(p);
+  p->shows_blocked = 0;
   int top = p->cur.top, sel = p->cur.sel;
   if (push_cur && p->cur.url) {
     CTUI_WM_PAGE_STOP here;
@@ -489,10 +521,91 @@ static int local_doc(CTUI_WM_PAGE *p, const char *url, int push_cur,
   return 0;
 }
 
+/* s HTML-escaped onto b */
+static void escaped(CTUI_BUF *b, const char *s) {
+  for (; *s; s++) {
+    const char *e = *s == '&'   ? "&amp;"
+                    : *s == '<' ? "&lt;"
+                    : *s == '>' ? "&gt;"
+                    : *s == '"' ? "&quot;"
+                                : NULL;
+    if (e) {
+      ctui_buf_add(b, e, strlen(e));
+    } else {
+      ctui_buf_add(b, s, 1);
+    }
+  }
+}
+
+#define GO_ANYWAY "about:blocked?go="
+
+/* the page itself kept from loading by rule (why): a page saying so
+ * shown at url, with a link to go there this once */
+static int show_blocked(CTUI_WM_PAGE *p, const char *url, const char *why,
+                        int push_cur) {
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "%s",
+                  "<!doctype html><title>Blocked</title>"
+                  "<h1>This page was blocked</h1>"
+                  "<p>ctui-web's filters keep <b>");
+  escaped(&b, url);
+  ctui_buf_printf(&b, "%s", "</b> from loading, by the rule</p><pre>");
+  escaped(&b, why);
+  ctui_buf_printf(&b, "%s", "</pre><p><a href=\"" GO_ANYWAY);
+  for (const unsigned char *s = (const unsigned char *)url; *s; s++) {
+    if (isalnum(*s) || strchr("-._~", *s)) {
+      ctui_buf_add(&b, (const char *)s, 1);
+    } else {
+      ctui_buf_printf(&b, "%%%02X", *s);
+    }
+  }
+  ctui_buf_printf(&b, "%s",
+                  "\">Go there anyway</a> (this once)</p>"
+                  "<p>Backspace goes back. <code>ctui-web filters test "
+                  "URL</code> says which rule blocks an address.</p>");
+  if (show_html(p, url, b, push_cur) != 0) {
+    return -1;
+  }
+  p->shows_blocked = 1;
+  ctui_wm_page_filtered(p, 'd', url, CTUI_WM_FILTER_DOCUMENT);
+  return 0;
+}
+
+/* GO_ANYWAY's address (from the blocked page) into out: 0, or -1 */
+static int go_anyway(const char *url, char *out, size_t cap) {
+  size_t o = 0;
+  for (const char *s = url + sizeof GO_ANYWAY - 1; *s; s++) {
+    if (o + 1 >= cap) {
+      return -1;
+    }
+    unsigned v;
+    if (*s == '%' && isxdigit((unsigned char)s[1]) &&
+        isxdigit((unsigned char)s[2]) && sscanf(s + 1, "%2x", &v) == 1) {
+      out[o++] = (char)v;
+      s += 2;
+    } else {
+      out[o++] = *s;
+    }
+  }
+  out[o] = '\0';
+  return 0;
+}
+
 /* url fetched as the page (sent by POST: a form's body and type), the
  * shown one going onto the back stack when it comes (push_cur) */
 static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
                      const char *body, size_t len, const char *type) {
+  if (!strncmp(url, GO_ANYWAY, sizeof GO_ANYWAY - 1)) {
+    /* the blocked page's own link only: the page it says, this once */
+    char go[4096];
+    if (body || !p->shows_blocked || !p->cur.url ||
+        go_anyway(url, go, sizeof go) != 0 || strcmp(go, p->cur.url)) {
+      return -1;
+    }
+    free(p->pass);
+    p->pass = strdup(go);
+    return fetch_doc(p, go, 0, cache, NULL, 0, NULL);
+  }
   if (!is_web(url) && (!is_file(url) || body)) {
     return p->local && !body ? local_doc(p, url, push_cur, 0) : -1;
   }
@@ -511,6 +624,18 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
   }
   memcpy(doc, want, n);
   doc[n] = '\0';
+  /* the top page itself (a frame's was judged as its top page's) */
+  char why[256];
+  int passed = p->pass && !strcmp(p->pass, doc);
+  free(p->pass);
+  p->pass = NULL;
+  if (!p->party[0] && !passed &&
+      ctui_wm_filter_match(ctui_wm_filter_app(), doc, doc,
+                           CTUI_WM_FILTER_DOCUMENT, why, sizeof why)) {
+    int r = show_blocked(p, want, why, push_cur);
+    free(want);
+    return r;
+  }
   char api[4096];
   int from_src =
       p->src && p->src->resolve(p->src->ctx, doc, api, sizeof api) == 1;
@@ -644,7 +769,8 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
     visit(p, url);
     return 0;
   }
-  if (!is_web(url) && !is_file(url) && !p->local) {
+  if (!is_web(url) && !is_file(url) && !p->local &&
+      strncmp(url, GO_ANYWAY, sizeof GO_ANYWAY - 1)) {
     return -1;
   }
   p->refreshes = 0;
@@ -690,6 +816,7 @@ int ctui_wm_page_reload(CTUI_WM_PAGE *p) {
 /* s (a stop from either stack) shown: its bytes if kept, else fetched */
 static void go_to(CTUI_WM_PAGE *p, CTUI_WM_PAGE_STOP *s) {
   ctui_wm_page_stop(p);
+  p->shows_blocked = 0;
   p->err[0] = '\0';
   p->source = 0;
   if (s->body || (p->cur.url && same_doc(s->url, p->cur.url) && p->cur.body)) {
@@ -942,6 +1069,7 @@ int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
   visit(p, want);
   visit(p, url);
   stop_free(&p->cur);
+  p->shows_blocked = 0;
   p->cur.url = strdup(url);
   p->cur.body = r->body;
   p->cur.len = r->len;

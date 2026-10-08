@@ -100,6 +100,8 @@ typedef struct {
   size_t len;
   long long t0, ms; /* when it started (monotonic ms), how long it took */
   int done;
+  char *rule; /* not fetched: the filter rule that blocked it (filter.h:
+                 "RULE (LIST)"), NULL fetched */
 } CTUI_WM_PAGE_REQ;
 
 /* ... and something it says (Console) */
@@ -250,6 +252,13 @@ typedef struct {
   void *may_ctx;
   int blocked;
   int counting; /* show()'s: blocked counts while it parses */
+  /* the filter lists' (filter.h): what they kept the shown document from
+   * fetching (each address once; in the Network log with its rule);
+   * shows_blocked: the document shown is the blocked page (a filter kept
+   * the page itself from loading), pass: the address its "Go there
+   * anyway" lets through once */
+  int filtered, shows_blocked;
+  char *pass;
   /* the app's own bytes for a picture's URL (ctui-mail's cid: parts): 0
    * with them in *body, *len (the app's, read at once), -1 not one of
    * its own. NULL: none */
@@ -375,9 +384,21 @@ int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap);
  * app's own pages */
 int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *p, const char *url);
 /* the same for what the shown document asks for -- a sheet, a picture, a
- * frame -- with the app's word on it too (p->may; counted in p->blocked
- * when it says no) */
-int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url);
+ * frame, a script (type: CTUI_WM_FILTER_*; 0 not filtered) -- with the
+ * filter lists' word on it (ctui_wm_page_filtered()) and the app's (p->may;
+ * counted in p->blocked when it says no) */
+int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url, int type);
+/* url (absolute) fetched as type (CTUI_WM_FILTER_*) for the shown
+ * document blocked by the app's filter lists: 1, logged once (the
+ * Network's kind -- 'p', 's', 'j', 'x', 'f' a frame --, the console),
+ * counted in p->filtered; 0 not */
+int ctui_wm_page_filtered(CTUI_WM_PAGE *p, char kind, const char *url,
+                          int type);
+/* url's request (kind as above) blocked by rule why, logged in the
+ * Network and counted, without a console line (the caller says it its
+ * way): 1, 0 already logged */
+int ctui_wm_page_blocked_req(CTUI_WM_PAGE *p, char kind, const char *url,
+                             const char *why);
 
 /* the selected link followed: an http(s) one opened here (a file:// one
  * from a local page), "#name"

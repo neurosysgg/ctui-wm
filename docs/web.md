@@ -446,8 +446,16 @@ where you've said so.
 - **Filters** (uBlock Origin's network rules, a subset): what a site
   runs as its own analytics passes "another site's is refused" --
   `analytics.python.org` on docs.python.org, a `/js/plausible.js` --
-  so a filter list refuses those too, linked scripts and the scripts'
-  requests alike, the console naming the rule. A built-in list
+  so a filter list refuses those too -- and everything else a page
+  fetches: its pictures, sheets and frames, linked scripts and the
+  scripts' requests, each kept from being fetched at all. The status
+  line counts them (`— 3 blocked (F12)`), F12's Network lists each as
+  `blk` with the rule that did it. A page itself that a rule names
+  (a host's own, `||tracker.example^`, or one saying `$document`) isn't
+  fetched either: a page saying so, with the rule, takes its place at
+  its address, and its **Go there anyway** link fetches it this once
+  (Backspace goes back; gone back to again, it's asked about again). A
+  built-in list
   (`ctui-web filters builtin`: analytics hosts and the endpoints of
   Plausible, Matomo, Umami, Google's, Cloudflare's beacon) and yours in
   `~/.local/state/ctui-web/filters`: `||host.example^` (a host and those
@@ -606,8 +614,9 @@ page's rules that match it from the strongest down (the selector,
 where its sheet came from, its declarations; rules that need the
 pointer marked "on hover"), then what came of them (display, colours,
 font, margins and padding, width); **Network**, what the page asked for
--- the document, its sheets, its pictures --, each with its status,
-kind, size and time (or `cache`): Enter shows one, `y` copies its URL;
+-- the document, its sheets, its pictures, its scripts' --, each with its
+status, kind, size and time (or `cache`), or `blk` and the filter rule
+that kept it from being fetched: Enter shows one, `y` copies its URL;
 **Console**, what went wrong (a sheet or picture missing, not what it
 says, one that couldn't be decoded; the page itself failing).
 

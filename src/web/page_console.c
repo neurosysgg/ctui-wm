@@ -4,6 +4,7 @@
 
 #include "web/page_internal.h"
 
+#include "web/filter.h"
 #include "web/url.h"
 #include "json/buf.h"
 
@@ -19,8 +20,10 @@
 void ctui_wm_page_logs_clear(CTUI_WM_PAGE *p) {
   for (int i = 0; i < p->nreqs; i++) {
     free(p->reqs[i].url);
+    free(p->reqs[i].rule);
   }
   p->nreqs = p->nmsgs = 0;
+  p->filtered = 0;
 }
 
 /* a request started (job 0: failed at once) */
@@ -28,6 +31,7 @@ void ctui_wm_page_req_start(CTUI_WM_PAGE *p, char kind, const char *url,
                             unsigned job) {
   if (p->nreqs == CTUI_WM_PAGE_LOG_MAX) {
     free(p->reqs[0].url);
+    free(p->reqs[0].rule);
     memmove(p->reqs, p->reqs + 1, sizeof *p->reqs * (size_t)(p->nreqs - 1));
     p->nreqs--;
   }
@@ -62,6 +66,39 @@ void ctui_wm_page_req_done(CTUI_WM_PAGE *p, const CTUI_WM_FETCHED *r) {
       return;
     }
   }
+}
+
+int ctui_wm_page_blocked_req(CTUI_WM_PAGE *p, char kind, const char *url,
+                             const char *why) {
+  /* once an address: a sheet or a picture is asked for at each showing */
+  for (int i = 0; i < p->nreqs; i++) {
+    if (p->reqs[i].rule && p->reqs[i].kind == kind && p->reqs[i].url &&
+        !strcmp(p->reqs[i].url, url)) {
+      return 0;
+    }
+  }
+  ctui_wm_page_req_start(p, kind, url, 0);
+  CTUI_WM_PAGE_REQ *q = p->nreqs ? &p->reqs[p->nreqs - 1] : NULL;
+  if (q && q->url && !strcmp(q->url, url) && !q->rule) {
+    q->rule = strdup(why);
+  }
+  p->filtered++;
+  return 1;
+}
+
+int ctui_wm_page_filtered(CTUI_WM_PAGE *p, char kind, const char *url,
+                          int type) {
+  char why[256];
+  const char *page = p->cur.url ? p->cur.url : p->want;
+  if (!type || !ctui_wm_filter_match(ctui_wm_filter_app(), url, page, type, why,
+                                     sizeof why)) {
+    return 0;
+  }
+  if (ctui_wm_page_blocked_req(p, kind, url, why)) {
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO, "%.200s: blocked (filter %s)", url,
+                     why);
+  }
+  return 1;
 }
 
 void ctui_wm_page_msg(CTUI_WM_PAGE *p, int level, const char *fmt, ...) {

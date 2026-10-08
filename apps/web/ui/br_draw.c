@@ -460,6 +460,12 @@ static int status_what(char *what, size_t cap, int netscape) {
     snprintf(what, cap, "%s", g_status);
     return g_status_err;
   }
+  /* what the filter lists kept the page from fetching */
+  char blocked[64] = "";
+  int nf = g_wv->page.shows_blocked ? 0 : g_wv->page.filtered;
+  if (nf) {
+    snprintf(blocked, sizeof blocked, " — %d blocked (F12)", nf);
+  }
   if (found) {
     snprintf(what, cap, "%s", found);
   } else if (err[0]) {
@@ -493,7 +499,7 @@ static int status_what(char *what, size_t cap, int netscape) {
     snprintf(what, cap, "%s — in the frame: %s  (w: the next one)",
              g_wv->page.title, ctui_wm_iframes_name());
   } else if (g_wv->page.cur.url && netscape) {
-    snprintf(what, cap, "Document: Done");
+    snprintf(what, cap, "Document: Done%s", blocked);
   } else if (ctui_wm_panes_count()) {
     snprintf(what, cap, "%s — frame: %s  (w: the next frame)", g_wv->page.title,
              ctui_wm_panes_name());
@@ -501,7 +507,7 @@ static int status_what(char *what, size_t cap, int netscape) {
   } else if (g_wv->page.cur.url && g_wv->page.app) {
     snprintf(what, cap, "%s — an app: it needs JavaScript", g_wv->page.title);
   } else if (g_wv->page.cur.url) {
-    snprintf(what, cap, "%s%s", g_wv->page.title,
+    snprintf(what, cap, "%s%s%s", g_wv->page.title, blocked,
              g_wv->page.reader ? "" : "  (the whole page: r for reader mode)");
   } else {
     what[0] = '\0';

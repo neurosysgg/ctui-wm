@@ -5,6 +5,7 @@
 
 #include "web/page_internal.h"
 
+#include "web/filter.h"
 #include "web/url.h"
 
 #include "ctui.h"
@@ -96,7 +97,7 @@ const char *ctui_wm_page_linked_get(void *ctx, const char *from,
     snprintf(base, sizeof base, "%s", p->cur.url);
   }
   if (ctui_wm_url_join(base, href, url, sizeof url) != 0 ||
-      !ctui_wm_page_may_load(p, url)) {
+      !ctui_wm_page_may_load(p, url, CTUI_WM_FILTER_STYLESHEET)) {
     return NULL;
   }
   url[ctui_wm_page_no_frag(url)] = '\0';
@@ -176,7 +177,7 @@ int ctui_wm_page_script(CTUI_WM_PAGE *p, const char *url, const char **body,
   char u[4096];
   snprintf(u, sizeof u, "%s", url);
   u[ctui_wm_page_no_frag(u)] = '\0';
-  if (!ctui_wm_page_may_load(p, u)) {
+  if (!ctui_wm_page_may_load(p, u, CTUI_WM_FILTER_SCRIPT)) {
     return -1;
   }
   CTUI_WM_PAGE_SHEET *h = linked(p, &p->js, &p->njs, &p->capjs, u, 'j', MAX_JS);

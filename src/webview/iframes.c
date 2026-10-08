@@ -4,6 +4,7 @@
 #include "webview/iframes.h"
 
 #include "look/drawn.h"
+#include "web/filter.h"
 #include "webview/pagectl.h"
 #include "webview/scripts.h"
 
@@ -201,7 +202,7 @@ int ctui_wm_iframes_sync(CTUI_WM_PAGE *top) {
       f->src = src ? strdup(src) : NULL;
       f->same = same_before(top->view.doc, i);
       if (ctui_wm_page_resolve(top, src, url, sizeof url) != 0 ||
-          !ctui_wm_page_may_load(top, url) ||
+          !ctui_wm_page_may_load(top, url, CTUI_WM_FILTER_SUBDOCUMENT) ||
           ctui_wm_page_open(&f->page, url) != 0) {
         f->loaded = f->text = 1;
       }

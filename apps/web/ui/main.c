@@ -634,8 +634,8 @@ static int filters(int argc, char **argv) {
     printf(" (%d element hiding ones left for later, %d not understood)",
            u.cosmetic, u.skipped);
   }
-  printf("\nthey apply to a page's linked scripts and its scripts' "
-         "requests\n");
+  printf("\nthey apply to all a page fetches (the page itself, its "
+         "pictures, sheets, frames, scripts and their requests)\n");
   ctui_wm_filter_close();
   return 0;
 }
