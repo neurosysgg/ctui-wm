@@ -312,8 +312,10 @@ order):
    for the active window, `span` px off the edge). The edge runs along
    the cells, not the zone's border: kitty reports only the cells' px,
    so padding decides where it lands (docs/config.md "The bars' face").
-2. The tray's sunken well (`CTUI_LOOK_CTL_PANEL`, there already) round
-   its icons, the clock in it.
+2. **Built (session 168).** The tray's items in a sunken well
+   (`CTUI_LOOK_CTL_PANEL`, a column wider each side), the clock in one
+   of its own round its text (`"well"`). Separate wells: the clock is a
+   widget of its own beside the tray.
 3. The popups: the overlay frame (a raised window border, a title strip
    where one fits), the notification cards and their buttons, menus'
    rows (the accent highlight, etched separators, a drawn ▸), the

@@ -17,6 +17,7 @@ CTUI_WM_TRAYBAR ctui_wm_traybar_make(void) {
                            .bg = CTUI_COLOR_DEFAULT,
                            .attention_fg = CTUI_COLOR_RED,
                            .icons = 1,
+                           .well = 1,
                            .conn = {.fd = -1}};
 }
 
@@ -68,13 +69,24 @@ int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *tb, const CTUI_JSON *msg) {
   return 1;
 }
 
+static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   CTUI_WM_TRAYBAR *tb);
+
 void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_TRAYBAR *tb = self->widget_data;
   tb->hit_count = 0;
   tb->x = self->x;
-  if (self->w <= 0 || self->h <= 0) {
-    return;
+  ctui_drawn_under_begin(&tb->under);
+  if (self->w > 0 && self->h > 0) {
+    render(self, comp, tb);
   }
+  ctui_drawn_under_end(&tb->under);
+}
+
+static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   CTUI_WM_TRAYBAR *tb) {
+  /* in a look, a column of the well's room each side */
+  int pad = tb->well && ctui_drawn_on() ? 1 : 0;
   /* lay out first (widths), then place: right alignment needs the total */
   int widths[CTUI_WM_TRAYBAR_MAX_HITS];
   int shown[CTUI_WM_TRAYBAR_MAX_HITS];
@@ -93,7 +105,7 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       w = ctui_utf8_width(item->label);
       w = w < tb->max_width ? w : tb->max_width;
     }
-    if (total + (n ? 1 : 0) + w > self->w) {
+    if (total + (n ? 1 : 0) + w + 2 * pad > self->w) {
       break; /* whatever doesn't fit is left out whole */
     }
     total += (n ? 1 : 0) + w;
@@ -102,7 +114,11 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     shown[n++] = i;
   }
   int row = (self->h - 1) / 2;
-  int col = tb->align_right ? self->w - total : 0;
+  int col = tb->align_right ? self->w - total - pad : pad;
+  if (pad && n) {
+    CTUI_LOOK_CONTROL well = {.kind = CTUI_LOOK_CTL_PANEL};
+    ctui_drawn_under(&tb->under, self, row, col - 1, &well, total + 2);
+  }
   for (int k = 0; k < n; k++) {
     const CTUI_WM_TRAYBAR_ITEM *item = &tb->items[shown[k]];
     if (ids[k]) {

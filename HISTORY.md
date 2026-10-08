@@ -1981,6 +1981,14 @@ Live again with a reload that kept the terminal zone. 4907/0 + zone
 ctui-mus's vendored af287b9 / 5629b30, the look commit 3b19357 on top
 (ctui 904/0), pushed with 2e3f3f7 under them (the user's call; the
 photo app and ctui-rs stay local); the submodule here bumped, 4909/0.
+Committed d41d4a0. Then **step 2: the tray's well and the clock's**: in
+a look the tray's items sit in a sunken `CTUI_LOOK_CTL_PANEL` a column
+wider each side (none shown, no well), the clock (ctui's, wrapped in
+builders.c's `WM_CLOCK`) in one round its centred text; `"well": false`
+on either keeps them bare. Two wells side by side in the user's row (its
+gap of 2 between them). tray_test (2), 4911/0, SAN tray + zone, lint 0;
+headless (the clock) and live on the user's top bar. User-confirmed,
+committed.
 
 Session 167 (2026-10-08): **ctui-web's tabs** (the user's pick from the
 pile; docs/web.md "Tabs"). The user's calls: `target="_blank"` (and a

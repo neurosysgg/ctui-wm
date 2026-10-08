@@ -19,8 +19,10 @@ user's config. ctui 3b19357 pushed (BAR, a latched button, its `span`,
 `ctui_screen_clears()`: placements put again after a resize -- also
 fixes ctui-web's toolbar gone after a kitty resize), with ctui-mus's
 af287b9 / 5629b30 brought into ../ctui and 2e3f3f7 (the pixel mouse)
-under them; ctui-photo itself stays local. **Next: step 2** (the tray's
-sunken well and the clock in it).
+under them; ctui-photo itself stays local. **Step 2 user-confirmed
+and committed**: the tray's items and the clock each in a sunken well
+(`"well"`). **Next: step 3** (the popups: overlay frame, notification cards, menus' rows, the
+launcher / clipboard / prompt popups).
 
 Session 167 (HISTORY.md): **ctui-web's tabs built, user-confirmed and
 committed** (docs/web.md "Tabs"): each tab a page of its own (history,

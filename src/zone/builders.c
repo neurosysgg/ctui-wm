@@ -75,15 +75,41 @@ static void clock_setup(CTUI_WIDGET *w) {
   ctui_timer_register(1000, w, ctui_clock_handle_tick);
 }
 
+/* ctui's clock (first, so the widget's data is one to it too) and, in a
+ * look, the sunken well it sits in (95's tray clock; "well": false: bare) */
+typedef struct {
+  CTUI_CLOCK clock;
+  int well;
+  CTUI_DRAWN_UNDER under;
+} WM_CLOCK;
+
+static void clock_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  WM_CLOCK *c = self->widget_data;
+  ctui_drawn_under_begin(&c->under);
+  CTUI_LOOK_CONTROL well = {.kind = CTUI_LOOK_CTL_PANEL};
+  if (c->well && self->w > 0 && self->h > 0) {
+    /* round the text as ctui's clock centres it, a column each side */
+    int width = ctui_utf8_width(c->clock.text);
+    width = width < self->w ? width : self->w;
+    int col = (self->w - width) / 2 - 1;
+    col = col < 0 ? 0 : col;
+    int cols = width + 2 < self->w - col ? width + 2 : self->w - col;
+    ctui_drawn_under(&c->under, self, (self->h - 1) / 2, col, &well, cols);
+  }
+  ctui_drawn_under_end(&c->under);
+  ctui_clock_render(self, comp);
+}
+
 static CTUI_WIDGET *build_clock(const CTUI_JSON *s, char *err, size_t cap) {
   (void)err;
   (void)cap;
-  CTUI_CLOCK *clock = malloc(sizeof(*clock));
-  *clock = ctui_clock_make(
+  WM_CLOCK *c = calloc(1, sizeof(*c));
+  c->clock = ctui_clock_make(
       ctui_wm_color(ctui_json_get(s, "fg"), CTUI_COLOR_DEFAULT),
       ctui_wm_color(ctui_json_get(s, "bg"), CTUI_COLOR_DEFAULT));
-  clock->format = ctui_json_str(ctui_json_get(s, "format"), NULL);
-  CTUI_WIDGET *w = ctui_wm_zone_new_widget(clock, ctui_clock_render);
+  c->clock.format = ctui_json_str(ctui_json_get(s, "format"), NULL);
+  c->well = ctui_json_bool(ctui_json_get(s, "well"), 1);
+  CTUI_WIDGET *w = ctui_wm_zone_new_widget(c, clock_render);
   ctui_wm_after_init(w, clock_setup);
   return w;
 }
@@ -254,6 +280,7 @@ static CTUI_WIDGET *build_tray(const CTUI_JSON *s, char *err, size_t cap) {
   }
   tb->show_passive = ctui_json_bool(ctui_json_get(s, "passive"), 0);
   tb->icons = ctui_json_bool(ctui_json_get(s, "icons"), tb->icons);
+  tb->well = ctui_json_bool(ctui_json_get(s, "well"), tb->well);
   tb->labels = ctui_json_get(s, "labels");
   if (tb->labels && tb->labels->type != CTUI_JSON_OBJECT) {
     snprintf(err, cap, "tray: \"labels\" must be {\"<item id>\": \"text\"}");

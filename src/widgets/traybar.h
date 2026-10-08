@@ -2,6 +2,7 @@
 #define CTUI_WM_TRAYBAR_H
 
 #include "base/hubconn.h"
+#include "look/drawn.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -13,6 +14,8 @@
  * "text"}) names it ("" hides it either way); a label asking for
  * attention is drawn in attention_fg, passive items are hidden unless
  * "passive" is set.
+ * In a look (look/drawn.h) the items sit in a sunken well with a column
+ * of room each side ("well": false: bare); none shown, no well.
  * Mouse: left = Activate, middle = SecondaryActivate, right = the item's
  * menu (the supervisor's popup, menu.h, or ContextMenu), wheel = Scroll. */
 
@@ -34,6 +37,8 @@ typedef struct {
   int show_passive;
   int align_right;
   int icons;               /* show icons where there are some (default 1) */
+  int well;                /* in a look: the items in a sunken well, 95's
+                            * tray (default 1) */
   const CTUI_JSON *labels; /* {"<Id>": "label"}, or NULL */
   unsigned char fg, bg, attention_fg;
   /* "<screen>/<zone>" we run in, and our cell grid (TIOCGWINSZ): sent with
@@ -47,6 +52,7 @@ typedef struct {
   CTUI_WM_HUBCONN conn;
   CTUI_WM_TRAYBAR_HIT hits[CTUI_WM_TRAYBAR_MAX_HITS];
   int hit_count;
+  CTUI_DRAWN_UNDER under; /* the well, under the items */
 } CTUI_WM_TRAYBAR;
 
 CTUI_WM_TRAYBAR ctui_wm_traybar_make(void);

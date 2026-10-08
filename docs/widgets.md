@@ -77,6 +77,7 @@ It updates every second. Needs nothing.
 | key | type | default | meaning |
 |---|---|---|---|
 | `format` | string | `"%H:%M:%S"` | a `strftime` format; the result is cut to 63 bytes |
+| `well` | bool | `true` | in a [look](config.md#look): the time in a sunken well, a column wider each side (95's tray clock) |
 | `fg` | color | `default` | |
 | `bg` | color | `default` | |
 
@@ -267,6 +268,7 @@ whole. Needs `"tray": {}`.
 | `max_width` | number | `12` | columns per label, at least 1 |
 | `labels` | object | none | `{"<item id>": "text"}`: rename an item's label; `""` hides the item |
 | `passive` | bool | `false` | also show items in Passive status |
+| `well` | bool | `true` | in a [look](config.md#look): the items in a sunken well, a column wider each side (95's tray); none shown, no well |
 | `fg`, `bg` | color | `default` | |
 | `attention_fg` | color | `red` | labels of items that need attention |
 

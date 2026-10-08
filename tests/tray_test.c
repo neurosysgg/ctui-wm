@@ -11,6 +11,8 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "drawn_fixture.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -164,6 +166,26 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Firewal… steam Mic") &&
                        ctui_test_cell(screen, 0, cols - 1) == 'c',
                    "passive shown on request, right aligned");
+
+  /* in a look: 95's tray, the items in a sunken well a column wider each
+   * side */
+  drawn_begin();
+  ctui_app_render(&app, screen);
+  const CTUI_DRAWN_UNDER *u = &tb.under;
+  CTUI_TEST_ASSERT(
+      u->nput == 1 && u->put[0].col == 11 && u->put[0].cols == 20 &&
+          ctui_test_cell(screen, 0, cols - 2) == 'c' &&
+          ctui_wm_traybar_click(&tb, 26, CTUI_MOUSE_PRESS, 0, cmd, sizeof cmd),
+      "a well under the items and a column each side, the "
+      "items in from the edge, hits where they are (%d)",
+      u->nput);
+  tb.well = 0;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(u->nput == 0 && ctui_test_cell(screen, 0, cols - 1) == 'c',
+                   "\"well\": false: the items bare at the edge");
+  tb.well = 1;
+  drawn_end();
+  ctui_drawn_under_clear(&tb.under);
 
   char err[128] = "";
   CTUI_JSON *labels = ctui_json_parse(
