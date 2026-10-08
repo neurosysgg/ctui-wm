@@ -497,7 +497,14 @@ def seeds(name):
                  b"item,'.',upper-roman) counter(x,lower-alpha)} .s{"
                  b"counter-set:item 9} h2::before{counter-increment:h;"
                  b"content:counter(h,decimal-leading-zero) counter(h,disc)}"
-                 b"pre{color:hwb(200 10% 10%)} i{color:#abcd;background:#1234}"])
+                 b"pre{color:hwb(200 10% 10%)} i{color:#abcd;background:#1234}"] +
+                [b"https://www.x.test/a/b?c=1#d\0<p class=c>t<i>u</i>\0"
+                 b"@-moz-document domain(x.test), url(\"https://x\"){p{"
+                 b"color:red}}@-moz-document regexp(\"https?://(?:www\\\\.)?"
+                 b"x\\\\.test/\\\\w+/[^/]*?\\\\?c=\\\\d#.*\"){i{color:blue}"
+                 b"}@document url-prefix('\\68 ttps://'),regexp('(?=x)'){.c"
+                 b"{x:y}}@media screen{@-moz-document domain(test){p{z:w}}}"
+                 b"a{b:c}"])
     if name == "source":
         pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
                                               "*.html")))
