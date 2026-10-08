@@ -343,7 +343,44 @@ int main(void) {
   row.buttons = 1;
   ctui_app_free(&app);
   ctui_screen_free(screen);
+
+  /* column mode in a look: a list box under the title, the active window
+   * on the accent bar within its edges */
+  wl.first = 0;
+  wl.title = "windows";
+  rows = 3;
+  cols = 20;
+  screen = ctui_screen_create(rows, cols);
+  CTUI_WIDGET cw =
+      ctui_widget_make(0, 0, 0, 0, &wl, ctui_wm_winlist_render, fill_layout);
+  CTUI_WIDGET *cws[] = {&cw};
+  ctui_app_init(&app, cws, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  u = &wl.under;
+  const CTUI_CELL *z = &screen->cells[1 * cols + 1];
+  CTUI_TEST_ASSERT(
+      u->nput == 2 && u->put[0].row == 2 && u->put[0].col == 1 &&
+          u->put[0].cols == cols && u->put[0].rows == 2 && u->put[1].row == 2 &&
+          u->put[1].col == 2 && u->put[1].cols == cols - 2,
+      "a list box under the list, the bar within it (%d)", u->nput);
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0, "windows  3") && z->ch == 'z' &&
+          z->color_mode == CTUI_COLOR_MODE_RGB_FG &&
+          z->bg == CTUI_COLOR_DEFAULT &&
+          screen->cells[1 * cols + cols - 1].bg != CTUI_COLOR_CYAN &&
+          screen->cells[2 * cols + 1].fg == CTUI_COLOR_BLUE,
+      "the lines a column in, the active one's text in "
+      "accent_text, minimized still dim");
+  wl.buttons = 0;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(u->nput == 0 &&
+                       screen->cells[1 * cols + cols - 1].bg == CTUI_COLOR_CYAN,
+                   "\"buttons\": false: the plain list");
+  wl.buttons = 1;
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
   drawn_end();
+  ctui_drawn_under_clear(&wl.under);
   ctui_drawn_under_clear(&row.under);
   ctui_wm_winlist_clear(&row);
 

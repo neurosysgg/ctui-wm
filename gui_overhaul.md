@@ -330,6 +330,9 @@ order):
    behind the sheet's edge dimmed, headers in the accent, `+` a raised
    button (`src/widgets/tabstrip.c`).
 
-Also open: the window list (column mode) as buttons or a list box; viz
-in the look's accent and face.
+**The leftovers, built (session 168):** menus' submenu arrow a drawn ▶
+(the way back a ◀; ctui's chip takes a tint for its glyph: accent_text
+on the selection), a list box round the launcher's results, the window
+list in column mode as a list box (the active one on the accent bar),
+the viz in a sunken well, the accent turning warm (ctui-mus's bars).
 

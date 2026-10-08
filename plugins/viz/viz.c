@@ -57,6 +57,13 @@ int ctui_wm_viz_parse(CTUI_WM_VIZ *v, const CTUI_JSON *s, char *err,
     v->floor_db = (float)floor_db;
     v->top_db = (float)top_db;
   }
+  /* in a look: the accent turning warm at the top (ctui-mus's bars) */
+  const CTUI_LOOK *l = ctui_drawn_on() ? ctui_drawn_look() : NULL;
+  if (l) {
+    memcpy(v->low, l->color[CTUI_LOOK_ACCENT], 3);
+    memcpy(v->high, l->color[CTUI_LOOK_WARM], 3);
+  }
+  v->well = ctui_json_bool(ctui_json_get(s, "well"), v->well);
   if (rgb(s, "low", v->low, err, cap) != 0 ||
       rgb(s, "high", v->high, err, cap) != 0) {
     return -1;

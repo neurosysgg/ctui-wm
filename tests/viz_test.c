@@ -4,7 +4,12 @@
  * in its bar, the view falls flat once nothing plays), the text tiers
  * (eighth blocks, braille) and the kitty pixels. */
 
+/* setenv, mkdtemp (drawn_fixture.h) */
+#define _DEFAULT_SOURCE
+
 #include "viz.h"
+
+#include "drawn_fixture.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -524,8 +529,36 @@ static void test_frame_image_out(void) {
   free(ref);
 }
 
+/* in a look: the accent turning warm, a sunken well under the cells */
+static void test_look(void) {
+  static CTUI_WM_VIZ v;
+  char err[256] = "";
+  drawn_begin();
+  CTUI_TEST_ASSERT(parse("{}", &v, err, sizeof err) == 0 && v.low[0] == 0 &&
+                       v.low[2] == 0x80 && v.high[0] == 0xff &&
+                       v.high[1] == 0xff && v.high[2] == 0 && v.well,
+                   "win95: the accent (navy) up to warm (yellow), a well");
+  CTUI_SCREEN *s = render(&v, 1, 6);
+  CTUI_TEST_ASSERT(v.under.nput == 1 && v.under.put[0].cols == 6 &&
+                       v.under.put[0].rows == 1,
+                   "the well under the widget's cells");
+  ctui_screen_free(s);
+  CTUI_WIDGET w = ctui_widget_make(0, 0, 6, 1, &v, ctui_wm_viz_render, NULL);
+  CTUI_TEST_ASSERT(ctui_wm_viz_well(&w, &v) == 2,
+                   "the frame goes 2 px in (95's field edge)");
+  ctui_wm_viz_release(&v);
+  CTUI_TEST_ASSERT(
+      parse("{\"low\":\"#102030\",\"well\":false}", &v, err, sizeof err) == 0 &&
+          v.low[0] == 0x10 && v.high[0] == 0xff && !v.well &&
+          ctui_wm_viz_well(&w, &v) == 0 && v.under.nput == 0,
+      "\"low\" over the look's, \"well\": false bare");
+  ctui_wm_viz_release(&v);
+  drawn_end();
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
+  test_look();
   test_pick();
   test_default_name();
   test_settings();

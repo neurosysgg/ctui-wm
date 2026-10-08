@@ -181,6 +181,25 @@ static void test_popup(void) {
                        c->fg_r == 0xff && c->bg == CTUI_COLOR_DEFAULT,
                    "the selected row on the accent bar, its text in "
                    "accent_text over the default bg");
+  /* in "More": the way back's ◀, "Deeper"'s ▶ on the selection */
+  mv.path[0] = 6;
+  mv.depth = 1;
+  mv.sel = 2;
+  ctui_app_render(&app, screen);
+  const CTUI_DRAWN_PUT *p = mv.under.put;
+  CTUI_TEST_ASSERT(mv.under.nput == 3 && p[0].row == 1 && p[0].col == 1 &&
+                       p[0].cols == 3 && p[1].row == 3 &&
+                       p[1].col == cols - 2 && p[1].cols == 3 &&
+                       p[2].row == 3 && p[2].col == 1 && p[2].cols == cols - 3,
+                   "drawn arrows: ◀ at the left, ▶ at the right beside the "
+                   "bar (%d)",
+                   mv.under.nput);
+  CTUI_TEST_ASSERT(ctui_test_cell(screen, 0, 3) == 'M' &&
+                       !ctui_test_row_contains(screen, 0, "\xe2\x80\xb9") &&
+                       !ctui_test_row_contains(screen, 2, "\xe2\x80\xba") &&
+                       ctui_test_row_contains(screen, 2, "Deeper"),
+                   "no text arrows; the way back's label where it was");
+  mv.depth = 0;
   mv.sel = was;
   drawn_end();
   ctui_drawn_under_clear(&mv.under);

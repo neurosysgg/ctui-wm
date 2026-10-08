@@ -3,6 +3,8 @@
 
 #include "widgets/winlist.h"
 
+#include "widgets/lookbits.h"
+
 #include "look/icon.h"
 
 #include <stdio.h>
@@ -344,12 +346,38 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
 }
 
+/* column mode: the list's columns [x0, x0 + w) (inside the list box's
+ * edges in a look) */
+typedef struct {
+  int x0, w, boxed;
+} LIST_AREA;
+
+/* column mode: the active line's highlight from col to the list's end --
+ * the look's accent bar (its text colour returned) or the colours' cells */
+static const unsigned char *highlight(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                                      CTUI_WM_WINLIST *wl, const LIST_AREA *a,
+                                      int row, unsigned char fg,
+                                      unsigned char *bg) {
+  const unsigned char *rgb =
+      a->boxed ? ctui_wm_look_accent_bar(&wl->under, self, row, a->x0, a->w)
+               : NULL;
+  if (rgb) {
+    *bg = wl->bg; /* the bar under the text says it */
+    return rgb;
+  }
+  for (int c = a->x0; c < a->x0 + a->w; c++) {
+    ctui_widget_putc(self, comp, row, c, ' ', fg, *bg);
+  }
+  return NULL;
+}
+
 /* a line of the terminal's part: its title, a group header or a tab, the
  * members indented */
 static void render_kitty(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                         const CTUI_WM_WINLIST *wl, int row,
+                         CTUI_WM_WINLIST *wl, const LIST_AREA *a, int row,
                          const CTUI_WM_WINLIST_KITTY *k) {
   unsigned char fg = wl->fg, bg = wl->bg;
+  const unsigned char *rgb = NULL;
   int col = 0;
   if (k == wl->kitty) {
     fg = wl->title_fg;
@@ -362,16 +390,13 @@ static void render_kitty(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       bg = wl->term_focused ? wl->active_bg : wl->idle_bg;
     }
   }
-  col = col < self->w ? col : 0;
+  col = col < a->w ? col : 0;
   /* the highlight spans the row, the indent too */
-  for (int c = 0; bg != wl->bg && c < col; c++) {
-    ctui_widget_putc(self, comp, row, c, ' ', fg, bg);
+  if (bg != wl->bg) {
+    rgb = highlight(self, comp, wl, a, row, fg, &bg);
   }
-  int width = ctui_widget_puts_cut(self, comp, row, col, k->text, self->w - col,
-                                   fg, bg);
-  for (int c = col + width; bg != wl->bg && c < self->w; c++) {
-    ctui_widget_putc(self, comp, row, c, ' ', fg, bg);
-  }
+  ctui_wm_look_puts_cut(self, comp, row, a->x0 + col, k->text, a->w - col, fg,
+                        bg, rgb);
 }
 
 void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -397,6 +422,22 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     wl->top = 1;
   }
   wl->rows = self->h - wl->top;
+  /* in a look the list is a list box: sunken, the groove inside, the
+   * lines within its edges */
+  ctui_drawn_under_begin(&wl->under);
+  LIST_AREA a = {0, self->w, 0};
+  CTUI_LOOK_CONTROL box = {.kind = CTUI_LOOK_CTL_BOX,
+                           .box = CTUI_LOOK_BOX_FIELD,
+                           .sides = 0xf,
+                           .span = self->w,
+                           .place = CTUI_LOOK_BOX_TOP | CTUI_LOOK_BOX_BOTTOM |
+                                    CTUI_LOOK_BOX_FLUSH |
+                                    CTUI_LOOK_BOX_FLUSH_X};
+  if (wl->buttons && ctui_drawn_on() && self->w > 4 && wl->rows > 0 &&
+      ctui_drawn_under_z(&wl->under, self, wl->top, 0, &box, self->w, wl->rows,
+                         CTUI_DRAWN_UNDER_Z - 1)) {
+    a = (LIST_AREA){1, self->w - 2, 1};
+  }
   for (int i = 0; wl->follow && wl->active && i < wl->count; i++) {
     if (strcmp(wl->items[i].id, wl->active) == 0) {
       wl->first = i < wl->first               ? i
@@ -411,12 +452,12 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       icon_w = CTUI_ICON_COLS + 1;
     }
   }
-  if (icon_w >= self->w) {
+  if (icon_w >= a.w) {
     icon_w = 0;
   }
   for (int r = 0; r < wl->rows && wl->first + r < lines(wl); r++) {
     if (wl->first + r >= wl->count) {
-      render_kitty(self, comp, wl, wl->top + r,
+      render_kitty(self, comp, wl, &a, wl->top + r,
                    &wl->kitty[wl->first + r - wl->count]);
       continue;
     }
@@ -429,22 +470,22 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     const char *text = wl->icon_only && id              ? ""
                        : wl->use_class || wl->icon_only ? item->cls
                                                         : item->caption;
-    int limit = self->w - icon_w;
+    int limit = a.w - icon_w;
     if (wl->max_width > 0 && wl->max_width < limit) {
       limit = wl->max_width;
     }
     int row = wl->top + r;
-    if (icon_w) {
-      ctui_widget_puts(self, comp, row, 0, "   ", fg, bg);
-      ctui_icon_put(self, comp, row, 0, id, bg);
-    }
-    int width =
-        ctui_widget_puts_cut(self, comp, row, icon_w, text, limit, fg, bg);
     /* the highlight spans the whole row */
-    for (int col = icon_w + width; active && col < self->w; col++) {
-      ctui_widget_putc(self, comp, row, col, ' ', fg, bg);
+    const unsigned char *rgb =
+        active ? highlight(self, comp, wl, &a, row, fg, &bg) : NULL;
+    if (icon_w) {
+      ctui_widget_puts(self, comp, row, a.x0, "   ", fg, bg);
+      ctui_icon_put(self, comp, row, a.x0, id, bg);
     }
+    ctui_wm_look_puts_cut(self, comp, row, a.x0 + icon_w, text, limit, fg, bg,
+                          rgb);
   }
+  ctui_drawn_under_end(&wl->under);
 }
 
 static void command(const char *action, const char *id, char *out, size_t cap) {

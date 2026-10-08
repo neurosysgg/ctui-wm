@@ -150,6 +150,11 @@ row starts with the app's icon. Needs `"windows": {}`.
 | `title_fg` | color | `blue` | the title rows |
 | `kitties` | bool | `true` | the [terminal zone](terminal.md)'s part, below |
 | `idle_fg`, `idle_bg` | color | `black`, `white` | the terminal's tab while the keyboard is somewhere else |
+| `buttons` | bool | `true` | in a [look](config.md#look): the list in a list box |
+
+In a look the list under the title is 95's list box (sunken, the groove
+inside), the active window, or the terminal's tab, on the look's accent
+bar; `"buttons": false` keeps the plain rows.
 
 Under the windows comes the terminal zone's part (on its screen, with
 `screen` set): a `kitties  N` title row, then its tabs as the strip has
@@ -726,10 +731,11 @@ development) eighth blocks, or braille for the waveform.
 | `source` | string | the default sink | a PipeWire `node.name`: a sink shows what it plays, a source (a mic) what it records. `pactl list short sinks` / `sources` lists them |
 | `fps` | number | 30 | frames a second while something plays, 1 to 120 |
 | `range` | [floor, top] | [-60, 0] | the dBFS the height (bars) or width (meter) spans, within -60..0 |
-| `low`, `high` | `"#rrggbb"` | `"#3d8ed6"`, `"#d05cc0"` | the gradient: bottom to top (bars), left to right (meter), middle to edge (wave) |
+| `low`, `high` | `"#rrggbb"` | `"#3d8ed6"`, `"#d05cc0"`; in a look its accent, its warm | the gradient: bottom to top (bars), left to right (meter), middle to edge (wave) |
 | `bar_width`, `gap` | number (px) | 3, 1 | the bars' width and the space between them (kitty; in text a bar is a column) |
 | `peaks` | bool | true | peak hold marks on the bars and the meter |
 | `bg` | color | `default` | the background in text |
+| `well` | bool | true | in a [look](config.md#look): a sunken well round it, the groove behind the bars |
 
 It only listens while its node is running, i.e. something plays (or,
 for a mic, something else records): when nothing does, it holds no

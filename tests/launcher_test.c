@@ -15,6 +15,8 @@
 #include "widgets/winlist.h"
 #include "xdg/apps.h"
 
+#include "drawn_fixture.h"
+
 #include "ctui.h"
 #include "ctui_test.h"
 
@@ -677,6 +679,21 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
                        ctui_test_row_contains(screen, 7, "in a tab"),
                    "the hint row at the bottom");
   ctui_screen_free(screen);
+  /* in a look: the line a field, the list a list box, the selection's bar
+   * inside its edges */
+  drawn_begin();
+  screen = render_lv(&lv, 8, 70);
+  const CTUI_DRAWN_PUT *p = lv.under.put;
+  CTUI_TEST_ASSERT(lv.under.nput == 3 && p[0].row == 1 && p[1].row == 2 &&
+                       p[1].col == 1 && p[1].cols == 70 && p[1].rows == 6 &&
+                       p[1].z < p[2].z && p[2].row == 2 && p[2].col == 2 &&
+                       p[2].cols == 68,
+                   "in a look: a field, a list box under the list, the bar "
+                   "within it (%d)",
+                   lv.under.nput);
+  ctui_screen_free(screen);
+  drawn_end();
+  ctui_drawn_under_clear(&lv.under);
 
   char out[4200];
   int what = press(&lv, CTUI_KEY_ENTER, 0, out, sizeof out);

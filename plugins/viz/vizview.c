@@ -52,6 +52,7 @@ void ctui_wm_viz_init(CTUI_WM_VIZ *v) {
   v->gap_px = 1;
   v->peaks = 1;
   v->bg = CTUI_COLOR_DEFAULT;
+  v->well = 1;
   for (int i = 0; i < CTUI_WM_VIZ_MAX_BARS; i++) {
     v->level[i] = v->peak[i] = UDSP_DBFS_FLOOR;
   }
@@ -513,6 +514,10 @@ CTUI_WM_VIZ *ctui_wm_viz_new(void) {
 void ctui_wm_viz_release(CTUI_WM_VIZ *v) {
   ctui_gfx_kitty_image_free(v->img);
   v->img = NULL;
+  ctui_drawn_under_clear(&v->under);
+  free(v->under.put);
+  free(v->under.next);
+  v->under = (CTUI_DRAWN_UNDER){0};
   free(v->rgba);
   free(v->spare);
   free(v->geo);
@@ -536,6 +541,17 @@ static void cell_px(int *cw, int *ch) {
   *ch = ws.ws_row && ws.ws_ypixel ? ws.ws_ypixel / ws.ws_row : 20;
 }
 
+int ctui_wm_viz_well(CTUI_WIDGET *self, CTUI_WM_VIZ *v) {
+  const CTUI_LOOK *l = v->well && ctui_drawn_on() ? ctui_drawn_look() : NULL;
+  CTUI_LOOK_CONTROL field = {.kind = CTUI_LOOK_CTL_FIELD};
+  ctui_drawn_under_begin(&v->under);
+  int drawn = l && ctui_drawn_under_z(&v->under, self, 0, 0, &field, self->w,
+                                      self->h, CTUI_DRAWN_UNDER_Z);
+  ctui_drawn_under_end(&v->under);
+  /* the field's edge: as deep as its paint_field() makes it */
+  return drawn ? (l->bevel > l->groove ? l->bevel : l->groove) : 0;
+}
+
 void ctui_wm_viz_gfx_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   (void)comp;
   CTUI_WM_VIZ *v = self->widget_data;
@@ -554,10 +570,23 @@ void ctui_wm_viz_gfx_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (!px) {
     return; /* the terminal hasn't read the frames before yet */
   }
-  int send = ctui_wm_viz_frame_image(v, px, pw, ph);
+  /* in the well: the frame painted inside its edge, the edge left clear
+   * (the well shows there) */
+  int in = ctui_wm_viz_well(self, v);
+  int iw = pw - 2 * in, ih = ph - 2 * in;
+  in = iw > 0 && ih > 0 ? in : 0;
+  int send = in ? ctui_wm_viz_frame_image(v, NULL, iw, ih)
+                : ctui_wm_viz_frame_image(v, px, pw, ph);
   if (!send && v->sent_pw == pw && v->sent_ph == ph && v->sent_x == self->x &&
       v->sent_y == self->y && v->sent_w == self->w && v->sent_h == self->h) {
     return;
+  }
+  if (in) {
+    memset(px, 0, (size_t)pw * (size_t)ph * 4);
+    for (int y = 0; y < ih; y++) {
+      memcpy(px + ((size_t)(y + in) * (size_t)pw + (size_t)in) * 4,
+             v->rgba + (size_t)y * (size_t)iw * 4, (size_t)iw * 4);
+    }
   }
   ctui_gfx_kitty_image_commit(v->img, self->y + 1, self->x + 1, self->w,
                               self->h, 0);
@@ -653,7 +682,8 @@ static void render_wave(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_viz_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_WM_VIZ *v = self->widget_data;
+  CTUI_WM_VIZ *v = self->widget_data;
+  ctui_wm_viz_well(self, v);
   for (int r = 0; r < self->h; r++) {
     for (int c = 0; c < self->w; c++) {
       ctui_widget_putc(self, comp, r, c, ' ', CTUI_COLOR_DEFAULT, v->bg);

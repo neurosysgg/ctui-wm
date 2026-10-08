@@ -311,6 +311,19 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   if (lv->list_rows <= 0) {
     return;
   }
+  /* in a look the list is a list box: sunken, the groove inside, the
+   * selection's bar within its edges */
+  CTUI_LOOK_CONTROL box = {.kind = CTUI_LOOK_CTL_BOX,
+                           .box = CTUI_LOOK_BOX_FIELD,
+                           .sides = 0xf,
+                           .span = self->w,
+                           .place = CTUI_LOOK_BOX_TOP | CTUI_LOOK_BOX_BOTTOM |
+                                    CTUI_LOOK_BOX_FLUSH |
+                                    CTUI_LOOK_BOX_FLUSH_X};
+  int boxed =
+      ctui_drawn_on() &&
+      ctui_drawn_under_z(&lv->under, self, lv->list_row, 0, &box, self->w,
+                         lv->list_rows, CTUI_DRAWN_UNDER_Z - 1);
   if (lv->l.cand_count == 0) {
     if (lv->input[0]) {
       put_cut(self, comp, 1, 2, self->w, "\xe2\x8f\x8e runs it as a command",
@@ -351,9 +364,9 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     int selected = i == lv->sel;
     unsigned char fg = selected ? lv->sel_fg : lv->fg;
     unsigned char bg = selected ? lv->sel_bg : lv->bg;
-    g_sel_rgb = selected
-                    ? ctui_wm_look_accent_bar(&lv->under, self, row, 0, self->w)
-                    : NULL;
+    g_sel_rgb = selected ? ctui_wm_look_accent_bar(&lv->under, self, row, boxed,
+                                                   self->w - 2 * boxed)
+                         : NULL;
     if (g_sel_rgb) {
       bg = lv->bg; /* the bar under the text says it */
     } else if (selected) {

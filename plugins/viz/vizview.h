@@ -3,6 +3,8 @@
 
 #include "pwcap.h"
 
+#include "look/drawn.h"
+
 #include "ctui.h"
 #include "scope.h"
 #include "spectrum.h"
@@ -13,7 +15,9 @@
  * eighth blocks for bars and the meter, braille for the waveform. Frames
  * come from a timer that only runs while something loud enough to show
  * plays, and for as long after as the view takes to fall flat: a sink
- * kept running in silence (a loopback) costs nothing. */
+ * kept running in silence (a loopback) costs nothing. In a look it sits in
+ * a sunken well (the groove behind the bars; "well": false: bare), its
+ * colours the accent turning warm unless "low" / "high" say otherwise. */
 
 typedef enum {
   CTUI_WM_VIZ_BARS,
@@ -37,6 +41,7 @@ typedef struct {
   int bar_px, gap_px;            /* bar and gap width in pixels (kitty) */
   int peaks;                     /* peak hold marks (bars, meter) */
   unsigned char bg;              /* text tiers */
+  int well;                      /* in a look: a sunken well round it */
   char source[128];              /* "": the default sink */
 
   /* audio: the latest CTUI_WM_VIZ_N mono samples, oldest first from pos,
@@ -78,6 +83,7 @@ typedef struct {
   int btop[CTUI_WM_VIZ_MAX_BARS], bmark[CTUI_WM_VIZ_MAX_BARS];
   int painted, painted_w, painted_h;
   int sent_x, sent_y, sent_w, sent_h, sent_pw, sent_ph;
+  CTUI_DRAWN_UNDER under; /* the well under the cells */
 
   /* the spectrum's tables for rate x n_bars (made again when either
    * changes) and its scratch, on cache-line boundaries (so is the view:
@@ -122,6 +128,10 @@ void ctui_wm_viz_paint(CTUI_WM_VIZ *v, unsigned char *rgba, int px_w, int px_h);
  * copied into out when they differ) */
 int ctui_wm_viz_frame_image(CTUI_WM_VIZ *v, unsigned char *out, int px_w,
                             int px_h);
+
+/* in a look (and "well"), the sunken well under self's cells: the px its
+ * edge takes from every side (the frame goes inside), or 0 without one */
+int ctui_wm_viz_well(CTUI_WIDGET *self, CTUI_WM_VIZ *v);
 
 /* frees what painting and rendering allocated (the process's end frees it
  * otherwise; for the tests, which make and remake views) */

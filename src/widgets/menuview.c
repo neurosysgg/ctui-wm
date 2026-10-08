@@ -230,6 +230,32 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 /* the selected row's text on the look's accent bar (NULL: none) */
 static const unsigned char *g_sel_rgb;
 
+/* columns of the look's ▶ / ◀ (its glyph in the middle one: where the
+ * text's › / ‹ goes) */
+#define ARROW_COLS 3
+
+/* the look's ▶ (a submenu; ◀: the way back) over ARROW_COLS from col, on
+ * the accent in accent_text when sel; 1 if drawn */
+static int arrow(CTUI_WM_MENUVIEW *mv, const CTUI_WIDGET *self, int row,
+                 int col, CTUI_LOOK_GLYPH g, int sel, int off) {
+  const CTUI_LOOK *l = ctui_drawn_look();
+  if (!l || !ctui_drawn_on() || col < 0) {
+    return 0;
+  }
+  CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_CHIP,
+                         .glyph = g,
+                         .flags = off ? CTUI_LOOK_CTL_OFF : 0};
+  if (sel) {
+    const unsigned char *t = l->color[CTUI_LOOK_ACCENT_TEXT],
+                        *a = l->color[CTUI_LOOK_ACCENT];
+    c.tint =
+        CTUI_LOOK_CTL_TINT | (uint32_t)t[0] << 16 | (uint32_t)t[1] << 8 | t[2];
+    c.under =
+        CTUI_LOOK_CTL_TINT | (uint32_t)a[0] << 16 | (uint32_t)a[1] << 8 | a[2];
+  }
+  return ctui_drawn_under(&mv->under, self, row, col, &c, ARROW_COLS);
+}
+
 /* s at row/col, cut ("…") to end before column `end`; on the look's
  * accent bar in its accent_text */
 static void put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
@@ -264,23 +290,37 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     int sel = row == mv->sel;
     unsigned char fg = sel ? mv->sel_fg : mv->fg;
     unsigned char bg = sel ? mv->sel_bg : mv->bg;
+    int back = mv->depth > 0 && row == 0;
+    /* the look's arrow: the way back's at the left, a submenu's at the
+     * right, the bar beside it */
+    int drawn_arrow = 0;
+    if (back) {
+      drawn_arrow = arrow(mv, self, row, 0, CTUI_LOOK_GLYPH_BACK, sel, 0);
+    } else if (row_item(mv, row)->submenu) {
+      drawn_arrow =
+          arrow(mv, self, row, self->w - ARROW_COLS, CTUI_LOOK_GLYPH_PLAY, sel,
+                !row_item(mv, row)->enabled);
+    }
+    int bar_col = drawn_arrow && back ? ARROW_COLS : 0;
     g_sel_rgb = NULL;
-    if (sel && (g_sel_rgb = ctui_wm_look_accent_bar(&mv->under, self, row, 0,
-                                                    self->w))) {
+    if (sel && (g_sel_rgb = ctui_wm_look_accent_bar(
+                    &mv->under, self, row, bar_col,
+                    self->w - (drawn_arrow ? ARROW_COLS : 0)))) {
       bg = mv->bg; /* the bar under the text says it */
     } else if (sel) {
       fill(self, comp, row, bg);
     }
-    if (mv->depth > 0 && row == 0) {
+    if (back) {
       const CTUI_WM_MENUVIEW_ITEM *up = &mv->root;
       for (int d = 0; d < mv->depth - 1; d++) {
         up = child(up, mv->path[d]);
       }
       const CTUI_WM_MENUVIEW_ITEM *here = child(up, mv->path[mv->depth - 1]);
-      char back[256];
-      snprintf(back, sizeof back, "\xe2\x80\xb9 %s",
+      char way[256];
+      snprintf(way, sizeof way, "%s%s", drawn_arrow ? "" : "\xe2\x80\xb9 ",
                here && here->label ? here->label : "");
-      put_cut(self, comp, row, 1, self->w - 1, back, fg, bg);
+      put_cut(self, comp, row, drawn_arrow ? ARROW_COLS : 1, self->w - 1, way,
+              fg, bg);
       continue;
     }
     const CTUI_WM_MENUVIEW_ITEM *item = row_item(mv, row);
@@ -324,7 +364,7 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     }
     int end = item->submenu ? self->w - 3 : self->w - 1;
     put_cut(self, comp, row, col, end, item->label, fg, bg);
-    if (item->submenu) {
+    if (item->submenu && !drawn_arrow) {
       put_cut(self, comp, row, self->w - 2, self->w, "\xe2\x80\xba", fg, bg);
     }
   }

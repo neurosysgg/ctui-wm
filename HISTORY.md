@@ -2017,7 +2017,25 @@ bottom edge, titles in `disabled`), `+` a raised button, headers and
 `┊` in the accent on the face. Hits unchanged. mux_test checks the
 placements (put columns are 1-based) and colours; 4927/0, SAN on mux
 and lookbits, lint 0; live after a reload (the strips re-exec'd, the
-zone's kitty kept), checked with a grim crop. User-confirmed, committed.
+zone's kitty kept), checked with a grim crop. User-confirmed, committed
+(ab7c7a4). Then **round 3's leftovers**: menus' submenu arrow a drawn
+▶ and the way back a ◀ (CHIP over 3 columns, the glyph in the middle
+one where › / ‹ went; on the selection the chip's `under` the accent
+and its glyph in accent_text, which took ctui's chip keeping a `tint`
+for its glyph, dropped when OFF -- ctui's snap-invariance test caught
+paint not dropping it too); the launcher's results in a list box (a
+FIELD box over the list rows at UNDER_Z-1, the selection's bar inside
+its edges); the window list's column mode the same (`"buttons"`
+applies, `LIST_AREA` a column in from each side, the terminal's lines
+too); the viz in a sunken well (a FIELD control under its cells; the
+kitty tier paints the frame into the view's own buffer at the inner
+size and copies it in past the edge's max(bevel, groove) px), its
+default gradient the accent up to warm (ctui-mus's choice), `"well"`
+like the tray's. ctui 906/0 (look_test +2), ctui-mus against ../ctui
+1228/0 warning-free; here 4937/0, SAN on viz/kwin/launcher/menu/mux/
+lookbits, lint 0 (two analyzer false positives on menuview's item
+restructured away); live after a reload, the viz checked with a grim
+crop. User-confirmed, committed (ctui 64a618e pushed). Round 3 is done.
 
 Session 167 (2026-10-08): **ctui-web's tabs** (the user's pick from the
 pile; docs/web.md "Tabs"). The user's calls: `target="_blank"` (and a
