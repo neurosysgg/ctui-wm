@@ -1914,6 +1914,46 @@ Estimate: a session each.
 
 ## Session log
 
+Session 172: **ctui-web sites and styles: cookie management and user
+stylesheets, planned and done** (session 169's "next", together). The
+user's calls: a **Sites window** over all three per-site stores (not
+cookies alone, not an about: page), a **styles folder with
+`@-moz-document`** (userstyles.world / Stylus exports paste in as they
+are), **Stylus's origin** (the page's own, after its sheets -- not CSS's
+user origin, which needs `!important` everywhere), **`$EDITOR` in
+place**. Steps, each committed:
+- sw1 (de13471): the jar lists its sites (decision, count, the latest
+  expiry, wanting) and a site's cookies (copied out), removes one by
+  name / domain / path; the filters file lists its trusted sites.
+- sw2 (de13471): `S` / Edit > Sites...: apps/web/siteprefs.c merges the
+  jar, script-sites and the trust (a subscribed list's too, "a list's")
+  into one row a site; br_siteprefs.c draws a framed window with two
+  ctui tables (sites; the picked one's cookies, its value on the line
+  below); k/a/n/? cookies, j scripts, f trust, Del sign out / one
+  cookie, / narrows; the shown page fetched again at close if its site
+  changed. Found driving it under pty_harness: the table widgets had no
+  widget_data (a crash on the first render). deps.py KNOWN: apps/web ->
+  src/webview (scripts.h's store). User-confirmed ("confirmed working").
+- su1 (1f59a2e): `ctui_wm_css_sheet_parse_doc()`, src/markup/css_doc.c:
+  url() / url-prefix() / domain() / regexp() (JS -> POSIX ERE: \d \w \s,
+  (?:), lazy quantifiers; lookarounds, \b, backreferences leave the
+  block out); pages' own sheets skip @-moz-document (Firefox does). Fuzz
+  css 4 min clean with the sheet also parsed as a user's.
+- su2 (7d0f39f): src/web/userstyles.c (the folder's *.css in name order,
+  mtime + size re-checked when a page shows, over 1 MB left out; only
+  ctui-web opens it), CTUI_WM_CSS_LINKED's new `user` slot: after the
+  page's sheets, before element hiding; F12 names them "your style:
+  NAME.css".
+- su3: `U` / Edit > Style for This Site... (apps/web/styleedit.c makes
+  SITE.css with an empty domain() block, local.css with
+  url-prefix("file://") for local pages) run through
+  `ctui_wm_appshell_run_here()` with `${VISUAL:-${EDITOR:-vi}}`, then the
+  page, its panes and iframes restyled; `u` / View > Your Styles off /
+  on for the run. Checked live with a stand-in EDITOR script.
+Tests 5036/0, SAN on the touched suites, lint 0 new. Noticed, not ours:
+a `<p class=hide>` stays hidden with no styles at all (ctui-web's own
+hidden-parts handling).
+
 Session 171: **window decorations in the look, studied**
 (`notes/decorations.md`, the user's question: what would nt-dark's
 frames take?). The river WM's frames as they are (title bar = one row

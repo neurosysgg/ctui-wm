@@ -168,7 +168,7 @@ static void test_menus(void) {
   st.shown = 0;
   st.npages = 0;
   ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_EDIT, &st);
-  CTUI_TEST_ASSERT(mb.n == 7 && mb.sel == 6 &&
+  CTUI_TEST_ASSERT(mb.n == 8 && mb.sel == 6 &&
                        mb.items[2].act == CTUI_WM_WEB_ACT_COOKIES &&
                        (mb.items[2].flags & CTUI_WM_WEB_ITEM_OFF) &&
                        mb.items[3].act == CTUI_WM_WEB_ACT_LOGINS &&
@@ -176,9 +176,23 @@ static void test_menus(void) {
                        mb.items[4].act == CTUI_WM_WEB_ACT_TRUST &&
                        (mb.items[4].flags & CTUI_WM_WEB_ITEM_OFF) &&
                        mb.items[6].act == CTUI_WM_WEB_ACT_SITES &&
-                       !(mb.items[6].flags & CTUI_WM_WEB_ITEM_OFF),
+                       !(mb.items[6].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       mb.items[7].act == CTUI_WM_WEB_ACT_EDIT_STYLE &&
+                       (mb.items[7].flags & CTUI_WM_WEB_ITEM_OFF),
                    "nothing shown: Edit's Copy, Cookies, Fill Saved Login and "
-                   "Filters Off greyed, the cursor on Sites... (still there)");
+                   "Filters Off and Style for This Site greyed, the cursor on "
+                   "Sites... (still there)");
+  st.styles = 1;
+  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_VIEW, &st);
+  int at = -1;
+  for (int i = 0; i < mb.n; i++) {
+    at = mb.items[i].act == CTUI_WM_WEB_ACT_STYLES ? i : at;
+  }
+  CTUI_TEST_ASSERT(at >= 0 && (mb.items[at].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
+                       !(mb.items[at].flags & CTUI_WM_WEB_ITEM_OFF),
+                   "View's Your Styles: checked while on, there with nothing "
+                   "shown");
+  st.styles = 0;
   st.logins = 2;
   ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_EDIT, &st);
   CTUI_TEST_ASSERT(!(mb.items[3].flags & CTUI_WM_WEB_ITEM_OFF),

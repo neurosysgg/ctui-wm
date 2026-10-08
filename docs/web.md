@@ -328,7 +328,13 @@ leaves its block out), several comma separated. A page's own sheets
 ignore `@-moz-document`, as Firefox does. A frame is judged by its own
 address. A file changed, added or removed counts from the next page
 shown; one over 1 MB is left out, an `@import` in one isn't followed. F12's
-Styles names them (`your style: dark.css`).
+Styles names them (`your style: dark.css`). `U` (Edit > Style for This
+Site...) opens the shown site's own file -- `github.com.css`, made with
+an empty `@-moz-document domain("github.com")` block the first time;
+`local.css` for local pages -- in `$VISUAL` / `$EDITOR` (vi without one)
+right in this terminal, and restyles the page when the editor quits. `u`
+(View > Your Styles) turns them all off and on again, to compare (for
+this run only).
 
 **The page's layout** comes through in cells, 8 px a column and 16 px a
 line (less than three quarters of one counts as none): padding and
@@ -621,6 +627,8 @@ rule; pictures aren't fetched there).
 | K | the site's cookies: keep signed in, this session, never, sign out |
 | F | the filter lists off for the site (trusted: nothing blocked, hidden or cleaned on its pages) and on again |
 | S | the Sites window: every site's cookies, scripts and filters, its cookies looked at and removed (above) |
+| U | the site's own style in your editor (above) |
+| u | your own styles off / on |
 | p | a saved login filled into the page's login form (`ctui-web passwords zen` first) |
 | ctrl+t | a new tab: the home page, the address bar waiting |
 | ctrl+w | close the tab (the last one stays) |

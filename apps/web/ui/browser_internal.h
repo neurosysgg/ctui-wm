@@ -223,6 +223,12 @@ void ctui_wm_web_br_dlg_done(int button);
 void ctui_wm_web_br_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_dlg_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
+/* --- br_styles.c --- */
+/* the shown site's style file in $VISUAL / $EDITOR, restyled after */
+void ctui_wm_web_br_style_edit(void);
+/* your own styles off / on (for the session), restyled */
+void ctui_wm_web_br_styles_toggle(void);
+
 /* --- br_siteprefs.c --- */
 /* the Sites window and its two tables */
 extern CTUI_WIDGET g_sp_w, g_sp_sites_w, g_sp_cookies_w;

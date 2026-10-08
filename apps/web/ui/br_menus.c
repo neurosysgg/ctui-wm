@@ -40,6 +40,7 @@ static CTUI_WM_WEB_STATE menu_state(void) {
                              .tree = ctui_wm_inspector_shape() & 1,
                              .logins = ctui_wm_web_br_logins_count(),
                              .trusted = ctui_wm_web_br_filters_off(),
+                             .styles = ctui_wm_userstyles_on(),
                              .pages = pages,
                              .npages = g_wv->page.cur.url ? n : 0,
                              .here = here,
@@ -362,6 +363,12 @@ void ctui_wm_web_br_menu_act(int act, int arg) {
     break;
   case CTUI_WM_WEB_ACT_SITES:
     ctui_wm_web_br_siteprefs_show();
+    break;
+  case CTUI_WM_WEB_ACT_EDIT_STYLE:
+    ctui_wm_web_br_style_edit();
+    break;
+  case CTUI_WM_WEB_ACT_STYLES:
+    ctui_wm_web_br_styles_toggle();
     break;
   case CTUI_WM_WEB_ACT_COPY:
     if (ctui_wm_page_link(ctui_wm_web_br_pg(), url, sizeof url) == 0) {

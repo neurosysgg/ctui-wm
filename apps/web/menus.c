@@ -190,6 +190,8 @@ static void make(CTUI_WM_WEB_MENUBAR *mb, int menu,
              (st->shown ? 0 : off));
     sep(mb);
     item(mb, "&Sites...", "S", CTUI_WM_WEB_ACT_SITES, 0, 0);
+    item(mb, "St&yle for This Site...", "U", CTUI_WM_WEB_ACT_EDIT_STYLE, 0,
+         st->shown ? 0 : off);
     break;
   case CTUI_WM_WEB_MENU_VIEW:
     item(mb, "&Reload", "Ctrl+R", CTUI_WM_WEB_ACT_RELOAD, 0,
@@ -206,6 +208,8 @@ static void make(CTUI_WM_WEB_MENUBAR *mb, int menu,
     item(mb, "Dev &Console", "F12", CTUI_WM_WEB_ACT_TREE, 0,
          chk | (st->tree ? CTUI_WM_WEB_ITEM_CHECKED : 0) |
              (st->shown ? 0 : off));
+    item(mb, "Your St&yles", "u", CTUI_WM_WEB_ACT_STYLES, 0,
+         chk | (st->styles ? CTUI_WM_WEB_ITEM_CHECKED : 0));
     break;
   case CTUI_WM_WEB_MENU_GO: {
     item(mb, "&Back", "Alt+Left", CTUI_WM_WEB_ACT_BACK, 0, st->back ? 0 : off);

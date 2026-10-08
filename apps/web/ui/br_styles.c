@@ -1,0 +1,55 @@
+/* ctui-web's page view: your own styles (web/userstyles.h) -- the shown
+ * site's file edited in $VISUAL / $EDITOR in this terminal (U, Edit >
+ * Style for This Site...), all of them off and on for a look at the page
+ * without them (u, View > Your Styles) (browser_internal.h). */
+#define _GNU_SOURCE
+
+#include "browser_internal.h"
+
+#include "styleedit.h"
+
+#include <stdio.h>
+
+/* the shown page, its panes and iframes restyled with the sheets as they
+ * are now */
+static void restyle_all(void) {
+  ctui_wm_userstyles_refresh();
+  ctui_wm_page_restyle(&g_wv->page);
+  ctui_wm_panes_restyle();
+  ctui_wm_iframes_restyle();
+}
+
+void ctui_wm_web_br_style_edit(void) {
+  const char *u = ctui_wm_web_br_pg()->cur.url;
+  char dir[4096], path[4400];
+  if (!u || ctui_wm_userstyles_path(dir, sizeof dir) != 0) {
+    ctui_wm_web_br_status(1, "no page shown to style");
+    return;
+  }
+  if (ctui_wm_web_style_file(dir, u, path, sizeof path) != 0) {
+    ctui_wm_web_br_status(1, "this page has no site to style (%s)", dir);
+    return;
+  }
+  /* $EDITOR may hold arguments ("code -w"): the shell splits it */
+  char *const argv[] = {"/bin/sh", "-c", "exec ${VISUAL:-${EDITOR:-vi}} \"$1\"",
+                        "sh",      path, NULL};
+  int rc = ctui_wm_appshell_run_here(dir, argv);
+  ctui_wm_userstyles_set_on(1);
+  restyle_all();
+  if (rc != 0) {
+    ctui_wm_web_br_status(1, "the editor ended with %d (%s)", rc, path);
+  } else {
+    ctui_wm_web_br_status(0, "%s: your style applied", path);
+  }
+}
+
+void ctui_wm_web_br_styles_toggle(void) {
+  int on = !ctui_wm_userstyles_on();
+  ctui_wm_userstyles_set_on(on);
+  restyle_all();
+  int n = ctui_wm_userstyles_count();
+  ctui_wm_web_br_status(0,
+                        on ? "your styles on (%d sheet%s)"
+                           : "your styles off for now (u turns them on)",
+                        n, n == 1 ? "" : "s");
+}

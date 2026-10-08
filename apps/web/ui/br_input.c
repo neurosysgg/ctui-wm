@@ -287,6 +287,14 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ctui_wm_web_br_siteprefs_show();
     return 1;
   }
+  if (is_char(kp, 'U')) {
+    ctui_wm_web_br_style_edit();
+    return 1;
+  }
+  if (is_char(kp, 'u')) {
+    ctui_wm_web_br_styles_toggle();
+    return 1;
+  }
   if (kp->type == CTUI_KEY_ESC && !g_wv->page.job && !g_loading &&
       ctui_wm_appshell_esc_quits(g_sh)) {
     ctui_app_quit();
