@@ -179,7 +179,7 @@ void ctui_wm_web_br_dlg_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 void ctui_wm_web_br_cookie_hint(void) {
   static char said[256];
   char site[256];
-  const char *u = g_wv.page.cur.url;
+  const char *u = g_wv->page.cur.url;
   if (!g_jar || !u || ctui_wm_cookies_url_site(u, site, sizeof site) != 0) {
     return;
   }

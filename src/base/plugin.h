@@ -277,8 +277,8 @@ typedef struct {
   char *(*store_get)(void *ctx, const char *key);
   void (*store_set)(void *ctx, const char *key, const char *value);
   void (*log)(void *ctx, int level, const char *msg);
-  /* a page to show (window.open(), a location set): the host's to open
-   * (or not), url as the script wrote it */
+  /* a page to show (a location set; window.open() without open()): the
+   * host's to open (or not), url as the script wrote it */
   void (*go)(void *ctx, const char *url);
   /* the page's own address (location, document.URL: a frame's is its
    * own), malloc'd; NULL none */
@@ -340,6 +340,10 @@ typedef struct {
    * (Vue's search box made again, then focused); no "focus" events heard
    * for it */
   void (*focus)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  /* window.open(url): a page in a window of its own (the browser's new
+   * tab), url as written -- the host's to open or refuse (a pop-up: not
+   * while the user's own event is heard). NULL: go()'s */
+  void (*open)(void *ctx, const char *url);
 } CTUI_WM_SCRIPT_HOST;
 
 typedef struct CTUI_WM_SCRIPT CTUI_WM_SCRIPT;

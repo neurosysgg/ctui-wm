@@ -1489,9 +1489,9 @@
     queueMicrotask: (f) => Promise.resolve().then(f),
     localStorage: store(),
     sessionStorage: store(),
-    // a page to go to is the browser's to open (a frame's script opening
-    // a wiki page: SCP-245's)
-    open: (u) => { if (u != null && String(u)) H.go(String(u)); return null; },
+    // a window of its own is the browser's to open (a new tab; a frame's
+    // script opening a wiki page: SCP-245's)
+    open: (u) => { if (u != null && String(u)) H.open(String(u)); return null; },
     location,
     history,
     // custom elements are kept, never made (no shadow DOM: the element

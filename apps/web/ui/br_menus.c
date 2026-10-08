@@ -14,32 +14,39 @@
 static CTUI_WM_WEB_STATE menu_state(void) {
   static const char *pages[1 + 2 * 64];
   int n = 0;
-  for (int i = g_wv.page.nback > 64 ? g_wv.page.nback - 64 : 0;
-       i < g_wv.page.nback; i++) {
-    const CTUI_WM_PAGE_STOP *s = &g_wv.page.back[i];
+  for (int i = g_wv->page.nback > 64 ? g_wv->page.nback - 64 : 0;
+       i < g_wv->page.nback; i++) {
+    const CTUI_WM_PAGE_STOP *s = &g_wv->page.back[i];
     pages[n++] = s->title[0] ? s->title : s->url;
   }
   int here = n;
-  if (g_wv.page.cur.url) {
-    pages[n++] = g_wv.page.title[0] ? g_wv.page.title : g_wv.page.cur.url;
+  if (g_wv->page.cur.url) {
+    pages[n++] = g_wv->page.title[0] ? g_wv->page.title : g_wv->page.cur.url;
   }
-  for (int i = g_wv.page.nfwd - 1, k = 0; i >= 0 && k < 64; i--, k++) {
-    const CTUI_WM_PAGE_STOP *s = &g_wv.page.fwd[i];
+  for (int i = g_wv->page.nfwd - 1, k = 0; i >= 0 && k < 64; i--, k++) {
+    const CTUI_WM_PAGE_STOP *s = &g_wv->page.fwd[i];
     pages[n++] = s->title[0] ? s->title : s->url;
   }
-  return (CTUI_WM_WEB_STATE){.back = g_wv.page.nback,
-                             .fwd = g_wv.page.nfwd,
-                             .loading = g_wv.page.job != 0 || g_loading,
-                             .shown = g_wv.page.cur.url != NULL,
+  static const char *tabs[CTUI_WM_WEB_TABS];
+  for (int i = 0; i < g_ntabs; i++) {
+    tabs[i] = ctui_wm_web_br_tab_label(i);
+  }
+  return (CTUI_WM_WEB_STATE){.back = g_wv->page.nback,
+                             .fwd = g_wv->page.nfwd,
+                             .loading = g_wv->page.job != 0 || g_loading,
+                             .shown = g_wv->page.cur.url != NULL,
                              .reader = ctui_wm_web_br_pg()->reader,
                              .source = ctui_wm_web_br_pg()->source,
                              .tree = ctui_wm_inspector_shape() & 1,
                              .logins = ctui_wm_web_br_logins_count(),
                              .pages = pages,
-                             .npages = g_wv.page.cur.url ? n : 0,
+                             .npages = g_wv->page.cur.url ? n : 0,
                              .here = here,
                              .bookmarks = g_bookmarks.b,
-                             .nbookmarks = g_bookmarks.n};
+                             .nbookmarks = g_bookmarks.n,
+                             .tabs = tabs,
+                             .ntabs = g_ntabs,
+                             .tab = ctui_wm_web_br_tab_index()};
 }
 
 /* label at (row, col) of self in cell, its '&' letter underlined: its
@@ -355,7 +362,7 @@ void ctui_wm_web_br_menu_act(int act, int arg) {
     }
     break;
   case CTUI_WM_WEB_ACT_RELOAD:
-    ctui_wm_page_reload(&g_wv.page);
+    ctui_wm_page_reload(&g_wv->page);
     break;
   case CTUI_WM_WEB_ACT_STOP:
     ctui_wm_web_br_stop_all();
@@ -386,17 +393,17 @@ void ctui_wm_web_br_menu_act(int act, int arg) {
     ctui_wm_web_br_go_home();
     break;
   case CTUI_WM_WEB_ACT_HISTORY:
-    ctui_wm_page_go(&g_wv.page, arg);
+    ctui_wm_page_go(&g_wv->page, arg);
     break;
   case CTUI_WM_WEB_ACT_ADD_BOOKMARK:
-    if (g_wv.page.cur.url) {
-      int rc = ctui_wm_bookmarks_add(&g_bookmarks, g_wv.page.cur.url,
-                                     g_wv.page.title);
+    if (g_wv->page.cur.url) {
+      int rc = ctui_wm_bookmarks_add(&g_bookmarks, g_wv->page.cur.url,
+                                     g_wv->page.title);
       ctui_wm_web_br_status(rc < 0,
                             rc > 0    ? "bookmarked: %s"
                             : rc == 0 ? "already bookmarked: %s"
                                       : "couldn't save the bookmarks (%s)",
-                            rc < 0 ? g_bookmarks.path : g_wv.page.title);
+                            rc < 0 ? g_bookmarks.path : g_wv->page.title);
     }
     break;
   case CTUI_WM_WEB_ACT_BOOKMARK:
@@ -404,11 +411,25 @@ void ctui_wm_web_br_menu_act(int act, int arg) {
       ctui_wm_web_br_go(g_bookmarks.b[arg].url);
     }
     break;
+  case CTUI_WM_WEB_ACT_NEW_TAB:
+    ctui_wm_web_br_tab_open("", 1, "");
+    ctui_wm_web_br_edit(1);
+    break;
+  case CTUI_WM_WEB_ACT_CLOSE_TAB:
+    ctui_wm_web_br_tab_close(ctui_wm_web_br_tab_index());
+    break;
+  case CTUI_WM_WEB_ACT_NEXT_TAB:
+    ctui_wm_web_br_tab_show((ctui_wm_web_br_tab_index() + arg + g_ntabs) %
+                            g_ntabs);
+    break;
+  case CTUI_WM_WEB_ACT_TAB:
+    ctui_wm_web_br_tab_show(arg);
+    break;
   case CTUI_WM_WEB_ACT_KEYS:
-    ctui_wm_page_open(&g_wv.page, "about:keys");
+    ctui_wm_page_open(&g_wv->page, "about:keys");
     break;
   case CTUI_WM_WEB_ACT_ABOUT:
-    ctui_wm_page_open(&g_wv.page, "about:ctui-web");
+    ctui_wm_page_open(&g_wv->page, "about:ctui-web");
     break;
   case CTUI_WM_WEB_ACT_PAGE_ITEM: {
     if (g_pm_logins) {

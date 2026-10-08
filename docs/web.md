@@ -533,8 +533,34 @@ requests they made.
 | ctrl+d | bookmark the page |
 | K | the site's cookies: keep signed in, this session, never, sign out |
 | p | a saved login filled into the page's login form (`ctui-web passwords zen` first) |
-| F10, alt+f / e / v / g / b / h | the menus |
+| ctrl+t | a new tab: the home page, the address bar waiting |
+| ctrl+w | close the tab (the last one stays) |
+| ctrl+PgDn / ctrl+PgUp | the next / previous tab (the wheel over the tabs' row too) |
+| alt+1 .. alt+8, alt+9 | the first eight tabs, the last one |
+| middle click, ctrl+click | the link in a new tab, behind |
+| F10, alt+f / e / v / g / b / w / h | the menus |
 | q | quit |
+
+### Tabs
+
+Each tab is a page of its own -- its history, where it's scrolled, its
+pictures, its scripts -- and one is shown. With two or more, a row
+under the toolbar shows them: Windows 95's property-sheet tabs where
+controls are drawn (the shown one raised, open to the page), else a row
+of titles with the shown one in the selection's colours. A click shows
+one, a middle click closes it. Window lists them too (numbered, a dot on
+the shown one), as Netscape's Window menu listed its windows; File has
+New Tab and Close Tab.
+
+A link with `target="_blank"` opens in a new tab, shown; one aimed at a
+window name (`target="news"`) opens a tab of that name the first time
+and goes on in it after. A page's `window.open()` opens a tab too, but
+only while a click or key of yours is being heard -- else it's a pop-up,
+refused, and the dev console says so. A tab that isn't shown goes on
+loading; its scripts wait (their timers fire once it's shown again),
+and its frames and iframes are made again from its page when it is (a
+frame's own Back history is gone then). At most 32 tabs; nothing is
+reopened at the next start.
 
 ## Looking inside a page
 

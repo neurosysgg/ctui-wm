@@ -223,9 +223,9 @@ void ctui_wm_web_br_logins(void) {
     ctui_wm_web_br_status(1, "no login form on this page");
     return;
   }
-  if (p != &g_wv.page &&
-      (!g_wv.page.cur.url ||
-       ctui_wm_url_origin(g_wv.page.cur.url, top, sizeof top) != 0 ||
+  if (p != &g_wv->page &&
+      (!g_wv->page.cur.url ||
+       ctui_wm_url_origin(g_wv->page.cur.url, top, sizeof top) != 0 ||
        strcmp(top, f.origin) != 0)) {
     ctui_wm_web_br_status(1, "a frame from another site (%s): not filled",
                           host_of(f.origin));

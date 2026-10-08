@@ -75,11 +75,16 @@ void ctui_wm_iframes_free(void) {
   g_of_body = g_of_url = NULL;
 }
 
-/* a link of an iframe's aimed elsewhere than itself: the top page */
+/* a link of an iframe's aimed elsewhere than itself: the top page, or a
+ * window of its own (_blank) */
 static int aim(void *ctx, const char *url, const char *target) {
   (void)ctx;
   if (!strcasecmp(target, "_self") || !g_ops.top) {
     return 0;
+  }
+  if (!strcasecmp(target, "_blank") && g_ops.blank) {
+    g_ops.blank(url);
+    return 1;
   }
   g_ops.top(url);
   return 1;

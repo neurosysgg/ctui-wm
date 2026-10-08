@@ -450,6 +450,19 @@ static JSValue h_go(JSContext *cx, JSValueConst this, int argc,
   return JS_UNDEFINED;
 }
 
+static JSValue h_open(JSContext *cx, JSValueConst this, int argc,
+                      JSValueConst *argv) {
+  (void)this;
+  const char *u = str_arg(cx, argc, argv, 0);
+  if (u && H(open)) {
+    H(open)(HCTX, u);
+  } else if (u && H(go)) {
+    H(go)(HCTX, u);
+  }
+  JS_FreeCString(cx, u);
+  return JS_UNDEFINED;
+}
+
 static JSValue h_address(JSContext *cx, JSValueConst this, int argc,
                          JSValueConst *argv) {
   (void)this, (void)argc, (void)argv;
@@ -669,6 +682,7 @@ static const JSCFunctionListEntry HOST[] = {
     JS_CFUNC_DEF("history", 1, h_history),
     JS_CFUNC_DEF("load", 3, h_load),
     JS_CFUNC_DEF("focus", 1, h_focus),
+    JS_CFUNC_DEF("open", 1, h_open),
 };
 
 /* --- running code --- */

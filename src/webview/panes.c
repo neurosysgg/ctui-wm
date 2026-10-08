@@ -67,8 +67,12 @@ static int aim(void *ctx, const char *url, const char *target) {
       return 1;
     }
   }
-  /* _top, _blank, _parent (the frameset: there's one level), a name of
-   * no pane (a new window, there): the frameset's place */
+  /* _blank: a window of its own; _top, _parent (the frameset: there's
+   * one level), a name of no pane: the frameset's place */
+  if (!strcasecmp(target, "_blank") && g_ops.blank) {
+    g_ops.blank(url);
+    return 1;
+  }
   if (g_ops.top) {
     g_ops.top(url);
     return 1;

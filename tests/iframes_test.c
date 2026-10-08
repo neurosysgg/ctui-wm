@@ -235,6 +235,7 @@ int main(void) {
 
   /* the wheel over a frame: the page's when the frame can't follow it */
   CTUI_WM_WEBVIEW wv = {.flags = CTUI_WM_WEBVIEW_FRAMES};
+  ctui_wm_webview_show(&wv); /* the iframes are the view shown's */
   ctui_wm_page_init(&wv.page, fx);
   wv.page.iframes = 1;
   wv.page.view.controls = 1;
@@ -296,6 +297,30 @@ int main(void) {
                    "a click outside: the page has them, no tag");
   ctui_screen_free(s);
 
+  /* a second view shown (a browser's other tab): the first one's iframes
+   * dropped, its own page the one the keys and a click find; shown again,
+   * they're made again from its page */
+  CTUI_WM_WEBVIEW other = {.flags = CTUI_WM_WEBVIEW_FRAMES};
+  ctui_wm_page_init(&other.page, fx);
+  ctui_wm_webview_show(&other);
+  CTUI_WIDGET *ow = NULL;
+  CTUI_TEST_ASSERT(
+      !ctui_wm_webview_shown(&wv) && ctui_wm_webview_shown(&other) &&
+          !ctui_wm_iframes_at(r1, b1 ? g_w.x + b1->col + 1 : -1, NULL, 0) &&
+          ctui_wm_webview_at(&wv, &g_w, r1, b1 ? g_w.x + b1->col + 1 : -1, &ow,
+                             0) == &wv.page &&
+          ctui_wm_webview_focus(&wv, NULL) == &wv.page,
+      "another view shown: the first's iframes gone, its page "
+      "alone");
+  ctui_wm_webview_show(&wv);
+  draw(&wv.page, fx);
+  CTUI_TEST_ASSERT(ctui_wm_webview_shown(&wv) &&
+                       ctui_wm_iframes_at(r1, b1 ? g_w.x + b1->col + 1 : -1,
+                                          NULL, 0) != NULL,
+                   "shown again: its iframes made again");
+  ctui_wm_page_free(&other.page);
+
+  ctui_wm_webview_show(NULL);
   ctui_wm_iframes_free();
   ctui_wm_page_free(&wv.page);
   ctui_wm_fetch_free(fx);

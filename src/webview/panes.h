@@ -12,8 +12,9 @@
  * by side with a line between, each scrolled, followed and gone back in
  * on its own. One pane has the keys (a click in it, w / W): its lines
  * are drawn in the accent. A link with target= opens in the pane it
- * names; _top, _blank, _parent and names no pane has, in the frameset's
- * place (the browser's top page). */
+ * names; _blank in a window of its own (ops' blank: the browser's new
+ * tab); _top, _parent and names no pane has, in the frameset's place
+ * (the browser's top page). */
 
 typedef struct {
   CTUI_WM_FETCH *fx;
@@ -22,6 +23,8 @@ typedef struct {
   void (*setup)(CTUI_WM_PAGE *p);
   /* url opened in the frameset's place */
   void (*top)(const char *url);
+  /* url aimed at _blank: a window of its own (NULL: top) */
+  void (*blank)(const char *url);
 } CTUI_WM_PANES_OPS;
 
 void ctui_wm_panes_init(const CTUI_WM_PANES_OPS *ops);

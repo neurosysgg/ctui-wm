@@ -25,6 +25,8 @@ typedef struct {
 } CTUI_WM_INSPECTOR;
 
 void ctui_wm_inspector_init(const CTUI_WM_INSPECTOR *in);
+/* the page looked at from now on (another tab's) */
+void ctui_wm_inspector_page(CTUI_WM_PAGE *p);
 void ctui_wm_inspector_free(void);
 
 /* a key: 1 if the inspector took it (the prompt's, the panel's while it

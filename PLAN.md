@@ -6,7 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-08, session 166)
+## State (2026-10-08, session 167)
+
+Session 167 (HISTORY.md): **ctui-web's tabs built, user-confirmed and
+committed** (docs/web.md "Tabs"): each tab a page of its own (history,
+scroll, pictures, scripts), a row under the toolbar with 2+ (95's tabs
+where drawn), Ctrl+T / Ctrl+W / Ctrl+PgDn / Ctrl+PgUp / Alt+1..9, a
+middle click or Ctrl+click on a link = a background tab, `_blank` and
+`window.open` (in the user's own click only) = a new tab, a window name
+reused, a Window menu. Background tabs load; their scripts wait. 4903/0,
+SAN, lint 0, checked live headless. **Next (the user's pick)**: the
+pile's ctui-web items left: picture
+speed (p4-p6), cookie management / user stylesheets, privacy-v1. Seen,
+not from tabs: a kitty resize leaves the drawn toolbar's buttons and
+field gone until a redraw (with one tab too) -- worth a look first.
 
 Session 166 (HISTORY.md): **the remote control's pages built (r5): v1
 is done, uncommitted for the user's look** (`server_remote_control.md`
@@ -2389,10 +2402,16 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 - **ctui-web after v1** (user, session 140; not planned): cookie
   management (a list to look at and remove, once more are kept), user
-  stylesheets, tabs, a v1 JavaScript engine (notes/js-subset.md,
+  stylesheets, a v1 JavaScript engine (notes/js-subset.md,
   notes/ts-engine.md: Next, session 148). Passwords done (session 148,
   ctui-web fills from Zen); the system-wide manager is
   notes/password-manager.md's pw3.
+
+- **ctui-web tabs, after v1** (session 167): the open tabs reopened at
+  the next start (the user: not in v1), a frame's Back history and an
+  iframe's scripts kept across a tab switch (made again from the page
+  today), a link's own menu with "Open in New Tab", dragging tabs to
+  reorder them.
 
 - **privacy-v1** (user, session 150: "note the full version of this
   including scripts etc"): the filter lists (src/web/filter.c, session

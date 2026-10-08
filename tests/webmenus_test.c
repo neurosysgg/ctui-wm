@@ -42,6 +42,39 @@ static void test_bar(void) {
                    "the titles from column 0, a column either side");
 }
 
+static void test_window(void) {
+  const char *tabs[] = {"Kitty", "A & B", "Loading…"};
+  CTUI_WM_WEB_STATE st = {.tabs = tabs, .ntabs = 3, .tab = 1};
+  CTUI_WM_WEB_MENUBAR mb;
+  ctui_wm_web_menus_init(&mb);
+  int act, arg;
+  CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_CHAR, CTUI_MOD_ALT, 'w');
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 1 &&
+                       mb.open == CTUI_WM_WEB_MENU_WINDOW,
+                   "Alt+W opens Window");
+  /* New, Close, Next, Previous, ---, the three tabs */
+  CTUI_TEST_ASSERT(
+      mb.n == 8 && !(mb.items[1].flags & CTUI_WM_WEB_ITEM_OFF) &&
+          mb.items[2].act == CTUI_WM_WEB_ACT_NEXT_TAB && mb.items[2].arg == 1 &&
+          mb.items[3].arg == -1 && (mb.items[4].flags & CTUI_WM_WEB_ITEM_SEP) &&
+          !strcmp(mb.items[5].label, "&1 Kitty") &&
+          !strcmp(mb.items[6].label, "&2 A && B") &&
+          (mb.items[6].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
+          !(mb.items[5].flags & CTUI_WM_WEB_ITEM_CHECKED),
+      "the tabs in order, numbered, the shown one marked (%d)", mb.n);
+  k = key(CTUI_KEY_CHAR, 0, '3');
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 2 &&
+                       act == CTUI_WM_WEB_ACT_TAB && arg == 2,
+                   "a tab's number shows it");
+  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_FILE, &st);
+  int newtab = -1;
+  for (int i = 0; i < mb.n; i++) {
+    newtab = mb.items[i].act == CTUI_WM_WEB_ACT_NEW_TAB ? i : newtab;
+  }
+  CTUI_TEST_ASSERT(newtab >= 0 && !strcmp(mb.items[newtab].keys, "Ctrl+T"),
+                   "File: New Tab, Ctrl+T");
+}
+
 static void test_menus(void) {
   const char *pages[] = {"First", "Second", "Here", "Ahead"};
   const CTUI_WM_BOOKMARK marks[] = {{"https://k/", "Kitty", 0},
@@ -92,6 +125,11 @@ static void test_menus(void) {
   CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_HELP,
                    "F10 opens File, Left wraps round to Help");
   k = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_WINDOW &&
+                       (mb.items[1].flags & CTUI_WM_WEB_ITEM_OFF) && mb.n == 4,
+                   "Left: Window, Close Tab greyed with no tabs listed (%d)",
+                   mb.n);
   ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
   ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
   CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_GO, "Left again: Bookmarks, Go");
@@ -337,6 +375,7 @@ int main(void) {
   ctui_log_init(E_ALL);
   test_bar();
   test_menus();
+  test_window();
   test_bookmarks();
   return ctui_test_summary();
 }

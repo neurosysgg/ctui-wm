@@ -365,8 +365,14 @@ static void ui_post(void *ctx, CTUI_WM_PAGE *p) {
   (void)ctx;
   g_posted = p;
 }
+/* where a script opened a window of its own (ui.open) */
+static char g_opened[512];
+static void ui_open(void *ctx, const char *url) {
+  (void)ctx;
+  snprintf(g_opened, sizeof g_opened, "%s", url);
+}
 static const CTUI_WM_SCRIPT_UI UI = {
-    .go = ui_go, .copy = ui_copy, .post = ui_post};
+    .go = ui_go, .copy = ui_copy, .post = ui_post, .open = ui_open};
 
 static CTUI_COMPOSITOR *g_comp;
 static CTUI_WIDGET g_w;
@@ -1333,6 +1339,19 @@ static void test_dom(CTUI_WM_PAGE *p) {
   CTUI_TEST_ASSERT(select_text(p, "copy"), "the copy link");
   ctui_wm_page_follow(p);
   CTUI_TEST_ASSERT(!strcmp(g_copied, "inside"), "... in the user's click");
+  static const char OPEN[] =
+      "{ window.open('/dom/popup');"
+      "document.getElementById('copy').addEventListener('click', () => {"
+      " window.open('/dom/new'); }); }";
+  g_went[0] = '\0';
+  run_on(p, &slot, OPEN);
+  CTUI_TEST_ASSERT(!g_opened[0] && !g_went[0] &&
+                       said(p, "window.open refused: /dom/popup"),
+                   "window.open: a pop-up refused, nothing opened");
+  ctui_wm_page_follow(p);
+  CTUI_TEST_ASSERT(!strcmp(g_opened, SITE "/dom/new") && !g_went[0],
+                   "... in the user's click: a window of its own (%s)",
+                   g_opened);
   static const char HIST[] =
       "{ history.pushState({n: 1}, '', '/dom/two?x=1');"
       "let bad = 'no';"

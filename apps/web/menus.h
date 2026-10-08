@@ -5,11 +5,12 @@
 
 #include "ctui.h"
 
-/* ctui-web's menu bar (n6): File, Edit, View, Go, Bookmarks, Help, as
- * Netscape 3's, each a drop-down of items made from the browser's state
- * when it opens -- Go lists the pages back and forward, Bookmarks the
- * user's file (bookmarks.h). The model only: what's in each, where the
- * titles are, keys and clicks; the screen draws it (ui/browser.c).
+/* ctui-web's menu bar (n6): File, Edit, View, Go, Bookmarks, Window, Help,
+ * as Netscape 3's, each a drop-down of items made from the browser's
+ * state when it opens -- Go lists the pages back and forward, Bookmarks
+ * the user's file (bookmarks.h), Window the tabs. The model only: what's in
+ * each, where the titles are, keys and clicks; the screen draws it
+ * (ui/browser.c).
  *
  * Keys: F10 opens File, Alt + a title's letter its menu; open, Left and
  * Right go to the next menu, Up and Down to the next item that can be
@@ -21,6 +22,7 @@ enum {
   CTUI_WM_WEB_MENU_VIEW,
   CTUI_WM_WEB_MENU_GO,
   CTUI_WM_WEB_MENU_BOOKMARKS,
+  CTUI_WM_WEB_MENU_WINDOW,
   CTUI_WM_WEB_MENU_HELP,
   CTUI_WM_WEB_MENUS
 };
@@ -53,6 +55,10 @@ enum {
   CTUI_WM_WEB_ACT_PAGE_ITEM, /* arg the page's menu's item */
   CTUI_WM_WEB_ACT_COOKIES,   /* the shown page's site's cookies decided */
   CTUI_WM_WEB_ACT_LOGINS,    /* a saved login filled into the page's form */
+  CTUI_WM_WEB_ACT_NEW_TAB,
+  CTUI_WM_WEB_ACT_CLOSE_TAB,
+  CTUI_WM_WEB_ACT_NEXT_TAB, /* arg 1 the next, -1 the previous */
+  CTUI_WM_WEB_ACT_TAB,      /* arg its index: shown */
 };
 
 /* an item's flags */
@@ -83,6 +89,9 @@ typedef struct {
   int npages, here;                  /* here: the shown one's index in pages */
   const CTUI_WM_BOOKMARK *bookmarks; /* links and folders */
   int nbookmarks;
+  /* Window's tabs: their titles, the shown one's index */
+  const char *const *tabs;
+  int ntabs, tab;
 } CTUI_WM_WEB_STATE;
 
 #define CTUI_WM_WEB_ITEMS 64

@@ -493,6 +493,26 @@ static void h_go(void *ctx, const char *url) {
   }
 }
 
+static void h_open(void *ctx, const char *url) {
+  if (!S->ui.open) {
+    h_go(ctx, url);
+    return;
+  }
+  char abs[4096];
+  if (!S->hearing) {
+    ctui_wm_page_msg(S->p, CTUI_WM_PAGE_WARN,
+                     "window.open refused: %.200s (a pop-up: only while a "
+                     "click or key of the user's is heard)",
+                     url);
+  } else if (ctui_wm_page_resolve(S->p, url, abs, sizeof abs) == 0) {
+    ctui_wm_page_msg(S->p, CTUI_WM_PAGE_INFO,
+                     "script opens %.200s in a new "
+                     "window",
+                     abs);
+    S->ui.open(S->ui.ctx, abs);
+  }
+}
+
 /* --- the network (js-subset j1b): the page's own site only --- */
 
 static int web(const char *url) {
@@ -1079,6 +1099,7 @@ CTUI_WM_SCRIPTS *ctui_wm_scripts_open(CTUI_WM_PAGE *p,
       .history = h_history,
       .load = h_load,
       .focus = h_focus,
+      .open = h_open,
   };
   /* the controls' edits made to the tree first: scripts read the page as
    * the user left it */

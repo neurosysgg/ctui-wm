@@ -5,7 +5,7 @@
 #include <string.h>
 
 static const char *const TITLES[CTUI_WM_WEB_MENUS] = {
-    "&File", "&Edit", "&View", "&Go", "&Bookmarks", "&Help"};
+    "&File", "&Edit", "&View", "&Go", "&Bookmarks", "&Window", "&Help"};
 
 /* Go's and Bookmarks' lists at most */
 #define LIST_MAX 24
@@ -171,6 +171,10 @@ static void make(CTUI_WM_WEB_MENUBAR *mb, int menu,
     item(mb, "Open in &Browser", "o", CTUI_WM_WEB_ACT_OUTSIDE, 0,
          st->shown ? 0 : off);
     sep(mb);
+    item(mb, "New &Tab", "Ctrl+T", CTUI_WM_WEB_ACT_NEW_TAB, 0, 0);
+    item(mb, "&Close Tab", "Ctrl+W", CTUI_WM_WEB_ACT_CLOSE_TAB, 0,
+         st->ntabs > 1 ? 0 : off);
+    sep(mb);
     item(mb, "&Quit", "q", CTUI_WM_WEB_ACT_QUIT, 0, 0);
     break;
   case CTUI_WM_WEB_MENU_EDIT:
@@ -221,6 +225,24 @@ static void make(CTUI_WM_WEB_MENUBAR *mb, int menu,
          st->shown ? 0 : off);
     bookmarks(mb, st);
     break;
+  case CTUI_WM_WEB_MENU_WINDOW: {
+    int more = st->ntabs > 1 ? 0 : off;
+    item(mb, "&New Tab", "Ctrl+T", CTUI_WM_WEB_ACT_NEW_TAB, 0, 0);
+    item(mb, "&Close Tab", "Ctrl+W", CTUI_WM_WEB_ACT_CLOSE_TAB, 0, more);
+    item(mb, "Ne&xt Tab", "Ctrl+PgDn", CTUI_WM_WEB_ACT_NEXT_TAB, 1, more);
+    item(mb, "&Previous Tab", "Ctrl+PgUp", CTUI_WM_WEB_ACT_NEXT_TAB, -1, more);
+    if (st->ntabs > 0) {
+      sep(mb);
+    }
+    /* the tabs in their order, numbered (Alt+1..9 too), the shown one's dot */
+    for (int i = 0; i < st->ntabs && i < LIST_MAX; i++) {
+      char label[160];
+      listed(label, sizeof label, i + 1, st->tabs[i]);
+      item(mb, label, "", CTUI_WM_WEB_ACT_TAB, i,
+           chk | (i == st->tab ? CTUI_WM_WEB_ITEM_CHECKED : 0));
+    }
+    break;
+  }
   case CTUI_WM_WEB_MENU_HELP:
     item(mb, "&Keys", "", CTUI_WM_WEB_ACT_KEYS, 0, 0);
     item(mb, "&About ctui-web", "", CTUI_WM_WEB_ACT_ABOUT, 0, 0);

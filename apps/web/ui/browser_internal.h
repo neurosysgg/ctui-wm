@@ -6,7 +6,7 @@
  * drawn and laid out; br_menus.c: the menu bar and its drop-downs;
  * br_input.c: keys and the pointer; br_privacy.c: the boxes asking about
  * cookies and forms sent in the clear; br_logins.c: saved logins filled
- * in). Private: nothing outside
+ * in; br_tabs.c: the tabs, their row). Private: nothing outside
  * apps/web/ui/ includes this. */
 
 #include "bookmarks.h"
@@ -30,6 +30,7 @@
 #include "webview/pagectl.h"
 #include "webview/pagelook.h"
 #include "webview/panes.h"
+#include "webview/scripts.h"
 #include "webview/webview.h"
 
 #include "ctui.h"
@@ -63,8 +64,21 @@ extern CTUI_WM_APPSHELL *g_sh;
 extern CTUI_APP g_app;
 extern CTUI_SCREEN *g_screen; /* the app's (a nested run loop wants it) */
 extern CTUI_WIDGET g_bar_w, g_page_w, g_tree_w, g_status_w;
-/* the page (webview/webview.h: drawn, its pictures, frames and iframes) */
-extern CTUI_WM_WEBVIEW g_wv;
+/* a tab: its page (webview/webview.h: drawn, its pictures, frames and
+ * iframes), the page's scripts, the window name a link opened it for */
+typedef struct {
+  CTUI_WM_WEBVIEW wv;
+  CTUI_WM_SCRIPTS_SLOT scripts;
+  char name[64];
+} CTUI_WM_WEB_TAB;
+#define CTUI_WM_WEB_TABS 32
+extern CTUI_WM_WEB_TAB *g_tabs[CTUI_WM_WEB_TABS];
+extern int g_ntabs;
+/* the tab shown, its page */
+extern CTUI_WM_WEB_TAB *g_tab;
+extern CTUI_WM_WEBVIEW *g_wv;
+/* the tabs' row, under the toolbar while there are two or more */
+extern CTUI_WIDGET g_tabs_w;
 extern CTUI_WM_VISITED g_visited; /* the pages followed (n3) */
 /* the menu bar (n6): its state, the drop-down's widget and placements,
  * the user's bookmarks */
@@ -122,6 +136,42 @@ void ctui_wm_web_br_did(int what);
 void ctui_wm_web_br_edit(int on);
 void ctui_wm_web_br_hover(int link);
 void ctui_wm_web_br_go_home(void);
+/* a new tab's page set up like the first's (its hooks, @media) */
+void ctui_wm_web_br_tab_setup(CTUI_WM_WEB_TAB *t);
+
+/* --- br_tabs.c --- */
+/* the first tab: 0, or -1 (no memory) */
+int ctui_wm_web_br_tabs_init(void);
+/* every tab gone, the one shown last */
+void ctui_wm_web_br_tabs_free(void);
+/* a new tab after the shown one, url opened in it ("" the home page),
+ * shown (show) or behind; name: the window name it's for (target=), ""
+ * none. Never from inside a page's own callbacks (a frame's link, a
+ * script): ctui_wm_web_br_tab_later() then. Its index, -1 if it can't */
+int ctui_wm_web_br_tab_open(const char *url, int show, const char *name);
+/* the same once the event being handled is done (the next run of
+ * ctui_wm_web_br_tabs_pending()) */
+void ctui_wm_web_br_tab_later(const char *url, int show, const char *name);
+/* the tabs waiting to open, opened: 1 if any did (draw) */
+int ctui_wm_web_br_tabs_pending(void);
+/* tab i shown (the keys to it, the address its) */
+void ctui_wm_web_br_tab_show(int i);
+/* tab i closed (the last one stays: q quits) */
+void ctui_wm_web_br_tab_close(int i);
+/* the tab shown's index */
+int ctui_wm_web_br_tab_index(void);
+/* what tab i is called: its page's title, else what it's loading */
+const char *ctui_wm_web_br_tab_label(int i);
+/* the tab whose window name is name, -1 none */
+int ctui_wm_web_br_tab_named(const char *name);
+/* a fetch result for a tab not shown: 1 if one took it (r freed) */
+int ctui_wm_web_br_tabs_take(CTUI_WM_FETCHED *r);
+void ctui_wm_web_br_tabs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_web_br_tabs_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+/* a click on the row: 1 if taken */
+int ctui_wm_web_br_tabs_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+/* the rows the row takes (0 with one tab) */
+int ctui_wm_web_br_tabs_rows(void);
 
 /* --- br_draw.c --- */
 void ctui_wm_web_br_fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
@@ -129,6 +179,8 @@ void ctui_wm_web_br_fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 void ctui_wm_web_br_bare(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                          int col, int n, uint32_t fg, int sel_fg, int sel_bg);
 int ctui_wm_web_br_chrome(int cols);
+/* the menu bar's and the toolbar's rows (the tabs' row under them) */
+int ctui_wm_web_br_top_rows(int cols);
 int ctui_wm_web_br_throb_cols(void);
 int ctui_wm_web_br_tb_enabled(int b);
 void ctui_wm_web_br_bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -202,6 +254,11 @@ int ctui_wm_web_br_scripts_back(void);
 int ctui_wm_web_br_scripts_dlg_done(int button);
 /* a fetch's result taken: scripts waiting for a linked one go on soon */
 void ctui_wm_web_br_scripts_fetched(void);
+/* the tab shown changes: what its scripts left waiting (a page to open,
+ * a form to send) dropped, their clock stopped (set again for the next
+ * tab's at the next tick) */
+void ctui_wm_web_br_scripts_away(void);
+/* before the tabs are freed (their slots are theirs) */
 void ctui_wm_web_br_scripts_free(void);
 
 #endif

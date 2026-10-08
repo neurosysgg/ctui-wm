@@ -36,9 +36,9 @@ static char *g_go;
  * once it returned */
 static CTUI_WM_PAGE *g_post;
 
-/* the top page's own (a block opened as a page: the text tier's frames are
- * links to them) */
-static CTUI_WM_SCRIPTS_SLOT g_top;
+/* the top page's own are its tab's (g_tab->scripts; a block opened as a
+ * page: the text tier's frames are links to them). A tab not shown has
+ * its scripts paused: their timers fire once it's shown again */
 
 static long long now_ms(void) {
   struct timespec t;
@@ -82,7 +82,7 @@ static void clock_at(long ms) {
 /* the clock set for their soonest timer */
 static void clock_set(void) {
   long long now = now_ms();
-  long a = ctui_wm_scripts_slot_next_ms(&g_top, now);
+  long a = ctui_wm_scripts_slot_next_ms(&g_tab->scripts, now);
   long b = ctui_wm_iframes_scripts_next_ms(now);
   long next = a < 0 ? b : b < 0 || a < b ? a : b;
   if (next >= 0) {
@@ -91,7 +91,7 @@ static void clock_set(void) {
 }
 
 void ctui_wm_web_br_scripts_fetched(void) {
-  if (ctui_wm_scripts_slot_running(&g_top) ||
+  if (ctui_wm_scripts_slot_running(&g_tab->scripts) ||
       ctui_wm_iframes_scripts_running()) {
     clock_at(0);
   }
@@ -180,35 +180,42 @@ static void ui_post(void *ctx, CTUI_WM_PAGE *p) {
   g_post = p;
 }
 
+/* window.open while the user acts: a new tab, shown */
+static void ui_open(void *ctx, const char *url) {
+  (void)ctx;
+  ctui_wm_web_br_tab_later(url, 1, "");
+}
+
 static const CTUI_WM_SCRIPT_UI UI = {.alert = ui_alert,
                                      .confirm = ui_confirm,
                                      .prompt = ui_prompt,
                                      .go = ui_go,
                                      .copy = ui_copy,
-                                     .post = ui_post};
+                                     .post = ui_post,
+                                     .open = ui_open};
 
 /* the top page shown as the source's (a wiki's article from its API)
  * fetched again as its own page, its scripts let: once per URL (resolve
  * keeps to the source if the site's decision didn't come through) */
 static void real_page(void) {
   static char last[4096];
-  const char *u = g_wv.page.cur.url;
+  const char *u = g_wv->page.cur.url;
   if (!u || !strcmp(last, u)) {
     return;
   }
   snprintf(last, sizeof last, "%s", u);
-  ctui_wm_page_reload(&g_wv.page);
+  ctui_wm_page_reload(&g_wv->page);
 }
 
 /* the top page's and its frames' that wait on site ("": the blocks) let
  * run or not */
 static void decide(const char *site, int yes) {
   const CTUI_WM_SCRIPT_OPS *ops = yes ? engine() : NULL;
-  const char *top = ctui_wm_scripts_slot_asks(&g_top);
-  if (g_top.are == CTUI_WM_SCRIPTS_WAITING &&
+  const char *top = ctui_wm_scripts_slot_asks(&g_tab->scripts);
+  if (g_tab->scripts.are == CTUI_WM_SCRIPTS_WAITING &&
       (site[0] ? top && !strcmp(top, site) : !top)) {
-    int real = g_top.real;
-    ctui_wm_scripts_slot_decide(&g_top, &g_wv.page, yes, ops, &UI);
+    int real = g_tab->scripts.real;
+    ctui_wm_scripts_slot_decide(&g_tab->scripts, &g_wv->page, yes, ops, &UI);
     if (yes && real && ops) {
       real_page();
     }
@@ -314,22 +321,23 @@ int ctui_wm_web_br_scripts_tick(void) {
     /* the page shown (a frame's that went meanwhile: dropped) */
     CTUI_WM_PAGE *p = g_post;
     g_post = NULL;
-    if (p == ctui_wm_web_br_pg() || p == &g_wv.page) {
+    if (p == ctui_wm_web_br_pg() || p == &g_wv->page) {
       ctui_wm_web_br_post_ask(p);
       return 1;
     }
   }
   int n = ctui_wm_iframes_scripts_waiting() +
-          ctui_wm_scripts_slot_judge(&g_top, &g_wv.page, NULL);
+          ctui_wm_scripts_slot_judge(&g_tab->scripts, &g_wv->page, NULL);
   int changed = 0;
-  if (ctui_wm_scripts_slot_allowed(&g_top) ||
+  if (ctui_wm_scripts_slot_allowed(&g_tab->scripts) ||
       ctui_wm_iframes_scripts_allowed()) {
     /* their site's decided already: run without a word (the top page's
      * first, which shows it whole: its frames are made again) */
     const CTUI_WM_SCRIPT_OPS *ops = engine();
-    if (ctui_wm_scripts_slot_allowed(&g_top)) {
-      int real = g_top.real;
-      ctui_wm_scripts_slot_decide(&g_top, &g_wv.page, ops != NULL, ops, &UI);
+    if (ctui_wm_scripts_slot_allowed(&g_tab->scripts)) {
+      int real = g_tab->scripts.real;
+      ctui_wm_scripts_slot_decide(&g_tab->scripts, &g_wv->page, ops != NULL,
+                                  ops, &UI);
       if (real && ops) {
         real_page();
       }
@@ -338,27 +346,27 @@ int ctui_wm_web_br_scripts_tick(void) {
     changed = 1;
   }
   if (n && !g_dlg.open && !g_editing) {
-    const char *site = ctui_wm_scripts_slot_asks(&g_top);
+    const char *site = ctui_wm_scripts_slot_asks(&g_tab->scripts);
     site = site ? site : ctui_wm_iframes_scripts_asks();
     ask(site ? site : "", n);
     return 1;
   }
   /* the terminal resized (the view's settled on its new size) */
   static int cols, rows;
-  if (g_wv.vp_cols != cols || g_wv.vp_rows != rows) {
+  if (g_wv->vp_cols != cols || g_wv->vp_rows != rows) {
     int was = cols;
-    cols = g_wv.vp_cols;
-    rows = g_wv.vp_rows;
+    cols = g_wv->vp_cols;
+    rows = g_wv->vp_rows;
     if (was) {
-      ctui_wm_scripts_slot_resized(&g_top);
+      ctui_wm_scripts_slot_resized(&g_tab->scripts);
       ctui_wm_iframes_scripts_resized();
     }
   }
   int fired = 0, ran, refused;
   long long now = now_ms();
-  ctui_wm_scripts_slot_tick(&g_top, &g_wv.page, now, &fired);
+  ctui_wm_scripts_slot_tick(&g_tab->scripts, &g_wv->page, now, &fired);
   ctui_wm_iframes_scripts_tick(now, &fired);
-  if (ctui_wm_scripts_slot_done(&g_top, &ran, &refused)) {
+  if (ctui_wm_scripts_slot_done(&g_tab->scripts, &ran, &refused)) {
     ctui_wm_web_br_status(0, "scripts: %d run, %d refused%s", ran, refused,
                           refused ? " (F12: which)" : "");
   }
@@ -367,14 +375,14 @@ int ctui_wm_web_br_scripts_tick(void) {
 }
 
 void ctui_wm_web_br_reader(CTUI_WM_PAGE *p) {
-  if (p == &g_wv.page && ctui_wm_scripts_slot_reader(&g_top, p)) {
-    ctui_wm_web_br_status(0, g_top.are == CTUI_WM_SCRIPTS_PAUSED
+  if (p == &g_wv->page && ctui_wm_scripts_slot_reader(&g_tab->scripts, p)) {
+    ctui_wm_web_br_status(0, g_tab->scripts.are == CTUI_WM_SCRIPTS_PAUSED
                                  ? "reader mode: the page's content, its "
                                    "scripts stopped"
                                  : "the whole page, its scripts run");
-    if (g_top.are == CTUI_WM_SCRIPTS_ALLOWED) {
+    if (g_tab->scripts.are == CTUI_WM_SCRIPTS_ALLOWED) {
       const CTUI_WM_SCRIPT_OPS *ops = engine();
-      ctui_wm_scripts_slot_decide(&g_top, p, ops != NULL, ops, &UI);
+      ctui_wm_scripts_slot_decide(&g_tab->scripts, p, ops != NULL, ops, &UI);
     }
     return;
   }
@@ -393,11 +401,18 @@ void ctui_wm_web_br_scripts_init(void) {
 }
 
 int ctui_wm_web_br_scripts_can_back(void) {
-  return ctui_wm_scripts_slot_can_back(&g_top);
+  return ctui_wm_scripts_slot_can_back(&g_tab->scripts);
 }
 
 int ctui_wm_web_br_scripts_back(void) {
-  return ctui_wm_scripts_slot_back(&g_top);
+  return ctui_wm_scripts_slot_back(&g_tab->scripts);
+}
+
+void ctui_wm_web_br_scripts_away(void) {
+  g_post = NULL;
+  free(g_go);
+  g_go = NULL;
+  clock_stop();
 }
 
 void ctui_wm_web_br_scripts_free(void) {
@@ -405,7 +420,6 @@ void ctui_wm_web_br_scripts_free(void) {
   ctui_wm_scripts_sites_close();
   ctui_wm_filter_close();
   clock_stop();
-  ctui_wm_scripts_slot_drop(&g_top);
   free(g_go);
   g_go = NULL;
   ctui_wm_scripts_storage_clear();

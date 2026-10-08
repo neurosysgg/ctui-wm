@@ -92,7 +92,7 @@ void ctui_wm_web_br_bare(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 static int btn_enabled(int b) {
   return b == BTN_BACK  ? ctui_wm_web_br_can_back()
          : b == BTN_FWD ? ctui_wm_web_br_can_forward()
-                        : g_wv.page.cur.url || g_wv.page.job;
+                        : g_wv->page.cur.url || g_wv->page.job;
 }
 
 /* --- the drawn chrome (a 90s browser's) --- */
@@ -102,8 +102,13 @@ int ctui_wm_web_br_chrome(int cols) {
   return ctui_drawn_on() && cols >= CHROME_MIN_COLS;
 }
 
-static int top_rows(int cols) {
+int ctui_wm_web_br_top_rows(int cols) {
   return ctui_wm_web_br_chrome(cols) ? MENU_ROWS + CHROME_ROWS : 1;
+}
+
+/* the toolbar's, the tabs' row's: where the page starts */
+static int top_rows(int cols) {
+  return ctui_wm_web_br_top_rows(cols) + ctui_wm_web_br_tabs_rows();
 }
 
 /* the throbber's columns: about square over the chrome's rows */
@@ -123,9 +128,9 @@ int ctui_wm_web_br_tb_enabled(int b) {
   case TB_FWD:
     return ctui_wm_web_br_can_forward();
   case TB_RELOAD:
-    return g_wv.page.cur.url != NULL;
+    return g_wv->page.cur.url != NULL;
   case TB_STOP:
-    return g_wv.page.job != 0 || g_loading;
+    return g_wv->page.job != 0 || g_loading;
   default:
     return 1;
   }
@@ -235,7 +240,7 @@ void ctui_wm_web_br_bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       CTUI_LOOK_GLYPH_BACK, CTUI_LOOK_GLYPH_PLAY, CTUI_LOOK_GLYPH_REFRESH};
   static const char *const texts[BTNS] = {"◀", "▶", "↻"};
   for (int b = 0; b < BTNS; b++) {
-    int loading = b == BTN_LOAD && (g_wv.page.job || g_loading);
+    int loading = b == BTN_LOAD && (g_wv->page.job || g_loading);
     CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_BUTTON,
                            .glyph = loading ? CTUI_LOOK_GLYPH_CLOSE : glyphs[b],
                            .flags = btn_enabled(b) ? 0 : CTUI_LOOK_CTL_OFF};
@@ -277,7 +282,7 @@ void ctui_wm_web_br_bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 /* the field typed into in place: an entry over its text */
 static void infield_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  CTUI_WM_PAGE *p = &g_wv.page;
+  CTUI_WM_PAGE *p = &g_wv->page;
   int r, c, w;
   g_infield_cols = 0;
   if (g_editing != EDIT_INFIELD ||
@@ -303,22 +308,22 @@ static void infield_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_web_br_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  if (ctui_wm_webview_draw(&g_wv, self, comp)) {
+  if (ctui_wm_webview_draw(g_wv, self, comp)) {
     infield_draw(self, comp);
     return;
   }
   CTUI_CELL paper =
-      g_look ? g_wv.roles[CTUI_WM_MARKUP_TEXT]
+      g_look ? g_wv->roles[CTUI_WM_MARKUP_TEXT]
              : (CTUI_CELL){.fg = g_sh->style.fg, .bg = g_sh->style.bg};
   CTUI_CELL dim =
-      g_look ? g_wv.roles[CTUI_WM_MARKUP_DIM]
+      g_look ? g_wv->roles[CTUI_WM_MARKUP_DIM]
              : (CTUI_CELL){.fg = g_sh->style.dim_fg, .bg = g_sh->style.bg};
   for (int r = 0; r < self->h; r++) {
     ctui_wm_web_br_fill(self, comp, r, 0, self->w, &paper);
   }
-  const char *s = g_wv.page.job ? "fetching…"
-                  : g_wv.page.err[0]
-                      ? g_wv.page.err
+  const char *s = g_wv->page.job ? "fetching…"
+                  : g_wv->page.err[0]
+                      ? g_wv->page.err
                       : "ctrl+l: an address, or words to search the default "
                         "site (`gh ctui` searches GitHub)";
   ctui_widget_puts_cell(self, comp, 1, 2, s, strlen(s), &dim);
@@ -342,10 +347,10 @@ static const char *status_hint(int w) {
 /* the link the status line names: the pointer's, else the selected one
  * (-1 none) */
 static int status_link(CTUI_WM_PAGE **p) {
-  CTUI_WM_PAGE *h = g_wv.hover_pg ? g_wv.hover_pg : ctui_wm_web_br_pg();
-  if (ctui_wm_markup_view_link_url(&h->view, g_wv.hover)) {
+  CTUI_WM_PAGE *h = g_wv->hover_pg ? g_wv->hover_pg : ctui_wm_web_br_pg();
+  if (ctui_wm_markup_view_link_url(&h->view, g_wv->hover)) {
     *p = h;
-    return g_wv.hover;
+    return g_wv->hover;
   }
   *p = ctui_wm_web_br_pg();
   return ctui_wm_markup_view_link_url(&ctui_wm_web_br_pg()->view,
@@ -446,10 +451,11 @@ static int status_what(char *what, size_t cap, int netscape) {
   char abs[4096];
   const char *found = ctui_wm_inspector_status();
   long long got, total;
-  int left = ctui_wm_page_loading(&g_wv.page, &got, &total);
+  int left = ctui_wm_page_loading(&g_wv->page, &got, &total);
   left += ctui_wm_panes_loading(&got, &total);
   left += ctui_wm_iframes_loading(&got, &total);
-  const char *err = g_wv.page.err[0] ? g_wv.page.err : ctui_wm_web_br_pg()->err;
+  const char *err =
+      g_wv->page.err[0] ? g_wv->page.err : ctui_wm_web_br_pg()->err;
   if (g_status[0]) {
     snprintf(what, cap, "%s", g_status);
     return g_status_err;
@@ -459,11 +465,12 @@ static int status_what(char *what, size_t cap, int netscape) {
   } else if (err[0]) {
     snprintf(what, cap, "%s", err);
     return 1;
-  } else if (g_wv.page.job && !netscape) {
-    snprintf(what, cap, "fetching %s…", g_wv.page.want);
-  } else if (g_wv.page.job || (left && netscape)) {
+  } else if (g_wv->page.job && !netscape) {
+    snprintf(what, cap, "fetching %s…", g_wv->page.want);
+  } else if (g_wv->page.job || (left && netscape)) {
     char host[256];
-    if (ctui_wm_fetch_host(g_wv.page.want ? g_wv.page.want : g_wv.page.cur.url,
+    if (ctui_wm_fetch_host(g_wv->page.want ? g_wv->page.want
+                                           : g_wv->page.cur.url,
                            host, sizeof host) != 0) {
       snprintf(host, sizeof host, "the host");
     }
@@ -484,18 +491,18 @@ static int status_what(char *what, size_t cap, int netscape) {
              ctui_wm_web_br_title ? " — " : "", abs);
   } else if (ctui_wm_iframes_name()[0]) {
     snprintf(what, cap, "%s — in the frame: %s  (w: the next one)",
-             g_wv.page.title, ctui_wm_iframes_name());
-  } else if (g_wv.page.cur.url && netscape) {
+             g_wv->page.title, ctui_wm_iframes_name());
+  } else if (g_wv->page.cur.url && netscape) {
     snprintf(what, cap, "Document: Done");
   } else if (ctui_wm_panes_count()) {
-    snprintf(what, cap, "%s — frame: %s  (w: the next frame)", g_wv.page.title,
+    snprintf(what, cap, "%s — frame: %s  (w: the next frame)", g_wv->page.title,
              ctui_wm_panes_name());
 
-  } else if (g_wv.page.cur.url && g_wv.page.app) {
-    snprintf(what, cap, "%s — an app: it needs JavaScript", g_wv.page.title);
-  } else if (g_wv.page.cur.url) {
-    snprintf(what, cap, "%s%s", g_wv.page.title,
-             g_wv.page.reader ? "" : "  (the whole page: r for reader mode)");
+  } else if (g_wv->page.cur.url && g_wv->page.app) {
+    snprintf(what, cap, "%s — an app: it needs JavaScript", g_wv->page.title);
+  } else if (g_wv->page.cur.url) {
+    snprintf(what, cap, "%s%s", g_wv->page.title,
+             g_wv->page.reader ? "" : "  (the whole page: r for reader mode)");
   } else {
     what[0] = '\0';
   }
@@ -523,8 +530,8 @@ static void status_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   ctui_wm_web_br_fill(self, comp, 0, 0, self->w, &face);
   ctui_drawn_under_begin(&g_status_under);
   /* the key: whole for https, broken for http */
-  if (g_wv.page.cur.url) {
-    int https = !strncmp(g_wv.page.cur.url, "https:", 6);
+  if (g_wv->page.cur.url) {
+    int https = !strncmp(g_wv->page.cur.url, "https:", 6);
     ctui_drawn_picto(self, comp, 0, 0, CTUI_LOOK_PICTO_KEY, 0, 0, !https,
                      https ? "🔒" : " ", CTUI_DRAWN_PICTO_COLS, st->fg, st->bg);
     recolour(self, comp, 0, 0, CTUI_DRAWN_PICTO_COLS, g_text, g_face, -1, -1, 0,
@@ -553,7 +560,7 @@ static void status_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   /* the progress bar: the page's bytes and its sheets', or busy when
    * their sizes aren't known */
   long long got, total;
-  int left = ctui_wm_page_loading(&g_wv.page, &got, &total);
+  int left = ctui_wm_page_loading(&g_wv->page, &got, &total);
   left += ctui_wm_panes_loading(&got, &total);
   left += ctui_wm_iframes_loading(&got, &total);
   CTUI_LOOK_CONTROL bar = {.kind = CTUI_LOOK_CTL_LEVEL, .max = 1};
@@ -608,7 +615,7 @@ void ctui_wm_web_br_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 void ctui_wm_web_br_bar_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->x = self->y = 0;
   self->w = comp->cols;
-  self->h = top_rows(comp->cols);
+  self->h = ctui_wm_web_br_top_rows(comp->cols);
 }
 
 /* the rows between the toolbar and the status line */
@@ -618,7 +625,7 @@ static int page_rows(const CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_web_br_page_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  ctui_wm_webview_layout(&g_wv);
+  ctui_wm_webview_layout(g_wv);
   self->x = 0;
   self->y = top_rows(comp->cols);
   self->w = comp->cols - ctui_wm_inspector_width(comp->cols);

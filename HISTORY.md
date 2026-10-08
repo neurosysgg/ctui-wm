@@ -1914,6 +1914,44 @@ Estimate: a session each.
 
 ## Session log
 
+Session 167 (2026-10-08): **ctui-web's tabs** (the user's pick from the
+pile; docs/web.md "Tabs"). The user's calls: `target="_blank"` (and a
+script's `window.open`) in a new foreground tab; no tabs reopened at the
+next start (pile). The obstacle was what's one-per-program: the panes,
+the iframes (src/webview), the top page's scripts slot (br_scripts.c).
+Built: each tab a heap `CTUI_WM_WEBVIEW` + its scripts slot + a window
+name (`CTUI_WM_WEB_TAB`, apps/web/ui/br_tabs.c), `g_wv` a pointer to the
+shown one; webview.c's view is "the one shown" -- `ctui_wm_webview_show()`
+hides the last (pictures off, frames dropped: made again from its page
+at the next draw; @media / the cell size brought up to date), the panes
+and iframes only the shown view's (`framed()`), a view freed while not
+shown leaves the pictures' files alone. Fetch results go to every tab
+(background tabs load); background scripts wait (timers fire once
+shown). Links: `aim` on each tab's page -- `_blank` a new tab, a window
+name a tab of that name (reused), `_top` / `_parent` the page itself; a
+frame's `_blank` through a new `blank` op (`CTUI_WM_PANES_OPS`,
+`CTUI_WM_WEBVIEW.blank`). Tabs asked for inside a page's callbacks are
+queued (`ctui_wm_web_br_tab_later()`, opened after the event): opening
+one shows it, which frees the frames -- the pane clicked in among them.
+`window.open`: a new script-host slot `open` (appended; jsdom.c,
+prelude, `CTUI_WM_SCRIPT_UI.open`), only while the user's event is heard
+(`hearing`, as the clipboard), else refused as a pop-up. UI: Ctrl+T /
+Ctrl+W / Ctrl+PgDn / Ctrl+PgUp / Alt+1..9 (kitty keeps Ctrl+Tab), a
+middle click or Ctrl+click on a link = a background tab, the tabs' row
+(2+ tabs; drawn: the shown tab an OUTSET box open at the bottom, the
+others under an INSET bottom edge -- a first try with the top edge
+through the middle crossed the titles), clicks / middle click / wheel on
+it, File's New / Close Tab, a Window menu (NN3's) listing the tabs; the
+dev console follows the shown tab (`ctui_wm_inspector_page()`).
+Checked: 4903/0 (iframes: views switched; pagescripts: window.open
+refused / in a click; webmenus: Window), SAN, lint 0; live in a headless
+sway (text tier and win95): _blank, named reuse, Ctrl+W, middle click to
+a background tab (it loaded behind), the row's middle click, Ctrl+T +
+typing, Window's pick, a clean quit with three tabs. User-confirmed, committed. Seen, not
+from tabs: after kitty resizes the window (a split opened / closed), the
+toolbar's drawn buttons and field stay gone until something redraws
+them -- with one tab too (PLAN.md "Next").
+
 Session 166 (2026-10-08): **the remote control's pages built (r5), v1
 done** (`server_remote_control.md` "Built (session 166: r5)";
 docs/remote.md; remote/README.md). The user installed php-cgi. Built:

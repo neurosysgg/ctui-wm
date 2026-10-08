@@ -24,8 +24,8 @@ typedef struct {
   int (*confirm)(void *ctx, const char *msg);
   /* the text typed (malloc'd), NULL: cancelled */
   char *(*prompt)(void *ctx, const char *msg, const char *def);
-  /* a page a script opens (window.open, a location set), its address
-   * made absolute against the scripts' page; NULL: none is */
+  /* a page a script opens (a location set; window.open without open),
+   * its address made absolute against the scripts' page; NULL: none is */
   void (*go)(void *ctx, const char *url);
   /* text a script copies (navigator.clipboard, execCommand("copy")),
    * only ever while the user's own event is heard; NULL: none is */
@@ -33,6 +33,10 @@ typedef struct {
   /* a form a script sent by POST, waiting in p (ctui_wm_page_post_set()):
    * the app's to send, asked about as the user's own; NULL: none is */
   void (*post)(void *ctx, CTUI_WM_PAGE *p);
+  /* a page a script opens in a window of its own (window.open, while
+   * the user's own event is heard: else refused, a pop-up), its address
+   * made absolute; NULL: go's */
+  void (*open)(void *ctx, const char *url);
   void *ctx;
 } CTUI_WM_SCRIPT_UI;
 

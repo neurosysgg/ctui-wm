@@ -84,6 +84,8 @@ static void follow(void) {
 
 void ctui_wm_inspector_init(const CTUI_WM_INSPECTOR *in) { g_in = *in; }
 
+void ctui_wm_inspector_page(CTUI_WM_PAGE *p) { g_in.page = p; }
+
 void ctui_wm_inspector_free(void) {
   clear_matches();
   ctui_wm_outline_free(&g_ol);

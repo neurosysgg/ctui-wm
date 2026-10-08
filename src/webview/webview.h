@@ -23,7 +23,9 @@
  * frameset's frames in panes (webview/panes.h) and iframes in their boxes
  * (webview/iframes.h). Elsewhere the page is its text, as before.
  *
- * One web view a program: the panes and iframes are the program's. */
+ * Several web views a program (a browser's tabs), one of them shown: the
+ * panes and iframes are the program's, the shown view's alone (made again
+ * from its page when it's shown again). The first one made is shown. */
 
 enum {
   /* framesets as panes, iframes drawn in their boxes (the browser's, a
@@ -55,6 +57,10 @@ typedef struct {
   int hover;
   CTUI_WM_PAGE *hover_pg;
   int hand;
+  /* a frame's link aimed at _blank: the app's to open in a window of
+   * its own (NULL: the top page, as _top) */
+  void (*blank)(void *ctx, const char *url);
+  void *blank_ctx;
 } CTUI_WM_WEBVIEW;
 
 /* w set up on sh's look and style, fetching through fx (the app's), its
@@ -66,7 +72,16 @@ void ctui_wm_webview_init(CTUI_WM_WEBVIEW *w, const CTUI_WM_APPSHELL *sh,
  * whether the paper is dark, the picture decoders loaded where controls
  * are drawn */
 void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows);
+/* w gone; the pictures' files with it when it's the one shown (the last
+ * freed: show another first when closing one of several) */
 void ctui_wm_webview_free(CTUI_WM_WEBVIEW *w);
+
+/* w the view shown from now on: the one before hidden (its pictures
+ * taken away, its frames dropped), w laid out for the terminal as it is
+ * now. Its frames are made at its next draw. NULL: none shown */
+void ctui_wm_webview_show(CTUI_WM_WEBVIEW *w);
+/* 1 if w is the view shown */
+int ctui_wm_webview_shown(const CTUI_WM_WEBVIEW *w);
 
 /* p (another page: a frame's, a second view's) made like w's own: its
  * colours, the pages followed, its pictures */
