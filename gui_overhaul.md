@@ -324,7 +324,11 @@ order):
    clipboard line and prompt fields sunken, the selection the accent
    bar, prompt buttons raised (`src/widgets/lookbits.c`). Not done: a
    drawn ▸ for submenus, a list box round the launcher's list.
-4. The terminal's tab strip, as ctui-web's tabs.
+4. **Built (session 168).** The terminal's tab strip, as ctui-web's
+   tabs: the strip's window on the face (OSC 11 in its own kitty window
+   only), the tab on screen raised and open to the terminal, the others
+   behind the sheet's edge dimmed, headers in the accent, `+` a raised
+   button (`src/widgets/tabstrip.c`).
 
 Also open: the window list (column mode) as buttons or a list box; viz
 in the look's accent and face.

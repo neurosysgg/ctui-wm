@@ -23,8 +23,10 @@ under them; ctui-photo itself stays local. **Step 2 user-confirmed
 and committed**: the tray's items and the clock each in a sunken well
 (`"well"`). **Step 3 user-confirmed and committed**: popups as 95's
 windows, menus / cards / launcher / clipboard / prompt inside them in
-the look. **Next: step 4** (the terminal's tab strip, as ctui-web's
-tabs).
+the look. **Step 4 user-confirmed and committed**: the terminal's tab
+strip as 95's property-sheet tabs. **Next:** round 3's leftovers (a drawn ▸ for
+submenus, a list box round the launcher's list, the window list in
+column mode, viz in the look).
 
 Session 167 (HISTORY.md): **ctui-web's tabs built, user-confirmed and
 committed** (docs/web.md "Tabs"): each tab a page of its own (history,

@@ -2007,7 +2007,17 @@ title bar, the buttons and history's "clear" raised, the rules etched),
 the launcher and clipboard (line / filter a field, the selection the
 bar), the prompt (fields sunken, the default button focused). 4924/0,
 SAN on the touched suites, lint 0; headless (the launcher), live after
-a reload (the terminal zone kept). User-confirmed, committed.
+a reload (the terminal zone kept). User-confirmed, committed
+(f8e3ed7). Then **step 4, the terminal's tab strip**, as ctui-web's
+tabs: build_terminal sends OSC 11/10 in the look's face (the strip's
+own kitty window only; a terminal zone has no `face`) and sets
+`CTUI_WM_TABSTRIP.drawn`; a tab or pane entry gets ctui-web's box (on
+screen: OUTSET top/left/right flush to the top; the others: INSET's
+bottom edge, titles in `disabled`), `+` a raised button, headers and
+`┊` in the accent on the face. Hits unchanged. mux_test checks the
+placements (put columns are 1-based) and colours; 4927/0, SAN on mux
+and lookbits, lint 0; live after a reload (the strips re-exec'd, the
+zone's kitty kept), checked with a grim crop. User-confirmed, committed.
 
 Session 167 (2026-10-08): **ctui-web's tabs** (the user's pick from the
 pile; docs/web.md "Tabs"). The user's calls: `target="_blank"` (and a

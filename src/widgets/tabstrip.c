@@ -3,6 +3,8 @@
 
 #include "widgets/tabstrip.h"
 
+#include "widgets/lookbits.h"
+
 #include "base/config.h"
 #include "base/hub.h"
 #include "base/libc.h"
@@ -301,6 +303,42 @@ static ITEM *build_items(const CTUI_WM_TABSTRIP *ts, int *count, int *active) {
   return items;
 }
 
+/* it in the look at (row, col): a tab under its title (the one on screen
+ * raised, its bottom open to the terminal; the others behind the sheet's
+ * edge, dimmed), "+" a raised button, a header or a group's end in the
+ * accent on the face; 0 when no control could be drawn (the text tier's
+ * colours then) */
+static int look_item(CTUI_WM_TABSTRIP *ts, CTUI_WIDGET *self,
+                     CTUI_COMPOSITOR *comp, const CTUI_LOOK *l, const ITEM *it,
+                     int on, int row, int col, const char *label) {
+  int w = it->width < self->w - col ? it->width : self->w - col;
+  const unsigned char *face = l->color[CTUI_LOOK_FACE];
+  int role = CTUI_LOOK_ACCENT, ok = 1;
+  if (it->kind == ITEM_TAB || it->kind == ITEM_PANE) {
+    CTUI_LOOK_CONTROL c = {
+        .kind = CTUI_LOOK_CTL_BOX,
+        .box = on ? CTUI_LOOK_BOX_OUTSET : CTUI_LOOK_BOX_INSET,
+        .sides = on ? 1 | 2 | 8 : 4, /* top, right, left; the bottom */
+        .place = on ? CTUI_LOOK_BOX_TOP | CTUI_LOOK_BOX_FLUSH_TOP |
+                          CTUI_LOOK_BOX_FLUSH_X
+                    : CTUI_LOOK_BOX_BOTTOM | CTUI_LOOK_BOX_FLUSH |
+                          CTUI_LOOK_BOX_FLUSH_X,
+        .span = w,
+        .under = CTUI_LOOK_CTL_TINT | (uint32_t)face[0] << 16 |
+                 (uint32_t)face[1] << 8 | face[2]};
+    ok = ctui_drawn_under(&ts->under, self, row, col, &c, w);
+    role = on ? CTUI_LOOK_TEXT : CTUI_LOOK_DISABLED;
+  } else if (it->kind == ITEM_PLUS) {
+    ok = ctui_wm_look_button(&ts->under, self, row, col, w, 0);
+    role = CTUI_LOOK_TEXT;
+  }
+  if (ok) {
+    ctui_wm_look_puts_cut(self, comp, row, col, label, w, CTUI_COLOR_DEFAULT,
+                          CTUI_COLOR_DEFAULT, l->color[role]);
+  }
+  return ok;
+}
+
 void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_TABSTRIP *ts = self->widget_data;
   ts->hit_count = 0;
@@ -319,6 +357,7 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
    * (the last item) stay in view, or with more lines, wrapped, starting
    * at the line that keeps the active tab in view */
   int rows[n], cols[n];
+  memset(rows, 0, sizeof rows); /* gcc can't see active < n */
   int first = 0, span = 0, first_row = 0;
   if (self->h <= 1) {
     for (int i = 0; i <= active; i++) {
@@ -347,6 +386,10 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
   }
 
+  const CTUI_LOOK *l = ts->drawn && ctui_drawn_on() ? ctui_drawn_look() : NULL;
+  if (l) {
+    ctui_drawn_under_begin(&ts->under);
+  }
   char label[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 32];
   for (int i = first; i < n; i++) {
     const ITEM *it = &items[i];
@@ -375,7 +418,9 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                it->kind == ITEM_PANES) {
       fg = ts->active_bg; /* groups in the accent colour */
     }
-    ctui_widget_puts(self, comp, row, cols[i], label, fg, bg);
+    if (!l || !look_item(ts, self, comp, l, it, on, row, cols[i], label)) {
+      ctui_widget_puts(self, comp, row, cols[i], label, fg, bg);
+    }
     if (it->kind != ITEM_END &&
         ts->hit_count < (int)(sizeof ts->hits / sizeof *ts->hits)) {
       ts->hits[ts->hit_count].row = row;
@@ -384,10 +429,15 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       ts->hits[ts->hit_count].tab_id = t ? t->id : 0;
       ts->hits[ts->hit_count].group = it->kind == ITEM_GROUP ? it->group : 0;
       ts->hits[ts->hit_count].window =
-          it->kind == ITEM_PANE ? t->windows[it->pane].id : 0;
+          it->kind == ITEM_PANE && t ? t->windows[it->pane].id : 0;
       ts->hits[ts->hit_count].panes = it->kind == ITEM_PANES;
       ts->hit_count++;
     }
+  }
+  if (l) {
+    ctui_drawn_under_end(&ts->under);
+  } else if (ts->under.nput) {
+    ctui_drawn_under_clear(&ts->under);
   }
   free(items);
 }

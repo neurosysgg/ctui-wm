@@ -1,11 +1,13 @@
 /* The multiplexer model (mux.c) built from a trimmed real `ls` capture,
  * and the tab strip rendering it -- everything short of talking to a live
  * kitty, which the zone's live test on DP-1 covers (see CLAUDE.md). */
-/* strdup is POSIX, not C11 */
+/* strdup is POSIX, not C11; setenv, mkdtemp (drawn_fixture.h) */
 #define _DEFAULT_SOURCE
 
 #include "mux.h"
 #include "widgets/tabstrip.h"
+
+#include "drawn_fixture.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -658,6 +660,33 @@ int main(void) {
   CTUI_TEST_ASSERT(screen->cells[6].bg == CTUI_COLOR_DEFAULT &&
                        screen->cells[9].bg == CTUI_COLOR_CYAN,
                    "only the active tab is highlighted");
+
+  /* in a look: 95's property-sheet tabs under the titles */
+  drawn_begin();
+  ts.drawn = 1;
+  ctui_app_render(&app, screen);
+  const CTUI_CELL *hid = &screen->cells[3], *cur = &screen->cells[11];
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0, " 1 htop  2 ~/Projects  + ") &&
+          ts.under.nput == 3 && ts.under.put[0].col == 1 &&
+          ts.under.put[0].cols == 8 && ts.under.put[1].col == 9 &&
+          ts.under.put[1].cols == 14 && ts.under.put[2].col == 23 &&
+          ts.under.put[2].cols == 3,
+      "a tab under each title (1-based), the + a button (%d)", ts.under.nput);
+  CTUI_TEST_ASSERT(cur->bg == CTUI_COLOR_DEFAULT &&
+                       cur->color_mode == CTUI_COLOR_MODE_RGB_FG &&
+                       cur->fg_r == 0 && hid->fg_r == 0x80 &&
+                       hid->bg == CTUI_COLOR_DEFAULT,
+                   "titles over the tabs: the shown one's in the text "
+                   "colour, the others' dimmed");
+  ts.drawn = 0;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ts.under.nput == 0 && screen->cells[9].bg == CTUI_COLOR_CYAN,
+                   "no look: gone, the palette's colours back");
+  drawn_end();
+  free(ts.under.put);
+  free(ts.under.next);
+  ts.under = (CTUI_DRAWN_UNDER){0};
   CTUI_TEST_ASSERT(ts.hit_count == 3 && ts.hits[0].tab_id == 1 &&
                        ts.hits[1].tab_id == 3 && ts.hits[1].col0 == 8 &&
                        ts.hits[2].tab_id == 0,

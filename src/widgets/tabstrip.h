@@ -1,6 +1,8 @@
 #ifndef CTUI_WM_WIDGETS_TABSTRIP_H
 #define CTUI_WM_WIDGETS_TABSTRIP_H
 
+#include "look/drawn.h"
+
 #include "ctui.h"
 #include "mux.h"
 
@@ -17,7 +19,11 @@
  * ({"cmd":"tab","action":"state"}: the window list, Alt+Tab). Clicks:
  * left = switch tab, middle = close tab, "+" = new tab, wheel = previous/next
  * tab; on a header (a group's, a split tab's): left = go there, there
- * already fold/unfold, middle = close all of it, right = its menu. */
+ * already fold/unfold, middle = close all of it, right = its menu. In a
+ * look (`drawn`) the tabs are 95's property-sheet tabs: the one on screen
+ * raised and open to the terminal under it, the others behind the sheet's
+ * edge with their titles dimmed, the headers in the accent, "+" a raised
+ * button. */
 
 typedef struct {
   /* settings */
@@ -31,6 +37,8 @@ typedef struct {
   unsigned char active_fg, active_bg;
   unsigned char idle_fg, idle_bg; /* the active tab while the keyboard is
                                    * elsewhere (a window, a bar) */
+  int drawn; /* in the look: the strip's window on its face (the zone sets
+              * it, with the colours) */
 
   /* state */
   CTUI_WM_KITTY kitty;
@@ -56,8 +64,9 @@ typedef struct {
     int panes;      /* a split tab's header */
   } hits[64];
   int hit_count;
-  char *reported;      /* the last state sent to the supervisor */
-  long adopt_until_ms; /* an Unsplit's strip: waits for its pane till then */
+  char *reported;         /* the last state sent to the supervisor */
+  long adopt_until_ms;    /* an Unsplit's strip: waits for its pane till then */
+  CTUI_DRAWN_UNDER under; /* the drawn tabs under the titles */
 } CTUI_WM_TABSTRIP;
 
 /* defaults for every setting above */

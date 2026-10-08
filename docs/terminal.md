@@ -80,6 +80,12 @@ the `+` stay visible. With `rows` above 1 the tabs wrap onto the next
 line instead, and if they need more lines than there are, the strip
 shows the lines up to the active tab's.
 
+In a [look](config.md#look) the strip is on the look's face and its tabs
+are 95's property-sheet tabs: the one on screen raised and open to the
+terminal under it, the others behind the sheet's edge with their titles
+dimmed, group and split headers in the look's accent, `+` a raised
+button. The colour settings above are for the strip without a look.
+
 A tab split into panes shows the same way as a [group](#tab-groups):
 the only difference is that a group holds tabs, a split tab holds panes.
 Its header shows its layout's name (**Arrange as** sets it: `Halves`,
