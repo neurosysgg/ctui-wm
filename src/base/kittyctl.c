@@ -286,6 +286,10 @@ const char *const ctui_wm_kitty_rc_specs[] = {
     "match/str target_tab/str stay_in_tab/bool",
     "set-background-opacity",
     "opacity+/float match_window/str",
+    "set-background-image",
+    "data+/str match/str "
+    "layout/choices.tiled.scaled.mirror-tiled.clamped.centered.cscaled."
+    "configured",
     NULL,
 };
 
@@ -620,6 +624,80 @@ int ctui_wm_kitty_set_padding(const CTUI_WM_KITTY *k, int window_id,
   CTUI_WM_KITTY_FIELD f[] = {CTUI_WM_KF_STR("match_window", match),
                              CTUI_WM_KF_SPACING("settings", pad)};
   return send_void(k, "set-spacing", f, 2, 1);
+}
+
+/* one set-background-image request of the stream, appended to req: data
+ * (base64, "" ends the image) for window_id's OS window */
+static int background_frame(const CTUI_WM_KITTY *k, int window_id,
+                            const char *layout, const char *stream,
+                            const char *data, int wait, CTUI_BUF *req) {
+  char match[32];
+  snprintf(match, sizeof match, "id:%d", window_id);
+  CTUI_WM_KITTY_FIELD f[] = {CTUI_WM_KF_STR("data", data),
+                             CTUI_WM_KF_STR("match", match),
+                             CTUI_WM_KF_STR("layout", layout)};
+  CTUI_BUF p = {0};
+  if (ctui_wm_kitty_payload("set-background-image", f, 3, &p) != 0) {
+    free(p.s);
+    return -1;
+  }
+  ctui_buf_add(req, DCS_OPEN, sizeof DCS_OPEN - 1);
+  ctui_buf_printf(
+      req,
+      "{\"cmd\":\"set-background-image\",\"version\":" CTUI_WM_KITTY_VERSION
+      ",\"stream_id\":\"%s\"%s",
+      stream, wait ? "" : ",\"no_response\":true");
+  if (k->self_id) {
+    ctui_buf_printf(req, ",\"kitty_window_id\":%d", k->self_id);
+  }
+  ctui_buf_printf(req, ",\"payload\":");
+  ctui_buf_add(req, p.s, p.len);
+  ctui_buf_add(req, "}", 1);
+  ctui_buf_add(req, DCS_CLOSE, sizeof DCS_CLOSE - 1);
+  free(p.s);
+  return 0;
+}
+
+int ctui_wm_kitty_set_background(const CTUI_WM_KITTY *k, int window_id,
+                                 const unsigned char *png, size_t len,
+                                 const char *layout) {
+  /* kitty takes the PNG 512 bytes at a time, an empty chunk last, all
+   * under one stream id; one connection keeps them in order */
+  static unsigned serial;
+  char stream[48];
+  snprintf(stream, sizeof stream, "ctui-wm-%ld-%u", (long)getpid(), ++serial);
+  CTUI_BUF req = {0};
+  char b64[1024];
+  int rc = 0;
+  for (size_t at = 0; rc == 0 && at < len; at += 512) {
+    size_t n = len - at < 512 ? len - at : 512;
+    ctui_util_base64_encode(png + at, n, b64, sizeof b64);
+    rc = background_frame(k, window_id, layout, stream, b64, 0, &req);
+  }
+  if (rc == 0) {
+    rc = background_frame(k, window_id, layout, stream, "", 1, &req);
+  }
+  int fd = rc == 0 ? connect_to(k) : -1;
+  char *reply = NULL;
+  CTUI_JSON *doc = NULL;
+  rc = -1;
+  if (fd < 0 || write_all(fd, req.s, req.len) != 0 ||
+      !(reply = read_reply(fd))) {
+    ctui_logf(E_ERR, "[CTUI_WM:KITTY] - set-background-image: no answer\n");
+  } else if (!(doc = ctui_json_parse(reply, NULL, 0)) ||
+             !ctui_json_bool(ctui_json_get(doc, "ok"), 0)) {
+    ctui_logf(E_WRN, "[CTUI_WM:KITTY] - set-background-image failed: %s\n",
+              ctui_json_str(ctui_json_get(doc, "error"), "?"));
+  } else {
+    rc = 0;
+  }
+  if (fd >= 0) {
+    close(fd);
+  }
+  ctui_json_free(doc);
+  free(reply);
+  free(req.s);
+  return rc;
 }
 
 int ctui_wm_kitty_color8(unsigned char rgb[3]) {

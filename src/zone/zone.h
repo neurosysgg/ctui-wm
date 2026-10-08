@@ -13,6 +13,13 @@
 /* builds zone's widget tree, runs it until quit/EOF; returns an exit code */
 int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
                      const char *zone, int verbosity);
+/* the zone's surface as the supervisor made it (`--box=WxH@SCALE`):
+ * logical px and the output's scale, so a bar in the look covers its
+ * window to the pixel (zone.c's face); unset (standalone), it covers the
+ * cells */
+void ctui_wm_zone_set_box(int w, int h, double scale);
+/* "WxH@SCALE" into the box; 0, or -1 if it isn't one */
+int ctui_wm_zone_parse_box(const char *s);
 /* whether ctui_wm_zone_run() returned because of a SIGUSR2: the
  * supervisor re-exec'd into a new build and wants this zone process to
  * follow, in place (same pid and window: a tab strip keeps its tab) */

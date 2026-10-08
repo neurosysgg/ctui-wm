@@ -2,6 +2,7 @@
 #define CTUI_WM_WINLIST_H
 
 #include "base/hubconn.h"
+#include "look/drawn.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -31,7 +32,12 @@
  * closed). While the terminal has the
  * keyboard no window is active and its tab is highlighted; with the
  * keyboard elsewhere that tab is in the idle colours. A click goes there
- * (on that tab). */
+ * (on that tab).
+ * In a look (look/drawn.h) the row's windows are 95's taskbar buttons
+ * (drawn under their text: leave "bg" unset), all as wide as the
+ * longest label would make one (icon, max_width) or narrower to fit, the
+ * active one latched down; a pinned app that isn't running is its icon
+ * alone. "buttons": false keeps the labels. */
 
 /* a line of the terminal zone's part */
 typedef struct {
@@ -67,6 +73,7 @@ typedef struct {
   int icon_only;      /* the icon without a label */
   int icons;          /* show icons (default 1) */
   int pinned;         /* row mode: the pinned apps (default 1) */
+  int buttons;        /* row mode: buttons in a look (default 1) */
   int max_width;      /* per label; 0 = no limit (list mode's default) */
   const char *screen; /* only windows on this output; NULL = all */
   int all_desktops;
@@ -88,6 +95,7 @@ typedef struct {
   int top;    /* widget row items[first] was drawn at (last render) */
   int rows;   /* item rows that fit (last render) */
   CTUI_WM_WINLIST_HIT hits[CTUI_WM_WINLIST_MAX_HITS]; /* row mode */
+  CTUI_DRAWN_UNDER under; /* row mode: the buttons under the labels */
   int hit_count;
   /* "<screen>/<zone>" we run in, where the widget sits and our cell grid
    * (TIOCGWINSZ): sent with a right click, so the menu opens there */

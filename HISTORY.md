@@ -1914,6 +1914,74 @@ Estimate: a session each.
 
 ## Session log
 
+Session 168 (2026-10-08): **a UI pass over the shell's chrome: what the
+looks don't draw yet, and step 1, the bars** (gui_overhaul.md "Round
+3"). The inventory (the user agreed on the items and the order): drawn
+already are the status pictograms, sliders, switches, media buttons,
+the start button, menus' checks and the filtered icons; not drawn are the
+bars' surfaces, the tasks row and window list, the tray and clock, the
+terminal's tab strip, the notifications, the overlay frames, menus'
+rows, the launcher / clipboard / prompt popups, and viz's colours. Order:
+(1) bars + tasks, (2) tray well + clock, (3) popups, (4) tab strip.
+Built (1), ctui first (../ctui, uncommitted): `CTUI_LOOK_CTL_BAR` (the
+face, raised along `sides`: the edges facing the screen; flat: a shadow
+line), `CTUI_LOOK_CTL_BUTTON` keeps `CHECKED` (latched: sunken, 95's
+highlight checker inside; flat: the light face) and takes `span` (px
+clear above / below, off a bar's edge, at most h/4); and a fix:
+`ctui_screen_resize()`'s `\e[2J` takes kitty's placements away, and
+`CTUI_DRAWN_UNDER` never put an unchanged one again -- now
+`ctui_screen_clears()` counts the clears and `_under_begin()` forgets
+what was shown after one. That was the "drawn toolbar gone after a kitty
+resize" session 167 saw in ctui-web, and here a padded zone's bar
+missing (set-spacing resizes it at start). look_test (10), ctui 805.
+ctui-wm: a zone's `"face"` (config.h; default on for edge zones, never a
+terminal; ctui-settings' zone page has it): in a look the zone sets its
+kitty window's colours by OSC 11 / 10 (the face, the look's `text`:
+kitty pads in the window's bg, so the padding takes it) and draws a BAR
+under the root's cells at `CTUI_DRAWN_UNDER_Z - 1` (zone.c `face_set()`).
+The tasks row in a look (`"buttons"`, default on): each window a button
+under its text, all as wide as `max_width` + the icon makes one or
+narrower so all fit (`button_inner()`), 3 px off the edge, the active one
+latched (active_fg/bg unused), a pinned app that isn't running its icon
+alone. Facts: kitty reports only the cells' px (ws_ypixel = rows x
+cell), not the padding left over below them, and doesn't clip cell
+images to the grid -- so the raised edge runs along the cells: a top
+bar's row is padded down to meet its bottom (28 px, 20 px cells:
+`"top": 6`), a dock's row starts at its top (8 px of face below it).
+Checked: 4907/0, SAN (kwin, zone), lint 0; live in a headless sway
+(nt-dark and win95: three kitty windows, the active one latched, the top
+bar's edge after its padding's resize). ctui-mus: ../ctui lacks two ctui
+commits that only ctui-mus's vendor/ctui has (af287b9 popmenu, 5629b30
+jsonedit, 2026-10-07), so the recheck applied this session's ctui diff
+onto that vendored copy: builds warning-free, its suites pass (1228 ok).
+Put live in the user's config on their ask (make install + reload). The
+user's look found: text and icons taller than the 3 px-inset buttons,
+and the bar's drawn parts only on the 20 px row of a 28 px bar. Reworked:
+the bar is the zone window's kitty background image
+(`ctui_wm_kitty_set_background()`: set-background-image streamed 512
+bytes a chunk under one stream_id, all over one connection; layout
+"tiled" -- "clamped" shows the image once, the rest bare), a strip 1 px
+wide and as tall as the window in device px, which the zone learns from
+the supervisor (`ctui-wm zone --box=WxH@SCALE`: rect + output scale);
+kitty makes an edge panel 1 px more than asked (wl_window.c
+calculate_layer_size(): `1. + spacing`), so 28px is 29. Buttons back to
+the whole row; paddings back to centring the row (`"top": 3` on the
+bars, the docks too). **The reload with `--box` restarted every zone,
+the main terminal zone (and that Claude session) included**: a zone's
+signature is its whole launch argv (super_reload.c child_sig) -- memory
+note zone-argv-restarts-all; the terminal zone now carries `--box`, so
+it stays as long as that doesn't change. Then the user's pick of three
+ways to close the dark gaps the grey bars made visible: **the backdrop in
+the face** (`"face"`, default on; OSC 11 its fill, the lines etched: the
+look's shadow with a highlight px beside it, right of / below; an
+explicit `"color"` keeps plain lines), the look now in the backdrop's
+signature (a look change restarts it; the terminal still excluded).
+Live again with a reload that kept the terminal zone. 4907/0 + zone
+(31), lint 0. User-confirmed and committed: ../ctui fast-forwarded to
+ctui-mus's vendored af287b9 / 5629b30, the look commit 3b19357 on top
+(ctui 904/0), pushed with 2e3f3f7 under them (the user's call; the
+photo app and ctui-rs stay local); the submodule here bumped, 4909/0.
+
 Session 167 (2026-10-08): **ctui-web's tabs** (the user's pick from the
 pile; docs/web.md "Tabs"). The user's calls: `target="_blank"` (and a
 script's `window.open`) in a new foreground tab; no tabs reopened at the

@@ -15,6 +15,7 @@ CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode) {
   return (CTUI_WM_WINLIST){.row_mode = row_mode,
                            .icons = 1,
                            .pinned = 1,
+                           .buttons = 1,
                            .max_width = row_mode ? 24 : 0,
                            .title = row_mode ? NULL : "windows",
                            .fg = CTUI_COLOR_DEFAULT,
@@ -222,26 +223,69 @@ static void colors(const CTUI_WM_WINLIST *wl, const CTUI_WM_WINLIST_ITEM *item,
   *bg = active ? wl->active_bg : wl->bg;
 }
 
+/* row mode: an entry's label */
+static const char *label(const CTUI_WM_WINLIST *wl,
+                         const CTUI_WM_WINLIST_ITEM *item) {
+  return wl->use_class || wl->icon_only ? item->cls : item->caption;
+}
+
+/* row mode, in a look: the inside of every window's button (the room
+ * between its 1-column margins) -- the widest label would make, or
+ * narrower so they all fit beside the pinned apps' icons; never less
+ * than an icon and a few letters */
+static int button_inner(const CTUI_WIDGET *self, const CTUI_WM_WINLIST *wl,
+                        const unsigned int *ids, int n) {
+  int windows = 0, room = self->w, widest = 0;
+  for (int i = 0; i < n; i++) {
+    const CTUI_WM_WINLIST_ITEM *item = &wl->items[i];
+    int icon_w = ids[i] ? CTUI_ICON_COLS + !wl->icon_only : 0;
+    if (item->launcher && ids[i]) {
+      room -= CTUI_ICON_COLS + 2 + 1;
+      continue;
+    }
+    int w = ids[i] && wl->icon_only ? 0 : wl->max_width;
+    widest = icon_w + w > widest ? icon_w + w : widest;
+    windows++;
+  }
+  if (!windows) {
+    return widest;
+  }
+  int fit = (room + 1) / windows - 1 - 2;
+  int least = wl->icon_only ? CTUI_ICON_COLS : CTUI_ICON_COLS + 1 + 4;
+  return fit < widest ? (fit > least ? fit : least) : widest;
+}
+
 /* row mode: " label " per window, one column apart, then "+N" for the
- * windows that didn't fit */
+ * windows that didn't fit; in a look a button under each window's */
 static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        CTUI_WM_WINLIST *wl) {
   int widths[CTUI_WM_WINLIST_MAX_HITS];
   int ends[CTUI_WM_WINLIST_MAX_HITS]; /* column after entry i */
-  unsigned int ids[CTUI_WM_WINLIST_MAX_HITS];
+  unsigned int ids[CTUI_WM_WINLIST_MAX_HITS] = {0};
+  int look = wl->buttons && ctui_drawn_on();
+  int all = wl->count < CTUI_WM_WINLIST_MAX_HITS ? wl->count
+                                                 : CTUI_WM_WINLIST_MAX_HITS;
+  for (int i = 0; i < all; i++) {
+    ids[i] = wl->icons ? ctui_icon_id(wl->items[i].icon) : 0;
+  }
+  int inner = look ? button_inner(self, wl, ids, all) : 0;
   int n = 0, end = 0;
-  for (int i = 0; i < wl->count && n < CTUI_WM_WINLIST_MAX_HITS; i++) {
+  for (int i = 0; i < all; i++) {
     const CTUI_WM_WINLIST_ITEM *item = &wl->items[i];
     int w = 0;
-    ids[n] = wl->icons ? ctui_icon_id(item->icon) : 0;
     /* " [icon ]label ": the icon and its gap in front of the text */
-    int icon_w = ids[n] ? CTUI_ICON_COLS + !wl->icon_only : 0;
-    if (!ids[n] || !wl->icon_only) {
-      w = ctui_utf8_width(wl->use_class || wl->icon_only ? item->cls
-                                                         : item->caption);
-      w = w < wl->max_width ? w : wl->max_width;
+    int icon_w = ids[i] ? CTUI_ICON_COLS + !wl->icon_only : 0;
+    if (look && item->launcher && ids[i]) {
+      w = CTUI_ICON_COLS; /* a quick launch icon */
+    } else if (look) {
+      w = inner;
+    } else {
+      if (!ids[i] || !wl->icon_only) {
+        w = ctui_utf8_width(label(wl, item));
+        w = w < wl->max_width ? w : wl->max_width;
+      }
+      w += icon_w;
     }
-    w += icon_w;
     int e = end + (n ? 1 : 0) + w + 2;
     if (e > self->w) {
       break;
@@ -263,8 +307,17 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     int col0 = ends[k] - widths[k] - 2;
     unsigned char fg, bg;
     colors(wl, item, &fg, &bg);
-    const char *text =
-        wl->use_class || wl->icon_only ? item->cls : item->caption;
+    int active =
+        !item->launcher && wl->active && strcmp(item->id, wl->active) == 0;
+    CTUI_LOOK_CONTROL button = {.kind = CTUI_LOOK_CTL_BUTTON,
+                                .flags = active ? CTUI_LOOK_CTL_CHECKED : 0};
+    if (look && !(item->launcher && ids[k]) &&
+        ctui_drawn_under(&wl->under, self, row, col0, &button,
+                         ends[k] - col0)) {
+      /* the button says which is active: the text on its face */
+      fg = item->minimized || item->launcher ? wl->dim_fg : wl->fg;
+      bg = wl->bg;
+    }
     int col = col0 + 1;
     ctui_widget_putc(self, comp, row, col0, ' ', fg, bg);
     if (ids[k]) {
@@ -275,7 +328,7 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       }
     }
     col += ctui_widget_puts_cut(self, comp, row, col,
-                                ids[k] && wl->icon_only ? "" : text,
+                                ids[k] && wl->icon_only ? "" : label(wl, item),
                                 ends[k] - 1 - col, fg, bg);
     /* a cut can come up short ("zsh…" for "zsh —", a wide glyph at the
      * edge): the colours still span the whole entry */
@@ -332,7 +385,9 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (wl->row_mode) {
+    ctui_drawn_under_begin(&wl->under);
     render_row(self, comp, wl);
+    ctui_drawn_under_end(&wl->under);
     return;
   }
   if (wl->title && *wl->title) {

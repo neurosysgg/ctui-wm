@@ -13,7 +13,8 @@ catalogue of outside services brought into the TUI (feeds, search,
 wikis, ...): what works, what's missing, the agreed order.
 `gui_overhaul.md` is the drawn-controls study: sliders, bars and icons
 as pixels drawn from their state and a configurable look (90s style
-first; session 100), its steps not started.
+first; session 100; built since), round 3 the shell's chrome (bars,
+tasks, tray, popups, tab strip; session 168, step 1 built).
 `mus_overhaul.md` is the ctui-mus overhaul study: its headless core
 kept, a foobar2000-style GUI in the look, configurable layout, remote
 sources last (session 154, phases m0-m8, the user's calls in, nothing

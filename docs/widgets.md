@@ -190,8 +190,15 @@ minimizing it).
 | `max_width` | number | `24` | columns per label, at least 1 |
 | `icons` | bool | `true` | show app icons |
 | `pinned` | bool | `true` | show the launcher's pinned apps |
+| `buttons` | bool | `true` | in a [look](config.md#look), the windows as buttons |
 | `screen`, `desktop` | string | `"all"`, `"current"` | filters, as for `windowlist` |
 | `fg`, `bg`, `active_fg`, `active_bg`, `dim_fg` | color | as for `windowlist` | |
+
+In a [look](config.md#look) the windows are 95's taskbar buttons: all as
+wide as `max_width` (and the icon) makes one, narrower when they wouldn't
+all fit, the active window's latched down (`active_fg` / `active_bg` aren't used); a pinned app that isn't
+running is its icon alone. Leave `bg` unset: the buttons are drawn under
+the text. `"buttons": false` keeps the labels.
 
 Mouse: as in `windowlist` (left = activate or minimize, middle = close,
 right = the app menu), except the wheel: down activates the next window,

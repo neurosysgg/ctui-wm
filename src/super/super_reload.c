@@ -53,12 +53,12 @@ static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
                  8);
     ctui_json_write(b, c->cfg->padding);
   }
-  /* a zone draws its controls in the config's "look" (widgets/drawn.h):
-   * a new one restarts the zones with widgets, not the terminal (its
-   * shells) or the backdrop; only when there is one, as the padding */
+  /* a zone draws its controls in the config's "look" (widgets/drawn.h),
+   * the backdrop its face and lines: a new one restarts them, not the
+   * terminal (its shells); only when there is one, as the padding */
   const char *widget =
       ctui_json_str(ctui_json_get(c->cfg->content, "widget"), "");
-  if (look && !c->cfg->backdrop && strcmp(widget, "terminal") != 0) {
+  if (look && (c->cfg->backdrop || strcmp(widget, "terminal") != 0)) {
     ctui_buf_add(b,
                  "\x1e"
                  "look",

@@ -473,6 +473,13 @@ int main(int argc, char **argv) {
                strncmp(argv[i], "--handoff=", 10) == 0) {
       /* internal: a re-exec'd supervisor's inheritance (super.h) */
       handoff_fd = atoi(argv[i] + 10);
+    } else if (strcmp(mode, "zone") == 0 &&
+               strncmp(argv[i], "--box=", 6) == 0) {
+      /* internal: the surface the supervisor made (zone.h) */
+      if (ctui_wm_zone_parse_box(argv[i] + 6) != 0) {
+        usage(stderr);
+        return 2;
+      }
     } else if (strcmp(mode, "lock") == 0 && strcmp(argv[i], "--preview") == 0) {
       preview = 1;
     } else if (strcmp(mode, "lock") == 0 &&

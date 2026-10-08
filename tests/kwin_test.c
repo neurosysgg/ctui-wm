@@ -3,9 +3,14 @@
  * window list widget (widgets/winlist.c) filtering, rendering and hit-testing
  * its JSON. The bus side and the script itself run against the live KWin (see
  * HISTORY.md). */
+/* setenv(), mkdtemp() (drawn_fixture.h) */
+#define _POSIX_C_SOURCE 200809L
+
 #include "compositor/kwin.h"
 #include "compositor/windows.h"
 #include "widgets/winlist.h"
+
+#include "drawn_fixture.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -306,6 +311,40 @@ int main(void) {
                    "what doesn't fit becomes +N, which isn't clickable");
   ctui_app_free(&app);
   ctui_screen_free(screen);
+
+  /* in a look: 95's taskbar buttons under the labels, as wide as fits */
+  drawn_begin();
+  cols = 60;
+  screen = ctui_screen_create(rows, cols);
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  const CTUI_DRAWN_UNDER *u = &row.under;
+  /* 3 windows in 60 columns: (61 / 3) - 1 apart, 17 inside 1-col margins */
+  CTUI_TEST_ASSERT(u->nput == 3 && u->put[0].col == 1 && u->put[0].cols == 19 &&
+                       u->put[1].col == 21 && u->put[2].col == 41 &&
+                       u->put[2].cols == 19,
+                   "a button under each window, all as wide, a column apart "
+                   "(%d)",
+                   u->nput);
+  CTUI_TEST_ASSERT(u->nput == 3 && u->put[0].id != u->put[1].id &&
+                       u->put[1].id == u->put[2].id,
+                   "the active window's latched down, the others alike");
+  CTUI_TEST_ASSERT(screen->cells[0].bg != CTUI_COLOR_CYAN &&
+                       screen->cells[22].fg == CTUI_COLOR_BLUE &&
+                       ctui_test_row_contains(screen, 0, " zsh — kitty") &&
+                       ctui_wm_winlist_click(&row, 0, 22, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "{b}"),
+                   "the text on the buttons' face (minimized still dim), "
+                   "hits where they are");
+  row.buttons = 0;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(u->nput == 0 && screen->cells[0].bg == CTUI_COLOR_CYAN,
+                   "\"buttons\": false keeps the labels");
+  row.buttons = 1;
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+  drawn_end();
+  ctui_drawn_under_clear(&row.under);
   ctui_wm_winlist_clear(&row);
 
   /* --- the terminal zone --- */

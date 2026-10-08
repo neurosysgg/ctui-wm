@@ -6,7 +6,21 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-08, session 167)
+## State (2026-10-08, session 168)
+
+Session 168 (HISTORY.md): **a UI pass over the shell's chrome**
+(gui_overhaul.md "Round 3": what the looks don't draw yet, the user's
+order). **Step 1 built, user-confirmed and committed**: edge zones
+are bars of the look's face (`"face"`, docs/config.md "The bars'
+face": the zone window's kitty background image, to the pixel), the
+backdrop the face too (etched lines), the tasks row's windows 95's
+taskbar buttons (`"buttons"`), the active one latched. Live in the
+user's config. ctui 3b19357 pushed (BAR, a latched button, its `span`,
+`ctui_screen_clears()`: placements put again after a resize -- also
+fixes ctui-web's toolbar gone after a kitty resize), with ctui-mus's
+af287b9 / 5629b30 brought into ../ctui and 2e3f3f7 (the pixel mouse)
+under them; ctui-photo itself stays local. **Next: step 2** (the tray's
+sunken well and the clock in it).
 
 Session 167 (HISTORY.md): **ctui-web's tabs built, user-confirmed and
 committed** (docs/web.md "Tabs"): each tab a page of its own (history,
@@ -19,7 +33,8 @@ SAN, lint 0, checked live headless. **Next (the user's pick)**: the
 pile's ctui-web items left: picture
 speed (p4-p6), cookie management / user stylesheets, privacy-v1. Seen,
 not from tabs: a kitty resize leaves the drawn toolbar's buttons and
-field gone until a redraw (with one tab too) -- worth a look first.
+field gone until a redraw (with one tab too) -- fixed in ctui by session
+168 (`ctui_screen_clears()`), to confirm in ctui-web once it's in.
 
 Session 166 (HISTORY.md): **the remote control's pages built (r5): v1
 is done, uncommitted for the user's look** (`server_remote_control.md`

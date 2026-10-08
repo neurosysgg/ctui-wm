@@ -299,3 +299,28 @@ Round 2 (~400-500 lines with tests):
 - The start button (session 107): a BUTTON control carrying a
   pictogram, ctui-wm's logo (an original terminal window with >_), 3
   cells; its look to tune with the rest.
+
+## Round 3: the shell's chrome (session 168)
+
+What the looks didn't draw yet (session 168's inventory, the user's
+order):
+
+1. **Built (session 168).** The bars and the tasks row: an edge zone is a
+   bar of the face (`"face"`; its kitty's colours by OSC 11 / 10, a
+   `CTUI_LOOK_CTL_BAR` under its cells raised along the edge facing the
+   screen), the tasks row's windows 95's buttons (`"buttons"`; latched
+   for the active window, `span` px off the edge). The edge runs along
+   the cells, not the zone's border: kitty reports only the cells' px,
+   so padding decides where it lands (docs/config.md "The bars' face").
+2. The tray's sunken well (`CTUI_LOOK_CTL_PANEL`, there already) round
+   its icons, the clock in it.
+3. The popups: the overlay frame (a raised window border, a title strip
+   where one fits), the notification cards and their buttons, menus'
+   rows (the accent highlight, etched separators, a drawn ▸), the
+   launcher / clipboard / prompt popups (a sunken entry, a list box,
+   raised buttons).
+4. The terminal's tab strip, as ctui-web's tabs.
+
+Also open: the window list (column mode) as buttons or a list box; viz
+in the look's accent and face.
+

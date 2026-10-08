@@ -109,7 +109,8 @@ int ctui_wm_backdrop_lines(const CTUI_WM_RECT *rects, int n, int gap,
 /* ids for the line images, above the art's and icons' */
 #define BD_FIRST_ID 0x700000u
 
-/* every line's pixels, 1 = drawn, 2 = drawn highlighted: images copy
+/* every line's pixels, 1 = drawn, 2 = drawn highlighted, 3 = an etched
+ * line's highlight beside it: images copy
  * their cells from here, so two images sharing a cell (where lines cross)
  * agree on it */
 typedef struct {
@@ -155,7 +156,9 @@ static void add_image(CTUI_WM_BACKDROP *bd, const CANVAS *cv, int px0, int py0,
       if (!v) {
         continue;
       }
-      const unsigned char *c = v == 2 ? bd->hl_rgb : bd->rgb;
+      const unsigned char *c = v == 3   ? bd->etch_rgb
+                               : v == 2 ? bd->hl_rgb
+                                        : bd->rgb;
       unsigned char *p = rgba + ((size_t)y * (size_t)w + (size_t)x) * 4;
       p[0] = c[0];
       p[1] = c[1];
@@ -201,6 +204,16 @@ static void make_images(CTUI_WM_BACKDROP *bd, int cols, int rows, int cw,
   CANVAS cv = {calloc((size_t)(cols * cw) * (size_t)(rows * ch), 1), cols * cw,
                rows * ch};
   int r[4];
+  /* an etched line's highlight first: every line is over it where they
+   * cross */
+  for (int i = 0; bd->etched && i < bd->line_count; i++) {
+    if (!bd->lines[i].hl) {
+      line_px(bd, &bd->lines[i], r);
+      int v = vertical(&bd->lines[i]);
+      canvas_fill(&cv, r[0] + (v ? r[2] - r[0] : 0),
+                  r[1] + (v ? 0 : r[3] - r[1]), r[2] + v, r[3] + !v, 3);
+    }
+  }
   /* the highlighted ones last: they win where lines cross */
   for (int hl = 0; hl < 2; hl++) {
     for (int i = 0; i < bd->line_count; i++) {
@@ -225,6 +238,9 @@ static void make_images(CTUI_WM_BACKDROP *bd, int cols, int rows, int cw,
         continue;
       }
       line_px(bd, &bd->lines[i], r);
+      /* with its etched highlight beside it */
+      r[2] += bd->etched && pass == 0;
+      r[3] += bd->etched && pass == 1;
       for (int y = r[1]; y < r[3]; y += step) {
         add_image(bd, &cv, r[0], y, r[2], y + step < r[3] ? y + step : r[3], cw,
                   ch);

@@ -263,8 +263,22 @@ static void test_plugin_widget(void) {
   ctui_json_free(v);
 }
 
+/* the supervisor's `--box=WxH@SCALE` (zone.h) */
+static void test_box(void) {
+  CTUI_TEST_ASSERT(ctui_wm_zone_parse_box("2560x28@1") == 0 &&
+                       ctui_wm_zone_parse_box("2560x28@1.5") == 0,
+                   "a box: logical px and the output's scale");
+  CTUI_TEST_ASSERT(ctui_wm_zone_parse_box("2560x28") != 0 &&
+                       ctui_wm_zone_parse_box("0x28@1") != 0 &&
+                       ctui_wm_zone_parse_box("2560x28@0") != 0 &&
+                       ctui_wm_zone_parse_box("2560x28@1x") != 0,
+                   "no scale, no size or anything after it: not a box");
+  ctui_wm_zone_set_box(0, 0, 0);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
+  test_box();
   test_color();
   test_build();
   test_plugin_widget();

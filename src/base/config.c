@@ -313,6 +313,8 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
   int terminal = strcmp(ctui_json_str(ctui_json_get(z->content, "widget"), ""),
                         "terminal") == 0;
   z->shared = ctui_json_bool(ctui_json_get(v, "shared"), !terminal);
+  z->face = !terminal && ctui_json_bool(ctui_json_get(v, "face"),
+                                        z->edge != CTUI_WM_EDGE_NONE);
   if (z->shared && terminal) {
     return zone_err(err, cap, screen, name,
                     "a terminal zone can't be \"shared\" -- it needs a kitty "
@@ -351,6 +353,7 @@ static int load_backdrop(CTUI_WM_SCREEN *scr, const CTUI_JSON *v, char *err,
                      .content = v,
                      .kitty = ctui_json_get(v, "kitty"),
                      .backdrop = 1,
+                     .face = ctui_json_bool(ctui_json_get(v, "face"), 1),
                      .shared = ctui_json_bool(ctui_json_get(v, "shared"), 1)};
   const CTUI_JSON *kitty = scr->zones[scr->zone_count - 1].kitty;
   if (kitty && kitty->type != CTUI_JSON_OBJECT) {

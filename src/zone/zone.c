@@ -6,14 +6,19 @@
 
 #include "zone/zone_internal.h"
 
+#include "look/drawn.h"
 #include "look/icon.h"
+#include "look/png.h"
 
 #include "base/kittyctl.h"
 
 #include <fcntl.h>
+#include <math.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 /* --- the zone app --- */
@@ -126,6 +131,145 @@ static void stop_listen(CTUI_WIDGET *root) {
   ctui_io_watch(g_stop_pipe[0], CTUI_IO_READ, root, handle_stop);
 }
 
+/* --- the face: a zone as a bar in the look (config.h's "face") --- */
+
+static struct {
+  int w, h; /* logical px, 0 = unknown */
+  double scale;
+} g_box;
+
+void ctui_wm_zone_set_box(int w, int h, double scale) {
+  g_box.w = w;
+  g_box.h = h;
+  g_box.scale = scale;
+}
+
+int ctui_wm_zone_parse_box(const char *s) {
+  int w, h;
+  double scale;
+  char end;
+  if (sscanf(s, "%dx%d@%lf%c", &w, &h, &scale, &end) != 3 || w < 1 || h < 1 ||
+      w > 65535 || h > 65535 || !(scale > 0 && scale <= 16)) {
+    return -1;
+  }
+  ctui_wm_zone_set_box(w, h, scale);
+  return 0;
+}
+
+static struct {
+  void (*render)(CTUI_WIDGET *, CTUI_COMPOSITOR *);
+  CTUI_DRAWN_UNDER under;
+  int sides; /* CTUI_LOOK_CTL_BAR's */
+} g_face;
+
+/* without the box: the bar under every cell (a control under text, at
+ * the bottom of their z-order: a task button sits on it), then the
+ * widgets */
+static void face_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_drawn_under_begin(&g_face.under);
+  CTUI_LOOK_CONTROL bar = {.kind = CTUI_LOOK_CTL_BAR,
+                           .sides = (uint8_t)g_face.sides};
+  ctui_drawn_under_z(&g_face.under, self, 0, 0, &bar, self->w, self->h,
+                     CTUI_DRAWN_UNDER_Z - 1);
+  ctui_drawn_under_end(&g_face.under);
+  g_face.render(self, comp);
+}
+
+/* the sides of a bar along edge facing the screen (1 << top, right,
+ * bottom, left); a free zone's none */
+static int face_sides(CTUI_WM_EDGE edge) {
+  switch (edge) {
+  case CTUI_WM_EDGE_TOP:
+    return 4;
+  case CTUI_WM_EDGE_BOTTOM:
+    return 1;
+  case CTUI_WM_EDGE_LEFT:
+    return 2;
+  case CTUI_WM_EDGE_RIGHT:
+    return 8;
+  default:
+    return 0;
+  }
+}
+
+/* with the box: the bar as the background image of our kitty window,
+ * which covers its padding and what the cells leave over too -- a strip
+ * across the bar (1 px wide for a top / bottom one, as tall as the
+ * window in device px), which kitty's "tiled" layout repeats along it
+ * ("clamped" shows it once, the rest bare).
+ * 0, or -1 (the cells' bar instead) */
+static int face_background(const CTUI_LOOK *l, int sides) {
+  CTUI_WM_KITTY kitty;
+  if (!g_box.w || ctui_wm_kitty_from_env(&kitty) != 0 || kitty.self_id <= 0) {
+    return -1;
+  }
+  int across = sides & (2 | 8); /* a left / right bar: a row of px */
+  /* kitty makes an edge panel 1 px more than asked (glfw/wl_window.c,
+   * calculate_layer_size(): `1. + spacing`) */
+  int w = across ? (int)lround((g_box.w + 1) * g_box.scale) : 1;
+  int h = across ? 1 : (int)lround((g_box.h + 1) * g_box.scale);
+  CTUI_LOOK_CONTROL bar = {.kind = CTUI_LOOK_CTL_BAR, .sides = (uint8_t)sides};
+  char path[4096];
+  ctui_drawn_path(&bar, l, w, h, path, sizeof path);
+  unsigned char *rgba = malloc((size_t)w * (size_t)h * 4);
+  ctui_look_control_paint(&bar, l, rgba, w, h);
+  mkdir(ctui_drawn_dir(), 0700);
+  int rc = ctui_look_png_write(path, rgba, w, h);
+  free(rgba);
+  FILE *f = rc == 0 ? fopen(path, "rb") : NULL;
+  unsigned char *png = NULL;
+  long len = -1;
+  if (f && fseek(f, 0, SEEK_END) == 0 && (len = ftell(f)) > 0 &&
+      fseek(f, 0, SEEK_SET) == 0 && (png = malloc((size_t)len)) &&
+      fread(png, 1, (size_t)len, f) == (size_t)len) {
+    rc = ctui_wm_kitty_set_background(&kitty, kitty.self_id, png, (size_t)len,
+                                      "tiled");
+  } else {
+    rc = -1;
+  }
+  if (f) {
+    fclose(f);
+  }
+  free(png);
+  return rc;
+}
+
+/* z in the look's face: the colours of its kitty window (OSC 10 / 11:
+ * the padding and every cell on the default take them) -- the backdrop's
+ * fill; the look, or NULL without one (or kitty's images) */
+static const CTUI_LOOK *face_colours(const CTUI_WM_ZONE *z) {
+  const CTUI_LOOK *l = ctui_drawn_look();
+  if (!z || !z->face || !l || !ctui_drawn_on() || !isatty(STDOUT_FILENO)) {
+    return NULL;
+  }
+  const unsigned char *bg = l->color[CTUI_LOOK_FACE];
+  const unsigned char *fg = l->color[CTUI_LOOK_TEXT];
+  char osc[96];
+  int n = snprintf(osc, sizeof osc,
+                   "\x1b]11;rgb:%02x/%02x/%02x\x1b\\"
+                   "\x1b]10;rgb:%02x/%02x/%02x\x1b\\",
+                   bg[0], bg[1], bg[2], fg[0], fg[1], fg[2]);
+  if (n > 0 && (size_t)n < sizeof osc) {
+    (void)!write(STDOUT_FILENO, osc, (size_t)n);
+  }
+  return l;
+}
+
+/* z as a bar of the look's face: its colours, the bar its background
+ * (or, without the box, drawn under root's cells) */
+static void face_set(const CTUI_WM_ZONE *z, CTUI_WIDGET *root) {
+  const CTUI_LOOK *l = face_colours(z);
+  if (!l) {
+    return;
+  }
+  g_face.sides = face_sides(z->edge);
+  if (face_background(l, g_face.sides) == 0) {
+    return;
+  }
+  g_face.render = root->render;
+  root->render = face_render;
+}
+
 /* runs root as the whole app until quit/EOF */
 int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
   g_root_inner_layout = root->layout;
@@ -197,6 +341,11 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
     ctui_logf(E_ERR, "[CTUI_WM:ZONE] - %s/%s: %s\n", screen, zone, err);
     ctui_wm_widget_setups_drop();
     root = ctui_wm_zone_make_text(err, CTUI_COLOR_RED, CTUI_COLOR_DEFAULT, 0);
+  }
+  if (z && !z->backdrop) {
+    face_set(z, root);
+  } else if (z) {
+    face_colours(z);
   }
   g_reexec.on = 1;
   return ctui_wm_zone_run_root(root);

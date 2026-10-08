@@ -641,7 +641,7 @@ static void opts_open(int i) {
 
 /* the zone settings box: its rows are settings (settings.h) bound to the
  * zone's paths, written on Save */
-enum { ZS_LAYER, ZS_RESERVE, ZS_WINDOWS, ZS_SHARED, ZS_GAP, ZS_N };
+enum { ZS_LAYER, ZS_RESERVE, ZS_WINDOWS, ZS_SHARED, ZS_FACE, ZS_GAP, ZS_N };
 static const char *const LAYERS[] = {"background", "bottom", "top", "overlay",
                                      NULL};
 static struct {
@@ -718,6 +718,10 @@ void ctui_wm_settings_zone_settings(int i) {
                      .label = "In the shared kitty",
                      .path = ZP("shared", NULL),
                      .dflt = "on (~4 MB instead of ~80)"},
+      [ZS_FACE] = {.kind = CTUI_WM_SET_BOOL,
+                   .label = "A bar in the look's face",
+                   .path = ZP("face", NULL),
+                   .dflt = z->edge ? "on" : "off"},
       [ZS_GAP] = {.kind = CTUI_WM_SET_NUMBER,
                   .label = "Gap between widgets",
                   .path = ZP("content", "gap", NULL),
@@ -732,7 +736,7 @@ void ctui_wm_settings_zone_settings(int i) {
   memcpy(g_zs.s, defs, sizeof defs);
   g_zs.use[ZS_LAYER] = g_zs.use[ZS_WINDOWS] = 1;
   g_zs.use[ZS_RESERVE] = z->edge;
-  g_zs.use[ZS_SHARED] = !z->terminal;
+  g_zs.use[ZS_SHARED] = g_zs.use[ZS_FACE] = !z->terminal;
   g_zs.use[ZS_GAP] = z->container;
   ctui_wm_settings_rows(g_zs.s, ZS_N, g_zs.srows, g_zs.entries, g_zs.texts);
   char err[256];

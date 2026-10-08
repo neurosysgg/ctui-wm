@@ -16,7 +16,9 @@
  * shown through kitty's Unicode placeholders, since a gap is usually
  * narrower than a cell. Settings: "color" ("#rrggbb", default the kitty's
  * color8), "width" (device px, 1), "gap" (the widest gap, in logical px,
- * that still gets a line: 64), "borders" (false: just the fill). */
+ * that still gets a line: 64), "borders" (false: just the fill), "face"
+ * (in a look, default on: the fill the look's face, the lines etched
+ * grooves in its shadow and highlight unless "color" is given). */
 
 /* a border line in logical px: vertical if x0 == x1, else horizontal
  * (y0 == y1); x0 <= x1, y0 <= y1 */
@@ -42,6 +44,10 @@ typedef struct {
   int width;               /* line width in device px */
   unsigned char hl_rgb[3]; /* the highlighted lines' */
   int hl_width;
+  /* in a look: each line etched, a 1 px line in etch_rgb (the look's
+   * highlight) beside it, right of / below it (95's groove) */
+  int etched;
+  unsigned char etch_rgb[3];
   char dir[4096]; /* where the line PNGs go */
   char name[128]; /* their file name prefix (screen) */
   /* the line images for the current cell grid */

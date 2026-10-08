@@ -134,6 +134,13 @@ int ctui_wm_kitty_set_padding(const CTUI_WM_KITTY *k, int window_id,
 int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
                           const char *var);
 
+/* png (len bytes) as the background image of window_id's OS window,
+ * padding and all, laid out as layout says ("tiled": at its own size
+ * from the top-left, repeated across); 0, or -1 */
+int ctui_wm_kitty_set_background(const CTUI_WM_KITTY *k, int window_id,
+                                 const unsigned char *png, size_t len,
+                                 const char *layout);
+
 /* the kitty we run in (KITTY_LISTEN_ON): its color8, the colour popups'
  * frames default to. 0, or -1 */
 int ctui_wm_kitty_color8(unsigned char rgb[3]);

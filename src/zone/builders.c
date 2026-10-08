@@ -305,6 +305,7 @@ static CTUI_WIDGET *make_winlist(const CTUI_JSON *s, int row_mode, char *err,
   wl->icons = ctui_json_bool(ctui_json_get(s, "icons"), wl->icons);
   wl->pinned =
       row_mode && ctui_json_bool(ctui_json_get(s, "pinned"), wl->pinned);
+  wl->buttons = ctui_json_bool(ctui_json_get(s, "buttons"), wl->buttons);
   const CTUI_JSON *max_width = ctui_json_get(s, "max_width");
   wl->max_width = ctui_json_int(max_width, wl->max_width);
   if (max_width && wl->max_width < 1) {
@@ -759,7 +760,13 @@ CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
     free(bd);
     return NULL;
   }
-  if (!color && ctui_wm_kitty_color8(bd->rgb) != 0) {
+  /* in a look the lines are etched in it, on its face (zone.c) */
+  const CTUI_LOOK *l = zone->face && ctui_drawn_on() ? ctui_drawn_look() : NULL;
+  if (!color && l) {
+    memcpy(bd->rgb, l->color[CTUI_LOOK_SHADOW], 3);
+    memcpy(bd->etch_rgb, l->color[CTUI_LOOK_HIGHLIGHT], 3);
+    bd->etched = 1;
+  } else if (!color && ctui_wm_kitty_color8(bd->rgb) != 0) {
     bd->rgb[0] = bd->rgb[1] = bd->rgb[2] = 0x55;
   }
   /* the output, as the supervisor resolved the zones against it */

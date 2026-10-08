@@ -244,6 +244,7 @@ narrower than a cell.
 | `width` | number | 1 | line width in device pixels |
 | `gap` | number | 64 | the widest gap, in logical px, that still gets a line |
 | `borders` | bool | true | false: only the fill |
+| `face` | bool | true | in a [look](#look): the fill is the look's face and the lines etched grooves (its shadow with its highlight beside it), like the bars; an explicit `color` keeps plain lines |
 | `shared` | bool | true | as for any zone, see [shared](#shared) |
 | `kitty` | object | none | as for any zone, see [kitty](#kitty) |
 
@@ -279,6 +280,7 @@ zone in logs, sockets and commands as `SCREEN/ZONE` (`DP-1/widgets`).
 | `padding` | number or object | none | room around the zone's cells, see [padding](#padding) |
 | `shared` | bool | `true`, `false` for terminal zones | run in the shared kitty, see [shared](#shared) |
 | `windows` | bool | `false` | under river, GUI windows on this screen fill this zone instead of the whole screen, see [wm](#wm) |
+| `face` | bool | `true` for edge zones | in a [look](#look), the zone is a bar of its face, see [the bars' face](#the-bars-face) |
 
 ## rect
 
@@ -970,6 +972,22 @@ with their heading in the edge, a dialog has a raised window frame, and
 the status line is a status bar's panel -- the text stays text, drawn
 over them in the look's ink. A running app keeps the look it started
 with.
+
+### The bars' face
+
+In a look, an edge zone (a top bar, a dock) is a bar of the look's face:
+the bar is its kitty window's background image, the whole window to the
+pixel (padding and what the rows leave over included), raised along the
+edge facing the screen (a top bar's bottom, a dock's top), and its text
+takes the look's `text` colour. The `tasks` row's windows become
+buttons on it, and the screen's [backdrop](#backdrop) takes the face
+too, so the gaps between zones match the bars. `"face": false` on a zone keeps its own colours; `"face":
+true` gives a free zone the face (no raised edge). Never a terminal zone.
+
+Padding only places the row on the bar: a 28 px bar with 20 px cells
+centres it with `"padding": {"top": 3}`. Widgets on a bar should leave
+their `bg` unset, or their cells cover it. Run standalone (no
+supervisor), a zone draws the bar under its cells only.
 
 A look is colour roles and a few shape numbers. Pick a built-in by name:
 

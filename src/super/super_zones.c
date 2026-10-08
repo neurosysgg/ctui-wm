@@ -641,6 +641,8 @@ void ctui_wm_super_zone_cmd(const SUPER *sv, const CHILD *c, ARGV *a) {
   if (sv->verbosity & E_INF) {
     ctui_wm_super_arg(a, "-v");
   }
+  /* its surface to the pixel: what a bar in the look covers (zone.h) */
+  ctui_wm_super_arg(a, "--box=%dx%d@%g", c->rect.w, c->rect.h, c->out_scale);
   ctui_wm_super_arg(a, "%s/%s", c->screen, c->zone);
 }
 

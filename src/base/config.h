@@ -80,6 +80,10 @@ typedef struct {
   int windows;   /* "windows": under river (the river plugin's WM), GUI
                   * windows on this screen fill this zone's rect instead of
                   * the whole output */
+  int face;      /* "face": in a look, the zone is a bar of its face
+                  * (zone/zone.c): raised along the edges facing the
+                  * screen, its kitty's colours the face and the look's
+                  * text. Default: on for an edge zone; never a terminal */
 } CTUI_WM_ZONE;
 
 typedef struct {
