@@ -335,4 +335,7 @@ order):
 on the selection), a list box round the launcher's results, the window
 list in column mode as a list box (the active one on the accent bar),
 the viz in a sunken well, the accent turning warm (ctui-mus's bars).
+Then the widget pane: `"wells": true` on a column / row puts each child
+in a sunken well (`src/widgets/well.c`; a window list in one keeps only
+its accent bar).
 

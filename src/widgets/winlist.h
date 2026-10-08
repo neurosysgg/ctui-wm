@@ -73,7 +73,10 @@ typedef struct {
   int icon_only;      /* the icon without a label */
   int icons;          /* show icons (default 1) */
   int pinned;         /* row mode: the pinned apps (default 1) */
-  int buttons;        /* row mode: buttons in a look (default 1) */
+  int buttons;        /* row mode: buttons in a look (default 1); column
+                       * mode: the look's list box and accent bar */
+  int list_box;       /* column mode: the list box (0: it sits in a well
+                       * already, the bar alone; default 1) */
   int max_width;      /* per label; 0 = no limit (list mode's default) */
   const char *screen; /* only windows on this output; NULL = all */
   int all_desktops;

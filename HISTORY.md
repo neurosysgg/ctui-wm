@@ -2035,7 +2035,20 @@ like the tray's. ctui 906/0 (look_test +2), ctui-mus against ../ctui
 1228/0 warning-free; here 4937/0, SAN on viz/kwin/launcher/menu/mux/
 lookbits, lint 0 (two analyzer false positives on menuview's item
 restructured away); live after a reload, the viz checked with a grim
-crop. User-confirmed, committed (ctui 64a618e pushed). Round 3 is done.
+crop. User-confirmed, committed (5348c10, ctui 64a618e pushed). Then
+the user's **one last step: every widget in the widget pane in a sunken
+well** like the window list's list box. `"wells": true` on a column or
+row wraps each child in `src/widgets/well.c` (a BOX FIELD under the
+well's cells at UNDER_Z-1, the content a column in from each side,
+every row; without a look the whole box, nothing drawn); a window list
+built inside one leaves its own list box out (`list_box`, set from the
+builder's `g_in_well`) and keeps the accent bar. Put in the user's
+config (backup `.bak-2026-10-08-wells`); only the widgets zone
+restarted. well_test 3, zone_test + kwin_test cases; 4942/0, SAN on
+well/kwin/zone, lint 0; live, checked with a grim crop of the pane.
+(Something outside this session had removed the build's binaries
+meanwhile -- `./ctui-wm` was missing, the first install a no-op;
+rebuilt.) User-confirmed, committed.
 
 Session 167 (2026-10-08): **ctui-web's tabs** (the user's pick from the
 pile; docs/web.md "Tabs"). The user's calls: `target="_blank"` (and a

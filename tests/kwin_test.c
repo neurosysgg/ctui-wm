@@ -377,6 +377,13 @@ int main(void) {
                        screen->cells[1 * cols + cols - 1].bg == CTUI_COLOR_CYAN,
                    "\"buttons\": false: the plain list");
   wl.buttons = 1;
+  wl.list_box = 0; /* in a well already */
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(u->nput == 1 && u->put[0].row == 2 && u->put[0].col == 1 &&
+                       u->put[0].cols == cols &&
+                       screen->cells[1 * cols].ch == 'z',
+                   "in a well: the bar alone across, no box, no inset");
+  wl.list_box = 1;
   ctui_app_free(&app);
   ctui_screen_free(screen);
   drawn_end();

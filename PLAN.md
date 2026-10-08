@@ -26,8 +26,9 @@ windows, menus / cards / launcher / clipboard / prompt inside them in
 the look. **Step 4 user-confirmed and committed**: the terminal's tab
 strip as 95's property-sheet tabs. Round 3's leftovers user-confirmed
 and committed (ctui 64a618e pushed): menus' drawn ▶ / ◀, the launcher's
-and the window list's list boxes, the viz in a well. **Round 3 is done;
-next: the user's pick.**
+and the window list's list boxes, the viz in a well. **Then the widget
+pane's wells (`"wells": true`), user-confirmed and committed. Next: the
+user's pick.**
 
 Session 167 (HISTORY.md): **ctui-web's tabs built, user-confirmed and
 committed** (docs/web.md "Tabs"): each tab a page of its own (history,

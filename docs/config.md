@@ -401,6 +401,7 @@ them left to right. They nest.
 |---|---|---|---|
 | `children` | array of widgets | required, not empty | the contents, in order |
 | `gap` | number | 0 | blank cells between neighbouring children (rows in a `column`, columns in a `row`), taken before the percentages share out the rest |
+| `wells` | bool | `false` | in a [look](#look): each child in a sunken well (95's list box edge, the groove inside), a column in from each side; a `windowlist` in one leaves its own list box out. Without a look nothing changes |
 
 Each child can have a `"size"`, along the container's direction (rows in
 a `column`, columns in a `row`):

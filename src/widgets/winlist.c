@@ -18,6 +18,7 @@ CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode) {
                            .icons = 1,
                            .pinned = 1,
                            .buttons = 1,
+                           .list_box = 1,
                            .max_width = row_mode ? 24 : 0,
                            .title = row_mode ? NULL : "windows",
                            .fg = CTUI_COLOR_DEFAULT,
@@ -349,7 +350,8 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 /* column mode: the list's columns [x0, x0 + w) (inside the list box's
  * edges in a look) */
 typedef struct {
-  int x0, w, boxed;
+  int x0, w;
+  int bar; /* the active line on the look's accent bar */
 } LIST_AREA;
 
 /* column mode: the active line's highlight from col to the list's end --
@@ -359,8 +361,8 @@ static const unsigned char *highlight(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                                       int row, unsigned char fg,
                                       unsigned char *bg) {
   const unsigned char *rgb =
-      a->boxed ? ctui_wm_look_accent_bar(&wl->under, self, row, a->x0, a->w)
-               : NULL;
+      a->bar ? ctui_wm_look_accent_bar(&wl->under, self, row, a->x0, a->w)
+             : NULL;
   if (rgb) {
     *bg = wl->bg; /* the bar under the text says it */
     return rgb;
@@ -433,10 +435,13 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                            .place = CTUI_LOOK_BOX_TOP | CTUI_LOOK_BOX_BOTTOM |
                                     CTUI_LOOK_BOX_FLUSH |
                                     CTUI_LOOK_BOX_FLUSH_X};
-  if (wl->buttons && ctui_drawn_on() && self->w > 4 && wl->rows > 0 &&
-      ctui_drawn_under_z(&wl->under, self, wl->top, 0, &box, self->w, wl->rows,
-                         CTUI_DRAWN_UNDER_Z - 1)) {
-    a = (LIST_AREA){1, self->w - 2, 1};
+  if (wl->buttons && ctui_drawn_on()) {
+    a.bar = 1;
+    if (wl->list_box && self->w > 4 && wl->rows > 0 &&
+        ctui_drawn_under_z(&wl->under, self, wl->top, 0, &box, self->w,
+                           wl->rows, CTUI_DRAWN_UNDER_Z - 1)) {
+      a = (LIST_AREA){1, self->w - 2, 1};
+    }
   }
   for (int i = 0; wl->follow && wl->active && i < wl->count; i++) {
     if (strcmp(wl->items[i].id, wl->active) == 0) {

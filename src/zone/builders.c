@@ -29,6 +29,7 @@
 #include "widgets/traybar.h"
 #include "widgets/volview.h"
 #include "widgets/weather.h"
+#include "widgets/well.h"
 #include "widgets/winlist.h"
 
 #include "base/hubconn.h"
@@ -116,6 +117,10 @@ static CTUI_WIDGET *build_clock(const CTUI_JSON *s, char *err, size_t cap) {
 
 /* --- "column"/"row": CTUI_SPLIT over "children", sized per child --- */
 
+/* building a "wells" split's children: a window list leaves its own
+ * list box out (the well is one) */
+static int g_in_well;
+
 /* the blank cells "gap" puts between a split's children */
 static void spacer_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   (void)self;
@@ -126,7 +131,7 @@ static void spacer_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
  * number or "3px" pins it to that many cells (rows for a column, columns
  * for a row), absent shares whatever's left evenly with the other
  * absent ones. "gap": N blank cells between neighbours, as fixed-size
- * spacers */
+ * spacers. "wells": each child in a sunken well (widgets/well.h) */
 static CTUI_WIDGET *build_split(const CTUI_JSON *s, CTUI_SPLIT_MODE mode,
                                 char *err, size_t cap) {
   const CTUI_JSON *children = ctui_json_get(s, "children");
@@ -140,6 +145,7 @@ static CTUI_WIDGET *build_split(const CTUI_JSON *s, CTUI_SPLIT_MODE mode,
   int *weights = calloc((size_t)n, sizeof(*weights));
 
   int pct_total = 0, unsized = 0;
+  int wells = ctui_json_bool(ctui_json_get(s, "wells"), 0), was = g_in_well;
   for (int i = 0; i < n; i++) {
     const CTUI_JSON *size = ctui_json_get(&children->items[i], "size");
     CTUI_WM_LEN len;
@@ -155,9 +161,14 @@ static CTUI_WIDGET *build_split(const CTUI_JSON *s, CTUI_SPLIT_MODE mode,
       snprintf(err, cap, "child %d: bad \"size\" (use 3 or \"40%%\")", i);
       return NULL;
     }
+    g_in_well = wells;
     kids[i] = ctui_wm_build(&children->items[i], err, cap);
+    g_in_well = was;
     if (!kids[i]) {
       return NULL;
+    }
+    if (wells) {
+      kids[i] = ctui_wm_well_wrap(kids[i]);
     }
   }
   int share = pct_total ? (10000 - pct_total) / (unsized ? unsized : 1) : 100;
@@ -336,6 +347,7 @@ static CTUI_WIDGET *make_winlist(const CTUI_JSON *s, int row_mode, char *err,
   wl->pinned =
       row_mode && ctui_json_bool(ctui_json_get(s, "pinned"), wl->pinned);
   wl->buttons = ctui_json_bool(ctui_json_get(s, "buttons"), wl->buttons);
+  wl->list_box = !g_in_well;
   const CTUI_JSON *max_width = ctui_json_get(s, "max_width");
   wl->max_width = ctui_json_int(max_width, wl->max_width);
   if (max_width && wl->max_width < 1) {

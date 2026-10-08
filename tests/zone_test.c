@@ -6,6 +6,7 @@
  * silently falling back. Also config.c's check of the popups' "screen",
  * and ctui_wm_content_nth() (how a widget popup names its widget), and a
  * widget name no builder has going to a plugin (plugins/viz.so). */
+#include "widgets/well.h"
 #include "zone/zone.h"
 
 #include "ctui.h"
@@ -78,6 +79,17 @@ static void test_build(void) {
                        sp->weights[1] == -2 && sp->weights[3] == -2 &&
                        sp->weights[4] == 4000,
                    "\"gap\": fixed-size spacers between the children");
+  ctui_json_free(v);
+  v = parse("{\"widget\": \"column\", \"gap\": 1, \"wells\": true, "
+            "\"children\": [{\"widget\": \"clock\"}, {\"widget\": "
+            "\"clock\"}]}");
+  w = ctui_wm_build(v, err, sizeof err);
+  sp = w ? w->widget_data : NULL;
+  CTUI_TEST_ASSERT(sp && sp->count == 3 &&
+                       sp->children[0]->render == ctui_wm_well_render &&
+                       sp->children[1]->render != ctui_wm_well_render &&
+                       sp->children[2]->render == ctui_wm_well_render,
+                   "\"wells\": each child in a well, the gaps bare");
   ctui_json_free(v);
 
   v = parse("{\"widget\": \"row\", \"gap\": -1, \"children\": ["
