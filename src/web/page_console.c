@@ -175,7 +175,8 @@ int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_BUF *out) {
     ctui_wm_page_computed_free(p);
     CTUI_WM_MARKUP_PAGE info = {0};
     LINKED l = {.p = p, .info = &info};
-    CTUI_WM_CSS_LINKED linked = {.get = kept_get, .ctx = &l};
+    CTUI_WM_CSS_LINKED linked = {
+        .get = kept_get, .ctx = &l, .user = ctui_wm_page_user_css};
     CTUI_WM_CSS_MEDIA media = ctui_wm_markup_media();
     CTUI_WM_CSS_SHEET **sheets = NULL;
     int n = ctui_wm_css_page_sheets(d, &media, &linked, &sheets);
@@ -229,7 +230,8 @@ int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_BUF *out) {
   }
   CTUI_WM_MARKUP_PAGE info = {0};
   LINKED l = {.p = p, .info = &info};
-  CTUI_WM_CSS_LINKED linked = {.get = kept_get, .ctx = &l};
+  CTUI_WM_CSS_LINKED linked = {
+      .get = kept_get, .ctx = &l, .user = ctui_wm_page_user_css};
   CTUI_WM_CSS_MEDIA media = ctui_wm_markup_media();
   CTUI_WM_CSS_SHEET **sheets = NULL;
   int n = ctui_wm_css_page_sheets(d, &media, &linked, &sheets);

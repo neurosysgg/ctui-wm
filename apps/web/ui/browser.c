@@ -527,6 +527,9 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
     ctui_wm_fetch_cookies(g_fx, g_jar);
   }
   ctui_wm_web_br_scripts_init(g_fx);
+  char styles[4096];
+  ctui_wm_userstyles_open(
+      ctui_wm_userstyles_path(styles, sizeof styles) == 0 ? styles : NULL);
   char vpath[4096];
   g_visited_ok =
       ctui_wm_visited_open(
@@ -630,6 +633,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   ctui_wm_inspector_free();
   ctui_wm_web_br_tabs_free();
   ctui_wm_web_br_scripts_free();
+  ctui_wm_userstyles_close();
   ctui_wm_web_br_logins_free();
   free(g_bar_under.put);
   free(g_bar_under.next);

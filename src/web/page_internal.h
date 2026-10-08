@@ -66,6 +66,11 @@ void ctui_wm_page_sheets_trim(CTUI_WM_PAGE *p);
  * filter lists' element hiding for its address and tree (kept in
  * p->hide_css, counted in p->hidden), NULL none */
 const char *ctui_wm_page_hide_css(void *ctx, const CTUI_WM_DOM *d, size_t *len);
+/* CTUI_WM_CSS_LINKED's user for the shown page (ctx a LINKED): the user's
+ * own sheets (web/userstyles.h; the folder looked at again with the
+ * first), judged on its address */
+const char *ctui_wm_page_user_css(void *ctx, int i, size_t *len,
+                                  const char **name, const char **page);
 const char *ctui_wm_page_linked_get(void *ctx, const char *from,
                                     const char *href, size_t *len,
                                     const char **where);

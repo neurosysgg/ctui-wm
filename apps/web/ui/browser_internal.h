@@ -26,6 +26,7 @@
 #include "web/fetch.h"
 #include "web/page.h"
 #include "web/url.h"
+#include "web/userstyles.h"
 #include "webview/iframes.h"
 #include "webview/pagectl.h"
 #include "webview/pagelook.h"

@@ -376,7 +376,8 @@ static int restyle_tree(CTUI_WM_PAGE *p, int top, int sel) {
       p->view.doc,
       &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get,
                             .ctx = &l,
-                            .hide = ctui_wm_page_hide_css},
+                            .hide = ctui_wm_page_hide_css,
+                            .user = ctui_wm_page_user_css},
       &p->form);
   if (!doc) {
     p->counting = 0;
@@ -443,7 +444,8 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
         u.s, u.len, reader, &info,
         &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get,
                               .ctx = &l,
-                              .hide = ctui_wm_page_hide_css},
+                              .hide = ctui_wm_page_hide_css,
+                              .user = ctui_wm_page_user_css},
         &p->form);
   }
   free(u.s);

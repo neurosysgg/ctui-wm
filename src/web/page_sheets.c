@@ -8,6 +8,7 @@
 #include "markup/dom.h"
 #include "web/filter.h"
 #include "web/url.h"
+#include "web/userstyles.h"
 
 #include "ctui.h"
 
@@ -218,6 +219,22 @@ const char *ctui_wm_page_hide_css(void *ctx, const CTUI_WM_DOM *d,
   free(nb.s);
   *len = p->hide_css.len;
   return p->hidden ? p->hide_css.s : NULL;
+}
+
+/* --- the user's own sheets --- */
+
+const char *ctui_wm_page_user_css(void *ctx, int i, size_t *len,
+                                  const char **name, const char **page) {
+  LINKED *l = ctx;
+  const char *url = l->p->cur.url;
+  if (!url) {
+    return NULL;
+  }
+  if (i == 0) {
+    ctui_wm_userstyles_refresh();
+  }
+  *page = url;
+  return ctui_wm_userstyles_get(i, len, name);
 }
 
 /* --- the scripts' linked scripts --- */

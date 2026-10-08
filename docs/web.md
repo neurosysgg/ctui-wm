@@ -314,6 +314,22 @@ markers (`list-style: none`
 navigation lists without bullets, a list's items laid out in a row as one
 line) follow the page.
 
+**Your own styles**: every `*.css` in `~/.config/ctui-web/styles/`
+(`$XDG_CONFIG_HOME/ctui-web/styles`), in name order, comes after the
+page's sheets as if it were the page's own (Stylus's way): a rule of
+yours beats the page's of the same specificity, `!important` beats the
+page's plain ones. A file applies everywhere except inside
+`@-moz-document` blocks, which hold only where they say -- the form
+userstyles.world and Stylus export, so one pasted in works as it is:
+`domain("github.com")` (the host or under it), `url-prefix("https://x/")`,
+`url("the whole address")`, `regexp("...")` (a JavaScript regexp the
+whole address matches; what POSIX's can't say -- lookaheads, `\b` --
+leaves its block out), several comma separated. A page's own sheets
+ignore `@-moz-document`, as Firefox does. A frame is judged by its own
+address. A file changed, added or removed counts from the next page
+shown; one over 1 MB is left out, an `@import` in one isn't followed. F12's
+Styles names them (`your style: dark.css`).
+
 **The page's layout** comes through in cells, 8 px a column and 16 px a
 line (less than three quarters of one counts as none): padding and
 margins as columns at the sides (two of padding and four of margin at
