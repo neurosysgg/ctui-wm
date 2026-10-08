@@ -201,6 +201,9 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return 1;
   }
+  if (ctui_wm_web_br_siteprefs_key(kp)) {
+    return 1;
+  }
   if (tab_key(kp)) {
     return 1;
   }
@@ -278,6 +281,10 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (is_char(kp, 'F')) {
     ctui_wm_web_br_filters_toggle();
+    return 1;
+  }
+  if (is_char(kp, 'S')) {
+    ctui_wm_web_br_siteprefs_show();
     return 1;
   }
   if (kp->type == CTUI_KEY_ESC && !g_wv->page.job && !g_loading &&
@@ -415,6 +422,9 @@ int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {
       ctui_wm_web_br_dlg_done(r == CTUI_DIALOG_CHOSEN ? g_dlg.focus : -1);
     }
+    return 1;
+  }
+  if (ctui_wm_web_br_siteprefs_mouse(m)) {
     return 1;
   }
   ctui_wm_panes_sync(&g_wv->page);

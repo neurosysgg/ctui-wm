@@ -908,6 +908,132 @@ void ctui_wm_cookies_forget(CTUI_WM_COOKIES *c, const char *site) {
   pthread_mutex_unlock(&c->mu);
 }
 
+/* --- looking at the jar --- */
+
+static int by_site(const void *a, const void *b) {
+  return strcmp(((const CTUI_WM_COOKIES_SITE *)a)->site,
+                ((const CTUI_WM_COOKIES_SITE *)b)->site);
+}
+
+int ctui_wm_cookies_sites(CTUI_WM_COOKIES *c, long long now,
+                          CTUI_WM_COOKIES_SITE **out) {
+  *out = NULL;
+  pthread_mutex_lock(&c->mu);
+  drop_expired(c, now);
+  /* at most every decided site and every cookie's own */
+  int cap = c->ns + c->n, n = 0;
+  CTUI_WM_COOKIES_SITE *v = cap ? calloc((size_t)cap, sizeof *v) : NULL;
+  if (!v) {
+    pthread_mutex_unlock(&c->mu);
+    return cap ? -1 : 0;
+  }
+  for (int i = 0; i < c->ns; i++) {
+    const SITE *s = &c->s[i];
+    if (s->policy != CTUI_WM_COOKIES_ASK || s->wanted) {
+      snprintf(v[n].site, sizeof v[n].site, "%s", s->site);
+      v[n].policy = s->policy;
+      v[n++].wanted = s->policy == CTUI_WM_COOKIES_ASK && s->wanted;
+    }
+  }
+  for (int i = 0; i < c->n; i++) {
+    const COOKIE *k = &c->v[i];
+    int at = 0;
+    while (at < n && strcmp(v[at].site, k->site)) {
+      at++;
+    }
+    if (at == n) {
+      snprintf(v[n].site, sizeof v[n].site, "%s", k->site);
+      v[n++].policy = policy_of(c, k->site);
+    }
+    v[at].count++;
+    if (k->expires > v[at].lasts) {
+      v[at].lasts = k->expires;
+    }
+  }
+  pthread_mutex_unlock(&c->mu);
+  if (!n) {
+    free(v);
+    return 0;
+  }
+  qsort(v, (size_t)n, sizeof *v, by_site);
+  *out = v;
+  return n;
+}
+
+static int by_name(const void *a, const void *b) {
+  const CTUI_WM_COOKIE *x = a, *y = b;
+  int d = strcmp(x->name, y->name);
+  d = d ? d : strcmp(x->domain, y->domain);
+  return d ? d : strcmp(x->path, y->path);
+}
+
+int ctui_wm_cookies_list(CTUI_WM_COOKIES *c, const char *site, long long now,
+                         CTUI_WM_COOKIE **out) {
+  *out = NULL;
+  pthread_mutex_lock(&c->mu);
+  drop_expired(c, now);
+  int mine = 0;
+  for (int i = 0; i < c->n; i++) {
+    mine += !strcmp(c->v[i].site, site);
+  }
+  CTUI_WM_COOKIE *v = mine ? calloc((size_t)mine, sizeof *v) : NULL;
+  if (!v) {
+    pthread_mutex_unlock(&c->mu);
+    return mine ? -1 : 0;
+  }
+  int n = 0, ok = 1;
+  for (int i = 0; ok && i < c->n && n < mine; i++) {
+    const COOKIE *k = &c->v[i];
+    if (strcmp(k->site, site)) {
+      continue;
+    }
+    CTUI_WM_COOKIE *o = &v[n++];
+    *o = (CTUI_WM_COOKIE){.name = strdup(k->name),
+                          .value = strdup(k->value),
+                          .domain = strdup(k->domain),
+                          .path = strdup(k->path),
+                          .expires = k->expires,
+                          .host_only = k->host_only,
+                          .secure = k->secure,
+                          .http_only = k->http_only};
+    ok = o->name && o->value && o->domain && o->path;
+  }
+  pthread_mutex_unlock(&c->mu);
+  if (!ok) {
+    ctui_wm_cookies_list_free(v, n);
+    return -1;
+  }
+  qsort(v, (size_t)n, sizeof *v, by_name);
+  *out = v;
+  return n;
+}
+
+void ctui_wm_cookies_list_free(CTUI_WM_COOKIE *v, int n) {
+  for (int i = 0; v && i < n; i++) {
+    free(v[i].name);
+    free(v[i].value);
+    free(v[i].domain);
+    free(v[i].path);
+  }
+  free(v);
+}
+
+int ctui_wm_cookies_remove(CTUI_WM_COOKIES *c, const char *name,
+                           const char *domain, const char *path) {
+  pthread_mutex_lock(&c->mu);
+  int r = 0;
+  for (int i = 0; i < c->n; i++) {
+    if (!strcmp(c->v[i].name, name) && !strcmp(c->v[i].domain, domain) &&
+        !strcmp(c->v[i].path, path)) {
+      drop(c, i);
+      r = 1;
+      break;
+    }
+  }
+  pthread_mutex_unlock(&c->mu);
+  return r;
+}
+
 /* --- the kept ones on disk (Netscape's cookies.txt) --- */
 
 static void read_jar(CTUI_WM_COOKIES *c, long long now) {

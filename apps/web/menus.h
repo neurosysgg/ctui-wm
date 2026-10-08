@@ -56,6 +56,7 @@ enum {
   CTUI_WM_WEB_ACT_COOKIES,   /* the shown page's site's cookies decided */
   CTUI_WM_WEB_ACT_LOGINS,    /* a saved login filled into the page's form */
   CTUI_WM_WEB_ACT_TRUST,     /* the filter lists off / on for the site */
+  CTUI_WM_WEB_ACT_SITES,     /* the Sites window */
   CTUI_WM_WEB_ACT_NEW_TAB,
   CTUI_WM_WEB_ACT_CLOSE_TAB,
   CTUI_WM_WEB_ACT_NEXT_TAB, /* arg 1 the next, -1 the previous */

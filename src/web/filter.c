@@ -1164,6 +1164,33 @@ static void trust_line(const char *site, char *out, size_t cap) {
   snprintf(out, cap, "@@||%s^$document", site);
 }
 
+int ctui_wm_filter_trust_list(const char *path, int i, char *out, size_t cap) {
+  size_t n = 0;
+  char *s = slurp(path, &n);
+  int found = 0;
+  for (size_t at = 0; s && at < n && !found;) {
+    size_t e = at;
+    while (e < n && s[e] != '\n') {
+      e++;
+    }
+    const char *l = s + at;
+    size_t len = e - at, tail = strlen("^$document");
+    while (len && (l[len - 1] == '\r' || l[len - 1] == ' ')) {
+      len--;
+    }
+    if (len > 4 + tail && !strncmp(l, "@@||", 4) &&
+        !strncmp(l + len - tail, "^$document", tail) &&
+        !memchr(l + 4, '^', len - 4 - tail) && len - 4 - tail < cap &&
+        i-- == 0) {
+      snprintf(out, cap, "%.*s", (int)(len - 4 - tail), l + 4);
+      found = 1;
+    }
+    at = e + 1;
+  }
+  free(s);
+  return found;
+}
+
 int ctui_wm_filter_trust(const char *path, const char *site, int on) {
   char line[300];
   trust_line(site, line, sizeof line);

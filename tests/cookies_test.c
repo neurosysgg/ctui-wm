@@ -312,8 +312,57 @@ static void test_disk(void) {
   rmdir(dir);
 }
 
+static void test_listing(void) {
+  g_c = ctui_wm_cookies_new(NULL, NULL);
+  ctui_wm_cookies_decide(g_c, "b.example", CTUI_WM_COOKIES_KEEP);
+  ctui_wm_cookies_decide(g_c, "never.example", CTUI_WM_COOKIES_NEVER);
+  ctui_wm_cookies_decide(g_c, "a.example", CTUI_WM_COOKIES_ALLOW);
+  set("https://b.example/", "z=1; Path=/");
+  set("https://www.b.example/", "y=2; Domain=b.example; Path=/x; "
+                                "Max-Age=60; Secure; HttpOnly");
+  set("https://www.b.example/", "y=3; Path=/");
+  set("https://wants.example/", "w=1");
+  CTUI_WM_COOKIES_SITE *s = NULL;
+  int n = ctui_wm_cookies_sites(g_c, NOW, &s);
+  CTUI_TEST_ASSERT(n == 4 && !strcmp(s[0].site, "a.example") &&
+                       s[0].count == 0 && !strcmp(s[1].site, "b.example") &&
+                       s[1].count == 3 && s[1].policy == CTUI_WM_COOKIES_KEEP &&
+                       s[1].lasts == NOW + 60 &&
+                       !strcmp(s[2].site, "never.example") &&
+                       !strcmp(s[3].site, "wants.example") && s[3].wanted &&
+                       s[3].policy == CTUI_WM_COOKIES_ASK,
+                   "the sites by name: decided, holding cookies, wanting them");
+  free(s);
+  CTUI_WM_COOKIE *v = NULL;
+  n = ctui_wm_cookies_list(g_c, "b.example", NOW, &v);
+  CTUI_TEST_ASSERT(
+      n == 3 && !strcmp(v[0].name, "y") && !strcmp(v[0].domain, "b.example") &&
+          !strcmp(v[0].path, "/x") && v[0].secure && v[0].http_only &&
+          !v[0].host_only && v[0].expires == NOW + 60 &&
+          !strcmp(v[1].domain, "www.b.example") && v[1].host_only &&
+          !v[1].expires && !strcmp(v[2].name, "z") && !strcmp(v[2].value, "1"),
+      "a site's cookies by name, domain, path, copied whole");
+  CTUI_TEST_ASSERT(
+      ctui_wm_cookies_remove(g_c, v[0].name, v[0].domain, v[0].path) == 1 &&
+          ctui_wm_cookies_remove(g_c, "y", "b.example", "/x") == 0 &&
+          ctui_wm_cookies_count(g_c, "b.example", NOW) == 2,
+      "one removed by name, domain and path; once");
+  ctui_wm_cookies_list_free(v, n);
+  CTUI_TEST_ASSERT(ctui_wm_cookies_list(g_c, "a.example", NOW, &v) == 0 && !v,
+                   "a site with none: an empty list");
+  n = ctui_wm_cookies_list(g_c, "b.example", NOW + 61, &v);
+  CTUI_TEST_ASSERT(n == 2, "an expired one isn't listed");
+  ctui_wm_cookies_list_free(v, n);
+  ctui_wm_cookies_free(g_c);
+  g_c = ctui_wm_cookies_new(NULL, NULL);
+  CTUI_TEST_ASSERT(ctui_wm_cookies_sites(g_c, NOW, &s) == 0 && !s,
+                   "an empty jar: no sites");
+  ctui_wm_cookies_free(g_c);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
+  test_listing();
   test_sites();
   test_dates();
   test_asked_first();

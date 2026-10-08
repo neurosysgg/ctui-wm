@@ -575,6 +575,14 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
                                   ctui_wm_web_br_menu_render,
                                   ctui_wm_web_br_menu_layout);
   }
+  g_sp_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_siteprefs_render,
+                            ctui_wm_web_br_siteprefs_layout);
+  g_sp_sites_w =
+      ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_siteprefs_render,
+                       ctui_wm_web_br_siteprefs_layout);
+  g_sp_cookies_w =
+      ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_siteprefs_render,
+                       ctui_wm_web_br_siteprefs_layout);
   g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, ctui_wm_web_br_dlg_render,
                              ctui_wm_web_br_dlg_layout);
   ctui_wm_web_menus_init(&g_menus);
@@ -583,10 +591,11 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
                                               .status = ctui_wm_web_br_status,
                                               .copy = ctui_wm_web_br_copy,
                                               .open = ctui_wm_web_br_go});
-  /* the drop-down, then the box, last: over the rest */
-  CTUI_WIDGET *widgets[] = {&g_bar_w,    &g_tabs_w,   &g_page_w,   &g_tree_w,
-                            &g_status_w, &g_menu_w,   &g_sub_w[0], &g_sub_w[1],
-                            &g_sub_w[2], &g_sub_w[3], &g_dlg_w};
+  /* the drop-down, the Sites window, then the box, last: over the rest */
+  CTUI_WIDGET *widgets[] = {
+      &g_bar_w,  &g_tabs_w,     &g_page_w,       &g_tree_w,   &g_status_w,
+      &g_menu_w, &g_sub_w[0],   &g_sub_w[1],     &g_sub_w[2], &g_sub_w[3],
+      &g_sp_w,   &g_sp_sites_w, &g_sp_cookies_w, &g_dlg_w};
   int nw = (int)(sizeof widgets / sizeof *widgets);
   if (ctui_app_init(&g_app, widgets, nw, rows, cols) != 0) {
     ctui_shutdown();

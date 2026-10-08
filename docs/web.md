@@ -229,7 +229,19 @@ keeps what it sets. A request that carried a cookie (or took one) isn't
 answered from the disk cache nor kept in it: what you see signed in
 isn't on disk. The decisions are `~/.local/state/ctui-web/cookie-sites`,
 a line each (`keep github.com`, `allow lobste.rs`, `never example.com`),
-yours to edit while ctui-web is closed. A page's scripts (below) see its
+yours to edit while ctui-web is closed. **Sites** (`S`, Edit > Sites...)
+lists every site ctui-web holds something about -- its cookie decision,
+how many it holds and until when, its scripts' decision (below), whether
+the filter lists are off for it (`trusted`, F; `a list's` when a
+subscribed list says so) -- the shown page's site picked, its cookies
+under it (name, domain, path, expiry or `session`, `Secure` /
+`HttpOnly`; the picked one's value on the line below). `k` / `a` / `n`
+/ `?` decide its cookies (keep, this session, never, ask again), `j`
+steps its scripts through allow / never / ask, `f` trusts it or not,
+`Del` signs it out (all its cookies), or, with Tab in the cookies, removes
+the one picked; `/` narrows the list to the sites holding what you type.
+A change to the shown page's site fetches it again when the window
+closes (Esc). A page's scripts (below) see its
 site's cookies as `document.cookie`, never the `HttpOnly` ones, and can't
 make or replace those; `Secure` ones go over https only, `__Host-` /
 `__Secure-` names are held to their rules, and a cookie with a control
@@ -592,6 +604,7 @@ rule; pictures aren't fetched there).
 | ctrl+d | bookmark the page |
 | K | the site's cookies: keep signed in, this session, never, sign out |
 | F | the filter lists off for the site (trusted: nothing blocked, hidden or cleaned on its pages) and on again |
+| S | the Sites window: every site's cookies, scripts and filters, its cookies looked at and removed (above) |
 | p | a saved login filled into the page's login form (`ctui-web passwords zen` first) |
 | ctrl+t | a new tab: the home page, the address bar waiting |
 | ctrl+w | close the tab (the last one stays) |

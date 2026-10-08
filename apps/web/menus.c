@@ -188,6 +188,8 @@ static void make(CTUI_WM_WEB_MENUBAR *mb, int menu,
     item(mb, "&Filters Off for This Site", "F", CTUI_WM_WEB_ACT_TRUST, 0,
          chk | (st->trusted ? CTUI_WM_WEB_ITEM_CHECKED : 0) |
              (st->shown ? 0 : off));
+    sep(mb);
+    item(mb, "&Sites...", "S", CTUI_WM_WEB_ACT_SITES, 0, 0);
     break;
   case CTUI_WM_WEB_MENU_VIEW:
     item(mb, "&Reload", "Ctrl+R", CTUI_WM_WEB_ACT_RELOAD, 0,

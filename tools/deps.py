@@ -100,6 +100,10 @@ KNOWN = {
     ('apps/git/ui', 'plugins/net'):
         'ctui-git fetches a GitHub README\'s pictures (ghweb.c: a fetcher over '
         'the net plugin\'s own client, linked in: APP_EXTRA_git)',
+    ('apps/web', 'src/webview'):
+        'the Sites window\'s rows (siteprefs.c) read the scripts\' '
+        'decisions: scripts.h\'s store (scripts_slot.c, no drawing; in '
+        'APP_LIB, so the tests link it)',
     ('apps/web/ui', 'plugins/net'):
         'ctui-web fetches (a site\'s OpenSearch description, `sites check`) '
         'over the net plugin\'s own client (linked in: APP_EXTRA_web)',

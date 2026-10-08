@@ -725,6 +725,21 @@ static void test_trust(void) {
                             NULL, 0);
   CTUI_TEST_ASSERT(ok, "trusted in the user's file (once), and not again, "
                        "their rules kept");
+  put_file(dir, "filters",
+           "! mine\n@@||a.test^$document\r\n||ads.test^\n"
+           "@@||b.test^$document,image\n@@||c.test^$document\n");
+  char got[64] = "", one[32];
+  for (int i = 0; ctui_wm_filter_trust_list(path, i, one, sizeof one); i++) {
+    strcat(got, one);
+    strcat(got, ";");
+  }
+  char tiny[4];
+  CTUI_TEST_ASSERT(
+      !strcmp(got, "a.test;c.test;") &&
+          ctui_wm_filter_trust_list(path, 0, tiny, sizeof tiny) == 0 &&
+          !ctui_wm_filter_trust_list("/nonexistent/f", 0, one, sizeof one),
+      "the trusted sites listed (a CRLF line too; another "
+      "$document rule not); one too long left out; no file, none");
   ctui_wm_filter_close();
   unlink(path);
   rmdir(dir);

@@ -115,6 +115,9 @@ int ctui_wm_filter_trusted(const CTUI_WM_FILTER *f, const char *page);
 /* site ("example.org") trusted (on) or not in the user's file at path:
  * its "@@||site^$document" line added / removed. 0, or -1 */
 int ctui_wm_filter_trust(const char *path, const char *site, int on);
+/* the sites trusted in the user's file at path (its "@@||site^$document"
+ * lines), i from 0: 1 with it in out, 0 past the last (or no file) */
+int ctui_wm_filter_trust_list(const char *path, int i, char *out, size_t cap);
 /* the built-in list turned on / off in the user's file (written, made
  * with a comment saying how if it wasn't there): 0, or -1 */
 int ctui_wm_filter_set_default(const char *path, int on);

@@ -360,6 +360,9 @@ void ctui_wm_web_br_menu_act(int act, int arg) {
   case CTUI_WM_WEB_ACT_TRUST:
     ctui_wm_web_br_filters_toggle();
     break;
+  case CTUI_WM_WEB_ACT_SITES:
+    ctui_wm_web_br_siteprefs_show();
+    break;
   case CTUI_WM_WEB_ACT_COPY:
     if (ctui_wm_page_link(ctui_wm_web_br_pg(), url, sizeof url) == 0) {
       ctui_wm_web_br_copy(url);

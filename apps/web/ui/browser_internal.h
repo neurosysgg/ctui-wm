@@ -221,6 +221,19 @@ void ctui_wm_web_br_site_ask(void);
 void ctui_wm_web_br_dlg_done(int button);
 void ctui_wm_web_br_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_dlg_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+
+/* --- br_siteprefs.c --- */
+/* the Sites window and its two tables */
+extern CTUI_WIDGET g_sp_w, g_sp_sites_w, g_sp_cookies_w;
+/* opened, the shown page's site picked */
+void ctui_wm_web_br_siteprefs_show(void);
+/* 1 while it's open */
+int ctui_wm_web_br_siteprefs_open(void);
+/* a key / the mouse while it's open: 1 taken (all of them are) */
+int ctui_wm_web_br_siteprefs_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_web_br_siteprefs_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+void ctui_wm_web_br_siteprefs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_web_br_siteprefs_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_cookie_hint(void);
 
 /* --- br_logins.c --- */

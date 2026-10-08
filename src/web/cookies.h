@@ -97,6 +97,41 @@ int ctui_wm_cookies_count(CTUI_WM_COOKIES *c, const char *site, long long now);
 /* site's cookies dropped (the decision stays): signed out */
 void ctui_wm_cookies_forget(CTUI_WM_COOKIES *c, const char *site);
 
+/* --- looking at the jar (the Sites window) --- */
+
+/* a site the jar knows: one with a decision or a cookie */
+typedef struct {
+  char site[256];
+  int policy;      /* CTUI_WM_COOKIES_* */
+  int count;       /* its cookies (expired ones not counted) */
+  int wanted;      /* refused one while still to be asked about */
+  long long lasts; /* the latest Expires among them, 0 all session ones */
+} CTUI_WM_COOKIES_SITE;
+
+/* one cookie, copied out */
+typedef struct {
+  char *name, *value;
+  char *domain; /* lower case, no leading dot */
+  char *path;
+  long long expires; /* Unix seconds; 0 = a session one */
+  int host_only, secure, http_only;
+} CTUI_WM_COOKIE;
+
+/* every site known at now, by name, into *out (malloc'd, NULL none): their
+ * count, -1 without memory */
+int ctui_wm_cookies_sites(CTUI_WM_COOKIES *c, long long now,
+                          CTUI_WM_COOKIES_SITE **out);
+/* site's cookies at now, by name (then domain, path), copied into *out
+ * (NULL none; ctui_wm_cookies_list_free()): their count, -1 without
+ * memory */
+int ctui_wm_cookies_list(CTUI_WM_COOKIES *c, const char *site, long long now,
+                         CTUI_WM_COOKIE **out);
+void ctui_wm_cookies_list_free(CTUI_WM_COOKIE *v, int n);
+/* the cookie named name for domain and path removed (the kept ones
+ * written again at the next save): 1, or 0 none such */
+int ctui_wm_cookies_remove(CTUI_WM_COOKIES *c, const char *name,
+                           const char *domain, const char *path);
+
 /* the kept cookies written when they changed since the last time: 0, or
  * -1 (the file can't be written) */
 int ctui_wm_cookies_save(CTUI_WM_COOKIES *c);

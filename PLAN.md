@@ -39,9 +39,9 @@ fetches (a blocked page itself with Go there anyway / Trust this
 site), element hiding (a user-origin sheet), tracking parameters off
 addresses, `$redirect` stand-ins, F to trust a site, F12 Network's blk
 rows (b: only them). Installed for the user (ctui-web only) with the
-lists fetched. **Next session (the user, session 169): cookie
-management and user stylesheets, together** (the pile's "ctui-web
-after v1"; plan first), then picture speed p4-p6.
+lists fetched. **Next (session 171): cookie management and user
+stylesheets** ("ctui-web sites and styles": sw1-sw2 done, the Sites
+window `S`; su1-su3 next), then picture speed p4-p6.
 
 Session 168 (HISTORY.md): **a UI pass over the shell's chrome**
 (gui_overhaul.md "Round 3": what the looks don't draw yet, the user's
@@ -2436,11 +2436,47 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   pixels). The user (session 142): the lag felt while scrolling went
   with the big-picture fix; the one-time costs are fine for now.
 
-- **ctui-web after v1** (user, session 140; **cookie management and
-  user stylesheets next session, together** -- the user, session 169;
-  user stylesheets can ride on element hiding's user-origin sheet):
-  cookie management (a list to look at and remove, once more are kept),
-  user stylesheets, a v1 JavaScript engine (notes/js-subset.md,
+- **ctui-web sites and styles** (session 171, planned; the user's calls:
+  a Sites window over all three per-site stores, a styles folder with
+  `@-moz-document`, Stylus's origin, `$EDITOR` in place). Steps, each
+  built, tested and committed on its own (**sw1-sw2 done, user-confirmed,
+  session 171**; next su1):
+  - **sw1, listing**: the jar lists its sites (each with a decision or a
+    cookie: policy, count, kept, soonest expiry) and a site's cookies
+    (copies: name, value, domain, path, expires, Secure / HttpOnly),
+    removes one cookie (by name, domain, path); the scripts' decisions
+    (`script-sites`, br_scripts.c's store) and the filters' trusted
+    sites (the user's filters file's `@@||site^$document` lines) listed
+    the same way. Tests in cookies_test / filter_test.
+  - **sw2, the Sites window** (Edit > Sites..., a key free in
+    br_input.c; `K` stays the shown site's box): every known site in a
+    table (site, cookies decision, n, kept, scripts, filters), the
+    picked one's cookies under it (name, path, expires or "session",
+    Secure HttpOnly, the value cut short); the shown page's site picked
+    at open. Keys: Tab between the tables, Del a cookie / the site's
+    (sign out), k / a / n / ? the cookie decision, j the scripts'
+    (allow / never / ask), f trust on / off, typing filters the sites.
+    A changed decision for the shown page's site fetches it again at
+    close, as `K` does. Stacked on a narrow terminal.
+  - **su1, `@-moz-document`** in the CSS parser: `url()`, `url-prefix()`,
+    `domain()` (the host or under it), `regexp()` (POSIX ERE: JS
+    regexes mostly fit, the rest leaves the block out) -- a sheet parsed
+    for a URL keeps the blocks that match it; rules outside any block
+    apply everywhere. Pages' own sheets ignore it (Firefox does for
+    author sheets). Tests; the css fuzz case gets seeds with it.
+  - **su2, the styles folder**: `$XDG_CONFIG_HOME/ctui-web/styles/*.css`
+    (`~/.config/...`), read in name order, after the page's sheets as
+    the page's own origin (Stylus's way: a plain rule wins at equal
+    specificity, `!important` over the page's plain ones), before
+    element hiding; "your style: NAME.css" in F12's Styles; a frame by
+    its own address; each file's mtime checked when a page shows, read
+    again when changed. ctui-web only (the app sets the hook).
+  - **su3, editing**: Edit > Style for This Site... makes `SITE.css`
+    (the jar's site) with an empty `@-moz-document domain("SITE")`
+    block if missing, `ctui_suspend()`, `$VISUAL` / `$EDITOR` (vi
+    without), `ctui_resume()`, restyled; View > Your Styles turns them
+    off / on for the session (comparing). docs/web.md for all of it.
+- **ctui-web after v1** (user, session 140): a v1 JavaScript engine (notes/js-subset.md,
   notes/ts-engine.md: Next, session 148). Passwords done (session 148,
   ctui-web fills from Zen); the system-wide manager is
   notes/password-manager.md's pw3.
@@ -2458,9 +2494,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   attribute, or keep the parsed sheet across restyles); `$removeparam`
   on a frame judged by its own address, not its top page's; stand-ins
   for pictures / frames (blocked now, the same on screen); a view
-  listing the trusted sites; the HTTP User-Agent (`ctui-wm`) vs the
-  scripts' `ctui-web`, `screen` = the viewport (fingerprinting);
-  cookie management (its own item above).
+  listing the trusted sites (sw2's Sites window, above); the HTTP
+  User-Agent (`ctui-wm`) vs the scripts' `ctui-web`, `screen` = the
+  viewport (fingerprinting); cookie management (sw1-sw2, above).
 
 - **Qobuz** (moved up, the user, session 129: they have a subscription
   now): **next after ctui-web** -- the 90s-browser n phases' leftovers
