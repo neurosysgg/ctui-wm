@@ -454,10 +454,13 @@ where you've said so.
   (a host's own, `||tracker.example^`, or one saying `$document`) isn't
   fetched either: a page saying so, with the rule, takes its place at
   its address, and its **Go there anyway** link fetches it this once
-  (Backspace goes back; gone back to again, it's asked about again). A
-  built-in list
-  (`ctui-web filters builtin`: analytics hosts and the endpoints of
-  Plausible, Matomo, Umami, Google's, Cloudflare's beacon) and yours in
+  (Backspace goes back; gone back to again, it's asked about again).
+  The lists: uBlock Origin's defaults, subscribed (uBlock filters and
+  uBlock Privacy -- their `!#include` files in, their `!#if` blocks for
+  other browsers left out --, EasyList, EasyPrivacy, Peter Lowe's), a
+  built-in list (`ctui-web filters builtin`: analytics hosts and the
+  endpoints of Plausible, Matomo, Umami, Google's, Cloudflare's beacon)
+  and yours in
   `~/.local/state/ctui-web/filters`: `||host.example^` (a host and those
   under it), `/path/part` (anywhere in an address; `*` any run, `^` a
   separator), `|https://...` (it starts so), `/regex/` (JavaScript's;
@@ -475,7 +478,16 @@ where you've said so.
   (a `redirect=` rule blocks meanwhile); a rule with an option not
   known is left out. Lists of 100 000 rules are fine (EasyList,
   EasyPrivacy and uBlock Origin's own: ~40 ms to read, ~14 MB, a few
-  microseconds an address). `ctui-web filters` says what's held,
+  microseconds an address). The subscribed lists are fetched at
+  ctui-web's start once they're due (each says how long it keeps: its
+  `! Expires:`, 4 days if it doesn't), in the background -- what comes
+  next is judged by them --, and kept in
+  `~/.local/state/ctui-web/lists.d/` (the last copy stays when the net
+  can't be reached). `ctui-web filters lists` shows them (rules, age,
+  when they're due), `filters subscribe URL` / `unsubscribe URL|N`
+  change them (`~/.local/state/ctui-web/lists`, one address a line;
+  without it, the defaults), `filters update [--all]` fetches those due
+  now. `ctui-web filters` says what's held,
   `filters test URL [PAGE] [TYPE]` which rule blocks an address, and
   `filters default off|on` turns the built-in list off (a `! default:
   off` line in your file).
@@ -529,8 +541,9 @@ elements are kept, never made). Each script's run has a second at most
 `console.log` go to the dev console, which also says what the engine
 holds once the page has loaded (~0.3-0.8 MB a page); `localStorage`
 lasts the session (by site). `ctui-web dump --scripts URL` shows a page
-once its scripts ran (as if allowed, nothing kept), its console and the
-requests they made.
+once its scripts ran (as if allowed, nothing kept), its console, the
+requests they made and what the filter lists blocked (each with its
+rule; pictures aren't fetched there).
 
 | Key | |
 | --- | --- |

@@ -15,7 +15,10 @@ lists indexed (by host, token, domain=), regex rules, uBO's options;
 us a match, 0 differ from rule by rule. **pv2 built and committed**: the filters on everything a page fetches (pictures,
 sheets, frames, scripts, the page itself: a blocked page with "Go there
 anyway"), `blk` rows in F12's Network, "— N blocked (F12)" in the status
-line. **Next: pv3** (subscribed lists).
+line. **pv3 built and committed**: uBO's five lists subscribed (with
+uBO's `!#include` / `!#if`), kept in the state folder, refreshed in the
+background when due; installed for the user with their lists fetched.
+**Next: pv4** (element hiding).
 
 
 Session 168 (HISTORY.md): **a UI pass over the shell's chrome**
@@ -2417,7 +2420,7 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 - **privacy-v1** (user, session 150: "note the full version of this
   including scripts etc"; **planned session 169, the user's calls in,
   pv1 built** (HISTORY.md session 169) and committed, **pv2 built** and
-  committed; next pv3): the filter lists (src/web/filter.c, session 150: a
+  committed (8e9a27d), **pv3 built** and committed; next pv4): the filter lists (src/web/filter.c, session 150: a
   built-in default + the user's file, on linked scripts and the scripts'
   requests, matched rule by rule) grown into uBlock Origin's whole.
   Found while planning: no `Referer` is ever sent (plugins/net, and
@@ -2443,7 +2446,7 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
     host): on every fetch -- pictures, sheets, frames, the page itself
     (the blocked page); F12's Network marks a blocked row with its
     rule; a count in the status bar.
-  - pv3: subscriptions -- a `lists` file in the state folder, each
+  - pv3 (built, session 169; `!#if` and `!#include` too): subscriptions -- a `lists` file in the state folder, each
     list kept in `lists/`, refreshed in the background past its
     `! Expires:` (default 4 days), the kept copy offline; `ctui-web
     filters subscribe URL | unsubscribe | update`.

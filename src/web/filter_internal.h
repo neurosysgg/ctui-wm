@@ -105,6 +105,17 @@ struct CTUI_WM_FILTER {
   int nbad;
 };
 
+/* uBlock Origin's !#if / !#else / !#endif, nested (an expression of
+ * names, !, &&, || and parentheses; every name false here) */
+typedef struct {
+  unsigned char live[16], parent[16];
+  int depth;
+} FILTER_IFS;
+/* line s (n bytes, trimmed) one of them: 1 (taken into ifs), 0 not */
+int ctui_wm_filter_ifs_line(FILTER_IFS *ifs, const char *s, size_t n);
+/* the lines here are read (no !#if around them is false) */
+int ctui_wm_filter_ifs_on(const FILTER_IFS *ifs);
+
 /* a string's hash for the index (never 0) */
 uint64_t ctui_wm_filter_hash(const char *s, size_t n);
 /* rule i (in f->rules) put in its table's index: 0, or -1 without

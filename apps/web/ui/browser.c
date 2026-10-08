@@ -438,7 +438,8 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   ctui_wm_web_br_hover(-1); /* the page under the pointer may be another */
   CTUI_WM_FETCHED r;
   while (ctui_wm_fetch_take(g_fx, &r)) {
-    if (!ctui_wm_webview_take(g_wv, &r) && !ctui_wm_web_br_tabs_take(&r)) {
+    if (!ctui_wm_webview_take(g_wv, &r) && !ctui_wm_web_br_tabs_take(&r) &&
+        !ctui_wm_web_br_filters_take(&r)) {
       ctui_wm_fetched_free(&r);
     }
   }
@@ -524,7 +525,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   if (g_jar) {
     ctui_wm_fetch_cookies(g_fx, g_jar);
   }
-  ctui_wm_web_br_scripts_init();
+  ctui_wm_web_br_scripts_init(g_fx);
   char vpath[4096];
   g_visited_ok =
       ctui_wm_visited_open(

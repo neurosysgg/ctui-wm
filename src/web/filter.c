@@ -746,6 +746,100 @@ static int badfiltered(const CTUI_WM_FILTER *f, const char *t) {
   return 0;
 }
 
+/* --- uBlock Origin's !#if: what this browser is --- */
+
+/* one of an !#if's operands (s at it): its value, *s past it. Nothing
+ * here is one of the environments or capabilities named (env_mobile,
+ * env_firefox, cap_html_filtering, ext_ubol, ...): all false */
+static int if_or(const char **s, const char *e, int depth);
+
+static int if_one(const char **s, const char *e, int depth) {
+  while (*s < e && isspace((unsigned char)**s)) {
+    (*s)++;
+  }
+  if (*s < e && **s == '!') {
+    (*s)++;
+    return !if_one(s, e, depth);
+  }
+  if (*s < e && **s == '(' && depth < 8) {
+    (*s)++;
+    int v = if_or(s, e, depth + 1);
+    while (*s < e && isspace((unsigned char)**s)) {
+      (*s)++;
+    }
+    *s += *s < e && **s == ')';
+    return v;
+  }
+  while (*s < e && (isalnum((unsigned char)**s) || **s == '_')) {
+    (*s)++;
+  }
+  return 0;
+}
+
+static int if_and(const char **s, const char *e, int depth) {
+  int v = if_one(s, e, depth);
+  for (;;) {
+    while (*s < e && isspace((unsigned char)**s)) {
+      (*s)++;
+    }
+    if (*s + 1 < e && (*s)[0] == '&' && (*s)[1] == '&') {
+      *s += 2;
+      v = if_one(s, e, depth) && v;
+    } else {
+      return v;
+    }
+  }
+}
+
+static int if_or(const char **s, const char *e, int depth) {
+  int v = if_and(s, e, depth);
+  for (;;) {
+    while (*s < e && isspace((unsigned char)**s)) {
+      (*s)++;
+    }
+    if (*s + 1 < e && (*s)[0] == '|' && (*s)[1] == '|') {
+      *s += 2;
+      v = if_and(s, e, depth) || v;
+    } else {
+      return v;
+    }
+  }
+}
+
+int ctui_wm_filter_ifs_line(FILTER_IFS *ifs, const char *s, size_t n) {
+  if (n < 3 || strncmp(s, "!#", 2)) {
+    return 0;
+  }
+  int on = ctui_wm_filter_ifs_on(ifs);
+  if (n >= 5 && !strncmp(s, "!#if ", 5)) {
+    const char *x = s + 5;
+    int v = if_or(&x, s + n, 0);
+    if (ifs->depth < (int)sizeof ifs->live) {
+      ifs->live[ifs->depth] = (unsigned char)(on && v);
+      ifs->parent[ifs->depth] = (unsigned char)on;
+    }
+    ifs->depth++;
+    return 1;
+  }
+  if (n >= 6 && !strncmp(s, "!#else", 6)) {
+    int d = ifs->depth - 1;
+    if (d >= 0 && d < (int)sizeof ifs->live) {
+      ifs->live[d] = (unsigned char)(ifs->parent[d] && !ifs->live[d]);
+    }
+    return 1;
+  }
+  if (n >= 7 && !strncmp(s, "!#endif", 7)) {
+    ifs->depth -= ifs->depth > 0;
+    return 1;
+  }
+  return 0;
+}
+
+int ctui_wm_filter_ifs_on(const FILTER_IFS *ifs) {
+  int d = ifs->depth - 1;
+  return d < 0 || (d < (int)sizeof ifs->live && ifs->live[d]);
+}
+
 int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
                        const char *source, CTUI_WM_FILTER_COUNTS *c) {
   CTUI_WM_FILTER_COUNTS k = {0};
@@ -758,6 +852,7 @@ int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
     return -1;
   }
   int src = f->nsources++, rc = 0;
+  FILTER_IFS ifs = {0};
   for (size_t i = 0; i < n;) {
     size_t e = i;
     while (e < n && text[e] != '\n' && text[e] != '\r') {
@@ -771,6 +866,10 @@ int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
       b--;
     }
     i = e + 1;
+    if (ctui_wm_filter_ifs_line(&ifs, text + a, b - a) ||
+        !ctui_wm_filter_ifs_on(&ifs)) {
+      continue; /* !#if's, and what a false one holds */
+    }
     FILTER_RULE r;
     char bad[4096];
     KIND kind = parse(f, text + a, b - a, &r, bad, sizeof bad);
@@ -824,10 +923,15 @@ int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
 
 /* --- the app's --- */
 
+/* the subscribed lists' counts kept for this many */
+#define LISTS_MAX 64
+
 static struct {
   CTUI_WM_FILTER *f;
   int def; /* the built-in list on */
   CTUI_WM_FILTER_COUNTS cdef, cuser;
+  CTUI_WM_FILTER_COUNTS clists[LISTS_MAX]; /* the subscribed lists' */
+  int nlists;
 } g_app;
 
 /* path's bytes (malloc'd, NUL-terminated), NULL: none */
@@ -908,6 +1012,29 @@ int ctui_wm_filter_open(const char *path) {
                              sizeof CTUI_WM_FILTER_DEFAULT - 1, "default",
                              &g_app.cdef);
   }
+  /* the subscribed lists' kept copies, from the file's folder */
+  char dir[4096];
+  const char *sl = path ? strrchr(path, '/') : NULL;
+  CTUI_WM_FILTER_LIST *l = NULL;
+  int nl = sl && snprintf(dir, sizeof dir, "%.*s", (int)(sl - path), path) <
+                       (int)sizeof dir
+               ? ctui_wm_filter_lists_read(dir, &l)
+               : 0;
+  for (int i = 0; i < nl; i++) {
+    char kept[4096];
+    size_t kn = 0;
+    ctui_wm_filter_list_path(dir, l[i].url, kept, sizeof kept);
+    char *k = l[i].fetched ? slurp(kept, &kn) : NULL;
+    CTUI_WM_FILTER_COUNTS c = {0};
+    if (k) {
+      rc |= ctui_wm_filter_add(g_app.f, k, kn, l[i].title, &c);
+    }
+    if (g_app.nlists < LISTS_MAX) {
+      g_app.clists[g_app.nlists++] = c;
+    }
+    free(k);
+  }
+  ctui_wm_filter_lists_free(l, nl);
   if (text) {
     rc |= ctui_wm_filter_add(g_app.f, text, n, "filters", &g_app.cuser);
   }
@@ -928,6 +1055,14 @@ void ctui_wm_filter_app_counts(CTUI_WM_FILTER_COUNTS *def,
                                CTUI_WM_FILTER_COUNTS *user) {
   *def = g_app.cdef;
   *user = g_app.cuser;
+}
+
+int ctui_wm_filter_app_list(int i, CTUI_WM_FILTER_COUNTS *c) {
+  if (i < 0 || i >= g_app.nlists) {
+    return -1;
+  }
+  *c = g_app.clists[i];
+  return 0;
 }
 
 /* path's folders made (its state folder and ctui-web's) */

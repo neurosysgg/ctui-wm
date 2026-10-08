@@ -38,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
@@ -87,13 +88,20 @@ static void usage(FILE *f) {
           "                        run their scripts (asked once per site; "
           "no word: the\n"
           "                        decisions kept)\n"
-          "  filters [default on|off | test URL [PAGE] [TYPE] | builtin]   "
-          "what a page's\n"
-          "                        scripts may not fetch (uBlock Origin's "
-          "rules: a built-in\n"
-          "                        list and yours, in the file it names; "
-          "test: the rule\n"
-          "                        that blocks URL, TYPE script unless said)\n"
+          "  filters [default on|off | test URL [PAGE] [TYPE] | builtin |\n"
+          "           lists | subscribe URL | unsubscribe URL|N | update "
+          "[--all]]\n"
+          "                        "
+          "what a page may not fetch "
+          "(uBlock Origin's rules:\n"
+          "                        a built-in list, subscribed lists -- "
+          "uBlock Origin's\n"
+          "                        defaults, kept fresh in the background "
+          "-- and yours,\n"
+          "                        in the file it names; test: the rule "
+          "that blocks URL,\n"
+          "                        TYPE script unless said; update: the "
+          "lists due now)\n"
           "  home [--90s]          the shipped home page's source: "
           "make your own in\n"
           "                        ~/.config/ctui-web/home.html from it "
@@ -578,13 +586,129 @@ static int import(int argc, char **argv) {
   return 2;
 }
 
+/* how old a kept list is, in words */
+static void age(long long s, char *out, size_t cap) {
+  if (s < 3600) {
+    snprintf(out, cap, "%lld min", s / 60);
+  } else if (s < 2 * 86400) {
+    snprintf(out, cap, "%lld h", s / 3600);
+  } else {
+    snprintf(out, cap, "%lld days", s / 86400);
+  }
+}
+
+/* `ctui-web filters lists`: the subscribed ones, kept or not, due when */
+static int filter_lists(const char *path, const char *dir) {
+  CTUI_WM_FILTER_LIST *l;
+  int n = ctui_wm_filter_lists_read(dir, &l);
+  if (n < 0 || ctui_wm_filter_open(path) != 0) {
+    fprintf(stderr, "ctui-web: out of memory\n");
+    return 1;
+  }
+  long long now = (long long)time(NULL);
+  for (int i = 0; i < n; i++) {
+    CTUI_WM_FILTER_COUNTS c = {0};
+    ctui_wm_filter_app_list(i, &c);
+    char a[32], e[32];
+    age(now - l[i].fetched, a, sizeof a);
+    age(l[i].expires, e, sizeof e);
+    printf("%d. %s\n   %s\n", i + 1, l[i].title, l[i].url);
+    if (l[i].fetched) {
+      printf("   %d rules, %d element hiding, %d not understood; %lld KB, "
+             "fetched %s ago, again after %s%s\n",
+             c.rules, c.cosmetic, c.skipped, l[i].bytes >> 10, a, e,
+             ctui_wm_filter_list_due(&l[i], now) ? " (due)" : "");
+    } else {
+      printf("   not fetched yet: ctui-web fetches it at its next start "
+             "(or `ctui-web filters update`)\n");
+    }
+  }
+  if (!n) {
+    printf("no lists subscribed (`ctui-web filters subscribe URL`)\n");
+  }
+  ctui_wm_filter_lists_free(l, n);
+  ctui_wm_filter_close();
+  return 0;
+}
+
+/* `ctui-web filters update [--all]`: the lists due (all) fetched now */
+static int filter_update(const char *dir, int all) {
+  CTUI_WM_FETCH *fx = ctui_wm_fetch_new(&NET, 4, NULL);
+  if (!fx) {
+    fprintf(stderr, "ctui-web: can't start fetching\n");
+    return 1;
+  }
+  CTUI_WM_FILTER_UPDATE *u =
+      ctui_wm_filter_update_start(fx, dir, all, (long long)time(NULL));
+  if (!u) {
+    printf("no list is due (`--all` fetches them anyway)\n");
+    ctui_wm_fetch_free(fx);
+    return 0;
+  }
+  while (!ctui_wm_filter_update_done(u, NULL, NULL)) {
+    struct pollfd p = {.fd = ctui_wm_fetch_fd(fx), .events = POLLIN};
+    poll(&p, 1, 1000);
+    CTUI_WM_FETCHED r;
+    while (ctui_wm_fetch_take(fx, &r)) {
+      if (!ctui_wm_filter_update_take(u, &r)) {
+        ctui_wm_fetched_free(&r);
+      }
+    }
+  }
+  int failed;
+  ctui_wm_filter_update_done(u, NULL, &failed);
+  for (int i = 0; ctui_wm_filter_update_said(u, i); i++) {
+    printf("%s\n", ctui_wm_filter_update_said(u, i));
+  }
+  ctui_wm_filter_update_free(u);
+  ctui_wm_fetch_free(fx);
+  return failed ? 1 : 0;
+}
+
 /* `ctui-web filters ...`: the filter lists said, tested, the built-in
- * one turned on / off */
+ * one turned on / off, the subscribed ones */
 static int filters(int argc, char **argv) {
-  char path[4096];
+  char path[4096], dir[4096];
   if (ctui_wm_cookies_path("filters", path, sizeof path) != 0) {
     fprintf(stderr, "ctui-web: no state folder (HOME unset)\n");
     return 1;
+  }
+  snprintf(dir, sizeof dir, "%.*s", (int)(strrchr(path, '/') - path), path);
+  if (argc == 1 && !strcmp(argv[0], "lists")) {
+    return filter_lists(path, dir);
+  }
+  if (argc >= 1 && argc <= 2 && !strcmp(argv[0], "update") &&
+      (argc == 1 || !strcmp(argv[1], "--all"))) {
+    return filter_update(dir, argc == 2);
+  }
+  if (argc == 2 &&
+      (!strcmp(argv[0], "subscribe") || !strcmp(argv[0], "unsubscribe"))) {
+    int on = argv[0][0] == 's';
+    const char *url = argv[1];
+    CTUI_WM_FILTER_LIST *l = NULL;
+    int n = on ? 0 : ctui_wm_filter_lists_read(dir, &l);
+    int k = atoi(url);
+    if (!on && k >= 1 && k <= n) {
+      url = l[k - 1].url; /* by its number in `filters lists` */
+    }
+    int rc = on && strncmp(url, "https://", 8) && strncmp(url, "http://", 7) &&
+                     strncmp(url, "file:///", 8)
+                 ? 2
+                 : ctui_wm_filter_lists_set(dir, url, on);
+    if (rc == 2) {
+      fprintf(stderr, "ctui-web: %s: not an http(s) or file:/// address\n",
+              url);
+    } else if (rc < 0) {
+      fprintf(stderr, "ctui-web: %s/lists: can't be written\n", dir);
+    } else {
+      printf(rc == 1 ? "%s: not subscribed\n"
+             : on    ? "%s: subscribed (fetched at ctui-web's next start, or "
+                       "`ctui-web filters update`)\n"
+                     : "%s: unsubscribed\n",
+             url);
+    }
+    ctui_wm_filter_lists_free(l, n);
+    return rc < 0 || rc == 2 ? 1 : 0;
   }
   if (argc == 1 && !strcmp(argv[0], "builtin")) {
     fputs(CTUI_WM_FILTER_DEFAULT, stdout);
@@ -629,6 +753,19 @@ static int filters(int argc, char **argv) {
   if (ctui_wm_filter_app_default()) {
     printf(", %d rules (`ctui-web filters builtin`)", d.rules);
   }
+  CTUI_WM_FILTER_LIST *l;
+  int nl = ctui_wm_filter_lists_read(dir, &l);
+  int kept = 0, rules = 0;
+  for (int i = 0; i < nl; i++) {
+    CTUI_WM_FILTER_COUNTS c = {0};
+    ctui_wm_filter_app_list(i, &c);
+    kept += l[i].fetched != 0;
+    rules += c.rules;
+  }
+  ctui_wm_filter_lists_free(l, nl);
+  printf("\nsubscribed: %d list%s, %d kept, %d rules (`ctui-web filters "
+         "lists`)",
+         nl, nl == 1 ? "" : "s", kept, rules);
   printf("\nyours: %s: %d rules", path, u.rules);
   if (u.cosmetic || u.skipped) {
     printf(" (%d element hiding ones left for later, %d not understood)",

@@ -239,7 +239,11 @@ void ctui_wm_web_br_logins_free(void);
 
 /* --- br_scripts.c --- */
 /* the sites' script decisions read (script-sites in ctui-web's state) */
-void ctui_wm_web_br_scripts_init(void);
+void ctui_wm_web_br_scripts_init(CTUI_WM_FETCH *fx);
+/* a fetch result for the subscribed filter lists' update (started by
+ * scripts_init with those due): 1 taken; once all came, the filters are
+ * read again */
+int ctui_wm_web_br_filters_take(CTUI_WM_FETCHED *r);
 /* reader mode toggled on p (its scripts stopped / let run again when
  * it's the top page's and they're the reason it's shown whole) */
 void ctui_wm_web_br_reader(CTUI_WM_PAGE *p);

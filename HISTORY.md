@@ -1914,6 +1914,45 @@ Estimate: a session each.
 
 ## Session log
 
+Session 169, part 3: **pv3 built** (the user: "ya go ahead and commit
+and carry on", pv2 committed 8e9a27d; "make sure my config has it"):
+subscribed lists (src/web/filter_lists.c). `lists` in ctui-web's state
+folder (one address a line; none: uBlock Origin's five -- uBlock
+filters, uBlock Privacy, EasyList, EasyPrivacy, Peter Lowe's),
+`lists.d/<hash>.txt` each one's kept copy. Found: uBO's filters.txt is
+mostly `!#include` lines (11 files, ~2 MB: 1 732 rules alone, 6 061
+with them) and both uBO lists carry `!#if env_mobile / env_firefox /
+cap_html_filtering / ext_ubol ...` blocks -- so `!#if / !#else /
+!#endif` in the parser (nested; !, &&, ||, parentheses; every name
+false here) and the includes fetched beside the list (a file name
+only, as uBO allows) and written in where named ("! included: NAME",
+one missing said so). A copy is due past its "! Expires:" (4 days if
+none; 1 h .. 14 d); a reply that isn't 200 or starts with "<" isn't
+taken (the last copy stays). The updater runs on any fetcher
+(`ctui_wm_filter_update_*`, its jobs found by ctx): ctui-web starts it
+at launch with those due on its own fetcher and reads the filters
+again once they came (what's shown stays; what comes next is judged by
+them); `ctui-web filters lists | subscribe URL | unsubscribe URL|N |
+update [--all]` (all five with their includes: 0.34 s here),
+`filters` counts them; `dump --scripts` lists what was blocked.
+`ctui_wm_filter_open()` reads the kept copies (named by their titles)
+between the built-in list and the user's file. Tests: filter 26 (the
+!#if's; four file:/// lists through the fetcher: two kept, one
+missing, a web page refused, the includes in and out, titles, expiry,
+read by the app's filters, subscribe / unsubscribe, the defaults).
+4975/0, SAN filter, lint 0; live: a fresh ctui-web fetched the five in
+the background while its page came. **The user's own**: ctui-web
+installed to ~/.local/bin (only it: `make install` would replace the
+live ctui-wm too), their filters file written (`filters default on`:
+the header, the built-in list on) and the lists fetched
+(`filters update`): 122 806 rules. Example pages checked headless on a
+copy: what the lists catch beyond "another site's scripts are refused"
+is a site's own trackers (docs.python.org's analytics.python.org,
+giga.de's /gtm.js, chip.de's sp.chip.de, edition.cnn.com's Adobe
+launch, dailymail's mol-adverts, wikihow's /x/), a pixel (the
+Guardian's comScore), and the page itself (taboola.com, outbrain.com,
+scorecardresearch.com by Peter Lowe's).
+
 Session 169, part 2: **pv2 built** (the user: "commit pv1 and go on to
 pv2"; then "ya go ahead and commit"): the filter lists on everything a
 page fetches. `ctui_wm_page_may_load()` takes the type (pictures,

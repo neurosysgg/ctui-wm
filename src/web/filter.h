@@ -1,6 +1,8 @@
 #ifndef CTUI_WM_WEB_FILTER_H
 #define CTUI_WM_WEB_FILTER_H
 
+#include "web/fetch.h"
+
 #include <stddef.h>
 
 /* What a page may fetch, by filter lists in uBlock Origin's / Adblock
@@ -90,8 +92,9 @@ int ctui_wm_filter_type(const char *word);
 
 /* ctui-web's filters (its own file in the state folder, beside
  * script-sites: the user's rules, "! default: off" in it turning the
- * built-in list off), read once for the app: path NULL keeps only the
- * built-in list. 0, or -1 without memory */
+ * built-in list off), read for the app with the built-in list and the
+ * subscribed lists kept in the same folder (below): path NULL keeps only
+ * the built-in list. Again: read anew. 0, or -1 without memory */
 int ctui_wm_filter_open(const char *path);
 void ctui_wm_filter_close(void);
 /* the app's filters (NULL: none opened: nothing is blocked) */
@@ -101,8 +104,66 @@ int ctui_wm_filter_app_default(void);
 /* the counts: the built-in list's, the user's file's */
 void ctui_wm_filter_app_counts(CTUI_WM_FILTER_COUNTS *def,
                                CTUI_WM_FILTER_COUNTS *user);
+/* the counts of subscribed list i (as ctui_wm_filter_lists_read()
+ * orders them; none kept yet: zeros): 0, or -1 past the last */
+int ctui_wm_filter_app_list(int i, CTUI_WM_FILTER_COUNTS *c);
 /* the built-in list turned on / off in the user's file (written, made
  * with a comment saying how if it wasn't there): 0, or -1 */
 int ctui_wm_filter_set_default(const char *path, int on);
+
+/* --- subscribed lists (filter_lists.c; privacy-v1 pv3) ---
+ *
+ * In ctui-web's state folder (dir): `lists`, the subscribed lists'
+ * addresses one a line (! comments) -- without it, uBlock Origin's
+ * defaults below --, and `lists.d/`, each one's kept copy (its
+ * !#include files, beside it on its site, put in where they're named).
+ * A copy is due once it's older than its "! Expires:" (4 days if it
+ * doesn't say; 1 hour .. 14 days). ctui_wm_filter_open() reads the kept
+ * copies between the built-in list and the user's file. */
+
+/* uBlock Origin's: uBlock filters, uBlock Privacy, EasyList,
+ * EasyPrivacy, Peter Lowe's (NULL-ended) */
+extern const char *const CTUI_WM_FILTER_LISTS_DEFAULT[];
+
+typedef struct {
+  char *url;
+  char title[96];    /* its kept copy's "! Title:", else its file's name */
+  long long fetched; /* its kept copy's time (0: none yet) */
+  long long expires; /* in seconds */
+  long long bytes;   /* the kept copy's */
+} CTUI_WM_FILTER_LIST;
+
+/* the subscribed lists into *out (malloc'd): their count, -1 without
+ * memory */
+int ctui_wm_filter_lists_read(const char *dir, CTUI_WM_FILTER_LIST **out);
+void ctui_wm_filter_lists_free(CTUI_WM_FILTER_LIST *l, int n);
+/* url subscribed (on) or not (the lists file written, made from the
+ * defaults if there was none): 0, 1 nothing to do, -1 not written */
+int ctui_wm_filter_lists_set(const char *dir, const char *url, int on);
+/* l to be fetched again by now (unix seconds) */
+int ctui_wm_filter_list_due(const CTUI_WM_FILTER_LIST *l, long long now);
+/* where the list at url is kept */
+void ctui_wm_filter_list_path(const char *dir, const char *url, char *out,
+                              size_t cap);
+/* a list's "! Expires:" in seconds (the default, the bounds) */
+long long ctui_wm_filter_list_expires(const char *text, size_t n);
+
+/* the lists due (all: force) fetched on fx, each with its includes, kept
+ * as they come; their results are handed in through take(). NULL:
+ * nothing due (or no memory) */
+typedef struct CTUI_WM_FILTER_UPDATE CTUI_WM_FILTER_UPDATE;
+CTUI_WM_FILTER_UPDATE *ctui_wm_filter_update_start(CTUI_WM_FETCH *fx,
+                                                   const char *dir, int force,
+                                                   long long now);
+/* r one of u's: 1, taken (and freed); 0 not u's */
+int ctui_wm_filter_update_take(CTUI_WM_FILTER_UPDATE *u, CTUI_WM_FETCHED *r);
+/* 1 once every list came or failed (*kept, *failed: how many) */
+int ctui_wm_filter_update_done(const CTUI_WM_FILTER_UPDATE *u, int *kept,
+                               int *failed);
+/* what came of list i ("EasyList: kept (2068 KB)", "URL: HTTP 404"; ""
+ * while it comes), NULL past the last */
+const char *ctui_wm_filter_update_said(const CTUI_WM_FILTER_UPDATE *u, int i);
+/* its fetches still running cancelled */
+void ctui_wm_filter_update_free(CTUI_WM_FILTER_UPDATE *u);
 
 #endif

@@ -417,7 +417,10 @@ def seeds(name):
                 b"domain=google.*|~mail.google.*\n/s$strict3p,to=~x.test\n"
                 b"||r.example^$redirect=noop.js\n$removeparam=utm_source\n"
                 b"@@||e.example^$generichide\n||d.example^$document,popup\n"
-                b"/m$media,font,websocket,~object,reason=x,___\n"]
+                b"/m$media,font,websocket,~object,reason=x,___\n",
+                b"!#if env_mobile\n||a.example^\n!#else\n||b.example^\n"
+                b"!#if !(x && y) || !z\n||c.example^\n!#endif\n!#endif\n"
+                b"!#include more.txt\n!#endif\n!#else\n/d$script\n"]
     if name == "webhome":
         from_src = read(os.path.join(ROOT, "apps", "web", "home.c"))
         return [b"<p><ctui-search size=20 site=d></ctui-search>"

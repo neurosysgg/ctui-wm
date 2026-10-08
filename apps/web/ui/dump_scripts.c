@@ -147,6 +147,12 @@ int ctui_wm_web_dump_scripts(const CTUI_WM_NET_OPS *net, const char *url,
       printf("%d %s\n", p.reqs[i].status, p.reqs[i].url);
     }
   }
+  printf("--- blocked by the filter lists: %d\n", p.filtered);
+  for (int i = 0; i < p.nreqs; i++) {
+    if (p.reqs[i].rule) {
+      printf("%c %s <- %s\n", p.reqs[i].kind, p.reqs[i].url, p.reqs[i].rule);
+    }
+  }
   int ran, refused;
   ctui_wm_scripts_counts(slot.s, &ran, &refused);
   printf("--- scripts: %d run, %d refused\n", ran, refused);

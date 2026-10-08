@@ -11,9 +11,12 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 enum {
   S = CTUI_WM_FILTER_SCRIPT,
@@ -365,8 +368,158 @@ static void test_index(void) {
   ctui_wm_filter_free(f);
 }
 
+/* uBlock Origin's !#if: nothing here is an environment named */
+static void test_ifs(void) {
+  CTUI_WM_FILTER *f = list("!#if env_mobile\n||mob.test^\n!#else\n"
+                           "||desk.test^\n!#endif\n"
+                           "!#if !ext_ubol && (env_x || !cap_y)\n"
+                           "||nested.test^\n!#if env_firefox\n||ff.test^\n"
+                           "!#else\n||notff.test^\n!#endif\n!#endif\n"
+                           "!#if env_safari\n!#if !env_x\n||deep.test^\n"
+                           "!#else\n||deep2.test^\n!#endif\n!#endif\n"
+                           "||after.test^\n",
+                           NULL);
+  CTUI_TEST_ASSERT(!blocks(f, "https://mob.test/", PG, S) &&
+                       blocks(f, "https://desk.test/", PG, S) &&
+                       blocks(f, "https://nested.test/", PG, S) &&
+                       !blocks(f, "https://ff.test/", PG, S) &&
+                       blocks(f, "https://notff.test/", PG, S) &&
+                       !blocks(f, "https://deep.test/", PG, S) &&
+                       !blocks(f, "https://deep2.test/", PG, S) &&
+                       blocks(f, "https://after.test/", PG, S),
+                   "!#if / !#else / !#endif, nested, !, &&, ||, ()");
+  ctui_wm_filter_free(f);
+}
+
+static int no_net(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+                  char *err, size_t cap) {
+  (void)req;
+  memset(rep, 0, sizeof *rep);
+  snprintf(err, cap, "no net in the tests");
+  return -1;
+}
+
+static void put_file(const char *dir, const char *name, const char *text) {
+  char path[512];
+  snprintf(path, sizeof path, "%s/%s", dir, name);
+  FILE *fp = fopen(path, "w");
+  if (fp) {
+    fputs(text, fp);
+    fclose(fp);
+  }
+}
+
+/* subscribed lists: fetched (file:/// here), their includes put in (the
+ * false !#if's and another folder's left out, a missing one said), kept,
+ * due by their Expires, read by filter_open() */
+static void test_lists(void) {
+  char dir[64] = "/tmp/filterlists-XXXXXX", site[128], state[128];
+  if (!mkdtemp(dir)) {
+    return;
+  }
+  snprintf(site, sizeof site, "%s/site", dir);
+  snprintf(state, sizeof state, "%s/state", dir);
+  mkdir(site, 0700);
+  mkdir(state, 0700);
+  put_file(site, "main.txt",
+           "[Adblock Plus 2.0]\n! Title: Made Up\n! Expires: 2 days\n"
+           "||main.test^\n!#include sub.txt\n!#if env_mobile\n"
+           "!#include mobile.txt\n!#endif\n!#include ../evil.txt\n"
+           "!#include gone.txt\n||last.test^\n");
+  put_file(site, "sub.txt", "||sub.test^\n");
+  put_file(site, "mobile.txt", "||mob.test^\n");
+  put_file(dir, "evil.txt", "||evil.test^\n");
+  put_file(site, "hosts.txt", "# a hosts file\n0.0.0.0 h.test\n");
+  put_file(site, "page.txt", "<html><p>not a list</p>\n");
+  char lists[1024];
+  snprintf(lists, sizeof lists,
+           "! mine\nfile://%s/main.txt\nfile://%s/hosts.txt\n"
+           "file://%s/none.txt\nfile://%s/page.txt\n",
+           site, site, site, site);
+  put_file(state, "lists", lists);
+  static const CTUI_WM_NET_OPS NONET = {.http = no_net};
+  CTUI_WM_FETCH *fx = ctui_wm_fetch_new(&NONET, 1, NULL);
+  long long now = 1800000000LL;
+  CTUI_WM_FILTER_UPDATE *u = ctui_wm_filter_update_start(fx, state, 0, now);
+  for (int i = 0; u && i < 500 && !ctui_wm_filter_update_done(u, NULL, NULL);
+       i++) {
+    struct pollfd p = {.fd = ctui_wm_fetch_fd(fx), .events = POLLIN};
+    poll(&p, 1, 20);
+    CTUI_WM_FETCHED r;
+    while (ctui_wm_fetch_take(fx, &r)) {
+      if (!ctui_wm_filter_update_take(u, &r)) {
+        ctui_wm_fetched_free(&r);
+      }
+    }
+  }
+  int kept = 0, failed = 0;
+  ctui_wm_filter_update_done(u, &kept, &failed);
+  CTUI_TEST_ASSERT(
+      u && kept == 2 && failed == 2 &&
+          strstr(ctui_wm_filter_update_said(u, 0), "Made Up") &&
+          strstr(ctui_wm_filter_update_said(u, 3), "not a filter list"),
+      "two kept; one missing, a web page not taken (%d %d)", kept, failed);
+  ctui_wm_filter_update_free(u);
+  CTUI_WM_FILTER_LIST *l;
+  int n = ctui_wm_filter_lists_read(state, &l);
+  CTUI_TEST_ASSERT(
+      n == 4 && !strcmp(l[0].title, "Made Up") &&
+          !strcmp(l[1].title, "hosts.txt") && l[0].expires == 2 * 86400 &&
+          l[1].expires == 4 * 86400 && l[0].fetched && !l[2].fetched &&
+          !ctui_wm_filter_list_due(&l[0], l[0].fetched + 3600) &&
+          ctui_wm_filter_list_due(&l[0], l[0].fetched + 2 * 86400) &&
+          ctui_wm_filter_list_due(&l[2], now),
+      "their titles, Expires (or 4 days), when they're due");
+  ctui_wm_filter_lists_free(l, n);
+  char path[256];
+  snprintf(path, sizeof path, "%s/filters", state);
+  CTUI_WM_FILTER_COUNTS c;
+  const CTUI_WM_FILTER *f =
+      ctui_wm_filter_open(path) == 0 ? ctui_wm_filter_app() : NULL;
+  char why[160] = "";
+  CTUI_TEST_ASSERT(
+      f &&
+          ctui_wm_filter_match(f, "https://sub.test/", PG, S, why,
+                               sizeof why) &&
+          !strcmp(why, "||sub.test^ (Made Up)") &&
+          ctui_wm_filter_match(f, "https://main.test/", PG, S, NULL, 0) &&
+          ctui_wm_filter_match(f, "https://last.test/", PG, S, NULL, 0) &&
+          ctui_wm_filter_match(f, "https://h.test/", PG, S, NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://mob.test/", PG, S, NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://evil.test/", PG, S, NULL, 0) &&
+          ctui_wm_filter_app_list(0, &c) == 0 && c.rules == 3 &&
+          ctui_wm_filter_app_list(2, &c) == 0 && c.rules == 0 &&
+          ctui_wm_filter_app_list(4, &c) != 0,
+      "read with the app's filters: the includes in, named by the list");
+  ctui_wm_filter_close();
+  /* subscribing and not */
+  char url[256];
+  snprintf(url, sizeof url, "file://%s/hosts.txt", site);
+  CTUI_TEST_ASSERT(ctui_wm_filter_lists_set(state, url, 1) == 0 &&
+                       ctui_wm_filter_lists_set(state, url, 0) == 0 &&
+                       ctui_wm_filter_lists_set(state, url, 0) == 1 &&
+                       ctui_wm_filter_lists_read(state, &l) == 3,
+                   "unsubscribed; again: nothing to do");
+  ctui_wm_filter_lists_free(l, 3);
+  snprintf(path, sizeof path, "%s/lists", state);
+  unlink(path);
+  n = ctui_wm_filter_lists_read(state, &l);
+  CTUI_TEST_ASSERT(n == 5 && !strcmp(l[4].title, "Peter Lowe's Ad and "
+                                                 "tracking server list"),
+                   "no lists file: uBlock Origin's five");
+  ctui_wm_filter_lists_free(l, n);
+  ctui_wm_fetch_free(fx);
+  char cmd[256];
+  snprintf(cmd, sizeof cmd, "rm -rf %s", dir);
+  if (system(cmd) != 0) {
+    return;
+  }
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
+  test_ifs();
+  test_lists();
   test_types();
   test_parties();
   test_exceptions();

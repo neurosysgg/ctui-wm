@@ -391,13 +391,38 @@ void ctui_wm_web_br_reader(CTUI_WM_PAGE *p) {
                                      : "the whole page");
 }
 
-void ctui_wm_web_br_scripts_init(void) {
+/* the subscribed filter lists being fetched (those due at the start) */
+static CTUI_WM_FILTER_UPDATE *g_lists;
+
+void ctui_wm_web_br_scripts_init(CTUI_WM_FETCH *fx) {
   char path[4096];
   ctui_wm_scripts_sites_open(
       ctui_wm_cookies_path("script-sites", path, sizeof path) == 0 ? path
                                                                    : NULL);
-  ctui_wm_filter_open(
-      ctui_wm_cookies_path("filters", path, sizeof path) == 0 ? path : NULL);
+  if (ctui_wm_cookies_path("filters", path, sizeof path) != 0) {
+    ctui_wm_filter_open(NULL);
+    return;
+  }
+  ctui_wm_filter_open(path);
+  *strrchr(path, '/') = '\0';
+  g_lists = ctui_wm_filter_update_start(fx, path, 0, (long long)time(NULL));
+}
+
+int ctui_wm_web_br_filters_take(CTUI_WM_FETCHED *r) {
+  if (!ctui_wm_filter_update_take(g_lists, r)) {
+    return 0;
+  }
+  int kept;
+  if (ctui_wm_filter_update_done(g_lists, &kept, NULL)) {
+    ctui_wm_filter_update_free(g_lists);
+    g_lists = NULL;
+    char path[4096];
+    if (kept && ctui_wm_cookies_path("filters", path, sizeof path) == 0) {
+      /* what comes next is judged by them; what's shown stays */
+      ctui_wm_filter_open(path);
+    }
+  }
+  return 1;
 }
 
 int ctui_wm_web_br_scripts_can_back(void) {
@@ -416,6 +441,8 @@ void ctui_wm_web_br_scripts_away(void) {
 }
 
 void ctui_wm_web_br_scripts_free(void) {
+  ctui_wm_filter_update_free(g_lists);
+  g_lists = NULL;
   g_post = NULL;
   ctui_wm_scripts_sites_close();
   ctui_wm_filter_close();
