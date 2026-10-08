@@ -316,11 +316,14 @@ order):
    (`CTUI_LOOK_CTL_PANEL`, a column wider each side), the clock in one
    of its own round its text (`"well"`). Separate wells: the clock is a
    widget of its own beside the tray.
-3. The popups: the overlay frame (a raised window border, a title strip
-   where one fits), the notification cards and their buttons, menus'
-   rows (the accent highlight, etched separators, a drawn ▸), the
-   launcher / clipboard / prompt popups (a sunken entry, a list box,
-   raised buttons).
+3. **Built (session 168).** The popups: the overlay frame as 95's
+   window (the face, a raised edge; the window's background the look's
+   dark past the cells, kitty clipping cell images to the grid), menus'
+   selected row the accent bar and separators etched, notification
+   cards' title rows title bars and buttons raised, the launcher /
+   clipboard line and prompt fields sunken, the selection the accent
+   bar, prompt buttons raised (`src/widgets/lookbits.c`). Not done: a
+   drawn ▸ for submenus, a list box round the launcher's list.
 4. The terminal's tab strip, as ctui-web's tabs.
 
 Also open: the window list (column mode) as buttons or a list box; viz

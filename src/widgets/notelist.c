@@ -3,6 +3,8 @@
 
 #include "widgets/notelist.h"
 
+#include "widgets/lookbits.h"
+
 #include "look/icon.h"
 #include "widgets/runtime.h"
 
@@ -154,11 +156,16 @@ static void format_time(long long t, char *out, size_t cap) {
            &tw);
 }
 
-/* puts at most the columns left of limit, "…" where it cuts */
+/* the title row's text on the look's accent bar (NULL: none) */
+static const unsigned char *g_bar_rgb;
+
+/* puts at most the columns left of limit, "…" where it cuts; on the
+ * accent bar in the look's accent_text */
 static void put_clipped(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                         int col, int limit, const char *s, unsigned char fg,
                         unsigned char bg) {
-  ctui_widget_puts_cut(self, comp, row, col, s, limit - col, fg, bg);
+  ctui_wm_look_puts_cut(self, comp, row, col, s, limit - col, fg, bg,
+                        g_bar_rgb);
 }
 
 /* draws note i from row on, clipped at the widget's bottom; returns the
@@ -182,12 +189,17 @@ static int render_card(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int title_col = icon ? CTUI_ICON_COLS + 1 : 0;
   if (row < self->h) {
     unsigned char sfg = n->urgency == 2 ? nl->critical_fg : nl->fg;
+    /* a popup card's title row: the look's title bar */
+    g_bar_rgb = nl->popup_mode
+                    ? ctui_wm_look_accent_bar(&nl->under, self, row, 0, w)
+                    : NULL;
     if (icon) {
       ctui_icon_put(self, comp, row, 0, icon, nl->bg);
     }
     put_clipped(self, comp, row, title_col, w - meta_w,
                 n->summary[0] ? n->summary : "(no summary)", sfg, nl->bg);
     put_clipped(self, comp, row, w - meta_w, w, meta, nl->meta_fg, nl->bg);
+    g_bar_rgb = NULL;
   }
   row++;
 
@@ -223,8 +235,10 @@ static int render_card(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
         break;
       }
       if (row < self->h) {
-        ctui_widget_puts(self, comp, row, col, label, nl->button_fg,
-                         nl->button_bg);
+        int raised = ctui_wm_look_button(&nl->under, self, row, col, lw, 0);
+        ctui_widget_puts(self, comp, row, col, label,
+                         raised ? nl->fg : nl->button_fg,
+                         raised ? nl->bg : nl->button_bg);
         add_hit(nl, row, col, col + lw, i, a);
       }
       col += lw + 1;
@@ -239,9 +253,10 @@ static int render_card(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   return row - start;
 }
 
-static void render_separator(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                             unsigned char fg) {
-  if (row >= self->h) {
+static void render_separator(CTUI_WM_NOTELIST *nl, CTUI_WIDGET *self,
+                             CTUI_COMPOSITOR *comp, int row, unsigned char fg) {
+  if (row >= self->h ||
+      ctui_wm_look_groove(&nl->under, self, row, 0, self->w)) {
     return;
   }
   for (int c = 0; c < self->w; c++) {
@@ -250,8 +265,19 @@ static void render_separator(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   }
 }
 
+static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   CTUI_WM_NOTELIST *nl);
+
 void ctui_wm_notelist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_NOTELIST *nl = self->widget_data;
+  ctui_drawn_under_begin(&nl->under);
+  render(self, comp, nl);
+  g_bar_rgb = NULL;
+  ctui_drawn_under_end(&nl->under);
+}
+
+static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   CTUI_WM_NOTELIST *nl) {
   nl->hit_count = 0;
   nl->clear_col0 = nl->clear_col1 = -1;
   int row = 0;
@@ -266,10 +292,13 @@ void ctui_wm_notelist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       static const char clear[] = " clear ";
       nl->clear_col0 = self->w - (int)(sizeof clear - 1);
       nl->clear_col1 = self->w;
-      ctui_widget_puts(self, comp, 0, nl->clear_col0, clear, nl->button_fg,
-                       nl->button_bg);
+      int raised = ctui_wm_look_button(&nl->under, self, 0, nl->clear_col0,
+                                       (int)(sizeof clear - 1), 0);
+      ctui_widget_puts(self, comp, 0, nl->clear_col0, clear,
+                       raised ? nl->fg : nl->button_fg,
+                       raised ? nl->bg : nl->button_bg);
     }
-    render_separator(self, comp, 1, nl->meta_fg);
+    render_separator(nl, self, comp, 1, nl->meta_fg);
     row = 2;
     if (!nl->count && nl->have_snapshot) {
       ctui_widget_puts(self, comp, row, 0, "nothing new", nl->meta_fg, nl->bg);
@@ -279,7 +308,7 @@ void ctui_wm_notelist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   for (int i = nl->popup_mode ? 0 : nl->first; i < nl->count && row < self->h;
        i++) {
     if (row > (nl->popup_mode ? 0 : 2)) {
-      render_separator(self, comp, row++, nl->meta_fg);
+      render_separator(nl, self, comp, row++, nl->meta_fg);
     }
     row += render_card(self, comp, nl, i, row);
   }

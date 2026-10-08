@@ -157,6 +157,35 @@ int ctui_wm_zone_parse_box(const char *s) {
 }
 
 static struct {
+  int w, h;     /* logical px, 0 = from the cells */
+  double scale; /* 0 = none given */
+} g_window;
+
+int ctui_wm_zone_parse_window(const char *s) {
+  int w, h;
+  double scale;
+  char end;
+  if (sscanf(s, "%dx%d@%lf%c", &w, &h, &scale, &end) != 3 || w < 0 || h < 0 ||
+      w > 65535 || h > 65535 || !(scale > 0 && scale <= 16)) {
+    return -1;
+  }
+  g_window.w = w;
+  g_window.h = h;
+  g_window.scale = scale;
+  return 0;
+}
+
+int ctui_wm_zone_window(int *w, int *h, double *scale) {
+  if (g_window.scale <= 0) {
+    return -1;
+  }
+  *w = g_window.w;
+  *h = g_window.h;
+  *scale = g_window.scale;
+  return 0;
+}
+
+static struct {
   void (*render)(CTUI_WIDGET *, CTUI_COMPOSITOR *);
   CTUI_DRAWN_UNDER under;
   int sides; /* CTUI_LOOK_CTL_BAR's */
@@ -238,11 +267,16 @@ static int face_background(const CTUI_LOOK *l, int sides) {
  * the padding and every cell on the default take them) -- the backdrop's
  * fill; the look, or NULL without one (or kitty's images) */
 static const CTUI_LOOK *face_colours(const CTUI_WM_ZONE *z) {
+  return z && z->face ? ctui_wm_zone_look_colours(CTUI_LOOK_FACE) : NULL;
+}
+
+const CTUI_LOOK *ctui_wm_zone_look_colours(int role) {
   const CTUI_LOOK *l = ctui_drawn_look();
-  if (!z || !z->face || !l || !ctui_drawn_on() || !isatty(STDOUT_FILENO)) {
+  if (!l || !ctui_drawn_on() || !isatty(STDOUT_FILENO) || role < 0 ||
+      role >= CTUI_LOOK_ROLES) {
     return NULL;
   }
-  const unsigned char *bg = l->color[CTUI_LOOK_FACE];
+  const unsigned char *bg = l->color[role];
   const unsigned char *fg = l->color[CTUI_LOOK_TEXT];
   char osc[96];
   int n = snprintf(osc, sizeof osc,

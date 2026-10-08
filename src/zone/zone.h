@@ -20,6 +20,11 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
 void ctui_wm_zone_set_box(int w, int h, double scale);
 /* "WxH@SCALE" into the box; 0, or -1 if it isn't one */
 int ctui_wm_zone_parse_box(const char *s);
+/* an overlay's window as the supervisor made it (`--window=WxH@SCALE`,
+ * super_overlay.c): logical px, 0 for an axis sized in cells; 0, or -1 if
+ * s isn't one. Its frame's look edge ends where the window does
+ * (widgets/frame.h). */
+int ctui_wm_zone_parse_window(const char *s);
 /* whether ctui_wm_zone_run() returned because of a SIGUSR2: the
  * supervisor re-exec'd into a new build and wants this zone process to
  * follow, in place (same pid and window: a tab strip keeps its tab) */

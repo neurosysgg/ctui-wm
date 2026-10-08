@@ -4,6 +4,8 @@
 #include "base/hubconn.h"
 #include "json/json.h"
 
+#include "look/drawn.h"
+
 #include "ctui.h"
 
 /* "widget": "clipboard" -- the clipboard history the supervisor keeps
@@ -59,6 +61,8 @@ typedef struct {
   int clear_end;
 
   CTUI_WM_HUBCONN conn;
+  /* in a look: the filter a sunken field, the selection the accent bar */
+  CTUI_DRAWN_UNDER under;
 } CTUI_WM_CLIPVIEW;
 
 CTUI_WM_CLIPVIEW ctui_wm_clipview_make(void);

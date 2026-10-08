@@ -5,6 +5,8 @@
 #include "base/hubconn.h"
 #include "base/kittyctl.h"
 
+#include "look/drawn.h"
+
 #include "ctui.h"
 
 /* The prompt popup (`ctui-wm prompt-popup`, hub role "prompt"): the
@@ -61,6 +63,8 @@ typedef struct {
   int panel_lines, frame_lines, max_lines;
   CTUI_WM_KITTY kitty;
   CTUI_WM_HUBCONN conn;
+  /* in a look: the fields sunken, the buttons raised */
+  CTUI_DRAWN_UNDER under;
 } CTUI_WM_PROMPTVIEW;
 
 CTUI_WM_PROMPTVIEW ctui_wm_promptview_make(void);

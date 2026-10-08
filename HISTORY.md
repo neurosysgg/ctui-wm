@@ -1988,7 +1988,26 @@ builders.c's `WM_CLOCK`) in one round its centred text; `"well": false`
 on either keeps them bare. Two wells side by side in the user's row (its
 gap of 2 between them). tray_test (2), 4911/0, SAN tray + zone, lint 0;
 headless (the clock) and live on the user's top bar. User-confirmed,
-committed.
+committed (26ec78e). Then **step 3, the popups**: the overlay frame in
+a look is 95's window -- the face, a raised OUTSET box under the cells
+(`CTUI_WM_FRAME.drawn`). First tried flush with the window's px (the
+supervisor passes overlays `--window=WxH@SCALE` from their panel
+settings; a native-size kitty placement, built in ../ctui and reverted
+unpushed): **kitty clips cell images to the cell grid** (the frame ended
+at x 1093 / y 299 of a 601x201 window), so only the background reaches
+what the cells leave over. Instead: the popup's window background is
+the look's dark (OSC 11), the frame paints the face as its box's fill,
+and a popup whose width came in px (`--window` with a W) fits its panel
+to whole cells at start (panel_set `columns=N`), leaving kitty's 1 px,
+which reads as the outer edge. Inside: `src/widgets/lookbits.c` (the
+accent bar returning accent_text to write in, an etched groove, a
+sunken field, a raised button, puts_cut with an RGB fg) used by menus
+(selected row, separators), notification cards (a popup's title row as a
+title bar, the buttons and history's "clear" raised, the rules etched),
+the launcher and clipboard (line / filter a field, the selection the
+bar), the prompt (fields sunken, the default button focused). 4924/0,
+SAN on the touched suites, lint 0; headless (the launcher), live after
+a reload (the terminal zone kept). User-confirmed, committed.
 
 Session 167 (2026-10-08): **ctui-web's tabs** (the user's pick from the
 pile; docs/web.md "Tabs"). The user's calls: `target="_blank"` (and a

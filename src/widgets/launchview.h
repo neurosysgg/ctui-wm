@@ -5,6 +5,8 @@
 #include "launcher/launcher.h"
 #include "launcher/zcomp.h"
 
+#include "look/drawn.h"
+
 #include "ctui.h"
 
 /* The launcher popup (`ctui-wm launcher-popup`, which the supervisor
@@ -67,6 +69,8 @@ typedef struct {
   CTUI_TIMER *zsh_timer;
   int zsh_pending; /* the list waits for zsh's answer to input */
   int zsh_late;    /* ... and went on without it (it's slow) */
+  /* in a look: the line a sunken field, the selection the accent bar */
+  CTUI_DRAWN_UNDER under;
 } CTUI_WM_LAUNCHVIEW;
 
 CTUI_WM_LAUNCHVIEW ctui_wm_launchview_make(void);

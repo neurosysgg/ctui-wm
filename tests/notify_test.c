@@ -11,6 +11,8 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "drawn_fixture.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -159,6 +161,21 @@ int main(void) {
                    "history: left on a note without default does nothing");
   CTUI_TEST_ASSERT(!ctui_wm_notelist_click(&hist, 1, 5, 0, cmd, sizeof cmd),
                    "the rule isn't clickable");
+
+  /* in a look: buttons raised under their text, the rules etched */
+  drawn_begin();
+  ctui_app_render(&app, screen);
+  const CTUI_DRAWN_UNDER *u = &hist.under;
+  /* clear, rule 1, rule 3, Later */
+  CTUI_TEST_ASSERT(
+      u->nput == 4 && u->put[0].row == 1 && u->put[0].col == cols - 6 &&
+          u->put[1].row == 2 && u->put[1].cols == cols && u->put[3].row == 8 &&
+          screen->cells[7 * cols + 1].bg == CTUI_COLOR_DEFAULT &&
+          ctui_test_row_contains(screen, 7, " Later ") &&
+          !ctui_test_row_contains(screen, 1, "\xe2\x94\x80"),
+      "in a look: the buttons raised, the rules etched (%d)", u->nput);
+  drawn_end();
+  ctui_drawn_under_clear(&hist.under);
   ctui_app_free(&app);
   ctui_screen_free(screen);
 
@@ -179,6 +196,15 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_notelist_click(&pop, 0, 0, 0, cmd, sizeof cmd) &&
                        strcmp(cmd, "{\"cmd\":\"hide\",\"id\":2}") == 0,
                    "popup: left on a note without default just hides it");
+  drawn_begin();
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(pop.under.nput == 1 && pop.under.put[0].cols == cols &&
+                       screen->cells[0].color_mode == CTUI_COLOR_MODE_RGB_FG &&
+                       screen->cells[0].fg_r == 0xff,
+                   "a popup card's title row on the accent bar, in "
+                   "accent_text");
+  drawn_end();
+  ctui_drawn_under_clear(&pop.under);
   ctui_app_free(&app);
   ctui_screen_free(screen);
 

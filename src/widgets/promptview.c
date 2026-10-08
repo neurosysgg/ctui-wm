@@ -3,6 +3,8 @@
 
 #include "widgets/promptview.h"
 
+#include "widgets/lookbits.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -207,8 +209,18 @@ static void render_input(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   }
 }
 
+static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   CTUI_WM_PROMPTVIEW *pv);
+
 void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_PROMPTVIEW *pv = self->widget_data;
+  ctui_drawn_under_begin(&pv->under);
+  render(self, comp, pv);
+  ctui_drawn_under_end(&pv->under);
+}
+
+static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   CTUI_WM_PROMPTVIEW *pv) {
   pv->field_row = pv->button_row = -1;
   if (!pv->have || self->w < 4 || self->h < 1) {
     return;
@@ -227,7 +239,9 @@ void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   for (int i = 0; i < pv->field_count && row < self->h; i++, row++) {
     const CTUI_WM_PROMPTVIEW_FIELD *f = &pv->fields[i];
     ctui_widget_puts_cut(self, comp, row, 0, f->label, w, pv->dim_fg, pv->bg);
-    render_input(self, comp, row, lw + 2, w - lw - 2, pv, f,
+    /* in a look a sunken field, the text a column in from its edge */
+    int sunk = ctui_wm_look_field(&pv->under, self, row, lw + 1, w - lw - 1);
+    render_input(self, comp, row, lw + 2, w - lw - 2 - sunk, pv, f,
                  i == pv->focus && !pv->busy && !pv->sent);
   }
   if (pv->error[0] && row < self->h) {
@@ -252,12 +266,20 @@ void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   } else {
     snprintf(label, sizeof label, " %s ", pv->accept);
     pv->accept_from = col;
+    /* in a look raised buttons, the default one with 95's focus mark */
+    int lw2 = ctui_utf8_width(label);
+    int raised = ctui_wm_look_button(&pv->under, self, row, col,
+                                     lw2 < w - col ? lw2 : w - col,
+                                     CTUI_LOOK_CTL_FOCUSED);
     col += ctui_widget_puts_cut(self, comp, row, col, label, w - col,
-                                pv->sel_fg, pv->sel_bg);
+                                raised ? pv->fg : pv->sel_fg,
+                                raised ? pv->bg : pv->sel_bg);
     pv->accept_to = col;
   }
   col += 2;
   pv->cancel_from = col;
+  ctui_wm_look_button(&pv->under, self, row, col, 8 < w - col ? 8 : w - col,
+                      0); /* " Cancel " */
   col += ctui_widget_puts_cut(self, comp, row, col, " Cancel ", w - col, pv->fg,
                               pv->bg);
   pv->cancel_to = col;

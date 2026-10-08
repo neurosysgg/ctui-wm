@@ -480,6 +480,13 @@ int main(int argc, char **argv) {
         usage(stderr);
         return 2;
       }
+    } else if (strcmp(mode, "zone") != 0 && strcmp(mode, "super") != 0 &&
+               strncmp(argv[i], "--window=", 9) == 0) {
+      /* internal: an overlay's window as the supervisor made it */
+      if (ctui_wm_zone_parse_window(argv[i] + 9) != 0) {
+        usage(stderr);
+        return 2;
+      }
     } else if (strcmp(mode, "lock") == 0 && strcmp(argv[i], "--preview") == 0) {
       preview = 1;
     } else if (strcmp(mode, "lock") == 0 &&

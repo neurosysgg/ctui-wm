@@ -274,6 +274,11 @@ static void test_box(void) {
                        ctui_wm_zone_parse_box("2560x28@1x") != 0,
                    "no scale, no size or anything after it: not a box");
   ctui_wm_zone_set_box(0, 0, 0);
+  CTUI_TEST_ASSERT(ctui_wm_zone_parse_window("601x0@1.5") == 0 &&
+                       ctui_wm_zone_parse_window("0x0@1") == 0 &&
+                       ctui_wm_zone_parse_window("601x0") != 0 &&
+                       ctui_wm_zone_parse_window("-1x0@1") != 0,
+                   "an overlay's window: 0 for an axis in cells, a scale");
 }
 
 int main(void) {

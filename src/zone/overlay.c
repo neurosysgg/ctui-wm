@@ -48,6 +48,24 @@ int ctui_wm_layout_editor_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   return ctui_wm_zone_run_root(ctui_wm_layoutview_new(cfg, screen));
 }
 
+/* a framed overlay in a look, its width asked for in px: that width
+ * fitted to its whole cells, so what kitty leaves past them (the dark
+ * the window shows there, frame.h) is the 1 px it always adds, not up to
+ * a cell more */
+static void fit_cells(CTUI_WIDGET *self) {
+  int w, h;
+  double scale;
+  CTUI_WM_KITTY kitty;
+  if (ctui_wm_zone_window(&w, &h, &scale) != 0 || !w || self->w <= 0 ||
+      ctui_wm_kitty_from_env(&kitty) != 0 || kitty.self_id <= 0) {
+    return;
+  }
+  char cols[32];
+  snprintf(cols, sizeof cols, "columns=%d", self->w);
+  const char *settings[] = {cols, NULL};
+  ctui_wm_kitty_panel_set(&kitty, kitty.self_id, settings);
+}
+
 /* runs content framed (widgets/frame.h) unless "popups" says "border":
  * false; bg is the overlay's own "bg" in settings, under the padding */
 static int run_overlay(const CTUI_WM_CONFIG *cfg, CTUI_WIDGET *content,
@@ -65,8 +83,14 @@ static int run_overlay(const CTUI_WM_CONFIG *cfg, CTUI_WIDGET *content,
   }
   unsigned char bg =
       ctui_wm_color(ctui_json_get(settings, "bg"), CTUI_COLOR_DEFAULT);
-  return ctui_wm_zone_run_root(
-      ctui_wm_frame_wrap(content, rgb, pc->rounded, bg));
+  CTUI_WIDGET *frame = ctui_wm_frame_wrap(content, rgb, pc->rounded, bg);
+  /* in a look: a window of its face with the raised edge */
+  CTUI_WM_FRAME *f = frame->widget_data;
+  f->drawn = ctui_wm_zone_look_colours(CTUI_LOOK_DARK) != NULL;
+  if (f->drawn) {
+    ctui_wm_after_init(frame, fit_cells);
+  }
+  return ctui_wm_zone_run_root(frame);
 }
 
 /* the widget popup's frame (one per process): a one-child split around

@@ -3,6 +3,8 @@
 
 #include "widgets/clipview.h"
 
+#include "widgets/lookbits.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -131,12 +133,16 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 }
 
 /* s at row/col, cut to end before column `end`; returns the column after */
+/* the selected row's text on the look's accent bar (NULL: none) */
+static const unsigned char *g_sel_rgb;
+
 static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
                    int end, const char *s, unsigned char fg, unsigned char bg) {
   if (end <= col) {
     return col;
   }
-  return col + ctui_widget_puts_cut(self, comp, row, col, s, end - col, fg, bg);
+  return col + ctui_wm_look_puts_cut(self, comp, row, col, s, end - col, fg, bg,
+                                     g_sel_rgb);
 }
 
 /* an entry's one-line form: its first non-blank line, tabs and control
@@ -170,7 +176,12 @@ static void draw_entry(CTUI_WM_CLIPVIEW *cv, CTUI_WIDGET *self,
   const CTUI_WM_CLIPVIEW_ITEM *item = &cv->items[cv->shown[i]];
   unsigned char fg = selected ? cv->sel_fg : cv->fg;
   unsigned char bg = selected ? cv->sel_bg : cv->bg;
-  if (selected) {
+  g_sel_rgb = selected
+                  ? ctui_wm_look_accent_bar(&cv->under, self, row, 0, self->w)
+                  : NULL;
+  if (g_sel_rgb) {
+    bg = cv->bg; /* the bar under the text says it */
+  } else if (selected) {
     fill(self, comp, row, bg);
   }
   if (item->id == cv->current) {
@@ -195,10 +206,21 @@ static void draw_entry(CTUI_WM_CLIPVIEW *cv, CTUI_WIDGET *self,
     put_cut(self, comp, row, col, self->w, more, selected ? fg : cv->dim_fg,
             bg);
   }
+  g_sel_rgb = NULL;
 }
+
+static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   CTUI_WM_CLIPVIEW *cv);
 
 void ctui_wm_clipview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_CLIPVIEW *cv = self->widget_data;
+  ctui_drawn_under_begin(&cv->under);
+  render(self, comp, cv);
+  ctui_drawn_under_end(&cv->under);
+}
+
+static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   CTUI_WM_CLIPVIEW *cv) {
   cv->list_row = 0;
   cv->list_rows = 0;
   cv->clear_col = cv->clear_end = -1;
@@ -212,6 +234,8 @@ void ctui_wm_clipview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     char count[32];
     snprintf(count, sizeof count, " %d/%d", cv->nshown, cv->count);
     int end = self->w - (int)strlen(count);
+    /* in a look the filter is a sunken field (its count beside it) */
+    ctui_wm_look_field(&cv->under, self, 0, 0, end);
     int col = put_cut(self, comp, 0, 0, end, prompt, cv->fg, cv->bg);
     if (col < end) {
       ctui_widget_puts(self, comp, 0, col, "\xe2\x96\x8f", cv->cur_fg,

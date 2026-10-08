@@ -5,6 +5,7 @@
 
 #include "look/drawn.h"
 #include "look/icon.h"
+#include "widgets/lookbits.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -226,18 +227,32 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   }
 }
 
-/* s at row/col, cut ("…") to end before column `end` */
+/* the selected row's text on the look's accent bar (NULL: none) */
+static const unsigned char *g_sel_rgb;
+
+/* s at row/col, cut ("…") to end before column `end`; on the look's
+ * accent bar in its accent_text */
 static void put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
                     int end, const char *s, unsigned char fg,
                     unsigned char bg) {
-  ctui_widget_puts_cut(self, comp, row, col, s, end - col, fg, bg);
+  ctui_wm_look_puts_cut(self, comp, row, col, s, end - col, fg, bg, g_sel_rgb);
 }
+
+static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   CTUI_WM_MENUVIEW *mv);
 
 void ctui_wm_menuview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_MENUVIEW *mv = self->widget_data;
-  if (!mv->open || self->w < 4) {
-    return;
+  ctui_drawn_under_begin(&mv->under);
+  if (mv->open && self->w >= 4) {
+    render(self, comp, mv);
   }
+  g_sel_rgb = NULL;
+  ctui_drawn_under_end(&mv->under);
+}
+
+static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   CTUI_WM_MENUVIEW *mv) {
   const CTUI_WM_MENUVIEW_ITEM *level = ctui_wm_menuview_level(mv);
   int toggles = 0, icons = 0;
   for (int i = 0; i < level->count; i++) {
@@ -249,7 +264,11 @@ void ctui_wm_menuview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     int sel = row == mv->sel;
     unsigned char fg = sel ? mv->sel_fg : mv->fg;
     unsigned char bg = sel ? mv->sel_bg : mv->bg;
-    if (sel) {
+    g_sel_rgb = NULL;
+    if (sel && (g_sel_rgb = ctui_wm_look_accent_bar(&mv->under, self, row, 0,
+                                                    self->w))) {
+      bg = mv->bg; /* the bar under the text says it */
+    } else if (sel) {
       fill(self, comp, row, bg);
     }
     if (mv->depth > 0 && row == 0) {
@@ -266,6 +285,9 @@ void ctui_wm_menuview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     const CTUI_WM_MENUVIEW_ITEM *item = row_item(mv, row);
     if (item->separator) {
+      if (ctui_wm_look_groove(&mv->under, self, row, 1, self->w - 2)) {
+        continue;
+      }
       for (int c = 1; c < self->w - 1; c++) {
         ctui_widget_puts(self, comp, row, c, "\xe2\x94\x80", mv->dim_fg,
                          mv->bg);

@@ -8,6 +8,8 @@
 
 #include "zone/zone.h"
 
+#include "look/look.h"
+
 /* where the tree being built runs: the config (what a plugin widget's
  * plugin gets), the screen and zone (for builders that need to know) */
 typedef struct {
@@ -24,6 +26,14 @@ void ctui_wm_zone_begin(const CTUI_WM_CONFIG *cfg, const char *screen,
 /* the config's "look" as this process's (widgets/drawn.h): what
  * ctui_wm_zone_begin() does for a zone, the overlays call it alone */
 void ctui_wm_zone_set_look(const CTUI_WM_CONFIG *cfg);
+/* our kitty window in the look's colours (OSC 11 / 10: the role bg as its
+ * background, the look's text; its padding and every cell on the default
+ * take them): the look, or NULL without one (or kitty's images) -- the
+ * bars and the backdrop in the face, the popups' frames on the dark
+ * (zone.c) */
+const CTUI_LOOK *ctui_wm_zone_look_colours(int bg);
+/* the window ctui_wm_zone_parse_window() was given: 0, or -1 (none) */
+int ctui_wm_zone_window(int *w, int *h, double *scale);
 
 /* a built-in widget's name -> its builder (zone/builders.c) */
 typedef struct {

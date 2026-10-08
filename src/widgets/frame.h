@@ -4,6 +4,7 @@
 #include "base/config.h"
 
 #include "ctui.h"
+#include "look/drawn.h"
 #include "widgets/border.h"
 
 /* The frame around an overlay (a notification popup, the OSD, the tray
@@ -13,13 +14,17 @@
  * (ctui_border_kitty_gfx_render(): a line along the outer edge of the
  * border cells, so those cells read as padding); elsewhere the border
  * cells are just more bg. The supervisor sizes each popup this much larger
- * (config.h's CTUI_WM_POPUPS_CFG rows/cols). */
+ * (config.h's CTUI_WM_POPUPS_CFG rows/cols). Drawn (a look, in kitty): 95's
+ * raised window edge round the whole box instead, under its cells, the
+ * face inside it. */
 
 typedef struct {
   CTUI_BORDER border;
   CTUI_WIDGET border_widget;
   CTUI_WIDGET *content;
   unsigned char bg;
+  int drawn;              /* the look's window edge, not the stroke */
+  CTUI_DRAWN_UNDER under; /* its image */
 } CTUI_WM_FRAME;
 
 /* a frame around content: its stroke rgb (kitty) and rounded corners, bg

@@ -16,8 +16,26 @@ static char *sig(const char *argv, const char *content) {
   return buf;
 }
 
+/* the window kitty makes for an overlay's panel settings (super_overlay.c),
+ * as the popup is told it */
+static void test_overlay_window(void) {
+  CHILD host = {.out_w = 2560, .out_h = 1440, .out_scale = 1.5};
+  char out[64];
+  const char *centred[] = {"edge=none", "margin-left=980", "columns=600px",
+                           "lines=12", NULL};
+  ctui_wm_super_overlay_window(&host, centred, out, sizeof out);
+  CTUI_TEST_ASSERT(strcmp(out, "--window=601x0@1.5") == 0,
+                   "px: a px more (kitty's), cells: 0 (%s)", out);
+  const char *osd[] = {"edge=bottom", "margin-left=400", "margin-right=400",
+                       "lines=3", NULL};
+  ctui_wm_super_overlay_window(&host, osd, out, sizeof out);
+  CTUI_TEST_ASSERT(strcmp(out, "--window=1760x0@1.5") == 0,
+                   "an edge panel spans its edge less its margins (%s)", out);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
+  test_overlay_window();
   char *a = ctui_wm_super_geo_free(
       sig("kitten\x1fpanel\x1f--edge=none\x1f--margin-left=435\x1f"
           "--margin-top=23\x1f--columns=2112px\x1f--lines=1310px\x1f-o\x1f"

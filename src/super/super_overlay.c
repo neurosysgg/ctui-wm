@@ -42,15 +42,57 @@ int ctui_wm_super_px(CTUI_WM_LEN len, int of) {
  * ctui.log) is <state dir>/<subcmd>. keep_focus leaves kitty's own idea of
  * the focused window alone -- but then kitty never reports the new
  * window's focus-out to it. Returns 1 on success. */
+/* the window kitty makes for panel (`kitten panel` settings) on host's
+ * screen, in logical px, as `--window=WxH@SCALE` into out: an axis sized
+ * in px or by the screen known (kitty adds 1 px to a sized one:
+ * glfw/wl_window.c calculate_layer_size()), one sized in cells 0 -- the
+ * popup knows its cells (widgets/frame.h) */
+void ctui_wm_super_overlay_window(const CHILD *host, const char *const *panel,
+                                  char *out, size_t cap) {
+  int px[2] = {0, 0}, margin[4] = {0, 0, 0, 0}; /* top right bottom left */
+  const char *edge = "none";
+  static const char *const margins[] = {
+      "margin-top=", "margin-right=", "margin-bottom=", "margin-left="};
+  for (int i = 0; panel && panel[i]; i++) {
+    const char *p = panel[i];
+    int axis = strncmp(p, "columns=", 8) == 0 ? 0
+               : strncmp(p, "lines=", 6) == 0 ? 1
+                                              : -1;
+    if (axis >= 0) {
+      const char *v = strchr(p, '=') + 1;
+      size_t len = strlen(v);
+      px[axis] = len > 2 && strcmp(v + len - 2, "px") == 0 ? atoi(v) + 1 : 0;
+    } else if (strncmp(p, "edge=", 5) == 0) {
+      edge = p + 5;
+    }
+    for (int m = 0; m < 4; m++) {
+      if (strncmp(p, margins[m], strlen(margins[m])) == 0) {
+        margin[m] = atoi(p + strlen(margins[m]));
+      }
+    }
+  }
+  /* an edge panel spans its edge, less its margins */
+  if (strcmp(edge, "top") == 0 || strcmp(edge, "bottom") == 0) {
+    px[0] = host->out_w - margin[1] - margin[3];
+  } else if (strcmp(edge, "left") == 0 || strcmp(edge, "right") == 0) {
+    px[1] = host->out_h - margin[0] - margin[2];
+  }
+  snprintf(out, cap, "--window=%dx%d@%g", px[0] > 0 ? px[0] : 0,
+           px[1] > 0 ? px[1] : 0, host->out_scale > 0 ? host->out_scale : 1);
+}
+
 static int overlay_launch(const SUPER *sv, const CHILD *host,
                           const char *subcmd, const char *target,
                           const char *window_class, const char *const *panel,
                           int keep_focus) {
-  const char *args[7] = {sv->self_exe, subcmd, "-c", sv->config_path};
+  const char *args[8] = {sv->self_exe, subcmd, "-c", sv->config_path};
   int n = 4;
   if (sv->verbosity == E_ALL) {
     args[n++] = "-v";
   }
+  char window[64];
+  ctui_wm_super_overlay_window(host, panel, window, sizeof window);
+  args[n++] = window;
   if (target) {
     args[n++] = target;
   }

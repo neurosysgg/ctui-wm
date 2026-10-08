@@ -3,6 +3,7 @@
 
 #include "base/hubconn.h"
 #include "base/kittyctl.h"
+#include "look/drawn.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -57,6 +58,9 @@ typedef struct {
   CTUI_WM_NOTELIST_HIT hits[CTUI_WM_NOTELIST_MAX_HITS];
   int hit_count;
   int clear_col0, clear_col1; /* history: the "clear" button, -1 = none */
+  /* in a look: the buttons raised, the separators etched, a popup's
+   * title rows the accent's bar (95's title bar) */
+  CTUI_DRAWN_UNDER under;
 } CTUI_WM_NOTELIST;
 
 CTUI_WM_NOTELIST ctui_wm_notelist_make(int popup_mode);

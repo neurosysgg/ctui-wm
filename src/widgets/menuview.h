@@ -3,6 +3,7 @@
 
 #include "base/hubconn.h"
 #include "base/kittyctl.h"
+#include "look/drawn.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -54,6 +55,8 @@ typedef struct {
   int frame_lines; /* rows the popup's frame adds (widgets/frame.h) */
   CTUI_WM_KITTY kitty;
   CTUI_WM_HUBCONN conn;
+  /* in a look: the selected row's accent bar, the separators' grooves */
+  CTUI_DRAWN_UNDER under;
 } CTUI_WM_MENUVIEW;
 
 CTUI_WM_MENUVIEW ctui_wm_menuview_make(void);

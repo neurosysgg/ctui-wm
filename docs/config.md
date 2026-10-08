@@ -934,6 +934,15 @@ above, it switches no service on: popups are framed without it.
 "popups": { "color": "#5e81ac", "rounded": true },
 ```
 
+In a [look](#look) the frame is 95's window instead: the look's face
+with a raised edge round the popup (`color` and `rounded` don't apply),
+a popup whose width is in px fitted to its whole cells so the edge
+meets its border. Inside it: a menu's selected row is the look's accent
+bar and its separators etched grooves; a notification popup's title row
+is a title bar, its buttons (and the history's) raised; the launcher's
+line, the clipboard's filter and a prompt's fields are sunken fields,
+the selected entry the accent bar, a prompt's buttons raised.
+
 Changes apply to the next popup that opens after a reload.
 
 ## look

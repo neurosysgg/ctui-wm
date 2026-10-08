@@ -21,8 +21,10 @@ fixes ctui-web's toolbar gone after a kitty resize), with ctui-mus's
 af287b9 / 5629b30 brought into ../ctui and 2e3f3f7 (the pixel mouse)
 under them; ctui-photo itself stays local. **Step 2 user-confirmed
 and committed**: the tray's items and the clock each in a sunken well
-(`"well"`). **Next: step 3** (the popups: overlay frame, notification cards, menus' rows, the
-launcher / clipboard / prompt popups).
+(`"well"`). **Step 3 user-confirmed and committed**: popups as 95's
+windows, menus / cards / launcher / clipboard / prompt inside them in
+the look. **Next: step 4** (the terminal's tab strip, as ctui-web's
+tabs).
 
 Session 167 (HISTORY.md): **ctui-web's tabs built, user-confirmed and
 committed** (docs/web.md "Tabs"): each tab a page of its own (history,

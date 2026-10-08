@@ -525,6 +525,10 @@ int ctui_wm_super_zone_unflip(const SUPER *sv, const CHILD *c);
 const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen);
 /* len in px of a length of `of` px */
 int ctui_wm_super_px(CTUI_WM_LEN len, int of);
+/* the window kitty makes for panel on host's screen as `--window=WxH@SCALE`
+ * (logical px, 0 for an axis sized in cells: the popup works it out) */
+void ctui_wm_super_overlay_window(const CHILD *host, const char *const *panel,
+                                  char *out, size_t cap);
 /* ... with a target argument after the options (a file, a key) */
 int ctui_wm_super_overlay_launch_target(const SUPER *sv, const CHILD *host,
                                         const char *subcmd, const char *target,

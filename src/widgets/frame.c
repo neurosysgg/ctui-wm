@@ -52,7 +52,28 @@ void ctui_wm_frame_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       ctui_widget_putc(self, comp, row, col, ' ', CTUI_COLOR_DEFAULT, f->bg);
     }
   }
-  if (f->content->w < self->w) {
+  /* the look's window: raised, flush with the cells' edges, the face
+   * inside (the window's own background, which kitty shows only past the
+   * cells, is the look's dark: one more px of the outer edge there) */
+  const CTUI_LOOK *l = ctui_drawn_look();
+  CTUI_LOOK_CONTROL edge = {
+      .kind = CTUI_LOOK_CTL_BOX,
+      .box = CTUI_LOOK_BOX_OUTSET,
+      .sides = 0xf,
+      .span = self->w,
+      .place = CTUI_LOOK_BOX_TOP | CTUI_LOOK_BOX_BOTTOM | CTUI_LOOK_BOX_FLUSH |
+               CTUI_LOOK_BOX_FLUSH_X | CTUI_LOOK_BOX_THICK};
+  if (l) {
+    const unsigned char *face = l->color[CTUI_LOOK_FACE];
+    edge.fill = CTUI_LOOK_CTL_TINT | (uint32_t)face[0] << 16 |
+                (uint32_t)face[1] << 8 | face[2];
+  }
+  ctui_drawn_under_begin(&f->under);
+  int drawn = f->drawn && f->content->w < self->w &&
+              ctui_drawn_under_z(&f->under, self, 0, 0, &edge, self->w, self->h,
+                                 CTUI_DRAWN_UNDER_Z - 1);
+  ctui_drawn_under_end(&f->under);
+  if (!drawn && f->content->w < self->w) {
     ctui_widget_dispatch_render(&f->border_widget, comp);
   }
   ctui_widget_dispatch_render(f->content, comp);
