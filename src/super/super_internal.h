@@ -363,6 +363,15 @@ typedef struct {
   char *layout_text;
   int layout_pending;
   long layout_launched_at;
+  /* ctui-remote (super_remote.c, the config's "remote"): its process, the
+   * "remote" object it was started with (JSON text: a reload that changes
+   * it restarts it), respawned with backoff like a zone */
+  struct {
+    pid_t pid;
+    char *sig;
+    long started_ms, respawn_at_ms;
+    int crashes;
+  } remote;
 } SUPER;
 
 /* each service's side of the supervisor: _apply starts/stops/retunes it to
@@ -497,7 +506,11 @@ void ctui_wm_super_kitty_leftovers(pid_t pid);
 void ctui_wm_super_remember_outputs(SUPER *sv, const CTUI_WM_OUTPUT *outs,
                                     int n);
 /* super_spawn.c: starting host h; whether pidfd says its process exited;
- * stopping the children and hosts given (not sv's: a reload's old ones) */
+ * stopping the children and hosts given (not sv's: a reload's old ones);
+ * after a process of ours (what) died: when to start it again (0: left
+ * down), counting quick deaths in crashes */
+void ctui_wm_super_backoff(const char *what, long started_ms, int *crashes,
+                           long *respawn_at_ms);
 void ctui_wm_super_host_spawn(SUPER *sv, HOST *h);
 int ctui_wm_super_exited(int pidfd);
 void ctui_wm_super_stop_running(CHILD *children, int n, HOST *hosts, int nh);
@@ -647,6 +660,15 @@ int ctui_wm_super_overlay_launch_argv(const SUPER *sv, const CHILD *host,
  * "chooser:ID" and answer with {"cmd":"chooser"}) */
 void ctui_wm_super_files_apply(SUPER *sv);
 void ctui_wm_super_files_stop(SUPER *sv);
+
+/* super_remote.c: ctui-remote, the phone's HTTPS server ("remote";
+ * server_remote_control.md): started, restarted when its config changes,
+ * respawned when it dies (its exit seen by reaped()), stopped */
+void ctui_wm_super_remote_apply(SUPER *sv);
+void ctui_wm_super_remote_stop(SUPER *sv);
+int ctui_wm_super_remote_reaped(SUPER *sv, pid_t pid, int status);
+long ctui_wm_super_remote_next_ms(const SUPER *sv, long now);
+void ctui_wm_super_remote_tick(SUPER *sv, long now);
 void ctui_wm_super_files_tick(SUPER *sv, long now);
 void ctui_wm_super_chooser_hello(SUPER *sv, const char *role);
 void ctui_wm_super_chooser_gone(SUPER *sv, const char *role);

@@ -103,6 +103,12 @@ KNOWN = {
     ('apps/web/ui', 'plugins/net'):
         'ctui-web fetches (a site\'s OpenSearch description, `sites check`) '
         'over the net plugin\'s own client (linked in: APP_EXTRA_web)',
+    ('apps/remote', 'plugins/net'):
+        'ctui-remote answers over the net plugin\'s own server side '
+        '(httpd.c: its handler and replies; linked in: APP_EXTRA_remote)',
+    ('apps/remote/ui', 'plugins/net'):
+        'ctui-remote listens with the net plugin\'s own server side '
+        '(listen.c, the TLS server; linked in: APP_EXTRA_remote)',
     ('apps/qobuz/ui', 'plugins/net'):
         'ctui-qobuz calls Qobuz and downloads over the net plugin\'s own '
         'client (linked in: APP_EXTRA_qobuz)',

@@ -19,8 +19,9 @@ kept, a foobar2000-style GUI in the look, configurable layout, remote
 sources last (session 154, phases m0-m8, the user's calls in, nothing
 built).
 `server_remote_control.md` is the local remote control study: a
-contained server (`ctui-remote`, mutual TLS, php-cgi) driving
-`ctui-wm ctl` from the phone (session 105, a pile item, nothing built).
+contained server (`ctui-remote`, mutual TLS, php-cgi) driving the
+desktop through the hub from the phone (session 105; the server built in
+session 165, its pages in `remote/` in session 166; docs/remote.md).
 `notes/` holds the studies and
 logs: `DESIGN.md` the original (partly superseded) design log,
 `STACK.md` the own-GUI-stack study (compositor, frames, TUI apps: where
@@ -231,6 +232,19 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   above all.
 - ctui itself: `make test` in `../ctui` (the checkout you change; 774 assertions across 23
   suites as of 2026-10-06).
+- ctui-remote headless: `tools/certs ca|server|client DIR ...` in a
+  scratch dir (or tests/data/pki: server.crt/key, client-ca.crt, phone.*,
+  stranger.*), a config with only a `"remote"` object (`listen`
+  127.0.0.1, a high port, `certs` DIR, `devices` the printed fingerprint,
+  `cgi` a shell script, or php-cgi with `root` = `remote/public`),
+  `ctui-remote -v -c CONFIG` from a scratch cwd (its ctui.log), then `curl --cacert
+  DIR/ca.crt --cert DIR/clients/phone.crt --key ... 'https://localhost:
+  PORT/...'` (quote URLs with `?`: zsh globs them). As the supervisor's
+  service: a headless sway + `tools/private-bus ./ctui-wm -c` with the
+  object in the config. The pages (`remote/`, PHP): `cd remote &&
+  vendor/bin/phpunit` (`composer install` once); live, curl with `-c/-b`
+  a cookie jar and the page's `_csrf`. Never press volume (the real
+  PipeWire) or lock / suspend (this machine) live.
 - Against kitty itself (dev-time, the installed kitty; session 81):
   `tools/check_kitty_rc.py [--live]` (remote-control payloads vs its
   protocol_spec; live = a kitten panel in a headless sway),

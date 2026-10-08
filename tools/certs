@@ -1,16 +1,23 @@
 #!/bin/sh
 # Certificates for our own servers, made with the openssl CLI: a private
-# CA once, then server certificates it signs (server_remote_control.md;
-# client certificates for ctui-remote come with it).
+# CA once, then server and client certificates it signs
+# (server_remote_control.md).
 #
 #   tools/certs ca DIR                 DIR/ca.crt + ca.key (kept if there)
 #   tools/certs server DIR NAME...     DIR/server.crt + server.key for the
 #                                      names (DNS names or IP addresses),
 #                                      signed by DIR's CA
+#   tools/certs client DIR NAME        DIR/clients/NAME.crt + .key + .p12
+#                                      (a device: ctui-remote's phone),
+#                                      signed by DIR's CA; prints the .p12's
+#                                      password and the SHA-256 fingerprint
+#                                      ctui-remote's config pins
 #
 # A client trusts the servers with SSL_CERT_FILE=DIR/ca.crt (ctui-mail,
 # ctui-feeds: plugins/net reads it instead of the system bundle).
-# EC P-256 keys; the CA 10 years, a server 825 days (what clients take).
+# EC P-256 keys; the CA 10 years, a server or client 825 days (what
+# clients take). The .p12 is sealed with 3DES and a SHA-1 MAC, which every
+# iOS imports (OpenSSL 3's AES default is refused by older ones).
 set -eu
 
 die() { echo "certs: $*" >&2; exit 1; }
@@ -18,7 +25,8 @@ command -v openssl >/dev/null || die "openssl is needed"
 
 cmd=${1:-}
 dir=${2:-}
-[ -n "$cmd" ] && [ -n "$dir" ] || die "usage: tools/certs ca DIR | server DIR NAME..."
+usage="usage: tools/certs ca DIR | server DIR NAME... | client DIR NAME"
+[ -n "$cmd" ] && [ -n "$dir" ] || die "$usage"
 umask 077
 mkdir -p "$dir"
 
@@ -62,7 +70,37 @@ server)
     chmod 644 "$dir/server.crt"
     echo "$dir/server.crt ($san)"
     ;;
+client)
+    name=${3:-}
+    case $name in
+    "" | *[!A-Za-z0-9._-]* | .*) die "client: a name of letters, digits, . _ -" ;;
+    esac
+    [ -f "$dir/ca.key" ] || die "$dir has no CA: tools/certs ca $dir first"
+    out="$dir/clients"
+    mkdir -p "$out"
+    [ -f "$out/$name.crt" ] && die "$out/$name.crt: there already"
+    ext=$(mktemp)
+    trap 'rm -f "$ext" "$out/$name.csr"' EXIT
+    printf '%s\n' "basicConstraints=CA:FALSE" \
+        "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=clientAuth" > "$ext"
+    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+        -keyout "$out/$name.key" -out "$out/$name.csr" -subj "/CN=$name" \
+        2>/dev/null
+    openssl x509 -req -in "$out/$name.csr" -CA "$dir/ca.crt" \
+        -CAkey "$dir/ca.key" -CAcreateserial -out "$out/$name.crt" \
+        -days 825 -extfile "$ext" 2>/dev/null
+    pass=$(openssl rand -base64 12)
+    openssl pkcs12 -export -inkey "$out/$name.key" -in "$out/$name.crt" \
+        -certfile "$dir/ca.crt" -name "$name" -out "$out/$name.p12" \
+        -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 \
+        -passout "pass:$pass"
+    fp=$(openssl x509 -in "$out/$name.crt" -noout -fingerprint -sha256 |
+        sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')
+    echo "$out/$name.p12 (password: $pass)"
+    echo "fingerprint: $fp"
+    ;;
 *)
-    die "usage: tools/certs ca DIR | server DIR NAME..."
+    die "$usage"
     ;;
 esac

@@ -267,6 +267,7 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_launcher_apply(sv);
   ctui_wm_super_agents_apply(sv);
   ctui_wm_super_plasma_apply(sv);
+  ctui_wm_super_remote_apply(sv);
   ctui_wm_super_outputs_apply(sv, 0);
   if (!sv->outputs) {
     sv->outputs = ctui_wm_outputs_watch_open();
@@ -311,6 +312,7 @@ static void services_stop(SUPER *sv) {
     sv->network_on = 0;
   }
   ctui_wm_super_psvc_stop(sv);
+  ctui_wm_super_remote_stop(sv);
   if (sv->battery_on) {
     ctui_wm_battery_free(&sv->battery);
     sv->battery_on = 0;
@@ -563,6 +565,10 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     long timeout = ctui_wm_super_zones_next_ms(&sv, now);
     {
       long next = ctui_wm_super_wm_next_ms(&sv, now);
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+      next = ctui_wm_super_remote_next_ms(&sv, now);
       if (next >= 0 && (timeout < 0 || next < timeout)) {
         timeout = next;
       }
@@ -924,6 +930,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     ctui_wm_super_agents_tick(&sv, now);
     ctui_wm_super_files_tick(&sv, now);
+    ctui_wm_super_remote_tick(&sv, now);
     if (ctui_wm_super_network_due(&sv, now) == 0) {
       ctui_wm_super_network_send(&sv, -1);
     }

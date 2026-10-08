@@ -1103,6 +1103,12 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     ctui_wm_config_free(cfg);
     return NULL;
   }
+  cfg->remote = ctui_json_get(doc, "remote");
+  if (cfg->remote && cfg->remote->type != CTUI_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"remote\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   cfg->mouse = ctui_json_get(doc, "mouse");
   if (cfg->mouse && cfg->mouse->type != CTUI_JSON_OBJECT) {
     snprintf(err, err_cap, "%s: \"mouse\" must be an object", path);

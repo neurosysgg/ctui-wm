@@ -79,8 +79,8 @@ static pid_t spawn_in(const char *dir, ARGV *a) {
 /* after something of ours exited (what: its name for the log): respawn it
  * with backoff -- 0.2s after a long run; 0.5s, 1s, 2s ... after dying
  * young -- or leave it down after CTUI_WM_MAX_CRASHES quick deaths */
-static void backoff(const char *what, long started_ms, int *crashes,
-                    long *respawn_at_ms) {
+void ctui_wm_super_backoff(const char *what, long started_ms, int *crashes,
+                           long *respawn_at_ms) {
   long now = ctui_wm_super_now_ms(), lived = now - started_ms;
   *crashes = lived < CTUI_WM_CRASH_WINDOW_MS ? *crashes + 1 : 0;
   if (*crashes >= CTUI_WM_MAX_CRASHES) {
@@ -213,7 +213,7 @@ static void shared_spawn(SUPER *sv, CHILD *c, const char *logdir) {
     char what[320];
     snprintf(what, sizeof what, "%s/%s (launch in %s failed)", c->screen,
              c->zone, k.path);
-    backoff(what, c->started_ms, &c->crashes, &c->respawn_at_ms);
+    ctui_wm_super_backoff(what, c->started_ms, &c->crashes, &c->respawn_at_ms);
     return;
   }
   c->pid = pid;
@@ -286,7 +286,7 @@ static void child_exited(CHILD *c, int status) {
     c->respawn_at_ms = 0;
     return;
   }
-  backoff(what, c->started_ms, &c->crashes, &c->respawn_at_ms);
+  ctui_wm_super_backoff(what, c->started_ms, &c->crashes, &c->respawn_at_ms);
 }
 
 /* a host kitty exited, and so did every zone in it: they come back
@@ -298,7 +298,7 @@ static void host_exited(SUPER *sv, int host, int status) {
            h->sock, (int)h->pid, status);
   h->pid = 0;
   h->ready = 0;
-  backoff(what, h->started_ms, &h->crashes, &h->respawn_at_ms);
+  ctui_wm_super_backoff(what, h->started_ms, &h->crashes, &h->respawn_at_ms);
   for (int i = 0; i < sv->child_count; i++) {
     CHILD *c = &sv->children[i];
     if (c->host != host) {
@@ -322,6 +322,9 @@ void ctui_wm_super_reap(SUPER *sv) {
       continue;
     }
     if (ctui_wm_super_wm_reaped(sv, pid, status)) {
+      continue;
+    }
+    if (ctui_wm_super_remote_reaped(sv, pid, status)) {
       continue;
     }
     for (int i = 0; i < sv->child_count; i++) {

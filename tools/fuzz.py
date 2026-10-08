@@ -207,7 +207,13 @@ def seeds(name):
                 # a body under gzip, zlib's deflate, raw deflate
                 b"\x04\x07" + gzip.compress(b"<p>hello, hello, hello</p>" * 9),
                 b"\x04\x06" + zlib.compress(b"{\"a\": [1, 2, 3]}" * 20),
-                b"\x04\x0a" + zlib.compress(b"body { color: red }" * 30)[2:-4]]
+                b"\x04\x0a" + zlib.compress(b"body { color: red }" * 30)[2:-4],
+                # a CGI's reply head (ctui-remote)
+                b"\x05Content-type: text/html; charset=UTF-8\r\n"
+                b"Set-Cookie: s=1; HttpOnly\r\nX-Powered-By: PHP\r\n\r\n<p>",
+                b"\x05Status: 404 Not Found\nLocation: /x\nConnection: "
+                b"close\nContent-Length: 3\n\nabc",
+                b"\x05Location: /there\r\n\n"]
     if name == "mail":
         # made up, shaped like Thunderbird's (never the user's own files:
         # addresses)

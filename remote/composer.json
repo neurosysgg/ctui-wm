@@ -1,0 +1,18 @@
+{
+    "description": "The phone's pages for ctui-remote: Phpanta, run by php-cgi as the user, driving ctui-wm through its hub. Never deployed anywhere; composer is here for PHPUnit only.",
+    "license": "MIT",
+    "require": {
+        "php": "^8.5"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^13.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "CtuiRemote\\": "src/CtuiRemote/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

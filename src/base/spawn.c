@@ -13,6 +13,8 @@
 #include <string.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
+
+extern char **environ;
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -107,6 +109,9 @@ static _Noreturn void child(const CTUI_WM_SPAWN *s, int src[3], int report,
     } else if (!home || chdir(home) != 0) {
       (void)!chdir("/");
     }
+  }
+  if (s->envp) {
+    environ = (char **)s->envp; /* a plain store: fine after a fork */
   }
   for (int i = 0; s->env && s->env[i]; i++) {
     if (strchr(s->env[i], '=')) {

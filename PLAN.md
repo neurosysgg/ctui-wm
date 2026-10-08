@@ -6,7 +6,36 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-06, session 161)
+## State (2026-10-08, session 166)
+
+Session 166 (HISTORY.md): **the remote control's pages built (r5): v1
+is done, uncommitted for the user's look** (`server_remote_control.md`
+"Built (session 166: r5)"; docs/remote.md; remote/README.md).
+`remote/`: phpanta as a submodule, the `CtuiRemote` app (the hub spoken
+from PHP; `Desktop` = the allowlist; `/` with Media / Volume / Windows /
+Session cards and `/apps`, plain forms behind phpanta's CsrfGuard,
+English + German), PHPUnit against a forked fake hub (9 / 80). C: the
+hub's `launcher` `apps` action; TCP_NODELAY on the server's sockets (a
+40 ms Nagle stall on every reply). php-cgi measured: a page ~31 ms.
+4894/0, SAN net + remote, lint 0; live in a headless sway with curl as
+the phone. Then set up on the user's desktop (their config, firewalld
+needs 8443 opened for the LAN; Apache on 80/443 untouched) and
+**user-confirmed on the iPhone** (a re-made client certificate needed
+its new fingerprint in `devices`; a refused handshake is now logged as
+a warning): r1-r5 committed together. **Next: the user's pick.**
+Open, the user's call: copying phpanta's
+rule tests (the neuroSYS site's GuidelineTest / BoundaryTest /
+NoDiscardTest) into `remote/test/`.
+
+Session 165 (HISTORY.md): **the remote control's server built**
+(`server_remote_control.md` "Build plan" and "Built"; docs/remote.md):
+the user's calls -- v1 allowlist = media, volume, lock/suspend, the
+windows (list, focus, close), launching from the launcher's list; the
+PHP side lives here in `remote/`. r1-r4 done: client certificates and streamed replies in plugins/net,
+`tools/certs client` (.p12 + fingerprint), `ctui-remote` (mutual TLS +
+pinned devices, static files, CGI), the supervisor running it for
+`"remote"`; committed with r5 (session 166). 4894/0 plain + SAN, lint, the http fuzzer clean; live with
+curl and in a headless supervisor. r5 (the pages): session 166, above.
 
 Session 161 (HISTORY.md): **the user's interjection user-confirmed and
 committed: the keys in ctui-mus's GUI** (ctui-mus 0507fd2) (a `?` help popup, the keys by
@@ -2334,10 +2363,11 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   in the look's face, hover on buttons, the apps' colours from the
   look.
 - **Remote control server** (`ctui-remote`: mutual TLS, static files,
-  php-cgi as the user calling `ctui-wm ctl`): `server_remote_control.md`
-  (session 105); the server core it needs is built (session 110: TLS
-  server side, listener, HTTP requests; `tools/certs`); open: the
-  allowlist, phpanta's side, static files + CGI + client certs.
+  php-cgi as the user talking to the hub): `server_remote_control.md`
+  (session 105); the server built (session 165: r1-r4, the user's v1
+  allowlist), the pages in `remote/` (session 166: r5); v1 done and
+  in use on the user's phone; next: the study's "Open" (each a user
+  call).
 - **kitty docks** (the strip as a `tab-dock`, once kitty 0.50 lands):
   "kitty fork" > "Docked windows" above (session 121), not started.
 - **ctui-web compact mode** (user, session 127: "like zen"): the menu

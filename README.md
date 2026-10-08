@@ -235,6 +235,17 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   in session 154)
 - `src/base/hub.c`, `src/base/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
+- `apps/remote/` -> `ctui-remote`: the phone's way in (docs/remote.md,
+  server_remote_control.md): mutual TLS on `plugins/net`'s server side
+  (`listen.c`, `httpd.c`, `tls.c`), a pinned device or no HTTP at all,
+  then a static file (`remote_route.c`: phpanta's `.htaccess` as code) or
+  the front controller as CGI under the user (`remote_cgi.c`), its reply
+  streamed; `src/super/super_remote.c` runs it for the config's
+  `"remote"`; `tools/certs` makes the CA, the server's certificate and a
+  device's `.p12`
+- `remote/`: the pages ctui-remote runs (PHP: phpanta as a submodule,
+  `remote/README.md`): the hub spoken from PHP, `Desktop.php` the
+  allowlist, PHPUnit against a fake hub (`cd remote && vendor/bin/phpunit`)
 - `tests/`: `make test`
 - `tools/memprobe.py`: memory/CPU snapshot of a running ctui-wm, and a
   scaling benchmark (zones, tabs, scrollback, widgets) that starts its own

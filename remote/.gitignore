@@ -1,0 +1,8 @@
+# PHPUnit, from `composer install` (dev tooling only)
+/vendor/
+/composer.lock
+/.phpunit.cache/
+# made on the host: the session key (tools/setup.php) and PHP's log
+/data/
+# icons copied up from ctui-wm's cache by the pages (IconShelf)
+/public/icons/

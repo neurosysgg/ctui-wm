@@ -1,0 +1,240 @@
+/* ctui-remote: the phone's pages. Hand-written, served as it is (no build). */
+
+:root {
+  --bg: #f2f1ee;
+  --card: #ffffff;
+  --text: #1d1c1a;
+  --quiet: #6b6862;
+  --line: #dcd9d3;
+  --press: #e9e7e2;
+  --press-text: #1d1c1a;
+  --accent: #2f6f5e;
+  --accent-text: #ffffff;
+  --danger: #a33a2c;
+  --notice: #fff4cf;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --card: #222220;
+    --text: #ecebe8;
+    --quiet: #9d9a93;
+    --line: #34332f;
+    --press: #33322e;
+    --press-text: #ecebe8;
+    --accent: #5fb39b;
+    --accent-text: #0f1a16;
+    --danger: #e0806f;
+    --notice: #3c3420;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.4 system-ui, -apple-system, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+main {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 12px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+nav {
+  display: flex;
+  gap: 16px;
+}
+
+nav a {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin: 0 0 12px;
+}
+
+p {
+  margin: 0 0 10px;
+}
+
+.note {
+  color: var(--quiet);
+}
+
+.notice {
+  background: var(--notice);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 0 0 12px;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.playing strong {
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+/* a row of buttons, as large as a thumb */
+.presses {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+}
+
+button {
+  flex: 1;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--press);
+  color: var(--press-text);
+  font: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+button:active {
+  filter: brightness(0.9);
+}
+
+button.wide {
+  flex: 2;
+}
+
+button.on {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+button.quiet {
+  flex: 0 0 auto;
+  background: transparent;
+  color: var(--danger);
+}
+
+button:disabled {
+  opacity: 0.35;
+}
+
+meter {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 0 0 12px;
+}
+
+meter.muted {
+  opacity: 0.4;
+}
+
+/* the windows, the apps: an icon, a label, then the buttons */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rows li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.rows li:first-child {
+  border-top: 0;
+}
+
+.rows li.active .label {
+  font-weight: 600;
+}
+
+.rows .presses {
+  flex: 0 0 auto;
+}
+
+.rows .presses button {
+  flex: 0 0 auto;
+  min-height: 40px;
+}
+
+.icon {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label small {
+  display: block;
+  color: var(--quiet);
+  font-weight: 400;
+}
+
+/* the apps page: each row is one button */
+.apps li {
+  padding: 0;
+}
+
+.apps .presses {
+  flex: 1;
+}
+
+.apps button.app {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  background: transparent;
+  text-align: left;
+  font-weight: 500;
+}

@@ -1914,6 +1914,71 @@ Estimate: a session each.
 
 ## Session log
 
+Session 166 (2026-10-08): **the remote control's pages built (r5), v1
+done** (`server_remote_control.md` "Built (session 166: r5)";
+docs/remote.md; remote/README.md). The user installed php-cgi. Built:
+`remote/` with phpanta as a submodule (033cc4f) and the `CtuiRemote`
+app -- `Hub.php` (a hello per snapshot, a command per press, no
+connection kept), `Desktop/Desktop.php` as the allowlist (every target
+looked up in a fresh snapshot first; the actions enums, anything else a
+400; volume capped at 100 %; the terminal zone not closable), `/` (Media
+/ Volume / Windows / Session cards) and `/apps`, plain forms behind
+phpanta's CsrfGuard (mutual TLS doesn't stop a cross-site POST: the
+phone presents its certificate for any page's request), messages for
+the next page through the session, English + German, a hand-written
+stylesheet; `IconShelf` copies the snapshots' icon PNGs into
+`public/icons/` so ctui-remote serves them statically;
+`tools/setup.php` (data/session.key + logs, run by index.php). C: the
+hub's `{"cmd":"launcher","action":"apps"}` (the launcher's apps with
+their icons, "" while looked up); **TCP_NODELAY** in plugins/net's
+listener -- found measuring: Nagle held every reply's body for the
+head's delayed ACK, ~40 ms each (also tools/mailsink's). Measured:
+php-cgi pages 24-49 ms, a kept-connection static file 0.08 ms (was 41).
+Checked: PHPUnit 9 / 80 (a forked fake hub), 4894/0, SAN net + remote,
+lint 0; live in a headless sway on a private bus with curl as the phone
+(page, apps and their icons, launch kitty, focus, close, forged 403,
+stale target). Not pressed live: volume, lock, suspend (real). Not done
+(blocked as a cross-project copy; the user's call): phpanta's rule
+tests over `remote/src/`, as the neuroSYS site runs them.
+Then set up for the user (their config; firewalld's `public` zone only
+had ssh / http / https, so 8443 opened for 192.168.2.0/24 by them;
+Apache on *:80 / *:443 and its php-fpm untouched) and **user-confirmed
+on the iPhone**. Two snags on the way, both seen in the log: Safari not
+offering the certificate (the identity profile; quietly a "connection
+lost"), then a re-made client certificate whose new fingerprint wasn't
+in `devices`; a refused handshake was only logged with `-v` -- now a
+warning, as docs/remote.md promised. r1-r5 committed together.
+
+Session 165 (2026-10-07, alongside 163-164's ctui-mus work): **the
+remote control's server built** (`server_remote_control.md` "Build plan
+(session 165)" and "Built (session 165: r1-r4)"; docs/remote.md). The
+user's calls: v1's allowlist = media, volume, lock / suspend, the
+windows (list, focus, close) and launching from the launcher's list --
+no screen view, no typing (a shell); the PHP side lives here, `remote/`
+with phpanta as a submodule, talking to the hub's socket itself. Built:
+r1 plugins/net (the peer certificate's CN + SHA-256, a client with its
+own certificate, streamed replies chunked or to the close, 4 KB reply
+headers; spawn.h `envp`); r2 `tools/certs client` (.p12 in 3DES/SHA-1
+for iOS, its password and the fingerprint printed; a test PKI with a
+phone and a stranger); r3 `apps/remote` -> `ctui-remote`
+(`remote_server.h`: ctui-mail owns `remote.h`, deps.py caught it;
+config, routes as `.htaccess`, static files with ETags and the cache
+tiers, CGI with mod_ssl's variables, a poll feeding the body while
+reading, the head fuzzed in `tools/fuzz/http.c` mode 5, `ctui-remote
+check`); r4 `src/super/super_remote.c` (started for `"remote"`,
+restarted when it changes, respawned with the zones' backoff, now
+`ctui_wm_super_backoff()`). Found on the way: a compound literal inside
+an `if` used after it (gcc's -O2 maybe-uninitialized; a dangling
+pointer), a CGI that prints a line and dies was "without a reply" (now
+"ended in its reply head"). Checked: 4894/0 plain and SAN (remote 67,
+net +5, spawn +1), lint 0 new, the http fuzzer 4 min 0 crashes; live:
+curl against `ctui-remote` (file, 304, CGI, HTTP/1.0, no cert reset,
+the .p12 opens), a supervisor in a headless sway on a private bus
+(start, respawn after a kill, a new port on SIGHUP, stopped when the
+object went, gone with SIGTERM). Committed with r5 (session 166).
+**Next: r5** (phpanta, the `desktop` service, the pages); php-cgi is the
+user's to install.
+
 Session 161, part 2 (2026-10-06): **m6 part 5 planned, 5a built:
 ReplayGain applied** (user-confirmed: "let's commit"; ctui-mus
 75d77ce;

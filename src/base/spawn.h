@@ -47,6 +47,10 @@ typedef struct {
   CTUI_WM_SPAWN_IO in, out, err;
   int pass_fd;    /* > 2: becomes its fd 3; 0: none */
   unsigned flags; /* CTUI_WM_SPAWN_* */
+  /* NULL-terminated "K=V": its whole environment instead of ours (env's
+   * changes still go on top) -- a CGI's, set from a threaded server
+   * without touching the environment between fork and exec */
+  const char *const *envp;
 } CTUI_WM_SPAWN;
 
 typedef struct {

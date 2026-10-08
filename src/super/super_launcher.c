@@ -395,13 +395,49 @@ static void launcher_icons_want(SUPER *sv, int client, const CTUI_JSON *names) {
   ctui_wm_super_launcher_icons_send(sv);
 }
 
+/* {"cmd":"launcher","action":"apps"} (the remote's pages): the apps the
+ * launcher offers, {"apps":[{"id","name","generic","icon_path"}]} by
+ * name; an icon still looked up is "" (and there on a later ask) */
+static void launcher_apps_send(SUPER *sv, int client) {
+  ctui_wm_apps_scan(&sv->launcher.apps, NULL);
+  CTUI_WM_ICONS *ic = ctui_wm_super_icons(sv);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "{\"apps\":[", 9);
+  int n = 0;
+  for (int i = 0; i < sv->launcher.apps.count; i++) {
+    const CTUI_WM_APP *app = &sv->launcher.apps.apps[i];
+    if (app->hidden) {
+      continue;
+    }
+    const char *icon =
+        *app->icon ? ctui_wm_icons_filtered(
+                         ic, ctui_wm_icons_name(ic, app->icon, NULL), app->icon)
+                   : NULL;
+    ctui_buf_add(&b, n ? ",{\"id\":" : "{\"id\":", n ? 7 : 6);
+    n++;
+    ctui_json_quote(&b, app->id);
+    ctui_buf_add(&b, ",\"name\":", 8);
+    ctui_json_quote(&b, app->name);
+    ctui_buf_add(&b, ",\"generic\":", 11);
+    ctui_json_quote(&b, app->generic);
+    ctui_buf_add(&b, ",\"icon_path\":", 13);
+    ctui_json_quote(&b, icon ? icon : "");
+    ctui_buf_add(&b, "}", 1);
+  }
+  ctui_buf_add(&b, "]}", 2);
+  ctui_wm_hub_send(sv->hub, client, b.s);
+  free(b.s);
+}
+
 void ctui_wm_super_launcher_command(SUPER *sv, int client,
                                     const CTUI_JSON *msg) {
   if (!sv->launcher_on) {
     return;
   }
   const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
-  if (strcmp(action, "icons") == 0) {
+  if (strcmp(action, "apps") == 0) {
+    launcher_apps_send(sv, client);
+  } else if (strcmp(action, "icons") == 0) {
     launcher_icons_want(sv, client, ctui_json_get(msg, "names"));
   } else if (strcmp(action, "popup") == 0) {
     ctui_wm_super_kbd_popup_toggle(sv, &sv->launch_pop, 1);

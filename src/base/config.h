@@ -249,6 +249,10 @@ typedef struct {
   /* the top-level "lights" object: smart lights, run by the wiz plugin's
    * service (plugins/wiz/wiz.h) as brightness rows; NULL = none */
   const CTUI_JSON *lights;
+  /* the top-level "remote" object: the phone's HTTPS server, ctui-remote
+   * (a process of its own, which reads it: apps/remote/remote.h); NULL =
+   * none */
+  const CTUI_JSON *remote;
   /* the top-level "mouse" object: Logitech mice (sensitivity, report
    * rate), run by the hidpp plugin's service (plugins/hidpp/hidpp.h) as
    * the battery widget's extras; NULL = none */

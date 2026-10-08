@@ -176,6 +176,15 @@ static void test_cwd_env(void) {
                    "env: K=V sets, K unsets (%s)", buf);
   CTUI_TEST_ASSERT(!getenv("CTUI_WM_T") && getenv("HOME"),
                    "... in the child only");
+  s = (CTUI_WM_SPAWN){.argv =
+                          (const char *[]){"/bin/sh", "-c", "env | sort", NULL},
+                      .envp = (const char *[]){"B=2", "A=1", NULL},
+                      .env = (const char *[]){"C=3", "B", NULL}};
+  output(&s, buf, sizeof buf, &rc);
+  CTUI_TEST_ASSERT(!strncmp(buf, "A=1\n", 4) && strstr(buf, "C=3\n") &&
+                       !strstr(buf, "B=") && !strstr(buf, "HOME="),
+                   "envp: the whole environment, env's changes on top (%s)",
+                   buf);
   if (home) {
     setenv("HOME", home, 1);
     free(home);

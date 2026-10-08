@@ -139,6 +139,7 @@ reload. Its rectangle and kitty options only change with a reload.
   "network": {},
   "battery": {},
   "lights": { ... },
+  "remote": { ... },
   "mouse": { ... },
   "keyboard": { ... },
   "screenshot": { ... },
@@ -600,6 +601,38 @@ plugin (`~/.local/lib/ctui-wm/wiz.so`, loaded only with this section).
 
 A bulb's MAC shows in the WiZ app (bulb settings, "Device info"), and
 its address in the router's DHCP list.
+
+## remote
+
+The phone's HTTPS server, `ctui-remote` (the [ctui-remote](remote.md)
+page): a process of its own the supervisor starts with this config,
+restarts when this section changes and respawns when it dies. It reads
+the section itself; `ctui-remote check` says what's wrong with it.
+
+```jsonc
+"remote": {
+  // where it listens: the LAN address (never a default: it faces the LAN)
+  "listen": "192.168.1.5",           // or several: ["192.168.1.5", "fd00::5"]
+  "port": 8443,
+  // the pages: the front controller's directory (index.php)
+  "root": "~/Projects/ctui-wm/remote/public",
+  // the devices let in: name -> their certificate's SHA-256 (tools/certs
+  // client prints it); drop a line to lock a lost phone out
+  "devices": { "phone": "966a2e84...67ce9" },
+  // "certs": "~/.config/ctui-wm/remote", "cgi": "php-cgi"
+},
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `listen` | address or array (4 at most) | required | the addresses to listen on |
+| `port` | number | `8443` | the port |
+| `root` | path | required | the web root; files in it are served as they are, everything else goes to its `index.php` |
+| `devices` | object | none | `"name": "fingerprint"` (64 hex digits, `:` allowed); without any nobody gets in |
+| `certs` | path | `~/.config/ctui-wm/remote` | its `server.crt`, `server.key` and `ca.crt` (the CA the devices' certificates come from) |
+| `cgi` | program or argv | `"php-cgi"` | the CGI that runs `index.php` |
+| `head_ms` | number | `30000` | how long the CGI may take to start its reply |
+| `idle_ms` | number | `120000` | how long it may go quiet in the middle of one |
 
 ## mouse
 

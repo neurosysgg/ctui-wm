@@ -221,6 +221,12 @@ APP_LIBS_git = $(NET_LIBS) -lpthread
 APP_EXTRA_web = $(NET_CLIENT_SRC) src/base/sites.c
 APP_CFLAGS_web = $(NET_CFLAGS)
 APP_LIBS_web = $(NET_LIBS) -lpthread
+# ctui-remote: the phone's HTTPS server (mutual TLS, static files, the
+# front controller as CGI) on plugins/net's server side, linked in
+# (mbedtls: this binary's)
+APP_EXTRA_remote = $(NET_CLIENT_SRC) $(NET_SERVE_SRC)
+APP_CFLAGS_remote = $(NET_CFLAGS)
+APP_LIBS_remote = $(NET_LIBS) -lpthread
 
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
 # ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),
@@ -355,7 +361,7 @@ NET_CFLAGS = -Iplugins/net $(shell pkg-config --cflags $(NET_PKGS))
 NET_LIBS = $(shell pkg-config --libs $(NET_PKGS))
 NET_SRC = $(wildcard plugins/net/*.c)
 NET_HDR = $(wildcard plugins/net/*.h)
-# the server side (listen.c, httpd.c: tools/mailsink, later ctui-remote)
+# the server side (listen.c, httpd.c: tools/mailsink, ctui-remote)
 # stays out of the clients: net.so, ctui-mail, ctui-feeds
 NET_SERVE_SRC = plugins/net/listen.c plugins/net/httpd.c
 NET_CLIENT_SRC = $(filter-out plugins/net/plugin.c $(NET_SERVE_SRC),$(NET_SRC))
