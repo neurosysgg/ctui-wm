@@ -8,8 +8,8 @@ leaves this file.
 
 ## State (2026-10-08, session 169)
 
-Session 169 (HISTORY.md): **ctui-web privacy-v1, planned and done**
-(the pile's item; the user's calls in; pv1-pv6 each committed): the
+Session 169 (HISTORY.md): **ctui-web privacy-v1, planned and done,
+user-confirmed** (the pile's item; the user's calls in; pv1-pv6 each committed): the
 filter lists indexed (by host, token, domain=; regex rules, uBO's
 options; ~123 000 rules of uBO's five default lists, subscribed and
 kept fresh with their `!#include` / `!#if`) on everything a page

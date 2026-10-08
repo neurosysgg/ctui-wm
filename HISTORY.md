@@ -1914,7 +1914,7 @@ Estimate: a session each.
 
 ## Session log
 
-Session 169, part 6: **pv6 built: privacy-v1 done.** Trust: an
+Session 169, part 6: **pv6 built: privacy-v1 done** (user-confirmed: "confirmed working"). Trust: an
 `@@...$document` exception holding for a page's address
 (`ctui_wm_filter_trusted()`; `ndoc` counts them, so lists without any
 pay nothing) turns the lists off on it -- match / match_all, hide,
