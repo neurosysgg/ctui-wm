@@ -6,7 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-08, session 170)
+## State (2026-10-08, session 171)
+
+Session 171 (HISTORY.md): **window decorations in the look studied**
+(`notes/decorations.md`; nothing built): the river WM's frames in the
+config's `"look"` -- NT's bevelled frame, a solid caption in the accent
+(grey inactive), raised minimize / maximize / close buttons. River's
+`set_borders` can't bevel, so the border becomes decoration strips.
+Steps 1-4, ~3 sessions. The user's calls: **opt-in (`"wm": {"frames":
+"look"}`), solid captions**. Planned next is still cookies + user
+stylesheets (session 169's plan); the frames when the user picks them.
 
 Session 170 (HISTORY.md): **a DAW of our own studied**
 (`notes/daw.md`; nothing built): the inventory (ctui-audio's
@@ -1154,6 +1163,16 @@ start menu (ctui apps, most used, Run…, session items; top-level
 (unbound); HISTORY.md session 107, docs widgets.md/config.md/cli.md.
 Committed; live in both of the user's top bars since session 108 ("good
 for v1, we'll change this as I use it more").
+
+## Window frames in the look (studied session 171)
+
+`notes/decorations.md`: the user's calls in (opt-in `"frames": "look"`,
+solid captions), nothing built. Steps: 1 ctui's minimize / maximize /
+restore glyphs (ctui work, ctui-mus check); 2 the caption laid out in
+px and drawn with the look's controls (`plugins/river/`); 3 the bevel
+as decoration strips, resize from them, `set_borders` off; 4 config,
+reload, docs, ctui-settings, the optional app icon. Tested in a nested
+river headless; the live WM is the user's to restart.
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
 

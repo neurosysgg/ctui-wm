@@ -48,7 +48,9 @@ the plugin ABI (storytold's Craft apps: what's worth taking, the
 bridge's rules from a measured prototype; r0-r4, nothing built),
 `daw.md` a DAW of our own (`ctui-daw`, its own repo: what exists here,
 in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6,
-nothing built).
+nothing built), `decorations.md` the river WM's window frames drawn
+in the look (nt-dark's frame, caption and buttons; steps 1-4, nothing
+built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,

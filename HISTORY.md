@@ -1914,6 +1914,18 @@ Estimate: a session each.
 
 ## Session log
 
+Session 171: **window decorations in the look, studied**
+(`notes/decorations.md`, the user's question: what would nt-dark's
+frames take?). The river WM's frames as they are (title bar = one row
+of cells rasterized + painted lights, river's `set_borders` for the
+border -- one colour and width for all edges, so no bevel), what NT's
+frame is, steps 1-4 (ctui's minimize / maximize / restore glyphs; the
+caption laid out in px and drawn with the look's controls; the bevel as
+decoration strips -- top in the bar, sides one row stretched by the
+viewport, bottom -- each the same `paint_box` at its offset; config,
+reload, docs, an optional app icon), ~3 sessions. The user's calls:
+**opt-in (`"frames": "look"`), solid captions**.
+
 Session 170: **a DAW of our own, studied** (`ctui-daw's notes/daw.md`, the
 user's question: which pieces are missing, and is µOS's generator work
 reusable?). Two read-only surveys (µOS's utone / utracker / webSynth;
