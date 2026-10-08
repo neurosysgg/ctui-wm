@@ -10,7 +10,7 @@ leaves this file.
 
 Session 172 (HISTORY.md): **ctui-web sites and styles, planned and
 done** (cookie management + user stylesheets together, the user's calls
-in; sw1-sw2, su1-su3 each committed; sw1-sw2 user-confirmed): the
+in; sw1-sw2, su1-su3 each committed; all user-confirmed): the
 **Sites window** (`S`: every site's cookie decision, count and expiry,
 scripts, filters' trust; its cookies looked at and removed, decisions
 changed in place) and **your own styles** (`~/.config/ctui-web/styles/

@@ -1950,7 +1950,8 @@ place**. Steps, each committed:
   `ctui_wm_appshell_run_here()` with `${VISUAL:-${EDITOR:-vi}}`, then the
   page, its panes and iframes restyled; `u` / View > Your Styles off /
   on for the run. Checked live with a stand-in EDITOR script.
-Tests 5036/0, SAN on the touched suites, lint 0 new. Noticed, not ours:
+Tests 5036/0, SAN on the touched suites, lint 0 new. su1-su3
+user-confirmed too ("confirmed working"). Noticed, not ours:
 a `<p class=hide>` stays hidden with no styles at all (ctui-web's own
 hidden-parts handling).
 
