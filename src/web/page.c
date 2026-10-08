@@ -140,6 +140,10 @@ void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
 
 void ctui_wm_page_free(CTUI_WM_PAGE *p) {
   ctui_wm_page_stop(p);
+  free(p->hide_css.s);
+  p->hide_css = (CTUI_BUF){0};
+  free(p->pass);
+  p->pass = NULL;
   ctui_wm_page_requests_free(p);
   ctui_wm_page_computed_free(p);
   ctui_wm_page_post_drop(p);
@@ -370,7 +374,9 @@ static int restyle_tree(CTUI_WM_PAGE *p, int top, int sel) {
   ctui_wm_markup_state_target(&p->form, frag_of(p->cur.url));
   CTUI_WM_MARKUP *doc = ctui_wm_markup_restyle(
       p->view.doc,
-      &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get, .ctx = &l},
+      &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get,
+                            .ctx = &l,
+                            .hide = ctui_wm_page_hide_css},
       &p->form);
   if (!doc) {
     p->counting = 0;
@@ -435,7 +441,9 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
     p->form.scripted = p->scripted;
     doc = ctui_wm_markup_page_as(
         u.s, u.len, reader, &info,
-        &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get, .ctx = &l},
+        &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get,
+                              .ctx = &l,
+                              .hide = ctui_wm_page_hide_css},
         &p->form);
   }
   free(u.s);

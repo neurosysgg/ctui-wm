@@ -80,8 +80,7 @@ static void *hold(CTUI_WM_FILTER *f, size_t n, size_t align) {
   return c->data + at;
 }
 
-/* n bytes of s kept, NUL-ended (NULL without memory) */
-static char *keep(CTUI_WM_FILTER *f, const char *s, size_t n) {
+char *ctui_wm_filter_keep(CTUI_WM_FILTER *f, const char *s, size_t n) {
   char *d = hold(f, n + 1, 1);
   if (d) {
     memcpy(d, s, n);
@@ -94,6 +93,9 @@ CTUI_WM_FILTER *ctui_wm_filter_new(void) {
   CTUI_WM_FILTER *f = calloc(1, sizeof(CTUI_WM_FILTER));
   for (int t = 0; f && t < FILTER_TABLES; t++) {
     f->index[t].any = -1;
+  }
+  if (f) {
+    f->hides.any = -1;
   }
   return f;
 }
@@ -113,6 +115,7 @@ void ctui_wm_filter_free(CTUI_WM_FILTER *f) {
     regex_free(FILTER_RE(&f->rules[i]));
   }
   ctui_wm_filter_index_free(f);
+  ctui_wm_filter_hide_free(f);
   while (f->chunks) {
     FILTER_CHUNK *c = f->chunks;
     f->chunks = c->next;
@@ -199,12 +202,12 @@ static char *names(CTUI_WM_FILTER *f, const char *v, size_t n, int deny) {
     return NULL;
   }
   buf[o] = '\0';
-  return keep(f, buf, o);
+  return ctui_wm_filter_keep(f, buf, o);
 }
 
 /* option value v (n bytes) kept; "" for none */
 static char *value(CTUI_WM_FILTER *f, const char *v, size_t n) {
-  return keep(f, v ? v : "", v ? n : 0);
+  return ctui_wm_filter_keep(f, v ? v : "", v ? n : 0);
 }
 
 /* the options s (n bytes, after the $) into r (*types: the ones said,
@@ -568,7 +571,10 @@ static KIND parse_into(CTUI_WM_FILTER *f, const char *s, size_t n,
     return COMMENT;
   }
   /* a hosts file's line: "0.0.0.0 host" (its own comments: #) */
-  if (s[0] == '#' && (n < 2 || s[1] != '#')) {
+  if (s[0] == '#' &&
+      (n < 2 ||
+       (s[1] != '#' && !(n > 2 && strchr("@?$%", s[1]) &&
+                         (s[2] == '#' || s[2] == '?' || s[2] == '$'))))) {
     return COMMENT;
   }
   for (size_t i = 0; i + 1 < n; i++) {
@@ -659,7 +665,8 @@ static KIND parse_into(CTUI_WM_FILTER *f, const char *s, size_t n,
      * run; its tokens index it) */
     char lit[256];
     size_t ln = regex_literal(p + 1, pn - 2, r->matchcase, lit, sizeof lit);
-    if (!(r->text = keep(f, s, n)) || !(r->pat = keep(f, lit, ln))) {
+    if (!(r->text = ctui_wm_filter_keep(f, s, n)) ||
+        !(r->pat = ctui_wm_filter_keep(f, lit, ln))) {
       regex_free(m->re);
       m->re = NULL;
       return SKIPPED;
@@ -707,10 +714,10 @@ static KIND parse_into(CTUI_WM_FILTER *f, const char *s, size_t n,
     pat[pn++] = '^';
   }
   /* the pattern as the text ends (||host^, /path/x): the text's bytes */
-  if (!(r->text = keep(f, s, n)) ||
+  if (!(r->text = ctui_wm_filter_keep(f, s, n)) ||
       !(r->pat = pn <= n && !memcmp(r->text + n - pn, pat, pn)
                      ? r->text + n - pn
-                     : keep(f, pat, pn))) {
+                     : ctui_wm_filter_keep(f, pat, pn))) {
     return SKIPPED;
   }
   if (!types && r->table == FILTER_BLOCK && own_host(r)) {
@@ -874,7 +881,12 @@ int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
     char bad[4096];
     KIND kind = parse(f, text + a, b - a, &r, bad, sizeof bad);
     if (kind == COSMETIC) {
-      k.cosmetic++;
+      int h = ctui_wm_filter_hide_add(f, text + a, b - a);
+      if (h < 0) {
+        rc = -1;
+        break;
+      }
+      *(h ? &k.skipped : &k.cosmetic) += 1;
     } else if (kind == SKIPPED) {
       k.skipped++;
     } else if (kind == BADFILTER) {

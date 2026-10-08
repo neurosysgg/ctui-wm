@@ -259,6 +259,10 @@ typedef struct {
    * anyway" lets through once */
   int filtered, shows_blocked;
   char *pass;
+  /* the element hiding sheet the shown document was styled with (its
+   * rules: hidden) */
+  CTUI_BUF hide_css;
+  int hidden;
   /* the app's own bytes for a picture's URL (ctui-mail's cid: parts): 0
    * with them in *body, *len (the app's, read at once), -1 not one of
    * its own. NULL: none */

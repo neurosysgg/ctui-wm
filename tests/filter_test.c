@@ -516,8 +516,86 @@ static void test_lists(void) {
   }
 }
 
+/* the sheet a page gets for names (its classes and ids) */
+static int hidden(const CTUI_WM_FILTER *f, const char *page,
+                  const char *const *names, int n, const char *sel) {
+  CTUI_BUF css = {0};
+  ctui_wm_filter_hide(f, page, names, n, &css);
+  char rule[256];
+  snprintf(rule, sizeof rule, "%s{display:none!important}\n", sel);
+  int has = css.s && strstr(css.s, rule) != NULL;
+  free(css.s);
+  return has;
+}
+
+/* element hiding: a site's own, the generic ones by their leading class
+ * or id, the exceptions, the switches, what's left out */
+static void test_hide(void) {
+  CTUI_WM_FILTER_COUNTS c;
+  CTUI_WM_FILTER *f = list("##.ad-banner\n"
+                           "##.sponsored > div\n"
+                           "###top-ad\n"
+                           "##div[id^=\"gpt-\"]\n"
+                           "www.example.test##.site-only\n"
+                           "~nope.test##.not-on-nope\n"
+                           "www.example.test#@#.ad-banner\n"
+                           "#@#.harmless\n"
+                           "##.harmless\n"
+                           "##.x:has-text(foo)\n"
+                           "##+js(set, a, 1)\n"
+                           "www.example.test#?#.proc\n"
+                           "##.bad{color:red}\n"
+                           "##a[href=\"x\n"
+                           "##.p:not(.q\n"
+                           "##.e\\\n"
+                           "##.a, .b\n"
+                           "google.*##.g-ad\n"
+                           "shush.test##.s\n"
+                           "@@||quiet.test^$generichide\n"
+                           "@@||shush.test^$specifichide\n",
+                           &c);
+  CTUI_TEST_ASSERT(c.cosmetic == 12 && c.skipped == 7 && c.rules == 2,
+                   "taken: 12; procedural, scriptlets, #?#, selectors that "
+                   "could break out (a brace, an open quote or bracket, a "
+                   "last backslash) out (%d %d %d)",
+                   c.cosmetic, c.skipped, c.rules);
+  static const char *const NAMES[] = {".ad-banner", ".sponsored",   "#top-ad",
+                                      ".harmless",  ".not-on-nope", ".x",
+                                      ".a"};
+  const char *ex = "https://www.example.test/a";
+  CTUI_TEST_ASSERT(hidden(f, ex, NAMES, 7, ".site-only") &&
+                       hidden(f, ex, NAMES, 7, ".sponsored > div") &&
+                       hidden(f, ex, NAMES, 7, "#top-ad") &&
+                       hidden(f, ex, NAMES, 7, "div[id^=\"gpt-\"]") &&
+                       hidden(f, ex, NAMES, 7, ".not-on-nope") &&
+                       hidden(f, ex, NAMES, 7, ".a, .b") &&
+                       !hidden(f, ex, NAMES, 7, ".ad-banner") &&
+                       !hidden(f, ex, NAMES, 7, ".harmless"),
+                   "a site's own, the generic ones it has, less the "
+                   "exceptions");
+  CTUI_TEST_ASSERT(
+      !hidden(f, ex, NULL, 0, ".sponsored > div") &&
+          hidden(f, ex, NULL, 0, "div[id^=\"gpt-\"]") &&
+          hidden(f, ex, NULL, 0, ".a, .b") &&
+          hidden(f, "https://other.test/", NAMES, 7, ".ad-banner") &&
+          !hidden(f, "https://nope.test/", NAMES, 7, ".not-on-nope") &&
+          !hidden(f, "https://other.test/", NAMES, 7, ".site-only"),
+      "a leading class only where the page has it; the rest "
+      "on every page; ~domains");
+  CTUI_TEST_ASSERT(
+      hidden(f, "https://www.google.co.uk/", NULL, 0, ".g-ad") &&
+          !hidden(f, "https://google.evil.test/", NULL, 0, ".g-ad") &&
+          !hidden(f, "https://quiet.test/", NAMES, 7, "#top-ad") &&
+          !hidden(f, "https://quiet.test/", NULL, 0, "div[id^=\"gpt-\"]") &&
+          !hidden(f, "https://shush.test/", NULL, 0, ".s") &&
+          hidden(f, "https://shush.test/", NAMES, 7, "#top-ad"),
+      "entities; $generichide, $specifichide");
+  ctui_wm_filter_free(f);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
+  test_hide();
   test_ifs();
   test_lists();
   test_types();

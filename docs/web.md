@@ -474,9 +474,19 @@ where you've said so.
   `match-case`, `important` (over exceptions), `badfilter`. A rule
   without types is for everything but the page itself -- unless it's
   only a host (`||host.example^`, a hosts-file line). `redirect=`,
-  `removeparam=` and element hiding (`##`) are read and kept for later
-  (a `redirect=` rule blocks meanwhile); a rule with an option not
-  known is left out. Lists of 100 000 rules are fine (EasyList,
+  `removeparam=` are read and kept for later (a `redirect=` rule blocks
+  meanwhile); a rule with an option not known is left out. **Element
+  hiding** (uBlock Origin's `##` rules): `example.com##.ad-box` hides
+  what the selector names on that site (`~site` excluded, `google.*`
+  for every Google), `##.ad-box` on every page (one starting with a
+  class or an id only where the page has it), `#@#` an exception,
+  `@@||site^$generichide` (or `specifichide`, `elemhide`) turns them
+  off on a site. They come as one sheet after the page's -- the user's,
+  so `display: none !important` wins over the page's own `!important`
+  -- named "the filter lists' element hiding" in F12's Styles. uBlock
+  Origin's own kinds (`#?#` and `:has-text()` and the like, `##+js()`
+  scriptlets, `##^` HTML filtering) and a selector that could break out
+  of its rule are left out. Lists of 100 000 rules are fine (EasyList,
   EasyPrivacy and uBlock Origin's own: ~40 ms to read, ~14 MB, a few
   microseconds an address). The subscribed lists are fetched at
   ctui-web's start once they're due (each says how long it keeps: its

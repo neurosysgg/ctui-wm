@@ -147,6 +147,11 @@ int ctui_wm_web_dump_scripts(const CTUI_WM_NET_OPS *net, const char *url,
       printf("%d %s\n", p.reqs[i].status, p.reqs[i].url);
     }
   }
+  printf("--- hidden by the filter lists: %d rule%s\n", p.hidden,
+         p.hidden == 1 ? "" : "s");
+  if (p.hide_css.s) {
+    fputs(p.hide_css.s, stdout);
+  }
   printf("--- blocked by the filter lists: %d\n", p.filtered);
   for (int i = 0; i < p.nreqs; i++) {
     if (p.reqs[i].rule) {

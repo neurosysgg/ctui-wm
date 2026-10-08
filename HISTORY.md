@@ -1914,6 +1914,39 @@ Estimate: a session each.
 
 ## Session log
 
+Session 169, part 4: **pv4 built** (element hiding; the user: "carry
+on"): src/web/filter_hide.c. `##` / `#@#` rules (domains with ~ and
+entities) held apart from the network rules: a site's own (and its
+exceptions) by each domain named, the generic ones by their leading
+.class / #id (keys; a top-level comma or an escape: none) or none
+(any), generic exceptions by selector. A page gets one sheet: its
+site's rules, the generic ones whose key its tree has (page_sheets.c
+gathers the ids and classes) and the keyless ones, less the exceptions
+(a site's gathered first, the generic ones looked up per selector) and
+what `$generichide` / `$specifichide` / `$elemhide` turn off
+(`ctui_wm_filter_hide_bits()`: FILTER_HIDE's rules scanned for the page
+-- filter_match.c's scan now takes a visitor; `listed()` and the
+page-key walk shared). Markup: `CTUI_WM_CSS_LINKED.hide` gives the
+sheet once the tree is built (ctui_wm_css_page_sheets appends it), a
+sheet's `user` flag = a third origin in the cascade, after the page's,
+so its `!important` wins over the page's (a test fails without it). Left
+out (counted skipped): #?#, #$#, #%#, ##+js(), ##^, uBO's
+pseudo-classes (:has-text, :upward, :style, ... ), and -- found by
+fuzzing the new invariant (every line one `SEL{display:none!important}`,
+nothing in SEL ending the rule) -- a selector with {, }, ;, /*, an
+unbalanced quote / bracket / parenthesis, a last backslash or a
+control character (it could swallow the rules after it). A #@#-led line
+was a hosts-file comment (fixed in parse). Measured on saved pages
+with the user's lists: ~480 rules a page (the keyless generic ones
+most), the sheet ~1 ms, the cascade +7..24 ms (Spiegel 58 -> 83 ms;
+later: the keyless ones by tag / attribute). Live: chip.de's ANZEIGE
+boxes gone, the rest of the pages' text the same; t-online and Fandom
+have $generichide in uBO's lists. `dump --scripts` prints the sheet.
+Seen: `make lint` leaves the binaries removed (rebuild after it).
+Tests: filter 30 (hide: site / generic / keys / exceptions / entities
+/ switches / left out), pagescripts 110 (over the page's !important).
+4980/0, SAN filter + pagescripts + markup, lint 0, fuzz filter 9 min.
+
 Session 169, part 3: **pv3 built** (the user: "ya go ahead and commit
 and carry on", pv2 committed 8e9a27d; "make sure my config has it"):
 subscribed lists (src/web/filter_lists.c). `lists` in ctui-web's state

@@ -420,7 +420,11 @@ def seeds(name):
                 b"/m$media,font,websocket,~object,reason=x,___\n",
                 b"!#if env_mobile\n||a.example^\n!#else\n||b.example^\n"
                 b"!#if !(x && y) || !z\n||c.example^\n!#endif\n!#endif\n"
-                b"!#include more.txt\n!#endif\n!#else\n/d$script\n"]
+                b"!#include more.txt\n!#endif\n!#else\n/d$script\n",
+                b"##.ad\n###top > div\nexample.com,~sports.news.example##.banner"
+                b"\nwww.example.com#@#.ad\n#@#.x\n##.x\n##div[id^=\"a\"]\n"
+                b"google.*##.g\n##.y:has-text(z)\n##+js(a)\n##.b{c:d}\n"
+                b"@@||news.example^$generichide\n#?#.p\n##.a, .b\n"]
     if name == "webhome":
         from_src = read(os.path.join(ROOT, "apps", "web", "home.c"))
         return [b"<p><ctui-search size=20 site=d></ctui-search>"

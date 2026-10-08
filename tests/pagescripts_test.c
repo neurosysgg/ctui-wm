@@ -213,6 +213,11 @@ static const struct {
      "<img src=\"https://ads.example.test/p.png\" alt=again>"
      "<p class=gone>hidden by its own sheet</p>"},
     {"https://ads.example.test/a.css", "text/css", "p { display: none }"},
+    {SITE "/hidepage", "text/html",
+     "<style>#keep { display: block !important }</style>"
+     "<p>A page of the site's own, with words enough to be a document.</p>"
+     "<div class=ad-box id=keep>an advert box</div>"
+     "<div class=content>the article's words stay</div>"},
     {"https://blocked.example.test/", "text/html",
      "<p>the blocked site's page itself, with words enough.</p>"},
     {SITE "/js/plausible.outbound-links.js", "text/javascript", "var pl = 1;"},
@@ -1109,7 +1114,7 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
   snprintf(path, sizeof path, "%s/state/filters2", g_dir);
   FILE *fp = fopen(path, "w");
   if (fp) {
-    fputs("||ads.example.test^\n||blocked.example.test^\n", fp);
+    fputs("||ads.example.test^\n||blocked.example.test^\n##.ad-box\n", fp);
     fclose(fp);
   }
   ctui_wm_filter_open(path);
@@ -1173,6 +1178,14 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
                            "test%2F") != 0 &&
           g_ads_asked == 1,
       "the link from any other page: refused");
+  ctui_wm_page_set_reader(p, 0);
+  ctui_wm_page_open(p, SITE "/hidepage");
+  pump(p, NULL);
+  CTUI_TEST_ASSERT(!has_line(p, "an advert box") &&
+                       has_line(p, "the article's words stay") &&
+                       p->hidden == 1,
+                   "element hiding: over the page's own !important (the "
+                   "user's origin)");
   unlink(path);
   ctui_wm_filter_close();
 }

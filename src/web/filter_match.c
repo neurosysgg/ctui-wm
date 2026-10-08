@@ -33,8 +33,7 @@ uint64_t ctui_wm_filter_hash(const char *s, size_t n) {
 
 /* --- the index --- */
 
-/* key's head in m (made, -1, if it wasn't there): NULL without memory */
-static int *slot(FILTER_MAP *m, uint64_t key) {
+int *ctui_wm_filter_slot(FILTER_MAP *m, uint64_t key) {
   if ((m->n + 1) * 2 > m->cap) {
     size_t cap = m->cap ? m->cap * 2 : 64;
     uint64_t *keys = calloc(cap, sizeof *keys);
@@ -72,8 +71,7 @@ static int *slot(FILTER_MAP *m, uint64_t key) {
   return &m->heads[j];
 }
 
-/* key's head in m, -1 none */
-static int get(const FILTER_MAP *m, uint64_t key) {
+int ctui_wm_filter_get(const FILTER_MAP *m, uint64_t key) {
   if (!m->cap) {
     return -1;
   }
@@ -207,12 +205,14 @@ int ctui_wm_filter_index(CTUI_WM_FILTER *f, int i) {
   uint64_t key;
   int rc = 0;
   if (rule_host(r, &key)) {
-    rc = link(f, slot(&x->hosts, key), i);
+    rc = link(f, ctui_wm_filter_slot(&x->hosts, key), i);
   } else if (rule_token(r, &key)) {
-    rc = link(f, slot(&x->tokens, key), i);
+    rc = link(f, ctui_wm_filter_slot(&x->tokens, key), i);
   } else if (pages_named(r)) {
     for (const char *d = FILTER_DOMAINS(r); !rc && *d; d += strlen(d) + 1) {
-      rc = link(f, slot(&x->pages, ctui_wm_filter_hash(d, strlen(d))), i);
+      rc = link(
+          f, ctui_wm_filter_slot(&x->pages, ctui_wm_filter_hash(d, strlen(d))),
+          i);
     }
   } else {
     rc = link(f, &x->any, i);
@@ -363,10 +363,9 @@ static int names_host(const char *host, size_t hn, const char *site,
   return k > 0 && (size_t)k < sizeof full && under(host, hn, full, (size_t)k);
 }
 
-/* list (domain= / to=; NULL: any) holds host: one named and none
- * excluded */
-static int listed(const char *list, const char *host, size_t hn,
-                  const char *site) {
+/* (filter_internal.h) */
+int ctui_wm_filter_listed(const char *list, const char *host, size_t hn,
+                          const char *site) {
   if (!list) {
     return 1;
   }
@@ -391,29 +390,76 @@ static int parties(int p, const CTX *c) {
 
 static int applies(const FILTER_RULE *r, const CTX *c) {
   return !r->off && (r->types & c->type) && parties(r->party, c) &&
-         listed(FILTER_DOMAINS(r), c->phost, c->phn, c->psite) &&
-         listed(FILTER_TO(r), c->host, c->hn, c->site) && pattern(r, c);
+         ctui_wm_filter_listed(FILTER_DOMAINS(r), c->phost, c->phn, c->psite) &&
+         ctui_wm_filter_listed(FILTER_TO(r), c->host, c->hn, c->site) &&
+         pattern(r, c);
 }
 
-/* the earliest rule in chain head that holds, if earlier than *best (an
- * important one's into *imp) */
-static void chain(const CTUI_WM_FILTER *f, int head, const CTX *c, int *best,
-                  int *imp) {
+/* what a scan does with each rule it finds (j in f->rules) */
+typedef void (*VISIT)(const CTUI_WM_FILTER *f, int j, const CTX *c, void *acc);
+
+/* the earliest that holds, an important one apart (BEST) */
+typedef struct {
+  int best, imp;
+} BEST;
+
+static void earliest(const CTUI_WM_FILTER *f, int j, const CTX *c, void *acc) {
+  BEST *b = acc;
+  const FILTER_RULE *r = &f->rules[j];
+  if (j < (r->important ? b->imp : b->best) && applies(r, c)) {
+    *(r->important ? &b->imp : &b->best) = j;
+  }
+}
+
+static void chain(const CTUI_WM_FILTER *f, int head, const CTX *c, VISIT v,
+                  void *acc) {
   for (int l = head; l >= 0; l = f->links[l].next) {
-    int j = f->links[l].rule;
-    const FILTER_RULE *r = &f->rules[j];
-    if (j < (r->important ? *imp : *best) && applies(r, c)) {
-      *(r->important ? imp : best) = j;
+    v(f, f->links[l].rule, c, acc);
+  }
+}
+
+void ctui_wm_filter_page_keys(const char *host, size_t hn, const char *site,
+                              void (*fn)(void *ctx, uint64_t key), void *ctx) {
+  const char *ps = strchr(site, '.');
+  size_t psn = ps ? strlen(ps) : 0;
+  for (size_t i = 0; i < hn; i++) {
+    if (i && host[i - 1] != '.') {
+      continue;
+    }
+    const char *h = host + i;
+    size_t n = hn - i;
+    fn(ctx, ctui_wm_filter_hash(h, n));
+    if (psn && n > psn && !strncmp(h + n - psn, ps, psn)) {
+      char e[260];
+      size_t en = n - psn;
+      if (en + 2 <= sizeof e) {
+        memcpy(e, h, en);
+        memcpy(e + en, ".*", 2);
+        fn(ctx, ctui_wm_filter_hash(e, en + 2));
+      }
     }
   }
 }
 
-/* table t's rules for c: the earliest that holds into *best, an
- * important one's into *imp (INT_MAX none) */
-static void scan(const CTUI_WM_FILTER *f, int t, const CTX *c, int *best,
-                 int *imp) {
+/* a scan's pages: each key's chain visited */
+typedef struct {
+  const CTUI_WM_FILTER *f;
+  const FILTER_MAP *m;
+  const CTX *c;
+  VISIT v;
+  void *acc;
+} PAGES;
+
+static void page_key(void *ctx, uint64_t key) {
+  PAGES *p = ctx;
+  chain(p->f, ctui_wm_filter_get(p->m, key), p->c, p->v, p->acc);
+}
+
+/* table t's rules that may hold for c, each visited (some more than
+ * once) */
+static void scan(const CTUI_WM_FILTER *f, int t, const CTX *c, VISIT v,
+                 void *acc) {
   const FILTER_INDEX *x = &f->index[t];
-  *best = *imp = INT_MAX;
   if (!x->n) {
     return;
   }
@@ -423,8 +469,10 @@ static void scan(const CTUI_WM_FILTER *f, int t, const CTX *c, int *best,
     for (size_t j = i + 1; (i == 0 || c->host[i - 1] == '.') && j <= c->hn;
          j++) {
       if (j == c->hn || sep(c->host[j])) {
-        chain(f, get(&x->hosts, ctui_wm_filter_hash(c->host + i, j - i)), c,
-              best, imp);
+        chain(f,
+              ctui_wm_filter_get(&x->hosts,
+                                 ctui_wm_filter_hash(c->host + i, j - i)),
+              c, v, acc);
       }
     }
   }
@@ -438,28 +486,16 @@ static void scan(const CTUI_WM_FILTER *f, int t, const CTX *c, int *best,
     while (u[i] && token_char(u[i])) {
       i++;
     }
-    chain(f, get(&x->tokens, ctui_wm_filter_hash(u + a, i - a)), c, best, imp);
+    chain(f, ctui_wm_filter_get(&x->tokens, ctui_wm_filter_hash(u + a, i - a)),
+          c, v, acc);
   }
   /* the page's host and those above it, each as an entity too (its
    * public suffix as .*) */
-  const char *ps = strchr(c->psite, '.');
-  size_t psn = ps ? strlen(ps) : 0;
-  for (size_t i = 0; x->pages.n && i < c->phn; i++) {
-    if (i && c->phost[i - 1] != '.') {
-      continue;
-    }
-    const char *h = c->phost + i;
-    size_t hn = c->phn - i;
-    chain(f, get(&x->pages, ctui_wm_filter_hash(h, hn)), c, best, imp);
-    if (psn && hn > psn && !strcmp(h + hn - psn, ps)) {
-      char e[260];
-      size_t en = hn - psn;
-      memcpy(e, h, en);
-      memcpy(e + en, ".*", 2);
-      chain(f, get(&x->pages, ctui_wm_filter_hash(e, en + 2)), c, best, imp);
-    }
+  if (x->pages.n) {
+    PAGES p = {f, &x->pages, c, v, acc};
+    ctui_wm_filter_page_keys(c->phost, c->phn, c->psite, page_key, &p);
   }
-  chain(f, x->any, c, best, imp);
+  chain(f, x->any, c, v, acc);
 }
 
 /* c made for url, page, type (lower: url's lower-case copy) */
@@ -517,13 +553,13 @@ int ctui_wm_filter_match(const CTUI_WM_FILTER *f, const char *url,
   }
   CTX c;
   context(&c, url, lower, page, type);
-  int best, imp, hit;
-  scan(f, FILTER_BLOCK, &c, &best, &imp);
-  hit = imp != INT_MAX ? imp : best;
-  if (hit != INT_MAX && imp == INT_MAX) {
-    int a, ai;
-    scan(f, FILTER_ALLOW, &c, &a, &ai);
-    if (a != INT_MAX || ai != INT_MAX) {
+  BEST b = {INT_MAX, INT_MAX};
+  scan(f, FILTER_BLOCK, &c, earliest, &b);
+  int hit = b.imp != INT_MAX ? b.imp : b.best;
+  if (hit != INT_MAX && b.imp == INT_MAX) {
+    BEST a = {INT_MAX, INT_MAX};
+    scan(f, FILTER_ALLOW, &c, earliest, &a);
+    if (a.best != INT_MAX || a.imp != INT_MAX) {
       hit = INT_MAX;
     }
   }
@@ -567,4 +603,32 @@ int ctui_wm_filter_match_all(const CTUI_WM_FILTER *f, const char *url,
   }
   int hit = imp != INT_MAX ? imp : allowed ? INT_MAX : best;
   return named(f, hit, why, cap);
+}
+
+/* the $generichide / $elemhide switches that hold on a page */
+static void switches(const CTUI_WM_FILTER *f, int j, const CTX *c, void *acc) {
+  const FILTER_RULE *r = &f->rules[j];
+  if (applies(r, c)) {
+    *(int *)acc |= r->hide;
+  }
+}
+
+int ctui_wm_filter_hide_bits(const CTUI_WM_FILTER *f, const char *page) {
+  if (!f || !page || !f->index[FILTER_HIDE].n) {
+    return 0;
+  }
+  size_t n = strlen(page);
+  char stack[2048];
+  char *lower = lowered(page, n, stack, sizeof stack);
+  if (!lower) {
+    return 0;
+  }
+  CTX c;
+  context(&c, page, lower, page, CTUI_WM_FILTER_OTHER);
+  int bits = 0;
+  scan(f, FILTER_HIDE, &c, switches, &bits);
+  if (lower != stack) {
+    free(lower);
+  }
+  return bits;
 }

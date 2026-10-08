@@ -5,6 +5,7 @@
 
 #include "web/page_internal.h"
 
+#include "markup/dom.h"
 #include "web/filter.h"
 #include "web/url.h"
 
@@ -13,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 /* --- linked style sheets --- */
 
@@ -168,6 +170,54 @@ int ctui_wm_page_sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
     p->refreshes = refreshes;
   }
   return 1;
+}
+
+/* --- element hiding --- */
+
+const char *ctui_wm_page_hide_css(void *ctx, const CTUI_WM_DOM *d,
+                                  size_t *len) {
+  LINKED *l = ctx;
+  CTUI_WM_PAGE *p = l->p;
+  const CTUI_WM_FILTER *f = ctui_wm_filter_app();
+  free(p->hide_css.s);
+  p->hide_css = (CTUI_BUF){0};
+  p->hidden = 0;
+  const char *page = p->cur.url;
+  if (!f || !page || strncasecmp(page, "http", 4)) {
+    return NULL;
+  }
+  /* the tree's ids and classes, as "#id" / ".class" */
+  CTUI_BUF nb = {0};
+  int n = 0;
+  for (int e = ctui_wm_dom_next(d, 0, 0, 0); e >= 0;
+       e = ctui_wm_dom_next(d, e, 0, 0)) {
+    const char *id = ctui_wm_dom_attr(d, e, "id");
+    if (id && *id) {
+      ctui_buf_printf(&nb, "#%s%c", id, 0);
+      n++;
+    }
+    const char *cl = ctui_wm_dom_attr(d, e, "class");
+    while (cl && *cl) {
+      size_t sp = strspn(cl, " \t\n\r\f");
+      cl += sp;
+      size_t w = strcspn(cl, " \t\n\r\f");
+      if (w) {
+        ctui_buf_printf(&nb, ".%.*s%c", (int)w, cl, 0);
+        n++;
+      }
+      cl += w;
+    }
+  }
+  const char **names = n ? malloc(sizeof *names * (size_t)n) : NULL;
+  for (int i = 0, at = 0; names && i < n; i++) {
+    names[i] = nb.s + at;
+    at += (int)strlen(nb.s + at) + 1;
+  }
+  p->hidden = ctui_wm_filter_hide(f, page, names, names ? n : 0, &p->hide_css);
+  free(names);
+  free(nb.s);
+  *len = p->hide_css.len;
+  return p->hidden ? p->hide_css.s : NULL;
 }
 
 /* --- the scripts' linked scripts --- */

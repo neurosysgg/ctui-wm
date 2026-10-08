@@ -92,6 +92,25 @@ typedef struct {
 /* the rules' strings, allocated in chunks and freed together */
 typedef struct FILTER_CHUNK FILTER_CHUNK;
 
+/* an element hiding rule (##, #@#: filter_hide.c) */
+typedef struct {
+  char *sel;     /* the CSS selector */
+  char *domains; /* as FILTER_MORE's (comma's names), NULL: everywhere */
+  unsigned exception : 1;
+} FILTER_HIDE_RULE;
+
+/* the element hiding rules: a site's by each domain it names (its
+ * exceptions too), the generic ones by their leading .class / #id (keys)
+ * or none (any: on every page), the generic exceptions by selector */
+typedef struct {
+  FILTER_HIDE_RULE *rules;
+  int n, cap;
+  FILTER_MAP sites, keys, except;
+  int any;
+  FILTER_LINK *links;
+  int nlinks, caplinks;
+} FILTER_HIDES;
+
 struct CTUI_WM_FILTER {
   FILTER_RULE *rules;
   int n, cap;
@@ -103,6 +122,7 @@ struct CTUI_WM_FILTER {
   int nsources;
   char **bad; /* $badfilter rules' texts without it */
   int nbad;
+  FILTER_HIDES hides;
 };
 
 /* uBlock Origin's !#if / !#else / !#endif, nested (an expression of
@@ -115,6 +135,32 @@ typedef struct {
 int ctui_wm_filter_ifs_line(FILTER_IFS *ifs, const char *s, size_t n);
 /* the lines here are read (no !#if around them is false) */
 int ctui_wm_filter_ifs_on(const FILTER_IFS *ifs);
+
+/* list (domain= / to=; NULL: any) holds host (lower case, hn bytes; its
+ * site for entities): one named and none excluded */
+int ctui_wm_filter_listed(const char *list, const char *host, size_t hn,
+                          const char *site);
+/* the keys a page (host, hn bytes, lower case; its site) is found by in a
+ * by-domain map: its host and each above it, each as an entity too
+ * (google.*) */
+void ctui_wm_filter_page_keys(const char *host, size_t hn, const char *site,
+                              void (*fn)(void *ctx, uint64_t key), void *ctx);
+/* the $generichide / $specifichide / $elemhide that hold on page (its
+ * address): FILTER_HIDE_* */
+int ctui_wm_filter_hide_bits(const CTUI_WM_FILTER *f, const char *page);
+
+/* n bytes of s kept with f's rules (NUL-ended; NULL without memory) */
+char *ctui_wm_filter_keep(CTUI_WM_FILTER *f, const char *s, size_t n);
+/* key's chain head in m, made if it wasn't there (-1 empty): NULL
+ * without memory; key's head in m (-1 none) */
+int *ctui_wm_filter_slot(FILTER_MAP *m, uint64_t key);
+int ctui_wm_filter_get(const FILTER_MAP *m, uint64_t key);
+/* an element hiding line (n bytes, trimmed: DOMAINS##SEL, DOMAINS#@#SEL,
+ * the rest of the # kinds) into f: 0 taken, 1 left out (procedural,
+ * scriptlets, HTML filtering, a selector that could break out of its
+ * rule), -1 without memory */
+int ctui_wm_filter_hide_add(CTUI_WM_FILTER *f, const char *s, size_t n);
+void ctui_wm_filter_hide_free(CTUI_WM_FILTER *f);
 
 /* a string's hash for the index (never 0) */
 uint64_t ctui_wm_filter_hash(const char *s, size_t n);

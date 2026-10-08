@@ -49,6 +49,32 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   for (size_t i = 0; i < sizeof URLS / sizeof *URLS; i++) {
     check(f, URLS[i]);
   }
+  /* element hiding: each line one rule hiding one selector, nothing in it
+   * that could end the rule or start another */
+  static const char *const NAMES[] = {".ad", "#top", ".banner", ".x"};
+  for (size_t p = 0; p < sizeof PAGES / sizeof *PAGES; p++) {
+    CTUI_BUF css = {0};
+    int k = ctui_wm_filter_hide(f, PAGES[p], NAMES, 4, &css);
+    int lines = 0;
+    for (char *l = css.s; l && *l;) {
+      char *e = strchr(l, '\n');
+      FUZZ_CHECK(e, "a rule not ended");
+      *e = '\0';
+      size_t ln = strlen(l);
+      static const char TAIL[] = "{display:none!important}";
+      int whole =
+          ln > sizeof TAIL - 1 && !strcmp(l + ln - (sizeof TAIL - 1), TAIL);
+      if (whole) {
+        l[ln - (sizeof TAIL - 1)] = '\0'; /* the selector */
+      }
+      FUZZ_CHECK(whole && !strpbrk(l, "{};"),
+                 "a hiding rule that's more than one: %s", l);
+      lines++;
+      l = e + 1;
+    }
+    FUZZ_CHECK(lines == k, "%d rules said, %d written", k, lines);
+    free(css.s);
+  }
   /* an address from the input's last bytes */
   size_t k = size > 200 ? size - 200 : 0;
   char *url = malloc(size - k + 1);

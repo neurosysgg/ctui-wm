@@ -2,6 +2,7 @@
 #define CTUI_WM_WEB_FILTER_H
 
 #include "web/fetch.h"
+#include "json/buf.h"
 
 #include <stddef.h>
 
@@ -63,7 +64,7 @@ enum {
 /* the counts of what a list held */
 typedef struct {
   int rules;    /* taken: blocking ones and exceptions */
-  int cosmetic; /* element hiding, left for privacy-v1's pv4 */
+  int cosmetic; /* element hiding taken (##, #@#) */
   int skipped;  /* an option not known, a regex POSIX can't say, a
                    broken line */
 } CTUI_WM_FILTER_COUNTS;
@@ -110,6 +111,23 @@ int ctui_wm_filter_app_list(int i, CTUI_WM_FILTER_COUNTS *c);
 /* the built-in list turned on / off in the user's file (written, made
  * with a comment saying how if it wasn't there): 0, or -1 */
 int ctui_wm_filter_set_default(const char *path, int on);
+
+/* --- element hiding (filter_hide.c; privacy-v1 pv4) ---
+ *
+ * uBlock Origin's cosmetic rules: `example.com,~www.example.com##SEL`
+ * (a site's own; entities too: google.*), `##SEL` (on every page; one
+ * whose selector starts with a .class or an #id only where the page has
+ * it), `#@#SEL` exceptions (generic, or a site's), and `@@||site^$
+ * generichide / specifichide / elemhide` turning them off on a page. The
+ * rest of the # kinds (#?# procedural, #$#, ##+js scriptlets, ##^ HTML
+ * filtering) and selectors with uBlock Origin's own pseudo-classes
+ * (:has-text, :upward, ...) are left out (counted: skipped). */
+
+/* the sheet hiding what the rules name on page (its address) for a tree
+ * holding the classes and ids names (".cls", "#id"; n of them): a rule
+ * "SEL{display:none!important}" each, appended to css. How many */
+int ctui_wm_filter_hide(const CTUI_WM_FILTER *f, const char *page,
+                        const char *const *names, int n, CTUI_BUF *css);
 
 /* --- subscribed lists (filter_lists.c; privacy-v1 pv3) ---
  *
