@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 170: **a DAW of our own, studied** (`ctui-daw's notes/daw.md`, the
+user's question: which pieces are missing, and is µOS's generator work
+reusable?). Two read-only surveys (µOS's utone / utracker / webSynth;
+our audio stack across ctui-wm, ctui-mus, c-µdsp, ctui, ctui-rs) plus
+checks here: µOS's `osc`, `song`, `fx`, `sampler`, `wavout` include only
+`<stdint.h>`, MIT, build with `-Wpedantic` warning-free on Linux, host
+tests 110/110 and 16/16 (`-D_DEFAULT_SOURCE` for `M_PI`; utracker's
+test also needs fx.c + sampler.c + osc.c, its build comment says
+otherwise). This machine: PipeWire 1.6.9 (48 kHz, quantum 1024, min
+32), pipewire-jack is the system libjack, rtkit, full preemption, lv2 +
+lilv but no LV2 plugins, no CLAP; PipeWire MIDI is UMP now. The user's
+calls: a separate repo, sound design first (the workflow after
+Ableton's Arrangement view), own C effects + an eventual VST bridge,
+third-party plugins eventually, the I/O APIs weighed (`pw_filter`
+first recommended, in the note).
+
 Session 169, part 6: **pv6 built: privacy-v1 done** (user-confirmed: "confirmed working"). Trust: an
 `@@...$document` exception holding for a page's address
 (`ctui_wm_filter_trusted()`; `ndoc` counts them, so lists without any

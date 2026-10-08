@@ -6,7 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-08, session 169)
+## State (2026-10-08, session 170)
+
+Session 170 (HISTORY.md): **a DAW of our own studied**
+(`notes/daw.md`; nothing built): the inventory (ctui-audio's
+record/play/edit, ctui-mus's RT primitives, c-µdsp's meters, µOS's
+utone oscillators and utracker's song / sampler / effects -- those lift
+as they are, their host tests pass natively), the 13 pieces missing,
+the order d0-d6. The user's calls: **a separate repo (`ctui-daw`),
+audio / sound design first, the workflow after Ableton's Arrangement
+view, own C effects with an eventual VST bridge, third-party plugins
+eventually**; I/O weighed: `pw_filter` first (recommended), a JACK
+adapter later. Open: libraries vs. own code for resampling / stretch /
+GM, utracker's future in µOS, the DSP blocks' home (c-µdsp or
+ctui-daw). **Next: the user's pick** (d0 when the DAW comes up).
 
 Session 169 (HISTORY.md): **ctui-web privacy-v1, planned and done,
 user-confirmed** (the pile's item; the user's calls in; pv1-pv6 each committed): the

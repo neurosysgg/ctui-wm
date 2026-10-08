@@ -45,7 +45,10 @@ and the authors' scripts (web v2a-c, nothing built), `partitions.md`
 a partition manager of our own (`ctui-parts` over UDisks2: effort and
 danger; p0-p3, nothing built), `rust-bridge.md` Rust crates behind
 the plugin ABI (storytold's Craft apps: what's worth taking, the
-bridge's rules from a measured prototype; r0-r4, nothing built).
+bridge's rules from a measured prototype; r0-r4, nothing built),
+`daw.md` a DAW of our own (`ctui-daw`, its own repo: what exists here,
+in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6,
+nothing built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
