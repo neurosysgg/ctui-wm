@@ -1914,6 +1914,26 @@ Estimate: a session each.
 
 ## Session log
 
+Session 169, part 6: **pv6 built: privacy-v1 done.** Trust: an
+`@@...$document` exception holding for a page's address
+(`ctui_wm_filter_trusted()`; `ndoc` counts them, so lists without any
+pay nothing) turns the lists off on it -- match / match_all, hide,
+clean, redirect all ask. `ctui_wm_filter_trust(path, site, on)` adds /
+removes "@@||SITE^$document" (the registrable site) in the user's file.
+ctui-web: F (and Edit > Filters Off for This Site, checked) toggles it
+for the shown page's site and fetches it again; the status line says
+"filters off here (F)"; a list's own trust isn't the user's to undo
+(said). The blocked page gets "Trust this site" (`about:blocked?trust=`,
+taken only from that blocked page, through the page's `trust` hook the
+app sets) beside Go there anyway. F12's Network: `b` shows only the
+blocked rows. Tests: filter 37 (trusted: nothing blocked / hidden /
+cleaned / stood in for; the file's line added once, removed, the rules
+kept), pagescripts 113 (Trust this site through the hook; trust is by
+site: www.example.test with it), webmenus 43. 4990/0, SAN filter +
+pagescripts, lint 0, fuzz 2 min; live: F on a page with a blocked sheet
+let it in, F again blocked it, the file back as it was. Installed for
+the user. Left for after v1: PLAN.md "ctui-web privacy, after v1".
+
 Session 169, part 5: **pv5 built**: `$removeparam` and `$redirect`
 stand-ins. `ctui_wm_filter_clean()`: each query parameter looked up by
 its name among the rules naming it (`rp_names`, indexed apart from the

@@ -39,6 +39,7 @@ static CTUI_WM_WEB_STATE menu_state(void) {
                              .source = ctui_wm_web_br_pg()->source,
                              .tree = ctui_wm_inspector_shape() & 1,
                              .logins = ctui_wm_web_br_logins_count(),
+                             .trusted = ctui_wm_web_br_filters_off(),
                              .pages = pages,
                              .npages = g_wv->page.cur.url ? n : 0,
                              .here = here,
@@ -355,6 +356,9 @@ void ctui_wm_web_br_menu_act(int act, int arg) {
     break;
   case CTUI_WM_WEB_ACT_COOKIES:
     ctui_wm_web_br_site_ask();
+    break;
+  case CTUI_WM_WEB_ACT_TRUST:
+    ctui_wm_web_br_filters_toggle();
     break;
   case CTUI_WM_WEB_ACT_COPY:
     if (ctui_wm_page_link(ctui_wm_web_br_pg(), url, sizeof url) == 0) {

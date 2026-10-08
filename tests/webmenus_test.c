@@ -168,13 +168,15 @@ static void test_menus(void) {
   st.shown = 0;
   st.npages = 0;
   ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_EDIT, &st);
-  CTUI_TEST_ASSERT(mb.n == 4 && mb.sel == -1 &&
+  CTUI_TEST_ASSERT(mb.n == 5 && mb.sel == -1 &&
                        mb.items[2].act == CTUI_WM_WEB_ACT_COOKIES &&
                        (mb.items[2].flags & CTUI_WM_WEB_ITEM_OFF) &&
                        mb.items[3].act == CTUI_WM_WEB_ACT_LOGINS &&
-                       (mb.items[3].flags & CTUI_WM_WEB_ITEM_OFF),
-                   "nothing shown: Edit's Copy, Cookies and Fill Saved Login "
-                   "greyed, no cursor");
+                       (mb.items[3].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       mb.items[4].act == CTUI_WM_WEB_ACT_TRUST &&
+                       (mb.items[4].flags & CTUI_WM_WEB_ITEM_OFF),
+                   "nothing shown: Edit's Copy, Cookies, Fill Saved Login and "
+                   "Filters Off greyed, no cursor");
   st.logins = 2;
   ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_EDIT, &st);
   CTUI_TEST_ASSERT(!(mb.items[3].flags & CTUI_WM_WEB_ITEM_OFF),

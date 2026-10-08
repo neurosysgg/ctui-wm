@@ -402,6 +402,7 @@ void ctui_wm_web_br_tab_setup(CTUI_WM_WEB_TAB *t) {
   }
   t->wv.page.src = &g_source;
   t->wv.page.local = local_page;
+  t->wv.page.trust = ctui_wm_web_br_trust_url;
   t->wv.page.aim = top_aim;
   t->wv.page.aim_ctx = t;
   t->wv.blank = blank_tab;

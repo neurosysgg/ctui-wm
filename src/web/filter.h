@@ -108,6 +108,13 @@ void ctui_wm_filter_app_counts(CTUI_WM_FILTER_COUNTS *def,
 /* the counts of subscribed list i (as ctui_wm_filter_lists_read()
  * orders them; none kept yet: zeros): 0, or -1 past the last */
 int ctui_wm_filter_app_list(int i, CTUI_WM_FILTER_COUNTS *c);
+/* page (its address) trusted: an exception for it as a document
+ * (@@||site^$document, uBlock Origin's way) -- the lists do nothing on
+ * it: nothing blocked, hidden, cleaned or stood in for */
+int ctui_wm_filter_trusted(const CTUI_WM_FILTER *f, const char *page);
+/* site ("example.org") trusted (on) or not in the user's file at path:
+ * its "@@||site^$document" line added / removed. 0, or -1 */
+int ctui_wm_filter_trust(const char *path, const char *site, int on);
 /* the built-in list turned on / off in the user's file (written, made
  * with a comment saying how if it wasn't there): 0, or -1 */
 int ctui_wm_filter_set_default(const char *path, int on);

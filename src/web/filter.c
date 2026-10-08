@@ -1159,6 +1159,64 @@ static void folders(const char *path) {
   }
 }
 
+/* the user's trust in site: its line in their file */
+static void trust_line(const char *site, char *out, size_t cap) {
+  snprintf(out, cap, "@@||%s^$document", site);
+}
+
+int ctui_wm_filter_trust(const char *path, const char *site, int on) {
+  char line[300];
+  trust_line(site, line, sizeof line);
+  size_t n = 0;
+  char *old = slurp(path, &n);
+  int had = 0;
+  for (size_t i = 0; old && i < n;) {
+    size_t e = i;
+    while (e < n && old[e] != '\n') {
+      e++;
+    }
+    had |= e - i == strlen(line) && !strncmp(old + i, line, e - i);
+    i = e + 1;
+  }
+  if (had == on) {
+    free(old);
+    return 0;
+  }
+  char tmp[4096];
+  if (snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp) {
+    free(old);
+    return -1;
+  }
+  folders(path);
+  FILE *fp = fopen(tmp, "w");
+  if (!fp) {
+    free(old);
+    return -1;
+  }
+  for (size_t i = 0; old && i < n;) {
+    size_t e = i;
+    while (e < n && old[e] != '\n') {
+      e++;
+    }
+    if (on || e - i != strlen(line) || strncmp(old + i, line, e - i)) {
+      fwrite(old + i, 1, e - i, fp);
+      fputc('\n', fp);
+    }
+    i = e + 1;
+  }
+  if (on) {
+    fprintf(fp, "%s\n", line);
+  }
+  free(old);
+  int bad = ferror(fp);
+  bad |= fclose(fp) != 0;
+  if (bad || rename(tmp, path) != 0) {
+    remove(tmp);
+    return -1;
+  }
+  return 0;
+}
+
 int ctui_wm_filter_set_default(const char *path, int on) {
   static const char HEAD[] =
       "! ctui-web's filters: yours, beside the built-in list (`ctui-web\n"

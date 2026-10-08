@@ -286,6 +286,30 @@ static const char *line_of(const char *t, int i, size_t *len) {
   return c;
 }
 
+/* the Network shows only what the filter lists blocked (b) */
+static int g_blocked_only;
+
+/* the Network's row: its request's index in the page's log (-1 none) */
+static int net_req(const CTUI_WM_PAGE *pg, int row) {
+  if (!g_blocked_only) {
+    return row < pg->nreqs ? row : -1;
+  }
+  for (int i = 0; i < pg->nreqs; i++) {
+    if (pg->reqs[i].rule && row-- == 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+static int net_rows(const CTUI_WM_PAGE *pg) {
+  int n = 0;
+  for (int i = 0; i < pg->nreqs; i++) {
+    n += !g_blocked_only || pg->reqs[i].rule;
+  }
+  return n;
+}
+
 /* how many rows the current tab has */
 static int tab_rows(void) {
   switch (g_tab) {
@@ -293,7 +317,7 @@ static int tab_rows(void) {
     why_update();
     return lines_of(g_why.s);
   case TAB_NETWORK:
-    return g_in.page->nreqs;
+    return net_rows(g_in.page);
   case TAB_CONSOLE:
     return g_in.page->nmsgs;
   default:
@@ -335,8 +359,14 @@ static int list_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     *at = *at < 0 ? 0 : *at;
     return 1;
   }
-  if (list && g_cur[g_tab] < n) {
-    const char *url = g_in.page->reqs[g_cur[g_tab]].url;
+  if (list && ch == 'b') {
+    g_blocked_only = !g_blocked_only;
+    g_cur[g_tab] = g_top[g_tab] = 0;
+    return 1;
+  }
+  int q = list ? net_req(g_in.page, g_cur[g_tab]) : -1;
+  if (q >= 0) {
+    const char *url = g_in.page->reqs[q].url;
     if (kp->type == CTUI_KEY_ENTER && url && g_in.open) {
       g_in.open(url);
       return 1;
@@ -791,7 +821,8 @@ void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (g_tab == TAB_NETWORK) {
-    int n = pg->nreqs, *cur = &g_cur[TAB_NETWORK], *top = &g_top[TAB_NETWORK];
+    int n = net_rows(pg), *cur = &g_cur[TAB_NETWORK],
+        *top = &g_top[TAB_NETWORK];
     *cur = *cur >= n ? (n ? n - 1 : 0) : *cur;
     if (*cur < *top) {
       *top = *cur;
@@ -799,7 +830,7 @@ void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       *top = *cur - h + 1;
     }
     for (int r = 0; r < h && *top + r < n; r++) {
-      const CTUI_WM_PAGE_REQ *q = &pg->reqs[*top + r];
+      const CTUI_WM_PAGE_REQ *q = &pg->reqs[net_req(pg, *top + r)];
       int on = *top + r == *cur;
       char head[64], size[16], when[16];
       size_text(q->len, size, sizeof size);
@@ -857,8 +888,10 @@ void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     if (!n) {
       int at = x0;
-      const char *s = "nothing fetched for this page (it came from the "
-                      "history, or isn't a page)";
+      const char *s = g_blocked_only
+                          ? "nothing blocked on this page (b: everything)"
+                          : "nothing fetched for this page (it came from the "
+                            "history, or isn't a page)";
       put(self, comp, 1, &at, w, s, strlen(s), &dim);
     }
     return;
@@ -976,9 +1009,10 @@ const char *ctui_wm_inspector_hint(int wide) {
                                      : "Enter change it · Esc back";
   }
   if (g_open && g_focus && g_tab == TAB_NETWORK) {
-    return wide ? "↑↓ move · Enter show it · y copy URL · 1-4 tabs · d dock "
-                  "· Tab page · t close"
-                : "Enter show · y copy · 1-4 tabs · d dock · t close";
+    return wide
+               ? "↑↓ move · Enter show it · y copy URL · b only the blocked "
+                 "· 1-4 tabs · d dock · Tab page · t close"
+               : "Enter show · y copy · b blocked · 1-4 tabs · d dock · t close";
   }
   if (g_open && g_focus && g_tab != TAB_ELEMENTS) {
     return wide ? "↑↓ scroll · 1-4 tabs · d dock · Tab page · t close"

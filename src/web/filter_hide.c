@@ -344,7 +344,7 @@ static void site_key(void *ctx, uint64_t key) {
 
 int ctui_wm_filter_hide(const CTUI_WM_FILTER *f, const char *page,
                         const char *const *names, int n, CTUI_BUF *css) {
-  if (!f || !page || !f->hides.n) {
+  if (!f || !page || !f->hides.n || ctui_wm_filter_trusted(f, page)) {
     return 0;
   }
   char host[256], site[128] = "";

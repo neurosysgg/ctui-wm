@@ -546,6 +546,7 @@ static void escaped(CTUI_BUF *b, const char *s) {
 }
 
 #define GO_ANYWAY "about:blocked?go="
+#define TRUST_SITE "about:blocked?trust="
 
 /* the page itself kept from loading by rule (why): a page saying so
  * shown at url, with a link to go there this once */
@@ -567,8 +568,21 @@ static int show_blocked(CTUI_WM_PAGE *p, const char *url, const char *why,
       ctui_buf_printf(&b, "%%%02X", *s);
     }
   }
+  ctui_buf_printf(&b, "%s", "\">Go there anyway</a> (this once)</p>");
+  if (p->trust) {
+    ctui_buf_printf(&b, "%s", "<p><a href=\"" TRUST_SITE);
+    for (const unsigned char *s = (const unsigned char *)url; *s; s++) {
+      if (isalnum(*s) || strchr("-._~", *s)) {
+        ctui_buf_add(&b, (const char *)s, 1);
+      } else {
+        ctui_buf_printf(&b, "%%%02X", *s);
+      }
+    }
+    ctui_buf_printf(&b, "%s",
+                    "\">Trust this site</a> (the filter lists do nothing on "
+                    "it; F on any of its pages turns them on again)</p>");
+  }
   ctui_buf_printf(&b, "%s",
-                  "\">Go there anyway</a> (this once)</p>"
                   "<p>Backspace goes back. <code>ctui-web filters test "
                   "URL</code> says which rule blocks an address.</p>");
   if (show_html(p, url, b, push_cur) != 0) {
@@ -579,10 +593,11 @@ static int show_blocked(CTUI_WM_PAGE *p, const char *url, const char *why,
   return 0;
 }
 
-/* GO_ANYWAY's address (from the blocked page) into out: 0, or -1 */
+/* GO_ANYWAY's / TRUST_SITE's address (from the blocked page) into out:
+ * 0, or -1 */
 static int go_anyway(const char *url, char *out, size_t cap) {
   size_t o = 0;
-  for (const char *s = url + sizeof GO_ANYWAY - 1; *s; s++) {
+  for (const char *s = strchr(url, '=') + 1; *s; s++) {
     if (o + 1 >= cap) {
       return -1;
     }
@@ -603,15 +618,18 @@ static int go_anyway(const char *url, char *out, size_t cap) {
  * shown one going onto the back stack when it comes (push_cur) */
 static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
                      const char *body, size_t len, const char *type) {
-  if (!strncmp(url, GO_ANYWAY, sizeof GO_ANYWAY - 1)) {
-    /* the blocked page's own link only: the page it says, this once */
+  int trust = !strncmp(url, TRUST_SITE, sizeof TRUST_SITE - 1);
+  if (trust || !strncmp(url, GO_ANYWAY, sizeof GO_ANYWAY - 1)) {
+    /* the blocked page's own links only: the page it says, this once --
+     * or its site trusted from now on */
     char go[4096];
     if (body || !p->shows_blocked || !p->cur.url ||
-        go_anyway(url, go, sizeof go) != 0 || strcmp(go, p->cur.url)) {
+        go_anyway(url, go, sizeof go) != 0 || strcmp(go, p->cur.url) ||
+        (trust && (!p->trust || p->trust(p->trust_ctx, go) != 0))) {
       return -1;
     }
     free(p->pass);
-    p->pass = strdup(go);
+    p->pass = trust ? NULL : strdup(go);
     return fetch_doc(p, go, 0, cache, NULL, 0, NULL);
   }
   if (!is_web(url) && (!is_file(url) || body)) {
@@ -803,7 +821,8 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
     return 0;
   }
   if (!is_web(url) && !is_file(url) && !p->local &&
-      strncmp(url, GO_ANYWAY, sizeof GO_ANYWAY - 1)) {
+      strncmp(url, GO_ANYWAY, sizeof GO_ANYWAY - 1) &&
+      strncmp(url, TRUST_SITE, sizeof TRUST_SITE - 1)) {
     return -1;
   }
   p->refreshes = 0;

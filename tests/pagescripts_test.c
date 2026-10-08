@@ -1119,6 +1119,18 @@ static void test_filter_rules(void) {
                    "... on again, the user's rules kept");
 }
 
+/* the app's trust hook: the site trusted in the test's filters file */
+static const char *g_trust_path;
+static int trust_hook(void *ctx, const char *url) {
+  (void)ctx;
+  char site[128];
+  if (ctui_wm_cookies_url_site(url, site, sizeof site) != 0 ||
+      ctui_wm_filter_trust(g_trust_path, site, 1) != 0) {
+    return -1;
+  }
+  return ctui_wm_filter_open(g_trust_path);
+}
+
 /* the filters on all a page fetches (privacy-v1 pv2): its sheets and
  * pictures (each logged once, with its rule), the page itself (the
  * blocked page, its "go there anyway" taken from it alone) */
@@ -1199,6 +1211,25 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
                        p->hidden == 1,
                    "element hiding: over the page's own !important (the "
                    "user's origin)");
+  /* the blocked page's "Trust this site" (the app's hook; by site: all
+   * of example.test from now on) */
+  g_trust_path = path;
+  p->trust = trust_hook;
+  ctui_wm_page_open(p, "https://blocked.example.test/");
+  pump(p, NULL);
+  int offered = p->shows_blocked && has_line(p, "Trust this site");
+  ctui_wm_page_open(p, "about:blocked?trust=https%3A%2F%2Fblocked.example."
+                       "test%2F");
+  pump(p, NULL);
+  CTUI_TEST_ASSERT(offered && g_ads_asked == 2 && !p->shows_blocked &&
+                       has_line(p, "the blocked site's page itself") &&
+                       ctui_wm_filter_trusted(ctui_wm_filter_app(),
+                                              "https://blocked.example."
+                                              "test/"),
+                   "Trust this site: the app's hook trusts it, the page "
+                   "comes");
+  p->trust = NULL;
+
   unlink(path);
   ctui_wm_filter_close();
 }

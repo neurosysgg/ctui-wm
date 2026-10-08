@@ -216,6 +216,7 @@ int ctui_wm_filter_index(CTUI_WM_FILTER *f, int i) {
     f->nrp += rc == 0;
     return rc;
   }
+  f->ndoc += r->table == FILTER_ALLOW && (r->types & CTUI_WM_FILTER_DOCUMENT);
   if (rule_host(r, &key)) {
     rc = link(f, ctui_wm_filter_slot(&x->hosts, key), i);
   } else if (rule_token(r, &key)) {
@@ -554,9 +555,29 @@ static int named(const CTUI_WM_FILTER *f, int hit, char *why, size_t cap) {
   return hit != INT_MAX;
 }
 
+int ctui_wm_filter_trusted(const CTUI_WM_FILTER *f, const char *page) {
+  if (!f || !f->ndoc || !page || !*page) {
+    return 0;
+  }
+  size_t n = strlen(page);
+  char stack[2048];
+  char *lower = lowered(page, n, stack, sizeof stack);
+  if (!lower) {
+    return 0;
+  }
+  CTX c;
+  context(&c, page, lower, page, CTUI_WM_FILTER_DOCUMENT);
+  BEST b = {INT_MAX, INT_MAX};
+  scan(f, FILTER_ALLOW, &c, earliest, &b);
+  if (lower != stack) {
+    free(lower);
+  }
+  return b.best != INT_MAX || b.imp != INT_MAX;
+}
+
 int ctui_wm_filter_match(const CTUI_WM_FILTER *f, const char *url,
                          const char *page, int type, char *why, size_t cap) {
-  if (!f || !f->n || !url) {
+  if (!f || !f->n || !url || ctui_wm_filter_trusted(f, page)) {
     return 0;
   }
   size_t n = strlen(url);
@@ -586,7 +607,7 @@ int ctui_wm_filter_match(const CTUI_WM_FILTER *f, const char *url,
 int ctui_wm_filter_match_all(const CTUI_WM_FILTER *f, const char *url,
                              const char *page, int type, char *why,
                              size_t cap) {
-  if (!f || !f->n || !url) {
+  if (!f || !f->n || !url || ctui_wm_filter_trusted(f, page)) {
     return 0;
   }
   size_t n = strlen(url);
@@ -690,7 +711,7 @@ int ctui_wm_filter_clean(const CTUI_WM_FILTER *f, const char *url,
     said[0] = '\0';
   }
   const char *q = url ? strchr(url, '?') : NULL;
-  if (!f || !q || !f->nrp) {
+  if (!f || !q || !f->nrp || ctui_wm_filter_trusted(f, page ? page : url)) {
     return 0;
   }
   size_t n = strlen(url);
@@ -761,7 +782,7 @@ int ctui_wm_filter_clean(const CTUI_WM_FILTER *f, const char *url,
 const char *ctui_wm_filter_redirect(const CTUI_WM_FILTER *f, const char *url,
                                     const char *page, int type, char *why,
                                     size_t cap) {
-  if (!f || !f->n || !url) {
+  if (!f || !f->n || !url || ctui_wm_filter_trusted(f, page)) {
     return NULL;
   }
   size_t n = strlen(url);

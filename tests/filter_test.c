@@ -681,12 +681,62 @@ static void test_clean(void) {
   ctui_wm_filter_free(f);
 }
 
+/* a site trusted (@@||site^$document): the lists do nothing on it */
+static void test_trust(void) {
+  CTUI_WM_FILTER *f = list("@@||trust.test^$document\n"
+                           "||ads.test^\n"
+                           "##.ad\n"
+                           "$removeparam=x\n"
+                           "||ga.test/a.js$script,redirect=noop.js\n"
+                           "@@||ads.test/ok\n",
+                           NULL);
+  const char *tp = "https://www.trust.test/a";
+  char out[256];
+  static const char *const NAMES[] = {".ad"};
+  CTUI_TEST_ASSERT(
+      ctui_wm_filter_trusted(f, tp) && !ctui_wm_filter_trusted(f, PG) &&
+          !ctui_wm_filter_trusted(f, "https://ads.test/ok") &&
+          !blocks(f, "https://ads.test/x", tp, S) &&
+          blocks(f, "https://ads.test/x", PG, S) &&
+          !hidden(f, tp, NAMES, 1, ".ad") && hidden(f, PG, NAMES, 1, ".ad") &&
+          cleaned(f, "https://www.trust.test/a?x=1", tp, out, sizeof out, NULL,
+                  0) == 0 &&
+          !ctui_wm_filter_redirect(f, "https://ga.test/a.js", tp, S, NULL, 0),
+      "a trusted site: nothing blocked, hidden, cleaned or "
+      "stood in for on its pages (an exception without "
+      "$document isn't trust)");
+  ctui_wm_filter_free(f);
+  char dir[64] = "/tmp/filtertrust-XXXXXX", path[128];
+  if (!mkdtemp(dir)) {
+    return;
+  }
+  snprintf(path, sizeof path, "%s/filters", dir);
+  put_file(dir, "filters", "||ads.test^\n");
+  int ok = ctui_wm_filter_trust(path, "trust.test", 1) == 0 &&
+           ctui_wm_filter_trust(path, "trust.test", 1) == 0 &&
+           ctui_wm_filter_open(path) == 0 &&
+           ctui_wm_filter_trusted(ctui_wm_filter_app(), tp) &&
+           ctui_wm_filter_match(ctui_wm_filter_app(), "https://ads.test/", PG,
+                                S, NULL, 0);
+  ok = ok && ctui_wm_filter_trust(path, "trust.test", 0) == 0 &&
+       ctui_wm_filter_open(path) == 0 &&
+       !ctui_wm_filter_trusted(ctui_wm_filter_app(), tp) &&
+       ctui_wm_filter_match(ctui_wm_filter_app(), "https://ads.test/", PG, S,
+                            NULL, 0);
+  CTUI_TEST_ASSERT(ok, "trusted in the user's file (once), and not again, "
+                       "their rules kept");
+  ctui_wm_filter_close();
+  unlink(path);
+  rmdir(dir);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
   test_clean();
   test_hide();
   test_ifs();
   test_lists();
+  test_trust();
   test_types();
   test_parties();
   test_exceptions();

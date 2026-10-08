@@ -121,6 +121,7 @@ struct CTUI_WM_FILTER {
    * those naming none or a regex (rp_other: a chain's head) */
   FILTER_MAP rp_names;
   int rp_other, nrp;
+  int ndoc; /* @@...$document exceptions: sites trusted */
   FILTER_LINK *links;
   int nlinks, caplinks;
   FILTER_CHUNK *chunks;

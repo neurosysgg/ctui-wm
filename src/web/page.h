@@ -259,6 +259,11 @@ typedef struct {
    * anyway" lets through once */
   int filtered, shows_blocked;
   char *pass;
+  /* the app's: the site of url trusted by the user (the blocked page's
+   * "Trust this site"; the filters read again): 0, or -1. NULL: the
+   * page offers none */
+  int (*trust)(void *ctx, const char *url);
+  void *trust_ctx;
   /* the element hiding sheet the shown document was styled with (its
    * rules: hidden) */
   CTUI_BUF hide_css;

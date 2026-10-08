@@ -463,7 +463,9 @@ static int status_what(char *what, size_t cap, int netscape) {
   /* what the filter lists kept the page from fetching */
   char blocked[64] = "";
   int nf = g_wv->page.shows_blocked ? 0 : g_wv->page.filtered;
-  if (nf) {
+  if (ctui_wm_web_br_filters_off()) {
+    snprintf(blocked, sizeof blocked, " — filters off here (F)");
+  } else if (nf) {
     snprintf(blocked, sizeof blocked, " — %d blocked (F12)", nf);
   }
   if (found) {

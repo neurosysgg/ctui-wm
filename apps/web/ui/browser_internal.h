@@ -244,6 +244,14 @@ void ctui_wm_web_br_scripts_init(CTUI_WM_FETCH *fx);
  * scripts_init with those due): 1 taken; once all came, the filters are
  * read again */
 int ctui_wm_web_br_filters_take(CTUI_WM_FETCHED *r);
+/* the shown page's site trusted by the filter lists (@@||site^$document:
+ * they do nothing on it) */
+int ctui_wm_web_br_filters_off(void);
+/* F: the shown page's site trusted or not (the user's filters file), the
+ * page fetched again */
+void ctui_wm_web_br_filters_toggle(void);
+/* the pages' trust hook (the blocked page's "Trust this site") */
+int ctui_wm_web_br_trust_url(void *ctx, const char *url);
 /* reader mode toggled on p (its scripts stopped / let run again when
  * it's the top page's and they're the reason it's shown whole) */
 void ctui_wm_web_br_reader(CTUI_WM_PAGE *p);

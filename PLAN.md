@@ -8,22 +8,17 @@ leaves this file.
 
 ## State (2026-10-08, session 169)
 
-Session 169 (HISTORY.md): **ctui-web privacy-v1 planned** (the pile's
-item; the user's calls in) **and pv1 built, committed** (eb0348d): the filter
-lists indexed (by host, token, domain=), regex rules, uBO's options;
-~119 000 rules of uBO's default lists read in 41 ms, +13.6 MB, a few
-us a match, 0 differ from rule by rule. **pv2 built and committed**: the filters on everything a page fetches (pictures,
-sheets, frames, scripts, the page itself: a blocked page with "Go there
-anyway"), `blk` rows in F12's Network, "— N blocked (F12)" in the status
-line. **pv3 built and committed**: uBO's five lists subscribed (with
-uBO's `!#include` / `!#if`), kept in the state folder, refreshed in the
-background when due; installed for the user with their lists fetched.
-**pv4 built and committed**: element hiding (uBO's `##` rules, a
-sheet of the user's origin a page). **pv5 built and committed**:
-tracking parameters off addresses, `$redirect` stand-ins for scripts
-and their requests. **Next: pv6** (a per-site off switch, the page's
-blocked list).
-
+Session 169 (HISTORY.md): **ctui-web privacy-v1, planned and done**
+(the pile's item; the user's calls in; pv1-pv6 each committed): the
+filter lists indexed (by host, token, domain=; regex rules, uBO's
+options; ~123 000 rules of uBO's five default lists, subscribed and
+kept fresh with their `!#include` / `!#if`) on everything a page
+fetches (a blocked page itself with Go there anyway / Trust this
+site), element hiding (a user-origin sheet), tracking parameters off
+addresses, `$redirect` stand-ins, F to trust a site, F12 Network's blk
+rows (b: only them). Installed for the user (ctui-web only) with the
+lists fetched. **Next: the user's pick** (the pile: ctui-web picture
+speed p4-p6, cookie management / user stylesheets; "after v1" items).
 
 Session 168 (HISTORY.md): **a UI pass over the shell's chrome**
 (gui_overhaul.md "Round 3": what the looks don't draw yet, the user's
@@ -2421,51 +2416,16 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   today), a link's own menu with "Open in New Tab", dragging tabs to
   reorder them.
 
-- **privacy-v1** (user, session 150: "note the full version of this
-  including scripts etc"; **planned session 169, the user's calls in,
-  pv1 built** (HISTORY.md session 169) and committed, **pv2 built** and
-  committed (8e9a27d), **pv3 built** and committed (98a8f3a), **pv4
-  built** and committed, **pv5 built** and committed; next pv6): the filter lists (src/web/filter.c, session 150: a
-  built-in default + the user's file, on linked scripts and the scripts'
-  requests, matched rule by rule) grown into uBlock Origin's whole.
-  Found while planning: no `Referer` is ever sent (plugins/net, and
-  `document.referrer` is ""), so trimming it is moot; the fingerprint
-  surfaces are already flat (navigator generic, 1 core, no plugins,
-  DPR 1) -- left: `screen` = the viewport, and the HTTP User-Agent
-  `ctui-wm` vs the scripts' `ctui-web`. The user's calls (session 169):
-  uBO's default subscriptions (EasyList, EasyPrivacy, Peter Lowe's,
-  uBlock filters + uBlock Privacy; fetched at run time, never shipped;
-  their scriptlets `##+js` counted and left out); element hiding generic
-  + site-specific (procedural `#?#` counted, left out); a blocked page
-  itself gets a "blocked" page naming the rule, with Go anyway / trust
-  the site; cookie management stays its own item after. Steps:
-  - pv1 (built, session 169): an index -- network rules bucketed by host (`||host^` with no
-    path: a hash of host suffixes) and by a token of their pattern (the
-    longest run of letters/digits not next to a `*`), the address's
-    tokens looked up; regex rules (regcomp; what doesn't compile
-    skipped), `$important` (over exceptions), `$badfilter`,
-    `$document` / `$all`, `$redirect(-rule)` / `$removeparam` parsed
-    for pv5; measured against EasyList + EasyPrivacy (parse time, MB,
-    a match in us).
-  - pv2 (built, session 169; not yet: a redirect hop to a blocked
-    host): on every fetch -- pictures, sheets, frames, the page itself
-    (the blocked page); F12's Network marks a blocked row with its
-    rule; a count in the status bar.
-  - pv3 (built, session 169; `!#if` and `!#include` too): subscriptions -- a `lists` file in the state folder, each
-    list kept in `lists/`, refreshed in the background past its
-    `! Expires:` (default 4 days), the kept copy offline; `ctui-web
-    filters subscribe URL | unsubscribe | update`.
-  - pv4 (built, session 169; later: the keyless generic selectors
-    cost the cascade 7-24 ms a page): element hiding -- a site's own `##` rules as a sheet
-    (`display: none !important`), the generic ones by id / class
-    (hashes checked per element), `#@#`, `$generichide` / `$elemhide`.
-  - pv5 (built, session 169; stand-ins for scripts and their requests,
-    not pictures / frames): `$removeparam` + a built-in list of tracking parameters
-    (utm_*, fbclid, gclid, ...) off links and navigations; `$redirect`
-    to built-in stand-ins (noop.js, noop.txt, a 1x1 gif / png).
-  - pv6: a per-site off switch (menu + key; `@@||site^$document` in
-    the user's file, as uBO's trusted sites) and the page's blocked
-    list.
+- **ctui-web privacy, after v1** (privacy-v1 done, session 169,
+  HISTORY.md; not planned): a redirect hop to a blocked host (the
+  fetcher follows it inside, unjudged); the keyless generic hiding
+  selectors cost the cascade 7-24 ms a page (index them by tag /
+  attribute, or keep the parsed sheet across restyles); `$removeparam`
+  on a frame judged by its own address, not its top page's; stand-ins
+  for pictures / frames (blocked now, the same on screen); a view
+  listing the trusted sites; the HTTP User-Agent (`ctui-wm`) vs the
+  scripts' `ctui-web`, `screen` = the viewport (fingerprinting);
+  cookie management (its own item above).
 
 - **Qobuz** (moved up, the user, session 129: they have a subscription
   now): **next after ctui-web** -- the 90s-browser n phases' leftovers

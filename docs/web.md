@@ -454,7 +454,12 @@ where you've said so.
   (a host's own, `||tracker.example^`, or one saying `$document`) isn't
   fetched either: a page saying so, with the rule, takes its place at
   its address, and its **Go there anyway** link fetches it this once
-  (Backspace goes back; gone back to again, it's asked about again).
+  (Backspace goes back; gone back to again, it's asked about again), or
+  **Trust this site**. A trusted site -- `F` on any of its pages, or
+  Edit > Filters Off for This Site; an `@@||site^$document` line in your
+  file, uBlock Origin's way -- gets nothing blocked, hidden, cleaned or
+  stood in for (the status line: "filters off here (F)"); `F` again
+  turns them on.
   The lists: uBlock Origin's defaults, subscribed (uBlock filters and
   uBlock Privacy -- their `!#include` files in, their `!#if` blocks for
   other browsers left out --, EasyList, EasyPrivacy, Peter Lowe's), a
@@ -586,6 +591,7 @@ rule; pictures aren't fetched there).
 | Esc | stop a page coming; else close the console, then clear what's marked |
 | ctrl+d | bookmark the page |
 | K | the site's cookies: keep signed in, this session, never, sign out |
+| F | the filter lists off for the site (trusted: nothing blocked, hidden or cleaned on its pages) and on again |
 | p | a saved login filled into the page's login form (`ctui-web passwords zen` first) |
 | ctrl+t | a new tab: the home page, the address bar waiting |
 | ctrl+w | close the tab (the last one stays) |
@@ -650,7 +656,8 @@ pointer marked "on hover"), then what came of them (display, colours,
 font, margins and padding, width); **Network**, what the page asked for
 -- the document, its sheets, its pictures, its scripts' --, each with its
 status, kind, size and time (or `cache`), or `blk` and the filter rule
-that kept it from being fetched: Enter shows one, `y` copies its URL;
+that kept it from being fetched (`b`: only those): Enter shows one, `y`
+copies its URL;
 **Console**, what went wrong (a sheet or picture missing, not what it
 says, one that couldn't be decoded; the page itself failing).
 

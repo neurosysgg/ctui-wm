@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 /* a box of ours open: the question (ASK), or a script waiting on its
@@ -406,6 +407,57 @@ void ctui_wm_web_br_scripts_init(CTUI_WM_FETCH *fx) {
   ctui_wm_filter_open(path);
   *strrchr(path, '/') = '\0';
   g_lists = ctui_wm_filter_update_start(fx, path, 0, (long long)time(NULL));
+}
+
+int ctui_wm_web_br_filters_off(void) {
+  const char *u = g_wv->page.cur.url;
+  return u && !g_wv->page.shows_blocked &&
+         ctui_wm_filter_trusted(ctui_wm_filter_app(), u);
+}
+
+/* url's site trusted (on) or not in the user's file, the filters read
+ * again: 0, or -1 (said in the status line) */
+static int trust(const char *url, int on) {
+  char path[4096], site[128];
+  if (ctui_wm_cookies_url_site(url, site, sizeof site) != 0 ||
+      ctui_wm_cookies_path("filters", path, sizeof path) != 0) {
+    ctui_wm_web_br_status(1, "this page has no site to trust");
+    return -1;
+  }
+  if (ctui_wm_filter_trust(path, site, on) != 0) {
+    ctui_wm_web_br_status(1, "%s: the filters file can't be written", path);
+    return -1;
+  }
+  ctui_wm_filter_open(path);
+  if (!on && ctui_wm_filter_trusted(ctui_wm_filter_app(), url)) {
+    ctui_wm_web_br_status(1,
+                          "%s: a subscribed list trusts it (not yours to "
+                          "undo here)",
+                          site);
+    return 0;
+  }
+  ctui_wm_web_br_status(0,
+                        on ? "%s trusted: the filter lists do nothing on "
+                             "it (F turns them on again)"
+                           : "%s: the filter lists on again",
+                        site);
+  return 0;
+}
+
+int ctui_wm_web_br_trust_url(void *ctx, const char *url) {
+  (void)ctx;
+  return trust(url, 1);
+}
+
+void ctui_wm_web_br_filters_toggle(void) {
+  CTUI_WM_PAGE *p = &g_wv->page;
+  if (!p->cur.url || strncasecmp(p->cur.url, "http", 4)) {
+    ctui_wm_web_br_status(1, "not a web page: no filters to turn off");
+    return;
+  }
+  if (trust(p->cur.url, !ctui_wm_web_br_filters_off()) == 0) {
+    ctui_wm_page_reload(p);
+  }
 }
 
 int ctui_wm_web_br_filters_take(CTUI_WM_FETCHED *r) {
