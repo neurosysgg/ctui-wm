@@ -1914,6 +1914,51 @@ Estimate: a session each.
 
 ## Session log
 
+Session 173: **apps in the look v3: the apps' own chrome, surveyed, and
+step 1 built** (the user: "check the existing apps for which of them
+could make more use of our looks; for example files and mail"). The
+survey (PLAN.md "Apps in the look" v3): what ctui's widgets draw is in
+the look, but what each app draws itself is still glyphs. There are
+four orders of work: shared appshell helpers, ctui (table headers, a
+cell icon slot, tabs), new pictograms, new controls (METER). The user's
+go for step 1, built:
+- src/app/appshell_look.c (split out of appshell.c, which was nearing
+  ~1000 lines; appshell_internal.h for the hook): the under-list's notes
+  carry an ink role (-1 none) and whether the style's title colour goes
+  too. Recolouring runs from the last placement put, so the innermost
+  control's ink wins (a disabled button in a window keeps its grey).
+  **A dialog's frame is now 95's window**: the face inside, everything
+  on it in the look's text (v2's "Later" item). New helpers:
+  `ctui_wm_appshell_splitter` (SPLITTER over the rule's column), `_box`
+  (a popup: the dialog frame, title on its top edge, the keys in its
+  last row inside; ╭─╮ as before without a look), `_listbox` (FIELD box
+  round the lines), `_list_row` (the selected line on the accent bar in
+  accent_text, else sel_bg), `_bar` (the face under a tab row; its
+  title-coloured breadcrumb inked too), `_sheet_tab` (web's 95 tab;
+  `_tab` was taken), `_groove` (an etched rule).
+- Wired: files (splitters, tab row as 95 tabs + a `+` button, Go to as
+  a window with a list box, the path bar a field, the chooser's Open /
+  Cancel buttons, the preview's focused caption on the accent), mail
+  (sidebar splitter, Move to as a window + list box, the reader's and
+  writer's rules etched, the writer's From a drop-down field), settings
+  (its box and picker through `_box`, the picker's table in a list box,
+  the sidebar rule a splitter), feeds (sidebar splitter, the item rule
+  etched), git (page tabs, status and ghbrowse splitters), vms (page
+  tabs, the details rule), audio (the source picker framed: its list
+  widget drawn by the box's, so the frame isn't taken as drawn over).
+  Without a look the keys' hints move from a popup's bottom edge into
+  its last row (one row taller).
+- **Found on the way: ctui-git crashed at start** on a repo with
+  submodules (ctui-wm itself: `munmap_chunk(): invalid pointer`).
+  repos.c's tree loop wrote each top-level repo without growing the
+  array, and only subs_add grew it. Fixed (grown there too).
+- Checked headless (sway + kitty + grim): files win95, git nt-dark,
+  settings flat, mail win95 against tools/mail_fake.py.
+Tests 5043/0, SAN 5043/0, lint 0 new. Tuning left for the user's eye:
+a list box's last line sits on its bottom edge (as the launcher's
+does), and the files splitters' grips suggest a drag they don't do (the
+panes' widths are fixed).
+
 Session 172: **ctui-web sites and styles: cookie management and user
 stylesheets, planned and done** (session 169's "next", together). The
 user's calls: a **Sites window** over all three per-site stores (not

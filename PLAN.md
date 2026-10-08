@@ -6,7 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-08, session 172)
+## State (2026-10-09, session 173)
+
+Session 173 (HISTORY.md): **apps in the look v3 surveyed, step 1
+built, user-confirmed and committed**: what each app draws itself
+(PLAN "Apps in the look" v3: the survey, the order 1-4). Step 1 is
+shared appshell helpers (`src/app/appshell_look.c`: splitter, popup
+window, list box with the accent selection, 95 tabs on a face bar,
+etched rule) wired into files, mail, settings, feeds, git, vms and
+audio's picker. ctui dialogs' frames are now filled with the face.
+Also fixed: ctui-git's start crash on repos with submodules.
+**Next (a new session): step 2** (ctui: table headers, a cell icon
+slot, tabs asking the look).
 
 Session 172 (HISTORY.md): **ctui-web sites and styles, planned and
 done** (cookie management + user stylesheets together, the user's calls
@@ -1465,9 +1476,10 @@ OUTSET thick: a dialog's frame).
   were drawn over since is dropped. No user-visible choice in it.
 
 **State (session 142):** e1-e3 built (HISTORY.md session 142),
-user-confirmed ("looks great"), committed. Later: 95 tabs (a TAB control, the most new art); the
-dialog filled with the look's face (needs its text in the look's ink
-too); hover on buttons (mouse motion in the apps).
+user-confirmed ("looks great"), committed. Later: 95 tabs (a TAB control, the most new art; the
+apps' own tab rows draw web's since session 173); the dialog filled
+with the look's face (done session 173); hover on buttons (mouse motion
+in the apps).
 
 **Steps:**
 - **e1. ctui**: the kinds + the hook's contract, the render hooks; form
@@ -1481,6 +1493,73 @@ too); hover on buttons (mouse motion in the apps).
   progress, goto entry), ctui-mail compose, every app's status line, in
   the three looks, headless (grim); the text tier and no-look runs
   unchanged.
+
+### v3: the apps' own chrome (surveyed session 173)
+
+The user (session 173): "check the existing apps for which of them could
+make more use of our looks; for example files and mail". What ctui's
+widgets draw is in the look (v1, v2); what each app draws itself is
+still glyphs. The survey covered every app's ui/. qobuz is a CLI and
+remote a server, so neither has anything to draw.
+
+**Shared by several apps** (one helper each, most of the win):
+- **Pane rules** `│` lit by the focus: files (draw.c rules_render),
+  mail (rd_draw.c sidebar), feeds (rd_draw.c sidebar), git (status
+  list/diff, ghbrowse tree/file), vms (render.c table/details),
+  settings (draw.c sidebar/page). `CTUI_LOOK_CTL_SPLITTER` exists
+  (ctui-mus's), but nothing here uses it.
+- **Popup boxes** drawn by hand (`╭╮╰╯`, a sel_bg selection, the hint on
+  the bottom edge): files' Go to (nav.c), mail's Move to (rd_act.c),
+  settings' picker and form box (dialog.c draw_box, picker.c), audio's
+  source picker (record.c, no frame at all). -> 95's window (the
+  dialog's frame, filled with the face) and a list box with the accent
+  selection.
+- **Tab rows**: files (`1 docs │ 2 ~ │ +`), git (`[Repos] Log ...`), vms
+  (`[VMs] Networks Pools`). -> web's 95 tabs (br_tabs.c) as an appshell
+  helper.
+- **Tables**: in every app the headers are plain text with `▾▴` and the
+  selection is a sel_bg bar. ctui's table asks the look only for its
+  scrollbar. Raised header buttons there fix all of them (ctui work).
+- **Sidebars** (mail, feeds, settings' ctui_tabs): `▸▾` expanders,
+  hand-filled selection, counts as digits.
+- **Header lines** (path bars, breadcrumbs, counts on the right): a
+  sunken field / panels like web's location bar.
+
+**Per app** (beyond the shared pieces):
+- **files**: the chooser's `[ Open ] [ Cancel ]` as buttons; the path
+  bar a field; the preview's title a caption bar; **file-type icons in
+  the table** (the filtered theme icons the launcher shows; needs a cell
+  icon slot in ctui's table).
+- **mail**: the flag column `● ★ ↩ →`. There is no attachment mark at
+  all. New pictograms: unread, star, reply, forward, clip. Also folder
+  pictograms (inbox, sent, trash); the writer's `‹ From ›` as a combo
+  field (photo's rows do it); attachments as buttons; `─` rules as
+  grooves.
+- **feeds**: as mail's sidebar and flags (shares those pictograms);
+  services' `[x]` as checks, `● ○` as radios; an episode's download %
+  as a level in its cell.
+- **git**: six scrolling views with no scrollbar (log graph, commit,
+  status list, diff, branches, ghbrowse tree); ref chips; the graph's
+  lines (`│ ● ╭╯`, art per cell: heaviest, last or never).
+- **vms**: the pool bar `█░` as a level; VM state lights (new art); the
+  CPU sparkline (a small graph control).
+- **audio**: the record meter (a METER control: zones, held peak, finer
+  than chunks -- v1 left it out); play / record pictograms.
+- **settings**: `✗` problem marks as the error pictogram.
+
+**Order** (the user's go for 1, session 173):
+1. **appshell helpers on existing controls**: splitter, popup window +
+   list box, tab row, header field. They cover almost all of files and
+   mail, and most of the rest.
+2. **ctui**: raised table headers, a cell icon slot (files' icons),
+   tabs / sidebar lists asking the look.
+3. **new pictograms**: mail / feeds marks, play / record, expanders,
+   VM states.
+4. **new controls**: METER (audio), then a sparkline, maybe git's graph.
+
+**Step 1, as built (session 173):** see HISTORY.md session 173. Left
+for tuning: a list box's last line on its bottom edge; files' splitters
+don't drag.
 
 ## kitty fork (session 80)
 
@@ -2496,11 +2575,11 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 - **Start button**: built (session 107), live (session 108); changes as
   the user uses it.
 - **Apps in the look**: its own section above; v1 (a-d, sessions
-  108-109) and v2 (e1-e3, session 142) done. Left: ctui-audio's meter
-  and transport marks (a METER control, its own design with the user),
-  scrollbars in the zones' lists and ctui-git's views, 95 tabs, dialogs
-  in the look's face, hover on buttons, the apps' colours from the
-  look.
+  108-109) and v2 (e1-e3, session 142) done; v3 (the apps' own chrome,
+  session 173) surveyed, step 1 built, steps 2-4 open (they take in
+  ctui-audio's meter and marks, ctui-git's scrollbars, 95 tabs in
+  ctui). Left besides: scrollbars in the zones' lists, hover on
+  buttons, the apps' colours from the look.
 - **Remote control server** (`ctui-remote`: mutual TLS, static files,
   php-cgi as the user talking to the hub): `server_remote_control.md`
   (session 105); the server built (session 165: r1-r4, the user's v1

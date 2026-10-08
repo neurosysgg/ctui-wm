@@ -125,10 +125,12 @@ void ctui_wm_files_ui_tab_close(int i) {
   }
 }
 
-/* the tab row: " 1 docs │ 2 ~ │ + ", this one as a bar */
+/* the tab row: " 1 docs │ 2 ~ │ + ", this one as a bar; in the look 95's
+ * tabs on the face, + a button */
 void ctui_wm_files_ui_tabs_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   tab_save(&g_tabs[g_tab_cur]); /* its folder may have changed */
+  int look = ctui_wm_appshell_bar(self, 1, 0, self->w);
   int x = 1;
   for (int i = 0; i < g_tab_count; i++) {
     char label[NAME_MAX + 8], name[NAME_MAX + 1];
@@ -139,16 +141,25 @@ void ctui_wm_files_ui_tabs_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       break;
     }
     int cur = i == g_tab_cur;
-    ctui_widget_puts(self, comp, 1, x, label, cur ? st->sel_fg : st->fg,
-                     cur ? st->sel_bg : st->bg);
+    if (look && ctui_wm_appshell_sheet_tab(self, 1, x, w + 1, cur)) {
+      ctui_widget_puts(self, comp, 1, x, label, st->fg, st->bg);
+    } else {
+      ctui_widget_puts(self, comp, 1, x, label, cur ? st->sel_fg : st->fg,
+                       cur ? st->sel_bg : st->bg);
+    }
     g_tab_from[i] = x;
     g_tab_to[i] = x + w;
     x += w;
-    ctui_widget_putc(self, comp, 1, x++, 0x2502, st->dim_fg, st->bg);
+    ctui_widget_putc(self, comp, 1, x++, look ? ' ' : 0x2502, st->dim_fg,
+                     st->bg);
   }
   g_tab_from[g_tab_count] = x;
   g_tab_to[g_tab_count] = x + 3;
-  ctui_widget_puts(self, comp, 1, x, " + ", st->dim_fg, st->bg);
+  CTUI_CONTROL plus = {.kind = CTUI_CONTROL_BUTTON};
+  int button = look && ctui_wm_appshell_control(&g_sh, self, comp, 1, x, 3,
+                                                &plus, st->bg);
+  ctui_widget_puts(self, comp, 1, x, " + ", button ? st->fg : st->dim_fg,
+                   st->bg);
 }
 
 /* a click on the tab row: which tab (count = the +), -1 none */
@@ -329,12 +340,12 @@ int ctui_wm_files_ui_go_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   }
 }
 
-/* the box: over the list, the path on top, folders below */
+/* the box: over the list, the path on top, folders below (in the look a
+ * window, the folders in a list box), the keys at the bottom */
 void ctui_wm_files_ui_go_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
   int w = self->w - 4 < 72 ? self->w - 4 : 72;
   int rows = g_go.n < GO_ROWS ? g_go.n : GO_ROWS;
-  int h = 3 + (rows ? rows + 1 : 0);
+  int h = 4 + (rows ? rows + 1 : 0);
   if (w < 20 || h + 2 > self->h) {
     return;
   }
@@ -347,43 +358,16 @@ void ctui_wm_files_ui_go_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_go.scroll > g_go.n - rows) {
     g_go.scroll = g_go.n - rows > 0 ? g_go.n - rows : 0;
   }
-  for (int r = 0; r < h; r++) {
-    for (int c = 0; c < w; c++) {
-      uint32_t ch = ' ';
-      if (r == 0 || r == h - 1 || (rows && r == 2)) {
-        ch = c == 0       ? (r == 0       ? 0x256d
-                             : r == h - 1 ? 0x2570
-                                          : 0x251c)
-             : c == w - 1 ? (r == 0       ? 0x256e
-                             : r == h - 1 ? 0x256f
-                                          : 0x2524)
-                          : 0x2500;
-      } else if (c == 0 || c == w - 1) {
-        ch = 0x2502;
-      }
-      ctui_widget_putc(self, comp, y + r, x + c, ch, st->dim_fg, st->bg);
-    }
-  }
-  ctui_widget_puts(self, comp, y, x + 2, " Go to ", st->title_fg, st->bg);
+  ctui_wm_appshell_box(&g_sh, self, comp, y, x, w, h, "Go to",
+                       "tab complete \xc2\xb7 \xe2\x86\x91\xe2\x86\x93 "
+                       "pick \xc2\xb7 enter go \xc2\xb7 esc cancel");
   ctui_entry_draw(self, comp, y + 1, x + 2, w - 4, &g_go.entry, g_go.sel < 0);
+  int boxed = rows && ctui_wm_appshell_listbox(self, y + 3, x + 1, w - 2, rows);
   for (int i = 0; i < rows; i++) {
     int k = g_go.scroll + i;
     const CTUI_WM_CAND *c = &g_go.l.cands[g_go.idx[k]];
-    int sel = k == g_go.sel;
-    for (int cc = 1; sel && cc < w - 1; cc++) {
-      ctui_widget_putc(self, comp, y + 3 + i, x + cc, ' ', st->sel_fg,
-                       st->sel_bg);
-    }
-    ctui_widget_puts_cut(self, comp, y + 3 + i, x + 2, c->label, w - 4,
-                         sel ? st->sel_fg : st->fg, sel ? st->sel_bg : st->bg);
-  }
-  const char *hint =
-      " tab complete \xc2\xb7 \xe2\x86\x91\xe2\x86\x93 pick \xc2\xb7 "
-      "enter go \xc2\xb7 esc cancel ";
-  int hw = ctui_utf8_width(hint);
-  if (hw + 4 < w) {
-    ctui_widget_puts(self, comp, y + h - 1, x + w - hw - 2, hint, st->dim_fg,
-                     st->bg);
+    ctui_wm_appshell_list_row(&g_sh, self, comp, y + 3 + i, x + 1 + boxed,
+                              w - 2 - 2 * boxed, c->label, k == g_go.sel);
   }
 }
 

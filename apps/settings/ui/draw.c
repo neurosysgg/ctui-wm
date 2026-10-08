@@ -52,6 +52,9 @@ void ctui_wm_settings_full_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_settings_rule_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  if (ctui_wm_appshell_splitter(self, comp, 0, 0, self->h, g_sh.style.bg)) {
+    return;
+  }
   for (int r = 0; r < self->h; r++) {
     ctui_widget_putc(self, comp, r, 0, 0x2502,
                      g_in_page ? g_sh.style.dim_fg : g_sh.style.title_fg,

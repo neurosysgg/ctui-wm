@@ -127,8 +127,10 @@ void ctui_wm_mail_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   int w = self->w - 1; /* the last column: a line to the list */
-  for (int r = 0; r < self->h; r++) {
-    ctui_widget_putc(self, comp, r, w, 0x2502, st->dim_fg, st->bg);
+  if (!ctui_wm_appshell_splitter(self, comp, 0, w, self->h, st->bg)) {
+    for (int r = 0; r < self->h; r++) {
+      ctui_widget_putc(self, comp, r, w, 0x2502, st->dim_fg, st->bg);
+    }
   }
   g_side_page = self->h;
   ctui_wm_mail_rd_side_select(g_side_sel);
@@ -405,8 +407,10 @@ static void view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     ctui_widget_puts(self, comp, row++, 10, more, st->dim_fg, st->bg);
   }
   if (row < self->h) {
+    int etched = ctui_wm_appshell_groove(self, row, 0, self->w);
     for (int c = 0; c < self->w; c++) {
-      ctui_widget_putc(self, comp, row, c, 0x2500, st->dim_fg, st->bg);
+      ctui_widget_putc(self, comp, row, c, etched ? ' ' : 0x2500, st->dim_fg,
+                       st->bg);
     }
     row++;
   }

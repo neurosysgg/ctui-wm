@@ -7,6 +7,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* --- the dialog --- */
 
@@ -96,23 +97,15 @@ int ctui_wm_settings_section_off_ask(PAGE *p, int i) {
 /* --- a box over the page (the picker, the rule editor) --- */
 
 void ctui_wm_settings_draw_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int x,
-                               int y, int w, int h, const char *title) {
-  const CTUI_STYLE *st = &g_sh.style;
-  for (int r = 0; r < h; r++) {
-    for (int c = 0; c < w; c++) {
-      int top = r == 0, bot = r == h - 1, lft = c == 0, rgt = c == w - 1;
-      uint32_t ch = top && lft   ? 0x256d /* ╭ */
-                    : top && rgt ? 0x256e
-                    : bot && lft ? 0x2570
-                    : bot && rgt ? 0x256f
-                    : top || bot ? 0x2500
-                    : lft || rgt ? 0x2502
-                                 : ' ';
-      ctui_widget_putc(self, comp, y + r, x + c, ch, st->title_fg, st->bg);
-    }
+                               int y, int w, int h, const char *title,
+                               const char *hint) {
+  /* the titles come with a space each side, as box drawing wanted */
+  char t[256];
+  snprintf(t, sizeof t, "%s", title + strspn(title, " "));
+  for (size_t n = strlen(t); n && t[n - 1] == ' ';) {
+    t[--n] = '\0';
   }
-  ctui_widget_puts_cut(self, comp, y, x + 2, title, w - 4, st->title_fg,
-                       st->bg);
+  ctui_wm_appshell_box(&g_sh, self, comp, y, x, w, h, t, hint);
 }
 
 /* the dialog's entry, for a question that takes a text */
@@ -174,7 +167,7 @@ void ctui_wm_settings_box_form_layout(CTUI_WIDGET *self,
   self->x = g_box.x + 2;
   self->y = g_box.y + 2;
   self->w = g_box.w - 4;
-  self->h = g_box.h - 3;
+  self->h = g_box.h - 4;
 }
 
 void ctui_wm_settings_box_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -182,7 +175,7 @@ void ctui_wm_settings_box_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   g_box.w = self->w - 8 > 72 ? 72 : self->w - 8;
-  g_box.h = g_box.form.count + 4;
+  g_box.h = g_box.form.count + 5; /* the keys in its last row */
   g_box.x = (self->w - g_box.w) / 2;
   g_box.y = self->h > g_box.h + 4 ? 3 : 0;
   if (g_box.w < 30 || g_box.h > self->h) {
@@ -192,10 +185,7 @@ void ctui_wm_settings_box_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     g_box.hints();
   }
   ctui_wm_settings_draw_box(self, comp, g_box.x, g_box.y, g_box.w, g_box.h,
-                            g_box.title);
-  ctui_widget_puts_cut(self, comp, g_box.y + g_box.h - 1, g_box.x + 2,
-                       " enter on save · esc: cancel ", g_box.w - 4,
-                       g_sh.style.dim_fg, g_sh.style.bg);
+                            g_box.title, "enter on save \xc2\xb7 esc cancel");
   ctui_widget_init(&g_box_form_w, comp);
   ctui_widget_dispatch_render(&g_box_form_w, comp);
 }

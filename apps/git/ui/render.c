@@ -85,13 +85,22 @@ static uint32_t glyph_ch(int g) {
 void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   int x = 1;
+  /* in the look 95's tabs on the face, else [the shown one] */
+  int look = ctui_wm_appshell_bar(self, 0, 0, self->w);
   for (int p = 0; p < PAGES; p++) {
     char tab[32];
-    snprintf(tab, sizeof tab, p == g_page ? "[%s]" : " %s ", g_page_names[p]);
+    int cur = p == g_page;
+    snprintf(tab, sizeof tab, cur && !look ? "[%s]" : " %s ", g_page_names[p]);
+    int w = ctui_utf8_width(tab);
     g_page_from[p] = self->x + x;
-    ctui_widget_puts_cut(self, comp, 0, x, tab, self->w - x,
-                         p == g_page ? st->title_fg : st->dim_fg, st->bg);
-    x += ctui_utf8_width(tab);
+    if (look && x + w <= self->w &&
+        ctui_wm_appshell_sheet_tab(self, 0, x, w, cur)) {
+      ctui_widget_puts_cut(self, comp, 0, x, tab, self->w - x, st->fg, st->bg);
+    } else {
+      ctui_widget_puts_cut(self, comp, 0, x, tab, self->w - x,
+                           cur ? st->title_fg : st->dim_fg, st->bg);
+    }
+    x += w;
     g_page_to[p] = self->x + x;
   }
   char title[1100] = "";
@@ -831,8 +840,10 @@ static void status_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WIDGET l = *self; /* narrower: its buffer is still self's */
   l.w = lw;
   st_list_render(&l, comp);
-  for (int r = 0; r < self->h; r++) {
-    ctui_widget_putc(self, comp, r, lw, 0x2502, st->dim_fg, st->bg);
+  if (!ctui_wm_appshell_splitter(self, comp, 0, lw, self->h, st->bg)) {
+    for (int r = 0; r < self->h; r++) {
+      ctui_widget_putc(self, comp, r, lw, 0x2502, st->dim_fg, st->bg);
+    }
   }
   if (self->w - lw - 1 > 2) {
     st_diff_render(self, comp, (AREA){lw + 1, self->w - lw - 1});

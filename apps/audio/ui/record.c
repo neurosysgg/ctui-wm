@@ -636,16 +636,18 @@ void ctui_wm_audio_pick_title_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->x = x;
   self->y = y;
   self->w = w;
-  self->h = 1;
+  self->h = h;
 }
 
 void ctui_wm_audio_pick_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   int x, y, w, h;
   pick_box(comp, &x, &y, &w, &h);
-  self->x = x;
+  /* inside the box's frame, above its keys (a list box's edges round it in
+   * the look) */
+  self->x = x + 2;
   self->y = y + 1;
-  self->w = w;
-  self->h = h - 1;
+  self->w = w - 4 > 1 ? w - 4 : 1;
+  self->h = h - 3 > 1 ? h - 3 : 1;
 }
 
 static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -661,11 +663,13 @@ void ctui_wm_audio_pick_title_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (!g_pick_open) {
     return;
   }
-  const CTUI_STYLE *st = &g_sh.style;
-  fill(self, comp);
-  ctui_widget_puts_cut(self, comp, 0, 1,
-                       "Record from \xc2\xb7 Enter picks, Esc closes",
-                       self->w - 2, st->title_fg, st->bg);
+  ctui_wm_appshell_box(&g_sh, self, comp, 0, 0, self->w, self->h, "Record from",
+                       "enter picks \xc2\xb7 esc closes");
+  /* the list drawn from here, so the box's frame stays under it (a later
+   * widget drawing over it would take it away) */
+  ctui_widget_init(&g_pick_w, comp);
+  ctui_wm_appshell_listbox(self, 1, 1, self->w - 2, self->h - 3);
+  ctui_widget_dispatch_render(&g_pick_w, comp);
 }
 
 void ctui_wm_audio_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {

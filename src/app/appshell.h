@@ -78,6 +78,50 @@ int ctui_wm_appshell_panel(CTUI_WIDGET *self, int row, int col, int cols,
 void ctui_wm_appshell_under_hooks(const CTUI_WM_APPSHELL *sh, CTUI_APP *app);
 int ctui_wm_appshell_under_shown(void);
 
+/* The apps' own chrome in the look (appshell_look.c): each is drawn in
+ * the look, in kitty, and returns 1; 0 = nothing drawn, the app draws its
+ * glyphs as before. Those under text leave the cells to the caller (on
+ * the style's background, its plain, dim or title colour: the look's
+ * text then). */
+
+/* the rule between two panes, down rows cells of col from row: the look's
+ * splitter over the cells, on bg */
+int ctui_wm_appshell_splitter(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                              int col, int rows, unsigned char bg);
+
+/* a popup's box over rows rows of cols cells from (row, col), its cells
+ * cleared: 95's window in the look (a dialog's frame, the face inside),
+ * else drawn ╭─╮; title (or NULL) on its top edge, hint (or NULL) at the
+ * right of its last row inside. Always drawn; 1 in the look. */
+int ctui_wm_appshell_box(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
+                         CTUI_COMPOSITOR *comp, int row, int col, int cols,
+                         int rows, const char *title, const char *hint);
+
+/* a list box (sunken, the groove inside) round rows rows of cols cells
+ * from (row, col): the lines go inside its edges, a column in each side */
+int ctui_wm_appshell_listbox(CTUI_WIDGET *self, int row, int col, int cols,
+                             int rows);
+
+/* a list's line: text over cols cells of row from col (a column in); the
+ * selected one a bar across them, the look's accent (else the style's
+ * selection). Always drawn. */
+void ctui_wm_appshell_list_row(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
+                               CTUI_COMPOSITOR *comp, int row, int col,
+                               int cols, const char *text, int sel);
+
+/* an etched line across cols cells of row from col (a rule between a
+ * message's headers and its text): the caller leaves the cells blank */
+int ctui_wm_appshell_groove(CTUI_WIDGET *self, int row, int col, int cols);
+
+/* the face behind a row of tabs (or buttons), cols cells of row from col */
+int ctui_wm_appshell_bar(CTUI_WIDGET *self, int row, int col, int cols);
+
+/* a tab (95's property sheet's) under cols cells of row from col, its
+ * label the caller's text: cur the one shown, raised and open to what's
+ * below, the others behind it */
+int ctui_wm_appshell_sheet_tab(CTUI_WIDGET *self, int row, int col, int cols,
+                               int cur);
+
 /* after ctui_app_init(): mouse reports (with drags), the kitty keyboard
  * protocol (ctrl/shift+Enter), and in a popup focus reports, closing it
  * on focus loss (a focus handler registered on owner). Esc stops being

@@ -187,8 +187,12 @@ static void header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   int rw = ctui_utf8_width(right);
   int room = self->w - rw - 2;
+  /* in the look the path in a sunken field (an address bar) */
+  CTUI_CONTROL field = {.kind = CTUI_CONTROL_FIELD};
+  int in_field = room > 2 && ctui_wm_appshell_control(&g_sh, self, comp, 0, 1,
+                                                      room - 1, &field, st->bg);
   ctui_widget_puts_cut(self, comp, 0, 1, path, room > 1 ? room - 1 : 0,
-                       st->title_fg, st->bg);
+                       in_field ? st->fg : st->title_fg, st->bg);
   if (room > 8) {
     ctui_widget_puts(self, comp, 0, self->w - rw - 1, right, st->dim_fg,
                      st->bg);
@@ -226,12 +230,18 @@ static void rules_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   /* a rule is lit when a pane beside it has the focus */
   int left = g_focus == FOCUS_PLACES || table_focused();
   int right = g_focus == FOCUS_PREVIEW || table_focused();
-  for (int r = 1 + tab_rows(); r < self->h - 1; r++) {
-    if (g_side_w) {
+  int top = 1 + tab_rows(), rows = self->h - 1 - top;
+  /* in the look a splitter; the focus shows in the panes' selection */
+  int side = g_side_w &&
+             ctui_wm_appshell_splitter(self, comp, top, g_side_w, rows, st->bg);
+  int pv = g_pv_w &&
+           ctui_wm_appshell_splitter(self, comp, top, g_pv_x - 1, rows, st->bg);
+  for (int r = top; r < self->h - 1; r++) {
+    if (g_side_w && !side) {
       ctui_widget_putc(self, comp, r, g_side_w, 0x2502,
                        left ? focus_fg() : st->dim_fg, st->bg);
     }
-    if (g_pv_w) {
+    if (g_pv_w && !pv) {
       ctui_widget_putc(self, comp, r, g_pv_x - 1, 0x2502,
                        right ? focus_fg() : st->dim_fg, st->bg);
     }
@@ -270,11 +280,7 @@ static void pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (g_focus == FOCUS_PREVIEW) { /* focused: its title as a bar */
-    for (int c = 1; c < self->w; c++) {
-      ctui_widget_putc(self, comp, 0, c, ' ', st->sel_fg, st->sel_bg);
-    }
-    ctui_widget_puts_cut(self, comp, 0, 1, g_pv_name, self->w - 1, st->sel_fg,
-                         st->sel_bg);
+    ctui_wm_appshell_list_row(&g_sh, self, comp, 0, 0, self->w, g_pv_name, 1);
   } else {
     ctui_widget_puts_cut(self, comp, 0, 1, g_pv_name, self->w - 1, st->title_fg,
                          st->bg);
@@ -332,8 +338,20 @@ static void chooser_footer(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   g_buttons_w = aw + cw + 3;
   g_cancel_x = self->w - cw - 1;
   g_accept_x = g_cancel_x - aw - 2;
-  ctui_widget_puts(self, comp, 0, g_accept_x, accept, st->title_fg, st->bg);
-  ctui_widget_puts(self, comp, 0, g_cancel_x, cancel, st->dim_fg, st->bg);
+  /* in the look raised buttons over the same cells, the label alone */
+  CTUI_CONTROL ok = {.kind = CTUI_CONTROL_BUTTON, .focused = 1},
+               no = {.kind = CTUI_CONTROL_BUTTON};
+  if (ctui_wm_appshell_control(&g_sh, self, comp, 0, g_accept_x, aw, &ok,
+                               st->bg) &&
+      ctui_wm_appshell_control(&g_sh, self, comp, 0, g_cancel_x, cw, &no,
+                               st->bg)) {
+    accept[0] = accept[strlen(accept) - 1] = ' ';
+    ctui_widget_puts(self, comp, 0, g_accept_x, accept, st->fg, st->bg);
+    ctui_widget_puts(self, comp, 0, g_cancel_x, "  Cancel  ", st->fg, st->bg);
+  } else {
+    ctui_widget_puts(self, comp, 0, g_accept_x, accept, st->title_fg, st->bg);
+    ctui_widget_puts(self, comp, 0, g_cancel_x, cancel, st->dim_fg, st->bg);
+  }
   int x = 1, room = g_accept_x - 2;
   if (g_choose == CTUI_WM_FILES_CHOOSE_SAVE) {
     ctui_widget_puts(self, comp, 0, x, "name:", st->title_fg, st->bg);

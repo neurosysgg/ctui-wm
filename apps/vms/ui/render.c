@@ -83,13 +83,22 @@ static unsigned char state_fg(const CTUI_WM_VM *vm) {
 void ctui_wm_vms_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   int x = 1;
+  /* in the look 95's tabs on the face, else [the shown one] */
+  int look = ctui_wm_appshell_bar(self, 0, 0, self->w);
   for (int p = 0; p < PAGES; p++) {
     char tab[32];
-    snprintf(tab, sizeof tab, p == g_page ? "[%s]" : " %s ", g_page_names[p]);
+    int cur = p == g_page;
+    snprintf(tab, sizeof tab, cur && !look ? "[%s]" : " %s ", g_page_names[p]);
+    int w = ctui_utf8_width(tab);
     g_page_from[p] = self->x + x;
-    ctui_widget_puts_cut(self, comp, 0, x, tab, self->w - x,
-                         p == g_page ? st->title_fg : st->dim_fg, st->bg);
-    x += ctui_utf8_width(tab);
+    if (look && x + w <= self->w &&
+        ctui_wm_appshell_sheet_tab(self, 0, x, w, cur)) {
+      ctui_widget_puts_cut(self, comp, 0, x, tab, self->w - x, st->fg, st->bg);
+    } else {
+      ctui_widget_puts_cut(self, comp, 0, x, tab, self->w - x,
+                           cur ? st->title_fg : st->dim_fg, st->bg);
+    }
+    x += w;
     g_page_to[p] = self->x + x;
   }
   const CTUI_WM_VM *svm =
@@ -141,6 +150,10 @@ void ctui_wm_vms_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 void ctui_wm_vms_rules_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   if (!g_pv_w) {
+    return;
+  }
+  if (ctui_wm_appshell_splitter(self, comp, 1, g_pv_x - 1, self->h - 2,
+                                st->bg)) {
     return;
   }
   for (int r = 1; r < self->h - 1; r++) {

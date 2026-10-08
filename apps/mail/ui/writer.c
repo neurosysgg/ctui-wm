@@ -724,18 +724,28 @@ void ctui_wm_mail_wr_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                      st->bg);
     if (f == F_FROM) {
       const ACCT *a = &g_acc[W.acc];
+      /* in the look a drop-down's field (its ▾ button: the focus shows
+       * in it), else ‹ › round it on the selection */
+      CTUI_CONTROL choice = {.kind = CTUI_CONTROL_CHOICE, .focused = on};
+      int drawn = ctui_wm_appshell_control(&g_sh, self, comp, f, LABEL_W + 1, w,
+                                           &choice, st->bg);
+      int mark = on && !drawn;
       char from[900];
       snprintf(from, sizeof from, "%s%s%s<%s>  \xc2\xb7 %s%s",
-               on ? "\xe2\x80\xb9 " : "", a->a->full_name,
-               a->a->full_name[0] ? " " : "", a->a->email, a->a->name,
-               on ? " \xe2\x80\xba" : "");
-      ctui_widget_puts_cut(self, comp, f, LABEL_W + 1, from, w,
-                           on ? st->sel_fg : st->fg, on ? st->sel_bg : st->bg);
+               mark    ? "\xe2\x80\xb9 "
+               : drawn ? " "
+                       : "",
+               a->a->full_name, a->a->full_name[0] ? " " : "", a->a->email,
+               a->a->name, mark ? " \xe2\x80\xba" : "");
+      ctui_widget_puts_cut(self, comp, f, LABEL_W + 1, from, drawn ? w - 3 : w,
+                           mark ? st->sel_fg : st->fg,
+                           mark ? st->sel_bg : st->bg);
       continue;
     }
     ctui_entry_draw(self, comp, f, LABEL_W + 1, w, entry(f), on && !W.sending);
   }
-  if (HEAD_ROWS < self->h) {
+  if (HEAD_ROWS < self->h &&
+      !ctui_wm_appshell_groove(self, HEAD_ROWS, 0, self->w)) {
     for (int c = 0; c < self->w; c++) {
       ctui_widget_putc(self, comp, HEAD_ROWS, c, 0x2500,
                        W.focus == F_BODY ? st->title_fg : st->dim_fg, st->bg);

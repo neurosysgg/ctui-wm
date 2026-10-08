@@ -764,8 +764,10 @@ void ctui_wm_git_ghb_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WIDGET l = *self; /* narrower: its buffer is still self's */
   l.w = lw;
   tree_render(&l, comp);
-  for (int r = 0; r < self->h; r++) {
-    ctui_widget_putc(self, comp, r, lw, 0x2502, st->dim_fg, st->bg);
+  if (!ctui_wm_appshell_splitter(self, comp, 0, lw, self->h, st->bg)) {
+    for (int r = 0; r < self->h; r++) {
+      ctui_widget_putc(self, comp, r, lw, 0x2502, st->dim_fg, st->bg);
+    }
   }
   CTUI_WIDGET f = right_of(self, lw + 1);
   file_render(&f, comp);

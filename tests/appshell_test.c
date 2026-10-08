@@ -3,7 +3,8 @@
  * the state dir, the hub messages for opening a file and a tab; plus the
  * "apps" section's validation in config.c; the config's "look" as the
  * style's control hook (a form's toggle and slider drawn, or glyphs; a
- * textview's scrollbar). */
+ * textview's scrollbar); the apps' own chrome (tabs, a window, a list
+ * box, a splitter, a groove). */
 #define _GNU_SOURCE
 
 #include "app/appshell.h"
@@ -173,6 +174,93 @@ static void test_under(CTUI_WM_APPSHELL *sh) {
   ctui_screen_free(screen);
 }
 
+/* a cell's fg as the look's role colour */
+static int role_ink(const CTUI_CELL *c, const CTUI_LOOK *l, int role) {
+  const unsigned char *t = l->color[role];
+  return c->color_mode == CTUI_COLOR_MODE_RGB_FG && c->fg_r == t[0] &&
+         c->fg_g == t[1] && c->fg_b == t[2];
+}
+
+/* the apps' own chrome: a tab row, a popup with a list box, a disabled
+ * button in it, a pane rule, a groove */
+static CTUI_WM_APPSHELL *g_csh;
+static int g_drawn[6];
+
+static void chrome_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_csh->style;
+  g_drawn[0] = ctui_wm_appshell_bar(self, 0, 0, self->w);
+  g_drawn[1] = ctui_wm_appshell_sheet_tab(self, 0, 1, 6, 1) &&
+               ctui_wm_appshell_sheet_tab(self, 0, 7, 6, 0);
+  ctui_widget_puts(self, comp, 0, 1, " one ", st->fg, st->bg);
+  ctui_widget_puts(self, comp, 0, 7, " two ", st->fg, st->bg);
+  g_drawn[2] = ctui_wm_appshell_splitter(self, comp, 1, 0, 8, st->bg);
+  g_drawn[3] = ctui_wm_appshell_box(g_csh, self, comp, 1, 4, 30, 8, "Go to",
+                                    "esc cancel");
+  g_drawn[4] = ctui_wm_appshell_listbox(self, 2, 5, 28, 2);
+  ctui_wm_appshell_list_row(g_csh, self, comp, 2, 6, 26, "alpha", 0);
+  ctui_wm_appshell_list_row(g_csh, self, comp, 3, 6, 26, "beta", 1);
+  CTUI_CONTROL off = {.kind = CTUI_CONTROL_BUTTON, .disabled = 1};
+  if (ctui_wm_appshell_control(g_csh, self, comp, 5, 6, 6, &off, st->bg)) {
+    ctui_widget_puts(self, comp, 5, 6, " Undo ", st->fg, st->bg);
+  }
+  g_drawn[5] = ctui_wm_appshell_groove(self, 9, 0, self->w);
+}
+
+static void test_chrome(CTUI_WM_APPSHELL *sh) {
+  int rows = 10, cols = 40;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  g_csh = sh;
+  CTUI_WIDGET w = ctui_widget_make(0, 0, cols, rows, NULL, chrome_render, NULL);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_wm_appshell_under_hooks(sh, &app);
+  ctui_app_render(&app, screen);
+  const CTUI_CELL *cell = app.comp->cells;
+  const CTUI_LOOK *l = &sh->look;
+  int all = 1;
+  for (int i = 0; i < 6; i++) {
+    all &= g_drawn[i] != 0;
+  }
+  /* the bar, 2 tabs, the box's 8 rows, the list box, the bar under beta,
+   * the button, the groove */
+  CTUI_TEST_ASSERT(all && ctui_wm_appshell_under_shown() == 15,
+                   "in the look: bar, tabs, splitter, window, list box, "
+                   "groove all drawn (%d under the text)",
+                   ctui_wm_appshell_under_shown());
+  CTUI_TEST_ASSERT(placeholders(screen, 4, cols) >= 1 &&
+                       ctui_test_cell(screen, 4, 0) == 0x10EEEE,
+                   "the splitter over its column");
+  CTUI_TEST_ASSERT(!ctui_test_row_contains(screen, 1, "\xe2\x95\xad") &&
+                       ctui_test_row_contains(screen, 1, "Go to") &&
+                       role_ink(&cell[1 * cols + 7], l, CTUI_LOOK_TEXT) &&
+                       ctui_test_row_contains(screen, 7, "esc cancel"),
+                   "the window: no box drawing, its title in the look's text "
+                   "(the style's title colour too), the keys in its last row");
+  CTUI_TEST_ASSERT(role_ink(&cell[2 * cols + 7], l, CTUI_LOOK_TEXT) &&
+                       role_ink(&cell[3 * cols + 7], l, CTUI_LOOK_ACCENT_TEXT),
+                   "the list: a line in the look's text, the selected one "
+                   "on the accent bar in its text colour");
+  CTUI_TEST_ASSERT(role_ink(&cell[5 * cols + 7], l, CTUI_LOOK_DISABLED),
+                   "a disabled button in the window keeps its own ink: the "
+                   "innermost control's wins");
+  CTUI_TEST_ASSERT(role_ink(&cell[0 * cols + 2], l, CTUI_LOOK_TEXT) &&
+                       role_ink(&cell[0 * cols + 8], l, CTUI_LOOK_TEXT),
+                   "the tabs' labels in the look's text");
+  ctui_icon_enable(0);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(!g_drawn[0] && !g_drawn[2] && !g_drawn[3] && !g_drawn[4] &&
+                       !g_drawn[5] &&
+                       ctui_test_row_contains(screen, 1, "\xe2\x95\xad") &&
+                       ctui_test_row_contains(screen, 1, " Go to ") &&
+                       app.comp->cells[3 * cols + 7].bg == sh->style.sel_bg &&
+                       ctui_wm_appshell_under_shown() == 0,
+                   "nothing drawn: box drawing, the selection on sel_bg");
+  ctui_icon_enable(1);
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+}
+
 /* the config's look through the shell's style: a form's controls */
 static void test_look(CTUI_WM_APPSHELL *sh) {
   CTUI_TEST_ASSERT(sh->has_look && sh->style.control &&
@@ -215,6 +303,7 @@ static void test_look(CTUI_WM_APPSHELL *sh) {
                    "an app's own control goes the same way");
   test_scrollbar(sh);
   test_under(sh);
+  test_chrome(sh);
   ctui_icon_enable(0);
   CTUI_TEST_ASSERT(!ctui_wm_appshell_control(sh, &w, comp, 1, 0, 5, &meter, 0),
                    "... and is the app's to draw when nothing is drawn");

@@ -179,7 +179,7 @@ void ctui_wm_settings_pick_table_layout(CTUI_WIDGET *self,
   self->x = g_pick.x + 2;
   self->y = g_pick.y + 3;
   self->w = g_pick.w - 4;
-  self->h = g_pick.h - 4;
+  self->h = g_pick.h - 5;
 }
 
 void ctui_wm_settings_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -195,15 +195,14 @@ void ctui_wm_settings_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   ctui_wm_settings_draw_box(self, comp, g_pick.x, g_pick.y, g_pick.w, g_pick.h,
-                            g_pick.title);
+                            g_pick.title, "enter pick \xc2\xb7 esc cancel");
   ctui_widget_puts(self, comp, g_pick.y + 1, g_pick.x + 2, "/", st->dim_fg,
                    st->bg);
   ctui_entry_draw(self, comp, g_pick.y + 1, g_pick.x + 4, g_pick.w - 6,
                   &g_pick.filter, 1);
-  const char *keys = " enter: pick · esc: cancel ";
-  ctui_widget_puts_cut(self, comp, g_pick.y + g_pick.h - 1, g_pick.x + 2, keys,
-                       g_pick.w - 4, st->dim_fg, st->bg);
   ctui_widget_init(&g_pick_table_w, comp);
+  ctui_wm_appshell_listbox(self, g_pick.y + 3, g_pick.x + 1, g_pick.w - 2,
+                           g_pick.h - 5);
   ctui_widget_dispatch_render(&g_pick_table_w, comp);
 }
 

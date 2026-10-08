@@ -915,22 +915,9 @@ void ctui_wm_mail_act_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   g_pk.y = y;
   g_pk.w = w;
   g_pk.h = h;
-  for (int r = 0; r < h; r++) {
-    for (int c = 0; c < w; c++) {
-      uint32_t ch = ' ';
-      if (r == 0 || r == h - 1) {
-        ch = c == 0       ? (r ? 0x2570 : 0x256d)
-             : c == w - 1 ? (r ? 0x256f : 0x256e)
-                          : 0x2500;
-      } else if (c == 0 || c == w - 1) {
-        ch = 0x2502;
-      }
-      ctui_widget_putc(self, comp, y + r, x + c, ch, st->dim_fg, st->bg);
-    }
-  }
   char t[128];
-  snprintf(t, sizeof t, " Move %d message%s to ", g_pk.n, plural(g_pk.n));
-  ctui_widget_puts_cut(self, comp, y, x + 2, t, w - 4, st->title_fg, st->bg);
+  snprintf(t, sizeof t, "Move %d message%s to", g_pk.n, plural(g_pk.n));
+  ctui_wm_appshell_box(&g_sh, self, comp, y, x, w, h, t, NULL);
   ctui_entry_draw(self, comp, y + 1, x + 2, iw, &g_pk.e, 1);
   g_pk.page = h - 4;
   if (g_pk.sel < g_pk.top) {
@@ -941,17 +928,15 @@ void ctui_wm_mail_act_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (!g_pk.nrows) {
     ctui_widget_puts(self, comp, y + 3, x + 2, "no folder by that name",
                      st->dim_fg, st->bg);
+    return;
   }
+  /* in the look the folders in a list box, a column in from the frame */
+  int boxed = ctui_wm_appshell_listbox(self, y + 3, x + 1, iw + 2, g_pk.page);
   for (int r = 0; r < g_pk.page && g_pk.top + r < g_pk.nrows; r++) {
     int i = g_pk.top + r;
-    int sel = i == g_pk.sel;
-    unsigned char fg = sel ? st->sel_fg : st->fg,
-                  bg = sel ? st->sel_bg : st->bg;
-    for (int c = 0; c < iw; c++) {
-      ctui_widget_putc(self, comp, y + 3 + r, x + 2 + c, ' ', fg, bg);
-    }
-    ctui_widget_puts_cut(self, comp, y + 3 + r, x + 2, g_pk.paths[g_pk.rows[i]],
-                         iw, fg, bg);
+    ctui_wm_appshell_list_row(&g_sh, self, comp, y + 3 + r, x + 1 + boxed,
+                              iw + 2 - 2 * boxed, g_pk.paths[g_pk.rows[i]],
+                              i == g_pk.sel);
   }
 }
 

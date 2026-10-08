@@ -460,10 +460,10 @@ int main(int argc, char **argv) {
     ctui_widget_set_gfx_renderer(&g_lanes_w, CTUI_GFX_KITTY,
                                  ctui_wm_audio_lanes_gfx);
   }
+  /* the source picker's list is drawn by its box (record.c) */
   CTUI_WIDGET *widgets[] = {&g_header_w, &g_ruler_w,      &g_lanes_w,
-                            &g_status_w, &g_pick_title_w, &g_pick_w,
-                            &g_dlg_w};
-  if (ctui_app_init(&g_app, widgets, 7, rows, cols) != 0) {
+                            &g_status_w, &g_pick_title_w, &g_dlg_w};
+  if (ctui_app_init(&g_app, widgets, 6, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-audio: can't set up the app\n");
     return 1;

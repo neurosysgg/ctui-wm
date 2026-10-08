@@ -109,7 +109,8 @@ void ctui_wm_settings_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_dlg_result(int what);
 int ctui_wm_settings_section_off_ask(PAGE *p, int i);
 void ctui_wm_settings_draw_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int x,
-                               int y, int w, int h, const char *title);
+                               int y, int w, int h, const char *title,
+                               const char *hint);
 void ctui_wm_settings_box_open(const char *title, CTUI_FORM_ROW *rows,
                                int count, int save_row, void (*save)(void),
                                void (*hints)(void));

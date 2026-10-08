@@ -311,6 +311,17 @@ void ctui_wm_git_repos_scan(void) {
   int tcap = g_repo_count + 8, n = 0;
   REPO *tree = calloc(tcap, sizeof *tree);
   for (int i = 0; tree && i < g_top_count; i++) {
+    /* the submodules before it may have taken the room left */
+    if (n == tcap) {
+      REPO *nt = realloc(tree, (size_t)(tcap * 2) * sizeof *nt);
+      if (!nt) {
+        free(tree);
+        tree = NULL;
+        break;
+      }
+      tree = nt;
+      tcap *= 2;
+    }
     tree[n] = g_repos[i];
     tree[n].parent = -1;
     tree[n].leaf = 0;
