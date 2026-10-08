@@ -30,8 +30,9 @@ fetches (a blocked page itself with Go there anyway / Trust this
 site), element hiding (a user-origin sheet), tracking parameters off
 addresses, `$redirect` stand-ins, F to trust a site, F12 Network's blk
 rows (b: only them). Installed for the user (ctui-web only) with the
-lists fetched. **Next: the user's pick** (the pile: ctui-web picture
-speed p4-p6, cookie management / user stylesheets; "after v1" items).
+lists fetched. **Next session (the user, session 169): cookie
+management and user stylesheets, together** (the pile's "ctui-web
+after v1"; plan first), then picture speed p4-p6.
 
 Session 168 (HISTORY.md): **a UI pass over the shell's chrome**
 (gui_overhaul.md "Round 3": what the looks don't draw yet, the user's
@@ -2416,9 +2417,11 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   pixels). The user (session 142): the lag felt while scrolling went
   with the big-picture fix; the one-time costs are fine for now.
 
-- **ctui-web after v1** (user, session 140; not planned): cookie
-  management (a list to look at and remove, once more are kept), user
-  stylesheets, a v1 JavaScript engine (notes/js-subset.md,
+- **ctui-web after v1** (user, session 140; **cookie management and
+  user stylesheets next session, together** -- the user, session 169;
+  user stylesheets can ride on element hiding's user-origin sheet):
+  cookie management (a list to look at and remove, once more are kept),
+  user stylesheets, a v1 JavaScript engine (notes/js-subset.md,
   notes/ts-engine.md: Next, session 148). Passwords done (session 148,
   ctui-web fills from Zen); the system-wide manager is
   notes/password-manager.md's pw3.
