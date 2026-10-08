@@ -112,6 +112,27 @@ int ctui_wm_filter_app_list(int i, CTUI_WM_FILTER_COUNTS *c);
  * with a comment saying how if it wasn't there): 0, or -1 */
 int ctui_wm_filter_set_default(const char *path, int on);
 
+/* url (absolute, fetched as type for page) without the query parameters
+ * the $removeparam rules take off it (=name, =/regex/ on "name=value",
+ * none: all; an exception, @@...$removeparam[=name], keeps them) into out:
+ * how many went (their names into said, comma-separated; NULL: not
+ * wanted), 0 none (out untouched) */
+int ctui_wm_filter_clean(const CTUI_WM_FILTER *f, const char *url,
+                         const char *page, int type, char *out, size_t cap,
+                         char *said, size_t saidcap);
+/* url (fetched as type for page) blocked, and a rule saying what stands
+ * in for it -- the blocking one's $redirect=, else a $redirect-rule= that
+ * holds --: the stand-in's name ("noop.js", "1x1.gif:5"; its rule into
+ * why), NULL none (not blocked, or blocked with no stand-in) */
+const char *ctui_wm_filter_redirect(const CTUI_WM_FILTER *f, const char *url,
+                                    const char *page, int type, char *why,
+                                    size_t cap);
+/* the stand-in named (uBlock Origin's names and their aliases; a
+ * ":priority" after it ignored) as body (len bytes) and its Content-Type:
+ * 0, or -1 not one ctui-web has */
+int ctui_wm_filter_resource(const char *name, const char **body, size_t *len,
+                            const char **type);
+
 /* --- element hiding (filter_hide.c; privacy-v1 pv4) ---
  *
  * uBlock Origin's cosmetic rules: `example.com,~www.example.com##SEL`

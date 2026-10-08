@@ -227,6 +227,23 @@ int ctui_wm_page_script(CTUI_WM_PAGE *p, const char *url, const char **body,
   char u[4096];
   snprintf(u, sizeof u, "%s", url);
   u[ctui_wm_page_no_frag(u)] = '\0';
+  /* blocked, with a stand-in: it instead (the trackers' calls a page's
+   * own code makes find something) */
+  char why[256];
+  const char *standin =
+      ctui_wm_filter_redirect(ctui_wm_filter_app(), u, p->cur.url,
+                              CTUI_WM_FILTER_SCRIPT, why, sizeof why);
+  const char *type;
+  if (standin && ctui_wm_filter_resource(standin, body, len, &type) == 0 &&
+      strstr(type, "javascript")) {
+    char said[320];
+    snprintf(said, sizeof said, "%s, a stand-in: %s", why, standin);
+    if (ctui_wm_page_blocked_req(p, 'j', u, said)) {
+      ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO, "script %.200s: %s stands in (%s)",
+                       u, standin, why);
+    }
+    return 1;
+  }
   if (!ctui_wm_page_may_load(p, u, CTUI_WM_FILTER_SCRIPT)) {
     return -1;
   }

@@ -19,8 +19,10 @@ line. **pv3 built and committed**: uBO's five lists subscribed (with
 uBO's `!#include` / `!#if`), kept in the state folder, refreshed in the
 background when due; installed for the user with their lists fetched.
 **pv4 built and committed**: element hiding (uBO's `##` rules, a
-sheet of the user's origin a page). **Next: pv5** (`$removeparam`,
-`$redirect` stand-ins).
+sheet of the user's origin a page). **pv5 built and committed**:
+tracking parameters off addresses, `$redirect` stand-ins for scripts
+and their requests. **Next: pv6** (a per-site off switch, the page's
+blocked list).
 
 
 Session 168 (HISTORY.md): **a UI pass over the shell's chrome**
@@ -2423,7 +2425,7 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   including scripts etc"; **planned session 169, the user's calls in,
   pv1 built** (HISTORY.md session 169) and committed, **pv2 built** and
   committed (8e9a27d), **pv3 built** and committed (98a8f3a), **pv4
-  built** and committed; next pv5): the filter lists (src/web/filter.c, session 150: a
+  built** and committed, **pv5 built** and committed; next pv6): the filter lists (src/web/filter.c, session 150: a
   built-in default + the user's file, on linked scripts and the scripts'
   requests, matched rule by rule) grown into uBlock Origin's whole.
   Found while planning: no `Referer` is ever sent (plugins/net, and
@@ -2457,7 +2459,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
     cost the cascade 7-24 ms a page): element hiding -- a site's own `##` rules as a sheet
     (`display: none !important`), the generic ones by id / class
     (hashes checked per element), `#@#`, `$generichide` / `$elemhide`.
-  - pv5: `$removeparam` + a built-in list of tracking parameters
+  - pv5 (built, session 169; stand-ins for scripts and their requests,
+    not pictures / frames): `$removeparam` + a built-in list of tracking parameters
     (utm_*, fbclid, gclid, ...) off links and navigations; `$redirect`
     to built-in stand-ins (noop.js, noop.txt, a 1x1 gif / png).
   - pv6: a per-site off switch (menu + key; `@@||site^$document` in

@@ -213,6 +213,19 @@ static const struct {
      "<img src=\"https://ads.example.test/p.png\" alt=again>"
      "<p class=gone>hidden by its own sheet</p>"},
     {"https://ads.example.test/a.css", "text/css", "p { display: none }"},
+    {SITE "/standin", "text/html",
+     "<p>A page of the site's own, with words enough to be a document.</p>"
+     "<p id=out>-</p><p id=out2>-</p>"
+     "<script src=\"/ga.js\"></script>"
+     "<script>ga('send', 'pageview', {hitCallback: function () {"
+     " document.getElementById('out').textContent = 'called back'; }});"
+     "fetch('/api/track').then(function (r) { return r.json(); }).then("
+     "function (j) { document.getElementById('out2').textContent = 'json ' +"
+     " JSON.stringify(j); }, function () {"
+     " document.getElementById('out2').textContent = 'failed'; });"
+     "</script>"},
+    {SITE "/clean?a=1", "text/html",
+     "<p>the cleaned page, with words enough to be a document.</p>"},
     {SITE "/hidepage", "text/html",
      "<style>#keep { display: block !important }</style>"
      "<p>A page of the site's own, with words enough to be a document.</p>"
@@ -1190,6 +1203,47 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
   ctui_wm_filter_close();
 }
 
+/* privacy-v1 pv5: stand-ins for a blocked script and request (the page's
+ * own code finds what it calls), tracking parameters off an address */
+static void test_standins(CTUI_WM_PAGE *p) {
+  char path[160];
+  snprintf(path, sizeof path, "%s/state/filters3", g_dir);
+  FILE *fp = fopen(path, "w");
+  if (fp) {
+    fputs("||www.example.test/ga.js$script,redirect=google-analytics_"
+          "analytics.js\n"
+          "||www.example.test/api/track$xhr,redirect=noop.json\n",
+          fp);
+    fclose(fp);
+  }
+  ctui_wm_filter_open(path);
+  CTUI_WM_SCRIPTS_SLOT slot = {0};
+  open_judged(p, &slot, SITE "/standin");
+  ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
+  pump(p, &slot);
+  int rows = 0;
+  for (int i = 0; i < p->nreqs; i++) {
+    rows += p->reqs[i].rule && strstr(p->reqs[i].rule, "a stand-in") != NULL;
+  }
+  CTUI_TEST_ASSERT(has_line(p, "called back") && has_line(p, "json {}") &&
+                       rows == 2,
+                   "blocked, with stand-ins: ga() calls back, fetch() hears "
+                   "{}; both in the Network (%d)",
+                   rows);
+  ctui_wm_scripts_slot_drop(&slot);
+  ctui_wm_page_open(p, SITE "/clean?utm_source=x&a=1&fbclid=z#f");
+  pump(p, NULL);
+  CTUI_TEST_ASSERT(p->cur.url && !strcmp(p->cur.url, SITE "/clean?a=1#f") &&
+                       has_line(p, "the cleaned page") &&
+                       said(p, "tracking parameters taken off: utm_source, "
+                               "fbclid"),
+                   "the built-in list's tracking parameters off the address "
+                   "before it's fetched (%s)",
+                   p->cur.url ? p->cur.url : "-");
+  unlink(path);
+  ctui_wm_filter_close();
+}
+
 /* the app's filters on a page: its linked scripts and its requests */
 static void test_filtered(CTUI_WM_PAGE *p) {
   CTUI_WM_SCRIPTS_SLOT slot = {0};
@@ -1694,6 +1748,7 @@ int main(void) {
   test_filter_rules();
   test_filtered(&p);
   test_filtered_fetches(&p);
+  test_standins(&p);
   test_integrity();
   test_inserted(&p);
   test_libraries(&p);

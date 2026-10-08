@@ -356,6 +356,11 @@ const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *p, int img);
  * Network ('x'); its result goes through ctui_wm_page_take() and waits
  * there. Its id, 0 without memory */
 unsigned ctui_wm_page_request(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req);
+/* a request the filter lists block (by rule why) answered at once by
+ * the stand-in named (filter.h's resources: 200, its body), logged as
+ * blocked with it: its id (like ctui_wm_page_request()'s), 0 none */
+unsigned ctui_wm_page_request_standin(CTUI_WM_PAGE *p, const char *url,
+                                      const char *why, const char *standin);
 /* request id's result once it came: 1 with it moved into *r (the
  * caller's to free: ctui_wm_fetched_free()), 0 not yet. Stopped
  * (ctui_wm_page_stop_all()), one comes failed (status 0, "stopped") */

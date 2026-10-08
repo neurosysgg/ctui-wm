@@ -473,9 +473,20 @@ where you've said so.
   ~b.example|google.*`, `to=` / `denyallow=` (the address's host),
   `match-case`, `important` (over exceptions), `badfilter`. A rule
   without types is for everything but the page itself -- unless it's
-  only a host (`||host.example^`, a hosts-file line). `redirect=`,
-  `removeparam=` are read and kept for later (a `redirect=` rule blocks
-  meanwhile); a rule with an option not known is left out. **Element
+  only a host (`||host.example^`, a hosts-file line). **Tracking
+  parameters** come off an address before it's fetched -- the site
+  never sees them, nor does the history --: `$removeparam=fbclid` (a
+  name), `=/^utm_/` (a regex on `name=value`), none (all of them),
+  `@@...$removeparam[=name]` keeps them; the built-in list takes off
+  utm_*, fbclid, gclid, msclkid and their kind, the console says what
+  went. **Stand-ins**: a blocked script or script request with a
+  `$redirect=` (or a `$redirect-rule=` where another rule blocks it)
+  gets uBlock Origin's named stand-in instead -- `noop.js`, `noop.txt`,
+  `noop.json`, scripts standing in for Google Analytics, Tag Manager,
+  AdSense, Publisher Tag and comScore (a page calling `ga()` or
+  `googletag.cmd.push()` goes on) --, marked "a stand-in" in the
+  Network; a picture or frame with one stays blocked (it would show
+  nothing anyway). A rule with an option not known is left out. **Element
   hiding** (uBlock Origin's `##` rules): `example.com##.ad-box` hides
   what the selector names on that site (`~site` excluded, `google.*`
   for every Google), `##.ad-box` on every page (one starting with a

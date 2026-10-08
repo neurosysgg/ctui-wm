@@ -6,6 +6,9 @@
 
 #include "web/page_internal.h"
 
+#include "web/filter.h"
+
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -34,6 +37,41 @@ unsigned ctui_wm_page_request(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req) {
   ctui_wm_page_req_start(p, 'x', req->url, job);
   p->asked[p->nasked++] = (CTUI_WM_PAGE_ASKED){.job = job};
   return job;
+}
+
+unsigned ctui_wm_page_request_standin(CTUI_WM_PAGE *p, const char *url,
+                                      const char *why, const char *standin) {
+  /* its ids from the top down: the fetcher's count up from 1 */
+  static unsigned next = 0xfffffff0u;
+  const char *body, *type;
+  size_t len;
+  if (ctui_wm_filter_resource(standin, &body, &len, &type) != 0) {
+    return 0;
+  }
+  if (p->nasked == p->capasked) {
+    int c = p->capasked ? p->capasked * 2 : 8;
+    CTUI_WM_PAGE_ASKED *a = realloc(p->asked, (size_t)c * sizeof *a);
+    if (!a) {
+      return 0;
+    }
+    p->asked = a;
+    p->capasked = c;
+  }
+  CTUI_WM_FETCHED r = {.id = next--, .status = 200, .len = len};
+  if (!(r.body = malloc(len + 1))) {
+    return 0;
+  }
+  memcpy(r.body, body, len);
+  r.body[len] = '\0';
+  snprintf(r.type, sizeof r.type, "%s", type);
+  next = next < 0xf0000000u ? 0xfffffff0u : next;
+  char said[320];
+  snprintf(said, sizeof said, "%s, a stand-in: %s", why, standin);
+  ctui_wm_page_blocked_req(p, 'x', url, said);
+  ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO, "request %.200s: %s stands in (%s)",
+                   url, standin, why);
+  p->asked[p->nasked++] = (CTUI_WM_PAGE_ASKED){.job = r.id, .came = 1, .r = r};
+  return r.id;
 }
 
 int ctui_wm_page_answer(CTUI_WM_PAGE *p, unsigned id, CTUI_WM_FETCHED *r) {

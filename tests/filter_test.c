@@ -593,8 +593,97 @@ static void test_hide(void) {
   ctui_wm_filter_free(f);
 }
 
+/* url as clean() leaves it ("-" untouched), how many went */
+static int cleaned(const CTUI_WM_FILTER *f, const char *url, const char *page,
+                   char *out, size_t cap, char *said, size_t saidcap) {
+  snprintf(out, cap, "-");
+  return ctui_wm_filter_clean(f, url, page, D, out, cap, said, saidcap);
+}
+
+/* $removeparam: by name, by regex, by site; exceptions; the fragment and
+ * the rest kept */
+static void test_clean(void) {
+  CTUI_WM_FILTER *f = list("$removeparam=utm_source\n"
+                           "$removeparam=/^utm_[a-z]+=/\n"
+                           "||site.test^$removeparam=ref\n"
+                           "$removeparam=/^x=1$/i\n"
+                           "@@||all.test^$removeparam\n"
+                           "@@||keep.test^$removeparam=ref\n"
+                           "||keep.test^$removeparam=ref\n"
+                           "$removeparam=/^(/\n",
+                           NULL);
+  char out[512], said[128];
+  CTUI_TEST_ASSERT(
+      cleaned(f, "https://a.test/p?utm_source=x&id=3&utm_medium=y#top", NULL,
+              out, sizeof out, said, sizeof said) == 2 &&
+          !strcmp(out, "https://a.test/p?id=3#top") &&
+          !strcmp(said, "utm_source, utm_medium"),
+      "by name and by regex, the rest and the fragment kept (%s; %s)", out,
+      said);
+  CTUI_TEST_ASSERT(cleaned(f, "https://site.test/?ref=a&b=1", NULL, out,
+                           sizeof out, NULL, 0) == 1 &&
+                       !strcmp(out, "https://site.test/?b=1") &&
+                       cleaned(f, "https://other.test/?ref=a", NULL, out,
+                               sizeof out, NULL, 0) == 0 &&
+                       !strcmp(out, "-") &&
+                       cleaned(f, "https://a.test/?X=1&x=10", NULL, out,
+                               sizeof out, NULL, 0) == 1 &&
+                       !strcmp(out, "https://a.test/?x=10") &&
+                       cleaned(f, "https://a.test/p?utm_source=1#f", NULL, out,
+                               sizeof out, NULL, 0) == 1 &&
+                       !strcmp(out, "https://a.test/p#f"),
+                   "a site's own; /regex/i on name=value; none left: no ?");
+  CTUI_TEST_ASSERT(
+      cleaned(f, "https://all.test/?utm_source=1&x=1", NULL, out, sizeof out,
+              NULL, 0) == 0 &&
+          cleaned(f, "https://keep.test/?ref=1&utm_source=2", NULL, out,
+                  sizeof out, NULL, 0) == 1 &&
+          !strcmp(out, "https://keep.test/?ref=1") &&
+          cleaned(f, "https://a.test/p", NULL, out, sizeof out, NULL, 0) == 0,
+      "exceptions: all of them, or one name; no query: nothing");
+  ctui_wm_filter_free(f);
+  /* $redirect= and $redirect-rule= */
+  f = list("||ga.test/analytics.js$script,redirect=google-analytics_"
+           "analytics.js\n"
+           "||t.test^\n"
+           "*$script,redirect-rule=noop.js,domain=www.example.test\n"
+           "||api.test/ev$xhr,redirect=noop.json:5\n"
+           "||rr.test/x.js$script,redirect-rule=noop.js\n",
+           NULL);
+  char why[160] = "";
+  const char *body, *type;
+  size_t len;
+  const char *r1 = ctui_wm_filter_redirect(f, "https://ga.test/analytics.js",
+                                           PG, S, why, sizeof why);
+  CTUI_TEST_ASSERT(r1 && !strcmp(r1, "google-analytics_analytics.js") &&
+                       strstr(why, "||ga.test/analytics.js") &&
+                       ctui_wm_filter_resource(r1, &body, &len, &type) == 0 &&
+                       strstr(body, "hitCallback") &&
+                       !strcmp(type, "text/javascript"),
+                   "redirect=: its stand-in, a script");
+  const char *r2 =
+      ctui_wm_filter_redirect(f, "https://t.test/x.js", PG, S, NULL, 0);
+  const char *r3 = ctui_wm_filter_redirect(f, "https://t.test/x.js",
+                                           "https://other.test/", S, NULL, 0);
+  const char *r4 =
+      ctui_wm_filter_redirect(f, "https://rr.test/x.js", PG, S, NULL, 0);
+  const char *r5 =
+      ctui_wm_filter_redirect(f, "https://api.test/ev", PG, X, NULL, 0);
+  CTUI_TEST_ASSERT(
+      r2 && !strcmp(r2, "noop.js") && !r3 && !r4 && r5 &&
+          ctui_wm_filter_resource(r5, &body, &len, &type) == 0 &&
+          !strcmp(body, "{}") &&
+          ctui_wm_filter_resource("1x1.gif", &body, &len, &type) == 0 &&
+          len == 43 && !strncmp(body, "GIF89a", 6) &&
+          ctui_wm_filter_resource("nope.js", &body, &len, &type) != 0,
+      "redirect-rule: only where another rule blocks; a "
+      "priority ignored; the pixel; one not had");
+  ctui_wm_filter_free(f);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
+  test_clean();
   test_hide();
   test_ifs();
   test_lists();

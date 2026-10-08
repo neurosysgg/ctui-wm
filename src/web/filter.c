@@ -50,7 +50,29 @@ const char CTUI_WM_FILTER_DEFAULT[] =
     "/gtm.js$script\n"
     "/analytics.js$script\n"
     "/cdn-cgi/rum$xhr,ping\n"
-    "/beacon.min.js$script\n";
+    "/beacon.min.js$script\n"
+    "! tracking parameters taken off the addresses gone to\n"
+    "$removeparam=/^utm_[a-z_]+=/\n"
+    "$removeparam=fbclid\n"
+    "$removeparam=gclid\n"
+    "$removeparam=gclsrc\n"
+    "$removeparam=dclid\n"
+    "$removeparam=gbraid\n"
+    "$removeparam=wbraid\n"
+    "$removeparam=msclkid\n"
+    "$removeparam=yclid\n"
+    "$removeparam=twclid\n"
+    "$removeparam=ttclid\n"
+    "$removeparam=igshid\n"
+    "$removeparam=mc_cid\n"
+    "$removeparam=mc_eid\n"
+    "$removeparam=_hsenc\n"
+    "$removeparam=_hsmi\n"
+    "$removeparam=mkt_tok\n"
+    "$removeparam=oly_anon_id\n"
+    "$removeparam=oly_enc_id\n"
+    "$removeparam=vero_id\n"
+    "$removeparam=wickedid\n";
 
 /* the rules' strings: in chunks of this much (a longer one its own) */
 #define CHUNK (64u << 10)
@@ -96,6 +118,7 @@ CTUI_WM_FILTER *ctui_wm_filter_new(void) {
   }
   if (f) {
     f->hides.any = -1;
+    f->rp_other = -1;
   }
   return f;
 }
@@ -113,6 +136,7 @@ void ctui_wm_filter_free(CTUI_WM_FILTER *f) {
   }
   for (int i = 0; i < f->n; i++) {
     regex_free(FILTER_RE(&f->rules[i]));
+    regex_free(FILTER_ARGRE(&f->rules[i]));
   }
   ctui_wm_filter_index_free(f);
   ctui_wm_filter_hide_free(f);
@@ -313,6 +337,9 @@ static int options(CTUI_WM_FILTER *f, FILTER_RULE *r, FILTER_MORE *m,
                    : CTUI_WM_FILTER_ALL &
                          ~(CTUI_WM_FILTER_DOCUMENT | CTUI_WM_FILTER_POPUP)) &
              ~minus;
+  if (removeparam && !plus) {
+    r->types |= CTUI_WM_FILTER_DOCUMENT; /* addresses gone to, above all */
+  }
   return r->types || r->hide ? 0 : -1;
 }
 
@@ -636,18 +663,53 @@ static KIND parse_into(CTUI_WM_FILTER *f, const char *s, size_t n,
       }
     }
   }
-  int types = 0, badf = 0;
-  if (dollar) {
-    if (options(f, r, m, dollar + 1, (size_t)(p + pn - dollar - 1), &types,
-                &badf) != 0) {
+  int types = 0, badf = 0, exception = r->exception;
+  /* options that don't read: an earlier $ may start them ($removeparam=
+   * /x$/ holds one) */
+  while (dollar && options(f, r, m, dollar + 1, (size_t)(p + pn - dollar - 1),
+                           &types, &badf) != 0) {
+    const char *earlier = NULL;
+    for (const char *q = dollar; !regex && q-- > p;) {
+      if (*q == '$') {
+        earlier = q;
+        break;
+      }
+    }
+    if (!earlier) {
       return SKIPPED;
     }
-  } else {
+    memset(r, 0, sizeof *r);
+    memset(m, 0, sizeof *m);
+    r->exception = (unsigned)exception;
+    types = badf = 0;
+    dollar = earlier;
+    body = (size_t)(dollar - p);
+    regex = body >= 2 && p[0] == '/' && p[body - 1] == '/';
+  }
+  if (!dollar) {
     options(f, r, m, "", 0, &types, &badf);
   }
   pn = body;
   if (badf) {
     return unbad(s, n, bad, badcap) == 0 ? BADFILTER : SKIPPED;
+  }
+  if (r->table == FILTER_REMOVEPARAM && m->arg && m->arg[0] == '/') {
+    /* $removeparam=/regex/i: on each "name=value" */
+    const char *end = strrchr(m->arg, '/');
+    char ere[4096];
+    if (end == m->arg ||
+        js_regex(m->arg + 1, (size_t)(end - m->arg - 1), ere, sizeof ere) !=
+            0 ||
+        !(m->argre = malloc(sizeof *m->argre))) {
+      return SKIPPED;
+    }
+    if (regcomp(m->argre, ere,
+                REG_EXTENDED | REG_NOSUB |
+                    (strchr(end, 'i') ? REG_ICASE : 0))) {
+      free(m->argre);
+      m->argre = NULL;
+      return SKIPPED;
+    }
   }
   if (regex) {
     char ere[4096];
@@ -733,12 +795,15 @@ static KIND parse(CTUI_WM_FILTER *f, const char *s, size_t n, FILTER_RULE *r,
   FILTER_MORE m = {0};
   memset(r, 0, sizeof *r);
   KIND k = parse_into(f, s, n, r, &m, bad, badcap);
-  if (k == TAKEN && (m.domains || m.to || m.arg || m.re)) {
+  if (k == TAKEN && (m.domains || m.to || m.arg || m.re || m.argre)) {
     if (!(r->more = hold(f, sizeof m, _Alignof(FILTER_MORE)))) {
       regex_free(m.re);
+      regex_free(m.argre);
       return SKIPPED;
     }
     *r->more = m;
+  } else {
+    regex_free(m.argre);
   }
   return k;
 }
@@ -909,6 +974,7 @@ int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
         FILTER_RULE *x = realloc(f->rules, sizeof *x * (size_t)cap);
         if (!x) {
           regex_free(FILTER_RE(&r));
+          regex_free(FILTER_ARGRE(&r));
           rc = -1;
           break;
         }
@@ -920,6 +986,7 @@ int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
       f->rules[f->n] = r;
       if (ctui_wm_filter_index(f, f->n) != 0) {
         regex_free(FILTER_RE(&r));
+        regex_free(FILTER_ARGRE(&r));
         rc = -1;
         break;
       }

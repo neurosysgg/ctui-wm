@@ -1914,6 +1914,39 @@ Estimate: a session each.
 
 ## Session log
 
+Session 169, part 5: **pv5 built**: `$removeparam` and `$redirect`
+stand-ins. `ctui_wm_filter_clean()`: each query parameter looked up by
+its name among the rules naming it (`rp_names`, indexed apart from the
+URL index -- found live: with uBO's lists 271 such rules, ~200 generic
+ones holding on every address, so a first "collect those that hold, 64
+at most" missed the built-in ones) plus those with a regex or none
+(`rp_other`); an exception for it (or all) keeps it; the fragment and
+the rest kept, out untouched when nothing goes. `$removeparam=/re/i`
+compiled on "name=value"; such a rule held a `$` the options search took
+for theirs -- now an earlier `$` is tried when the options after the
+last don't read. A rule without types: the document too. fetch_doc
+cleans a page's (a frame's) address before it's fetched and says so in
+the console. Built-in list: utm_* (a regex), fbclid, gclid, gclsrc,
+dclid, gbraid, wbraid, msclkid, yclid, twclid, ttclid, igshid, mc_cid,
+mc_eid, _hsenc, _hsmi, mkt_tok, oly_*_id, vero_id, wickedid (53 rules
+now). `ctui_wm_filter_redirect()`: the blocking rule's redirect=, else
+a holding redirect-rule=; `ctui_wm_filter_resource()` (filter_res.c):
+noop.js / .txt / .json / .html, a 1x1 GIF (the PNG names too), empty
+media, and stubs of our own for analytics.js (ga() calling hitCallback,
+dataLayer's eventCallback), ga.js, gtm.js, adsbygoogle.js, gpt.js,
+comScore's beacon.js -- by uBO's names and aliases. A linked script
+blocked with one: ctui_wm_page_script() serves it (scripts.c's
+filtered() lets it through); a script's request: answered at once
+(`ctui_wm_page_request_standin()`, ids from the top down, "came").
+Both logged as blk rows "..., a stand-in: NAME". Pictures / frames
+with one: blocked as before. Live with the user's lists: python.org's
+utm_source / utm_campaign / fbclid, YouTube's pp, Amazon's ref_ off,
+4-25 us an address. Tests: filter 35, pagescripts 112 (ga() calls back
+through the stand-in, fetch() hears {}; an address cleaned before it's
+fetched). 4987/0, SAN filter + pagescripts, lint 0, fuzz filter 7 min
+(clean(): shorter, the part before ? kept, out untouched otherwise; a
+stand-in only for what's blocked).
+
 Session 169, part 4: **pv4 built** (element hiding; the user: "carry
 on"): src/web/filter_hide.c. `##` / `#@#` rules (domains with ~ and
 entities) held apart from the network rules: a site's own (and its

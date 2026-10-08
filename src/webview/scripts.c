@@ -588,8 +588,18 @@ static int h_request(void *ctx, const char *method, const char *url,
     return -1;
   }
   char why[160];
-  if (ctui_wm_filter_match(ctui_wm_filter_app(), abs, s->p->cur.url,
-                           CTUI_WM_FILTER_XHR, why, sizeof why)) {
+  /* blocked, but a stand-in answers it (noop.txt, noop.json): the script
+   * hears "200, empty" rather than a failure it may not expect */
+  const char *standin =
+      ctui_wm_filter_redirect(ctui_wm_filter_app(), abs, s->p->cur.url,
+                              CTUI_WM_FILTER_XHR, why, sizeof why);
+  const char *sbody, *stype;
+  size_t slen;
+  if (standin && ctui_wm_filter_resource(standin, &sbody, &slen, &stype) != 0) {
+    standin = NULL;
+  }
+  if (!standin && ctui_wm_filter_match(ctui_wm_filter_app(), abs, s->p->cur.url,
+                                       CTUI_WM_FILTER_XHR, why, sizeof why)) {
     ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
                      "request %.200s: refused (filter %s)", abs, why);
     ctui_wm_page_blocked_req(s->p, 'x', abs, why);
@@ -645,7 +655,10 @@ static int h_request(void *ctx, const char *method, const char *url,
     s->capasks = c;
   }
   char *u = strdup(abs);
-  unsigned id = copy && u ? ctui_wm_page_request(s->p, &req) : 0;
+  unsigned id = !copy || !u ? 0
+                : standin
+                    ? ctui_wm_page_request_standin(s->p, abs, why, standin)
+                    : ctui_wm_page_request(s->p, &req);
   free(copy);
   if (!id) {
     free(u);
@@ -1174,6 +1187,15 @@ static int judge_linked(CTUI_WM_SCRIPTS *s, const char *src, char *abs,
 /* a linked script the filter lists refuse (counted, logged): 1 */
 static int filtered(CTUI_WM_SCRIPTS *s, const char *src, const char *abs) {
   char why[160];
+  const char *standin =
+      ctui_wm_filter_redirect(ctui_wm_filter_app(), abs, s->p->cur.url,
+                              CTUI_WM_FILTER_SCRIPT, why, sizeof why);
+  const char *b, *t;
+  size_t n;
+  if (standin && ctui_wm_filter_resource(standin, &b, &n, &t) == 0 &&
+      strstr(t, "javascript")) {
+    return 0; /* its stand-in runs (ctui_wm_page_script() serves it) */
+  }
   if (!ctui_wm_filter_match(ctui_wm_filter_app(), abs, s->p->cur.url,
                             CTUI_WM_FILTER_SCRIPT, why, sizeof why)) {
     return 0;

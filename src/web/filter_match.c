@@ -204,6 +204,18 @@ int ctui_wm_filter_index(CTUI_WM_FILTER *f, int i) {
   FILTER_INDEX *x = &f->index[r->table];
   uint64_t key;
   int rc = 0;
+  if (r->table == FILTER_REMOVEPARAM) {
+    /* by the parameter it names: an address's are looked up */
+    const char *a = FILTER_ARG(r);
+    rc = a && *a && !FILTER_ARGRE(r)
+             ? link(f,
+                    ctui_wm_filter_slot(&f->rp_names,
+                                        ctui_wm_filter_hash(a, strlen(a))),
+                    i)
+             : link(f, &f->rp_other, i);
+    f->nrp += rc == 0;
+    return rc;
+  }
   if (rule_host(r, &key)) {
     rc = link(f, ctui_wm_filter_slot(&x->hosts, key), i);
   } else if (rule_token(r, &key)) {
@@ -230,6 +242,8 @@ void ctui_wm_filter_index_free(CTUI_WM_FILTER *f) {
     free(f->index[t].pages.keys);
     free(f->index[t].pages.heads);
   }
+  free(f->rp_names.keys);
+  free(f->rp_names.heads);
   free(f->links);
 }
 
@@ -631,4 +645,154 @@ int ctui_wm_filter_hide_bits(const CTUI_WM_FILTER *f, const char *page) {
     free(lower);
   }
   return bits;
+}
+
+/* --- $removeparam, $redirect --- */
+
+/* param ("name=value", n bytes) removed by rule r */
+static int removes(const FILTER_RULE *r, const char *param, size_t n) {
+  const char *arg = FILTER_ARG(r);
+  if (!arg || !*arg) {
+    return 1;
+  }
+  if (FILTER_ARGRE(r)) {
+    char one[2048];
+    if (n >= sizeof one) {
+      return 0;
+    }
+    memcpy(one, param, n);
+    one[n] = '\0';
+    return regexec(FILTER_ARGRE(r), one, 0, NULL, 0) == 0;
+  }
+  size_t an = strlen(arg);
+  const char *eq = memchr(param, '=', n);
+  size_t name = eq ? (size_t)(eq - param) : n;
+  return name == an && !strncmp(param, arg, an);
+}
+
+/* what the chain at head says of param: *gone (a rule removes it), *kept
+ * (an exception for it holds) */
+static void param_chain(const CTUI_WM_FILTER *f, int head, const CTX *c,
+                        const char *param, size_t n, int *gone, int *kept) {
+  for (int l = head; l >= 0; l = f->links[l].next) {
+    const FILTER_RULE *r = &f->rules[f->links[l].rule];
+    int *to = r->exception ? kept : gone;
+    if (!*to && removes(r, param, n) && applies(r, c)) {
+      *to = 1;
+    }
+  }
+}
+
+int ctui_wm_filter_clean(const CTUI_WM_FILTER *f, const char *url,
+                         const char *page, int type, char *out, size_t cap,
+                         char *said, size_t saidcap) {
+  if (said && saidcap) {
+    said[0] = '\0';
+  }
+  const char *q = url ? strchr(url, '?') : NULL;
+  if (!f || !q || !f->nrp) {
+    return 0;
+  }
+  size_t n = strlen(url);
+  char stack[2048];
+  char *lower = lowered(url, n, stack, sizeof stack);
+  char *to = malloc(cap);
+  size_t o = (size_t)(q - url);
+  if (!lower || !to || o + 1 >= cap) {
+    if (lower != stack) {
+      free(lower);
+    }
+    free(to);
+    return 0;
+  }
+  CTX c;
+  context(&c, url, lower, page, type);
+  /* the query taken apart, what no rule removes put back (into a copy:
+   * out stays as it was when nothing goes) */
+  size_t frag = strcspn(q, "#");
+  memcpy(to, url, o);
+  int removed = 0, first = 1, fits = 1;
+  for (size_t i = 1; i < frag && fits;) {
+    size_t e = i;
+    while (e < frag && q[e] != '&') {
+      e++;
+    }
+    const char *eq = memchr(q + i, '=', e - i);
+    size_t name = (size_t)((eq ? eq : q + e) - (q + i));
+    int gone = 0, kept = 0;
+    if (e > i) {
+      param_chain(
+          f, ctui_wm_filter_get(&f->rp_names, ctui_wm_filter_hash(q + i, name)),
+          &c, q + i, e - i, &gone, &kept);
+      param_chain(f, f->rp_other, &c, q + i, e - i, &gone, &kept);
+    }
+    if (gone && !kept) {
+      if (said && removed < 8) {
+        size_t sl = strlen(said);
+        snprintf(said + sl, saidcap - sl, "%s%.*s", removed ? ", " : "",
+                 (int)name, q + i);
+      }
+      removed++;
+    } else if (e > i) {
+      fits = o + (e - i) + 2 < cap;
+      if (fits) {
+        to[o++] = first ? '?' : '&';
+        memcpy(to + o, q + i, e - i);
+        o += e - i;
+        first = 0;
+      }
+    }
+    i = e + 1;
+  }
+  size_t fn = strlen(q + frag);
+  if (removed && fits && o + fn + 1 <= cap) {
+    memcpy(to + o, q + frag, fn + 1);
+    memcpy(out, to, o + fn + 1);
+  } else {
+    removed = 0;
+  }
+  if (lower != stack) {
+    free(lower);
+  }
+  free(to);
+  return removed;
+}
+
+const char *ctui_wm_filter_redirect(const CTUI_WM_FILTER *f, const char *url,
+                                    const char *page, int type, char *why,
+                                    size_t cap) {
+  if (!f || !f->n || !url) {
+    return NULL;
+  }
+  size_t n = strlen(url);
+  char stack[2048];
+  char *lower = lowered(url, n, stack, sizeof stack);
+  if (!lower) {
+    return NULL;
+  }
+  CTX c;
+  context(&c, url, lower, page, type);
+  BEST b = {INT_MAX, INT_MAX};
+  scan(f, FILTER_BLOCK, &c, earliest, &b);
+  int hit = b.imp != INT_MAX ? b.imp : b.best;
+  if (hit != INT_MAX && b.imp == INT_MAX) {
+    BEST a = {INT_MAX, INT_MAX};
+    scan(f, FILTER_ALLOW, &c, earliest, &a);
+    hit = a.best != INT_MAX || a.imp != INT_MAX ? INT_MAX : hit;
+  }
+  int by = hit;
+  if (hit != INT_MAX && !FILTER_ARG(&f->rules[hit])) {
+    /* blocked: a $redirect-rule= that holds says what instead */
+    BEST r = {INT_MAX, INT_MAX};
+    scan(f, FILTER_REDIRECT, &c, earliest, &r);
+    by = r.imp != INT_MAX ? r.imp : r.best;
+  }
+  if (lower != stack) {
+    free(lower);
+  }
+  if (hit == INT_MAX || by == INT_MAX) {
+    return NULL;
+  }
+  named(f, by, why, cap);
+  return FILTER_ARG(&f->rules[by]);
 }

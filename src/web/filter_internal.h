@@ -42,8 +42,9 @@ typedef struct {
    * denyallow one as ~): names, NUL after each, an empty one at the end;
    * ~ kept before an excluded one; NULL none */
   char *domains, *to;
-  char *arg;   /* $redirect='s resource, $removeparam's value (NULL none) */
-  regex_t *re; /* a /regex/ rule's */
+  char *arg;      /* $redirect='s resource, $removeparam's value (NULL none) */
+  regex_t *re;    /* a /regex/ rule's */
+  regex_t *argre; /* $removeparam=/regex/'s (on "name=value") */
 } FILTER_MORE;
 
 typedef struct {
@@ -67,6 +68,7 @@ typedef struct {
 #define FILTER_DOMAINS(r) ((r)->more ? (r)->more->domains : NULL)
 #define FILTER_TO(r) ((r)->more ? (r)->more->to : NULL)
 #define FILTER_ARG(r) ((r)->more ? (r)->more->arg : NULL)
+#define FILTER_ARGRE(r) ((r)->more ? (r)->more->argre : NULL)
 
 /* a bucket's chain: a rule and the next link (-1 none) */
 typedef struct {
@@ -115,6 +117,10 @@ struct CTUI_WM_FILTER {
   FILTER_RULE *rules;
   int n, cap;
   FILTER_INDEX index[FILTER_TABLES];
+  /* FILTER_REMOVEPARAM's rules by the parameter they name (rp_names),
+   * those naming none or a regex (rp_other: a chain's head) */
+  FILTER_MAP rp_names;
+  int rp_other, nrp;
   FILTER_LINK *links;
   int nlinks, caplinks;
   FILTER_CHUNK *chunks;

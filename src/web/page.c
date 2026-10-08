@@ -632,6 +632,27 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
   }
   memcpy(doc, want, n);
   doc[n] = '\0';
+  /* the tracking parameters the lists take off ($removeparam): gone
+   * before it's asked for, so neither the site nor the history sees
+   * them */
+  char clean[4096], gone[256] = "";
+  if (!body &&
+      ctui_wm_filter_clean(ctui_wm_filter_app(), doc, doc,
+                           p->party[0] ? CTUI_WM_FILTER_SUBDOCUMENT
+                                       : CTUI_WM_FILTER_DOCUMENT,
+                           clean, sizeof clean, gone, sizeof gone) > 0) {
+    const char *frag = strchr(want, '#');
+    char *w = malloc(strlen(clean) + (frag ? strlen(frag) : 0) + 1);
+    if (w) {
+      strcpy(w, clean);
+      strcat(w, frag ? frag : "");
+      free(want);
+      want = w;
+      snprintf(doc, sizeof doc, "%s", clean);
+    } else {
+      gone[0] = '\0';
+    }
+  }
   /* the top page itself (a frame's was judged as its top page's) */
   char why[256];
   int passed = p->pass && !strcmp(p->pass, doc);
@@ -664,6 +685,10 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
   /* a document asked for: the console starts again */
   ctui_wm_page_logs_clear(p);
   ctui_wm_page_req_start(p, 'd', req.url, p->job);
+  if (gone[0]) {
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO,
+                     "the address's tracking parameters taken off: %s", gone);
+  }
   p->want = want;
   p->want_push = push_cur;
   p->want_src = from_src;

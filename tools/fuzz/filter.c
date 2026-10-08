@@ -8,6 +8,8 @@
 #include "web/filter_internal.h"
 
 static const char *const URLS[] = {"https://analytics.example.com/js/script.js",
+                                   "https://www.example.com/p?utm_source=a&"
+                                   "id=1&fbclid=x&ref=y#frag",
                                    "https://www.example.com/api/event",
                                    "http://user:pw@ads.example:8080/a/b?c=d#e",
                                    "https://x.test/track/1/2/pixel",
@@ -19,6 +21,22 @@ static const char *const PAGES[] = {"https://www.example.com/", NULL,
                                     "https://www.google.co.uk/"};
 
 static void check(const CTUI_WM_FILTER *f, const char *url) {
+  char out[512] = "-", said[64];
+  size_t q = strcspn(url, "?");
+  if (ctui_wm_filter_clean(f, url, NULL, CTUI_WM_FILTER_DOCUMENT, out,
+                           sizeof out, said, sizeof said) > 0) {
+    FUZZ_CHECK(strlen(out) < strlen(url) && !strncmp(out, url, q) &&
+                   strlen(said) < sizeof said,
+               "cleaned %s into %s", url, out);
+  } else {
+    FUZZ_CHECK(!strcmp(out, "-"), "nothing taken off, yet %s written", out);
+  }
+  char why[160];
+  const char *res = ctui_wm_filter_redirect(
+      f, url, PAGES[0], CTUI_WM_FILTER_SCRIPT, why, sizeof why);
+  FUZZ_CHECK(!res || ctui_wm_filter_match(f, url, PAGES[0],
+                                          CTUI_WM_FILTER_SCRIPT, NULL, 0),
+             "a stand-in for %s, not blocked", url);
   for (size_t p = 0; p < sizeof PAGES / sizeof *PAGES; p++) {
     for (int t = 1; t <= CTUI_WM_FILTER_POPUP; t <<= 1) {
       char why[160] = "", all[160] = "";
