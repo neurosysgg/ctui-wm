@@ -24,36 +24,40 @@ typedef struct {
   int dead;
 } SLOT;
 
-static SLOT **g_slots;
-static int g_count, g_cap, g_next_id = 1;
-static CTUI_WIDGET g_reaper_w;
-static CTUI_TIMER *g_reaper;
+/* the slots: libvirt's event callbacks (virEventRegisterImpl) carry no
+ * context of the implementation's, so its one table is process-wide */
+static struct {
+  SLOT **slots;
+  int count, cap, next_id;
+  CTUI_WIDGET reaper_w;
+  CTUI_TIMER *reaper;
+} g_ev = {.next_id = 1};
 
 static SLOT *slot_new(void) {
-  if (g_count == g_cap) {
-    int cap = g_cap ? g_cap * 2 : 16;
-    SLOT **grown = realloc(g_slots, (size_t)cap * sizeof *grown);
+  if (g_ev.count == g_ev.cap) {
+    int cap = g_ev.cap ? g_ev.cap * 2 : 16;
+    SLOT **grown = realloc(g_ev.slots, (size_t)cap * sizeof *grown);
     if (!grown) {
       return NULL;
     }
-    g_slots = grown;
-    g_cap = cap;
+    g_ev.slots = grown;
+    g_ev.cap = cap;
   }
   SLOT *s = calloc(1, sizeof *s);
   if (!s) {
     return NULL;
   }
   s->w.widget_data = s;
-  s->id = g_next_id++;
-  g_slots[g_count++] = s;
+  s->id = g_ev.next_id++;
+  g_ev.slots[g_ev.count++] = s;
   return s;
 }
 
 static SLOT *slot_find(int id, int timer) {
-  for (int i = 0; i < g_count; i++) {
-    if (g_slots[i]->id == id && g_slots[i]->timer == timer &&
-        !g_slots[i]->dead) {
-      return g_slots[i];
+  for (int i = 0; i < g_ev.count; i++) {
+    if (g_ev.slots[i]->id == id && g_ev.slots[i]->timer == timer &&
+        !g_ev.slots[i]->dead) {
+      return g_ev.slots[i];
     }
   }
   return NULL;
@@ -62,10 +66,10 @@ static SLOT *slot_find(int id, int timer) {
 /* the dead slots' free callbacks, then the slots */
 static void reap(void) {
   int kept = 0;
-  for (int i = 0; i < g_count; i++) {
-    SLOT *s = g_slots[i];
+  for (int i = 0; i < g_ev.count; i++) {
+    SLOT *s = g_ev.slots[i];
     if (!s->dead) {
-      g_slots[kept++] = s;
+      g_ev.slots[kept++] = s;
       continue;
     }
     if (s->ff) {
@@ -73,14 +77,14 @@ static void reap(void) {
     }
     free(s);
   }
-  g_count = kept;
+  g_ev.count = kept;
 }
 
 static int on_reap(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   (void)ev;
-  ctui_timer_cancel(g_reaper);
-  g_reaper = NULL;
+  ctui_timer_cancel(g_ev.reaper);
+  g_ev.reaper = NULL;
   reap();
   return 0;
 }
@@ -95,8 +99,8 @@ static void slot_kill(SLOT *s) {
     s->tick = NULL;
   }
   s->dead = 1;
-  if (!g_reaper) {
-    g_reaper = ctui_timer_register(0, &g_reaper_w, on_reap);
+  if (!g_ev.reaper) {
+    g_ev.reaper = ctui_timer_register(0, &g_ev.reaper_w, on_reap);
   }
 }
 
@@ -217,17 +221,17 @@ void ctui_wm_vms_event_init(void) {
 }
 
 void ctui_wm_vms_event_free(void) {
-  for (int i = 0; i < g_count; i++) {
-    if (!g_slots[i]->dead) {
-      slot_kill(g_slots[i]);
+  for (int i = 0; i < g_ev.count; i++) {
+    if (!g_ev.slots[i]->dead) {
+      slot_kill(g_ev.slots[i]);
     }
   }
-  if (g_reaper) {
-    ctui_timer_cancel(g_reaper);
-    g_reaper = NULL;
+  if (g_ev.reaper) {
+    ctui_timer_cancel(g_ev.reaper);
+    g_ev.reaper = NULL;
   }
   reap();
-  free(g_slots);
-  g_slots = NULL;
-  g_count = g_cap = 0;
+  free(g_ev.slots);
+  g_ev.slots = NULL;
+  g_ev.count = g_ev.cap = 0;
 }

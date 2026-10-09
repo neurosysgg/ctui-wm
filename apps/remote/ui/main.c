@@ -18,13 +18,28 @@
 #include <string.h>
 #include <unistd.h>
 
-static CTUI_WM_REMOTE_CONF g_conf;
-static CTUI_WM_TLS_SERVER *g_tls;
+/* a listener's: whose, and on which port */
+typedef struct REMOTE REMOTE;
+typedef struct {
+  const REMOTE *r;
+  const CTUI_WM_LISTEN *l;
+} LISTENER;
+
+/* the server: its config, its certificates, its listeners'; one, made in
+ * main() (the connections' threads read it until the process ends) */
+struct REMOTE {
+  CTUI_WM_REMOTE_CONF conf;
+  CTUI_WM_TLS_SERVER *tls;
+  LISTENER at[CTUI_WM_REMOTE_LISTEN];
+};
+
+/* the signal handler's pipe: a handler gets no userdata, so it stays a
+ * global */
 static int g_stop[2] = {-1, -1};
 
 static void on_conn(CTUI_WM_CONN *c, const char *peer, void *ud) {
-  const CTUI_WM_LISTEN *l = ud;
-  ctui_wm_remote_conn(c, peer, &g_conf, g_tls, l->port);
+  const LISTENER *at = ud;
+  ctui_wm_remote_conn(c, peer, &at->r->conf, at->r->tls, at->l->port);
 }
 
 static void on_signal(int sig) {
@@ -41,8 +56,8 @@ static int usage(FILE *f) {
   return f == stderr ? 2 : 0;
 }
 
-/* the config's "remote" object into g_conf: 0, or -1 (said) */
-static int load(const char *path) {
+/* the config's "remote" object into conf: 0, or -1 (said) */
+static int load(CTUI_WM_REMOTE_CONF *conf, const char *path) {
   char err[512];
   char *text = ctui_wm_config_read(path);
   if (!text) {
@@ -56,7 +71,7 @@ static int load(const char *path) {
     return -1;
   }
   const CTUI_JSON *o = ctui_json_get(doc, "remote");
-  int ret = o ? ctui_wm_remote_conf(o, &g_conf, err, sizeof err) : -1;
+  int ret = o ? ctui_wm_remote_conf(o, conf, err, sizeof err) : -1;
   if (!o) {
     snprintf(err, sizeof err, "no \"remote\" object");
   }
@@ -88,47 +103,49 @@ static int runnable(const char *argv0) {
   return 0;
 }
 
-static int check(void) {
+static int check(REMOTE *r) {
   char err[256];
   int bad = 0;
-  g_tls = ctui_wm_tls_server_new(g_conf.cert, g_conf.key, g_conf.ca, err,
-                                 sizeof err);
-  if (!g_tls) {
+  r->tls = ctui_wm_tls_server_new(r->conf.cert, r->conf.key, r->conf.ca, err,
+                                  sizeof err);
+  if (!r->tls) {
     printf("certificates: %s\n  (tools/certs ca DIR, server DIR NAME..., "
            "client DIR NAME)\n",
            err);
     bad = 1;
   } else {
-    printf("certificates: %s, %s, client CA %s\n", g_conf.cert, g_conf.key,
-           g_conf.ca);
+    printf("certificates: %s, %s, client CA %s\n", r->conf.cert, r->conf.key,
+           r->conf.ca);
   }
-  ctui_wm_tls_server_free(g_tls);
-  g_tls = NULL;
-  for (int i = 0; i < g_conf.n_listen; i++) {
-    printf("listen: %s port %d\n", g_conf.listen[i], g_conf.port);
+  ctui_wm_tls_server_free(r->tls);
+  r->tls = NULL;
+  for (int i = 0; i < r->conf.n_listen; i++) {
+    printf("listen: %s port %d\n", r->conf.listen[i], r->conf.port);
   }
   char index[PATH_MAX + 16];
-  snprintf(index, sizeof index, "%s/index.php", g_conf.root);
+  snprintf(index, sizeof index, "%s/index.php", r->conf.root);
   int has_index = access(index, R_OK) == 0;
-  printf("root: %s%s\n", g_conf.root, has_index ? "" : " (no index.php)");
+  printf("root: %s%s\n", r->conf.root, has_index ? "" : " (no index.php)");
   bad |= !has_index;
   printf("cgi:");
-  for (int i = 0; g_conf.cgi[i]; i++) {
-    printf(" %s", g_conf.cgi[i]);
+  for (int i = 0; r->conf.cgi[i]; i++) {
+    printf(" %s", r->conf.cgi[i]);
   }
-  int cgi_ok = runnable(g_conf.cgi[0]);
+  int cgi_ok = runnable(r->conf.cgi[0]);
   printf("%s\n", cgi_ok ? "" : " (not found: pacman -S php-cgi)");
   bad |= !cgi_ok;
-  if (g_conf.n_devices == 0) {
+  if (r->conf.n_devices == 0) {
     printf("devices: none -- nobody gets in\n");
   }
-  for (int i = 0; i < g_conf.n_devices; i++) {
-    printf("device: %s %s\n", g_conf.devices[i].name, g_conf.devices[i].fpr);
+  for (int i = 0; i < r->conf.n_devices; i++) {
+    printf("device: %s %s\n", r->conf.devices[i].name, r->conf.devices[i].fpr);
   }
   return bad;
 }
 
 int main(int argc, char **argv) {
+  static REMOTE state;
+  REMOTE *r = &state;
   const char *config = NULL;
   int verbosity = E_WRN | E_ERR, checking = 0;
   for (int i = 1; i < argc; i++) {
@@ -147,17 +164,17 @@ int main(int argc, char **argv) {
   if (!config) {
     config = ctui_wm_config_default_path();
   }
-  if (load(config) != 0) {
+  if (load(&r->conf, config) != 0) {
     return 1;
   }
   if (checking) {
-    return check();
+    return check(r);
   }
   ctui_log_init(verbosity);
   char err[256];
-  g_tls = ctui_wm_tls_server_new(g_conf.cert, g_conf.key, g_conf.ca, err,
-                                 sizeof err);
-  if (!g_tls) {
+  r->tls = ctui_wm_tls_server_new(r->conf.cert, r->conf.key, r->conf.ca, err,
+                                  sizeof err);
+  if (!r->tls) {
     fprintf(stderr, "ctui-remote: %s\n", err);
     return 1;
   }
@@ -170,16 +187,17 @@ int main(int argc, char **argv) {
   sigaction(SIGTERM, &sa, NULL);
   CTUI_WM_LISTEN *ls[CTUI_WM_REMOTE_LISTEN];
   int n = 0, ret = 1;
-  for (int i = 0; i < g_conf.n_listen; i++) {
-    ls[n] = ctui_wm_listen_new(g_conf.listen[i], g_conf.port, on_conn, NULL,
+  for (int i = 0; i < r->conf.n_listen; i++) {
+    ls[n] = ctui_wm_listen_new(r->conf.listen[i], r->conf.port, on_conn, NULL,
                                err, sizeof err);
     if (!ls[n]) {
       fprintf(stderr, "ctui-remote: %s\n", err);
       goto out;
     }
-    ls[n]->ud = ls[n];
+    r->at[n] = (LISTENER){r, ls[n]};
+    ls[n]->ud = &r->at[n];
     ctui_logf(E_INF, "[CTUI_WM:REMOTE] - on %s port %d, %d device(s)\n",
-              g_conf.listen[i], ls[n]->port, g_conf.n_devices);
+              r->conf.listen[i], ls[n]->port, r->conf.n_devices);
     n++;
   }
   ret = ctui_wm_listen_serve(ls, n, g_stop[0], err, sizeof err) != 0;
@@ -194,6 +212,6 @@ out:
   for (int i = 0; i < 20 && ctui_wm_listen_active() > 0; i++) {
     usleep(50000);
   }
-  ctui_wm_tls_server_free(g_tls);
+  ctui_wm_tls_server_free(r->tls);
   return ret;
 }
