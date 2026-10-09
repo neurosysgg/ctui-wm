@@ -1926,6 +1926,38 @@ lines, 4-6 sessions). The user's calls, all as recommended: `ctui-top`
 ("ctop"), btop's default boxes then the GPU, v3 step 4 first, own
 processes only; the panel widget once the app is done.
 
+Session 175, part 2: **step 3 committed (4e1c273, ctui d17da92
+pushed); step 4 planned, built, user-confirmed ("confirmed working")
+and committed with ctui 50e3c10 pushed: apps in the look v3 done. The user's calls
+(all as recommended): the meter as LED segments, its zones fixed green /
+amber / red in every look, the CPU history as NT Task Manager's graph.
+- ctui (50e3c10): `CTUI_LOOK_CTL_METER` -- LEDs 2 px wide and a gap at a
+  20 px row (34 over ctui-audio's 12 cells of 9 px) in a black sunken
+  well, zones by place (the top 30 % amber, the top 5 % red), unlit ones
+  their colour at a fifth, `span` the held peak, CHECKED the clip LED;
+  snapped to LEDs (the painter snaps the same way). `CTUI_LOOK_CTL_GRAPH`
+  -- the control gained `samples` + `count`: a black well, a dim green
+  grid of thirds, straight bright green lines through the samples (a
+  point each h/10 px, newest at the right); keyed by the rows the shown
+  points land on. `CTUI_DRAWN_LIVE` + `ctui_icon_id_again()`: a graph's
+  pictures don't come back, so a live slot owns one image id and two
+  files (written in turn: kitty may not have read the last), placed
+  again under its id when the picture changes, removed when freed --
+  the cache would otherwise keep a file per stats tick. look_test 11
+  new (the positional initializers there completed); 929/0.
+- ctui-audio: the record meter per channel as a METER over its 12 cells
+  (bare; -18 / -3 dB are its 70 / 95 %, so the zones are today's); L / R
+  and CLIP stay text. ctui-vms: in a look the CPU history is a 3-row
+  graph beside the CPU line (the details below move down), through one
+  live slot freed at exit.
+- Checked: the meter (four levels, a peak, a clip) and the graph painted
+  in all three looks by a scratch program (the first graph was stair
+  steps; now sloped lines as Task Manager's). Not on screen live: the
+  meter only shows while recording or armed (the real microphone), the
+  graph only for a running machine (none was). Tests 5050/0, SAN
+  5050/0; ctui-mus check again: warning-free, 1228/0, dumps identical.
+  Lint still only partly runs (clang 22 / llvm-libs 23).
+
 Session 175: **apps in the look v3: step 2 committed, step 3 built
 (new pictograms)**. The user confirmed step 2: ctui 116fad1 pushed,
 ctui-wm 5918da4 (step 2's files and doc hunks only; the parked Qobuz

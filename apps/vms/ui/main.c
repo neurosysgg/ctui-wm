@@ -294,6 +294,7 @@ int main(int argc, char **argv) {
       close(g_jobs[i].fd); /* it finishes on its own; nobody waits */
     }
   }
+  ctui_drawn_live_free(&g_cpu_graph);
   ctui_app_free(&g_app);
   ctui_screen_free(screen);
   ctui_shutdown();

@@ -18,15 +18,15 @@ network / processes first and the GPU straight after, **v3 step 4
 first**, own processes only, the panel widget once the app is done.
 **Next: v3 step 4** (METER, GRAPH, live images), then ctop c0.
 
-Session 175 (HISTORY.md): **apps in the look v3 steps 2 and 3
+Session 175 (HISTORY.md, parts 1-2): **apps in the look v3 steps 2-4
 user-confirmed and committed** (step 2: ctui 116fad1, ctui-wm 5918da4;
-step 3: ctui d17da92 pushed, the bump committed with it): thirteen new
-pictograms (mail's marks and folders, a star, a dot light, a tree's
-expander) and a bare control flag in ctui; mail, feeds, git, vms and
-audio draw them (`ctui_wm_appshell_picto`). ctui-mus check passed.
-Lint only partly ran (the machine's clang 22 against llvm-libs 23:
-rerun `make lint` once clang works). **Next: step 4** (METER for
-ctui-audio's record meter, then a sparkline for vms' CPU; plan first).
+step 3: ctui d17da92, ctui-wm 4e1c273; step 4: ctui 50e3c10 pushed, the
+bump committed with it): ctui's tables, tabs and selection in the look,
+file icons, thirteen pictograms, ctui-audio's record meter as LED
+segments, ctui-vms' CPU history as Task Manager's graph through a live
+image slot. **Apps in the look v3 is done.** Lint only partly runs (the
+machine's clang 22 against llvm-libs 23: rerun `make lint` once clang
+works). **Next: the user's pick.**
 
 Session 174 (HISTORY.md): **apps in the look v3 step 2 built,
 user-confirmed (session 175) and committed 5918da4**: ctui's tables ask
@@ -1593,6 +1593,36 @@ don't drag.
 selection, tabs through ctui's hook; files' icons). Left for tuning:
 header titles unpadded; ctui-git's hand-drawn rows keep sel_bg.
 
+**Step 3, as built (session 175):** see HISTORY.md session 175 (13
+pictograms, a bare flag; mail, feeds, git, vms, audio). Left out: mail's
+attachment clip (needs BODYSTRUCTURE in the list fetch and the header
+cache), settings' ✗ marks (inside ctui form hints / dialog text: needs a
+hook there), radios (audio's picker, feeds' services).
+
+**Step 4, planned (session 175; the user's calls, all as recommended):**
+- **METER** (ctui `CTUI_LOOK_CTL_METER`): value of max as lit LED
+  segments in a sunken groove (2 px + a gap, ~36 over ctui-audio's 12
+  cells), fixed green / amber (top 30 %) / red (top 5 %) whatever the
+  look, `span` the held peak (one segment lit), CHECKED clipped (the
+  last segment red). Snapped to segments: few images, cached as every
+  control. ctui-audio's record meter draws it per channel; L / R and
+  CLIP stay text.
+- **GRAPH** (ctui `CTUI_LOOK_CTL_GRAPH`): NT Task Manager's CPU history
+  -- a black sunken well, a dim green grid, the samples (0-100, newest
+  at the right) as a bright green line; the control gains `samples` +
+  `count`, hashed into its key as the pixel rows they land on. vms'
+  CPU history draws it.
+- **Live images** (ctui drawn/icon): a graph changes every stats tick, so
+  caching each picture would pile files up in the runtime dir. A
+  `CTUI_DRAWN_LIVE` slot owns one file and one image id, rewritten and
+  placed again under that id when the picture changes, removed when
+  freed.
+- git's graph lines stay text (the survey's "last or never").
+
+**Step 4, as built (session 175 part 2):** see HISTORY.md (34 LEDs over
+the meter's 12 cells, the graph 3 rows beside the CPU line, sloped
+lines; a live slot's two files written in turn).
+
 ## kitty fork (session 80)
 
 kitty is ours to patch now: `../kitty` (blob-less clone of
@@ -1609,12 +1639,6 @@ it doesn't -> rebase the patch onto the new tag in ../kitty, export it
 (`git format-patch -1`), bump pkgver, `updpkgsums`, `makepkg -sir`.
 Either way, with the new kitty installed (and ../kitty on its tag), the
 "kitty as the spec" checks (session 81), each exit 1 on a difference:
-**Step 3, as built (session 175):** see HISTORY.md session 175 (13
-pictograms, a bare flag; mail, feeds, git, vms, audio). Left out: mail's
-attachment clip (needs BODYSTRUCTURE in the list fetch and the header
-cache), settings' ✗ marks (inside ctui form hints / dialog text: needs a
-hook there), radios (audio's picker, feeds' services).
-
 in ../ctui `tools/gen_utf8_props.py --check` (after bumping its
 UNICODE_VERSION to the one kitty's char-props-data.h names),
 `tools/check_widths.py`, `tools/check_kitty_protocol.py`; here

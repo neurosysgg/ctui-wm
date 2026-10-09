@@ -5,6 +5,8 @@
 
 #include "audio_internal.h"
 
+#include "look/drawn.h"
+
 #include "ballistics.h"
 
 #include <math.h>
@@ -436,6 +438,21 @@ int ctui_wm_audio_meter_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                               : 'L',
                      st->dim_fg, st->bg);
     x += 2;
+    /* in a look: the LEDs (their zones the same: -18 and -3 dB are 70 and
+     * 95 % of the 60 dB shown) */
+    CTUI_LOOK_CONTROL mc = {
+        .kind = CTUI_LOOK_CTL_METER,
+        .value = (int)((g_bar[c] - METER_FLOOR) / -METER_FLOOR * 1000),
+        .max = 1000,
+        .span = g_hold[c] > METER_FLOOR
+                    ? (int)((g_hold[c] - METER_FLOOR) / -METER_FLOOR * 1000)
+                    : 0,
+        .flags = CTUI_LOOK_CTL_BARE | (g_clipped ? CTUI_LOOK_CTL_CHECKED : 0)};
+    if (ctui_drawn_on() && ctui_drawn_or_text(self, comp, 0, x, &mc, BAR, NULL,
+                                              BAR, st->fg, st->bg) == BAR) {
+      x += BAR + 2;
+      continue;
+    }
     float fill = (g_bar[c] - METER_FLOOR) / -METER_FLOOR * BAR;
     int hold = (int)((g_hold[c] - METER_FLOOR) / -METER_FLOOR * BAR);
     hold = hold >= BAR ? BAR - 1 : hold;

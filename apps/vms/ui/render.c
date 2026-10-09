@@ -247,6 +247,30 @@ static void graph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int x,
   }
 }
 
+/* in a look: Task Manager's CPU history beside the CPU line, GRAPH_ROWS
+ * high (the rows after it move down); 0 when it isn't drawn */
+#define GRAPH_ROWS 3
+CTUI_DRAWN_LIVE g_cpu_graph;
+
+static int drawn_graph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int *row,
+                       int w, const CTUI_WM_VM *vm) {
+  if (!ctui_drawn_on() || *row - 1 + GRAPH_ROWS > self->h) {
+    return 0;
+  }
+  CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_GRAPH,
+                         .flags = CTUI_LOOK_CTL_BARE,
+                         .samples = vm->hist,
+                         .count = vm->hist_count};
+  unsigned int id =
+      ctui_drawn_live_id(&g_cpu_graph, &c, ctui_drawn_look(), w, GRAPH_ROWS);
+  if (!id) {
+    return 0;
+  }
+  ctui_drawn_put(self, comp, *row - 1, 16, id, w, GRAPH_ROWS, g_sh.style.bg);
+  *row += GRAPH_ROWS - 1;
+  return 1;
+}
+
 /* "2026-09-26 22:50" */
 static void when(long long t, char *out, size_t cap) {
   time_t tt = (time_t)t;
@@ -551,7 +575,8 @@ void ctui_wm_vms_pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     snprintf(buf, sizeof buf, "%3.0f%%", vm->rates.cpu);
     line(self, comp, &row, "CPU", buf, 0);
     int gw = self->w - 16;
-    if (gw > 4 && row - 1 < self->h) {
+    if (gw > 4 && !drawn_graph(self, comp, &row, gw, vm) &&
+        row - 1 < self->h) {
       graph(self, comp, row - 1, 16, gw, vm);
     }
     ctui_wm_vms_human((double)vm->mem_kib * 1024, 1, a, sizeof a);
