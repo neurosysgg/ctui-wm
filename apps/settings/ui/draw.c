@@ -52,62 +52,63 @@ void ctui_wm_settings_full_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_settings_rule_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  if (ctui_wm_appshell_splitter(self, comp, 0, 0, self->h, g_sh.style.bg)) {
+  SETTINGS_UI *ui = self->widget_data;
+  if (ctui_wm_appshell_splitter(self, comp, 0, 0, self->h, ui->sh.style.bg)) {
     return;
   }
   for (int r = 0; r < self->h; r++) {
     ctui_widget_putc(self, comp, r, 0, 0x2502,
-                     g_in_page ? g_sh.style.dim_fg : g_sh.style.title_fg,
-                     g_sh.style.bg);
+                     ui->in_page ? ui->sh.style.dim_fg : ui->sh.style.title_fg,
+                     ui->sh.style.bg);
   }
 }
 
 void ctui_wm_settings_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  PAGE *p = ctui_wm_settings_cur_page();
+  SETTINGS_UI *ui = self->widget_data;
+  PAGE *p = ctui_wm_settings_cur_page(ui);
   if (!p) {
     return;
   }
   ctui_widget_puts_cut(self, comp, 0, 0, p->def->title, self->w,
-                       g_sh.style.title_fg, g_sh.style.bg);
+                       ui->sh.style.title_fg, ui->sh.style.bg);
   ctui_widget_puts_cut(self, comp, 1, 0, p->def->about, self->w,
-                       g_sh.style.dim_fg, g_sh.style.bg);
+                       ui->sh.style.dim_fg, ui->sh.style.bg);
   if (p->def->kind == CTUI_WM_SET_LOOK) {
-    if (!g_look.read) {
-      ctui_wm_settings_look_read();
+    if (!ui->look.read) {
+      ctui_wm_settings_look_read(ui);
     }
-    g_form_w.widget_data = &g_look.form;
-    ctui_widget_init(&g_form_w, comp);
-    ctui_widget_dispatch_render(&g_form_w, comp);
+    ui->form_w.widget_data = &ui->look.form;
+    ctui_widget_init(&ui->form_w, comp);
+    ctui_widget_dispatch_render(&ui->form_w, comp);
     return;
   }
-  CTUI_TABLE *st = ctui_wm_settings_system_table(p->def->kind);
+  CTUI_TABLE *st = ctui_wm_settings_system_table(ui, p->def->kind);
   if (st) {
-    static int shown[3];
     int k = p->def->kind == CTUI_WM_SET_DEFAULTS    ? 0
             : p->def->kind == CTUI_WM_SET_AUTOSTART ? 1
                                                     : 2;
-    if (!shown[k]) {
-      shown[k] = 1;
-      ctui_wm_settings_system_read(p->def->kind);
+    if (!ui->sys.shown[k]) {
+      ui->sys.shown[k] = 1;
+      ctui_wm_settings_system_read(ui, p->def->kind);
     }
-    if (p->def->kind == CTUI_WM_SET_TIME && !g_time_ok) {
+    if (p->def->kind == CTUI_WM_SET_TIME && !ui->time_ok) {
       ctui_widget_puts_cut(self, comp, HEADER, 0,
                            "timedatectl didn't answer (no systemd here?).",
-                           self->w, g_sh.style.dim_fg, g_sh.style.bg);
+                           self->w, ui->sh.style.dim_fg, ui->sh.style.bg);
       return;
     }
-    g_list_w.widget_data = st;
-    ctui_widget_init(&g_list_w, comp);
-    ctui_widget_dispatch_render(&g_list_w, comp);
+    ui->list_w.widget_data = st;
+    ctui_widget_init(&ui->list_w, comp);
+    ctui_widget_dispatch_render(&ui->list_w, comp);
     return;
   }
   int lk = ctui_wm_settings_live_of(p);
   if (lk >= 0) {
-    ctui_wm_settings_live_start(lk);
-    const CTUI_WM_LIVE *l = &g_lv[lk].live;
+    ctui_wm_settings_live_start(ui, lk);
+    const CTUI_WM_LIVE *l = &ui->lv[lk].live;
     const char *why = NULL;
-    static char off[160];
-    if (!ctui_wm_hubconn_connected(&g_lv[lk].conn)) {
+    char off[160];
+    if (!ctui_wm_hubconn_connected(&ui->lv[lk].conn)) {
       why = "ctui-wm isn't running here: this page shows its services. "
             "o: the full tool.";
     } else if (!l->got || !l->loaded) {
@@ -122,68 +123,69 @@ void ctui_wm_settings_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     if (why) {
       ctui_widget_puts_cut(self, comp, HEADER, 0, why, self->w,
-                           g_sh.style.dim_fg, g_sh.style.bg);
+                           ui->sh.style.dim_fg, ui->sh.style.bg);
       return;
     }
-    g_lv[lk].live.drawn = ctui_drawn_on();
-    g_list_w.widget_data = &g_lv[lk].table;
-    ctui_widget_init(&g_list_w, comp);
-    ctui_widget_dispatch_render(&g_list_w, comp);
-    ctui_wm_settings_live_controls(&g_list_w, comp);
+    ui->lv[lk].live.drawn = ctui_drawn_on();
+    ui->list_w.widget_data = &ui->lv[lk].table;
+    ctui_widget_init(&ui->list_w, comp);
+    ctui_widget_dispatch_render(&ui->list_w, comp);
+    ctui_wm_settings_live_controls(&ui->list_w, comp);
     return;
   }
   if (p->def->kind == CTUI_WM_SET_DISPLAYS) {
-    if (!g_om && !g_om_err[0]) {
-      ctui_wm_settings_disp_open(); /* first shown */
+    if (!ui->om && !ui->om_err[0]) {
+      ctui_wm_settings_disp_open(ui); /* first shown */
     }
-    if (!g_om) {
-      ctui_widget_puts_cut(self, comp, HEADER, 0, g_om_err, self->w,
-                           g_sh.style.error_fg, g_sh.style.bg);
+    if (!ui->om) {
+      ctui_widget_puts_cut(self, comp, HEADER, 0, ui->om_err, self->w,
+                           ui->sh.style.error_fg, ui->sh.style.bg);
       return;
     }
-    g_list_w.widget_data = &g_disp_table;
-    ctui_widget_init(&g_list_w, comp);
-    ctui_widget_dispatch_render(&g_list_w, comp);
+    ui->list_w.widget_data = &ui->disp_table;
+    ctui_widget_init(&ui->list_w, comp);
+    ctui_widget_dispatch_render(&ui->list_w, comp);
     return;
   }
   if (p->def->kind == CTUI_WM_SET_ZONES) {
-    g_list_w.widget_data = g_zlevel ? &g_widgets_table : &g_zones_table;
-    if (g_zlevel) {
+    ui->list_w.widget_data = ui->zlevel ? &ui->widgets_table : &ui->zones_table;
+    if (ui->zlevel) {
       char crumb[256];
-      ctui_wm_settings_zone_crumb(crumb, sizeof crumb);
+      ctui_wm_settings_zone_crumb(ui, crumb, sizeof crumb);
       ctui_widget_puts_cut(self, comp, 2, 0, crumb, self->w,
-                           g_sh.style.title_fg, g_sh.style.bg);
+                           ui->sh.style.title_fg, ui->sh.style.bg);
     }
-    ctui_widget_init(&g_list_w, comp);
-    ctui_widget_dispatch_render(&g_list_w, comp);
+    ctui_widget_init(&ui->list_w, comp);
+    ctui_widget_dispatch_render(&ui->list_w, comp);
     return;
   }
   if (p->def->kind != CTUI_WM_SET_ROWS) {
-    g_list_w.widget_data =
-        p->def->kind == CTUI_WM_SET_KEYS ? &g_keys_table : &g_rules_table;
-    ctui_widget_init(&g_list_w, comp);
-    ctui_widget_dispatch_render(&g_list_w, comp);
-    if (p->def->kind == CTUI_WM_SET_RULES && g_rules.count == 0) {
+    ui->list_w.widget_data =
+        p->def->kind == CTUI_WM_SET_KEYS ? &ui->keys_table : &ui->rules_table;
+    ctui_widget_init(&ui->list_w, comp);
+    ctui_widget_dispatch_render(&ui->list_w, comp);
+    if (p->def->kind == CTUI_WM_SET_RULES && ui->rules.count == 0) {
       ctui_widget_puts_cut(self, comp, HEADER + 2, 0,
                            "No rules: every window gets the defaults. a: a "
                            "new one.",
-                           self->w, g_sh.style.dim_fg, g_sh.style.bg);
+                           self->w, ui->sh.style.dim_fg, ui->sh.style.bg);
     }
     return;
   }
-  g_form_w.widget_data = &p->form;
-  ctui_widget_init(&g_form_w, comp);
-  ctui_widget_dispatch_render(&g_form_w, comp);
+  ui->form_w.widget_data = &p->form;
+  ctui_widget_init(&ui->form_w, comp);
+  ctui_widget_dispatch_render(&ui->form_w, comp);
 }
 
 void ctui_wm_settings_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  SETTINGS_UI *ui = self->widget_data;
   ctui_wm_appshell_panel(self, 0, 0, self->w, self->h);
-  const char *s = g_status;
+  const char *s = ui->status;
   if (!*s) {
-    PAGE *p = ctui_wm_settings_cur_page();
-    s = !g_in_page   ? "up/down: a page · enter: into it · q: quit"
-        : g_box.open ? "tab, up/down: a field · left/right: a choice · esc: "
-                       "cancel"
+    PAGE *p = ctui_wm_settings_cur_page(ui);
+    s = !ui->in_page   ? "up/down: a page · enter: into it · q: quit"
+        : ui->box.open ? "tab, up/down: a field · left/right: a choice · esc: "
+                         "cancel"
         : p && p->def->kind == CTUI_WM_SET_SOUND
             ? "enter: the default · ←/→: volume · m: mute · o: the mixer "
               "(wiremix, pavucontrol) · esc: back"
@@ -212,7 +214,7 @@ void ctui_wm_settings_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         : p && p->def->kind == CTUI_WM_SET_DISPLAYS
             ? "enter: change (tried, then kept or not) · s: save as it is · "
               "d: out of the config · g: look again · esc: back"
-        : p && p->def->kind == CTUI_WM_SET_ZONES && !g_zlevel
+        : p && p->def->kind == CTUI_WM_SET_ZONES && !ui->zlevel
             ? "enter: its widgets · e: its settings · a/d: a new zone / "
               "delete it · A/D: a new screen / delete it · l: the layout "
               "editor · esc: back"
@@ -232,6 +234,7 @@ void ctui_wm_settings_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
             : "changes are saved as you make them · esc: back";
   }
   ctui_widget_puts_cut(self, comp, 0, 1, s, self->w - 1,
-                       g_status_err ? g_sh.style.error_fg : g_sh.style.dim_fg,
-                       g_sh.style.bg);
+                       ui->status_err ? ui->sh.style.error_fg
+                                      : ui->sh.style.dim_fg,
+                       ui->sh.style.bg);
 }

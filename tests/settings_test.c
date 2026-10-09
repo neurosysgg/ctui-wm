@@ -76,15 +76,17 @@ static int loads(const char *text, char *err, size_t cap) {
 /* every page, every choice of every row, and each slider's ends: written
  * into a config that then loads */
 static void test_every_value(void) {
+  CTUI_WM_SETTINGS_CHOICES ch = {0}; /* the choice rows' options */
   int all_ok = 1, cases = 0;
   char err[256] = "";
   CTUI_JSON *base = ctui_json_parse(BASE, NULL, 0);
-  ctui_wm_settings_screens(base); /* the SCREEN rows: DP-1 */
+  ctui_wm_settings_screens(&ch, base); /* the SCREEN rows: DP-1 */
   ctui_json_free(base);
   for (int k = 0; k < ctui_wm_settings_page_count; k++) {
     const CTUI_WM_SETTINGS_PAGE *pg = &ctui_wm_settings_pages[k];
     ROWS r;
-    ctui_wm_settings_rows(pg->settings, pg->count, r.rows, r.entries, r.texts);
+    ctui_wm_settings_rows(&ch, pg->settings, pg->count, r.rows, r.entries,
+                          r.texts);
     for (int i = 0; i < pg->count; i++) {
       const CTUI_WM_SETTING *s = &pg->settings[i];
       CTUI_FORM_ROW *row = &r.rows[i];
@@ -155,6 +157,7 @@ static void test_pages(void) {
 }
 
 static void test_round_trip(void) {
+  CTUI_WM_SETTINGS_CHOICES ch = {0}; /* the choice rows' options */
   const char *text =
       "{\n"
       "  \"screens\": { \"DP-1\": { \"zones\": {} } },\n"
@@ -180,7 +183,8 @@ static void test_round_trip(void) {
   /* shown */
   const CTUI_WM_SETTINGS_PAGE *kb = &ctui_wm_settings_pages[pages[0]];
   ROWS r;
-  ctui_wm_settings_rows(kb->settings, kb->count, r.rows, r.entries, r.texts);
+  ctui_wm_settings_rows(&ch, kb->settings, kb->count, r.rows, r.entries,
+                        r.texts);
   for (int i = 0; i < kb->count; i++) {
     ctui_wm_settings_show(doc, &kb->settings[i], &r.rows[i]);
   }
@@ -220,7 +224,8 @@ static void test_round_trip(void) {
   free(out);
 
   const CTUI_WM_SETTINGS_PAGE *pt = &ctui_wm_settings_pages[pages[1]];
-  ctui_wm_settings_rows(pt->settings, pt->count, r.rows, r.entries, r.texts);
+  ctui_wm_settings_rows(&ch, pt->settings, pt->count, r.rows, r.entries,
+                        r.texts);
   int speed = -1, profile = -1, natural = -1;
   for (int i = 0; i < pt->count; i++) {
     ctui_wm_settings_show(doc, &pt->settings[i], &r.rows[i]);
@@ -247,7 +252,8 @@ static void test_round_trip(void) {
 
   /* the idle section: minutes in the page, seconds in the config */
   const CTUI_WM_SETTINGS_PAGE *id = &ctui_wm_settings_pages[pages[2]];
-  ctui_wm_settings_rows(id->settings, id->count, r.rows, r.entries, r.texts);
+  ctui_wm_settings_rows(&ch, id->settings, id->count, r.rows, r.entries,
+                        r.texts);
   for (int i = 0; i < id->count; i++) {
     ctui_wm_settings_show(doc, &id->settings[i], &r.rows[i]);
   }
@@ -285,13 +291,14 @@ static void test_round_trip(void) {
 /* the ctui-wm pages' kinds: screens to pick from, colours checked, a
  * service's settings never switching it on, what turning one off takes */
 static void test_desktop(void) {
+  CTUI_WM_SETTINGS_CHOICES ch = {0}; /* the choice rows' options */
   const char *text = "{\n"
                      "  \"screens\": { \"DP-1\": {}, \"HDMI-A-1\": {} },\n"
                      "  \"launcher\": { \"screen\": \"HDMI-A-1\", "
                      "\"pinned\": [\"a\"] },\n"
                      "}\n";
   CTUI_JSON *doc = ctui_json_parse(text, NULL, 0);
-  ctui_wm_settings_screens(doc);
+  ctui_wm_settings_screens(&ch, doc);
   int popups = -1, services = -1;
   for (int k = 0; k < ctui_wm_settings_page_count; k++) {
     const char *t = ctui_wm_settings_pages[k].title;
@@ -302,7 +309,8 @@ static void test_desktop(void) {
                    "the popups and services pages are there");
   const CTUI_WM_SETTINGS_PAGE *pg = &ctui_wm_settings_pages[popups];
   ROWS r;
-  ctui_wm_settings_rows(pg->settings, pg->count, r.rows, r.entries, r.texts);
+  ctui_wm_settings_rows(&ch, pg->settings, pg->count, r.rows, r.entries,
+                        r.texts);
   int launcher = -1, notif = -1, color = -1;
   for (int i = 0; i < pg->count; i++) {
     ctui_wm_settings_show(doc, &pg->settings[i], &r.rows[i]);
@@ -1114,6 +1122,7 @@ static void test_system(void) {
  * the window manager's cursor keys */
 /* "Title bars": a word whose "on" / "off" are the config's true / false */
 static void test_frames(void) {
+  CTUI_WM_SETTINGS_CHOICES ch = {0}; /* the choice rows' options */
   const CTUI_WM_SETTING *set = NULL;
   for (int k = 0; k < ctui_wm_settings_page_count && !set; k++) {
     const CTUI_WM_SETTINGS_PAGE *pg = &ctui_wm_settings_pages[k];
@@ -1130,7 +1139,7 @@ static void test_frames(void) {
     return;
   }
   ROWS r;
-  ctui_wm_settings_rows(set, 1, r.rows, r.entries, r.texts);
+  ctui_wm_settings_rows(&ch, set, 1, r.rows, r.entries, r.texts);
   const char *cfg[] = {"{\"wm\": {\"frames\": true}}",
                        "{\"wm\": {\"frames\": false}}",
                        "{\"wm\": {\"frames\": \"look\"}}", "{\"wm\": {}}"};

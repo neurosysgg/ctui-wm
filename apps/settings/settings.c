@@ -472,15 +472,16 @@ const int ctui_wm_settings_page_count =
 
 static const char *const BOOLS[] = {"default", "on", "off"};
 
-/* a WORD row's options: "default", then the words; one static list per
- * words list (a page's rows share them) */
-#define MAX_WORD_LISTS 16
-#define MAX_WORDS 12
+/* a WORD row's options: "default", then the words; one list per words
+ * list (a page's rows share them) */
+#define MAX_WORD_LISTS CTUI_WM_SET_WORD_LISTS
+#define MAX_WORDS CTUI_WM_SET_WORDS
 
-static const char *const *word_options(const char *const *words, int *count) {
-  static const char *const *keys[MAX_WORD_LISTS];
-  static const char *lists[MAX_WORD_LISTS][MAX_WORDS + 1];
-  static int counts[MAX_WORD_LISTS];
+static const char *const *word_options(CTUI_WM_SETTINGS_CHOICES *c,
+                                       const char *const *words, int *count) {
+  const char *const **keys = c->keys;
+  const char *(*lists)[MAX_WORDS + 1] = c->lists;
+  int *counts = c->counts;
   int i = 0;
   while (i < MAX_WORD_LISTS && keys[i] && keys[i] != words) {
     i++;
@@ -504,27 +505,27 @@ static const char *const *word_options(const char *const *words, int *count) {
 }
 
 /* the SCREEN rows' options: "default", then the config's screens */
-#define MAX_SCREENS 16
-static char g_screen_names[MAX_SCREENS][64];
-static const char *g_screens[MAX_SCREENS + 1] = {"default"};
-static int g_screen_count = 1;
+#define MAX_SCREENS CTUI_WM_SET_SCREENS
 
-void ctui_wm_settings_screens(const CTUI_JSON *doc) {
+void ctui_wm_settings_screens(CTUI_WM_SETTINGS_CHOICES *c,
+                              const CTUI_JSON *doc) {
   const CTUI_JSON *sc = ctui_json_get(doc, "screens");
-  g_screen_count = 1;
+  c->screens[0] = "default";
+  c->screen_count = 1;
   for (int i = 0; sc && sc->type == CTUI_JSON_OBJECT && i < sc->count &&
-                  g_screen_count <= MAX_SCREENS;
+                  c->screen_count <= MAX_SCREENS;
        i++) {
-    char *n = g_screen_names[g_screen_count - 1];
-    snprintf(n, sizeof g_screen_names[0], "%s", sc->keys[i]);
-    g_screens[g_screen_count++] = n;
+    char *n = c->screen_names[c->screen_count - 1];
+    snprintf(n, sizeof c->screen_names[0], "%s", sc->keys[i]);
+    c->screens[c->screen_count++] = n;
   }
 }
 
 static int mul_of(const CTUI_WM_SETTING *s) { return s->mul ? s->mul : 1; }
 static int div_of(const CTUI_WM_SETTING *s) { return s->div ? s->div : 1; }
 
-void ctui_wm_settings_rows(const CTUI_WM_SETTING *s, int n, CTUI_FORM_ROW *rows,
+void ctui_wm_settings_rows(CTUI_WM_SETTINGS_CHOICES *c,
+                           const CTUI_WM_SETTING *s, int n, CTUI_FORM_ROW *rows,
                            CTUI_ENTRY *entries,
                            char (*texts)[CTUI_WM_SET_TEXT_CAP]) {
   for (int i = 0; i < n; i++) {
@@ -556,15 +557,19 @@ void ctui_wm_settings_rows(const CTUI_WM_SETTING *s, int n, CTUI_FORM_ROW *rows,
       break;
     case CTUI_WM_SET_WORD:
       r->kind = CTUI_FORM_CHOICE;
-      r->options = word_options(s[i].words, &r->option_count);
+      r->options = word_options(c, s[i].words, &r->option_count);
       break;
     case CTUI_WM_SET_SECTION:
       r->kind = CTUI_FORM_TOGGLE;
       break;
     case CTUI_WM_SET_SCREEN:
       r->kind = CTUI_FORM_CHOICE;
-      r->options = g_screens;
-      r->option_count = g_screen_count;
+      if (!c->screen_count) { /* no screens() yet: "default" alone */
+        c->screens[0] = "default";
+        c->screen_count = 1;
+      }
+      r->options = c->screens;
+      r->option_count = c->screen_count;
       break;
     }
   }

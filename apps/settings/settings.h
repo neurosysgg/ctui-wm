@@ -88,17 +88,34 @@ typedef struct {
 extern const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[];
 extern const int ctui_wm_settings_page_count;
 
-/* the SCREEN rows' choices from now on: doc's "screens" (the rows made
- * before keep theirs) */
-void ctui_wm_settings_screens(const CTUI_JSON *doc);
+/* what the choice rows choose from: "default" then the config's screens
+ * (the SCREEN rows), "default" then a WORD row's words; made by rows(),
+ * kept as long as the rows made with it */
+#define CTUI_WM_SET_SCREENS 16
+#define CTUI_WM_SET_WORD_LISTS 16
+#define CTUI_WM_SET_WORDS 12
+typedef struct {
+  char screen_names[CTUI_WM_SET_SCREENS][64];
+  const char *screens[CTUI_WM_SET_SCREENS + 1];
+  int screen_count; /* 0: screens() not called yet */
+  const char *const *keys[CTUI_WM_SET_WORD_LISTS]; /* words list -> lists */
+  const char *lists[CTUI_WM_SET_WORD_LISTS][CTUI_WM_SET_WORDS + 1];
+  int counts[CTUI_WM_SET_WORD_LISTS];
+} CTUI_WM_SETTINGS_CHOICES;
+
+/* c's SCREEN choices from now on: doc's "screens" (the rows made before
+ * keep theirs) */
+void ctui_wm_settings_screens(CTUI_WM_SETTINGS_CHOICES *c,
+                              const CTUI_JSON *doc);
 
 /* an entry's buffer per text row */
 #define CTUI_WM_SET_TEXT_CAP 256
 
-/* rows[0..n) made for settings (the choices' option lists, a slider's
- * range); texts[i] is row i's entry buffer when it's a text row. The rows
- * point into s, texts and entries: keep them alive together. */
-void ctui_wm_settings_rows(const CTUI_WM_SETTING *s, int n, CTUI_FORM_ROW *rows,
+/* rows[0..n) made for settings (the choices' option lists, from c; a
+ * slider's range); texts[i] is row i's entry buffer when it's a text row.
+ * The rows point into c, s, texts and entries: keep them alive together. */
+void ctui_wm_settings_rows(CTUI_WM_SETTINGS_CHOICES *c,
+                           const CTUI_WM_SETTING *s, int n, CTUI_FORM_ROW *rows,
                            CTUI_ENTRY *entries,
                            char (*texts)[CTUI_WM_SET_TEXT_CAP]);
 

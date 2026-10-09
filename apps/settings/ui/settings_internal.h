@@ -39,6 +39,9 @@
 #define MAX_ROWS CTUI_WM_SET_MAX_ROWS
 #define HEADER 3 /* the page's title, its line, a blank */
 
+/* the screen's whole state (below) */
+typedef struct SETTINGS_UI SETTINGS_UI;
+
 typedef struct {
   const CTUI_WM_SETTINGS_PAGE *def;
   CTUI_FORM_ROW rows[MAX_ROWS];
@@ -52,32 +55,21 @@ typedef struct {
 
 /* --- main.c: the sidebar, the status line, the widgets --- */
 
-extern CTUI_WM_APPSHELL g_sh;
-extern CTUI_WM_XKB g_xkb;
-extern PAGE g_pages[MAX_PAGES];
-extern int g_page_count;
-extern CTUI_TABS g_side;
-extern int g_in_page;
-extern char g_status[512];
-extern int g_status_err;
-extern CTUI_TIMER *g_save_timer;
-extern CTUI_WIDGET g_side_w, g_rule_w, g_page_w, g_form_w, g_status_w, g_pick_w,
-    g_pick_table_w, g_dlg_w, g_list_w;
-
-PAGE *ctui_wm_settings_cur_page(void);
-void ctui_wm_settings_status(int err, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
+PAGE *ctui_wm_settings_cur_page(SETTINGS_UI *ui);
+void ctui_wm_settings_status(SETTINGS_UI *ui, int err, const char *fmt, ...)
+    __attribute__((format(printf, 3, 4)));
 
 /* --- rows.c: the rows' hints and checks, saving --- */
 
 int ctui_wm_settings_layout_row(const PAGE *p);
 int ctui_wm_settings_xkb_check(CTUI_WM_CHECK c);
-void ctui_wm_settings_refresh(PAGE *p);
-void ctui_wm_settings_show_all(const char *text, int keep_dirty);
-int ctui_wm_settings_commit(const char *text, const char *cur,
+void ctui_wm_settings_refresh(SETTINGS_UI *ui, PAGE *p);
+void ctui_wm_settings_show_all(SETTINGS_UI *ui, const char *text,
+                               int keep_dirty);
+int ctui_wm_settings_commit(SETTINGS_UI *ui, const char *text, const char *cur,
                             const char *held);
-void ctui_wm_settings_save_now(void);
-void ctui_wm_settings_changed(PAGE *p, int i);
+void ctui_wm_settings_save_now(SETTINGS_UI *ui);
+void ctui_wm_settings_changed(SETTINGS_UI *ui, PAGE *p, int i);
 
 /* --- dialog.c: the dialog, a box over the page, a form in one --- */
 
@@ -89,33 +81,29 @@ typedef struct {
   int open;
   const char *title;
   CTUI_FORM form;
-  int save_row;        /* its Save button; Cancel is the row after it */
-  void (*save)(void);  /* Save pressed, or Enter in an entry */
-  void (*hints)(void); /* the rows' hints, before each draw */
+  int save_row;         /* its Save button; Cancel is the row after it */
+  char title_text[160]; /* title, copied */
+  void (*save)(SETTINGS_UI *ui);  /* Save pressed, or Enter in an entry */
+  void (*hints)(SETTINGS_UI *ui); /* the rows' hints, before each draw */
   int x, y, w, h;
 } BOX;
 
-extern CTUI_DIALOG g_dlg;
-extern char g_dlg_text[1024];
-extern void (*g_dlg_done)(int pick);
-extern char g_dlg_buf[256];
-extern CTUI_ENTRY g_dlg_entry;
-extern BOX g_box;
-extern CTUI_WIDGET g_box_w, g_box_form_w;
-
-void ctui_wm_settings_dialog_open(const char *title, void (*done)(int),
-                                  int focus, ...) __attribute__((sentinel));
+void ctui_wm_settings_dialog_open(SETTINGS_UI *ui, const char *title,
+                                  void (*done)(SETTINGS_UI *ui, int), int focus,
+                                  ...) __attribute__((sentinel));
 void ctui_wm_settings_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-void ctui_wm_settings_dlg_result(int what);
-int ctui_wm_settings_section_off_ask(PAGE *p, int i);
-void ctui_wm_settings_draw_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int x,
-                               int y, int w, int h, const char *title,
-                               const char *hint);
-void ctui_wm_settings_box_open(const char *title, CTUI_FORM_ROW *rows,
-                               int count, int save_row, void (*save)(void),
-                               void (*hints)(void));
-int ctui_wm_settings_box_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_settings_box_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+void ctui_wm_settings_dlg_result(SETTINGS_UI *ui, int what);
+int ctui_wm_settings_section_off_ask(SETTINGS_UI *ui, PAGE *p, int i);
+void ctui_wm_settings_draw_box(SETTINGS_UI *ui, CTUI_WIDGET *self,
+                               CTUI_COMPOSITOR *comp, int x, int y, int w,
+                               int h, const char *title, const char *hint);
+void ctui_wm_settings_box_open(SETTINGS_UI *ui, const char *title,
+                               CTUI_FORM_ROW *rows, int count, int save_row,
+                               void (*save)(SETTINGS_UI *ui),
+                               void (*hints)(SETTINGS_UI *ui));
+int ctui_wm_settings_box_key(SETTINGS_UI *ui,
+                             const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_settings_box_mouse(SETTINGS_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
 void ctui_wm_settings_box_form_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_box_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
@@ -137,19 +125,19 @@ typedef struct {
   int x, y, w, h; /* the box, from the last render */
   char title[96];
   /* set: a pick goes here instead of into a keyboard row */
-  void (*chosen)(const char *name);
+  void (*chosen)(SETTINGS_UI *ui, const char *name);
 } PICKER;
 
-extern PICKER g_pick;
-
-void ctui_wm_settings_pick_open(PAGE *p, int row);
-void ctui_wm_settings_pick_show(const char *now);
-void ctui_wm_settings_pick_close(void);
+void ctui_wm_settings_pick_open(SETTINGS_UI *ui, PAGE *p, int row);
+void ctui_wm_settings_pick_show(SETTINGS_UI *ui, const char *now);
+void ctui_wm_settings_pick_close(SETTINGS_UI *ui);
 void ctui_wm_settings_pick_table_layout(CTUI_WIDGET *self,
                                         CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-int ctui_wm_settings_pick_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_settings_pick_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+int ctui_wm_settings_pick_key(SETTINGS_UI *ui,
+                              const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_settings_pick_mouse(SETTINGS_UI *ui,
+                                const CTUI_MOUSE_EVENT_DATA *m);
 
 /* --- page_lists.c: keys, window rules --- */
 
@@ -157,37 +145,31 @@ int ctui_wm_settings_pick_mouse(const CTUI_MOUSE_EVENT_DATA *m);
  * and screens, "default" first */
 #define MAX_NAMES 32
 
-extern CTUI_WM_KEYS g_keys;
-extern CTUI_WM_RULE_LIST g_rules;
-extern CTUI_TABLE g_keys_table, g_rules_table;
-extern char g_zone_names[MAX_NAMES][64], g_output_names[MAX_NAMES][64];
-extern const char *g_zone_opts[MAX_NAMES + 2], *g_output_opts[MAX_NAMES + 2];
-extern int g_zone_count, g_output_count;
-
 void ctui_wm_settings_add_name(char (*names)[64], const char **opts, int *count,
                                const char *name);
-void ctui_wm_settings_list_commit(char *(*write)(const char *text, char *err,
+void ctui_wm_settings_list_commit(SETTINGS_UI *ui,
+                                  char *(*write)(SETTINGS_UI *ui,
+                                                 const char *text, char *err,
                                                  size_t cap));
-void ctui_wm_settings_key_action_ask(const char *key, const char *action,
-                                     const char *problem);
-int ctui_wm_settings_keys_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-void ctui_wm_settings_rule_edit(int index);
-int ctui_wm_settings_rules_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-void ctui_wm_settings_lists_init(void);
-void ctui_wm_settings_lists_free(void);
+void ctui_wm_settings_key_action_ask(SETTINGS_UI *ui, const char *key,
+                                     const char *action, const char *problem);
+int ctui_wm_settings_keys_key(SETTINGS_UI *ui,
+                              const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_settings_rule_edit(SETTINGS_UI *ui, int index);
+int ctui_wm_settings_rules_key(SETTINGS_UI *ui,
+                               const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_settings_lists_init(SETTINGS_UI *ui);
+void ctui_wm_settings_lists_free(SETTINGS_UI *ui);
 
 /* --- page_displays.c --- */
 
-extern CTUI_WM_OUTMAN *g_om;
-extern char g_om_err[256];
-extern CTUI_TABLE g_disp_table;
-
-void ctui_wm_settings_saved_load(const CTUI_JSON *doc);
-void ctui_wm_settings_disp_open(void);
-void ctui_wm_settings_disp_edit(int i);
-int ctui_wm_settings_disp_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-void ctui_wm_settings_displays_init(void);
-void ctui_wm_settings_displays_free(void);
+void ctui_wm_settings_saved_load(SETTINGS_UI *ui, const CTUI_JSON *doc);
+void ctui_wm_settings_disp_open(SETTINGS_UI *ui);
+void ctui_wm_settings_disp_edit(SETTINGS_UI *ui, int i);
+int ctui_wm_settings_disp_key(SETTINGS_UI *ui,
+                              const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_settings_displays_init(SETTINGS_UI *ui);
+void ctui_wm_settings_displays_free(SETTINGS_UI *ui);
 
 /* --- page_system.c: the supervisor's services over the hub, default
  * apps, autostart, date & time --- */
@@ -195,6 +177,7 @@ void ctui_wm_settings_displays_free(void);
 enum { LIVE_N = 5 };
 
 typedef struct {
+  SETTINGS_UI *ui; /* whose (the table's ctx is live: its cells) */
   CTUI_WM_LIVE live;
   CTUI_TABLE table;
   CTUI_WM_HUBCONN conn;
@@ -202,23 +185,22 @@ typedef struct {
   int started;
 } LIVE_PAGE;
 
-extern LIVE_PAGE g_lv[LIVE_N];
-extern int g_time_ok;
-
 int ctui_wm_settings_live_of(const PAGE *p);
-void ctui_wm_settings_live_fix(int k, int dir);
+void ctui_wm_settings_live_fix(SETTINGS_UI *ui, int k, int dir);
 void ctui_wm_settings_live_controls(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-void ctui_wm_settings_live_start(int k);
-void ctui_wm_settings_live_send(int k, const char *verb);
-int ctui_wm_settings_live_key(int k, const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_settings_live_start(SETTINGS_UI *ui, int k);
+void ctui_wm_settings_live_send(SETTINGS_UI *ui, int k, const char *verb);
+int ctui_wm_settings_live_key(SETTINGS_UI *ui, int k,
+                              const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_settings_in_path(const char *name);
 int ctui_wm_settings_spawn_detached(const char *prog);
-int ctui_wm_settings_system_key(CTUI_WM_SET_PAGE_KIND kind,
+int ctui_wm_settings_system_key(SETTINGS_UI *ui, CTUI_WM_SET_PAGE_KIND kind,
                                 const CTUI_KEYPRESS_EVENT_DATA *kp);
-CTUI_TABLE *ctui_wm_settings_system_table(CTUI_WM_SET_PAGE_KIND kind);
-void ctui_wm_settings_system_read(CTUI_WM_SET_PAGE_KIND kind);
-void ctui_wm_settings_system_init(void);
-void ctui_wm_settings_system_free(void);
+CTUI_TABLE *ctui_wm_settings_system_table(SETTINGS_UI *ui,
+                                          CTUI_WM_SET_PAGE_KIND kind);
+void ctui_wm_settings_system_read(SETTINGS_UI *ui, CTUI_WM_SET_PAGE_KIND kind);
+void ctui_wm_settings_system_init(SETTINGS_UI *ui);
+void ctui_wm_settings_system_free(SETTINGS_UI *ui);
 
 /* --- page_look.c: appearance --- */
 
@@ -250,27 +232,244 @@ typedef struct {
   CTUI_FORM form;
 } LOOK_PAGE;
 
-extern LOOK_PAGE g_look;
-
-void ctui_wm_settings_look_read(void);
-void ctui_wm_settings_look_changed(int row);
-int ctui_wm_settings_look_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-void ctui_wm_settings_look_free(void);
+void ctui_wm_settings_look_read(SETTINGS_UI *ui);
+void ctui_wm_settings_look_changed(SETTINGS_UI *ui, int row);
+int ctui_wm_settings_look_key(SETTINGS_UI *ui,
+                              const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_settings_look_free(SETTINGS_UI *ui);
 
 /* --- page_zones.c --- */
 
-extern CTUI_TABLE g_zones_table, g_widgets_table;
-extern int g_zlevel;
-extern int g_zone_sel;
+void ctui_wm_settings_zones_load(SETTINGS_UI *ui, const CTUI_JSON *doc);
+void ctui_wm_settings_zone_crumb(SETTINGS_UI *ui, char *out, size_t cap);
+void ctui_wm_settings_zone_open(SETTINGS_UI *ui, int i);
+void ctui_wm_settings_zone_into(SETTINGS_UI *ui, int i);
+void ctui_wm_settings_zone_settings(SETTINGS_UI *ui, int i);
+int ctui_wm_settings_zones_key(SETTINGS_UI *ui,
+                               const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_settings_zones_init(SETTINGS_UI *ui);
+void ctui_wm_settings_zones_free(SETTINGS_UI *ui);
 
-void ctui_wm_settings_zones_load(const CTUI_JSON *doc);
-void ctui_wm_settings_zone_crumb(char *out, size_t cap);
-void ctui_wm_settings_zone_open(int i);
-void ctui_wm_settings_zone_into(int i);
-void ctui_wm_settings_zone_settings(int i);
-int ctui_wm_settings_zones_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-void ctui_wm_settings_zones_init(void);
-void ctui_wm_settings_zones_free(void);
+/* --- the pages' own state --- */
+
+/* page_displays.c: the saved setups, the edit box */
+#define MAX_SAVED 16
+#define MAX_MODES 128
+/* the edit box */
+enum {
+  DE_ON,
+  DE_MODE,
+  DE_SCALE,
+  DE_X,
+  DE_Y,
+  DE_ROT,
+  DE_VRR,
+  DE_GAP,
+  DE_APPLY,
+  DE_CANCEL,
+  DE_ROWS
+};
+
+typedef struct {
+  /* what disp_write() writes: a head's setup, by name */
+  const CTUI_WM_OUTPUT_CFG *write_cfg;
+  const char *write_name;
+  struct {
+    char name[64];
+    CTUI_WM_OUTPUT_CFG c;
+  } saved[MAX_SAVED];
+  int saved_count;
+  struct {
+    char name[64];
+    CTUI_WM_OUTHEAD head; /* as it was (its modes copied below) */
+    CTUI_WM_OUTMODE modes[MAX_MODES];
+    char mode_text[MAX_MODES][48];
+    const char *mode_opts[MAX_MODES];
+    char scale_text[8][16];
+    const char *scale_opts[8];
+    double scale_val[8];
+    int scale_count;
+    char xbuf[16], ybuf[16];
+    CTUI_ENTRY xe, ye;
+    CTUI_FORM_ROW rows[DE_ROWS];
+    char title[96];
+    char problem[160];
+    /* the try: every head as it was, to go back to */
+    CTUI_WM_OUTPUT_CFG before[16];
+    char before_names[16][64];
+    int before_count;
+    CTUI_WM_OUTPUT_CFG tried;
+    int countdown;
+    CTUI_TIMER *timer;
+  } de;
+} DISP_PAGE;
+
+/* page_lists.c: the key dialog, the rule editor */
+/* the rule editor */
+enum {
+  RE_APP,
+  RE_FRAME,
+  RE_FLOAT,
+  RE_ZONE,
+  RE_OUTPUT,
+  RE_GAP,
+  RE_SAVE,
+  RE_CANCEL,
+  RE_ROWS
+};
+
+typedef struct {
+  const char *write_key, *write_action; /* what key_write() writes */
+  char edit_key[256];                   /* the key the action dialog is about */
+  CTUI_WM_RULES_OP rule_op;
+  int rule_at;
+  int del_rule;
+  struct {
+    int index; /* the rule edited; -1 = a new one */
+    char app[128];
+    CTUI_ENTRY app_entry;
+    CTUI_FORM_ROW rows[RE_ROWS];
+    char problem[128];
+  } re;
+} LISTS_PAGE;
+
+/* page_system.c: default apps, autostart, date & time */
+typedef struct {
+  int lv_forget; /* the row a confirm is about */
+  CTUI_WM_APPS apps;
+  int apps_read;
+  CTUI_TABLE def_table, auto_table, time_table;
+  int shown[3]; /* defaults, autostart, time: read once shown */
+  CTUI_WM_AUTOSTART *autos;
+  int auto_count;
+  CTUI_WM_TIMEINFO time;
+  CTUI_WM_XKB_ITEM pick_items[128]; /* a picker over apps / zones */
+  char *zone_names_all;             /* timedatectl list-timezones' output */
+  CTUI_WM_XKB_ITEM *tz_items;       /* its lines, to pick from */
+  int tz_cap;
+  int def_kind;
+} SYSTEM_PAGE;
+
+/* page_zones.c: the zones and widgets, their edits, the boxes */
+/* an edit of the listed widgets */
+enum { Z_SWAP, Z_REMOVE, Z_INSERT, Z_SIZE };
+/* the zone settings box's rows */
+enum { ZS_LAYER, ZS_RESERVE, ZS_WINDOWS, ZS_SHARED, ZS_FACE, ZS_GAP, ZS_N };
+typedef struct {
+  CTUI_WM_ZONE_LIST zones;
+  CTUI_WM_WIDGET_LIST widgets;
+  CTUI_WM_ZPATH at;            /* the widget whose children are listed */
+  int back[CTUI_WM_ZPATH_MAX]; /* the selection one level up */
+  int op, i;                   /* the edit (Z_*), its widget */
+  char size[256];
+  CTUI_JSON widget; /* Z_INSERT's */
+  /* adding: the kind picked, then (if it needs one) its value asked */
+  CTUI_WM_XKB_ITEM kind_items[32];
+  const CTUI_WM_WIDGET_KIND *add_kind;
+  CTUI_JSON add_vals[2];
+  char *add_keys[2];
+  /* a new zone being made: its screen and name, then the widget picked
+   * for it */
+  int zone_new;
+  char zone_new_screen[64], zone_new_name[64];
+  char del_screen[64], del_zone[64];
+  char screen_new[64];
+  /* a widget's options box */
+  struct {
+    CTUI_WM_ZPATH at;
+    int container, i;
+    CTUI_WM_WIDGET_OPT opts[CTUI_WM_WIDGET_OPTS];
+    int n;
+    CTUI_FORM_ROW rows[CTUI_WM_WIDGET_OPTS + 5];
+    CTUI_ENTRY entries[CTUI_WM_WIDGET_OPTS];
+    char texts[CTUI_WM_WIDGET_OPTS][512];
+    int add_row, save_row;
+    char title[160];
+    char new_key[64], new_value[512];
+  } wo;
+  /* the zone settings box: its rows are settings (settings.h) bound to
+   * the zone's paths, written on Save */
+  struct {
+    char screen[64], zone[64];
+    CTUI_WM_SETTING s[ZS_N];
+    int use[ZS_N]; /* the row applies to this zone */
+    int map[ZS_N]; /* the form row of setting i, -1 */
+    CTUI_FORM_ROW rows[ZS_N + 3];
+    CTUI_FORM_ROW srows[ZS_N]; /* the settings' own rows */
+    CTUI_ENTRY entries[ZS_N];
+    char texts[ZS_N][CTUI_WM_SET_TEXT_CAP];
+    int shown[ZS_N]; /* the values when it opened */
+    char hints[ZS_N][160];
+    int n, save;
+    char title[160];
+  } zs;
+} ZONES_PAGE;
+
+/* the screen's whole state: one, made in main(), handed to every function
+ * here as `ui` (callbacks find it in their widget's userdata, the hub
+ * connections' owner widgets, the tables' ctx) */
+struct SETTINGS_UI {
+  CTUI_WM_APPSHELL sh;
+  CTUI_APP app;
+  CTUI_WM_XKB xkb;
+  CTUI_WM_SETTINGS_CHOICES choices; /* the choice rows' options */
+  PAGE pages[MAX_PAGES];
+  int page_count;
+  CTUI_TABS_ITEM side_items[2 * MAX_PAGES];
+  int side_page[2 * MAX_PAGES]; /* a sidebar item's page, -1 */
+  CTUI_TABS side;
+  int in_page;
+  char status[512];
+  int status_err;
+  CTUI_TIMER *save_timer;
+  CTUI_WIDGET side_w, rule_w, page_w, form_w, status_w, pick_w, pick_table_w,
+      dlg_w, list_w;
+  /* dialog.c: the question, the box */
+  CTUI_DIALOG dlg;
+  char dlg_title[160];
+  char dlg_text[1024];
+  void (*dlg_done)(SETTINGS_UI *ui, int pick);
+  char dlg_buf[256]; /* the dialog's entry, for a question that takes a text */
+  CTUI_ENTRY dlg_entry;
+  struct {
+    PAGE *page;
+    int row;
+  } off; /* the section a "turn it off?" is about */
+  BOX box;
+  CTUI_WIDGET box_w, box_form_w;
+  PICKER pick;
+  /* the list pages */
+  CTUI_WM_KEYS keys;
+  CTUI_WM_RULE_LIST rules;
+  CTUI_TABLE keys_table, rules_table;
+  char zone_names[MAX_NAMES][64], output_names[MAX_NAMES][64];
+  const char *zone_opts[MAX_NAMES + 2], *output_opts[MAX_NAMES + 2];
+  int zone_count, output_count;
+  LISTS_PAGE lists;
+  /* the displays */
+  CTUI_WM_OUTMAN *om;
+  char om_err[256];
+  CTUI_TABLE disp_table;
+  DISP_PAGE disp;
+  /* the services' pages, the system's */
+  LIVE_PAGE lv[LIVE_N];
+  int time_ok;
+  SYSTEM_PAGE sys;
+  /* appearance */
+  LOOK_PAGE look;
+  char wm_cursor[128]; /* the config's "wm" "cursor" and "cursor_size" */
+  int wm_cursor_size;
+  /* the zones */
+  CTUI_TABLE zones_table, widgets_table;
+  int zlevel;
+  int zone_sel; /* the zone whose widgets are shown */
+  ZONES_PAGE zn;
+};
+
+/* the state a widget of its own belongs to: for those whose data is their
+ * dialog, table or form (the others' data is ui itself) */
+#define SETTINGS_UI_OF(self, member)                                           \
+  ((SETTINGS_UI *)((char *)(self) - offsetof(SETTINGS_UI, member)))
 
 /* --- draw.c: layout and drawing --- */
 
