@@ -17,74 +17,70 @@ static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
                                     .header = ctui_wm_http_reply_header,
                                     .http_stream = ctui_wm_net_http_stream};
 
-static CTUI_WM_FETCH *g_fx;
-static CTUI_WM_WEBVIEW g_wv; /* its page: the README */
-static CTUI_WM_PAGE g_card;
-static CTUI_DRAWN_UNDER g_card_under;
-
 static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)self;
+  GIT_UI *ui = self->widget_data;
   (void)ev;
   CTUI_WM_FETCHED r;
-  while (ctui_wm_fetch_take(g_fx, &r)) {
-    if (!ctui_wm_webview_take(&g_wv, &r) && !ctui_wm_page_take(&g_card, &r)) {
+  while (ctui_wm_fetch_take(ui->web.fx, &r)) {
+    if (!ctui_wm_webview_take(&ui->web.wv, &r) &&
+        !ctui_wm_page_take(&ui->web.card, &r)) {
       ctui_wm_fetched_free(&r);
     }
   }
   return 1;
 }
 
-int ctui_wm_git_web_init(void) {
+int ctui_wm_git_web_init(GIT_UI *ui) {
   char dir[4096];
-  g_fx = ctui_wm_fetch_new(
+  ui->web.fx = ctui_wm_fetch_new(
       &NET, 4, ctui_wm_cache_dir(dir, sizeof dir) == 0 ? dir : NULL);
-  if (!g_fx) {
+  if (!ui->web.fx) {
     return -1;
   }
-  ctui_wm_webview_init(&g_wv, &g_sh, g_fx, 0);
-  g_wv.page.reader = 0;
-  ctui_wm_page_init(&g_card, g_fx);
+  ctui_wm_webview_init(&ui->web.wv, &ui->sh, ui->web.fx, 0);
+  ui->web.wv.page.reader = 0;
+  ctui_wm_page_init(&ui->web.card, ui->web.fx);
   return 0;
 }
 
-void ctui_wm_git_web_start(int cols, int rows, CTUI_WIDGET *w) {
-  ctui_wm_webview_start(&g_wv, cols, rows);
-  ctui_wm_webview_setup(&g_wv, &g_card);
-  g_card.reader = 0;
-  ctui_io_watch(ctui_wm_fetch_fd(g_fx), CTUI_IO_READ, w, on_fetch);
+void ctui_wm_git_web_start(GIT_UI *ui, int cols, int rows, CTUI_WIDGET *w) {
+  ctui_wm_webview_start(&ui->web.wv, cols, rows);
+  ctui_wm_webview_setup(&ui->web.wv, &ui->web.card);
+  ui->web.card.reader = 0;
+  ctui_io_watch(ctui_wm_fetch_fd(ui->web.fx), CTUI_IO_READ, w, on_fetch);
 }
 
-void ctui_wm_git_web_free(void) {
-  if (!g_fx) {
+void ctui_wm_git_web_free(GIT_UI *ui) {
+  if (!ui->web.fx) {
     return;
   }
-  ctui_drawn_under_clear(&g_card_under);
-  free(g_card_under.put);
-  free(g_card_under.next);
-  ctui_wm_page_free(&g_card);
-  ctui_wm_webview_free(&g_wv);
-  ctui_wm_fetch_free(g_fx);
-  g_fx = NULL;
+  ctui_drawn_under_clear(&ui->web.card_under);
+  free(ui->web.card_under.put);
+  free(ui->web.card_under.next);
+  ctui_wm_page_free(&ui->web.card);
+  ctui_wm_webview_free(&ui->web.wv);
+  ctui_wm_fetch_free(ui->web.fx);
+  ui->web.fx = NULL;
 }
 
-CTUI_WM_PAGE *ctui_wm_git_web_readme(void) { return &g_wv.page; }
-CTUI_WM_PAGE *ctui_wm_git_web_card(void) { return &g_card; }
+CTUI_WM_PAGE *ctui_wm_git_web_readme(GIT_UI *ui) { return &ui->web.wv.page; }
+CTUI_WM_PAGE *ctui_wm_git_web_card(GIT_UI *ui) { return &ui->web.card; }
 
-void ctui_wm_git_web_draw(CTUI_WM_PAGE *p, CTUI_WIDGET *self,
+void ctui_wm_git_web_draw(GIT_UI *ui, CTUI_WM_PAGE *p, CTUI_WIDGET *self,
                           CTUI_COMPOSITOR *comp) {
-  if (ctui_wm_webview_layout(&g_wv)) {
-    ctui_wm_markup_view_relayout(&g_card.view);
+  if (ctui_wm_webview_layout(&ui->web.wv)) {
+    ctui_wm_markup_view_relayout(&ui->web.card.view);
   }
-  if (p == &g_card) {
-    ctui_wm_webview_hide(&g_wv);
-    ctui_wm_webview_draw_page(&g_wv, p, self, comp, &g_card_under);
+  if (p == &ui->web.card) {
+    ctui_wm_webview_hide(&ui->web.wv);
+    ctui_wm_webview_draw_page(&ui->web.wv, p, self, comp, &ui->web.card_under);
   } else {
-    ctui_drawn_under_clear(&g_card_under);
-    ctui_wm_webview_draw(&g_wv, self, comp);
+    ctui_drawn_under_clear(&ui->web.card_under);
+    ctui_wm_webview_draw(&ui->web.wv, self, comp);
   }
 }
 
-void ctui_wm_git_web_hide(void) {
-  ctui_wm_webview_hide(&g_wv);
-  ctui_drawn_under_clear(&g_card_under);
+void ctui_wm_git_web_hide(GIT_UI *ui) {
+  ctui_wm_webview_hide(&ui->web.wv);
+  ctui_drawn_under_clear(&ui->web.card_under);
 }

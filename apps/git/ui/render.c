@@ -85,16 +85,17 @@ static uint32_t glyph_ch(int g) {
 }
 
 void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
+  GIT_UI *ui = self->widget_data;
+  const CTUI_STYLE *st = &ui->sh.style;
   int x = 1;
   /* in the look 95's tabs on the face, else [the shown one] */
   int look = ctui_wm_appshell_bar(self, 0, 0, self->w);
   for (int p = 0; p < PAGES; p++) {
     char tab[32];
-    int cur = p == g_page;
+    int cur = p == ui->page;
     snprintf(tab, sizeof tab, cur && !look ? "[%s]" : " %s ", g_page_names[p]);
     int w = ctui_utf8_width(tab);
-    g_page_from[p] = self->x + x;
+    ui->page_from[p] = self->x + x;
     if (look && x + w <= self->w &&
         ctui_wm_appshell_sheet_tab(self, 0, x, w, cur)) {
       ctui_widget_puts_cut(self, comp, 0, x, tab, self->w - x, st->fg, st->bg);
@@ -103,25 +104,26 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                            cur ? st->title_fg : st->dim_fg, st->bg);
     }
     x += w;
-    g_page_to[p] = self->x + x;
+    ui->page_to[p] = self->x + x;
   }
   char title[1100] = "";
-  if (ctui_wm_git_cv_shown()) {
+  if (ctui_wm_git_cv_shown(ui)) {
     snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %.10s",
-             g_repo_name, g_cv.hash);
-  } else if (g_page == PAGE_GITHUB && g_gh_browse && ctui_wm_git_ghb_path()) {
+             ui->repo_name, ui->cv.hash);
+  } else if (ui->page == PAGE_GITHUB && ui->gh_browse &&
+             ctui_wm_git_ghb_path(ui)) {
     snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %s",
-             ctui_wm_git_gh_shown(), ctui_wm_git_ghb_path());
-  } else if (g_page == PAGE_GITHUB && ctui_wm_git_gh_shown()) {
+             ctui_wm_git_gh_shown(ui), ctui_wm_git_ghb_path(ui));
+  } else if (ui->page == PAGE_GITHUB && ctui_wm_git_gh_shown(ui)) {
     snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %s",
-             g_gh_query, ctui_wm_git_gh_shown());
-  } else if (g_page == PAGE_GITHUB && g_gh_query[0]) {
-    snprintf(title, sizeof title, " \xe2\x80\xba %s", g_gh_query);
-  } else if (g_page == PAGE_LOG && g_repo[0] && g_log_ref[0]) {
+             ui->gh_query, ctui_wm_git_gh_shown(ui));
+  } else if (ui->page == PAGE_GITHUB && ui->gh_query[0]) {
+    snprintf(title, sizeof title, " \xe2\x80\xba %s", ui->gh_query);
+  } else if (ui->page == PAGE_LOG && ui->repo[0] && ui->log_ref[0]) {
     snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %s",
-             g_repo_name, g_log_ref_name);
-  } else if (g_page != PAGE_REPOS && g_page != PAGE_GITHUB && g_repo[0]) {
-    snprintf(title, sizeof title, " \xe2\x80\xba %s", g_repo_name);
+             ui->repo_name, ui->log_ref_name);
+  } else if (ui->page != PAGE_REPOS && ui->page != PAGE_GITHUB && ui->repo[0]) {
+    snprintf(title, sizeof title, " \xe2\x80\xba %s", ui->repo_name);
   }
   if (title[0] && x < self->w) {
     ctui_widget_puts_cut(self, comp, 0, x, title, self->w - x, st->title_fg,
@@ -129,60 +131,60 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     x += ctui_utf8_width(title);
   }
   char right[400];
-  if (g_page == PAGE_GITHUB) {
-    ctui_wm_git_gh_right(right, sizeof right);
-  } else if (g_page == PAGE_REPOS) {
+  if (ui->page == PAGE_GITHUB) {
+    ctui_wm_git_gh_right(ui, right, sizeof right);
+  } else if (ui->page == PAGE_REPOS) {
     int busy = 0;
-    for (int i = 0; i < g_repo_count; i++) {
-      busy += g_repos[i].state == 0 || g_repos[i].state == 1;
+    for (int i = 0; i < ui->repo_count; i++) {
+      busy += ui->repos[i].state == 0 || ui->repos[i].state == 1;
     }
-    int subs = g_repo_count - g_top_count;
+    int subs = ui->repo_count - ui->top_count;
     char sub[48] = "";
     if (subs) {
       snprintf(sub, sizeof sub, " + %d submodule%s", subs,
                subs == 1 ? "" : "s");
     }
-    snprintf(right, sizeof right, "%d repo%s%s%s", g_top_count,
-             g_top_count == 1 ? "" : "s", sub,
+    snprintf(right, sizeof right, "%d repo%s%s%s", ui->top_count,
+             ui->top_count == 1 ? "" : "s", sub,
              busy ? " \xc2\xb7 reading…" : "");
-  } else if (g_page == PAGE_STATUS) {
-    const CTUI_WM_GIT_SUMMARY *u = &g_st_sum;
+  } else if (ui->page == PAGE_STATUS) {
+    const CTUI_WM_GIT_SUMMARY *u = &ui->st_sum;
     char sync[48] = "";
     if (u->ahead || u->behind) {
       snprintf(sync, sizeof sync, " \xe2\x86\x91%d \xe2\x86\x93%d", u->ahead,
                u->behind);
     }
     snprintf(right, sizeof right, "%s%s%s \xc2\xb7 %d staged, %d not, %d new%s",
-             g_op_running ? "working… " : "", u->branch, sync, u->staged,
+             ui->op_running ? "working… " : "", u->branch, sync, u->staged,
              u->unstaged, u->untracked,
              u->conflicts ? " \xc2\xb7 conflicts" : "");
-    if (ctui_wm_git_mem_shown()) {
+    if (ctui_wm_git_mem_shown(ui)) {
       snprintf(right, sizeof right, "not checked out");
-    } else if (!g_st_loaded) {
+    } else if (!ui->st_loaded) {
       snprintf(right, sizeof right, "reading…");
     }
-  } else if (g_page == PAGE_BRANCHES) {
+  } else if (ui->page == PAGE_BRANCHES) {
     int n[CTUI_WM_GIT_R_KINDS] = {0};
-    for (int i = 0; i < g_ref_count; i++) {
-      n[g_refs[i].kind]++;
+    for (int i = 0; i < ui->ref_count; i++) {
+      n[ui->refs[i].kind]++;
     }
     snprintf(right, sizeof right, "%s%d branch%s, %d tag%s, %d stash%s",
-             g_op_running ? "working… " : "", n[0], n[0] == 1 ? "" : "es", n[2],
-             n[2] == 1 ? "" : "s", n[3], n[3] == 1 ? "" : "es");
-    if (!g_br_loaded) {
+             ui->op_running ? "working… " : "", n[0], n[0] == 1 ? "" : "es",
+             n[2], n[2] == 1 ? "" : "s", n[3], n[3] == 1 ? "" : "es");
+    if (!ui->br_loaded) {
       snprintf(right, sizeof right, "reading…");
     }
-  } else if (ctui_wm_git_cv_shown()) {
-    snprintf(right, sizeof right, "%d file%s", g_cv.file_count,
-             g_cv.file_count == 1 ? "" : "s");
+  } else if (ctui_wm_git_cv_shown(ui)) {
+    snprintf(right, sizeof right, "%d file%s", ui->cv.file_count,
+             ui->cv.file_count == 1 ? "" : "s");
   } else {
     snprintf(right, sizeof right, "%s%s%s%d%s commit%s",
-             g_filter[0] ? "filter: " : "", g_filter,
-             g_filter[0] ? " \xc2\xb7 "
-             : g_log_all ? "all \xc2\xb7 "
-                         : "",
-             g_row_count, g_log_running ? "+" : "",
-             g_row_count == 1 ? "" : "s");
+             ui->filter[0] ? "filter: " : "", ui->filter,
+             ui->filter[0] ? " \xc2\xb7 "
+             : ui->log_all ? "all \xc2\xb7 "
+                           : "",
+             ui->row_count, ui->log_running ? "+" : "",
+             ui->row_count == 1 ? "" : "s");
   }
   int rw = ctui_utf8_width(right);
   if (self->w > rw + x + 2) {
@@ -195,8 +197,8 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 int ctui_wm_git_repo_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
                                CTUI_COMPOSITOR *comp, int line, int x, int w,
                                const CTUI_CELL *pen) {
-  (void)ctx;
-  const REPO *r = &g_repos[g_vis[row]];
+  GIT_UI *ui = ctx;
+  const REPO *r = &ui->repos[ui->vis[row]];
   int in = 2 * r->level;
   if (col != 0 || !r->kids || !ctui_drawn_on() || w < in + 2) {
     return 0;
@@ -209,8 +211,8 @@ int ctui_wm_git_repo_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
 
 const char *ctui_wm_git_repo_cell(void *ctx, int row, int col, char *scratch,
                                   size_t cap) {
-  (void)ctx;
-  const REPO *r = &g_repos[g_vis[row]];
+  GIT_UI *ui = ctx;
+  const REPO *r = &ui->repos[ui->vis[row]];
   switch (col) {
   case 0:
     if (r->kids && ctui_drawn_on()) {
@@ -280,8 +282,8 @@ const char *ctui_wm_git_repo_cell(void *ctx, int row, int col, char *scratch,
 }
 
 unsigned char ctui_wm_git_repo_fg(void *ctx, int row) {
-  (void)ctx;
-  const REPO *r = &g_repos[g_vis[row]];
+  GIT_UI *ui = ctx;
+  const REPO *r = &ui->repos[ui->vis[row]];
   if (r->state == -1 || r->sum.conflicts) {
     return CTUI_COLOR_RED;
   }
@@ -320,40 +322,40 @@ static int ref_fg(int kind) {
   return CTUI_COLOR_MAGENTA;
 }
 
-static void log_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
-  if (!g_repo[0]) {
+static void log_render(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  if (!ui->repo[0]) {
     ctui_widget_puts_cut(self, comp, 1, 0,
                          "No repo open: pick one on the Repos page (Tab).",
                          self->w, st->dim_fg, st->bg);
     return;
   }
-  if (g_log_err[0]) {
-    ctui_widget_puts_cut(self, comp, 1, 0, g_log_err, self->w, st->error_fg,
+  if (ui->log_err[0]) {
+    ctui_widget_puts_cut(self, comp, 1, 0, ui->log_err, self->w, st->error_fg,
                          st->bg);
     return;
   }
-  if (!g_row_count) {
+  if (!ui->row_count) {
     ctui_widget_puts_cut(self, comp, 1, 0,
-                         g_log_running ? "reading…" : "no commits", self->w,
+                         ui->log_running ? "reading…" : "no commits", self->w,
                          st->dim_fg, st->bg);
     return;
   }
-  CTUI_TABLE *t = &g_log_table;
+  CTUI_TABLE *t = &ui->log_table;
   t->page = self->h;
-  t->count = g_row_count;
+  t->count = ui->row_count;
   ctui_table_select(t, t->selected);
   int lanes = 0;
-  for (int r = 0; r < self->h && t->scroll + r < g_row_count; r++) {
-    int n = g_rows[t->scroll + r].ncells;
+  for (int r = 0; r < self->h && t->scroll + r < ui->row_count; r++) {
+    int n = ui->rows[t->scroll + r].ncells;
     lanes = n > lanes ? n : lanes;
   }
   lanes = lanes > MAX_LANES ? MAX_LANES : lanes;
   int gw = lanes * 2;
   int date_w = 10, author_w = self->w >= 90 ? 16 : 0;
   int right_w = date_w + 1 + (author_w ? author_w + 1 : 0);
-  for (int r = 0; r < self->h && t->scroll + r < g_row_count; r++) {
-    const ROW *row = &g_rows[t->scroll + r];
+  for (int r = 0; r < self->h && t->scroll + r < ui->row_count; r++) {
+    const ROW *row = &ui->rows[t->scroll + r];
     int sel = t->scroll + r == t->selected;
     unsigned char bg = sel ? st->sel_bg : st->bg;
     unsigned char fg = sel ? st->sel_fg : st->fg;
@@ -490,10 +492,10 @@ static unsigned char stat_fg(char s) {
 
 /* line li of v at row r, shifted left by skip columns, on bg; stat0: the
  * first line of v's list of files (-1: none) */
-static void view_line(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a, int r,
-                      const CTUI_WM_GIT_VIEW *v, int li, int stat0, int skip,
-                      unsigned char bg) {
-  const CTUI_STYLE *st = &g_sh.style;
+static void view_line(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                      AREA a, int r, const CTUI_WM_GIT_VIEW *v, int li,
+                      int stat0, int skip, unsigned char bg) {
+  const CTUI_STYLE *st = &ui->sh.style;
   const CTUI_WM_GIT_LINE *l = &v->lines[li];
   const char *s = v->text.s + l->start;
   int vcol = 0;
@@ -555,27 +557,28 @@ static void view_line(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a, int r,
   }
 }
 
-static void commit_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
-  g_cv_page = self->h;
-  if (g_cv_err[0]) {
-    ctui_widget_puts_cut(self, comp, 1, 0, g_cv_err, self->w, st->error_fg,
+static void commit_render(GIT_UI *ui, CTUI_WIDGET *self,
+                          CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  ui->cv_page = self->h;
+  if (ui->cv_err[0]) {
+    ctui_widget_puts_cut(self, comp, 1, 0, ui->cv_err, self->w, st->error_fg,
                          st->bg);
     return;
   }
-  if (g_cv_loading) {
+  if (ui->cv_loading) {
     ctui_widget_puts_cut(self, comp, 1, 0, "reading…", self->w, st->dim_fg,
                          st->bg);
     return;
   }
-  ctui_wm_git_cv_scroll(g_cv_top);
-  for (int r = 0; r < self->h && g_cv_top + r < g_cv.line_count; r++) {
-    view_line(self, comp, (AREA){0, self->w}, r, &g_cv, g_cv_top + r,
-              g_cv_stat0, g_cv_hscroll, st->bg);
+  ctui_wm_git_cv_scroll(ui, ui->cv_top);
+  for (int r = 0; r < self->h && ui->cv_top + r < ui->cv.line_count; r++) {
+    view_line(ui, self, comp, (AREA){0, self->w}, r, &ui->cv, ui->cv_top + r,
+              ui->cv_stat0, ui->cv_hscroll, st->bg);
   }
 }
 
-static unsigned char letter_fg(char c) {
+static unsigned char letter_fg(GIT_UI *ui, char c) {
   switch (c) {
   case 'A':
     return CTUI_COLOR_GREEN;
@@ -589,7 +592,7 @@ static unsigned char letter_fg(char c) {
   case 'U':
     return CTUI_COLOR_RED;
   case '?':
-    return g_sh.style.dim_fg;
+    return ui->sh.style.dim_fg;
   }
   return CTUI_COLOR_YELLOW;
 }
@@ -600,31 +603,33 @@ int ctui_wm_git_st_list_w(int w) {
   return lw < 20 ? (w < 20 ? w : 20) : lw;
 }
 
-static void st_list_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
-  g_st_page = self->h;
-  if (!g_srow_count) {
+static void st_list_render(GIT_UI *ui, CTUI_WIDGET *self,
+                           CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  ui->st_page = self->h;
+  if (!ui->srow_count) {
     ctui_widget_puts_cut(self, comp, 1, 1,
-                         g_st_loading ? "reading…" : "Nothing to commit.",
+                         ui->st_loading ? "reading…" : "Nothing to commit.",
                          self->w - 1, st->dim_fg, st->bg);
     return;
   }
-  if (g_st_sel < g_st_scroll) {
-    g_st_scroll = g_st_sel;
-  } else if (g_st_sel >= g_st_scroll + self->h) {
-    g_st_scroll = g_st_sel - self->h + 1;
+  if (ui->st_sel < ui->st_scroll) {
+    ui->st_scroll = ui->st_sel;
+  } else if (ui->st_sel >= ui->st_scroll + self->h) {
+    ui->st_scroll = ui->st_sel - self->h + 1;
   }
-  if (g_st_sel > 0 && g_st_sel - 1 < g_st_scroll && g_st_scroll > 0 &&
-      g_srows[g_st_sel - 1].entry < 0) {
-    g_st_scroll--; /* its section's title stays in sight */
+  if (ui->st_sel > 0 && ui->st_sel - 1 < ui->st_scroll && ui->st_scroll > 0 &&
+      ui->srows[ui->st_sel - 1].entry < 0) {
+    ui->st_scroll--; /* its section's title stays in sight */
   }
-  for (int r = 0; r < self->h && g_st_scroll + r < g_srow_count; r++) {
-    int row = g_st_scroll + r;
-    const SROW *sr = &g_srows[row];
+  for (int r = 0; r < self->h && ui->st_scroll + r < ui->srow_count; r++) {
+    int row = ui->st_scroll + r;
+    const SROW *sr = &ui->srows[row];
     if (sr->entry < 0) {
       char t[64];
       int count = 0;
-      for (int k = row + 1; k < g_srow_count && g_srows[k].entry >= 0; k++) {
+      for (int k = row + 1; k < ui->srow_count && ui->srows[k].entry >= 0;
+           k++) {
         count++;
       }
       snprintf(t, sizeof t, "%s (%d)", g_sec_names[sr->sec], count);
@@ -633,9 +638,9 @@ static void st_list_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
           sr->sec == SEC_CONFLICT ? st->error_fg : st->title_fg, st->bg);
       continue;
     }
-    const CTUI_WM_GIT_ENTRY *e = &g_ents[sr->entry];
-    int sel = row == g_st_sel;
-    unsigned char bg = sel ? (g_st_focus ? st->dim_fg : st->sel_bg) : st->bg;
+    const CTUI_WM_GIT_ENTRY *e = &ui->ents[sr->entry];
+    int sel = row == ui->st_sel;
+    unsigned char bg = sel ? (ui->st_focus ? st->dim_fg : st->sel_bg) : st->bg;
     unsigned char fg = sel ? st->sel_fg : st->fg;
     if (sel) {
       for (int c = 0; c < self->w; c++) {
@@ -644,7 +649,7 @@ static void st_list_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     char letter = ctui_wm_git_st_letter(e, sr->sec);
     ctui_widget_putc(self, comp, r, 1, (unsigned char)letter,
-                     sel ? fg : letter_fg(letter), bg);
+                     sel ? fg : letter_fg(ui, letter), bg);
     char name[8300];
     if (sr->sec == SEC_STAGED && e->orig) {
       snprintf(name, sizeof name, "%s \xe2\x86\x92 %s", e->orig, e->path);
@@ -668,53 +673,54 @@ static void st_list_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
-static void dv_scroll_to_cursor(void) {
-  int page = g_dv_page > 0 ? g_dv_page : 1;
-  if (g_dv_cur < g_dv_top) {
-    g_dv_top = g_dv_cur;
-  } else if (g_dv_cur >= g_dv_top + page) {
-    g_dv_top = g_dv_cur - page + 1;
+static void dv_scroll_to_cursor(GIT_UI *ui) {
+  int page = ui->dv_page > 0 ? ui->dv_page : 1;
+  if (ui->dv_cur < ui->dv_top) {
+    ui->dv_top = ui->dv_cur;
+  } else if (ui->dv_cur >= ui->dv_top + page) {
+    ui->dv_top = ui->dv_cur - page + 1;
   }
-  int max = g_dv.line_count - page;
-  g_dv_top = g_dv_top > max ? max : g_dv_top;
-  g_dv_top = g_dv_top < 0 ? 0 : g_dv_top;
+  int max = ui->dv.line_count - page;
+  ui->dv_top = ui->dv_top > max ? max : ui->dv_top;
+  ui->dv_top = ui->dv_top < 0 ? 0 : ui->dv_top;
 }
 
-static void st_diff_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a) {
-  const CTUI_STYLE *st = &g_sh.style;
-  g_dv_page = self->h;
-  const char *note = g_dv_err[0]    ? g_dv_err
-                     : g_dv_loading ? "reading…"
-                     : !g_dv.line_count && g_dv_path[0]
+static void st_diff_render(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                           AREA a) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  ui->dv_page = self->h;
+  const char *note = ui->dv_err[0]    ? ui->dv_err
+                     : ui->dv_loading ? "reading…"
+                     : !ui->dv.line_count && ui->dv_path[0]
                          ? "No changes to show (a mode change, or an empty "
                            "file)."
                          : NULL;
-  if (note || !g_dv.line_count) {
+  if (note || !ui->dv.line_count) {
     ctui_widget_puts_cut(self, comp, 1, a.x0 + 1, note ? note : "", a.w - 1,
-                         g_dv_err[0] ? st->error_fg : st->dim_fg, st->bg);
+                         ui->dv_err[0] ? st->error_fg : st->dim_fg, st->bg);
     return;
   }
-  dv_scroll_to_cursor();
+  dv_scroll_to_cursor(ui);
   int hf = -1, ht = -1;
-  if (g_dv_sec != SEC_CONFLICT &&
-      ctui_wm_git_hunk_at(&g_dv, g_dv_cur, &hf, &ht) != 0) {
+  if (ui->dv_sec != SEC_CONFLICT &&
+      ctui_wm_git_hunk_at(&ui->dv, ui->dv_cur, &hf, &ht) != 0) {
     hf = ht = -1;
   }
   /* a gutter marks the hunk space acts on, the text right of it */
   AREA t = {a.x0 + 1, a.w - 1};
-  for (int r = 0; r < self->h && g_dv_top + r < g_dv.line_count; r++) {
-    int li = g_dv_top + r;
-    unsigned char bg = li == g_dv_cur && g_st_focus ? st->sel_bg : st->bg;
+  for (int r = 0; r < self->h && ui->dv_top + r < ui->dv.line_count; r++) {
+    int li = ui->dv_top + r;
+    unsigned char bg = li == ui->dv_cur && ui->st_focus ? st->sel_bg : st->bg;
     if (li >= hf && li < ht) {
       ctui_widget_putc(self, comp, r, a.x0, 0x258e, /* ▎ */
-                       g_st_focus ? CTUI_COLOR_CYAN : st->dim_fg, st->bg);
+                       ui->st_focus ? CTUI_COLOR_CYAN : st->dim_fg, st->bg);
     }
     if (bg != st->bg) {
       for (int c = 0; c < t.w; c++) {
         ctui_widget_putc(self, comp, r, t.x0 + c, ' ', st->fg, bg);
       }
     }
-    view_line(self, comp, t, r, &g_dv, li, -1, g_dv_hscroll, bg);
+    view_line(ui, self, comp, t, r, &ui->dv, li, -1, ui->dv_hscroll, bg);
   }
 }
 
@@ -746,57 +752,59 @@ static void track_short(const char *t, char *out, size_t cap) {
   }
 }
 
-static void branches_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
-  g_br_page = self->h;
-  if (!g_repo[0]) {
+static void branches_render(GIT_UI *ui, CTUI_WIDGET *self,
+                            CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  ui->br_page = self->h;
+  if (!ui->repo[0]) {
     ctui_widget_puts_cut(self, comp, 1, 0,
                          "No repo open: pick one on the Repos page (Tab).",
                          self->w, st->dim_fg, st->bg);
     return;
   }
-  if (g_br_err[0] || !g_brow_count) {
+  if (ui->br_err[0] || !ui->brow_count) {
     ctui_widget_puts_cut(self, comp, 1, 1,
-                         g_br_err[0]   ? g_br_err
-                         : g_br_loaded ? "No branches yet (no commits)."
-                                       : "reading…",
-                         self->w - 1, g_br_err[0] ? st->error_fg : st->dim_fg,
+                         ui->br_err[0]   ? ui->br_err
+                         : ui->br_loaded ? "No branches yet (no commits)."
+                                         : "reading…",
+                         self->w - 1, ui->br_err[0] ? st->error_fg : st->dim_fg,
                          st->bg);
     return;
   }
-  if (g_br_sel < g_br_scroll) {
-    g_br_scroll = g_br_sel;
-  } else if (g_br_sel >= g_br_scroll + self->h) {
-    g_br_scroll = g_br_sel - self->h + 1;
+  if (ui->br_sel < ui->br_scroll) {
+    ui->br_scroll = ui->br_sel;
+  } else if (ui->br_sel >= ui->br_scroll + self->h) {
+    ui->br_scroll = ui->br_sel - self->h + 1;
   }
-  if (g_br_sel > 0 && g_br_sel - 1 < g_br_scroll && g_br_scroll > 0 &&
-      g_brows[g_br_sel - 1].entry < 0) {
-    g_br_scroll--;
+  if (ui->br_sel > 0 && ui->br_sel - 1 < ui->br_scroll && ui->br_scroll > 0 &&
+      ui->brows[ui->br_sel - 1].entry < 0) {
+    ui->br_scroll--;
   }
   /* the name column as wide as the longest shown, within reason */
   int name_w = 8;
-  for (int i = 0; i < g_ref_count; i++) {
-    int w = ctui_utf8_width(g_refs[i].name);
+  for (int i = 0; i < ui->ref_count; i++) {
+    int w = ctui_utf8_width(ui->refs[i].name);
     name_w = w > name_w ? w : name_w;
   }
   int max_name = self->w / 3 > 12 ? self->w / 3 : 12;
   name_w = name_w > max_name ? max_name : name_w;
   int up_w = self->w >= 100 ? 24 : 0, age_w = 6;
-  for (int r = 0; r < self->h && g_br_scroll + r < g_brow_count; r++) {
-    int row = g_br_scroll + r;
-    const SROW *sr = &g_brows[row];
+  for (int r = 0; r < self->h && ui->br_scroll + r < ui->brow_count; r++) {
+    int row = ui->br_scroll + r;
+    const SROW *sr = &ui->brows[row];
     if (sr->entry < 0) {
       char t[64];
       int count = 0;
-      for (int k = row + 1; k < g_brow_count && g_brows[k].entry >= 0; k++) {
+      for (int k = row + 1; k < ui->brow_count && ui->brows[k].entry >= 0;
+           k++) {
         count++;
       }
       snprintf(t, sizeof t, "%s (%d)", g_kind_names[sr->sec], count);
       ctui_widget_puts_cut(self, comp, r, 0, t, self->w, st->title_fg, st->bg);
       continue;
     }
-    const CTUI_WM_GIT_REF *f = &g_refs[sr->entry];
-    int sel = row == g_br_sel;
+    const CTUI_WM_GIT_REF *f = &ui->refs[sr->entry];
+    int sel = row == ui->br_sel;
     unsigned char bg = sel ? st->sel_bg : st->bg;
     unsigned char fg = sel ? st->sel_fg : st->fg;
     unsigned char dim = sel ? st->sel_fg : st->dim_fg;
@@ -834,15 +842,16 @@ static void branches_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
-static void status_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
-  if (!g_repo[0]) {
+static void status_page_render(GIT_UI *ui, CTUI_WIDGET *self,
+                               CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  if (!ui->repo[0]) {
     ctui_widget_puts_cut(self, comp, 1, 0,
                          "No repo open: pick one on the Repos page (Tab).",
                          self->w, st->dim_fg, st->bg);
     return;
   }
-  if (ctui_wm_git_mem_shown()) {
+  if (ctui_wm_git_mem_shown(ui)) {
     ctui_widget_puts_cut(self, comp, 1, 1,
                          "A clone in memory: nothing is checked out, so "
                          "there's nothing to stage.",
@@ -852,28 +861,28 @@ static void status_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                          self->w - 1, st->dim_fg, st->bg);
     return;
   }
-  if (g_st_err[0]) {
-    ctui_widget_puts_cut(self, comp, 1, 0, g_st_err, self->w, st->error_fg,
+  if (ui->st_err[0]) {
+    ctui_widget_puts_cut(self, comp, 1, 0, ui->st_err, self->w, st->error_fg,
                          st->bg);
     return;
   }
   int lw = ctui_wm_git_st_list_w(self->w);
   CTUI_WIDGET l = *self; /* narrower: its buffer is still self's */
   l.w = lw;
-  st_list_render(&l, comp);
+  st_list_render(ui, &l, comp);
   if (!ctui_wm_appshell_splitter(self, comp, 0, lw, self->h, st->bg)) {
     for (int r = 0; r < self->h; r++) {
       ctui_widget_putc(self, comp, r, lw, 0x2502, st->dim_fg, st->bg);
     }
   }
   if (self->w - lw - 1 > 2) {
-    st_diff_render(self, comp, (AREA){lw + 1, self->w - lw - 1});
+    st_diff_render(ui, self, comp, (AREA){lw + 1, self->w - lw - 1});
   }
 }
 
-static void repos_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
-  if (!g_repo_count) {
+static void repos_render(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  if (!ui->repo_count) {
     ctui_widget_puts_cut(self, comp, 1, 0,
                          "No repos found: the config's \"git\": {\"scan\": "
                          "[dirs]} says where to look (docs/git.md).",
@@ -881,41 +890,44 @@ static void repos_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   CTUI_WIDGET t = *self;
-  t.widget_data = &g_repo_table;
+  t.widget_data = &ui->repo_table;
   ctui_table_render(&t, comp);
 }
 
 void ctui_wm_git_body_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  if (g_page != PAGE_GITHUB) {
-    ctui_wm_git_web_hide();
+  GIT_UI *ui = self->widget_data;
+  if (ui->page != PAGE_GITHUB) {
+    ctui_wm_git_web_hide(ui);
   }
-  if (g_page == PAGE_REPOS) {
-    repos_render(self, comp);
-  } else if (g_page == PAGE_GITHUB) {
-    ctui_wm_git_gh_render(self, comp);
-  } else if (ctui_wm_git_cv_shown()) {
-    commit_render(self, comp);
-  } else if (g_page == PAGE_STATUS) {
-    status_page_render(self, comp);
-  } else if (g_page == PAGE_BRANCHES) {
-    branches_render(self, comp);
+  if (ui->page == PAGE_REPOS) {
+    repos_render(ui, self, comp);
+  } else if (ui->page == PAGE_GITHUB) {
+    ctui_wm_git_gh_render(ui, self, comp);
+  } else if (ctui_wm_git_cv_shown(ui)) {
+    commit_render(ui, self, comp);
+  } else if (ui->page == PAGE_STATUS) {
+    status_page_render(ui, self, comp);
+  } else if (ui->page == PAGE_BRANCHES) {
+    branches_render(ui, self, comp);
   } else {
-    log_render(self, comp);
+    log_render(ui, self, comp);
   }
 }
 
 void ctui_wm_git_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  GIT_UI *ui = self->widget_data;
   ctui_wm_appshell_panel(self, 0, 0, self->w, self->h);
-  const CTUI_STYLE *st = &g_sh.style;
-  const char *text = g_status;
-  int busy = !text[0] && ctui_wm_git_mem_line();
+  const CTUI_STYLE *st = &ui->sh.style;
+  const char *text = ui->status;
+  int busy = !text[0] && ctui_wm_git_mem_line(ui);
   if (busy) {
-    text = ctui_wm_git_mem_line();
-  } else if (!text[0] && ctui_wm_git_mem_shown() && !ctui_wm_git_cv_shown() &&
-             g_page != PAGE_REPOS && g_page != PAGE_GITHUB) {
-    text = g_page == PAGE_STATUS
+    text = ctui_wm_git_mem_line(ui);
+  } else if (!text[0] && ctui_wm_git_mem_shown(ui) &&
+             !ctui_wm_git_cv_shown(ui) && ui->page != PAGE_REPOS &&
+             ui->page != PAGE_GITHUB) {
+    text = ui->page == PAGE_STATUS
                ? "K keep as a clone \xc2\xb7 Tab page \xc2\xb7 q quit"
-           : g_page == PAGE_BRANCHES
+           : ui->page == PAGE_BRANCHES
                ? "Enter/l log \xc2\xb7 K keep as a clone \xc2\xb7 r read "
                  "again \xc2\xb7 Tab page \xc2\xb7 q quit"
                : "Enter commit \xc2\xb7 / filter \xc2\xb7 a all branches "
@@ -923,23 +935,23 @@ void ctui_wm_git_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                  "Tab page \xc2\xb7 q quit";
   } else if (!text[0]) {
     text =
-        g_page == PAGE_GITHUB ? ctui_wm_git_gh_hint()
-        : g_page == PAGE_REPOS
+        ui->page == PAGE_GITHUB ? ctui_wm_git_gh_hint(ui)
+        : ui->page == PAGE_REPOS
             ? "Enter log \xc2\xb7 r read again \xc2\xb7 Tab page \xc2\xb7 "
               "q quit"
-        : g_page == PAGE_STATUS && g_st_focus
+        : ui->page == PAGE_STATUS && ui->st_focus
             ? "space stage/unstage hunk \xc2\xb7 d discard hunk \xc2\xb7 "
               "[ ] hunk \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 sideways "
               "\xc2\xb7 Esc files"
-        : g_page == PAGE_STATUS
+        : ui->page == PAGE_STATUS
             ? "space stage/unstage \xc2\xb7 Enter diff \xc2\xb7 d discard "
               "\xc2\xb7 a/u all \xc2\xb7 c commit \xc2\xb7 C/A in editor "
               "\xc2\xb7 Tab page"
-        : g_page == PAGE_BRANCHES && !ctui_wm_git_cv_shown()
+        : ui->page == PAGE_BRANCHES && !ctui_wm_git_cv_shown(ui)
             ? "Enter switch \xc2\xb7 l log \xc2\xb7 n new branch \xc2\xb7 t tag "
               "\xc2\xb7 R rename \xc2\xb7 d delete \xc2\xb7 s stash \xc2\xb7 a/p "
               "apply/pop \xc2\xb7 Tab page"
-        : ctui_wm_git_cv_shown()
+        : ctui_wm_git_cv_shown(ui)
             ? "\xe2\x86\x91\xe2\x86\x93 scroll \xc2\xb7 [ ] file \xc2\xb7 "
               "\xe2\x86\x90\xe2\x86\x92 sideways \xc2\xb7 y copy hash "
               "\xc2\xb7 Esc back \xc2\xb7 q quit"
@@ -948,14 +960,15 @@ void ctui_wm_git_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
               "page \xc2\xb7 q quit";
   }
   ctui_widget_puts_cut(self, comp, 0, 1, text, self->w - 2,
-                       g_status[0] || busy
-                           ? g_status_error && !busy ? st->error_fg : st->fg
+                       ui->status[0] || busy
+                           ? ui->status_error && !busy ? st->error_fg : st->fg
                            : st->dim_fg,
                        st->bg);
 }
 
 void ctui_wm_git_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  if (g_dlg.open) {
+  GIT_UI *ui = GIT_UI_OF(self, dlg_w);
+  if (ui->dlg.open) {
     ctui_dialog_render(self, comp);
   }
 }

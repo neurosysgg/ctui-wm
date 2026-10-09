@@ -20,70 +20,40 @@
 #define TREE_MAX (96u << 20)    /* the tree's JSON (linux's: ~16 MB) */
 #define FILE_MAX (8u << 20)     /* a file bigger isn't fetched */
 #define CACHE_BYTES (64u << 20) /* the files kept, at most */
-#define CACHE_N 64
-#define HIST_N 32
-
-int g_gh_browse;
-
-static char g_b_repo[256], g_b_branch[256];
-static CTUI_WM_GH_TREE g_tree;
-static CTUI_WM_GIT_JOB g_tree_job = {.fd = -1, .err_fd = -1};
-static CTUI_WM_GIT_JOB g_file_job = {.fd = -1, .err_fd = -1};
-static int g_tree_loading;
-static char g_tree_err[512];
-/* a directory GitHub's cut tree left unread, being listed ("" the top) */
-static CTUI_WM_GIT_JOB g_dir_job = {.fd = -1, .err_fd = -1};
-static char g_dir_path[4096];
-static int g_dir_running;
-static char g_pending[4096]; /* a link's path waiting for that, "" = none */
-
-/* the tree's rows (ghtree.h's), the cursor */
-static int *g_trows;
-static int g_ntrows, g_sel, g_scroll, g_tree_page;
-static char g_find[256]; /* "" = the tree, else the files matching */
-static int g_focus;      /* 0 the tree, 1 the file */
-
-/* the file: shown, being fetched (-1 = none), or why not */
-static int g_shown = -1, g_fetching = -1;
-static char g_file_msg[512];
-static int g_file_msg_error;
-static int g_kind = -1; /* CTUI_WM_GH_SHOW_* of what's shown */
-static CTUI_TEXTVIEW g_tv;
-static char *g_hist[HIST_N]; /* the files shown before (paths): Backspace */
-static int g_nhist;
+#define CACHE_N GIT_CACHE_N
+#define HIST_N GIT_HIST_N
 
 /* the files fetched, by blob hash; the shown one's bytes are the
  * textview's, so it's never the one dropped */
-typedef struct {
-  char sha[41];
-  char *data;
-  size_t len;
-  unsigned long use;
-} CACHED;
-static CACHED g_cache[CACHE_N];
-static size_t g_cache_bytes;
-static unsigned long g_tick;
+typedef GIT_CACHED CACHED;
 
-static char g_find_text[256];
-static CTUI_ENTRY g_find_entry = {.buf = g_find_text,
-                                  .cap = sizeof g_find_text,
-                                  .placeholder = "words in the path"};
-
-static const CTUI_WM_GH_ENTRY *entry(int i) {
-  return i >= 0 && i < g_tree.count ? &g_tree.e[i] : NULL;
+/* the state's starting values (main.c's ui_init()) */
+void ctui_wm_git_ghb_init(GIT_UI *ui) {
+  ui->ghb.tree_job = ui->ghb.file_job = ui->ghb.dir_job =
+      (CTUI_WM_GIT_JOB){.fd = -1, .err_fd = -1};
+  ui->ghb.shown = ui->ghb.fetching = ui->ghb.kind = -1;
+  ui->ghb.find_entry = (CTUI_ENTRY){.buf = ui->ghb.find_text,
+                                    .cap = sizeof ui->ghb.find_text,
+                                    .placeholder = "words in the path"};
 }
 
-static int sel_entry(void) {
-  return g_sel >= 0 && g_sel < g_ntrows ? g_trows[g_sel] : -1;
+static const CTUI_WM_GH_ENTRY *entry(GIT_UI *ui, int i) {
+  return i >= 0 && i < ui->ghb.tree.count ? &ui->ghb.tree.e[i] : NULL;
+}
+
+static int sel_entry(GIT_UI *ui) {
+  return ui->ghb.sel >= 0 && ui->ghb.sel < ui->ghb.ntrows
+             ? ui->ghb.trows[ui->ghb.sel]
+             : -1;
 }
 
 /* --- the cache --- */
 
-static CACHED *cache_get(const char *sha) {
+static CACHED *cache_get(GIT_UI *ui, const char *sha) {
   for (int i = 0; i < CACHE_N; i++) {
-    if (g_cache[i].data && !strcmp(g_cache[i].sha, sha)) {
-      g_cache[i].use = ++g_tick;
-      return &g_cache[i];
+    if (ui->ghb.cache[i].data && !strcmp(ui->ghb.cache[i].sha, sha)) {
+      ui->ghb.cache[i].use = ++ui->ghb.tick;
+      return &ui->ghb.cache[i];
     }
   }
   return NULL;
@@ -91,249 +61,259 @@ static CACHED *cache_get(const char *sha) {
 
 /* data (malloc'd, len bytes) kept under sha, the least used ones dropped
  * to make room */
-static CACHED *cache_put(const char *sha, char *data, size_t len) {
-  const CTUI_WM_GH_ENTRY *shown = entry(g_shown);
+static CACHED *cache_put(GIT_UI *ui, const char *sha, char *data, size_t len) {
+  const CTUI_WM_GH_ENTRY *shown = entry(ui, ui->ghb.shown);
   for (;;) {
     int free_slot = -1, lru = -1;
     for (int i = 0; i < CACHE_N; i++) {
-      if (!g_cache[i].data) {
+      if (!ui->ghb.cache[i].data) {
         free_slot = free_slot < 0 ? i : free_slot;
-      } else if ((!shown || strcmp(g_cache[i].sha, shown->sha)) &&
-                 (lru < 0 || g_cache[i].use < g_cache[lru].use)) {
+      } else if ((!shown || strcmp(ui->ghb.cache[i].sha, shown->sha)) &&
+                 (lru < 0 || ui->ghb.cache[i].use < ui->ghb.cache[lru].use)) {
         lru = i;
       }
     }
-    if (free_slot >= 0 && g_cache_bytes + len <= CACHE_BYTES) {
-      CACHED *c = &g_cache[free_slot];
+    if (free_slot >= 0 && ui->ghb.cache_bytes + len <= CACHE_BYTES) {
+      CACHED *c = &ui->ghb.cache[free_slot];
       snprintf(c->sha, sizeof c->sha, "%s", sha);
       c->data = data;
       c->len = len;
-      c->use = ++g_tick;
-      g_cache_bytes += len;
+      c->use = ++ui->ghb.tick;
+      ui->ghb.cache_bytes += len;
       return c;
     }
     if (lru < 0) {
       free(data); /* nothing left to drop */
       return NULL;
     }
-    g_cache_bytes -= g_cache[lru].len;
-    free(g_cache[lru].data);
-    g_cache[lru] = (CACHED){0};
+    ui->ghb.cache_bytes -= ui->ghb.cache[lru].len;
+    free(ui->ghb.cache[lru].data);
+    ui->ghb.cache[lru] = (CACHED){0};
   }
 }
 
-static void cache_free(void) {
+static void cache_free(GIT_UI *ui) {
   for (int i = 0; i < CACHE_N; i++) {
-    free(g_cache[i].data);
-    g_cache[i] = (CACHED){0};
+    free(ui->ghb.cache[i].data);
+    ui->ghb.cache[i] = (CACHED){0};
   }
-  g_cache_bytes = 0;
+  ui->ghb.cache_bytes = 0;
 }
 
 /* --- the tree's rows --- */
 
-static void rows_update(void) {
-  int *r = realloc(g_trows, (g_tree.count ? g_tree.count : 1) * sizeof *r);
+static void rows_update(GIT_UI *ui) {
+  int *r = realloc(ui->ghb.trows,
+                   (ui->ghb.tree.count ? ui->ghb.tree.count : 1) * sizeof *r);
   if (!r) {
     return;
   }
-  g_trows = r;
-  g_ntrows = ctui_wm_gh_tree_rows(&g_tree, g_find, g_trows);
-  if (g_sel >= g_ntrows) {
-    g_sel = g_ntrows - 1;
+  ui->ghb.trows = r;
+  ui->ghb.ntrows =
+      ctui_wm_gh_tree_rows(&ui->ghb.tree, ui->ghb.find, ui->ghb.trows);
+  if (ui->ghb.sel >= ui->ghb.ntrows) {
+    ui->ghb.sel = ui->ghb.ntrows - 1;
   }
-  if (g_sel < 0) {
-    g_sel = 0;
+  if (ui->ghb.sel < 0) {
+    ui->ghb.sel = 0;
   }
 }
 
 /* the cursor onto entry i, its directories opened (the filter left if i
  * isn't among what it found) */
-static void select_entry(int i) {
-  if (!entry(i)) {
+static void select_entry(GIT_UI *ui, int i) {
+  if (!entry(ui, i)) {
     return;
   }
-  ctui_wm_gh_tree_reveal(&g_tree, i);
-  rows_update();
+  ctui_wm_gh_tree_reveal(&ui->ghb.tree, i);
+  rows_update(ui);
   for (int pass = 0; pass < 2; pass++) {
-    for (int r = 0; r < g_ntrows; r++) {
-      if (g_trows[r] == i) {
-        g_sel = r;
+    for (int r = 0; r < ui->ghb.ntrows; r++) {
+      if (ui->ghb.trows[r] == i) {
+        ui->ghb.sel = r;
         return;
       }
     }
-    g_find[0] = '\0';
-    rows_update();
+    ui->ghb.find[0] = '\0';
+    rows_update(ui);
   }
 }
 
 /* --- the file --- */
 
-static void file_clear(void) {
-  ctui_wm_page_clear(ctui_wm_git_web_readme());
-  ctui_textview_free(&g_tv);
-  g_kind = -1;
-  g_file_msg[0] = '\0';
-  g_file_msg_error = 0;
+static void file_clear(GIT_UI *ui) {
+  ctui_wm_page_clear(ctui_wm_git_web_readme(ui));
+  ctui_textview_free(&ui->ghb.tv);
+  ui->ghb.kind = -1;
+  ui->ghb.file_msg[0] = '\0';
+  ui->ghb.file_msg_error = 0;
 }
 
-static void file_msg(int error, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
-static void file_msg(int error, const char *fmt, ...) {
+static void file_msg(GIT_UI *ui, int error, const char *fmt, ...)
+    __attribute__((format(printf, 3, 4)));
+static void file_msg(GIT_UI *ui, int error, const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(g_file_msg, sizeof g_file_msg, fmt, ap);
+  vsnprintf(ui->ghb.file_msg, sizeof ui->ghb.file_msg, fmt, ap);
   va_end(ap);
-  g_file_msg_error = error;
+  ui->ghb.file_msg_error = error;
 }
 
-static void show(int i, const char *data, size_t len) {
-  const CTUI_WM_GH_ENTRY *e = entry(i);
-  file_clear();
-  g_shown = i;
-  g_kind = ctui_wm_gh_show_kind(e->path, data, len);
-  if (g_kind == CTUI_WM_GH_SHOW_MD || g_kind == CTUI_WM_GH_SHOW_HTML) {
+static void show(GIT_UI *ui, int i, const char *data, size_t len) {
+  const CTUI_WM_GH_ENTRY *e = entry(ui, i);
+  file_clear(ui);
+  ui->ghb.shown = i;
+  ui->ghb.kind = ctui_wm_gh_show_kind(e->path, data, len);
+  if (ui->ghb.kind == CTUI_WM_GH_SHOW_MD ||
+      ui->ghb.kind == CTUI_WM_GH_SHOW_HTML) {
     /* at its raw file's address: relative pictures come from the repo */
     char url[4096];
     snprintf(url, sizeof url, "https://raw.githubusercontent.com/%s/%s/%s",
-             g_b_repo, g_b_branch, e->path);
-    if (ctui_wm_page_show(ctui_wm_git_web_readme(), url, data, len,
-                          g_kind == CTUI_WM_GH_SHOW_MD
+             ui->ghb.repo, ui->ghb.branch, e->path);
+    if (ctui_wm_page_show(ctui_wm_git_web_readme(ui), url, data, len,
+                          ui->ghb.kind == CTUI_WM_GH_SHOW_MD
                               ? "text/markdown; charset=utf-8"
                               : "text/html; charset=utf-8") != 0) {
-      file_msg(1, "out of memory");
+      file_msg(ui, 1, "out of memory");
     }
-  } else if (g_kind == CTUI_WM_GH_SHOW_BINARY) {
+  } else if (ui->ghb.kind == CTUI_WM_GH_SHOW_BINARY) {
     char size[32];
     ctui_wm_gh_size((long long)(len + 1023) / 1024, size, sizeof size);
-    file_msg(0, "A binary file (%s): o opens it on GitHub.", size);
+    file_msg(ui, 0, "A binary file (%s): o opens it on GitHub.", size);
   } else {
-    g_tv.wrap = g_kind == CTUI_WM_GH_SHOW_PROSE;
-    g_tv.style = &g_sh.style;
-    if (ctui_textview_set(&g_tv, data, len) != 0) {
-      file_msg(1, "out of memory");
+    ui->ghb.tv.wrap = ui->ghb.kind == CTUI_WM_GH_SHOW_PROSE;
+    ui->ghb.tv.style = &ui->sh.style;
+    if (ctui_textview_set(&ui->ghb.tv, data, len) != 0) {
+      file_msg(ui, 1, "out of memory");
     }
   }
 }
 
 static void file_done(CTUI_WM_GIT_JOB *j) {
-  int i = g_fetching;
-  g_fetching = -1;
-  const CTUI_WM_GH_ENTRY *e = entry(i);
+  GIT_UI *ui = j->ctx;
+  int i = ui->ghb.fetching;
+  ui->ghb.fetching = -1;
+  const CTUI_WM_GH_ENTRY *e = entry(ui, i);
   if (j->status != 0 || !e) {
     char msg[512];
     ctui_wm_gh_error(j->err, j->out.s, msg, sizeof msg);
     ctui_wm_git_clear(j);
     if (e) {
-      file_clear();
-      g_shown = i;
-      file_msg(1, "%s", msg[0] ? msg : "gh failed");
+      file_clear(ui);
+      ui->ghb.shown = i;
+      file_msg(ui, 1, "%s", msg[0] ? msg : "gh failed");
     }
     return;
   }
   if (j->cut) {
     ctui_wm_git_clear(j);
-    file_clear();
-    g_shown = i;
-    file_msg(0, "Too big to show here: o opens it on GitHub.");
+    file_clear(ui);
+    ui->ghb.shown = i;
+    file_msg(ui, 0, "Too big to show here: o opens it on GitHub.");
     return;
   }
   char *data = j->out.s ? j->out.s : strdup("");
   size_t len = j->out.len;
   j->out = (CTUI_BUF){0}; /* the cache's now */
   ctui_wm_git_clear(j);
-  const CACHED *c = data ? cache_put(e->sha, data, len) : NULL;
+  const CACHED *c = data ? cache_put(ui, e->sha, data, len) : NULL;
   if (!c) {
-    file_clear();
-    g_shown = i;
-    file_msg(1, "out of memory");
+    file_clear(ui);
+    ui->ghb.shown = i;
+    file_msg(ui, 1, "out of memory");
     return;
   }
-  show(i, c->data, c->len);
+  show(ui, i, c->data, c->len);
 }
 
 /* entry i shown (fetched first unless it's in the cache); push: the file
  * shown before goes on the history */
-static void file_open(int i, int push) {
-  const CTUI_WM_GH_ENTRY *e = entry(i);
+static void file_open(GIT_UI *ui, int i, int push) {
+  const CTUI_WM_GH_ENTRY *e = entry(ui, i);
   if (!e || e->type == CTUI_WM_GH_DIR) {
     return;
   }
-  if (push && g_shown >= 0 && g_shown != i) {
-    if (g_nhist == HIST_N) {
-      free(g_hist[0]);
-      memmove(g_hist, g_hist + 1, (HIST_N - 1) * sizeof *g_hist);
-      g_nhist--;
+  if (push && ui->ghb.shown >= 0 && ui->ghb.shown != i) {
+    if (ui->ghb.nhist == HIST_N) {
+      free(ui->ghb.hist[0]);
+      memmove(ui->ghb.hist, ui->ghb.hist + 1,
+              (HIST_N - 1) * sizeof *ui->ghb.hist);
+      ui->ghb.nhist--;
     }
-    if ((g_hist[g_nhist] = strdup(g_tree.e[g_shown].path))) {
-      g_nhist++;
+    if ((ui->ghb.hist[ui->ghb.nhist] =
+             strdup(ui->ghb.tree.e[ui->ghb.shown].path))) {
+      ui->ghb.nhist++;
     }
   }
-  ctui_wm_git_kill(&g_file_job);
-  ctui_wm_git_clear(&g_file_job);
-  g_fetching = -1;
+  ctui_wm_git_kill(&ui->ghb.file_job);
+  ctui_wm_git_clear(&ui->ghb.file_job);
+  ui->ghb.fetching = -1;
   if (e->type == CTUI_WM_GH_SUB) {
-    file_clear();
-    g_shown = i;
-    file_msg(0, "A submodule: another repo, at its commit %.10s.", e->sha);
+    file_clear(ui);
+    ui->ghb.shown = i;
+    file_msg(ui, 0, "A submodule: another repo, at its commit %.10s.", e->sha);
     return;
   }
   if (e->size > (long long)FILE_MAX) {
     char size[32];
     ctui_wm_gh_size(e->size / 1024, size, sizeof size);
-    file_clear();
-    g_shown = i;
-    file_msg(0, "Too big to show here (%s): o opens it on GitHub.", size);
+    file_clear(ui);
+    ui->ghb.shown = i;
+    file_msg(ui, 0, "Too big to show here (%s): o opens it on GitHub.", size);
     return;
   }
-  const CACHED *c = cache_get(e->sha);
+  const CACHED *c = cache_get(ui, e->sha);
   if (c) {
-    show(i, c->data, c->len);
+    show(ui, i, c->data, c->len);
     return;
   }
   char buf[512];
   const char *args[8];
-  if (ctui_wm_gh_blob_args(g_b_repo, e->sha, buf, sizeof buf, args) != 0) {
-    file_clear();
-    g_shown = i;
-    file_msg(1, "GitHub sent no hash for it");
+  if (ctui_wm_gh_blob_args(ui->ghb.repo, e->sha, buf, sizeof buf, args) != 0) {
+    file_clear(ui);
+    ui->ghb.shown = i;
+    file_msg(ui, 1, "GitHub sent no hash for it");
     return;
   }
-  g_file_job.on_done = file_done;
-  g_file_job.out_max = FILE_MAX;
-  if (ctui_wm_gh_start(&g_file_job, args) != 0) {
-    file_clear();
-    g_shown = i;
-    file_msg(1, "%s", g_file_job.err);
+  ui->ghb.file_job.on_done = file_done;
+  ui->ghb.file_job.ctx = ui;
+  ui->ghb.file_job.out_max = FILE_MAX;
+  if (ctui_wm_gh_start(&ui->ghb.file_job, args) != 0) {
+    file_clear(ui);
+    ui->ghb.shown = i;
+    file_msg(ui, 1, "%s", ui->ghb.file_job.err);
     return;
   }
-  g_fetching = i;
+  ui->ghb.fetching = i;
 }
 
 /* --- a cut tree read further --- */
 
-static void dir_read(const char *path);
-static void reach(const char *path);
+static void dir_read(GIT_UI *ui, const char *path);
+static void reach(GIT_UI *ui, const char *path);
 
 /* the entries a merge moves, by path */
 typedef struct {
   char *shown, *fetching, *sel;
 } SPOT;
 
-static void spot_save(SPOT *sp) {
-  const CTUI_WM_GH_ENTRY *a = entry(g_shown), *b = entry(g_fetching),
-                         *c = entry(sel_entry());
+static void spot_save(GIT_UI *ui, SPOT *sp) {
+  const CTUI_WM_GH_ENTRY *a = entry(ui, ui->ghb.shown),
+                         *b = entry(ui, ui->ghb.fetching),
+                         *c = entry(ui, sel_entry(ui));
   sp->shown = a ? strdup(a->path) : NULL;
   sp->fetching = b ? strdup(b->path) : NULL;
   sp->sel = c ? strdup(c->path) : NULL;
 }
 
-static void spot_restore(SPOT *sp) {
-  g_shown = sp->shown ? ctui_wm_gh_tree_find(&g_tree, sp->shown) : -1;
-  g_fetching = sp->fetching ? ctui_wm_gh_tree_find(&g_tree, sp->fetching) : -1;
-  rows_update();
+static void spot_restore(GIT_UI *ui, SPOT *sp) {
+  ui->ghb.shown =
+      sp->shown ? ctui_wm_gh_tree_find(&ui->ghb.tree, sp->shown) : -1;
+  ui->ghb.fetching =
+      sp->fetching ? ctui_wm_gh_tree_find(&ui->ghb.tree, sp->fetching) : -1;
+  rows_update(ui);
   if (sp->sel) {
-    select_entry(ctui_wm_gh_tree_find(&g_tree, sp->sel));
+    select_entry(ui, ctui_wm_gh_tree_find(&ui->ghb.tree, sp->sel));
   }
   free(sp->shown);
   free(sp->fetching);
@@ -341,80 +321,82 @@ static void spot_restore(SPOT *sp) {
 }
 
 static void dir_done(CTUI_WM_GIT_JOB *j) {
-  g_dir_running = 0;
+  GIT_UI *ui = j->ctx;
+  ui->ghb.dir_running = 0;
   char err[512];
   if (j->status != 0) {
     ctui_wm_gh_error(j->err, j->out.s, err, sizeof err);
-    ctui_wm_git_status(1, "GitHub: %s", err[0] ? err : "gh failed");
+    ctui_wm_git_status(ui, 1, "GitHub: %s", err[0] ? err : "gh failed");
     ctui_wm_git_clear(j);
-    g_pending[0] = '\0';
+    ui->ghb.pending[0] = '\0';
     return;
   }
   SPOT sp;
-  spot_save(&sp);
-  int rc = ctui_wm_gh_tree_merge(&g_tree, j->out.s ? j->out.s : "", g_dir_path,
-                                 err, sizeof err);
+  spot_save(ui, &sp);
+  int rc = ctui_wm_gh_tree_merge(&ui->ghb.tree, j->out.s ? j->out.s : "",
+                                 ui->ghb.dir_path, err, sizeof err);
   ctui_wm_git_clear(j);
-  spot_restore(&sp);
+  spot_restore(ui, &sp);
   ctui_wm_malloc_trim();
   if (rc != 0) {
-    ctui_wm_git_status(1, "GitHub's answer: %s", err);
-    g_pending[0] = '\0';
+    ctui_wm_git_status(ui, 1, "GitHub's answer: %s", err);
+    ui->ghb.pending[0] = '\0';
     return;
   }
-  if (g_pending[0]) {
-    char path[sizeof g_pending];
-    memcpy(path, g_pending, sizeof path);
-    g_pending[0] = '\0';
-    reach(path);
+  if (ui->ghb.pending[0]) {
+    char path[sizeof ui->ghb.pending];
+    memcpy(path, ui->ghb.pending, sizeof path);
+    ui->ghb.pending[0] = '\0';
+    reach(ui, path);
   }
 }
 
 /* directory path ("" the top) listed and merged into the tree */
-static void dir_read(const char *path) {
-  int d = path[0] ? ctui_wm_gh_tree_find(&g_tree, path) : -1;
-  if (g_dir_running && !strcmp(g_dir_path, path)) {
+static void dir_read(GIT_UI *ui, const char *path) {
+  int d = path[0] ? ctui_wm_gh_tree_find(&ui->ghb.tree, path) : -1;
+  if (ui->ghb.dir_running && !strcmp(ui->ghb.dir_path, path)) {
     return;
   }
   char buf[512];
   const char *args[8];
-  if (ctui_wm_gh_tree_args(g_b_repo, d >= 0 ? g_tree.e[d].sha : NULL, 0, buf,
-                           sizeof buf, args) != 0) {
-    ctui_wm_git_status(1, "GitHub sent no hash for %s", path);
+  if (ctui_wm_gh_tree_args(ui->ghb.repo, d >= 0 ? ui->ghb.tree.e[d].sha : NULL,
+                           0, buf, sizeof buf, args) != 0) {
+    ctui_wm_git_status(ui, 1, "GitHub sent no hash for %s", path);
     return;
   }
-  ctui_wm_git_kill(&g_dir_job);
-  ctui_wm_git_clear(&g_dir_job);
-  snprintf(g_dir_path, sizeof g_dir_path, "%s", path);
-  g_dir_job.on_done = dir_done;
-  g_dir_job.out_max = TREE_MAX;
-  g_dir_running = ctui_wm_gh_start(&g_dir_job, args) == 0;
-  if (!g_dir_running) {
-    ctui_wm_git_status(1, "%s", g_dir_job.err);
+  ctui_wm_git_kill(&ui->ghb.dir_job);
+  ctui_wm_git_clear(&ui->ghb.dir_job);
+  snprintf(ui->ghb.dir_path, sizeof ui->ghb.dir_path, "%s", path);
+  ui->ghb.dir_job.on_done = dir_done;
+  ui->ghb.dir_job.ctx = ui;
+  ui->ghb.dir_job.out_max = TREE_MAX;
+  ui->ghb.dir_running = ctui_wm_gh_start(&ui->ghb.dir_job, args) == 0;
+  if (!ui->ghb.dir_running) {
+    ctui_wm_git_status(ui, 1, "%s", ui->ghb.dir_job.err);
   }
 }
 
 /* directory i opened (read first if GitHub's cut left it unread) or
  * closed */
-static void dir_open(int i, int open) {
-  g_tree.e[i].open = open;
-  if (open && g_tree.e[i].unread) {
-    dir_read(g_tree.e[i].path);
+static void dir_open(GIT_UI *ui, int i, int open) {
+  ui->ghb.tree.e[i].open = open;
+  if (open && ui->ghb.tree.e[i].unread) {
+    dir_read(ui, ui->ghb.tree.e[i].path);
   }
-  rows_update();
+  rows_update(ui);
 }
 
 /* the top's listing still to come: a cut tree's */
-static int top_unread(void) {
-  return g_tree.truncated && g_dir_running && !g_dir_path[0];
+static int top_unread(GIT_UI *ui) {
+  return ui->ghb.tree.truncated && ui->ghb.dir_running && !ui->ghb.dir_path[0];
 }
 
 /* path's entry shown (a directory opened, a file opened); in a cut tree
  * the directory it'd be in read first */
-static void reach(const char *path) {
-  int i = path[0] ? ctui_wm_gh_tree_find(&g_tree, path)
-                  : ctui_wm_gh_tree_front(&g_tree);
-  const CTUI_WM_GH_ENTRY *e = entry(i);
+static void reach(GIT_UI *ui, const char *path) {
+  int i = path[0] ? ctui_wm_gh_tree_find(&ui->ghb.tree, path)
+                  : ctui_wm_gh_tree_front(&ui->ghb.tree);
+  const CTUI_WM_GH_ENTRY *e = entry(ui, i);
   if (!e) {
     /* the nearest directory above it that's there: unread, read it */
     char dir[4096];
@@ -422,54 +404,56 @@ static void reach(const char *path) {
     int d = -1;
     for (char *p = strrchr(dir, '/'); p && d < 0; p = strrchr(dir, '/')) {
       *p = '\0';
-      d = ctui_wm_gh_tree_find(&g_tree, dir);
+      d = ctui_wm_gh_tree_find(&ui->ghb.tree, dir);
     }
-    if (d >= 0 ? g_tree.e[d].unread : top_unread()) {
-      snprintf(g_pending, sizeof g_pending, "%s", path);
+    const CTUI_WM_GH_ENTRY *de = entry(ui, d);
+    if (de ? de->unread : top_unread(ui)) {
+      snprintf(ui->ghb.pending, sizeof ui->ghb.pending, "%s", path);
       if (d >= 0) {
-        ctui_wm_gh_tree_reveal(&g_tree, d);
-        dir_open(d, 1);
+        ctui_wm_gh_tree_reveal(&ui->ghb.tree, d);
+        dir_open(ui, d, 1);
       }
-      ctui_wm_git_status(0, "reading %s…",
-                         d >= 0 ? g_tree.e[d].path : "the top");
+      ctui_wm_git_status(ui, 0, "reading %s…",
+                         d >= 0 ? ui->ghb.tree.e[d].path : "the top");
       return;
     }
-    ctui_wm_git_status(1, "not in the repo: %s", path);
+    ctui_wm_git_status(ui, 1, "not in the repo: %s", path);
     return;
   }
-  select_entry(i);
+  select_entry(ui, i);
   if (e->type == CTUI_WM_GH_DIR) {
-    dir_open(i, 1);
-    g_focus = 0;
+    dir_open(ui, i, 1);
+    ui->ghb.focus = 0;
   } else {
-    file_open(i, 1);
-    g_focus = e->type != CTUI_WM_GH_SUB;
+    file_open(ui, i, 1);
+    ui->ghb.focus = e->type != CTUI_WM_GH_SUB;
   }
 }
 
 /* the cursor's file opened; a directory opened or closed */
-static void activate(int focus) {
-  int i = sel_entry();
-  const CTUI_WM_GH_ENTRY *e = entry(i);
+static void activate(GIT_UI *ui, int focus) {
+  int i = sel_entry(ui);
+  const CTUI_WM_GH_ENTRY *e = entry(ui, i);
   if (!e) {
     return;
   }
   if (e->type == CTUI_WM_GH_DIR) {
-    dir_open(i, !e->open);
+    dir_open(ui, i, !e->open);
     return;
   }
-  file_open(i, 1);
-  g_focus = focus && e->type != CTUI_WM_GH_SUB;
+  file_open(ui, i, 1);
+  ui->ghb.focus = focus && e->type != CTUI_WM_GH_SUB;
 }
 
 /* --- the tree --- */
 
 static void tree_done(CTUI_WM_GIT_JOB *j) {
-  g_tree_loading = 0;
+  GIT_UI *ui = j->ctx;
+  ui->ghb.tree_loading = 0;
   if (j->status != 0 || j->cut) {
     char msg[512];
     ctui_wm_gh_error(j->err, j->out.s, msg, sizeof msg);
-    snprintf(g_tree_err, sizeof g_tree_err, "%s",
+    snprintf(ui->ghb.tree_err, sizeof ui->ghb.tree_err, "%s",
              j->cut   ? "the tree is too big to read here"
              : msg[0] ? msg
                       : "gh failed");
@@ -477,139 +461,145 @@ static void tree_done(CTUI_WM_GIT_JOB *j) {
     return;
   }
   char err[256];
-  int rc =
-      ctui_wm_gh_tree_parse(j->out.s ? j->out.s : "", &g_tree, err, sizeof err);
+  int rc = ctui_wm_gh_tree_parse(j->out.s ? j->out.s : "", &ui->ghb.tree, err,
+                                 sizeof err);
   ctui_wm_git_clear(j);
   if (rc != 0) {
-    snprintf(g_tree_err, sizeof g_tree_err, "GitHub's answer: %s", err);
+    snprintf(ui->ghb.tree_err, sizeof ui->ghb.tree_err, "GitHub's answer: %s",
+             err);
     return;
   }
-  ctui_logf(E_DBG, "[CTUI_WM:GIT] GitHub: %s's tree, %d entries", g_b_repo,
-            g_tree.count);
-  rows_update();
+  ctui_logf(E_DBG, "[CTUI_WM:GIT] GitHub: %s's tree, %d entries", ui->ghb.repo,
+            ui->ghb.tree.count);
+  rows_update(ui);
   ctui_wm_malloc_trim(); /* the JSON's parse was most of the peak */
-  if (g_tree.truncated) {
-    dir_read(""); /* what the cut left out at the top */
+  if (ui->ghb.tree.truncated) {
+    dir_read(ui, ""); /* what the cut left out at the top */
   }
-  int front = ctui_wm_gh_tree_front(&g_tree);
+  int front = ctui_wm_gh_tree_front(&ui->ghb.tree);
   if (front >= 0) {
-    select_entry(front);
-    file_open(front, 0);
-    g_focus = 1;
+    select_entry(ui, front);
+    file_open(ui, front, 0);
+    ui->ghb.focus = 1;
   }
 }
 
-void ctui_wm_git_ghb_close(void) {
-  ctui_wm_git_kill(&g_tree_job);
-  ctui_wm_git_clear(&g_tree_job);
-  ctui_wm_git_kill(&g_file_job);
-  ctui_wm_git_clear(&g_file_job);
-  ctui_wm_git_kill(&g_dir_job);
-  ctui_wm_git_clear(&g_dir_job);
-  g_dir_running = 0;
-  g_pending[0] = '\0';
-  file_clear();
-  cache_free();
-  while (g_nhist) {
-    free(g_hist[--g_nhist]);
+void ctui_wm_git_ghb_close(GIT_UI *ui) {
+  ctui_wm_git_kill(&ui->ghb.tree_job);
+  ctui_wm_git_clear(&ui->ghb.tree_job);
+  ctui_wm_git_kill(&ui->ghb.file_job);
+  ctui_wm_git_clear(&ui->ghb.file_job);
+  ctui_wm_git_kill(&ui->ghb.dir_job);
+  ctui_wm_git_clear(&ui->ghb.dir_job);
+  ui->ghb.dir_running = 0;
+  ui->ghb.pending[0] = '\0';
+  file_clear(ui);
+  cache_free(ui);
+  while (ui->ghb.nhist) {
+    free(ui->ghb.hist[--ui->ghb.nhist]);
   }
-  ctui_wm_gh_tree_free(&g_tree);
-  free(g_trows);
-  g_trows = NULL;
-  g_ntrows = g_sel = g_scroll = 0;
-  g_shown = g_fetching = -1;
-  g_find[0] = g_tree_err[0] = '\0';
-  g_tree_loading = g_focus = 0;
-  g_gh_browse = 0;
+  ctui_wm_gh_tree_free(&ui->ghb.tree);
+  free(ui->ghb.trows);
+  ui->ghb.trows = NULL;
+  ui->ghb.ntrows = ui->ghb.sel = ui->ghb.scroll = 0;
+  ui->ghb.shown = ui->ghb.fetching = -1;
+  ui->ghb.find[0] = ui->ghb.tree_err[0] = '\0';
+  ui->ghb.tree_loading = ui->ghb.focus = 0;
+  ui->gh_browse = 0;
 }
 
-void ctui_wm_git_ghb_open(const CTUI_WM_GH_REPO *r) {
-  ctui_wm_git_ghb_close();
-  snprintf(g_b_repo, sizeof g_b_repo, "%s", r->full_name);
-  snprintf(g_b_branch, sizeof g_b_branch, "%s",
+void ctui_wm_git_ghb_open(GIT_UI *ui, const CTUI_WM_GH_REPO *r) {
+  ctui_wm_git_ghb_close(ui);
+  snprintf(ui->ghb.repo, sizeof ui->ghb.repo, "%s", r->full_name);
+  snprintf(ui->ghb.branch, sizeof ui->ghb.branch, "%s",
            r->default_branch ? r->default_branch : "HEAD");
-  g_gh_browse = 1;
+  ui->gh_browse = 1;
   char buf[512];
   const char *args[8];
-  if (ctui_wm_gh_tree_args(g_b_repo, NULL, 1, buf, sizeof buf, args) != 0) {
-    snprintf(g_tree_err, sizeof g_tree_err, "not a repo's name: %s", g_b_repo);
+  if (ctui_wm_gh_tree_args(ui->ghb.repo, NULL, 1, buf, sizeof buf, args) != 0) {
+    snprintf(ui->ghb.tree_err, sizeof ui->ghb.tree_err, "not a repo's name: %s",
+             ui->ghb.repo);
     return;
   }
-  g_tree_job.on_done = tree_done;
-  g_tree_job.out_max = TREE_MAX;
-  if (ctui_wm_gh_start(&g_tree_job, args) != 0) {
-    snprintf(g_tree_err, sizeof g_tree_err, "%s", g_tree_job.err);
+  ui->ghb.tree_job.on_done = tree_done;
+  ui->ghb.tree_job.ctx = ui;
+  ui->ghb.tree_job.out_max = TREE_MAX;
+  if (ctui_wm_gh_start(&ui->ghb.tree_job, args) != 0) {
+    snprintf(ui->ghb.tree_err, sizeof ui->ghb.tree_err, "%s",
+             ui->ghb.tree_job.err);
     return;
   }
-  g_tree_loading = 1;
+  ui->ghb.tree_loading = 1;
 }
 
 /* --- links --- */
 
-static void follow(const char *url) {
-  const CTUI_WM_GH_ENTRY *from = entry(g_shown);
+static void follow(GIT_UI *ui, const char *url) {
+  const CTUI_WM_GH_ENTRY *from = entry(ui, ui->ghb.shown);
   char path[4096];
-  int rc =
-      ctui_wm_gh_link(g_b_repo, from ? from->path : "", url, path, sizeof path);
+  int rc = ctui_wm_gh_link(ui->ghb.repo, from ? from->path : "", url, path,
+                           sizeof path);
   if (rc == 0) {
-    ctui_wm_git_gh_web(url);
+    ctui_wm_git_gh_web(ui, url);
     return;
   }
   if (rc < 0) {
-    ctui_wm_git_status(0, "%s: a place in this page (not followed)", url);
+    ctui_wm_git_status(ui, 0, "%s: a place in this page (not followed)", url);
     return;
   }
-  reach(path);
+  reach(ui, path);
 }
 
-static void back(void) {
-  if (!g_nhist) {
-    ctui_wm_git_status(0, "nothing before this file");
+static void back(GIT_UI *ui) {
+  if (!ui->ghb.nhist) {
+    ctui_wm_git_status(ui, 0, "nothing before this file");
     return;
   }
-  char *path = g_hist[--g_nhist];
-  int i = ctui_wm_gh_tree_find(&g_tree, path);
+  char *path = ui->ghb.hist[--ui->ghb.nhist];
+  int i = ctui_wm_gh_tree_find(&ui->ghb.tree, path);
   free(path);
-  select_entry(i);
-  file_open(i, 0);
+  select_entry(ui, i);
+  file_open(ui, i, 0);
 }
 
 /* the page on github.com of what the focus is on */
-static void web_url(char *out, size_t cap) {
-  const CTUI_WM_GH_ENTRY *e = entry(g_focus ? g_shown : sel_entry());
-  ctui_wm_gh_web_url(g_b_repo, g_b_branch, e ? e->path : "",
+static void web_url(GIT_UI *ui, char *out, size_t cap) {
+  const CTUI_WM_GH_ENTRY *e =
+      entry(ui, ui->ghb.focus ? ui->ghb.shown : sel_entry(ui));
+  ctui_wm_gh_web_url(ui->ghb.repo, ui->ghb.branch, e ? e->path : "",
                      e && e->type == CTUI_WM_GH_DIR, out, cap);
 }
 
-static void find_ask(void) {
-  g_dlg_kind = DLG_FIND;
-  ctui_entry_set(&g_find_entry, g_find);
-  g_dlg.title = "Find a file";
-  g_dlg.text = "Files whose path has these words (any case).";
-  g_dlg.buttons[0] = "Find";
-  g_dlg.buttons[1] = "Clear";
-  g_dlg.buttons[2] = "Cancel";
-  g_dlg.button_count = 3;
-  g_dlg.width = 56;
-  g_dlg.entry = &g_find_entry;
-  g_dlg.focus = 0;
-  g_dlg.open = 1;
+static void find_ask(GIT_UI *ui) {
+  ui->dlg_kind = DLG_FIND;
+  ctui_entry_set(&ui->ghb.find_entry, ui->ghb.find);
+  ui->dlg.title = "Find a file";
+  ui->dlg.text = "Files whose path has these words (any case).";
+  ui->dlg.buttons[0] = "Find";
+  ui->dlg.buttons[1] = "Clear";
+  ui->dlg.buttons[2] = "Cancel";
+  ui->dlg.button_count = 3;
+  ui->dlg.width = 56;
+  ui->dlg.entry = &ui->ghb.find_entry;
+  ui->dlg.focus = 0;
+  ui->dlg.open = 1;
 }
 
-void ctui_wm_git_ghb_found(int pick) {
+void ctui_wm_git_ghb_found(GIT_UI *ui, int pick) {
   if (pick != 0 && pick != 1) {
     return;
   }
-  snprintf(g_find, sizeof g_find, "%s", pick == 0 ? g_find_text : "");
-  int keep = sel_entry();
-  g_sel = 0;
-  rows_update();
-  if (!g_find[0]) {
-    select_entry(keep); /* back in the tree where the cursor was */
+  snprintf(ui->ghb.find, sizeof ui->ghb.find, "%s",
+           pick == 0 ? ui->ghb.find_text : "");
+  int keep = sel_entry(ui);
+  ui->ghb.sel = 0;
+  rows_update(ui);
+  if (!ui->ghb.find[0]) {
+    select_entry(ui, keep); /* back in the tree where the cursor was */
   }
-  g_focus = 0;
-  if (g_find[0] && !g_ntrows) {
-    ctui_wm_git_status(0, "no file's path has %s", g_find);
+  ui->ghb.focus = 0;
+  if (ui->ghb.find[0] && !ui->ghb.ntrows) {
+    ctui_wm_git_status(ui, 0, "no file's path has %s", ui->ghb.find);
   }
 }
 
@@ -617,21 +607,21 @@ void ctui_wm_git_ghb_found(int pick) {
 
 static int split_w(int w) { return w < 60 ? 0 : ctui_wm_git_st_list_w(w); }
 
-static void tree_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
-  g_tree_page = self->h;
-  if (g_sel < g_scroll) {
-    g_scroll = g_sel;
-  } else if (g_sel >= g_scroll + self->h) {
-    g_scroll = g_sel - self->h + 1;
+static void tree_render(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  ui->ghb.tree_page = self->h;
+  if (ui->ghb.sel < ui->ghb.scroll) {
+    ui->ghb.scroll = ui->ghb.sel;
+  } else if (ui->ghb.sel >= ui->ghb.scroll + self->h) {
+    ui->ghb.scroll = ui->ghb.sel - self->h + 1;
   }
-  for (int r = 0; r < self->h && g_scroll + r < g_ntrows; r++) {
-    int row = g_scroll + r, i = g_trows[row];
-    const CTUI_WM_GH_ENTRY *e = &g_tree.e[i];
-    int sel = row == g_sel;
-    unsigned char bg = sel ? (g_focus ? st->dim_fg : st->sel_bg) : st->bg;
+  for (int r = 0; r < self->h && ui->ghb.scroll + r < ui->ghb.ntrows; r++) {
+    int row = ui->ghb.scroll + r, i = ui->ghb.trows[row];
+    const CTUI_WM_GH_ENTRY *e = &ui->ghb.tree.e[i];
+    int sel = row == ui->ghb.sel;
+    unsigned char bg = sel ? (ui->ghb.focus ? st->dim_fg : st->sel_bg) : st->bg;
     unsigned char fg = sel                          ? st->sel_fg
-                       : i == g_shown               ? st->mark_fg
+                       : i == ui->ghb.shown         ? st->mark_fg
                        : e->type == CTUI_WM_GH_DIR  ? st->title_fg
                        : e->type == CTUI_WM_GH_FILE ? st->fg
                                                     : st->dim_fg;
@@ -640,7 +630,7 @@ static void tree_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         ctui_widget_putc(self, comp, r, c, ' ', fg, bg);
       }
     }
-    int x = g_find[0] ? 1 : 1 + 2 * e->depth;
+    int x = ui->ghb.find[0] ? 1 : 1 + 2 * e->depth;
     if (e->type == CTUI_WM_GH_DIR) {
       ctui_wm_appshell_picto(
           self, comp, r, x, 2, CTUI_LOOK_PICTO_EXPANDER, e->open, 1, 0, -1,
@@ -655,7 +645,8 @@ static void tree_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     int sw = size[0] ? ctui_utf8_width(size) + 1 : 0;
     char name[4200];
-    snprintf(name, sizeof name, "%s%s", g_find[0] ? e->path : e->path + e->name,
+    snprintf(name, sizeof name, "%s%s",
+             ui->ghb.find[0] ? e->path : e->path + e->name,
              e->type == CTUI_WM_GH_LINK  ? " \xe2\x86\x97"
              : e->type == CTUI_WM_GH_SUB ? " @"
                                          : "");
@@ -665,7 +656,7 @@ static void tree_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     /* a found file's long path shows its end: the name */
     const char *s = name;
-    if (g_find[0]) {
+    if (ui->ghb.find[0]) {
       while (ctui_utf8_width(s) > room && *s) {
         int used = ctui_utf8_decode(s, &(uint32_t){0});
         s += used > 0 ? used : 1;
@@ -685,8 +676,8 @@ static void tree_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 /* text wrapped at spaces from row 1 */
-static void note(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, const char *text,
-                 unsigned char fg) {
+static void note(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                 const char *text, unsigned char fg) {
   const char *p = text;
   for (int row = 1; *p && row < self->h && self->w > 2;) {
     size_t n = ctui_utf8_prefix(p, self->w - 2, NULL);
@@ -697,34 +688,36 @@ static void note(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, const char *text,
       }
       n = sp > 0 ? sp : n;
     }
-    ctui_widget_puts_n(self, comp, row++, 1, p, n, fg, g_sh.style.bg);
+    ctui_widget_puts_n(self, comp, row++, 1, p, n, fg, ui->sh.style.bg);
     p += n;
     p += strspn(p, " ");
   }
 }
 
-static void file_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
-  const CTUI_WM_GH_ENTRY *f = entry(g_fetching);
+static void file_render(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  const CTUI_WM_GH_ENTRY *f = entry(ui, ui->ghb.fetching);
   if (f) {
     char t[4200];
     snprintf(t, sizeof t, "fetching %s…", f->path);
-    note(self, comp, t, st->dim_fg);
-  } else if (g_file_msg[0]) {
-    note(self, comp, g_file_msg, g_file_msg_error ? st->error_fg : st->dim_fg);
-  } else if (g_kind == CTUI_WM_GH_SHOW_MD || g_kind == CTUI_WM_GH_SHOW_HTML) {
-    ctui_wm_git_web_draw(ctui_wm_git_web_readme(), self, comp);
+    note(ui, self, comp, t, st->dim_fg);
+  } else if (ui->ghb.file_msg[0]) {
+    note(ui, self, comp, ui->ghb.file_msg,
+         ui->ghb.file_msg_error ? st->error_fg : st->dim_fg);
+  } else if (ui->ghb.kind == CTUI_WM_GH_SHOW_MD ||
+             ui->ghb.kind == CTUI_WM_GH_SHOW_HTML) {
+    ctui_wm_git_web_draw(ui, ctui_wm_git_web_readme(ui), self, comp);
     return;
   }
-  ctui_wm_git_web_hide();
-  if (f || g_file_msg[0]) {
+  ctui_wm_git_web_hide(ui);
+  if (f || ui->ghb.file_msg[0]) {
     /* said above */
-  } else if (g_kind >= 0) {
+  } else if (ui->ghb.kind >= 0) {
     CTUI_WIDGET t = *self;
-    t.widget_data = &g_tv;
+    t.widget_data = &ui->ghb.tv;
     ctui_textview_render(&t, comp);
-  } else if (g_tree.count) {
-    note(self, comp,
+  } else if (ui->ghb.tree.count) {
+    note(ui, self, comp,
          "No README here: Enter on a file shows it, f finds one by name.",
          st->dim_fg);
   }
@@ -741,70 +734,74 @@ static CTUI_WIDGET right_of(const CTUI_WIDGET *self, int x) {
   return r;
 }
 
-void ctui_wm_git_ghb_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
-  if (g_tree_err[0]) {
-    note(self, comp, g_tree_err, st->error_fg);
+void ctui_wm_git_ghb_render(GIT_UI *ui, CTUI_WIDGET *self,
+                            CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  if (ui->ghb.tree_err[0]) {
+    note(ui, self, comp, ui->ghb.tree_err, st->error_fg);
     return;
   }
-  if (g_tree_loading) {
+  if (ui->ghb.tree_loading) {
     char t[400];
-    snprintf(t, sizeof t, "reading %s's tree…", g_b_repo);
-    note(self, comp, t, st->dim_fg);
+    snprintf(t, sizeof t, "reading %s's tree…", ui->ghb.repo);
+    note(ui, self, comp, t, st->dim_fg);
     return;
   }
   int lw = split_w(self->w);
   if (!lw) { /* narrow: the focused pane alone */
-    if (g_focus) {
-      file_render(self, comp);
+    if (ui->ghb.focus) {
+      file_render(ui, self, comp);
     } else {
-      tree_render(self, comp);
+      tree_render(ui, self, comp);
     }
     return;
   }
   CTUI_WIDGET l = *self; /* narrower: its buffer is still self's */
   l.w = lw;
-  tree_render(&l, comp);
+  tree_render(ui, &l, comp);
   if (!ctui_wm_appshell_splitter(self, comp, 0, lw, self->h, st->bg)) {
     for (int r = 0; r < self->h; r++) {
       ctui_widget_putc(self, comp, r, lw, 0x2502, st->dim_fg, st->bg);
     }
   }
   CTUI_WIDGET f = right_of(self, lw + 1);
-  file_render(&f, comp);
+  file_render(ui, &f, comp);
 }
 
-const char *ctui_wm_git_ghb_path(void) {
-  const CTUI_WM_GH_ENTRY *e = entry(g_fetching >= 0 ? g_fetching : g_shown);
+const char *ctui_wm_git_ghb_path(GIT_UI *ui) {
+  const CTUI_WM_GH_ENTRY *e =
+      entry(ui, ui->ghb.fetching >= 0 ? ui->ghb.fetching : ui->ghb.shown);
   return e ? e->path : NULL;
 }
 
-void ctui_wm_git_ghb_right(char *out, size_t cap) {
-  if (g_tree_loading || g_tree_err[0]) {
-    snprintf(out, cap, "%s", g_tree_loading ? "reading…" : "");
+void ctui_wm_git_ghb_right(GIT_UI *ui, char *out, size_t cap) {
+  if (ui->ghb.tree_loading || ui->ghb.tree_err[0]) {
+    snprintf(out, cap, "%s", ui->ghb.tree_loading ? "reading…" : "");
     return;
   }
   char size[32];
-  ctui_wm_gh_size(g_tree.bytes / 1024, size, sizeof size);
-  if (g_dir_running) {
-    snprintf(out, cap, "reading %s…", g_dir_path[0] ? g_dir_path : "the top");
-  } else if (g_find[0]) {
-    snprintf(out, cap, "%d found \xc2\xb7 %d files", g_ntrows, g_tree.files);
+  ctui_wm_gh_size(ui->ghb.tree.bytes / 1024, size, sizeof size);
+  if (ui->ghb.dir_running) {
+    snprintf(out, cap, "reading %s…",
+             ui->ghb.dir_path[0] ? ui->ghb.dir_path : "the top");
+  } else if (ui->ghb.find[0]) {
+    snprintf(out, cap, "%d found \xc2\xb7 %d files", ui->ghb.ntrows,
+             ui->ghb.tree.files);
   } else {
-    snprintf(out, cap, "%d file%s \xc2\xb7 %s%s", g_tree.files,
-             g_tree.files == 1 ? "" : "s", size,
-             g_tree.truncated ? " \xc2\xb7 cut by GitHub" : "");
+    snprintf(out, cap, "%d file%s \xc2\xb7 %s%s", ui->ghb.tree.files,
+             ui->ghb.tree.files == 1 ? "" : "s", size,
+             ui->ghb.tree.truncated ? " \xc2\xb7 cut by GitHub" : "");
   }
 }
 
-const char *ctui_wm_git_ghb_hint(void) {
-  if (g_focus &&
-      (g_kind == CTUI_WM_GH_SHOW_MD || g_kind == CTUI_WM_GH_SHOW_HTML)) {
+const char *ctui_wm_git_ghb_hint(GIT_UI *ui) {
+  if (ui->ghb.focus && (ui->ghb.kind == CTUI_WM_GH_SHOW_MD ||
+                        ui->ghb.kind == CTUI_WM_GH_SHOW_HTML)) {
     return "\xe2\x86\x91\xe2\x86\x93 scroll \xc2\xb7 [ ] link \xc2\xb7 Enter "
            "follow \xc2\xb7 Backspace back \xc2\xb7 o web \xc2\xb7 y URL "
            "\xc2\xb7 Esc files";
   }
-  if (g_focus) {
+  if (ui->ghb.focus) {
     return "\xe2\x86\x91\xe2\x86\x93 scroll \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 "
            "sideways \xc2\xb7 Backspace back \xc2\xb7 o web \xc2\xb7 y URL "
            "\xc2\xb7 Esc files";
@@ -817,61 +814,61 @@ const char *ctui_wm_git_ghb_hint(void) {
 
 /* --- keys and mouse --- */
 
-static void move(int to) {
-  g_sel = to >= g_ntrows ? g_ntrows - 1 : to;
-  g_sel = g_sel < 0 ? 0 : g_sel;
+static void move(GIT_UI *ui, int to) {
+  ui->ghb.sel = to >= ui->ghb.ntrows ? ui->ghb.ntrows - 1 : to;
+  ui->ghb.sel = ui->ghb.sel < 0 ? 0 : ui->ghb.sel;
 }
 
-static int tree_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  int page = g_tree_page > 1 ? g_tree_page - 1 : 1;
-  int i = sel_entry();
-  const CTUI_WM_GH_ENTRY *e = entry(i);
+static int tree_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  int page = ui->ghb.tree_page > 1 ? ui->ghb.tree_page - 1 : 1;
+  int i = sel_entry(ui);
+  const CTUI_WM_GH_ENTRY *e = entry(ui, i);
   switch (kp->type) {
   case CTUI_KEY_UP:
-    move(g_sel - 1);
+    move(ui, ui->ghb.sel - 1);
     return 1;
   case CTUI_KEY_DOWN:
-    move(g_sel + 1);
+    move(ui, ui->ghb.sel + 1);
     return 1;
   case CTUI_KEY_PGUP:
-    move(g_sel - page);
+    move(ui, ui->ghb.sel - page);
     return 1;
   case CTUI_KEY_PGDN:
-    move(g_sel + page);
+    move(ui, ui->ghb.sel + page);
     return 1;
   case CTUI_KEY_HOME:
-    move(0);
+    move(ui, 0);
     return 1;
   case CTUI_KEY_END:
-    move(g_ntrows - 1);
+    move(ui, ui->ghb.ntrows - 1);
     return 1;
   case CTUI_KEY_ENTER:
-    activate(1);
+    activate(ui, 1);
     return 1;
   case CTUI_KEY_RIGHT:
-    if (e && e->type == CTUI_WM_GH_DIR && !g_find[0]) {
+    if (e && e->type == CTUI_WM_GH_DIR && !ui->ghb.find[0]) {
       if (!e->open) {
-        dir_open(i, 1);
+        dir_open(ui, i, 1);
       } else if (e->span) {
-        move(g_sel + 1);
+        move(ui, ui->ghb.sel + 1);
       }
     } else {
-      activate(1);
+      activate(ui, 1);
     }
     return 1;
   case CTUI_KEY_LEFT:
-    if (g_find[0] || !e) {
+    if (ui->ghb.find[0] || !e) {
       return 1;
     }
     if (e->type == CTUI_WM_GH_DIR && e->open) {
-      dir_open(i, 0);
+      dir_open(ui, i, 0);
     } else if (e->parent >= 0) {
-      select_entry(e->parent);
+      select_entry(ui, e->parent);
     }
     return 1;
   case CTUI_KEY_CHAR:
     if (kp->ch == ' ') {
-      activate(0);
+      activate(ui, 0);
       return 1;
     }
     break;
@@ -881,37 +878,39 @@ static int tree_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   return 0;
 }
 
-static int file_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  int markup = g_kind == CTUI_WM_GH_SHOW_MD || g_kind == CTUI_WM_GH_SHOW_HTML;
+static int file_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  int markup = ui->ghb.kind == CTUI_WM_GH_SHOW_MD ||
+               ui->ghb.kind == CTUI_WM_GH_SHOW_HTML;
   if (markup && kp->type == CTUI_KEY_CHAR && (kp->ch == ']' || kp->ch == '[')) {
-    ctui_wm_markup_view_select(&ctui_wm_git_web_readme()->view,
+    ctui_wm_markup_view_select(&ctui_wm_git_web_readme(ui)->view,
                                kp->ch == ']' ? 1 : -1);
     return 1;
   }
   if (markup && kp->type == CTUI_KEY_ENTER) {
-    const char *url = ctui_wm_markup_view_link(&ctui_wm_git_web_readme()->view);
+    const char *url =
+        ctui_wm_markup_view_link(&ctui_wm_git_web_readme(ui)->view);
     if (url) {
-      follow(url);
+      follow(ui, url);
     }
     return 1;
   }
   if (markup) {
-    return ctui_wm_markup_view_key(&ctui_wm_git_web_readme()->view, kp);
+    return ctui_wm_markup_view_key(&ctui_wm_git_web_readme(ui)->view, kp);
   }
-  if (g_kind >= 0 && !g_file_msg[0]) {
-    return ctui_textview_key(&g_tv, kp);
+  if (ui->ghb.kind >= 0 && !ui->ghb.file_msg[0]) {
+    return ctui_textview_key(&ui->ghb.tv, kp);
   }
   return 0;
 }
 
-int ctui_wm_git_ghb_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+int ctui_wm_git_ghb_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   if (kp->type == CTUI_KEY_ESC) {
-    if (g_focus) {
-      g_focus = 0;
-    } else if (g_find[0]) {
-      ctui_wm_git_ghb_found(1);
+    if (ui->ghb.focus) {
+      ui->ghb.focus = 0;
+    } else if (ui->ghb.find[0]) {
+      ctui_wm_git_ghb_found(ui, 1);
     } else {
-      ctui_wm_git_ghb_close(); /* back to the card */
+      ctui_wm_git_ghb_close(ui); /* back to the card */
     }
     return 1;
   }
@@ -920,84 +919,86 @@ int ctui_wm_git_ghb_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     switch (kp->ch) {
     case 0x7f:
     case 0x08:
-      back();
+      back(ui);
       return 1;
     case 'o':
-      web_url(url, sizeof url);
-      ctui_wm_git_gh_web(url);
+      web_url(ui, url, sizeof url);
+      ctui_wm_git_gh_web(ui, url);
       return 1;
     case 'y':
-      web_url(url, sizeof url);
+      web_url(ui, url, sizeof url);
       ctui_wm_git_clip(url);
-      ctui_wm_git_status(0, "copied %s", url);
+      ctui_wm_git_status(ui, 0, "copied %s", url);
       return 1;
     case 'f':
-      if (g_tree.count) {
-        find_ask();
+      if (ui->ghb.tree.count) {
+        find_ask(ui);
       }
       return 1;
     }
   }
-  if (!g_tree.count) {
+  if (!ui->ghb.tree.count) {
     return 0;
   }
-  if (g_focus && split_w(g_body_w.w) == 0 && kp->type == CTUI_KEY_LEFT &&
-      (g_kind != CTUI_WM_GH_SHOW_TEXT || g_tv.hscroll == 0)) {
-    g_focus = 0; /* narrow: back to the tree */
+  if (ui->ghb.focus && split_w(ui->body_w.w) == 0 &&
+      kp->type == CTUI_KEY_LEFT &&
+      (ui->ghb.kind != CTUI_WM_GH_SHOW_TEXT || ui->ghb.tv.hscroll == 0)) {
+    ui->ghb.focus = 0; /* narrow: back to the tree */
     return 1;
   }
-  return g_focus ? file_key(kp) : tree_key(kp);
+  return ui->ghb.focus ? file_key(ui, kp) : tree_key(ui, kp);
 }
 
-int ctui_wm_git_ghb_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
-  if (!g_tree.count) {
+int ctui_wm_git_ghb_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (!ui->ghb.tree.count) {
     return 0;
   }
-  int lw = split_w(g_body_w.w);
+  int lw = split_w(ui->body_w.w);
   int in_tree = ctui_scrollbar_held(m) ? 0 /* the file's bar is held */
-                : lw                   ? m->col < g_body_w.x + lw
-                                       : !g_focus;
+                : lw                   ? m->col < ui->body_w.x + lw
+                                       : !ui->ghb.focus;
   int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? -3
               : m->action == CTUI_MOUSE_SCROLL_DOWN ? 3
                                                     : 0;
   if (in_tree) {
-    int row = g_scroll + m->row - g_body_w.y;
+    int row = ui->ghb.scroll + m->row - ui->body_w.y;
     if (wheel) {
-      move(g_sel + wheel);
+      move(ui, ui->ghb.sel + wheel);
     } else if (m->action == CTUI_MOUSE_PRESS && m->button == 0 &&
-               row < g_ntrows) {
-      int again = row == g_sel;
-      g_focus = 0;
-      g_sel = row;
-      const CTUI_WM_GH_ENTRY *e = entry(g_trows[row]);
-      int x = m->col - g_body_w.x;
-      int on_fold =
-          e->type == CTUI_WM_GH_DIR && !g_find[0] && x <= 2 * e->depth + 2;
+               row < ui->ghb.ntrows) {
+      int again = row == ui->ghb.sel;
+      ui->ghb.focus = 0;
+      ui->ghb.sel = row;
+      const CTUI_WM_GH_ENTRY *e = entry(ui, ui->ghb.trows[row]);
+      int x = m->col - ui->body_w.x;
+      int on_fold = e->type == CTUI_WM_GH_DIR && !ui->ghb.find[0] &&
+                    x <= 2 * e->depth + 2;
       if (again || on_fold || e->type != CTUI_WM_GH_DIR) {
-        activate(0);
+        activate(ui, 0);
       }
     } else {
       return 0;
     }
     return 1;
   }
-  CTUI_WIDGET f = lw ? right_of(&g_body_w, lw + 1) : g_body_w;
+  CTUI_WIDGET f = lw ? right_of(&ui->body_w, lw + 1) : ui->body_w;
   if (m->action == CTUI_MOUSE_PRESS && m->button == 0) {
-    g_focus = 1;
+    ui->ghb.focus = 1;
   }
-  if (g_kind == CTUI_WM_GH_SHOW_MD || g_kind == CTUI_WM_GH_SHOW_HTML) {
-    if (ctui_wm_markup_view_mouse(&ctui_wm_git_web_readme()->view, &f, m) ==
+  if (ui->ghb.kind == CTUI_WM_GH_SHOW_MD ||
+      ui->ghb.kind == CTUI_WM_GH_SHOW_HTML) {
+    if (ctui_wm_markup_view_mouse(&ctui_wm_git_web_readme(ui)->view, &f, m) ==
         2) {
       const char *url =
-          ctui_wm_markup_view_link(&ctui_wm_git_web_readme()->view);
+          ctui_wm_markup_view_link(&ctui_wm_git_web_readme(ui)->view);
       if (url) {
-        follow(url);
+        follow(ui, url);
       }
     }
     return 1;
   }
-  if (g_kind >= 0 && !g_file_msg[0]) {
-    ctui_textview_mouse(&g_tv, &f, m);
+  if (ui->ghb.kind >= 0 && !ui->ghb.file_msg[0]) {
+    ctui_textview_mouse(&ui->ghb.tv, &f, m);
   }
   return 1;
 }

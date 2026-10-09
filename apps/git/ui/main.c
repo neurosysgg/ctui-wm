@@ -28,35 +28,15 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-CTUI_WM_APPSHELL g_sh;
-static CTUI_APP g_app; /* static: ctui has a global g_app of its own */
-CTUI_WM_CONFIG *g_cfg;
-
-int g_page;
-int g_page_from[PAGES], g_page_to[PAGES];
-
 /* --- the dialog: the log's filter, a commit's message, a question, a
  * name --- */
-int g_dlg_kind;
-CTUI_DIALOG g_dlg = {.progress = -1};
-char g_name_at[512];
-char g_confirm_text[4300], g_confirm_what[64];
-const char *g_confirm_args[12];
-char g_confirm_arg[4096];
-CTUI_BUF g_confirm_patch;
-int g_confirm_moves;
 
-char g_status[512];
-int g_status_error;
-CTUI_WIDGET g_header_w, g_body_w;
-static CTUI_WIDGET g_status_w, g_dlg_w;
-
-void ctui_wm_git_status(int error, const char *fmt, ...) {
+void ctui_wm_git_status(GIT_UI *ui, int error, const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(g_status, sizeof g_status, fmt, ap);
+  vsnprintf(ui->status, sizeof ui->status, fmt, ap);
   va_end(ap);
-  g_status_error = error;
+  ui->status_error = error;
 }
 
 /* git's complaint, its first line */
@@ -69,10 +49,10 @@ void ctui_wm_git_first_line(const char *s, char *out, size_t cap) {
   snprintf(out, cap, "%.*s", (int)n, p);
 }
 
-void ctui_wm_git_title_set(void) {
+void ctui_wm_git_title_set(GIT_UI *ui) {
   char t[300];
-  if (g_repo[0]) {
-    snprintf(t, sizeof t, "Git \xc2\xb7 %s", g_repo_name);
+  if (ui->repo[0]) {
+    snprintf(t, sizeof t, "Git \xc2\xb7 %s", ui->repo_name);
   } else {
     snprintf(t, sizeof t, "Git");
   }
@@ -95,6 +75,8 @@ static void usage(FILE *f) {
 
 /* SIGHUP (the tab closed) and SIGTERM quit the way q does, so what's in
  * memory is removed: the handler only writes to a pipe the loop watches */
+/* the signal handler's pipe: a handler gets no userdata, so it stays a global
+ */
 static int g_sig_pipe[2] = {-1, -1};
 
 static void on_signal(int sig) {
@@ -116,11 +98,11 @@ static int on_sig_pipe(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 1;
 }
 
-static void signals_setup(void) {
+static void signals_setup(GIT_UI *ui) {
   if (pipe2(g_sig_pipe, O_CLOEXEC | O_NONBLOCK) != 0) {
     return;
   }
-  ctui_io_watch(g_sig_pipe[0], CTUI_IO_READ, &g_status_w, on_sig_pipe);
+  ctui_io_watch(g_sig_pipe[0], CTUI_IO_READ, &ui->status_w, on_sig_pipe);
   struct sigaction sa = {.sa_handler = on_signal};
   sigemptyset(&sa.sa_mask);
   sigaction(SIGHUP, &sa, NULL);
@@ -141,8 +123,33 @@ static int repo_top(const char *dir, char *out, size_t cap) {
   return ok ? 0 : -1;
 }
 
+/* the state's starting values: what isn't zero, and what points into it */
+static void ui_init(GIT_UI *ui) {
+  ui->dlg = (CTUI_DIALOG){.progress = -1};
+  ui->log_table = (CTUI_TABLE){.sort_col = -1};
+  ui->inotify = -1;
+  for (int i = 0; i < GIT_WDS; i++) {
+    ui->wds[i] = -1;
+  }
+  ui->filter_entry = (CTUI_ENTRY){.buf = ui->filter_text,
+                                  .cap = sizeof ui->filter_text,
+                                  .placeholder = "words, @author, :path"};
+  ui->msg_entry = (CTUI_ENTRY){.buf = ui->msg_text,
+                               .cap = sizeof ui->msg_text,
+                               .placeholder = "the commit's message"};
+  ui->name_entry =
+      (CTUI_ENTRY){.buf = ui->name_text, .cap = sizeof ui->name_text};
+  ctui_wm_git_repos_init(ui);
+  ctui_wm_git_gh_init(ui);
+  ctui_wm_git_ghb_init(ui);
+  ctui_wm_git_mem_init(ui);
+}
+
 int main(int argc, char **argv) {
-  if (ctui_wm_appshell_init(&g_sh, "git", &argc, argv) != 0) {
+  static GIT_UI state;
+  GIT_UI *ui = &state;
+  ui_init(ui);
+  if (ctui_wm_appshell_init(&ui->sh, "git", &argc, argv) != 0) {
     return 2;
   }
   const char *path = NULL, *github = NULL;
@@ -171,9 +178,9 @@ int main(int argc, char **argv) {
     repo_top(".", top, sizeof top); /* the cwd's, if any */
   }
   char err[512] = "";
-  g_cfg = ctui_wm_config_load(g_sh.config, err, sizeof err);
+  ui->cfg = ctui_wm_config_load(ui->sh.config, err, sizeof err);
 
-  if (ctui_wm_git_web_init() != 0) {
+  if (ctui_wm_git_web_init(ui) != 0) {
     fprintf(stderr, "ctui-git: can't start fetching\n");
     return 1;
   }
@@ -186,90 +193,89 @@ int main(int argc, char **argv) {
   ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
 
-  g_repo_table.cell = ctui_wm_git_repo_cell;
-  g_repo_table.cell_icon = ctui_wm_git_repo_cell_icon;
-  g_repo_table.row_fg = ctui_wm_git_repo_fg;
-  g_repo_table.style = &g_sh.style;
-  g_log_table.style = &g_sh.style;
-  g_dlg.style = &g_sh.style;
+  ui->repo_table.style = &ui->sh.style;
+  ui->log_table.style = &ui->sh.style;
+  ui->dlg.style = &ui->sh.style;
 
-  g_header_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_git_header_render,
-                                ctui_wm_git_header_layout);
-  g_body_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_git_body_render,
-                              ctui_wm_git_body_layout);
-  g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_git_status_render,
-                                ctui_wm_git_status_layout);
-  g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, ctui_wm_git_dlg_render,
-                             ctui_wm_git_full_layout);
-  CTUI_WIDGET *widgets[] = {&g_header_w, &g_body_w, &g_status_w, &g_dlg_w};
-  if (ctui_app_init(&g_app, widgets, 4, rows, cols) != 0) {
+  ui->header_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_git_header_render,
+                                  ctui_wm_git_header_layout);
+  ui->body_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_git_body_render,
+                                ctui_wm_git_body_layout);
+  ui->status_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_git_status_render,
+                                  ctui_wm_git_status_layout);
+  ui->dlg_w = ctui_widget_make(0, 0, 0, 0, &ui->dlg, ctui_wm_git_dlg_render,
+                               ctui_wm_git_full_layout);
+  CTUI_WIDGET *widgets[] = {&ui->header_w, &ui->body_w, &ui->status_w,
+                            &ui->dlg_w};
+  if (ctui_app_init(&ui->app, widgets, 4, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-git: can't set up the app\n");
     return 1;
   }
-  ctui_wm_appshell_setup(&g_sh, &g_app, &g_header_w);
-  ctui_wm_git_web_start(cols, rows, &g_status_w);
-  ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_header_w,
+  ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->header_w);
+  ctui_wm_git_web_start(ui, cols, rows, &ui->status_w);
+  ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->header_w,
                       ctui_wm_git_on_key);
-  ctui_event_register("input", CTUI_MOUSE_EVENT, &g_header_w,
+  ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->header_w,
                       ctui_wm_git_on_mouse);
-  if (!g_sh.popup) {
+  if (!ui->sh.popup) {
     ctui_focus_enable();
-    ctui_event_register("input", CTUI_FOCUS_EVENT, &g_status_w,
+    ctui_event_register("input", CTUI_FOCUS_EVENT, &ui->status_w,
                         ctui_wm_git_on_focus);
   }
-  g_inotify = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-  if (g_inotify >= 0) {
-    ctui_io_watch(g_inotify, CTUI_IO_READ, &g_status_w, ctui_wm_git_on_inotify);
+  ui->inotify = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+  if (ui->inotify >= 0) {
+    ctui_io_watch(ui->inotify, CTUI_IO_READ, &ui->status_w,
+                  ctui_wm_git_on_inotify);
   }
-  if (!g_cfg && err[0]) {
-    ctui_wm_git_status(1, "config: %s", err);
+  if (!ui->cfg && err[0]) {
+    ctui_wm_git_status(ui, 1, "config: %s", err);
   }
 
-  signals_setup();
-  ctui_wm_git_mem_sweep();
-  ctui_wm_git_repos_scan();
+  signals_setup(ui);
+  ctui_wm_git_mem_sweep(ui);
+  ctui_wm_git_repos_scan(ui);
   if (top[0]) {
-    ctui_wm_git_repo_open(top);
+    ctui_wm_git_repo_open(ui, top);
   } else {
-    ctui_wm_git_title_set();
+    ctui_wm_git_title_set(ui);
   }
   if (github) {
-    g_page = PAGE_GITHUB;
+    ui->page = PAGE_GITHUB;
     if (github[0]) {
-      ctui_wm_git_gh_search(github);
+      ctui_wm_git_gh_search(ui, github);
     }
   }
 
-  ctui_app_run(&g_app, screen, 0);
+  ctui_app_run(&ui->app, screen, 0);
 
-  ctui_wm_git_kill(&g_log_job);
-  ctui_wm_git_clear(&g_log_job);
-  ctui_wm_git_kill(&g_cv_job);
-  ctui_wm_git_clear(&g_cv_job);
+  ctui_wm_git_kill(&ui->log_job);
+  ctui_wm_git_clear(&ui->log_job);
+  ctui_wm_git_kill(&ui->cv_job);
+  ctui_wm_git_clear(&ui->cv_job);
   /* a change under way is let finish: it's the user's index */
-  if (g_op_running) {
+  if (ui->op_running) {
     int st;
-    waitpid(g_op_job.pid, &st, 0);
-    if (g_op_patch[0]) {
-      unlink(g_op_patch);
+    waitpid(ui->op_job.pid, &st, 0);
+    if (ui->op_patch[0]) {
+      unlink(ui->op_patch);
     }
   }
-  ctui_wm_git_status_clear();
-  ctui_wm_git_branches_clear();
-  ctui_wm_git_gh_free();
-  ctui_wm_git_web_free();
-  ctui_wm_git_mem_free();
-  free(g_confirm_patch.s);
-  if (g_inotify >= 0) {
-    close(g_inotify);
+  ctui_wm_git_status_clear(ui);
+  ctui_wm_git_branches_clear(ui);
+  ctui_wm_git_gh_free(ui);
+  ctui_wm_git_web_free(ui);
+  ctui_wm_git_mem_free(ui);
+  free(ui->confirm_patch.s);
+  if (ui->inotify >= 0) {
+    close(ui->inotify);
   }
-  ctui_wm_git_rows_free();
-  ctui_wm_git_view_free(&g_cv);
-  ctui_wm_git_repos_free();
-  ctui_app_free(&g_app);
+  ctui_wm_git_rows_free(ui);
+  ctui_wm_git_view_free(&ui->cv);
+  ctui_wm_git_repos_free(ui);
+  ctui_app_free(&ui->app);
   ctui_screen_free(screen);
   ctui_shutdown();
-  ctui_wm_config_free(g_cfg);
+  ctui_wm_config_free(ui->cfg);
   return 0;
 }

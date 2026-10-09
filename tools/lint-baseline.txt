@@ -25,10 +25,14 @@ apps/files/preview.c: The 1st argument to 'fstatat' is between -99 and -1 but sh
 # pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
 apps/files/preview.c: Uninitialized variable: names [cppcheck:uninitvar]
 
-# g_repos is a global: the checker loses that it's non-NULL whenever
-# g_repo_count > 0
+# ui->repos: the checker loses that it's non-NULL whenever
+# ui->repo_count > 0
 apps/git/ui/repos.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
 apps/git/ui/repos.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
+
+# ui->mem.nclones counts clones, never negative: n is >= 1 (the
+# checker takes the int through ui as anything)
+apps/git/ui/memclone.c: Use of memory allocated with size zero [unix.Malloc]
 
 # a view with lines has its text (v->text.s set before any line)
 apps/git/parse.c: Addition of a null pointer (via field 's') and a probably nonzero integer value (via field 'start') may result in undefined behavior [core.NullPointerArithm]
@@ -38,9 +42,6 @@ apps/settings/ui/page_displays.c: Access to field 'enabled' results in a derefer
 apps/settings/ui/page_displays.c: Access to field 'enabled' results in a dereference of a null pointer (loaded from variable 'h') [core.NullDereference]
 apps/settings/ui/page_displays.c: Access to field 'enabled' results in a dereference of a null pointer (loaded from variable 'h') [core.NullDereference]
 apps/settings/ui/page_displays.c: Array access (via field 'model') results in a null pointer dereference [core.NullDereference]
-
-# cppcheck: &g_sh.style is one style shared by every entry, not indexed
-apps/settings/ui/main.c: The address of variable 'g_sh.style' might be accessed at non-zero index. [cppcheck:objectIndex]
 
 # cppcheck: filled before use where it can't follow -- an out-parameter
 # (plan_*(&r), layout_state(&st)), an array filled up to n, a struct

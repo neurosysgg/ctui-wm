@@ -11,39 +11,11 @@
 #include <string.h>
 #include <unistd.h>
 
-CTUI_WM_GIT_ENTRY *g_ents;
-static int g_ent_count;
-CTUI_WM_GIT_SUMMARY g_st_sum;
-SROW *g_srows;
-int g_srow_count, g_st_sel, g_st_scroll, g_st_page;
-static CTUI_WM_GIT_JOB g_st_job;
-int g_st_loaded, g_st_loading;
-static int g_st_again;
-char g_st_err[512];
-int g_st_focus;
-CTUI_WM_GIT_VIEW g_dv;
-static CTUI_WM_GIT_JOB g_dv_job;
-int g_dv_loading, g_dv_sec;
-char g_dv_err[512];
-char g_dv_path[4096];
-int g_dv_cur, g_dv_top, g_dv_hscroll, g_dv_page;
-CTUI_WM_GIT_JOB g_op_job;
-int g_op_running;
-static int g_op_moves; /* HEAD or a branch */
-static char g_op_what[64];
-char g_op_patch[4200];
-char g_op_force[4096];
-
-static char g_msg_text[1024];
-static CTUI_ENTRY g_msg_entry = {.buf = g_msg_text,
-                                 .cap = sizeof g_msg_text,
-                                 .placeholder = "the commit's message"};
-
 /* --- the status --- */
 
-const CTUI_WM_GIT_ENTRY *ctui_wm_git_st_entry(int row) {
-  return row >= 0 && row < g_srow_count && g_srows[row].entry >= 0
-             ? &g_ents[g_srows[row].entry]
+const CTUI_WM_GIT_ENTRY *ctui_wm_git_st_entry(GIT_UI *ui, int row) {
+  return row >= 0 && row < ui->srow_count && ui->srows[row].entry >= 0
+             ? &ui->ents[ui->srows[row].entry]
              : NULL;
 }
 
@@ -55,17 +27,17 @@ char ctui_wm_git_st_letter(const CTUI_WM_GIT_ENTRY *e, int sec) {
                                                : 'U';
 }
 
-static void st_rows_build(void) {
-  free(g_srows);
-  g_srows = calloc(g_ent_count * 2 + SECS, sizeof *g_srows);
-  g_srow_count = 0;
-  if (!g_srows) {
+static void st_rows_build(GIT_UI *ui) {
+  free(ui->srows);
+  ui->srows = calloc(ui->ent_count * 2 + SECS, sizeof *ui->srows);
+  ui->srow_count = 0;
+  if (!ui->srows) {
     return;
   }
   for (int sec = 0; sec < SECS; sec++) {
-    int title = g_srow_count;
-    for (int i = 0; i < g_ent_count; i++) {
-      const CTUI_WM_GIT_ENTRY *e = &g_ents[i];
+    int title = ui->srow_count;
+    for (int i = 0; i < ui->ent_count; i++) {
+      const CTUI_WM_GIT_ENTRY *e = &ui->ents[i];
       int in = sec == SEC_CONFLICT    ? e->kind == CTUI_WM_GIT_ST_CONFLICT
                : sec == SEC_UNTRACKED ? e->kind == CTUI_WM_GIT_ST_UNTRACKED
                : e->kind == CTUI_WM_GIT_ST_CONFLICT ||
@@ -76,23 +48,23 @@ static void st_rows_build(void) {
       if (!in) {
         continue;
       }
-      if (g_srow_count == title) {
-        g_srows[g_srow_count++] = (SROW){sec, -1};
+      if (ui->srow_count == title) {
+        ui->srows[ui->srow_count++] = (SROW){sec, -1};
       }
-      g_srows[g_srow_count++] = (SROW){sec, i};
+      ui->srows[ui->srow_count++] = (SROW){sec, i};
     }
   }
 }
 
 /* the selectable row nearest to row, looking dir-wards first */
-static int st_near(int row, int dir) {
-  if (!g_srow_count) {
+static int st_near(GIT_UI *ui, int row, int dir) {
+  if (!ui->srow_count) {
     return 0;
   }
-  row = row < 0 ? 0 : row >= g_srow_count ? g_srow_count - 1 : row;
+  row = row < 0 ? 0 : row >= ui->srow_count ? ui->srow_count - 1 : row;
   for (int d = dir;; d = -d) {
-    for (int r = row; r >= 0 && r < g_srow_count; r += d) {
-      if (g_srows[r].entry >= 0) {
+    for (int r = row; r >= 0 && r < ui->srow_count; r += d) {
+      if (ui->srows[r].entry >= 0) {
         return r;
       }
     }
@@ -102,116 +74,119 @@ static int st_near(int row, int dir) {
   }
 }
 
-static void diff_load(int keep);
+static void diff_load(GIT_UI *ui, int keep);
 
-void ctui_wm_git_st_select(int row, int dir) {
-  int was = g_st_sel;
-  g_st_sel = st_near(row, dir);
-  if (g_st_sel != was || !g_dv_path[0]) {
-    diff_load(0);
+void ctui_wm_git_st_select(GIT_UI *ui, int row, int dir) {
+  int was = ui->st_sel;
+  ui->st_sel = st_near(ui, row, dir);
+  if (ui->st_sel != was || !ui->dv_path[0]) {
+    diff_load(ui, 0);
   }
 }
 
 static void st_done(CTUI_WM_GIT_JOB *j) {
-  g_st_loading = 0;
+  GIT_UI *ui = j->ctx;
+  ui->st_loading = 0;
   /* where the selection was: the same path in the same section, else the
    * same place (the next file after one was staged) */
-  const CTUI_WM_GIT_ENTRY *old = ctui_wm_git_st_entry(g_st_sel);
+  const CTUI_WM_GIT_ENTRY *old = ctui_wm_git_st_entry(ui, ui->st_sel);
   char path[4096] = "";
-  int sec = g_st_sel < g_srow_count ? g_srows[g_st_sel].sec : -1;
+  int sec = ui->st_sel < ui->srow_count ? ui->srows[ui->st_sel].sec : -1;
   if (old) {
     snprintf(path, sizeof path, "%s", old->path);
   }
   if (j->status != 0) {
-    ctui_wm_git_first_line(j->err, g_st_err, sizeof g_st_err);
-    if (!g_st_err[0]) {
-      snprintf(g_st_err, sizeof g_st_err, "git status failed");
+    ctui_wm_git_first_line(j->err, ui->st_err, sizeof ui->st_err);
+    if (!ui->st_err[0]) {
+      snprintf(ui->st_err, sizeof ui->st_err, "git status failed");
     }
   } else {
-    g_st_err[0] = '\0';
-    ctui_wm_git_entries_free(g_ents, g_ent_count);
-    g_ent_count = ctui_wm_git_status_parse(j->out.s ? j->out.s : "", j->out.len,
-                                           &g_st_sum, &g_ents);
-    st_rows_build();
+    ui->st_err[0] = '\0';
+    ctui_wm_git_entries_free(ui->ents, ui->ent_count);
+    ui->ent_count = ctui_wm_git_status_parse(
+        j->out.s ? j->out.s : "", j->out.len, &ui->st_sum, &ui->ents);
+    st_rows_build(ui);
   }
   ctui_wm_git_clear(j);
-  g_st_loaded = 1;
+  ui->st_loaded = 1;
   int at = -1;
-  for (int r = 0; r < g_srow_count && path[0]; r++) {
-    const CTUI_WM_GIT_ENTRY *e = ctui_wm_git_st_entry(r);
-    if (e && g_srows[r].sec == sec && !strcmp(e->path, path)) {
+  for (int r = 0; r < ui->srow_count && path[0]; r++) {
+    const CTUI_WM_GIT_ENTRY *e = ctui_wm_git_st_entry(ui, r);
+    if (e && ui->srows[r].sec == sec && !strcmp(e->path, path)) {
       at = r;
     }
   }
   int same = at >= 0;
-  g_st_sel = st_near(same ? at : g_st_sel, 1);
-  if (!ctui_wm_git_st_entry(g_st_sel)) {
-    g_st_focus = 0;
+  ui->st_sel = st_near(ui, same ? at : ui->st_sel, 1);
+  if (!ctui_wm_git_st_entry(ui, ui->st_sel)) {
+    ui->st_focus = 0;
   }
-  diff_load(same);
-  if (g_st_again) {
-    g_st_again = 0;
-    ctui_wm_git_status_refresh();
+  diff_load(ui, same);
+  if (ui->st_again) {
+    ui->st_again = 0;
+    ctui_wm_git_status_refresh(ui);
   }
 }
 
-void ctui_wm_git_status_refresh(void) {
-  if (!g_repo[0] || ctui_wm_git_mem_shown()) {
+void ctui_wm_git_status_refresh(GIT_UI *ui) {
+  if (!ui->repo[0] || ctui_wm_git_mem_shown(ui)) {
     return;
   }
-  if (g_st_loading) {
-    g_st_again = 1;
+  if (ui->st_loading) {
+    ui->st_again = 1;
     return;
   }
   const char *args[] = {"status", "--porcelain=v2", "--branch", "-z", NULL};
-  g_st_job.on_done = st_done;
-  if (ctui_wm_git_start(&g_st_job, g_repo, args) != 0) {
-    snprintf(g_st_err, sizeof g_st_err, "%s", g_st_job.err);
+  ui->st_job.on_done = st_done;
+  ui->st_job.ctx = ui;
+  if (ctui_wm_git_start(&ui->st_job, ui->repo, args) != 0) {
+    snprintf(ui->st_err, sizeof ui->st_err, "%s", ui->st_job.err);
     return;
   }
-  g_st_loading = 1;
+  ui->st_loading = 1;
 }
 
 static void diff_done(CTUI_WM_GIT_JOB *j) {
-  g_dv_loading = 0;
+  GIT_UI *ui = j->ctx;
+  ui->dv_loading = 0;
   /* diff --no-index says 1 for "they differ" */
   if ((j->status != 0 && j->status != 1 && !j->cut)) {
-    ctui_wm_git_first_line(j->err, g_dv_err, sizeof g_dv_err);
-    if (!g_dv_err[0]) {
-      snprintf(g_dv_err, sizeof g_dv_err, "git diff failed");
+    ctui_wm_git_first_line(j->err, ui->dv_err, sizeof ui->dv_err);
+    if (!ui->dv_err[0]) {
+      snprintf(ui->dv_err, sizeof ui->dv_err, "git diff failed");
     }
   } else {
-    ctui_wm_git_view_patch(&g_dv, j->out.s ? j->out.s : "", j->out.len);
-    g_dv.cut = j->cut;
+    ctui_wm_git_view_patch(&ui->dv, j->out.s ? j->out.s : "", j->out.len);
+    ui->dv.cut = j->cut;
   }
   ctui_wm_git_clear(j);
-  if (g_dv_cur >= g_dv.line_count) {
-    g_dv_cur = g_dv.line_count ? g_dv.line_count - 1 : 0;
+  if (ui->dv_cur >= ui->dv.line_count) {
+    ui->dv_cur = ui->dv.line_count ? ui->dv.line_count - 1 : 0;
   }
 }
 
 /* the selected path's diff; keep: the same path again (after a stage or a
  * change on disk), the cursor stays where it was */
-static void diff_load(int keep) {
-  ctui_wm_git_kill(&g_dv_job);
-  ctui_wm_git_clear(&g_dv_job);
-  g_dv_err[0] = '\0';
-  g_dv_loading = 0;
-  const CTUI_WM_GIT_ENTRY *e = ctui_wm_git_st_entry(g_st_sel);
-  int sec = e ? g_srows[g_st_sel].sec : -1;
-  if (!keep || !e || sec != g_dv_sec || strcmp(e->path, g_dv_path)) {
-    g_dv_cur = g_dv_top = g_dv_hscroll = 0;
+static void diff_load(GIT_UI *ui, int keep) {
+  ctui_wm_git_kill(&ui->dv_job);
+  ctui_wm_git_clear(&ui->dv_job);
+  ui->dv_err[0] = '\0';
+  ui->dv_loading = 0;
+  const CTUI_WM_GIT_ENTRY *e = ctui_wm_git_st_entry(ui, ui->st_sel);
+  int sec = e ? ui->srows[ui->st_sel].sec : -1;
+  if (!keep || !e || sec != ui->dv_sec || strcmp(e->path, ui->dv_path)) {
+    ui->dv_cur = ui->dv_top = ui->dv_hscroll = 0;
   }
-  ctui_wm_git_view_free(&g_dv);
-  g_dv_path[0] = '\0';
+  ctui_wm_git_view_free(&ui->dv);
+  ui->dv_path[0] = '\0';
   if (!e) {
     return;
   }
-  snprintf(g_dv_path, sizeof g_dv_path, "%s", e->path);
-  g_dv_sec = sec;
+  snprintf(ui->dv_path, sizeof ui->dv_path, "%s", e->path);
+  ui->dv_sec = sec;
   size_t pl = strlen(e->path);
   if (sec == SEC_UNTRACKED && pl && e->path[pl - 1] == '/') {
-    snprintf(g_dv_err, sizeof g_dv_err,
+    snprintf(ui->dv_err, sizeof ui->dv_err,
              "An untracked directory: space stages what's in it.");
     return;
   }
@@ -243,77 +218,79 @@ static void diff_load(int keep) {
     }
   }
   args[n] = NULL;
-  g_dv_job.on_done = diff_done;
-  g_dv_job.out_max = SHOW_MAX;
-  if (ctui_wm_git_start(&g_dv_job, g_repo, args) != 0) {
-    snprintf(g_dv_err, sizeof g_dv_err, "%s", g_dv_job.err);
+  ui->dv_job.on_done = diff_done;
+  ui->dv_job.ctx = ui;
+  ui->dv_job.out_max = SHOW_MAX;
+  if (ctui_wm_git_start(&ui->dv_job, ui->repo, args) != 0) {
+    snprintf(ui->dv_err, sizeof ui->dv_err, "%s", ui->dv_job.err);
     return;
   }
-  g_dv_loading = 1;
+  ui->dv_loading = 1;
 }
 
-void ctui_wm_git_status_clear(void) {
-  ctui_wm_git_kill(&g_st_job);
-  ctui_wm_git_clear(&g_st_job);
-  ctui_wm_git_kill(&g_dv_job);
-  ctui_wm_git_clear(&g_dv_job);
-  ctui_wm_git_entries_free(g_ents, g_ent_count);
-  g_ents = NULL;
-  g_ent_count = 0;
-  free(g_srows);
-  g_srows = NULL;
-  g_srow_count = g_st_sel = g_st_scroll = 0;
-  g_st_loaded = g_st_loading = g_st_again = g_st_focus = 0;
-  g_st_err[0] = '\0';
-  g_st_sum = (CTUI_WM_GIT_SUMMARY){0};
-  ctui_wm_git_view_free(&g_dv);
-  g_dv_path[0] = g_dv_err[0] = '\0';
-  g_dv_loading = 0;
+void ctui_wm_git_status_clear(GIT_UI *ui) {
+  ctui_wm_git_kill(&ui->st_job);
+  ctui_wm_git_clear(&ui->st_job);
+  ctui_wm_git_kill(&ui->dv_job);
+  ctui_wm_git_clear(&ui->dv_job);
+  ctui_wm_git_entries_free(ui->ents, ui->ent_count);
+  ui->ents = NULL;
+  ui->ent_count = 0;
+  free(ui->srows);
+  ui->srows = NULL;
+  ui->srow_count = ui->st_sel = ui->st_scroll = 0;
+  ui->st_loaded = ui->st_loading = ui->st_again = ui->st_focus = 0;
+  ui->st_err[0] = '\0';
+  ui->st_sum = (CTUI_WM_GIT_SUMMARY){0};
+  ctui_wm_git_view_free(&ui->dv);
+  ui->dv_path[0] = ui->dv_err[0] = '\0';
+  ui->dv_loading = 0;
 }
 
 static void op_done(CTUI_WM_GIT_JOB *j) {
-  g_op_running = 0;
-  if (g_op_patch[0]) {
-    unlink(g_op_patch);
-    g_op_patch[0] = '\0';
+  GIT_UI *ui = j->ctx;
+  ui->op_running = 0;
+  if (ui->op_patch[0]) {
+    unlink(ui->op_patch);
+    ui->op_patch[0] = '\0';
   }
-  if (j->status != 0 && g_op_force[0] && strstr(j->err, "not fully merged")) {
-    ctui_wm_git_force_ask(g_op_force);
+  if (j->status != 0 && ui->op_force[0] && strstr(j->err, "not fully merged")) {
+    ctui_wm_git_force_ask(ui, ui->op_force);
   } else if (j->status != 0) {
     char why[400];
     /* git's "error: " is said by the status line's colour already */
     const char *e = j->err[0] ? j->err : j->out.s ? j->out.s : "";
     ctui_wm_git_first_line(!strncmp(e, "error: ", 7) ? e + 7 : e, why,
                            sizeof why);
-    ctui_wm_git_status(1, "%s failed: %s", g_op_what,
+    ctui_wm_git_status(ui, 1, "%s failed: %s", ui->op_what,
                        why[0] ? why : "git said no");
   } else {
-    ctui_wm_git_status(0, "%s", g_op_what);
+    ctui_wm_git_status(ui, 0, "%s", ui->op_what);
   }
-  if (g_op_moves) {
-    g_log_stale = 1;
+  if (ui->op_moves) {
+    ui->log_stale = 1;
   }
-  g_op_force[0] = '\0';
+  ui->op_force[0] = '\0';
   ctui_wm_git_clear(j);
-  if (g_st_loaded || g_page == PAGE_STATUS) {
-    ctui_wm_git_status_refresh();
+  if (ui->st_loaded || ui->page == PAGE_STATUS) {
+    ctui_wm_git_status_refresh(ui);
   }
-  if (g_br_loaded || g_page == PAGE_BRANCHES) {
-    ctui_wm_git_branches_refresh();
+  if (ui->br_loaded || ui->page == PAGE_BRANCHES) {
+    ctui_wm_git_branches_refresh(ui);
   }
-  if (g_log_stale && g_page == PAGE_LOG && !ctui_wm_git_cv_shown()) {
-    ctui_wm_git_log_reload();
+  if (ui->log_stale && ui->page == PAGE_LOG && !ctui_wm_git_cv_shown(ui)) {
+    ctui_wm_git_log_reload(ui);
   }
 }
 
 /* patch (if any) into a file of its own, for git apply: its path, or NULL */
-static const char *patch_file(const CTUI_BUF *patch) {
+static const char *patch_file(GIT_UI *ui, const CTUI_BUF *patch) {
   const char *dir = getenv("XDG_RUNTIME_DIR");
-  snprintf(g_op_patch, sizeof g_op_patch, "%s/ctui-git-XXXXXX",
+  snprintf(ui->op_patch, sizeof ui->op_patch, "%s/ctui-git-XXXXXX",
            dir && *dir ? dir : "/tmp");
-  int fd = mkstemp(g_op_patch);
+  int fd = mkstemp(ui->op_patch);
   if (fd < 0) {
-    g_op_patch[0] = '\0';
+    ui->op_patch[0] = '\0';
     return NULL;
   }
   size_t at = 0;
@@ -321,35 +298,35 @@ static const char *patch_file(const CTUI_BUF *patch) {
     ssize_t w = write(fd, patch->s + at, patch->len - at);
     if (w <= 0) {
       close(fd);
-      unlink(g_op_patch);
-      g_op_patch[0] = '\0';
+      unlink(ui->op_patch);
+      ui->op_patch[0] = '\0';
       return NULL;
     }
     at += (size_t)w;
   }
   close(fd);
-  return g_op_patch;
+  return ui->op_patch;
 }
 
 /* runs git args (a "@PATCH" among them: patch's file) as the one change
  * going on; what says what it did */
-void ctui_wm_git_op_start(const char *what, const char *const *args,
+void ctui_wm_git_op_start(GIT_UI *ui, const char *what, const char *const *args,
                           const CTUI_BUF *patch, int moves) {
-  if (ctui_wm_git_mem_shown()) {
-    ctui_wm_git_status(1, "a clone in memory is only read: K keeps it");
+  if (ctui_wm_git_mem_shown(ui)) {
+    ctui_wm_git_status(ui, 1, "a clone in memory is only read: K keeps it");
     return;
   }
-  if (g_op_running) {
-    ctui_wm_git_status(1, "busy: %s", g_op_what);
+  if (ui->op_running) {
+    ctui_wm_git_status(ui, 1, "busy: %s", ui->op_what);
     return;
   }
   const char *argv[24];
   int n = 0;
   for (int i = 0; args[i] && n < 23; i++) {
     if (!strcmp(args[i], "@PATCH")) {
-      const char *f = patch ? patch_file(patch) : NULL;
+      const char *f = patch ? patch_file(ui, patch) : NULL;
       if (!f) {
-        ctui_wm_git_status(1, "%s: can't write the patch", what);
+        ctui_wm_git_status(ui, 1, "%s: can't write the patch", what);
         return;
       }
       argv[n++] = f;
@@ -358,169 +335,172 @@ void ctui_wm_git_op_start(const char *what, const char *const *args,
     }
   }
   argv[n] = NULL;
-  snprintf(g_op_what, sizeof g_op_what, "%s", what);
-  g_op_moves = moves;
-  g_op_job.on_done = op_done;
-  if (ctui_wm_git_start(&g_op_job, g_repo, argv) != 0) {
-    ctui_wm_git_status(1, "%s: %s", what, g_op_job.err);
-    if (g_op_patch[0]) {
-      unlink(g_op_patch);
-      g_op_patch[0] = '\0';
+  snprintf(ui->op_what, sizeof ui->op_what, "%s", what);
+  ui->op_moves = moves;
+  ui->op_job.on_done = op_done;
+  ui->op_job.ctx = ui;
+  if (ctui_wm_git_start(&ui->op_job, ui->repo, argv) != 0) {
+    ctui_wm_git_status(ui, 1, "%s: %s", what, ui->op_job.err);
+    if (ui->op_patch[0]) {
+      unlink(ui->op_patch);
+      ui->op_patch[0] = '\0';
     }
     return;
   }
-  g_op_running = 1;
+  ui->op_running = 1;
 }
 
 /* space on the list: the file into the index or out of it */
-void ctui_wm_git_st_toggle_file(void) {
-  const CTUI_WM_GIT_ENTRY *e = ctui_wm_git_st_entry(g_st_sel);
+void ctui_wm_git_st_toggle_file(GIT_UI *ui) {
+  const CTUI_WM_GIT_ENTRY *e = ctui_wm_git_st_entry(ui, ui->st_sel);
   if (!e) {
     return;
   }
-  int sec = g_srows[g_st_sel].sec;
+  int sec = ui->srows[ui->st_sel].sec;
   if (sec == SEC_STAGED) {
     const char *args[] = {
         "--literal-pathspecs", "reset", "-q", "--", e->path, e->orig, NULL};
-    ctui_wm_git_op_start("unstaged", args, NULL, 0);
+    ctui_wm_git_op_start(ui, "unstaged", args, NULL, 0);
   } else {
     const char *args[] = {"--literal-pathspecs", "add", "--", e->path, NULL};
-    ctui_wm_git_op_start(sec == SEC_CONFLICT ? "marked resolved" : "staged",
+    ctui_wm_git_op_start(ui, sec == SEC_CONFLICT ? "marked resolved" : "staged",
                          args, NULL, 0);
   }
 }
 
 /* space on the diff: the cursor's hunk into the index or out of it */
-void ctui_wm_git_st_toggle_hunk(void) {
-  if (g_dv_loading || !g_dv_path[0]) {
+void ctui_wm_git_st_toggle_hunk(GIT_UI *ui) {
+  if (ui->dv_loading || !ui->dv_path[0]) {
     return;
   }
-  if (g_dv_sec == SEC_UNTRACKED || g_dv_sec == SEC_CONFLICT) {
-    ctui_wm_git_st_toggle_file();
+  if (ui->dv_sec == SEC_UNTRACKED || ui->dv_sec == SEC_CONFLICT) {
+    ctui_wm_git_st_toggle_file(ui);
     return;
   }
   CTUI_BUF patch = {0};
-  if (ctui_wm_git_hunk_patch(&g_dv, g_dv_cur, &patch) != 0) {
-    ctui_wm_git_status(1, "not in a hunk: move to one ([ ] go hunk to hunk)");
+  if (ctui_wm_git_hunk_patch(&ui->dv, ui->dv_cur, &patch) != 0) {
+    ctui_wm_git_status(ui, 1,
+                       "not in a hunk: move to one ([ ] go hunk to hunk)");
     return;
   }
-  if (g_dv_sec == SEC_STAGED) {
+  if (ui->dv_sec == SEC_STAGED) {
     const char *args[] = {"apply",  "--cached", "-R", "--whitespace=nowarn",
                           "@PATCH", NULL};
-    ctui_wm_git_op_start("hunk unstaged", args, &patch, 0);
+    ctui_wm_git_op_start(ui, "hunk unstaged", args, &patch, 0);
   } else {
     const char *args[] = {"apply", "--cached", "--whitespace=nowarn", "@PATCH",
                           NULL};
-    ctui_wm_git_op_start("hunk staged", args, &patch, 0);
+    ctui_wm_git_op_start(ui, "hunk staged", args, &patch, 0);
   }
   free(patch.s);
 }
 
 /* asks text; yes runs g_confirm_args (set by the caller) as what */
-void ctui_wm_git_confirm_ask(const char *title, const char *yes,
+void ctui_wm_git_confirm_ask(GIT_UI *ui, const char *title, const char *yes,
                              const char *what, int moves, const char *text) {
-  snprintf(g_confirm_text, sizeof g_confirm_text, "%s", text);
-  snprintf(g_confirm_what, sizeof g_confirm_what, "%s", what);
-  g_confirm_moves = moves;
-  g_dlg_kind = DLG_CONFIRM;
-  g_dlg.title = title;
-  g_dlg.text = g_confirm_text;
-  g_dlg.buttons[0] = yes;
-  g_dlg.buttons[1] = "Cancel";
-  g_dlg.button_count = 2;
-  g_dlg.width = 60;
-  g_dlg.entry = NULL;
-  g_dlg.focus = 1;
-  g_dlg.open = 1;
+  snprintf(ui->confirm_text, sizeof ui->confirm_text, "%s", text);
+  snprintf(ui->confirm_what, sizeof ui->confirm_what, "%s", what);
+  ui->confirm_moves = moves;
+  ui->dlg_kind = DLG_CONFIRM;
+  ui->dlg.title = title;
+  ui->dlg.text = ui->confirm_text;
+  ui->dlg.buttons[0] = yes;
+  ui->dlg.buttons[1] = "Cancel";
+  ui->dlg.button_count = 2;
+  ui->dlg.width = 60;
+  ui->dlg.entry = NULL;
+  ui->dlg.focus = 1;
+  ui->dlg.open = 1;
 }
 
 /* d: the worktree's change thrown away (asked first): the file's on the
  * list, the cursor's hunk on the diff; an untracked file deleted */
-void ctui_wm_git_st_discard(int hunk) {
-  const CTUI_WM_GIT_ENTRY *e = ctui_wm_git_st_entry(g_st_sel);
+void ctui_wm_git_st_discard(GIT_UI *ui, int hunk) {
+  const CTUI_WM_GIT_ENTRY *e = ctui_wm_git_st_entry(ui, ui->st_sel);
   if (!e) {
     return;
   }
-  int sec = g_srows[g_st_sel].sec;
+  int sec = ui->srows[ui->st_sel].sec;
   if (sec == SEC_STAGED || sec == SEC_CONFLICT) {
-    ctui_wm_git_status(1,
+    ctui_wm_git_status(ui, 1,
                        "only what isn't staged is discarded: unstage it first");
     return;
   }
   char q[4300];
-  free(g_confirm_patch.s);
-  g_confirm_patch = (CTUI_BUF){0};
-  snprintf(g_confirm_arg, sizeof g_confirm_arg, "%s", e->path);
+  free(ui->confirm_patch.s);
+  ui->confirm_patch = (CTUI_BUF){0};
+  snprintf(ui->confirm_arg, sizeof ui->confirm_arg, "%s", e->path);
   int n = 0;
   if (sec == SEC_UNTRACKED) {
-    g_confirm_args[n++] = "--literal-pathspecs";
-    g_confirm_args[n++] = "clean";
-    g_confirm_args[n++] = "-f";
-    g_confirm_args[n++] = "-d";
-    g_confirm_args[n++] = "-q";
-    g_confirm_args[n++] = "--";
-    g_confirm_args[n++] = g_confirm_arg;
+    ui->confirm_args[n++] = "--literal-pathspecs";
+    ui->confirm_args[n++] = "clean";
+    ui->confirm_args[n++] = "-f";
+    ui->confirm_args[n++] = "-d";
+    ui->confirm_args[n++] = "-q";
+    ui->confirm_args[n++] = "--";
+    ui->confirm_args[n++] = ui->confirm_arg;
     snprintf(q, sizeof q,
              "Delete the untracked %s? It isn't in git: it "
              "can't be got back.",
              e->path);
-  } else if (hunk && g_dv_sec == SEC_UNSTAGED && !g_dv_loading) {
-    if (ctui_wm_git_hunk_patch(&g_dv, g_dv_cur, &g_confirm_patch) != 0) {
-      ctui_wm_git_status(1, "not in a hunk: move to one ([ ] go hunk to hunk)");
+  } else if (hunk && ui->dv_sec == SEC_UNSTAGED && !ui->dv_loading) {
+    if (ctui_wm_git_hunk_patch(&ui->dv, ui->dv_cur, &ui->confirm_patch) != 0) {
+      ctui_wm_git_status(ui, 1,
+                         "not in a hunk: move to one ([ ] go hunk to hunk)");
       return;
     }
-    g_confirm_args[n++] = "apply";
-    g_confirm_args[n++] = "-R";
-    g_confirm_args[n++] = "--whitespace=nowarn";
-    g_confirm_args[n++] = "@PATCH";
+    ui->confirm_args[n++] = "apply";
+    ui->confirm_args[n++] = "-R";
+    ui->confirm_args[n++] = "--whitespace=nowarn";
+    ui->confirm_args[n++] = "@PATCH";
     snprintf(q, sizeof q,
              "Throw away this hunk of %s? What isn't staged "
              "can't be got back.",
              e->path);
   } else {
-    g_confirm_args[n++] = "--literal-pathspecs";
-    g_confirm_args[n++] = "restore";
-    g_confirm_args[n++] = "--worktree";
-    g_confirm_args[n++] = "--";
-    g_confirm_args[n++] = g_confirm_arg;
+    ui->confirm_args[n++] = "--literal-pathspecs";
+    ui->confirm_args[n++] = "restore";
+    ui->confirm_args[n++] = "--worktree";
+    ui->confirm_args[n++] = "--";
+    ui->confirm_args[n++] = ui->confirm_arg;
     snprintf(q, sizeof q,
              "Throw away the changes to %s that aren't staged? "
              "They can't be got back.",
              e->path);
   }
-  g_confirm_args[n] = NULL;
-  ctui_wm_git_confirm_ask("Discard", "Discard", "discarded", 0, q);
+  ui->confirm_args[n] = NULL;
+  ctui_wm_git_confirm_ask(ui, "Discard", "Discard", "discarded", 0, q);
 }
 
-void ctui_wm_git_commit_ask(void) {
-  g_dlg_kind = DLG_COMMIT;
-  g_dlg.title = "Commit";
-  g_dlg.text = g_st_sum.staged
-                   ? "A one-line message (C: git commit with your editor "
-                     "instead). Amend with it empty keeps the last message."
-                   : "Nothing is staged: only Amend (the last commit's "
-                     "message, or this one).";
-  g_dlg.buttons[0] = "Commit";
-  g_dlg.buttons[1] = "Amend";
-  g_dlg.buttons[2] = "Cancel";
-  g_dlg.button_count = 3;
-  g_dlg.width = 64;
-  g_dlg.entry = &g_msg_entry;
-  g_dlg.focus = 0;
-  g_dlg.open = 1;
+void ctui_wm_git_commit_ask(GIT_UI *ui) {
+  ui->dlg_kind = DLG_COMMIT;
+  ui->dlg.title = "Commit";
+  ui->dlg.text = ui->st_sum.staged
+                     ? "A one-line message (C: git commit with your editor "
+                       "instead). Amend with it empty keeps the last message."
+                     : "Nothing is staged: only Amend (the last commit's "
+                       "message, or this one).";
+  ui->dlg.buttons[0] = "Commit";
+  ui->dlg.buttons[1] = "Amend";
+  ui->dlg.buttons[2] = "Cancel";
+  ui->dlg.button_count = 3;
+  ui->dlg.width = 64;
+  ui->dlg.entry = &ui->msg_entry;
+  ui->dlg.focus = 0;
+  ui->dlg.open = 1;
 }
 
-void ctui_wm_git_commit_run(int amend) {
-  const char *msg = g_msg_text;
+void ctui_wm_git_commit_run(GIT_UI *ui, int amend) {
+  const char *msg = ui->msg_text;
   while (*msg == ' ') {
     msg++;
   }
   if (!amend && !*msg) {
-    ctui_wm_git_status(1, "a commit needs a message");
+    ctui_wm_git_status(ui, 1, "a commit needs a message");
     return;
   }
-  if (!amend && !g_st_sum.staged) {
-    ctui_wm_git_status(1, "nothing staged to commit");
+  if (!amend && !ui->st_sum.staged) {
+    ctui_wm_git_status(ui, 1, "nothing staged to commit");
     return;
   }
   const char *args[6];
@@ -536,14 +516,14 @@ void ctui_wm_git_commit_run(int amend) {
     args[n++] = "--no-edit";
   }
   args[n] = NULL;
-  ctui_wm_git_op_start(amend ? "amended" : "committed", args, NULL, 1);
-  g_msg_text[0] = '\0';
-  ctui_entry_set(&g_msg_entry, "");
+  ctui_wm_git_op_start(ui, amend ? "amended" : "committed", args, NULL, 1);
+  ui->msg_text[0] = '\0';
+  ctui_entry_set(&ui->msg_entry, "");
 }
 
 /* C / A: git commit [--amend] here, with the user's editor and hooks; a
  * failure waits for Enter so its words can be read */
-void ctui_wm_git_commit_here(int amend) {
+void ctui_wm_git_commit_here(GIT_UI *ui, int amend) {
   char *argv[] = {"sh",
                   "-c",
                   "git commit \"$@\" || { st=$?; printf '\\n(git commit: "
@@ -551,10 +531,10 @@ void ctui_wm_git_commit_here(int amend) {
                   "sh",
                   amend ? "--amend" : NULL,
                   NULL};
-  int rc = ctui_wm_appshell_run_here(g_repo, argv);
+  int rc = ctui_wm_appshell_run_here(ui->repo, argv);
   if (rc == 0) {
-    ctui_wm_git_status(0, amend ? "amended" : "committed");
-    g_log_stale = 1;
+    ctui_wm_git_status(ui, 0, amend ? "amended" : "committed");
+    ui->log_stale = 1;
   }
-  ctui_wm_git_status_refresh();
+  ctui_wm_git_status_refresh(ui);
 }

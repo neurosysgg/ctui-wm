@@ -11,48 +11,23 @@
 
 #define LOG_PAGE 2000 /* commits read ahead of the cursor */
 
-char g_repo[4096];
-char g_repo_name[256];
-ROW *g_rows;
-int g_row_count;
-static int g_row_cap;
-static CTUI_WM_GIT_GRAPH g_graph;
-CTUI_WM_GIT_JOB g_log_job;
-int g_log_running;
-static int g_log_want, g_log_paused;
-int g_log_all;
-char g_filter[256];
-static char g_reselect[65]; /* re-select this commit when it arrives */
-char g_log_err[512];
-CTUI_TABLE g_log_table = {.sort_col = -1};
-int g_log_stale;
-char g_log_ref[512];
-char g_log_ref_name[512];
-
-int g_view;
-static int g_cv_from; /* the page the commit view is on */
-CTUI_WM_GIT_VIEW g_cv;
-CTUI_WM_GIT_JOB g_cv_job;
-int g_cv_loading;
-char g_cv_err[512];
-int g_cv_top, g_cv_hscroll, g_cv_page, g_cv_stat0;
-
 /* --- the log --- */
 
-void ctui_wm_git_rows_free(void) {
-  for (int i = 0; i < g_row_count; i++) {
-    ctui_wm_git_commit_free(&g_rows[i].c);
-    free(g_rows[i].cells);
+void ctui_wm_git_rows_free(GIT_UI *ui) {
+  for (int i = 0; i < ui->row_count; i++) {
+    ctui_wm_git_commit_free(&ui->rows[i].c);
+    free(ui->rows[i].cells);
   }
-  free(g_rows);
-  g_rows = NULL;
-  g_row_count = g_row_cap = 0;
-  ctui_wm_git_graph_free(&g_graph);
+  free(ui->rows);
+  ui->rows = NULL;
+  ui->row_count = ui->row_cap = 0;
+  ctui_wm_git_graph_free(&ui->graph);
 }
 
-static int filtered(void) { return g_filter[0] != '\0'; }
+static int filtered(GIT_UI *ui) { return ui->filter[0] != '\0'; }
 
 static void log_on_data(CTUI_WM_GIT_JOB *j) {
+  GIT_UI *ui = j->ctx;
   size_t at = 0, used;
   CTUI_WM_GIT_COMMIT c;
   while ((used = ctui_wm_git_log_parse(j->out.s + at, j->out.len - at, &c))) {
@@ -60,60 +35,62 @@ static void log_on_data(CTUI_WM_GIT_JOB *j) {
     if (!c.rec) {
       continue;
     }
-    if (g_row_count == g_row_cap) {
-      int cap = g_row_cap ? g_row_cap * 2 : 1024;
-      ROW *r = realloc(g_rows, cap * sizeof *r);
+    if (ui->row_count == ui->row_cap) {
+      int cap = ui->row_cap ? ui->row_cap * 2 : 1024;
+      ROW *r = realloc(ui->rows, cap * sizeof *r);
       if (!r) {
         ctui_wm_git_commit_free(&c);
         break;
       }
-      g_rows = r;
-      g_row_cap = cap;
+      ui->rows = r;
+      ui->row_cap = cap;
     }
-    ROW *r = &g_rows[g_row_count];
+    ROW *r = &ui->rows[ui->row_count];
     *r = (ROW){.c = c};
-    if (!filtered()) {
+    if (!filtered(ui)) {
       /* a filtered log's parents aren't in it: no graph */
-      ctui_wm_git_graph_add(&g_graph, c.hash, c.parents, c.parent_count,
+      ctui_wm_git_graph_add(&ui->graph, c.hash, c.parents, c.parent_count,
                             &r->cells, &r->ncells, &r->col);
     }
-    if (g_reselect[0] && !strcmp(g_reselect, c.hash)) {
-      g_reselect[0] = '\0';
-      g_log_table.count = g_row_count + 1;
-      ctui_table_select(&g_log_table, g_row_count);
+    if (ui->reselect[0] && !strcmp(ui->reselect, c.hash)) {
+      ui->reselect[0] = '\0';
+      ui->log_table.count = ui->row_count + 1;
+      ctui_table_select(&ui->log_table, ui->row_count);
     }
-    g_row_count++;
+    ui->row_count++;
   }
   ctui_wm_git_take(j, at);
-  g_log_table.count = g_row_count;
-  if (g_row_count >= g_log_want && !g_log_paused) {
-    g_log_paused = 1;
+  ui->log_table.count = ui->row_count;
+  if (ui->row_count >= ui->log_want && !ui->log_paused) {
+    ui->log_paused = 1;
     ctui_wm_git_pause(j, 1);
   }
 }
 
 static void log_on_done(CTUI_WM_GIT_JOB *j) {
+  GIT_UI *ui = j->ctx;
   log_on_data(j);
-  g_log_running = 0;
-  g_log_paused = 0;
-  if (j->status != 0 && !g_row_count) {
-    ctui_wm_git_first_line(j->err, g_log_err, sizeof g_log_err);
-    if (!g_log_err[0]) {
-      snprintf(g_log_err, sizeof g_log_err, "git log failed");
+  ui->log_running = 0;
+  ui->log_paused = 0;
+  if (j->status != 0 && !ui->row_count) {
+    ctui_wm_git_first_line(j->err, ui->log_err, sizeof ui->log_err);
+    if (!ui->log_err[0]) {
+      snprintf(ui->log_err, sizeof ui->log_err, "git log failed");
     }
   }
-  g_reselect[0] = '\0';
+  ui->reselect[0] = '\0';
   ctui_wm_git_clear(j);
-  ctui_logf(E_INF, "[CTUI_WM:GIT] log of %s: %d commits", g_repo, g_row_count);
+  ctui_logf(E_INF, "[CTUI_WM:GIT] log of %s: %d commits", ui->repo,
+            ui->row_count);
 }
 
-void ctui_wm_git_log_start(void) {
-  ctui_wm_git_kill(&g_log_job);
-  ctui_wm_git_rows_free();
-  g_log_err[0] = '\0';
-  g_log_table.count = 0;
-  g_log_table.selected = g_log_table.scroll = 0;
-  if (!g_repo[0]) {
+void ctui_wm_git_log_start(GIT_UI *ui) {
+  ctui_wm_git_kill(&ui->log_job);
+  ctui_wm_git_rows_free(ui);
+  ui->log_err[0] = '\0';
+  ui->log_table.count = 0;
+  ui->log_table.selected = ui->log_table.scroll = 0;
+  if (!ui->repo[0]) {
     return;
   }
   char pattern[300];
@@ -123,103 +100,107 @@ void ctui_wm_git_log_start(void) {
   args[n++] = CTUI_WM_GIT_LOG_FORMAT;
   args[n++] = "--date-order";
   args[n++] = "--decorate=full";
-  if (g_log_all) {
+  if (ui->log_all) {
     args[n++] = "--branches";
     args[n++] = "--tags";
     args[n++] = "--remotes";
   }
-  args[n++] = g_log_ref[0] ? g_log_ref : "HEAD";
-  if (g_filter[0] == ':') {
+  args[n++] = ui->log_ref[0] ? ui->log_ref : "HEAD";
+  if (ui->filter[0] == ':') {
     args[n++] = "--";
-    args[n++] = g_filter + 1;
-  } else if (g_filter[0]) {
+    args[n++] = ui->filter + 1;
+  } else if (ui->filter[0]) {
     /* git ANDs --author with --grep: one or the other */
-    if (g_filter[0] == '@') {
-      snprintf(pattern, sizeof pattern, "--author=%s", g_filter + 1);
+    if (ui->filter[0] == '@') {
+      snprintf(pattern, sizeof pattern, "--author=%s", ui->filter + 1);
     } else {
-      snprintf(pattern, sizeof pattern, "--grep=%s", g_filter);
+      snprintf(pattern, sizeof pattern, "--grep=%s", ui->filter);
     }
     args[n++] = "--regexp-ignore-case";
     args[n++] = "--fixed-strings";
     args[n++] = pattern;
   }
   args[n] = NULL;
-  g_log_job.on_data = log_on_data;
-  g_log_job.on_done = log_on_done;
-  g_log_want = LOG_PAGE;
-  g_log_paused = 0;
-  if (ctui_wm_git_start(&g_log_job, g_repo, args) != 0) {
-    snprintf(g_log_err, sizeof g_log_err, "%s", g_log_job.err);
+  ui->log_job.on_data = log_on_data;
+  ui->log_job.on_done = log_on_done;
+  ui->log_job.ctx = ui;
+  ui->log_want = LOG_PAGE;
+  ui->log_paused = 0;
+  if (ctui_wm_git_start(&ui->log_job, ui->repo, args) != 0) {
+    snprintf(ui->log_err, sizeof ui->log_err, "%s", ui->log_job.err);
     return;
   }
-  g_log_running = 1;
+  ui->log_running = 1;
 }
 
 /* the cursor came near the end of what's read: read another page */
-void ctui_wm_git_log_more(void) {
-  if (g_log_paused && g_log_table.selected + LOG_PAGE / 2 > g_row_count) {
-    g_log_want = g_row_count + LOG_PAGE;
-    g_log_paused = 0;
-    ctui_wm_git_pause(&g_log_job, 0);
+void ctui_wm_git_log_more(GIT_UI *ui) {
+  if (ui->log_paused && ui->log_table.selected + LOG_PAGE / 2 > ui->row_count) {
+    ui->log_want = ui->row_count + LOG_PAGE;
+    ui->log_paused = 0;
+    ctui_wm_git_pause(&ui->log_job, 0);
   }
 }
 
-void ctui_wm_git_repo_open(const char *path) {
+void ctui_wm_git_repo_open(GIT_UI *ui, const char *path) {
   char name[256];
   ctui_wm_git_home_short(path, name, sizeof name);
-  for (int i = 0; i < g_repo_count; i++) {
-    if (!strcmp(g_repos[i].path, path)) {
-      snprintf(name, sizeof name, "%s", g_repos[i].name);
+  for (int i = 0; i < ui->repo_count; i++) {
+    if (!strcmp(ui->repos[i].path, path)) {
+      snprintf(name, sizeof name, "%s", ui->repos[i].name);
     }
   }
-  if (ctui_wm_git_mem_name(path)) {
-    snprintf(name, sizeof name, "%s (in memory)", ctui_wm_git_mem_name(path));
+  if (ctui_wm_git_mem_name(ui, path)) {
+    snprintf(name, sizeof name, "%s (in memory)",
+             ctui_wm_git_mem_name(ui, path));
   }
-  if (strcmp(path, g_repo) != 0) {
-    snprintf(g_repo, sizeof g_repo, "%s", path);
-    snprintf(g_repo_name, sizeof g_repo_name, "%s", name);
-    g_filter[0] = '\0';
-    g_log_ref[0] = '\0';
-    g_view = VIEW_LOG;
-    g_log_stale = 0;
-    ctui_wm_git_log_start();
-    ctui_wm_git_status_clear();
-    ctui_wm_git_branches_clear();
-    ctui_wm_git_watch_repo();
+  if (strcmp(path, ui->repo) != 0) {
+    snprintf(ui->repo, sizeof ui->repo, "%s", path);
+    snprintf(ui->repo_name, sizeof ui->repo_name, "%s", name);
+    ui->filter[0] = '\0';
+    ui->log_ref[0] = '\0';
+    ui->view = VIEW_LOG;
+    ui->log_stale = 0;
+    ctui_wm_git_log_start(ui);
+    ctui_wm_git_status_clear(ui);
+    ctui_wm_git_branches_clear(ui);
+    ctui_wm_git_watch_repo(ui);
   }
-  g_page = PAGE_LOG;
-  ctui_wm_git_title_set();
+  ui->page = PAGE_LOG;
+  ctui_wm_git_title_set(ui);
 }
 
-const ROW *ctui_wm_git_log_selected(void) {
-  return g_log_table.selected < g_row_count ? &g_rows[g_log_table.selected]
-                                            : NULL;
+const ROW *ctui_wm_git_log_selected(GIT_UI *ui) {
+  return ui->log_table.selected < ui->row_count
+             ? &ui->rows[ui->log_table.selected]
+             : NULL;
 }
 
-void ctui_wm_git_log_reload(void) {
-  g_log_stale = 0;
-  const ROW *r = ctui_wm_git_log_selected();
-  snprintf(g_reselect, sizeof g_reselect, "%s", r ? r->c.hash : "");
-  ctui_wm_git_log_start();
+void ctui_wm_git_log_reload(GIT_UI *ui) {
+  ui->log_stale = 0;
+  const ROW *r = ctui_wm_git_log_selected(ui);
+  snprintf(ui->reselect, sizeof ui->reselect, "%s", r ? r->c.hash : "");
+  ctui_wm_git_log_start(ui);
 }
 
 /* --- a commit --- */
 
 static void cv_done(CTUI_WM_GIT_JOB *j) {
-  g_cv_loading = 0;
-  g_cv.cut = j->cut;
+  GIT_UI *ui = j->ctx;
+  ui->cv_loading = 0;
+  ui->cv.cut = j->cut;
   if ((j->status != 0 && !j->cut) ||
-      ctui_wm_git_view_build(&g_cv, j->out.s ? j->out.s : "", j->out.len) !=
+      ctui_wm_git_view_build(&ui->cv, j->out.s ? j->out.s : "", j->out.len) !=
           0) {
-    ctui_wm_git_first_line(j->err, g_cv_err, sizeof g_cv_err);
-    if (!g_cv_err[0]) {
-      snprintf(g_cv_err, sizeof g_cv_err, "git show failed");
+    ctui_wm_git_first_line(j->err, ui->cv_err, sizeof ui->cv_err);
+    if (!ui->cv_err[0]) {
+      snprintf(ui->cv_err, sizeof ui->cv_err, "git show failed");
     }
   }
-  g_cv_stat0 = -1;
-  for (int i = 0; i < g_cv.line_count; i++) {
-    if (g_cv.lines[i].kind == CTUI_WM_GIT_L_STAT) {
-      g_cv_stat0 = i;
+  ui->cv_stat0 = -1;
+  for (int i = 0; i < ui->cv.line_count; i++) {
+    if (ui->cv.lines[i].kind == CTUI_WM_GIT_L_STAT) {
+      ui->cv_stat0 = i;
       break;
     }
   }
@@ -227,17 +208,17 @@ static void cv_done(CTUI_WM_GIT_JOB *j) {
 }
 
 /* the commit view is up on the page shown */
-int ctui_wm_git_cv_shown(void) {
-  return g_view == VIEW_COMMIT && g_page == g_cv_from;
+int ctui_wm_git_cv_shown(GIT_UI *ui) {
+  return ui->view == VIEW_COMMIT && ui->page == ui->cv_from;
 }
 
-void ctui_wm_git_commit_open(const char *hash) {
-  ctui_wm_git_view_free(&g_cv);
-  g_cv_err[0] = '\0';
-  g_cv_top = g_cv_hscroll = 0;
-  g_cv_stat0 = -1;
-  g_view = VIEW_COMMIT;
-  g_cv_from = g_page;
+void ctui_wm_git_commit_open(GIT_UI *ui, const char *hash) {
+  ctui_wm_git_view_free(&ui->cv);
+  ui->cv_err[0] = '\0';
+  ui->cv_top = ui->cv_hscroll = 0;
+  ui->cv_stat0 = -1;
+  ui->view = VIEW_COMMIT;
+  ui->cv_from = ui->page;
   const char *args[] = {"show",
                         "--patch",
                         "--diff-merges=first-parent",
@@ -247,48 +228,49 @@ void ctui_wm_git_commit_open(const char *hash) {
                         CTUI_WM_GIT_SHOW_FORMAT,
                         hash,
                         NULL};
-  g_cv_job.on_done = cv_done;
-  g_cv_job.out_max = SHOW_MAX;
-  if (ctui_wm_git_start(&g_cv_job, g_repo, args) != 0) {
-    snprintf(g_cv_err, sizeof g_cv_err, "%s", g_cv_job.err);
+  ui->cv_job.on_done = cv_done;
+  ui->cv_job.ctx = ui;
+  ui->cv_job.out_max = SHOW_MAX;
+  if (ctui_wm_git_start(&ui->cv_job, ui->repo, args) != 0) {
+    snprintf(ui->cv_err, sizeof ui->cv_err, "%s", ui->cv_job.err);
     return;
   }
-  g_cv_loading = 1;
+  ui->cv_loading = 1;
 }
 
-void ctui_wm_git_commit_close(void) {
-  ctui_wm_git_kill(&g_cv_job);
-  ctui_wm_git_view_free(&g_cv);
-  g_cv_loading = 0;
-  g_view = VIEW_LOG;
-  if (g_log_stale) {
-    ctui_wm_git_log_reload();
+void ctui_wm_git_commit_close(GIT_UI *ui) {
+  ctui_wm_git_kill(&ui->cv_job);
+  ctui_wm_git_view_free(&ui->cv);
+  ui->cv_loading = 0;
+  ui->view = VIEW_LOG;
+  if (ui->log_stale) {
+    ctui_wm_git_log_reload(ui);
   }
 }
 
-void ctui_wm_git_cv_scroll(int to) {
-  int max = g_cv.line_count - (g_cv_page > 0 ? g_cv_page : 1);
+void ctui_wm_git_cv_scroll(GIT_UI *ui, int to) {
+  int max = ui->cv.line_count - (ui->cv_page > 0 ? ui->cv_page : 1);
   to = to > max ? max : to;
-  g_cv_top = to < 0 ? 0 : to;
+  ui->cv_top = to < 0 ? 0 : to;
 }
 
 /* the file before or after the top line (dir -1 / 1) */
-void ctui_wm_git_cv_file(int dir) {
+void ctui_wm_git_cv_file(GIT_UI *ui, int dir) {
   int best = -1;
-  for (int i = 0; i < g_cv.file_count; i++) {
-    int l = g_cv.files[i].line;
-    if (dir > 0 && l > g_cv_top) {
+  for (int i = 0; i < ui->cv.file_count; i++) {
+    int l = ui->cv.files[i].line;
+    if (dir > 0 && l > ui->cv_top) {
       best = l;
       break;
     }
-    if (dir < 0 && l < g_cv_top) {
+    if (dir < 0 && l < ui->cv_top) {
       best = l;
     }
   }
   if (best >= 0) {
-    ctui_wm_git_cv_scroll(best);
+    ctui_wm_git_cv_scroll(ui, best);
   } else if (dir < 0) {
-    ctui_wm_git_cv_scroll(0);
+    ctui_wm_git_cv_scroll(ui, 0);
   }
 }
 

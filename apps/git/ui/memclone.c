@@ -22,84 +22,71 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
-typedef struct {
-  char name[256]; /* "owner/name" */
-  char dir[4096];
-  char url[512];
-  int done; /* cloned: 0 while cloning */
-} CLONE;
+typedef GIT_CLONE CLONE;
 
-static CLONE *g_clones;
-static int g_nclones;
-static char g_root[4096], g_base[4096]; /* ROOT, ROOT/PID ("" = none yet) */
-
-static CTUI_WM_GIT_JOB g_clone_job = {.fd = -1, .err_fd = -1};
-static int g_cloning = -1; /* into g_clones */
-static CTUI_WM_GIT_JOB g_keep_job = {.fd = -1, .err_fd = -1};
-static int g_keeping = -1;
-static char g_keep_dest[4096];
-
-/* a big one asked about first */
-static char g_ask_name[256], g_ask_url[512];
-static char g_ask_text[1024];
-
-static char g_keep_text[4096];
-static CTUI_ENTRY g_keep_entry = {.buf = g_keep_text,
-                                  .cap = sizeof g_keep_text,
-                                  .placeholder = "~/Projects/NAME"};
+/* the state's starting values (main.c's ui_init()) */
+void ctui_wm_git_mem_init(GIT_UI *ui) {
+  ui->mem.clone_job = ui->mem.keep_job =
+      (CTUI_WM_GIT_JOB){.fd = -1, .err_fd = -1};
+  ui->mem.cloning = ui->mem.keeping = -1;
+  ui->mem.keep_entry = (CTUI_ENTRY){.buf = ui->mem.keep_text,
+                                    .cap = sizeof ui->mem.keep_text,
+                                    .placeholder = "~/Projects/NAME"};
+}
 
 static int alive(long pid) {
   return kill((pid_t)pid, 0) == 0 || errno == EPERM;
 }
 
-void ctui_wm_git_mem_sweep(void) {
-  ctui_wm_gh_clone_root(g_root, sizeof g_root);
-  int n = ctui_wm_gh_clone_sweep(g_root, alive);
+void ctui_wm_git_mem_sweep(GIT_UI *ui) {
+  ctui_wm_gh_clone_root(ui->mem.root, sizeof ui->mem.root);
+  int n = ctui_wm_gh_clone_sweep(ui->mem.root, alive);
   if (n) {
     ctui_logf(E_INF, "[CTUI_WM:GIT] removed %d clone dir%s left behind", n,
               n == 1 ? "" : "s");
   }
 }
 
-static CLONE *find_name(const char *name) {
-  for (int i = 0; i < g_nclones; i++) {
-    if (!strcmp(g_clones[i].name, name)) {
-      return &g_clones[i];
+static CLONE *find_name(GIT_UI *ui, const char *name) {
+  for (int i = 0; i < ui->mem.nclones; i++) {
+    if (!strcmp(ui->mem.clones[i].name, name)) {
+      return &ui->mem.clones[i];
     }
   }
   return NULL;
 }
 
-static CLONE *find_dir(const char *dir) {
-  for (int i = 0; i < g_nclones; i++) {
-    if (!strcmp(g_clones[i].dir, dir)) {
-      return &g_clones[i];
+static CLONE *find_dir(GIT_UI *ui, const char *dir) {
+  for (int i = 0; i < ui->mem.nclones; i++) {
+    if (!strcmp(ui->mem.clones[i].dir, dir)) {
+      return &ui->mem.clones[i];
     }
   }
   return NULL;
 }
 
-const char *ctui_wm_git_mem_name(const char *path) {
-  const CLONE *c = find_dir(path);
+const char *ctui_wm_git_mem_name(GIT_UI *ui, const char *path) {
+  const CLONE *c = find_dir(ui, path);
   return c && c->done ? c->name : NULL;
 }
 
-int ctui_wm_git_mem_shown(void) {
-  return g_repo[0] && find_dir(g_repo) != NULL;
+int ctui_wm_git_mem_shown(GIT_UI *ui) {
+  return ui->repo[0] && find_dir(ui, ui->repo) != NULL;
 }
 
-static void drop(int i) {
-  ctui_wm_gh_rmtree(g_clones[i].dir);
-  g_clones[i] = g_clones[--g_nclones];
+static void drop(GIT_UI *ui, int i) {
+  ctui_wm_gh_rmtree(ui->mem.clones[i].dir);
+  ui->mem.clones[i] = ui->mem.clones[--ui->mem.nclones];
   /* the last one moved into i */
-  if (g_cloning == g_nclones) {
-    g_cloning = i;
+  if (ui->mem.cloning == ui->mem.nclones) {
+    ui->mem.cloning = i;
   }
-  if (g_keeping == g_nclones) {
-    g_keeping = i;
+  if (ui->mem.keeping == ui->mem.nclones) {
+    ui->mem.keeping = i;
   }
 }
 
+/* add_size()'s sum: nftw() takes no userdata, so it stays a global */
 static long long used_bytes;
 static int add_size(const char *path, const struct stat *st, int flag,
                     struct FTW *f) {
@@ -111,17 +98,18 @@ static int add_size(const char *path, const struct stat *st, int flag,
 }
 
 static void clone_done(CTUI_WM_GIT_JOB *j) {
-  int i = g_cloning;
-  g_cloning = -1;
+  GIT_UI *ui = j->ctx;
+  int i = ui->mem.cloning;
+  ui->mem.cloning = -1;
   if (i < 0) {
     return;
   }
-  CLONE *c = &g_clones[i];
+  CLONE *c = &ui->mem.clones[i];
   if (j->status != 0) {
     char why[300];
     ctui_wm_git_fail_line(j->tail, why, sizeof why);
-    ctui_wm_git_status(1, "%s: %s", c->name, why[0] ? why : "clone failed");
-    drop(i);
+    ctui_wm_git_status(ui, 1, "%s: %s", c->name, why[0] ? why : "clone failed");
+    drop(ui, i);
     ctui_wm_git_clear(j);
     return;
   }
@@ -133,153 +121,158 @@ static void clone_done(CTUI_WM_GIT_JOB *j) {
   ctui_wm_gh_size(used_bytes / 1024, size, sizeof size);
   ctui_logf(E_INF, "[CTUI_WM:GIT] cloned %s into %s (%s)", c->name, c->dir,
             size);
-  ctui_wm_git_repo_open(c->dir);
-  ctui_wm_git_status(0, "%s in memory (%s) \xc2\xb7 K keeps it as a clone",
+  ctui_wm_git_repo_open(ui, c->dir);
+  ctui_wm_git_status(ui, 0, "%s in memory (%s) \xc2\xb7 K keeps it as a clone",
                      c->name, size);
 }
 
 static void progress(CTUI_WM_GIT_JOB *j) { (void)j; /* redrawn: the tail */ }
 
-static void clone_start(const char *name, const char *url) {
-  if (g_cloning >= 0) {
+static void clone_start(GIT_UI *ui, const char *name, const char *url) {
+  if (ui->mem.cloning >= 0) {
     ctui_logf(E_INF, "[CTUI_WM:GIT] clone of %s stopped for %s",
-              g_clones[g_cloning].name, name);
-    ctui_wm_git_kill(&g_clone_job);
-    ctui_wm_git_clear(&g_clone_job);
-    int i = g_cloning;
-    g_cloning = -1;
-    drop(i);
+              ui->mem.clones[ui->mem.cloning].name, name);
+    ctui_wm_git_kill(&ui->mem.clone_job);
+    ctui_wm_git_clear(&ui->mem.clone_job);
+    int i = ui->mem.cloning;
+    ui->mem.cloning = -1;
+    drop(ui, i);
   }
-  if (!g_base[0]) {
-    snprintf(g_base, sizeof g_base, "%s/%ld", g_root, (long)getpid());
+  if (!ui->mem.base[0]) {
+    snprintf(ui->mem.base, sizeof ui->mem.base, "%s/%ld", ui->mem.root,
+             (long)getpid());
   }
   CLONE c = {0};
   const char *argv[12];
-  if (ctui_wm_gh_clone_dir(g_root, (long)getpid(), name, c.dir, sizeof c.dir) !=
-          0 ||
+  if (ctui_wm_gh_clone_dir(ui->mem.root, (long)getpid(), name, c.dir,
+                           sizeof c.dir) != 0 ||
       ctui_wm_gh_clone_args(url, c.dir, argv) != 0) {
-    ctui_wm_git_status(1, "can't clone %s", name);
+    ctui_wm_git_status(ui, 1, "can't clone %s", name);
     return;
   }
-  CLONE *grown = realloc(g_clones, (g_nclones + 1) * sizeof *grown);
+  size_t n = (size_t)ui->mem.nclones + 1;
+  CLONE *grown = realloc(ui->mem.clones, n * sizeof *grown);
   if (!grown) {
     return;
   }
-  g_clones = grown;
+  ui->mem.clones = grown;
   snprintf(c.name, sizeof c.name, "%s", name);
   snprintf(c.url, sizeof c.url, "%s", url);
   /* its parents: git makes only the last dir; 0700, it's the user's */
   char owner[4096];
   snprintf(owner, sizeof owner, "%s", c.dir);
   *strrchr(owner, '/') = '\0';
-  mkdir(g_root, 0700);
-  mkdir(g_base, 0700);
+  mkdir(ui->mem.root, 0700);
+  mkdir(ui->mem.base, 0700);
   mkdir(owner, 0700);
-  g_clones[g_nclones] = c;
-  g_clone_job.on_done = clone_done;
-  g_clone_job.on_err = progress;
-  if (ctui_wm_git_start(&g_clone_job, NULL, argv) != 0) {
-    ctui_wm_git_status(1, "%s", g_clone_job.err);
+  ui->mem.clones[ui->mem.nclones] = c;
+  ui->mem.clone_job.on_done = clone_done;
+  ui->mem.clone_job.ctx = ui;
+  ui->mem.clone_job.on_err = progress;
+  if (ctui_wm_git_start(&ui->mem.clone_job, NULL, argv) != 0) {
+    ctui_wm_git_status(ui, 1, "%s", ui->mem.clone_job.err);
     return;
   }
-  g_cloning = g_nclones++;
+  ui->mem.cloning = ui->mem.nclones++;
 }
 
-void ctui_wm_git_mem_clone(const CTUI_WM_GH_REPO *r) {
+void ctui_wm_git_mem_clone(GIT_UI *ui, const CTUI_WM_GH_REPO *r) {
   if (!r || !r->full_name || !r->html_url) {
     return;
   }
-  CLONE *c = find_name(r->full_name);
+  CLONE *c = find_name(ui, r->full_name);
   if (c && c->done) {
-    ctui_wm_git_repo_open(c->dir);
+    ctui_wm_git_repo_open(ui, c->dir);
     return;
   }
   if (c) {
-    ctui_wm_git_status(0, "still cloning %s", c->name);
+    ctui_wm_git_status(ui, 0, "still cloning %s", c->name);
     return;
   }
-  if (!g_root[0]) {
-    ctui_wm_gh_clone_root(g_root, sizeof g_root);
+  if (!ui->mem.root[0]) {
+    ctui_wm_gh_clone_root(ui->mem.root, sizeof ui->mem.root);
   }
   char parent[4096];
-  snprintf(parent, sizeof parent, "%s", g_root);
+  snprintf(parent, sizeof parent, "%s", ui->mem.root);
   *strrchr(parent, '/') = '\0';
   struct statvfs vs;
   unsigned long long avail = statvfs(parent, &vs) == 0
                                  ? (unsigned long long)vs.f_bavail * vs.f_frsize
                                  : ~0ull;
   if (!ctui_wm_gh_clone_big(r->size_kb, avail)) {
-    clone_start(r->full_name, r->html_url);
+    clone_start(ui, r->full_name, r->html_url);
     return;
   }
   char size[32], room[32];
   ctui_wm_gh_size(r->size_kb, size, sizeof size);
   ctui_wm_gh_size((long long)(avail / 1024), room, sizeof room);
-  snprintf(g_ask_name, sizeof g_ask_name, "%s", r->full_name);
-  snprintf(g_ask_url, sizeof g_ask_url, "%s", r->html_url);
-  snprintf(g_ask_text, sizeof g_ask_text,
+  snprintf(ui->mem.ask_name, sizeof ui->mem.ask_name, "%s", r->full_name);
+  snprintf(ui->mem.ask_url, sizeof ui->mem.ask_url, "%s", r->html_url);
+  snprintf(ui->mem.ask_text, sizeof ui->mem.ask_text,
            "%s is %s on GitHub, every version of every file. The clone "
            "takes its history without the files' contents (a fraction of "
            "that; a commit's files are fetched when shown), into memory: "
            "%s has %s free.",
            r->full_name, size, parent, room);
-  g_dlg_kind = DLG_CLONE;
-  g_dlg.title = "Clone into memory";
-  g_dlg.text = g_ask_text;
-  g_dlg.buttons[0] = "Clone";
-  g_dlg.buttons[1] = "Cancel";
-  g_dlg.button_count = 2;
-  g_dlg.width = 64;
-  g_dlg.entry = NULL;
-  g_dlg.focus = 1;
-  g_dlg.open = 1;
+  ui->dlg_kind = DLG_CLONE;
+  ui->dlg.title = "Clone into memory";
+  ui->dlg.text = ui->mem.ask_text;
+  ui->dlg.buttons[0] = "Clone";
+  ui->dlg.buttons[1] = "Cancel";
+  ui->dlg.button_count = 2;
+  ui->dlg.width = 64;
+  ui->dlg.entry = NULL;
+  ui->dlg.focus = 1;
+  ui->dlg.open = 1;
 }
 
-void ctui_wm_git_mem_asked(int pick) {
+void ctui_wm_git_mem_asked(GIT_UI *ui, int pick) {
   if (pick == 0) {
-    clone_start(g_ask_name, g_ask_url);
+    clone_start(ui, ui->mem.ask_name, ui->mem.ask_url);
   }
 }
 
 /* --- keeping one --- */
 
 static void keep_done(CTUI_WM_GIT_JOB *j) {
-  int i = g_keeping;
-  g_keeping = -1;
+  GIT_UI *ui = j->ctx;
+  int i = ui->mem.keeping;
+  ui->mem.keeping = -1;
   if (i < 0) {
     return;
   }
   char dest[4096];
-  snprintf(dest, sizeof dest, "%s", g_keep_dest);
+  snprintf(dest, sizeof dest, "%s", ui->mem.keep_dest);
   if (j->status != 0) {
     char why[300];
     ctui_wm_git_fail_line(j->tail, why, sizeof why);
-    ctui_wm_git_status(1, "keeping %s: %s", g_clones[i].name,
+    ctui_wm_git_status(ui, 1, "keeping %s: %s", ui->mem.clones[i].name,
                        why[0] ? why : "git clone failed");
     ctui_wm_git_clear(j);
     return;
   }
   ctui_wm_git_clear(j);
   char name[256], shown[4096];
-  snprintf(name, sizeof name, "%s", g_clones[i].name);
+  snprintf(name, sizeof name, "%s", ui->mem.clones[i].name);
   ctui_logf(E_INF, "[CTUI_WM:GIT] kept %s as %s", name, dest);
-  int was_open = !strcmp(g_repo, g_clones[i].dir);
-  drop(i);
-  ctui_wm_git_repos_scan();
+  int was_open = !strcmp(ui->repo, ui->mem.clones[i].dir);
+  drop(ui, i);
+  ctui_wm_git_repos_scan(ui);
   if (was_open) {
-    ctui_wm_git_repo_open(dest);
+    ctui_wm_git_repo_open(ui, dest);
   }
   ctui_wm_git_home_short(dest, shown, sizeof shown);
-  ctui_wm_git_status(0, "%s kept as %s", name, shown);
+  ctui_wm_git_status(ui, 0, "%s kept as %s", name, shown);
 }
 
-void ctui_wm_git_mem_keep_ask(void) {
-  const CLONE *c = find_dir(g_repo);
+void ctui_wm_git_mem_keep_ask(GIT_UI *ui) {
+  const CLONE *c = find_dir(ui, ui->repo);
   if (!c) {
     return;
   }
-  if (g_keeping >= 0) {
-    ctui_wm_git_status(0, "still keeping %s", g_clones[g_keeping].name);
+  if (ui->mem.keeping >= 0) {
+    ctui_wm_git_status(ui, 0, "still keeping %s",
+                       ui->mem.clones[ui->mem.keeping].name);
     return;
   }
   char projects[4096], fill[4096];
@@ -289,65 +282,65 @@ void ctui_wm_git_mem_keep_ask(void) {
   snprintf(fill, sizeof fill, "%s/%s",
            stat(projects, &st) == 0 && S_ISDIR(st.st_mode) ? "~/Projects" : "~",
            slash ? slash + 1 : c->name);
-  ctui_entry_set(&g_keep_entry, fill);
-  g_dlg_kind = DLG_KEEP;
-  g_dlg.title = "Keep the clone";
-  g_dlg.text = "Clones it for good into this dir (a new one), from the "
-               "one in memory, and checks it out: the files of older "
-               "commits are fetched when git wants them (a blobless "
-               "clone, as here).";
-  g_dlg.buttons[0] = "Keep";
-  g_dlg.buttons[1] = "Cancel";
-  g_dlg.button_count = 2;
-  g_dlg.width = 64;
-  g_dlg.entry = &g_keep_entry;
-  g_dlg.focus = 0;
-  g_dlg.open = 1;
+  ctui_entry_set(&ui->mem.keep_entry, fill);
+  ui->dlg_kind = DLG_KEEP;
+  ui->dlg.title = "Keep the clone";
+  ui->dlg.text = "Clones it for good into this dir (a new one), from the "
+                 "one in memory, and checks it out: the files of older "
+                 "commits are fetched when git wants them (a blobless "
+                 "clone, as here).";
+  ui->dlg.buttons[0] = "Keep";
+  ui->dlg.buttons[1] = "Cancel";
+  ui->dlg.button_count = 2;
+  ui->dlg.width = 64;
+  ui->dlg.entry = &ui->mem.keep_entry;
+  ui->dlg.focus = 0;
+  ui->dlg.open = 1;
 }
 
-void ctui_wm_git_mem_keep_done(int pick) {
-  const CLONE *c = find_dir(g_repo);
+void ctui_wm_git_mem_keep_done(GIT_UI *ui, int pick) {
+  const CLONE *c = find_dir(ui, ui->repo);
   if (pick != 0 || !c) {
     return;
   }
-  const char *t = g_keep_text;
+  const char *t = ui->mem.keep_text;
   while (*t == ' ') {
     t++;
   }
-  ctui_wm_git_tilde(t, g_keep_dest, sizeof g_keep_dest);
-  size_t n = strlen(g_keep_dest);
-  while (n > 1 && g_keep_dest[n - 1] == '/') {
-    g_keep_dest[--n] = '\0';
+  ctui_wm_git_tilde(t, ui->mem.keep_dest, sizeof ui->mem.keep_dest);
+  size_t n = strlen(ui->mem.keep_dest);
+  while (n > 1 && ui->mem.keep_dest[n - 1] == '/') {
+    ui->mem.keep_dest[--n] = '\0';
   }
-  if (g_keep_dest[0] != '/') {
-    ctui_wm_git_status(1, "a full path, please (~/… or /…)");
+  if (ui->mem.keep_dest[0] != '/') {
+    ctui_wm_git_status(ui, 1, "a full path, please (~/… or /…)");
     return;
   }
   struct stat st;
-  if (lstat(g_keep_dest, &st) == 0) {
-    ctui_wm_git_status(1, "%s is there already", t);
+  if (lstat(ui->mem.keep_dest, &st) == 0) {
+    ctui_wm_git_status(ui, 1, "%s is there already", t);
     return;
   }
   const char *argv[12];
-  if (ctui_wm_gh_keep_args(c->url, c->dir, g_keep_dest, argv) != 0) {
+  if (ctui_wm_gh_keep_args(c->url, c->dir, ui->mem.keep_dest, argv) != 0) {
     return;
   }
-  g_keep_job.on_done = keep_done;
-  g_keep_job.on_err = progress;
-  if (ctui_wm_git_start(&g_keep_job, NULL, argv) != 0) {
-    ctui_wm_git_status(1, "%s", g_keep_job.err);
+  ui->mem.keep_job.on_done = keep_done;
+  ui->mem.keep_job.ctx = ui;
+  ui->mem.keep_job.on_err = progress;
+  if (ctui_wm_git_start(&ui->mem.keep_job, NULL, argv) != 0) {
+    ctui_wm_git_status(ui, 1, "%s", ui->mem.keep_job.err);
     return;
   }
-  g_keeping = (int)(c - g_clones);
+  ui->mem.keeping = (int)(c - ui->mem.clones);
 }
 
 /* --- the status line, quitting --- */
 
-const char *ctui_wm_git_mem_line(void) {
-  static char line[512];
-  const CTUI_WM_GIT_JOB *j = g_cloning >= 0   ? &g_clone_job
-                             : g_keeping >= 0 ? &g_keep_job
-                                              : NULL;
+const char *ctui_wm_git_mem_line(GIT_UI *ui) {
+  const CTUI_WM_GIT_JOB *j = ui->mem.cloning >= 0   ? &ui->mem.clone_job
+                             : ui->mem.keeping >= 0 ? &ui->mem.keep_job
+                                                    : NULL;
   if (!j) {
     return NULL;
   }
@@ -359,23 +352,26 @@ const char *ctui_wm_git_mem_line(void) {
   if (!strncmp(last, "Cloning into", 12)) {
     last[0] = '\0';
   }
-  snprintf(line, sizeof line, "%s %s\xe2\x80\xa6 %s",
-           g_cloning >= 0 ? "cloning" : "keeping",
-           g_clones[g_cloning >= 0 ? g_cloning : g_keeping].name, last);
-  return line;
+  snprintf(
+      ui->mem.line, sizeof ui->mem.line, "%s %s\xe2\x80\xa6 %s",
+      ui->mem.cloning >= 0 ? "cloning" : "keeping",
+      ui->mem.clones[ui->mem.cloning >= 0 ? ui->mem.cloning : ui->mem.keeping]
+          .name,
+      last);
+  return ui->mem.line;
 }
 
-void ctui_wm_git_mem_free(void) {
-  ctui_wm_git_kill(&g_clone_job);
-  ctui_wm_git_clear(&g_clone_job);
-  ctui_wm_git_kill(&g_keep_job); /* git removes what it made */
-  ctui_wm_git_clear(&g_keep_job);
-  if (g_base[0] && ctui_wm_gh_rmtree(g_base) != 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:GIT] can't remove %s: %s", g_base,
+void ctui_wm_git_mem_free(GIT_UI *ui) {
+  ctui_wm_git_kill(&ui->mem.clone_job);
+  ctui_wm_git_clear(&ui->mem.clone_job);
+  ctui_wm_git_kill(&ui->mem.keep_job); /* git removes what it made */
+  ctui_wm_git_clear(&ui->mem.keep_job);
+  if (ui->mem.base[0] && ctui_wm_gh_rmtree(ui->mem.base) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:GIT] can't remove %s: %s", ui->mem.base,
               strerror(errno));
   }
-  free(g_clones);
-  g_clones = NULL;
-  g_nclones = 0;
-  g_cloning = g_keeping = -1;
+  free(ui->mem.clones);
+  ui->mem.clones = NULL;
+  ui->mem.nclones = 0;
+  ui->mem.cloning = ui->mem.keeping = -1;
 }

@@ -12,26 +12,28 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-#define LOADERS 4    /* repos read at once */
+#define LOADERS GIT_LOADERS
 #define SUB_LEVELS 4 /* submodules in submodules, this deep */
 
-REPO *g_repos;
-int g_repo_count, g_top_count;
-int *g_vis;
-static int g_vis_count;
-static struct {
-  CTUI_WM_GIT_JOB job;
-  int repo, stage;
-} g_loaders[LOADERS];
-static CTUI_TABLE_COLUMN g_repo_columns[] = {
+static const CTUI_TABLE_COLUMN REPO_COLUMNS[] = {
     {.title = "Repo"},
     {.title = "Branch", .width = 18},
     {.title = "Changes", .width = 14},
     {.title = "Sync", .width = 8},
     {.title = "Last", .width = 6, .align_right = 1},
 };
-CTUI_TABLE g_repo_table = {
-    .columns = g_repo_columns, .column_count = 5, .header = 1, .sort_col = -1};
+
+/* the state's starting values (main.c's ui_init()) */
+void ctui_wm_git_repos_init(GIT_UI *ui) {
+  ui->repo_table = (CTUI_TABLE){.columns = REPO_COLUMNS,
+                                .column_count = 5,
+                                .header = 1,
+                                .sort_col = -1,
+                                .cell = ctui_wm_git_repo_cell,
+                                .cell_icon = ctui_wm_git_repo_cell_icon,
+                                .row_fg = ctui_wm_git_repo_fg,
+                                .ctx = ui};
+}
 
 /* --- repos --- */
 
@@ -58,48 +60,52 @@ static int repo_cmp(const void *a, const void *b) {
   return strcasecmp(((const REPO *)a)->name, ((const REPO *)b)->name);
 }
 
-static void loader_next(int slot);
+static void loader_next(GIT_UI *ui, int slot);
 
 static void loader_done(CTUI_WM_GIT_JOB *j) {
-  int slot = (int)(intptr_t)j->ctx;
-  REPO *r = &g_repos[g_loaders[slot].repo];
-  if (g_loaders[slot].stage == 0) {
+  GIT_UI *ui = j->ctx;
+  int slot = 0;
+  while (slot < LOADERS - 1 && j != &ui->loaders[slot].job) {
+    slot++;
+  }
+  REPO *r = &ui->repos[ui->loaders[slot].repo];
+  if (ui->loaders[slot].stage == 0) {
     if (j->status != 0) {
       ctui_wm_git_first_line(j->err, r->err, sizeof r->err);
       r->state = -1;
       ctui_wm_git_clear(j);
-      loader_next(slot);
+      loader_next(ui, slot);
       return;
     }
     ctui_wm_git_status_sum(j->out.s ? j->out.s : "", j->out.len, &r->sum);
     ctui_wm_git_clear(j);
-    g_loaders[slot].stage = 1;
+    ui->loaders[slot].stage = 1;
     const char *args[] = {"log", "-1", "--format=%ct", NULL};
     if (ctui_wm_git_start(j, r->path, args) != 0) {
       r->state = 2;
-      loader_next(slot);
+      loader_next(ui, slot);
     }
     return;
   }
   r->last = j->status == 0 && j->out.s ? strtoll(j->out.s, NULL, 10) : 0;
   r->state = 2;
   ctui_wm_git_clear(j);
-  loader_next(slot);
+  loader_next(ui, slot);
 }
 
 /* the slot's next repo still waiting, if any */
-static void loader_next(int slot) {
-  for (int i = 0; i < g_repo_count; i++) {
-    REPO *r = &g_repos[i];
+static void loader_next(GIT_UI *ui, int slot) {
+  for (int i = 0; i < ui->repo_count; i++) {
+    REPO *r = &ui->repos[i];
     if (r->state != 0) {
       continue;
     }
     r->state = 1;
-    g_loaders[slot].repo = i;
-    g_loaders[slot].stage = 0;
-    CTUI_WM_GIT_JOB *j = &g_loaders[slot].job;
+    ui->loaders[slot].repo = i;
+    ui->loaders[slot].stage = 0;
+    CTUI_WM_GIT_JOB *j = &ui->loaders[slot].job;
     j->on_done = loader_done;
-    j->ctx = (void *)(intptr_t)slot;
+    j->ctx = ui;
     const char *args[] = {"status", "--porcelain=v2", "--branch", "-z", NULL};
     if (ctui_wm_git_start(j, r->path, args) != 0) {
       snprintf(r->err, sizeof r->err, "%.159s", j->err);
@@ -110,55 +116,55 @@ static void loader_next(int slot) {
   }
 }
 
-void ctui_wm_git_repos_free(void) {
+void ctui_wm_git_repos_free(GIT_UI *ui) {
   for (int s = 0; s < LOADERS; s++) {
-    ctui_wm_git_kill(&g_loaders[s].job);
-    ctui_wm_git_clear(&g_loaders[s].job);
+    ctui_wm_git_kill(&ui->loaders[s].job);
+    ctui_wm_git_clear(&ui->loaders[s].job);
   }
-  for (int i = 0; i < g_repo_count; i++) {
-    free(g_repos[i].path);
+  for (int i = 0; i < ui->repo_count; i++) {
+    free(ui->repos[i].path);
   }
-  free(g_repos);
-  g_repos = NULL;
-  g_repo_count = g_top_count = 0;
-  free(g_vis);
-  g_vis = NULL;
-  g_vis_count = 0;
+  free(ui->repos);
+  ui->repos = NULL;
+  ui->repo_count = ui->top_count = 0;
+  free(ui->vis);
+  ui->vis = NULL;
+  ui->vis_count = 0;
 }
 
 /* the rows shown: the top-level repos, a submodule when every repo above
  * it is open */
-static void vis_build(void) {
-  free(g_vis);
-  g_vis = calloc(g_repo_count ? g_repo_count : 1, sizeof *g_vis);
-  g_vis_count = 0;
-  for (int i = 0; g_vis && i < g_repo_count; i++) {
+static void vis_build(GIT_UI *ui) {
+  free(ui->vis);
+  ui->vis = calloc(ui->repo_count ? ui->repo_count : 1, sizeof *ui->vis);
+  ui->vis_count = 0;
+  for (int i = 0; ui->vis && i < ui->repo_count; i++) {
     int shown = 1;
-    for (int p = g_repos[i].parent; p >= 0; p = g_repos[p].parent) {
-      shown &= g_repos[p].open;
+    for (int p = ui->repos[i].parent; p >= 0; p = ui->repos[p].parent) {
+      shown &= ui->repos[p].open;
     }
     if (shown) {
-      g_vis[g_vis_count++] = i;
+      ui->vis[ui->vis_count++] = i;
     }
   }
-  g_repo_table.count = g_vis_count;
+  ui->repo_table.count = ui->vis_count;
 }
 
-REPO *ctui_wm_git_repo_selected(void) {
-  int row = g_repo_table.selected;
-  return row >= 0 && row < g_vis_count ? &g_repos[g_vis[row]] : NULL;
+REPO *ctui_wm_git_repo_selected(GIT_UI *ui) {
+  int row = ui->repo_table.selected;
+  return row >= 0 && row < ui->vis_count ? &ui->repos[ui->vis[row]] : NULL;
 }
 
 /* repo i's submodules open or closed; the selection stays on it */
-void ctui_wm_git_repo_fold(int i, int open) {
-  if (!g_repos[i].kids || g_repos[i].open == open) {
+void ctui_wm_git_repo_fold(GIT_UI *ui, int i, int open) {
+  if (!ui->repos[i].kids || ui->repos[i].open == open) {
     return;
   }
-  g_repos[i].open = open;
-  vis_build();
-  for (int r = 0; r < g_vis_count; r++) {
-    if (g_vis[r] == i) {
-      ctui_table_select(&g_repo_table, r);
+  ui->repos[i].open = open;
+  vis_build(ui);
+  for (int r = 0; r < ui->vis_count; r++) {
+    if (ui->vis[r] == i) {
+      ctui_table_select(&ui->repo_table, r);
     }
   }
 }
@@ -217,21 +223,21 @@ static void root_mark(int **root_of, int *lost, int from, int count, int root) {
 
 /* the config's "git": {"scan": [dirs], "depth": N, "repos": [dirs]};
  * without it ~/Projects, else ~, two levels down */
-void ctui_wm_git_repos_scan(void) {
+void ctui_wm_git_repos_scan(GIT_UI *ui) {
   char sel[4096] = "";
-  if (ctui_wm_git_repo_selected()) {
-    snprintf(sel, sizeof sel, "%s", ctui_wm_git_repo_selected()->path);
+  if (ctui_wm_git_repo_selected(ui)) {
+    snprintf(sel, sizeof sel, "%s", ctui_wm_git_repo_selected(ui)->path);
   }
   /* which were open: they stay open */
-  char **opened = calloc(g_repo_count + 1, sizeof *opened);
+  char **opened = calloc(ui->repo_count + 1, sizeof *opened);
   int nopened = 0;
-  for (int i = 0; opened && i < g_repo_count; i++) {
-    if (g_repos[i].open) {
-      opened[nopened++] = strdup(g_repos[i].path);
+  for (int i = 0; opened && i < ui->repo_count; i++) {
+    if (ui->repos[i].open) {
+      opened[nopened++] = strdup(ui->repos[i].path);
     }
   }
-  ctui_wm_git_repos_free();
-  const CTUI_JSON *git = g_cfg ? g_cfg->git : NULL;
+  ctui_wm_git_repos_free(ui);
+  const CTUI_JSON *git = ui->cfg ? ui->cfg->git : NULL;
   const CTUI_JSON *scan = ctui_json_get(git, "scan");
   const CTUI_JSON *extra = ctui_json_get(git, "repos");
   long long depth = ctui_json_llong(ctui_json_get(git, "depth"), 2);
@@ -276,12 +282,12 @@ void ctui_wm_git_repos_scan(void) {
     ctui_wm_git_scan(dir, 0, &paths, &count, &cap);
     root_mark(&root_of, &lost, from, count, -1);
   }
-  g_repos = calloc(count ? count : 1, sizeof *g_repos);
-  for (int i = 0; g_repos && i < count; i++) {
-    REPO *r = &g_repos[g_repo_count];
+  ui->repos = calloc(count ? count : 1, sizeof *ui->repos);
+  for (int i = 0; ui->repos && i < count; i++) {
+    REPO *r = &ui->repos[ui->repo_count];
     int dup = 0;
-    for (int k = 0; k < g_repo_count; k++) {
-      dup |= !strcmp(g_repos[k].path, paths[i]);
+    for (int k = 0; k < ui->repo_count; k++) {
+      dup |= !strcmp(ui->repos[k].path, paths[i]);
     }
     if (dup) {
       free(paths[i]);
@@ -295,7 +301,7 @@ void ctui_wm_git_repos_scan(void) {
     } else {
       ctui_wm_git_home_short(r->path, r->name, sizeof r->name);
     }
-    g_repo_count++;
+    ui->repo_count++;
   }
   for (int i = 0; i < nroots; i++) {
     free((char *)roots[i]);
@@ -303,14 +309,14 @@ void ctui_wm_git_repos_scan(void) {
   free(roots);
   free(root_of);
   free(paths);
-  if (g_repo_count) {
-    qsort(g_repos, g_repo_count, sizeof *g_repos, repo_cmp);
+  if (ui->repo_count) {
+    qsort(ui->repos, ui->repo_count, sizeof *ui->repos, repo_cmp);
   }
   /* the tree: each repo, then its submodules */
-  g_top_count = g_repo_count;
-  int tcap = g_repo_count + 8, n = 0;
+  ui->top_count = ui->repo_count;
+  int tcap = ui->repo_count + 8, n = 0;
   REPO *tree = calloc(tcap, sizeof *tree);
-  for (int i = 0; tree && i < g_top_count; i++) {
+  for (int i = 0; tree && i < ui->top_count; i++) {
     /* the submodules before it may have taken the room left */
     if (n == tcap) {
       REPO *nt = realloc(tree, (size_t)(tcap * 2) * sizeof *nt);
@@ -322,37 +328,38 @@ void ctui_wm_git_repos_scan(void) {
       tree = nt;
       tcap *= 2;
     }
-    tree[n] = g_repos[i];
+    tree[n] = ui->repos[i];
     tree[n].parent = -1;
     tree[n].leaf = 0;
     n++;
     subs_add(&tree, &n, &tcap, n - 1);
   }
   if (tree) {
-    free(g_repos);
-    g_repos = tree;
-    g_repo_count = n;
+    free(ui->repos);
+    ui->repos = tree;
+    ui->repo_count = n;
   }
-  for (int i = 0; i < g_repo_count; i++) {
+  for (int i = 0; i < ui->repo_count; i++) {
     for (int k = 0; k < nopened; k++) {
-      g_repos[i].open |= g_repos[i].kids && !strcmp(g_repos[i].path, opened[k]);
+      ui->repos[i].open |=
+          ui->repos[i].kids && !strcmp(ui->repos[i].path, opened[k]);
     }
   }
   for (int k = 0; k < nopened; k++) {
     free(opened[k]);
   }
   free(opened);
-  vis_build();
+  vis_build(ui);
   int at = 0;
-  for (int r = 0; r < g_vis_count; r++) {
-    if (!strcmp(g_repos[g_vis[r]].path, sel)) {
+  for (int r = 0; r < ui->vis_count; r++) {
+    if (!strcmp(ui->repos[ui->vis[r]].path, sel)) {
       at = r;
     }
   }
-  ctui_table_select(&g_repo_table, at);
+  ctui_table_select(&ui->repo_table, at);
   for (int s = 0; s < LOADERS; s++) {
-    loader_next(s);
+    loader_next(ui, s);
   }
-  ctui_logf(E_INF, "[CTUI_WM:GIT] %d repos found, %d submodules", g_top_count,
-            g_repo_count - g_top_count);
+  ctui_logf(E_INF, "[CTUI_WM:GIT] %d repos found, %d submodules", ui->top_count,
+            ui->repo_count - ui->top_count);
 }
