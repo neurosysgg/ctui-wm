@@ -5,6 +5,7 @@
 
 #include "ctui.h"
 #include "look/look.h"
+#include "look/picto.h"
 #include "widgets/style.h" /* ctui's */
 
 /* a path's room here: PATH_MAX, without asking every includer for the
@@ -117,6 +118,17 @@ void ctui_wm_appshell_list_row(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
 /* an etched line across cols cells of row from col (a rule between a
  * message's headers and its text): the caller leaves the cells blank */
 int ctui_wm_appshell_groove(CTUI_WIDGET *self, int row, int col, int cols);
+
+/* pictogram p (value of max its state; off: greyed) over the 2 cells of
+ * row from col on the cells' own background, its accent part in tint
+ * (0xRRGGBB, or -1 for the look's accent): 2, or
+ * when it isn't drawn here (no look, outside kitty, max_w < 2) text in
+ * fg / bg cut to max_w, and its width (0 for NULL: a table's cell_icon,
+ * whose cell then shows its text) */
+int ctui_wm_appshell_picto(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                           int col, int max_w, CTUI_LOOK_PICTO p, int value,
+                           int max, int off, long tint, const char *text,
+                           unsigned char fg, unsigned char bg);
 
 /* the face behind a row of tabs (or buttons), cols cells of row from col */
 int ctui_wm_appshell_bar(CTUI_WIDGET *self, int row, int col, int cols);

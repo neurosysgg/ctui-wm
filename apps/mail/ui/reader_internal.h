@@ -167,6 +167,9 @@ void ctui_wm_mail_rd_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_rd_main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_rd_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+int ctui_wm_mail_rd_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
+                              CTUI_COMPOSITOR *comp, int line, int x, int w,
+                              const CTUI_CELL *pen);
 const char *ctui_wm_mail_rd_cell(void *ctx, int row, int col, char *scratch,
                                  size_t cap);
 unsigned char ctui_wm_mail_rd_fg(void *ctx, int row);

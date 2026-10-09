@@ -1914,6 +1914,58 @@ Estimate: a session each.
 
 ## Session log
 
+Session 175: **apps in the look v3: step 2 committed, step 3 built
+(new pictograms)**. The user confirmed step 2: ctui 116fad1 pushed,
+ctui-wm 5918da4 (step 2's files and doc hunks only; the parked Qobuz
+work stays uncommitted beside it). Step 3 built, then user-confirmed
+("confirmed working") and committed with ctui d17da92 pushed.
+- ctui (d17da92): thirteen pictograms appended (look/picto.h):
+  `ENVELOPE`, `STAR` (warm), `REPLY`, `FORWARDED` (its mirror),
+  `FOLDER` (1 of 1: open, the front flap down), `INBOX` / `SENT` (a tray,
+  an arrow in / out), `DRAFTS` (a sheet and a pencil), `ARCHIVE`,
+  `JUNK` (the envelope crossed in the accent), `TRASH`, `DOT` (a light
+  in the accent, tinted by its user; 0 of 1 a ring) and `EXPANDER` (95's
+  tree box, 1 of 1 a minus). Art templates gained `+` (the dot's fill)
+  and `|` (the plus's upright). `CTUI_LOOK_CTL_BARE`: no panel behind a
+  control (win95 paints its face behind every control, a silver square
+  on an app's dark list otherwise); dropped from the key where it
+  changes nothing. look_test 4 new; 918/0.
+- appshell: `ctui_wm_appshell_picto()` -- a pictogram (state, off,
+  tint) over 2 cells, bare; the glyph text without a look, or 0 for a
+  table's cell_icon (its cell's text then shows).
+- Wired: **mail** (the mark column through cell_icon: unread envelope,
+  star, reply / forward arrows tinted a mid blue that shows on the dark
+  list as on the face; the sidebar's account ▸▾ as expanders, each
+  folder's pictogram before its label and a space: inbox, drafts, sent,
+  archive, junk (its cross red), trash, flagged a star, the rest a
+  folder, open when shown), **feeds** (list: star, unread a blue dot, an
+  episode a note, greyed until fetched, ↓ while it loads stays text;
+  sidebar: Starred's star, folders' expanders), **git** (the repo tree's
+  expanders: in a look the cell is the name and cell_icon draws the
+  indent and the box; ghbrowse's tree), **vms** (the State column's
+  light: green running, amber paused / shutting down / suspended, red
+  crashed, a grey ring off; the column 3 wider in a look; the current
+  snapshot's dot), **audio** (the header: recording the red dot, armed
+  its ring, else a play or a greyed stop chip, bare).
+- Left out: mail's attachment clip (a summary doesn't know: BODYSTRUCTURE
+  in the list fetch and the header cache's format first); settings' ✗
+  marks (they sit in ctui form hints and dialog text: a hook there
+  first); audio's source picker ● (the current choice: a radio's job);
+  feeds' Services ⟳ and its ●○ (radios).
+- Checked headless (sway + kitty + grim, a scratch pictogram sheet of
+  all three looks on the face and the accent): git win95, mail win95 /
+  nt-dark / flat against tools/mail_fake.py, feeds win95 against a local
+  RSS file, vms win95 (both machines off: rings), audio flat. Tests
+  5050/0, SAN 5050/0; ctui-mus check: builds warning-free against
+  ../ctui, 1228/0 in 40 suites, pty_harness dumps identical to its pinned
+  ctui. **Lint only partly ran**: the machine's clang 22.1.8 can't load
+  llvm-libs 23.1.1's libLLVM (a partial upgrade), so clang's warnings,
+  the analyzer and clang-format fail (the analyzer's findings show as
+  "gone"); cppcheck ran, 0 new. Rerun `make lint` once clang matches.
+- For the user's eye: 16 px art at 1x in 2 cells is small (inbox and
+  sent tell apart by a 3 px arrow); the feeds' Starred star sits against
+  its label (it covers "★ ", no space after).
+
 Session 174: **apps in the look v3, step 2: ctui's tables and tabs ask
 the look; file icons in ctui-files** (the user: "continue with the apps
 looks work"). Built, uncommitted for the user's look; ctui 116fad1 is

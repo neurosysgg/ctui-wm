@@ -4,7 +4,7 @@
  * "apps" section's validation in config.c; the config's "look" as the
  * style's control hook (a form's toggle and slider drawn, or glyphs; a
  * textview's scrollbar); the apps' own chrome (tabs, a window, a list
- * box, a splitter, a groove). */
+ * box, a splitter, a groove, a pictogram). */
 #define _GNU_SOURCE
 
 #include "app/appshell.h"
@@ -185,6 +185,7 @@ static int role_ink(const CTUI_CELL *c, const CTUI_LOOK *l, int role) {
  * button in it, a pane rule, a groove */
 static CTUI_WM_APPSHELL *g_csh;
 static int g_drawn[6];
+static int g_picto[2]; /* a tinted dot, one with no text */
 
 static void chrome_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_csh->style;
@@ -204,6 +205,12 @@ static void chrome_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     ctui_widget_puts(self, comp, 5, 6, " Undo ", st->fg, st->bg);
   }
   g_drawn[5] = ctui_wm_appshell_groove(self, 9, 0, self->w);
+  g_picto[0] = ctui_wm_appshell_picto(self, comp, 6, 1, 4, CTUI_LOOK_PICTO_DOT,
+                                      1, 1, 0, 0xd02020L, "\xe2\x97\x8f",
+                                      st->fg, st->bg);
+  g_picto[1] = ctui_wm_appshell_picto(self, comp, 6, 34, 4,
+                                      CTUI_LOOK_PICTO_EXPANDER, 0, 1, 0, -1,
+                                      NULL, st->fg, st->bg);
 }
 
 static void test_chrome(CTUI_WM_APPSHELL *sh) {
@@ -247,8 +254,17 @@ static void test_chrome(CTUI_WM_APPSHELL *sh) {
   CTUI_TEST_ASSERT(role_ink(&cell[0 * cols + 2], l, CTUI_LOOK_TEXT) &&
                        role_ink(&cell[0 * cols + 8], l, CTUI_LOOK_TEXT),
                    "the tabs' labels in the look's text");
+  CTUI_TEST_ASSERT(g_picto[0] == 2 && g_picto[1] == 2 &&
+                       ctui_test_cell(screen, 6, 1) == 0x10EEEE &&
+                       ctui_test_cell(screen, 6, 2) == 0x10EEEE &&
+                       ctui_test_cell(screen, 6, 35) == 0x10EEEE,
+                   "pictograms: 2 cells each, tinted or not");
   ctui_icon_enable(0);
   ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(g_picto[0] == 1 && g_picto[1] == 0 &&
+                       ctui_test_row_contains(screen, 6, "\xe2\x97\x8f"),
+                   "no pictograms drawn: the glyph (1 cell), or nothing for "
+                   "a table's text to follow");
   CTUI_TEST_ASSERT(!g_drawn[0] && !g_drawn[2] && !g_drawn[3] && !g_drawn[4] &&
                        !g_drawn[5] &&
                        ctui_test_row_contains(screen, 1, "\xe2\x95\xad") &&

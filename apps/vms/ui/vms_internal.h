@@ -233,6 +233,9 @@ void ctui_wm_vms_table_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_vms_pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_vms_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_vms_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+int ctui_wm_vms_snap_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
+                                CTUI_COMPOSITOR *comp, int line, int x, int w,
+                                const CTUI_CELL *pen);
 const char *ctui_wm_vms_snap_cell(void *ctx, int row, int col, char *scratch,
                                   size_t cap);
 const char *ctui_wm_vms_net_cell(void *ctx, int row, int col, char *scratch,
@@ -243,6 +246,9 @@ const char *ctui_wm_vms_vol_cell(void *ctx, int row, int col, char *scratch,
                                  size_t cap);
 unsigned char ctui_wm_vms_obj_row_fg(void *ctx, int row);
 unsigned char ctui_wm_vms_snap_row_fg(void *ctx, int row);
+int ctui_wm_vms_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
+                           CTUI_COMPOSITOR *comp, int line, int x, int w,
+                           const CTUI_CELL *pen);
 const char *ctui_wm_vms_cell(void *ctx, int row, int col, char *scratch,
                              size_t cap);
 unsigned char ctui_wm_vms_row_fg(void *ctx, int row);

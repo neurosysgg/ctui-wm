@@ -3,6 +3,8 @@
 
 #include "vms_internal.h"
 
+#include "look/drawn.h"
+
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -715,6 +717,21 @@ static const char *doing(CTUI_WM_VMS_ACTION a) {
   }
 }
 
+/* in a look: the current snapshot's dot, its indent before it */
+int ctui_wm_vms_snap_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
+                               CTUI_COMPOSITOR *comp, int line, int x, int w,
+                               const CTUI_CELL *pen) {
+  (void)ctx;
+  const CTUI_WM_VMS_SNAP *sn = &g_snaps[row];
+  int in = 2 * (sn->depth > 8 ? 8 : sn->depth);
+  if (col != 0 || !sn->current || !ctui_drawn_on() || w < in + 2) {
+    return 0;
+  }
+  ctui_wm_appshell_picto(self, comp, line, x + in, 2, CTUI_LOOK_PICTO_DOT, 0,
+                         0, 0, -1, "\xe2\x97\x8f", pen->fg, pen->bg);
+  return in + 2; /* the text's indent drawn here */
+}
+
 const char *ctui_wm_vms_snap_cell(void *ctx, int row, int col, char *scratch,
                                   size_t cap) {
   (void)ctx;
@@ -723,7 +740,8 @@ const char *ctui_wm_vms_snap_cell(void *ctx, int row, int col, char *scratch,
   case 0: {
     int indent = sn->depth > 8 ? 8 : sn->depth;
     snprintf(scratch, cap, "%*s%s%s", indent * 2, "",
-             sn->current ? "\xe2\x97\x8f " : "", sn->name);
+             sn->current && !ctui_drawn_on() ? "\xe2\x97\x8f " : "",
+             sn->name);
     return scratch;
   }
   case 1:
@@ -861,6 +879,26 @@ const char *ctui_wm_vms_cell(void *ctx, int row, int col, char *scratch,
   }
   }
   return "";
+}
+
+/* in a look: the State column's light, its colour state_fg's; a machine
+ * that isn't running a ring */
+int ctui_wm_vms_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
+                          CTUI_COMPOSITOR *comp, int line, int x, int w,
+                          const CTUI_CELL *pen) {
+  (void)ctx;
+  const CTUI_WM_VM *vm = &g_v.vms[row];
+  if (col != 1 || !ctui_drawn_on() || w < 3) {
+    return 0;
+  }
+  unsigned char fg = state_fg(vm);
+  long tint = fg == CTUI_COLOR_GREEN    ? 0x2eb82eL
+              : fg == CTUI_COLOR_YELLOW ? 0xe8b010L
+              : fg == CTUI_COLOR_RED    ? 0xd83030L
+                                        : -1;
+  int n = ctui_wm_appshell_picto(self, comp, line, x, w, CTUI_LOOK_PICTO_DOT,
+                                 fg != 0, 1, !fg, tint, NULL, pen->fg, pen->bg);
+  return n ? n + 1 : 0; /* and a space */
 }
 
 unsigned char ctui_wm_vms_row_fg(void *ctx, int row) {

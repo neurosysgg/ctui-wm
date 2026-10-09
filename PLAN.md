@@ -6,18 +6,25 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-09, session 174)
+## State (2026-10-09, session 175)
+
+Session 175 (HISTORY.md): **apps in the look v3 steps 2 and 3
+user-confirmed and committed** (step 2: ctui 116fad1, ctui-wm 5918da4;
+step 3: ctui d17da92 pushed, the bump committed with it): thirteen new
+pictograms (mail's marks and folders, a star, a dot light, a tree's
+expander) and a bare control flag in ctui; mail, feeds, git, vms and
+audio draw them (`ctui_wm_appshell_picto`). ctui-mus check passed.
+Lint only partly ran (the machine's clang 22 against llvm-libs 23:
+rerun `make lint` once clang works). **Next: step 4** (METER for
+ctui-audio's record meter, then a sparkline for vms' CPU; plan first).
 
 Session 174 (HISTORY.md): **apps in the look v3 step 2 built,
-uncommitted for the user's look** (ctui 116fad1 committed locally in
-../ctui, not pushed; the submodule checked out on it): ctui's tables ask
+user-confirmed (session 175) and committed 5918da4**: ctui's tables ask
 the look for their headers (raised buttons) and cursor row (the accent
 bar; an unfocused pane's on the face), its tabs for 95 tabs and a
 sidebar's selection; `CTUI_TABLE.cell_icon`, through which ctui-files
 shows the theme's file-type icons (filtered by the look as the
-launcher's). ctui-mus check passed. **Next: the user's look; on their
-go push ctui, commit the bump with this; then step 3** (new
-pictograms).
+launcher's).
 
 Session 173 (HISTORY.md): **apps in the look v3 surveyed, step 1
 built, user-confirmed and committed**: what each app draws itself
@@ -1592,6 +1599,12 @@ it doesn't -> rebase the patch onto the new tag in ../kitty, export it
 (`git format-patch -1`), bump pkgver, `updpkgsums`, `makepkg -sir`.
 Either way, with the new kitty installed (and ../kitty on its tag), the
 "kitty as the spec" checks (session 81), each exit 1 on a difference:
+**Step 3, as built (session 175):** see HISTORY.md session 175 (13
+pictograms, a bare flag; mail, feeds, git, vms, audio). Left out: mail's
+attachment clip (needs BODYSTRUCTURE in the list fetch and the header
+cache), settings' ✗ marks (inside ctui form hints / dialog text: needs a
+hook there), radios (audio's picker, feeds' services).
+
 in ../ctui `tools/gen_utf8_props.py --check` (after bumping its
 UNICODE_VERSION to the one kitty's char-props-data.h names),
 `tools/check_widths.py`, `tools/check_kitty_protocol.py`; here

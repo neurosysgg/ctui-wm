@@ -215,7 +215,7 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     row.w = w;
     fill(&row, comp, r, 0, bg);
     char label[600], count[24] = "";
-    int indent = 0, bold = open, err = 0, gone = 0;
+    int indent = 0, bold = open, err = 0, gone = 0, folded = 0;
     unsigned char fg = st->fg;
     int n = ctui_wm_feeds_rd_side_unread(sr);
     switch (sr->kind) {
@@ -229,7 +229,7 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       fg = st->mark_fg;
       break;
     case SRC_FOLDER: {
-      int folded = 1;
+      folded = 1;
       for (int k = i + 1; k < g_nside; k++) {
         if (g_side[k].kind == SRC_FEED && g_side[k].folder == sr->folder) {
           folded = 0;
@@ -283,6 +283,12 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     } else {
       ctui_widget_puts_cell(&row, comp, r, indent + 1, label, (size_t)-1, &c);
     }
+    if (sr->kind == SRC_STAR || sr->kind == SRC_FOLDER) {
+      ctui_wm_appshell_picto(
+          &row, comp, r, indent + 1, room,
+          sr->kind == SRC_STAR ? CTUI_LOOK_PICTO_STAR : CTUI_LOOK_PICTO_EXPANDER,
+          !folded, 1, 0, -1, NULL, fg, bg);
+    }
     if (cw && w - cw - 1 > indent) {
       int x = w - cw - 1;
       if (count[0]) {
@@ -307,6 +313,37 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* --- the list --- */
 
 static int one_feed(void) { return g_src_kind == SRC_FEED; }
+
+/* column 0's pictogram (in a look): starred, unread, an episode kept or
+ * there to fetch; one downloading keeps its ↓ */
+static int cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
+                     CTUI_COMPOSITOR *comp, int line, int x, int w,
+                     const CTUI_CELL *pen) {
+  (void)ctx;
+  CTUI_WM_FEEDS_FEED *f;
+  CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(row, &f);
+  if (col != 0 || !it) {
+    return 0;
+  }
+  CTUI_LOOK_PICTO p = CTUI_LOOK_PICTO_NONE;
+  int pct, off = 0;
+  if (it->flags & CTUI_WM_FEEDS_STAR) {
+    p = CTUI_LOOK_PICTO_STAR;
+  } else if (!(it->flags & CTUI_WM_FEEDS_READ)) {
+    p = CTUI_LOOK_PICTO_DOT;
+  } else if (it->enc_url) {
+    int m = ctui_wm_feeds_rd_media_state(it, &pct);
+    p = m == MEDIA_LOADING ? CTUI_LOOK_PICTO_NONE : CTUI_LOOK_PICTO_NOTE;
+    off = m != CTUI_WM_FEEDS_MEDIA_DONE;
+  }
+  if (p == CTUI_LOOK_PICTO_NONE) {
+    return 0;
+  }
+  /* unread: a blue that shows on a dark list as on the face */
+  return ctui_wm_appshell_picto(self, comp, line, x, w, p, 0, 0, off,
+                                p == CTUI_LOOK_PICTO_DOT ? 0x4a7fd8L : -1, NULL,
+                                pen->fg, pen->bg);
+}
 
 static const char *cell(void *ctx, int row, int col, char *scratch,
                         size_t cap) {
@@ -396,6 +433,7 @@ static void list_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   g_list.column_count = one_feed() ? 3 : 4;
   g_list.count = g_nrefs;
   g_list.cell = cell;
+  g_list.cell_icon = cell_icon;
   g_list.row_fg = row_fg;
   CTUI_WIDGET tw = *self;
   tw.widget_data = &g_list;

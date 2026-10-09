@@ -187,6 +187,7 @@ int main(int argc, char **argv) {
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
 
   g_repo_table.cell = ctui_wm_git_repo_cell;
+  g_repo_table.cell_icon = ctui_wm_git_repo_cell_icon;
   g_repo_table.row_fg = ctui_wm_git_repo_fg;
   g_repo_table.style = &g_sh.style;
   g_log_table.style = &g_sh.style;

@@ -261,6 +261,9 @@ void ctui_wm_git_body_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_git_full_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_git_status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+int ctui_wm_git_repo_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
+                               CTUI_COMPOSITOR *comp, int line, int x, int w,
+                               const CTUI_CELL *pen);
 const char *ctui_wm_git_repo_cell(void *ctx, int row, int col, char *scratch,
                                   size_t cap);
 unsigned char ctui_wm_git_repo_fg(void *ctx, int row);

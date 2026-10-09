@@ -1536,6 +1536,7 @@ int ctui_wm_mail_ui_reader(const char *profile_arg) {
   ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   g_list.cell = ctui_wm_mail_rd_cell;
+  g_list.cell_icon = ctui_wm_mail_rd_cell_icon;
   g_list.row_fg = ctui_wm_mail_rd_fg;
   g_list.style = &g_sh.style;
   g_list.header = 1;

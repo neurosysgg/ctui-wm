@@ -4,11 +4,17 @@
 
 #include "ui/reader_internal.h"
 
+#include "look/drawn.h"
+
 #include "mime.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+
+/* marks' colours that show on a dark list as on the face */
+#define ARROW_BLUE 0x4a7fd8L
+#define JUNK_RED 0xd03030L
 
 #define ATT_SHOWN 4 /* attachment lines under a message's headers */
 
@@ -121,6 +127,27 @@ void ctui_wm_mail_rd_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 /* --- the sidebar --- */
 
+static CTUI_LOOK_PICTO folder_picto(const CTUI_WM_MAIL_FOLDER *f) {
+  switch (f->special) {
+  case CTUI_WM_MAIL_F_INBOX:
+    return CTUI_LOOK_PICTO_INBOX;
+  case CTUI_WM_MAIL_F_DRAFTS:
+    return CTUI_LOOK_PICTO_DRAFTS;
+  case CTUI_WM_MAIL_F_SENT:
+    return CTUI_LOOK_PICTO_SENT;
+  case CTUI_WM_MAIL_F_ARCHIVE:
+    return CTUI_LOOK_PICTO_ARCHIVE;
+  case CTUI_WM_MAIL_F_JUNK:
+    return CTUI_LOOK_PICTO_JUNK;
+  case CTUI_WM_MAIL_F_TRASH:
+    return CTUI_LOOK_PICTO_TRASH;
+  case CTUI_WM_MAIL_F_FLAGGED:
+    return CTUI_LOOK_PICTO_STAR;
+  default:
+    return CTUI_LOOK_PICTO_FOLDER;
+  }
+}
+
 void ctui_wm_mail_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   if (g_writing) {
@@ -167,6 +194,9 @@ void ctui_wm_mail_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         ctui_widget_puts(&row, comp, r, (tw < room ? tw : room), mark,
                          hot ? st->sel_fg : st->error_fg, bg);
       }
+      /* over the ▸ / ▾ and its space, in a look */
+      ctui_wm_appshell_picto(&row, comp, r, 0, w, CTUI_LOOK_PICTO_EXPANDER,
+                             !a->closed, 1, 0, -1, NULL, c.fg, bg);
       continue;
     }
     const CTUI_WM_MAIL_FOLDER *f = &a->folders[sr.folder];
@@ -187,6 +217,15 @@ void ctui_wm_mail_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     CTUI_CELL c = {
         .fg = fg, .bg = bg, .attr = f->unseen > 0 || open ? CTUI_ATTR_BOLD : 0};
     int room = w - indent - (cw ? cw + 2 : 1);
+    if (ctui_drawn_on() && room > 3 + 4 &&
+        ctui_wm_appshell_picto(&row, comp, r, indent, room, folder_picto(f),
+                               open, 1, 0,
+                               f->special == CTUI_WM_MAIL_F_JUNK ? JUNK_RED
+                                                                 : -1,
+                               NULL, fg, bg)) {
+      indent += 3; /* and a space */
+      room -= 3;
+    }
     char label[300];
     snprintf(label, sizeof label, "%s", f->label);
     if (ctui_utf8_width(label) > room) {
@@ -215,6 +254,46 @@ static int sent_like(const char *box) {
 /* the hits of several folders get a Folder column before the date */
 static int folder_col(void) { return g_search && g_nhit_boxes > 1; }
 
+/* a line's mark: its glyph, its pictogram in *p */
+static const char *mark(const CTUI_WM_MAIL_SUMMARY *m, CTUI_LOOK_PICTO *p) {
+  static const struct {
+    unsigned flag;
+    CTUI_LOOK_PICTO picto;
+    const char *glyph;
+  } MARKS[] = {
+      {CTUI_WM_MAIL_SEEN, CTUI_LOOK_PICTO_ENVELOPE, "\xe2\x97\x8f"}, /* unless */
+      {CTUI_WM_MAIL_FLAGGED, CTUI_LOOK_PICTO_STAR, "\xe2\x98\x85"},
+      {CTUI_WM_MAIL_ANSWERED, CTUI_LOOK_PICTO_REPLY, "\xe2\x86\xa9"},
+      {CTUI_WM_MAIL_FORWARDED, CTUI_LOOK_PICTO_FORWARDED, "\xe2\x86\x92"},
+  };
+  for (size_t i = 0; i < sizeof MARKS / sizeof MARKS[0]; i++) {
+    if (!(m->flags & MARKS[i].flag) == (i == 0)) {
+      if (p) {
+        *p = MARKS[i].picto;
+      }
+      return MARKS[i].glyph;
+    }
+  }
+  return "";
+}
+
+/* the mark column's pictogram (in a look) */
+int ctui_wm_mail_rd_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
+                              CTUI_COMPOSITOR *comp, int line, int x, int w,
+                              const CTUI_CELL *pen) {
+  (void)ctx;
+  const CTUI_WM_MAIL_SUMMARY *m = ctui_wm_mail_rd_row(row);
+  CTUI_LOOK_PICTO p = CTUI_LOOK_PICTO_NONE;
+  if (col != 0 || !m || !mark(m, &p)[0]) {
+    return 0;
+  }
+  long tint = p == CTUI_LOOK_PICTO_REPLY || p == CTUI_LOOK_PICTO_FORWARDED
+                  ? ARROW_BLUE
+                  : -1;
+  return ctui_wm_appshell_picto(self, comp, line, x, w, p, 0, 0, 0, tint, NULL,
+                                pen->fg, pen->bg);
+}
+
 const char *ctui_wm_mail_rd_cell(void *ctx, int row, int col, char *scratch,
                                  size_t cap) {
   (void)ctx;
@@ -224,11 +303,7 @@ const char *ctui_wm_mail_rd_cell(void *ctx, int row, int col, char *scratch,
   }
   switch (col) {
   case 0:
-    return !(m->flags & CTUI_WM_MAIL_SEEN)     ? "\xe2\x97\x8f"
-           : m->flags & CTUI_WM_MAIL_FLAGGED   ? "\xe2\x98\x85"
-           : m->flags & CTUI_WM_MAIL_ANSWERED  ? "\xe2\x86\xa9"
-           : m->flags & CTUI_WM_MAIL_FORWARDED ? "\xe2\x86\x92"
-                                               : "";
+    return mark(m, NULL);
   case 1:
     return sent_like(ctui_wm_mail_rd_row_box(row)) && m->to[0] ? m->to
                                                                : m->from;

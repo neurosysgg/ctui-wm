@@ -4,6 +4,8 @@
 
 #include "git_internal.h"
 
+#include "look/drawn.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -189,12 +191,32 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
+/* in a look, a repo with submodules: its indent and the expander */
+int ctui_wm_git_repo_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
+                               CTUI_COMPOSITOR *comp, int line, int x, int w,
+                               const CTUI_CELL *pen) {
+  (void)ctx;
+  const REPO *r = &g_repos[g_vis[row]];
+  int in = 2 * r->level;
+  if (col != 0 || !r->kids || !ctui_drawn_on() || w < in + 2) {
+    return 0;
+  }
+  ctui_wm_appshell_picto(self, comp, line, x + in, 2, CTUI_LOOK_PICTO_EXPANDER,
+                         r->open, 1, 0, -1,
+                         r->open ? "\xe2\x96\xbe" : "\xe2\x96\xb8",
+                         pen->fg, pen->bg);
+  return in + 2;
+}
+
 const char *ctui_wm_git_repo_cell(void *ctx, int row, int col, char *scratch,
                                   size_t cap) {
   (void)ctx;
   const REPO *r = &g_repos[g_vis[row]];
   switch (col) {
   case 0:
+    if (r->kids && ctui_drawn_on()) {
+      return r->name + r->leaf; /* the rest is the cell_icon's */
+    }
     /* the tree: two columns a level, ▸/▾ where there are submodules */
     snprintf(scratch, cap, "%*s%s%s", 2 * r->level, "",
              !r->kids  ? "  "

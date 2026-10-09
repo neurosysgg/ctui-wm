@@ -12,6 +12,8 @@
 
 #include "vms_internal.h"
 
+#include "look/drawn.h"
+
 #include "virtev.h"
 
 #include <stdarg.h>
@@ -222,9 +224,11 @@ int main(int argc, char **argv) {
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
 
   g_table.cell = ctui_wm_vms_cell;
+  g_table.cell_icon = ctui_wm_vms_cell_icon;
   g_table.row_fg = ctui_wm_vms_row_fg;
   g_table.style = &g_sh.style;
   g_snap_table.cell = ctui_wm_vms_snap_cell;
+  g_snap_table.cell_icon = ctui_wm_vms_snap_cell_icon;
   g_snap_table.row_fg = ctui_wm_vms_snap_row_fg;
   g_snap_table.style = &g_sh.style;
   g_net_table.cell = ctui_wm_vms_net_cell;
@@ -262,6 +266,9 @@ int main(int argc, char **argv) {
     return 1;
   }
   ctui_wm_appshell_setup(&g_sh, &g_app, &g_header_w);
+  if (ctui_drawn_on()) {
+    g_columns[1].width += CTUI_DRAWN_PICTO_COLS + 1; /* its light */
+  }
   ctui_wm_appshell_title("Virtual Machines");
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_header_w,
                       ctui_wm_vms_on_key);

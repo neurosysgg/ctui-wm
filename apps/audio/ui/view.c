@@ -8,6 +8,7 @@
 #include "audio_internal.h"
 
 #include "core/gfx.h"
+#include "look/drawn.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -99,11 +100,19 @@ void ctui_wm_audio_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                       : g_monitoring ? "\xe2\x97\x89"
                       : g_playing    ? "\xe2\x96\xb6"
                                      : "\xe2\x96\xa0";
-  ctui_widget_puts(self, comp, 0, 1, state,
-                   g_recording                 ? st->error_fg
-                   : g_monitoring || g_playing ? st->mark_fg
-                                               : st->dim_fg,
-                   st->bg);
+  unsigned char fg = g_recording                 ? st->error_fg
+                     : g_monitoring || g_playing ? st->mark_fg
+                                                 : st->dim_fg;
+  /* in a look: the red light (a ring while armed), else play / stop */
+  if (g_recording || g_monitoring) {
+    ctui_wm_appshell_picto(self, comp, 0, 1, 2, CTUI_LOOK_PICTO_DOT,
+                           g_recording, 1, 0, 0xd02020L, state, fg, st->bg);
+  } else {
+    ctui_drawn_chip(self, comp, 0, 1,
+                    g_playing ? CTUI_LOOK_GLYPH_PLAY : CTUI_LOOK_GLYPH_STOP,
+                    CTUI_LOOK_CTL_BARE | (g_playing ? 0 : CTUI_LOOK_CTL_OFF),
+                    state, 2, fg, st->bg);
+  }
   int x = 3;
   int right = self->w - 1; /* the meter, then the progress, end here */
   if (g_recording || g_monitoring) {
