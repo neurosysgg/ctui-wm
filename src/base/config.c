@@ -840,9 +840,9 @@ char *ctui_wm_config_read(const char *path) { return read_file(path); }
 
 /* ctui-top's "top" (apps/top/plist.h has the sort names too) */
 static int check_top(const CTUI_JSON *top, char *why, size_t cap) {
-  static const char *const boxes[] = {"cpu", "mem", "net", "procs"};
-  static const char *const sorts[] = {"pid",     "user", "cpu", "mem",
-                                      "threads", "io",   "name"};
+  static const char *const boxes[] = {"cpu", "mem", "net", "procs", "gpu"};
+  static const char *const sorts[] = {"pid",  "user", "cpu", "mem", "threads",
+                                      "io",   "name", "gpu"};
   if (!top) {
     return 0;
   }
@@ -868,7 +868,8 @@ static int check_top(const CTUI_JSON *top, char *why, size_t cap) {
       ok |= !strcmp(n, boxes[k]);
     }
     if (!ok) {
-      snprintf(why, cap, "\"boxes\": \"cpu\", \"mem\", \"net\" or \"procs\"");
+      snprintf(why, cap,
+               "\"boxes\": \"cpu\", \"mem\", \"net\", \"procs\" or \"gpu\"");
       return -1;
     }
   }
@@ -881,7 +882,7 @@ static int check_top(const CTUI_JSON *top, char *why, size_t cap) {
     }
     if (!ok) {
       snprintf(why, cap,
-               "\"sort\": pid, user, cpu, mem, threads, io or name");
+               "\"sort\": pid, user, cpu, mem, threads, io, name or gpu");
       return -1;
     }
   }

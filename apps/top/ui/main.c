@@ -28,6 +28,8 @@ CTUI_WM_TOP_RING g_cpu_hist, g_cpu_kern, g_mem_hist;
 CTUI_WM_TOP_RING *g_core_hist;
 int g_core_hist_n;
 CTUI_WM_TOP_RATES g_rx, g_tx;
+int g_gpu;
+CTUI_WM_TOP_RING g_gpu_hist, g_gpu_mem_hist;
 CTUI_TIMER *g_tick;
 CTUI_WIDGET g_boxes_w, g_table_w, g_status_w, g_props_w, g_menu_w, g_dlg_w;
 
@@ -119,6 +121,13 @@ static void push_history(void) {
     ctui_wm_top_ring_push(&g_mem_hist, (double)g_t.mem.used * 100.0 /
                                            (double)g_t.mem.total);
   }
+  if (g_gpu >= g_t.gpus.n) {
+    g_gpu = 0;
+  }
+  if (g_gpu < g_t.gpus.n) {
+    ctui_wm_top_ring_push(&g_gpu_hist, g_t.gpus.gpu[g_gpu].load);
+    ctui_wm_top_ring_push(&g_gpu_mem_hist, g_t.gpus.gpu[g_gpu].mem_load);
+  }
   pick_net();
   const CTUI_WM_TOP_NET *n = ctui_wm_top_net_shown();
   if (n) {
@@ -138,9 +147,9 @@ void ctui_wm_top_tick_now(void) {
 static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   (void)ev;
-  int disks = g_t.ndisks;
+  int disks = g_t.ndisks, gpus = g_t.gpus.n;
   ctui_wm_top_tick_now();
-  if (disks != g_t.ndisks) {
+  if (disks != g_t.ndisks || !gpus != !g_t.gpus.n) {
     ctui_wm_top_relayout();
   }
   return 1;
@@ -158,7 +167,8 @@ static void boxes_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->y = 0;
   self->w = comp->cols;
   self->h = comp->rows > 1 ? comp->rows - 1 : 0;
-  ctui_wm_top_layout(self->h, self->w, g_shown, g_t.ndisks, g_box);
+  unsigned shown = g_t.gpus.n ? g_shown : g_shown & ~(1u << CTUI_WM_TOP_BOX_GPU);
+  ctui_wm_top_layout(self->h, self->w, shown, g_t.ndisks, g_box);
 }
 
 static void status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -181,13 +191,14 @@ static void configure(void) {
   }
   const CTUI_JSON *boxes = ctui_json_get(top, "boxes");
   if (boxes && boxes->type == CTUI_JSON_ARRAY) {
-    static const char *const names[] = {"cpu", "mem", "net", "procs"};
+    static const char *const names[] = {"cpu", "mem", "net", "procs", "gpu"};
     static const int bits[] = {CTUI_WM_TOP_BOX_CPU, CTUI_WM_TOP_BOX_MEM,
-                               CTUI_WM_TOP_BOX_NET, CTUI_WM_TOP_BOX_PROCS};
+                               CTUI_WM_TOP_BOX_NET, CTUI_WM_TOP_BOX_PROCS,
+                               CTUI_WM_TOP_BOX_GPU};
     g_shown = 0;
     for (int i = 0; i < boxes->count; i++) {
       const char *n = ctui_json_str(&boxes->items[i], "");
-      for (int k = 0; k < 4; k++) {
+      for (int k = 0; k < 5; k++) {
         if (!strcmp(n, names[k])) {
           g_shown |= 1u << bits[k];
         }
@@ -290,6 +301,29 @@ static void dump(const CTUI_WM_TOP *t, int nprocs) {
            human(k->tx, d, sizeof d),
            human(k->tx_rate > 0 ? (unsigned long long)k->tx_rate : 0, e,
                  sizeof e));
+  }
+  for (int i = 0; i < t->gpus.n; i++) {
+    const CTUI_WM_TOP_GPU *g = &t->gpus.gpu[i];
+    printf("gpu %s (%s): load %.0f%% memctl %.0f%% vram %s/%s %.0f°C "
+           "%.1f/%.0f W %d/%d MHz fan %d%%\n",
+           g->name, g->kind, g->load, g->mem_load,
+           human(g->vram_used > 0 ? (unsigned long long)g->vram_used : 0, a,
+                 sizeof a),
+           human(g->vram_total > 0 ? (unsigned long long)g->vram_total : 0, b,
+                 sizeof b),
+           g->temp_c, g->power_w, g->power_limit_w, g->clock_mhz,
+           g->mem_clock_mhz, g->fan_pct);
+  }
+  if (t->gpus.n) {
+    printf("on a gpu:");
+    for (int i = 0; i < t->gpus.nprocs; i++) {
+      const CTUI_WM_TOP_GPU_PROC *gp = &t->gpus.procs[i];
+      const CTUI_WM_TOP_PROC *p = ctui_wm_top_proc(t, gp->pid);
+      printf(" %s(%d)%s", p ? p->comm : "?", gp->pid,
+             gp->vram >= 0 ? human((unsigned long long)gp->vram, a, sizeof a)
+                           : "");
+    }
+    printf("\n");
   }
   printf("procs %d, running %d\n", t->nprocs, t->procs_running);
   const CTUI_WM_TOP_PROC **v = malloc((size_t)(t->nprocs + 1) * sizeof *v);
@@ -426,6 +460,13 @@ int main(int argc, char **argv) {
   ctui_wm_top_free(&g_t);
   ctui_wm_config_free(g_cfg);
   return 0;
+}
+
+void ctui_wm_top_next_gpu(void) {
+  if (g_t.gpus.n > 1) {
+    g_gpu = (g_gpu + 1) % g_t.gpus.n;
+    g_gpu_hist.count = g_gpu_mem_hist.count = 0; /* its history starts now */
+  }
 }
 
 void ctui_wm_top_every(int ms) {

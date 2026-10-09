@@ -6,14 +6,15 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { COL_PID, COL_USER, COL_CPU, COL_MEM, COL_THR, COL_IO, COL_STATE,
-       COL_CMD, COLS };
+enum { COL_PID, COL_USER, COL_CPU, COL_MEM, COL_GPU, COL_THR, COL_IO,
+       COL_STATE, COL_CMD, COLS };
 
 static CTUI_TABLE_COLUMN g_columns[COLS] = {
     {.title = "PID", .width = 7, .align_right = 1},
     {.title = "User", .width = 9},
     {.title = "CPU", .width = 6, .align_right = 1},
     {.title = "Memory", .width = 7, .align_right = 1},
+    {.title = "GPU", .width = 6, .align_right = 1},
     {.title = "Thr", .width = 4, .align_right = 1},
     {.title = "I/O", .width = 7, .align_right = 1},
     {.title = "S", .width = 1},
@@ -22,12 +23,14 @@ static CTUI_TABLE_COLUMN g_columns[COLS] = {
 /* the sort key each column's header picks (-1: none) */
 static const int COL_SORT[COLS] = {
     CTUI_WM_TOP_SORT_PID,     CTUI_WM_TOP_SORT_USER, CTUI_WM_TOP_SORT_CPU,
-    CTUI_WM_TOP_SORT_MEM,     CTUI_WM_TOP_SORT_THREADS,
+    CTUI_WM_TOP_SORT_MEM,     CTUI_WM_TOP_SORT_GPU,
+    CTUI_WM_TOP_SORT_THREADS,
     CTUI_WM_TOP_SORT_IO,      -1,
     CTUI_WM_TOP_SORT_NAME};
 
-/* the columns shown (a narrow table drops I/O and threads, then the user
- * and the state: the command keeps its room), as indexes into g_columns */
+/* the columns shown (a narrow table drops I/O and threads, then the GPU's,
+ * then the user and the state: the command keeps its room), as indexes
+ * into g_columns */
 static CTUI_TABLE_COLUMN g_shown_cols[COLS];
 static int g_col_of[COLS];
 
@@ -37,7 +40,9 @@ CTUI_TABLE g_table = {
 static void pick_columns(int w) {
   int n = 0;
   for (int c = 0; c < COLS; c++) {
-    int drop = (w < 76 && (c == COL_IO || c == COL_THR)) ||
+    /* the GPU's column only when there's a card */
+    int drop = (c == COL_GPU && (!g_t.gpus.n || w < 66)) ||
+               (w < 76 && (c == COL_IO || c == COL_THR)) ||
                (w < 56 && (c == COL_USER || c == COL_STATE));
     if (!drop) {
       g_col_of[n] = c;
@@ -75,6 +80,15 @@ static const char *cell(void *ctx, int row, int col, char *s, size_t cap) {
   case COL_MEM:
     ctui_wm_top_bytes(g_pl.tree ? (double)g_pl.info[row].rss : (double)p->rss,
                       s, cap);
+    return s;
+  case COL_GPU:
+    if (!p->on_gpu) {
+      return "";
+    }
+    if (p->gpu_mem < 0) {
+      return "\xe2\x97\x8f"; /* ●: on it, the amount unknown */
+    }
+    ctui_wm_top_bytes((double)p->gpu_mem, s, cap);
     return s;
   case COL_THR:
     snprintf(s, cap, "%d", p->threads);

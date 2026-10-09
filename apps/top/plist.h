@@ -17,6 +17,7 @@ enum {
   CTUI_WM_TOP_SORT_THREADS,
   CTUI_WM_TOP_SORT_IO,
   CTUI_WM_TOP_SORT_NAME,
+  CTUI_WM_TOP_SORT_GPU, /* its VRAM, then whether it's on a GPU at all */
   CTUI_WM_TOP_SORTS,
 };
 

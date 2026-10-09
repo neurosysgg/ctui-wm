@@ -26,6 +26,7 @@ void ctui_wm_top_init(CTUI_WM_TOP *t, const char *root) {
 }
 
 void ctui_wm_top_free(CTUI_WM_TOP *t) {
+  ctui_wm_top_gpus_free(&t->gpus);
   free(t->cpu.cores);
   free(t->disks);
   free(t->nets);
@@ -84,6 +85,7 @@ void ctui_wm_top_sample(CTUI_WM_TOP *t, long long now_ms) {
   ctui_wm_top_sample_disks(t, dt_s);
   ctui_wm_top_sample_nets(t, dt_s);
   ctui_wm_top_sample_procs(t, dt_s);
+  ctui_wm_top_sample_gpus(t);
   t->samples++;
 }
 
@@ -233,4 +235,19 @@ void ctui_wm_top_sample_nets(CTUI_WM_TOP *t, double dt_s) {
   free(t->nets);
   t->nets = v;
   t->nnets = v ? n : 0;
+}
+
+/* the GPUs */
+
+void ctui_wm_top_sample_gpus(CTUI_WM_TOP *t) {
+  if (t->no_gpu) {
+    return;
+  }
+  ctui_wm_top_gpus_sample(&t->gpus, t->root);
+  for (int i = 0; i < t->nprocs; i++) {
+    const CTUI_WM_TOP_GPU_PROC *g = ctui_wm_top_gpu_proc(&t->gpus,
+                                                         t->procs[i].pid);
+    t->procs[i].on_gpu = g != NULL;
+    t->procs[i].gpu_mem = g ? g->vram : -1;
+  }
 }

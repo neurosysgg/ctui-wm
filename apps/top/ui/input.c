@@ -43,7 +43,8 @@ static const char HELP[] =
     "s / S                  sort by the next / previous column\n"
     "r                      reverse the order\n"
     "u                      your processes only, or everyone's\n"
-    "1 2 3 4                CPU, memory + disks, network, processes\n"
+    "1 2 3 4 5              CPU, memory + disks, network, processes, GPU\n"
+    "g                      the GPU box's next card\n"
     "i / I                  the network's next / previous interface\n"
     "+ / -                  a slower / faster tick\n"
     "q                      quit\n"
@@ -445,6 +446,12 @@ int ctui_wm_top_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   case '4':
     toggle_box(CTUI_WM_TOP_BOX_PROCS);
     return 1;
+  case '5':
+    toggle_box(CTUI_WM_TOP_BOX_GPU);
+    return 1;
+  case 'g':
+    ctui_wm_top_next_gpu();
+    return 1;
   case '+':
     ctui_wm_top_every(g_every_ms < 1000 ? g_every_ms * 2 : g_every_ms + 1000);
     return 1;
@@ -519,7 +526,7 @@ void ctui_wm_top_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     snprintf(line, sizeof line,
              " Enter properties \xc2\xb7 Del end \xc2\xb7 m menu \xc2\xb7 t "
              "tree \xc2\xb7 / filter \xc2\xb7 s sort \xc2\xb7 u yours \xc2\xb7 "
-             "1-4 boxes \xc2\xb7 ? help \xc2\xb7 q quit");
+             "1-5 boxes \xc2\xb7 ? help \xc2\xb7 q quit");
   }
   ctui_widget_puts_cut(self, comp, 0, 0, line, self->w,
                        g_msg[0] && g_msg_err ? st->error_fg : st->fg, st->bg);

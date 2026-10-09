@@ -525,7 +525,8 @@ static void history(void) {
 
 static void arrangement(void) {
   CTUI_WM_TOP_RECT b[CTUI_WM_TOP_BOXES];
-  ctui_wm_top_layout(60, 200, CTUI_WM_TOP_SHOW_ALL, 3, b);
+  const unsigned all = CTUI_WM_TOP_SHOW_ALL & ~(1u << CTUI_WM_TOP_BOX_GPU);
+  ctui_wm_top_layout(60, 200, all, 3, b);
   const CTUI_WM_TOP_RECT *cpu = &b[CTUI_WM_TOP_BOX_CPU],
                          *mem = &b[CTUI_WM_TOP_BOX_MEM],
                          *dk = &b[CTUI_WM_TOP_BOX_DISKS],
@@ -545,8 +546,7 @@ static void arrangement(void) {
   CTUI_TEST_ASSERT(pr->row == 0 && pr->rows == 60 && pr->col == 0 &&
                        pr->cols == 200 && !b[CTUI_WM_TOP_BOX_CPU].rows,
                    "one box alone: the whole screen");
-  ctui_wm_top_layout(60, 200, CTUI_WM_TOP_SHOW_ALL & ~(1u << CTUI_WM_TOP_BOX_PROCS),
-                     3, b);
+  ctui_wm_top_layout(60, 200, all & ~(1u << CTUI_WM_TOP_BOX_PROCS), 3, b);
   CTUI_TEST_ASSERT(mem->cols == 200 && net->cols == 200 && !pr->rows,
                    "no processes: the left side takes the width");
   ctui_wm_top_layout(60, 200, 1u << CTUI_WM_TOP_BOX_MEM, 3, b);
@@ -622,6 +622,17 @@ static void process_rows(void) {
   CTUI_TEST_ASSERT(procs[pl.rows[0]].pid == 1 && procs[pl.rows[4]].pid == 50,
                    "by memory");
 
+  for (int i = 0; i < 5; i++) {
+    procs[i].gpu_mem = -1; /* as the collector leaves them */
+  }
+  procs[3].on_gpu = 1;
+  procs[1].on_gpu = 1;
+  procs[1].gpu_mem = 2000;
+  pl.sort = CTUI_WM_TOP_SORT_GPU;
+  pl.desc = 1;
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(procs[pl.rows[0]].pid == 20 && procs[pl.rows[1]].pid == 40,
+                   "by GPU: its VRAM first, then on one at all");
   snprintf(pl.filter, sizeof pl.filter, "ZEN");
   ctui_wm_top_plist_build(&pl, &t);
   CTUI_TEST_ASSERT(pl.count == 1 && procs[pl.rows[0]].pid == 20,
@@ -842,6 +853,175 @@ static void actions(void) {
   ctui_wm_top_free(&t);
 }
 
+/* a fake NVML: one card, two processes (one known in both lists) */
+static int f_ok(void) { return 0; }
+static int f_count(unsigned int *n) {
+  *n = 1;
+  return 0;
+}
+static int f_handle(unsigned int i, CTUI_WM_TOP_NVML_DEV *d) {
+  *d = (CTUI_WM_TOP_NVML_DEV)(size_t)(i + 1);
+  return 0;
+}
+static int f_name(CTUI_WM_TOP_NVML_DEV d, char *out, unsigned int len) {
+  (void)d;
+  snprintf(out, len, "Fake RTX");
+  return 0;
+}
+static int f_util(CTUI_WM_TOP_NVML_DEV d, CTUI_WM_TOP_NVML_UTIL *u) {
+  (void)d;
+  u->gpu = 33;
+  u->memory = 12;
+  return 0;
+}
+static int f_mem(CTUI_WM_TOP_NVML_DEV d, CTUI_WM_TOP_NVML_MEM *m) {
+  (void)d;
+  m->total = 8ull << 30;
+  m->used = 1200ull << 20; /* with the reserved part */
+  m->free = m->total - m->used;
+  return 0;
+}
+static unsigned int g_mem2_version;
+static int f_mem2(CTUI_WM_TOP_NVML_DEV d, CTUI_WM_TOP_NVML_MEM2 *m) {
+  (void)d;
+  g_mem2_version = m->version;
+  m->total = 8ull << 30;
+  m->reserved = 321ull << 20;
+  m->used = 868ull << 20;
+  return 0;
+}
+static int f_temp(CTUI_WM_TOP_NVML_DEV d, int sensor, unsigned int *c) {
+  (void)d;
+  *c = sensor == 0 ? 48 : 0;
+  return 0;
+}
+static int f_power(CTUI_WM_TOP_NVML_DEV d, unsigned int *mw) {
+  (void)d;
+  *mw = 33940;
+  return 0;
+}
+static int f_limit(CTUI_WM_TOP_NVML_DEV d, unsigned int *mw) {
+  (void)d;
+  *mw = 310000;
+  return 0;
+}
+static int f_clock(CTUI_WM_TOP_NVML_DEV d, int type, unsigned int *mhz) {
+  (void)d;
+  *mhz = type == 0 ? 225 : 810;
+  return 0;
+}
+static int f_nofan(CTUI_WM_TOP_NVML_DEV d, unsigned int *pct) {
+  (void)d;
+  (void)pct;
+  return 3; /* NVML_ERROR_NOT_SUPPORTED */
+}
+static int f_gprocs(CTUI_WM_TOP_NVML_DEV d, unsigned int *n,
+                    CTUI_WM_TOP_NVML_PROC *out) {
+  (void)d;
+  out[0] = (CTUI_WM_TOP_NVML_PROC){.pid = 1, .used = 64ull << 20};
+  out[1] = (CTUI_WM_TOP_NVML_PROC){.pid = 300, .used = ~0ull};
+  *n = 2;
+  return 0;
+}
+static int f_cprocs(CTUI_WM_TOP_NVML_DEV d, unsigned int *n,
+                    CTUI_WM_TOP_NVML_PROC *out) {
+  (void)d;
+  out[0] = (CTUI_WM_TOP_NVML_PROC){.pid = 1, .used = 1ull << 30};
+  *n = 1;
+  return 0;
+}
+
+static void gpus(void) {
+  static const CTUI_WM_TOP_NVML fake = {
+      .init = f_ok,     .shutdown = f_ok,   .count = f_count,
+      .handle = f_handle, .name = f_name,   .util = f_util,
+      .mem = f_mem,     .mem2 = f_mem2,     .temp = f_temp,
+      .power = f_power, .limit = f_limit,   .clock = f_clock,
+      .fan = f_nofan,   .gprocs = f_gprocs, .cprocs = f_cprocs};
+  /* put() writes under g_root: a root of its own there, the template
+   * back afterwards for the fixture */
+  char saved[sizeof g_root];
+  memcpy(saved, g_root, sizeof saved);
+  CTUI_TEST_ASSERT(mkdtemp(g_root) != NULL, "a scratch root for the GPUs");
+  const char *root = g_root;
+  /* one amdgpu card and a connector beside it */
+  put("sys/class/drm/card0/device/gpu_busy_percent", "57\n");
+  put("sys/class/drm/card0/device/mem_busy_percent", "20\n");
+  put("sys/class/drm/card0/device/mem_info_vram_used", "1073741824\n");
+  put("sys/class/drm/card0/device/mem_info_vram_total", "17179869184\n");
+  put("sys/class/drm/card0/device/product_name", "Radeon Fake\n");
+  put("sys/class/drm/card0/device/hwmon/hwmon4/temp1_input", "61000\n");
+  put("sys/class/drm/card0/device/hwmon/hwmon4/power1_average", "45000000\n");
+  put("sys/class/drm/card0/device/hwmon/hwmon4/power1_cap", "200000000\n");
+  put("sys/class/drm/card0/device/hwmon/hwmon4/freq1_input", "2100000000\n");
+  put("sys/class/drm/card0/device/hwmon/hwmon4/pwm1", "128\n");
+  put("sys/class/drm/card0-DP-1/status", "connected\n");
+  put("sys/class/drm/card1/device/vendor", "0x8086\n"); /* not amdgpu */
+
+  CTUI_WM_TOP_GPUS g;
+  memset(&g, 0, sizeof g);
+  g.nvml = &fake;
+  ctui_wm_top_gpus_sample(&g, root);
+  const CTUI_WM_TOP_GPU *n = &g.gpu[0], *a = &g.gpu[1];
+  CTUI_TEST_ASSERT(g.n == 2 && !strcmp(n->kind, "nvidia") &&
+                       !strcmp(n->name, "Fake RTX") && n->load == 33 &&
+                       n->mem_load == 12 && n->temp_c == 48 &&
+                       near(n->power_w, 33.94) && n->power_limit_w == 310 &&
+                       n->clock_mhz == 225 && n->mem_clock_mhz == 810 &&
+                       n->fan_pct == -1,
+                   "NVML: the card's numbers; no fan: unknown (%d cards)",
+                   g.n);
+  CTUI_TEST_ASSERT(n->vram_used == 868ll << 20 && n->vram_total == 8ll << 30 &&
+                       g_mem2_version == (unsigned)sizeof(CTUI_WM_TOP_NVML_MEM2) +
+                                             (2u << 24),
+                   "VRAM from the v2 call (the reserved part not \"used\", as "
+                   "nvidia-smi), its version stamped");
+  const CTUI_WM_TOP_GPU_PROC *p1 = ctui_wm_top_gpu_proc(&g, 1),
+                             *p3 = ctui_wm_top_gpu_proc(&g, 300);
+  CTUI_TEST_ASSERT(g.nprocs == 2 && p1 && p1->vram == (64ll << 20) + (1ll << 30) &&
+                       p3 && p3->vram == -1 && !ctui_wm_top_gpu_proc(&g, 2),
+                   "its processes: graphics and compute summed, \"not "
+                   "available\" unknown");
+  CTUI_TEST_ASSERT(!strcmp(a->kind, "amdgpu") && !strcmp(a->name, "Radeon Fake") &&
+                       a->load == 57 && a->mem_load == 20 &&
+                       a->vram_used == 1ll << 30 && a->vram_total == 16ll << 30 &&
+                       near(a->temp_c, 61) && near(a->power_w, 45) &&
+                       near(a->power_limit_w, 200) && a->clock_mhz == 2100 &&
+                       a->fan_pct == 50,
+                   "amdgpu over sysfs: its card (not the connector, not "
+                   "the Intel one), hwmon's numbers");
+  ctui_wm_top_gpus_sample(&g, root);
+  CTUI_TEST_ASSERT(g.n == 2 && g.nprocs == 2, "a second look: the same");
+  ctui_wm_top_gpus_free(&g);
+
+  CTUI_WM_TOP_GPUS none;
+  memset(&none, 0, sizeof none);
+  ctui_wm_top_gpus_sample(&none, "/nonexistent-root");
+  CTUI_TEST_ASSERT(none.n == 0 && none.nprocs == 0,
+                   "no cards, no NVML under a root: none");
+
+  /* the GPU box beside the CPU, a third */
+  CTUI_WM_TOP_RECT b[CTUI_WM_TOP_BOXES];
+  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL, 3, b);
+  CTUI_TEST_ASSERT(b[CTUI_WM_TOP_BOX_CPU].cols == 140 &&
+                       b[CTUI_WM_TOP_BOX_GPU].col == 140 &&
+                       b[CTUI_WM_TOP_BOX_GPU].cols == 70 &&
+                       b[CTUI_WM_TOP_BOX_GPU].rows ==
+                           b[CTUI_WM_TOP_BOX_CPU].rows,
+                   "the GPU beside the CPU: a third of the top band");
+  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL & ~(1u << CTUI_WM_TOP_BOX_CPU),
+                     3, b);
+  CTUI_TEST_ASSERT(!b[CTUI_WM_TOP_BOX_CPU].rows &&
+                       b[CTUI_WM_TOP_BOX_GPU].col == 0 &&
+                       b[CTUI_WM_TOP_BOX_GPU].cols == 210,
+                   "the CPU off: the GPU takes the band");
+
+  char rm[1100];
+  snprintf(rm, sizeof rm, "rm -rf '%s'", root);
+  CTUI_TEST_ASSERT(system(rm) == 0, "cleaned up");
+  memcpy(g_root, saved, sizeof saved);
+}
+
 static void real_machine(void) {
   CTUI_WM_TOP t;
   ctui_wm_top_init(&t, NULL);
@@ -866,6 +1046,7 @@ int main(void) {
   process_rows();
   tree_rows();
   actions();
+  gpus();
   fixture();
   real_machine();
   return ctui_test_summary();

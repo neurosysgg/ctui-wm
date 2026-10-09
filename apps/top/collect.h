@@ -1,6 +1,8 @@
 #ifndef CTUI_WM_TOP_COLLECT_H
 #define CTUI_WM_TOP_COLLECT_H
 
+#include "gpu.h"
+
 #include <stddef.h>
 #include <sys/statvfs.h>
 
@@ -92,6 +94,8 @@ typedef struct {
   unsigned long long rss;    /* bytes */
   long long io_read, io_write; /* bytes so far; -1 = not ours to read */
   double cpu;                /* % of one core over the tick; -1 = new */
+  int on_gpu;                /* a GPU's driver lists it */
+  long long gpu_mem;         /* its VRAM; -1 unknown (or not on one) */
   double io_read_rate, io_write_rate; /* bytes/s; -1 = new or unreadable */
   char comm[64];
   char *cmdline; /* args joined by spaces; "" for kernel threads, zombies */
@@ -116,6 +120,8 @@ typedef struct {
   CTUI_WM_TOP_PROC *procs; /* sorted by pid */
   int nprocs;
   int procs_running; /* in state R */
+  CTUI_WM_TOP_GPUS gpus;
+  int no_gpu; /* don't look for GPUs (a test of the rest) */
   int hwmon_scanned; /* the CPU chip is looked up once */
   char hwmon_dir[512];
 } CTUI_WM_TOP;
@@ -134,6 +140,8 @@ void ctui_wm_top_sample_mem(CTUI_WM_TOP *t);
 void ctui_wm_top_sample_disks(CTUI_WM_TOP *t, double dt_s);
 void ctui_wm_top_sample_nets(CTUI_WM_TOP *t, double dt_s);
 void ctui_wm_top_sample_procs(CTUI_WM_TOP *t, double dt_s);
+/* the GPUs, their processes marked (after sample_procs) */
+void ctui_wm_top_sample_gpus(CTUI_WM_TOP *t);
 
 /* the process with this pid, or NULL (a binary search) */
 const CTUI_WM_TOP_PROC *ctui_wm_top_proc(const CTUI_WM_TOP *t, int pid);

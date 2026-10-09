@@ -1154,8 +1154,8 @@ ctui-top's settings ([ctui-top](top.md)).
 | key | type | default | meaning |
 |---|---|---|---|
 | `every_ms` | number, 250 to 60000 | `2000` | the tick (`--every` wins; `+` / `-` change it for a run) |
-| `boxes` | list | `["cpu", "mem", "net", "procs"]` | the boxes shown (`mem` brings the disks along) |
-| `sort` | string | `"cpu"` | the processes' order: `pid`, `user`, `cpu`, `mem`, `threads`, `io` or `name` (numbers biggest first, names A to Z) |
+| `boxes` | list | `["cpu", "gpu", "mem", "net", "procs"]` | the boxes shown (`mem` brings the disks along; `gpu` only where there's a card) |
+| `sort` | string | `"cpu"` | the processes' order: `pid`, `user`, `cpu`, `mem`, `threads`, `io`, `name` or `gpu` (numbers biggest first, names A to Z) |
 
 ## git
 

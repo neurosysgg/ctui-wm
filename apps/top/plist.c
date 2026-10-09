@@ -7,7 +7,7 @@
 #include <string.h>
 
 static const char *const SORT_NAMES[CTUI_WM_TOP_SORTS] = {
-    "pid", "user", "cpu", "mem", "threads", "io", "name"};
+    "pid", "user", "cpu", "mem", "threads", "io", "name", "gpu"};
 
 const char *ctui_wm_top_sort_name(int sort) {
   return sort >= 0 && sort < CTUI_WM_TOP_SORTS ? SORT_NAMES[sort] : "";
@@ -97,6 +97,12 @@ static int compare(const void *x, const void *y) {
     break;
   case CTUI_WM_TOP_SORT_NAME:
     c = strcasecmp(a->comm, b->comm);
+    break;
+  case CTUI_WM_TOP_SORT_GPU:
+    c = (a->gpu_mem > b->gpu_mem) - (a->gpu_mem < b->gpu_mem);
+    if (!c) {
+      c = a->on_gpu - b->on_gpu;
+    }
     break;
   default:
     break;

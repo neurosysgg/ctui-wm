@@ -46,6 +46,9 @@ extern CTUI_WM_TOP_RING g_cpu_hist, g_cpu_kern, g_mem_hist;
 extern CTUI_WM_TOP_RING *g_core_hist; /* g_t.cpu.ncores of them */
 extern int g_core_hist_n;
 extern CTUI_WM_TOP_RATES g_rx, g_tx; /* g_net's */
+extern int g_gpu;                     /* the card the GPU box shows */
+extern CTUI_WM_TOP_RING g_gpu_hist, g_gpu_mem_hist; /* its load, its memory
+                                                     * controller's */
 
 extern CTUI_WIDGET g_boxes_w, g_table_w, g_status_w, g_props_w, g_menu_w,
     g_dlg_w;
@@ -53,6 +56,8 @@ extern CTUI_WIDGET g_boxes_w, g_table_w, g_status_w, g_props_w, g_menu_w,
 /* main.c */
 void ctui_wm_top_tick_now(void);
 void ctui_wm_top_relayout(void);
+/* the GPU box's next card */
+void ctui_wm_top_next_gpu(void);
 /* the tick at ms (clamped), the timer started again */
 void ctui_wm_top_every(int ms);
 const char *ctui_wm_top_user(unsigned uid, void *ctx);

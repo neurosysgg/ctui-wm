@@ -11,7 +11,7 @@
 #include <string.h>
 
 /* the live images: one per graph, rewritten in place each tick */
-static CTUI_DRAWN_LIVE g_lv_cpu, g_lv_mem, g_lv_net;
+static CTUI_DRAWN_LIVE g_lv_cpu, g_lv_mem, g_lv_net, g_lv_gpu;
 static CTUI_DRAWN_LIVE *g_lv_core;
 static int g_lv_core_n;
 
@@ -22,6 +22,7 @@ void ctui_wm_top_boxes_free(void) {
   ctui_drawn_live_free(&g_lv_cpu);
   ctui_drawn_live_free(&g_lv_mem);
   ctui_drawn_live_free(&g_lv_net);
+  ctui_drawn_live_free(&g_lv_gpu);
   for (int i = 0; i < g_lv_core_n; i++) {
     ctui_drawn_live_free(&g_lv_core[i]);
   }
@@ -256,6 +257,92 @@ static void cpu_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
 }
 
+static void gpu_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                    const CTUI_WM_TOP_RECT *r) {
+  if (g_gpu >= g_t.gpus.n) {
+    return;
+  }
+  const CTUI_WM_TOP_GPU *g = &g_t.gpus.gpu[g_gpu];
+  char title[192], p[16];
+  int o = snprintf(title, sizeof title, "GPU \xe2\x80\x94 %s", g->name);
+  if (g->temp_c > -273) {
+    o += snprintf(title + o, sizeof title - (size_t)o,
+                  " \xc2\xb7 %.0f \xc2\xb0" "C", g->temp_c);
+  }
+  if (g_t.gpus.n > 1) {
+    snprintf(title + o, sizeof title - (size_t)o, " \xc2\xb7 %d/%d (g)",
+             g_gpu + 1, g_t.gpus.n);
+  }
+  CTUI_WM_TOP_RECT in;
+  group(self, comp, r, title, &in);
+  if (in.rows < 2 || in.cols < 12) {
+    return;
+  }
+  /* the usage meter; the history (load green, memory controller red);
+   * the numbers at the right */
+  int mw = in.cols >= 40 ? 6 : 4;
+  text(self, comp, in.row, in.col, mw + 2, "Usage", st()->dim_fg);
+  meter(self, comp, in.row + 1, in.col, mw, in.rows - 2, g->load);
+  text(self, comp, in.row + in.rows - 1, in.col, mw + 2,
+       pct_text(g->load, p, sizeof p), st()->fg);
+  int nw = in.cols >= 40 ? 20 : 0;
+  int gx = in.col + mw + 2, gw = in.col + in.cols - gx - (nw ? nw + 2 : 0);
+  if (gw >= 6) {
+    char head[64];
+    snprintf(head, sizeof head, "History \xc2\xb7 memory controller %.0f %%",
+             g->mem_load < 0 ? 0 : g->mem_load);
+    text(self, comp, in.row, gx, gw, head, st()->dim_fg);
+    graph(self, comp, &g_lv_gpu, in.row + 1, gx, gw, in.rows - 1,
+          g_gpu_hist.v,
+          g_gpu_mem_hist.count == g_gpu_hist.count ? g_gpu_mem_hist.v : NULL,
+          g_gpu_hist.count);
+  }
+  if (!nw) {
+    return;
+  }
+  int nx = in.col + in.cols - nw, row = in.row;
+  char line[64], a[16], b[16];
+  if (g->vram_total > 0) {
+    ctui_wm_top_bytes((double)g->vram_used, a, sizeof a);
+    ctui_wm_top_bytes((double)g->vram_total, b, sizeof b);
+    snprintf(line, sizeof line, "VRAM %s of %s", a, b);
+    text(self, comp, row++, nx, nw, line, st()->title_fg);
+    if (row < in.row + in.rows) {
+      level(self, comp, row++, nx, nw,
+            (int)(g->vram_used * 100 / g->vram_total));
+    }
+  }
+  if (g->power_w >= 0 && row < in.row + in.rows) {
+    if (g->power_limit_w > 0) {
+      snprintf(line, sizeof line, "Power  %.0f of %.0f W", g->power_w,
+               g->power_limit_w);
+    } else {
+      snprintf(line, sizeof line, "Power  %.0f W", g->power_w);
+    }
+    text(self, comp, row++, nx, nw, line, st()->fg);
+  }
+  if (g->clock_mhz > 0 && row < in.row + in.rows) {
+    snprintf(line, sizeof line, "Clock  %d MHz", g->clock_mhz);
+    text(self, comp, row++, nx, nw, line, st()->fg);
+  }
+  if (g->mem_clock_mhz > 0 && row < in.row + in.rows) {
+    snprintf(line, sizeof line, "Memory %d MHz", g->mem_clock_mhz);
+    text(self, comp, row++, nx, nw, line, st()->fg);
+  }
+  if (g->fan_pct >= 0 && row < in.row + in.rows) {
+    snprintf(line, sizeof line, "Fan    %d %%", g->fan_pct);
+    text(self, comp, row++, nx, nw, line, st()->fg);
+  }
+  int on = 0;
+  for (int i = 0; i < g_t.gpus.nprocs; i++) {
+    on += ctui_wm_top_proc(&g_t, g_t.gpus.procs[i].pid) != NULL;
+  }
+  if (row < in.row + in.rows) {
+    snprintf(line, sizeof line, "%d process%s on it", on, on == 1 ? "" : "es");
+    text(self, comp, row, nx, nw, line, st()->dim_fg);
+  }
+}
+
 static void mem_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                     const CTUI_WM_TOP_RECT *r) {
   const CTUI_WM_TOP_MEM *m = &g_t.mem;
@@ -430,6 +517,9 @@ void ctui_wm_top_boxes_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   if (g_box[CTUI_WM_TOP_BOX_CPU].rows) {
     cpu_box(self, comp, &g_box[CTUI_WM_TOP_BOX_CPU]);
+  }
+  if (g_box[CTUI_WM_TOP_BOX_GPU].rows) {
+    gpu_box(self, comp, &g_box[CTUI_WM_TOP_BOX_GPU]);
   }
   if (g_box[CTUI_WM_TOP_BOX_MEM].rows) {
     mem_box(self, comp, &g_box[CTUI_WM_TOP_BOX_MEM]);

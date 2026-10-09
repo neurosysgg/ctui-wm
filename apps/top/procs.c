@@ -152,6 +152,7 @@ void ctui_wm_top_sample_procs(CTUI_WM_TOP *t, double dt_s) {
   for (int i = 0; i < npids; i++) {
     CTUI_WM_TOP_PROC *p = &v[n];
     memset(p, 0, sizeof *p); /* what a vanished pid left */
+    p->gpu_mem = -1;
     char path[64], buf[1024];
     snprintf(path, sizeof path, "/proc/%d/stat", pids[i]);
     if (ctui_wm_top_read(t, path, buf, sizeof buf) <= 0 ||

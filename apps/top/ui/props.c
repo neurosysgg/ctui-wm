@@ -16,7 +16,7 @@ enum { TAB_GENERAL, TAB_PERF, TAB_IO, TABS };
 static const char *const TAB_NAMES[TABS] = {"General", "Performance", "I/O"};
 
 #define PROPS_W 66
-#define PROPS_H 19
+#define PROPS_H 20
 
 int g_props_open;
 static int g_pid, g_tab, g_gone;
@@ -144,7 +144,7 @@ static const char *bytes_or(long long b, char *buf, size_t cap) {
 static void general(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
                     int w) {
   const CTUI_WM_TOP_PROC *p = &g_last;
-  char v[600];
+  char v[600], a[32];
   line(self, comp, row++, col, w, "Command", g_cmd);
   line(self, comp, row++, col, w, "Program", g_det.exe[0] ? g_det.exe : "-");
   line(self, comp, row++, col, w, "Folder", g_det.cwd[0] ? g_det.cwd : "-");
@@ -154,7 +154,6 @@ static void general(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
   snprintf(v, sizeof v, "%d%s%s", p->ppid, pp ? "  " : "", pp ? pp->comm : "");
   line(self, comp, row++, col, w, "Parent", v);
   if (g_det.started > 0) {
-    char a[32];
     time_t when = (time_t)g_det.started;
     struct tm tm;
     localtime_r(&when, &tm);
@@ -180,7 +179,18 @@ static void general(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
   snprintf(v, sizeof v, "%s", g_det.unit[0] ? g_det.unit : "-");
   line(self, comp, row++, col, w, "Unit", v);
   snprintf(v, sizeof v, "%d", g_det.fds);
-  line(self, comp, row, col, w, "Open files", g_det.fds < 0 ? "-" : v);
+  line(self, comp, row++, col, w, "Open files", g_det.fds < 0 ? "-" : v);
+  if (g_t.gpus.n) {
+    if (!p->on_gpu) {
+      snprintf(v, sizeof v, "not on it");
+    } else if (p->gpu_mem >= 0) {
+      ctui_wm_top_bytes((double)p->gpu_mem, a, sizeof a);
+      snprintf(v, sizeof v, "on it, %s of its memory", a);
+    } else {
+      snprintf(v, sizeof v, "on it (its memory not told)");
+    }
+    line(self, comp, row, col, w, "GPU", v);
+  }
 }
 
 static void graph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, CTUI_DRAWN_LIVE *lv,

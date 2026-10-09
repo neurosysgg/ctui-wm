@@ -279,7 +279,7 @@ typedef struct {
    * (apps/vms/viewer.h); NULL = its defaults */
   const CTUI_JSON *vms;
   /* the top-level "top" object: ctui-top's tick ("every_ms"), its
-   * boxes ("boxes": "cpu", "mem", "net", "procs") and the process
+   * boxes ("boxes": "cpu", "mem", "net", "procs", "gpu") and the process
    * table's order ("sort"); NULL = its defaults */
   const CTUI_JSON *top;
   /* the top-level "git" object: ctui-git's repos ("scan", "depth",

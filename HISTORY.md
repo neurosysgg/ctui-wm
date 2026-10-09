@@ -1914,6 +1914,37 @@ Estimate: a session each.
 
 ## Session log
 
+Session 177, part 4: **ctop c4 built: the GPU; user-confirmed
+("confirmed working") and committed** (notes/ctop.md "c4 plan"; the user's calls as
+recommended: the box beside the CPU, a GPU column).
+- `gpu.c`: NVML dlopen'd (`libnvidia-ml.so.1`), its calls through
+  `CTUI_WM_TOP_NVML`, a table of function pointers (the dozen calls and
+  four types written out: no header at build time; the tests hand it a
+  fake). Memory through `nvmlDeviceGetMemoryInfo_v2` where there
+  (version stamped `sizeof | 2 << 24`): v1's "used" counts the driver's
+  reserved part (1.2G against nvidia-smi's 869 MiB here; v2 868 MiB, as
+  nvidia-smi). Processes from the graphics and compute lists (v3, else
+  v2: the same struct), merged per pid, "not available" = unknown --
+  on this machine they come with VRAM after all (river 64M, zen 233M),
+  though `nvidia-smi pmon` shows "-" for their load. amdgpu over sysfs
+  (cardN, not its connectors, by driver link or gpu_busy_percent;
+  hwmon's temp / power / freq / pwm), fixture tested; per-process
+  (fdinfo) and Intel left out.
+- The collector samples the GPUs after the processes and marks them
+  (`on_gpu`, `gpu_mem`); `arrange.c` puts the GPU box beside the CPU (a
+  third; the CPU off: the band); the box: usage meter, load green with
+  the memory controller red, VRAM as LEVEL, power / limit, clocks, fan,
+  processes on it, the temperature on the title; `g` the next card. The
+  table's GPU column (VRAM, or ● with no number; sort key `gpu`; dropped
+  after I/O and threads when narrow; none without a card); Properties'
+  General a GPU line. Config: "gpu" in boxes and sort; key 5.
+- Checked: top_test 114/0 (11 new: the fake NVML's card, v2 memory and
+  its version, processes merged and unknown; an amdgpu fixture beside a
+  connector and an Intel card; no cards; the band; the GPU sort), SAN
+  114/0 (the real NVML loaded too), full suite 5164/0, deps 0 findings.
+  Live: `ctui-top dump` against nvidia-smi (load, VRAM to the MiB, 48
+  °C, 34 / 310 W, 225 / 810 MHz); a screenshot in nt-dark.
+
 Session 177, part 3: **ctop c2 built: the tree, Properties, signals
 and priority; user-confirmed ("confirmed working") and committed** (notes/ctop.md "c2
 plan"; the user's calls all as recommended: a 95 Properties window, Task

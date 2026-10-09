@@ -165,7 +165,7 @@ AUR), so a bare `ctop` binary could clash if ever packaged.
 | c1 (**built**, session 177) | the screen: boxes, text meters + braille graphs, process table (sort, filter, cursor follows its pid), `?` help, config (interval, boxes) | M, ~1500 lines |
 | c2 (**built**, session 177) | process tree (fold, sums), details pane (one process's graph, memory, I/O, cmdline, cwd/exe), signals + renice with the pid + start-time check | S-M, ~800 lines |
 | c3 | in the look: GRAPH / LEVEL / METER, live images; text stays the fallback | S, ~400 lines, **after v3 step 4** |
-| c4 | GPU: NVML (utilisation, VRAM, temp, power, clocks, per-process VRAM) + amdgpu sysfs | S, ~500 lines |
+| c4 (**built**, session 177) | GPU: NVML (utilisation, VRAM, temp, power, clocks, per-process VRAM) + amdgpu sysfs | S, ~500 lines |
 | c5 | later, each small: PSI line, a panel `sysmon` widget on the shared collectors, root actions through polkit, cgroup / systemd-unit grouping, mouse on the graphs | S each |
 
 c3 depends on v3 step 4 (planned next): doing step 4 first means
@@ -285,3 +285,31 @@ network's interface on **i / I** (←/→ fold the tree).
   CPU and memory as Task Manager graphs from the moment it's opened,
   RSS / swap / peak), I/O (read / written, the syscall counts, rates);
   End Process and OK buttons; ←/→ or a click switch tabs, Esc closes.
+
+## c4 plan (session 177; built, see HISTORY.md)
+
+The user's calls, as recommended: the GPU box **in the top row beside
+the CPU** (CPU ~2/3, GPU ~1/3; key 5, config "gpu"), and **a GPU column**
+in the process table.
+
+- `gpu.c` (tested): `CTUI_WM_TOP_GPU` per card (name, load, memory
+  controller load, VRAM used/total, temperature, power and its limit,
+  graphics and memory clocks, fan) and the pids on it with their VRAM
+  where known. Two backends:
+  - NVML, dlopen'd (`libnvidia-ml.so.1`) through a table of function
+    pointers (the dozen calls and three types it needs written out here,
+    no NVML header at build time); the tests hand it a fake table.
+    Checked on this machine (615.71, RTX 3070 Ti): the card's numbers all
+    come; per process, graphics clients on Wayland list their pid with
+    no VRAM (`nvidia-smi` shows "-") -- the column then shows a mark.
+  - amdgpu over sysfs (`/sys/class/drm/cardN/device/gpu_busy_percent`,
+    `mem_busy_percent`, `mem_info_vram_{used,total}`, its hwmon's
+    temp1_input / power1_average / freq1_input / fan1_input), fixture
+    tested; per-process (`/proc/PID/fdinfo` drm-memory-*) left out.
+  - Intel: none (its numbers need perf events).
+- The box (Task Manager again): the usage meter, a history (load green,
+  memory controller red), VRAM as a LEVEL bar, then temperature, power /
+  limit, clocks, fan as lines; `g` the next card when there are several.
+- The column `GPU`: a process's VRAM, or `●` when it's on the GPU with
+  no number; sortable (`gpu`); only when a card was found. Properties'
+  General gets a GPU line.

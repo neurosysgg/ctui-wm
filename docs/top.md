@@ -1,8 +1,9 @@
 # ctui-top: a resource monitor
 
 `ctui-top` ("ctop") shows how the machine is doing, in btop's
-arrangement and the look's controls: the CPU across the top, memory,
-disks and the network on the left, the processes on the right. The
+arrangement and the look's controls: the CPU across the top with the
+GPU beside it, memory, disks and the network on the left, the processes
+on the right. The
 graphs are NT Task Manager's: a black well, a green grid, the total as a
 green line and the kernel's share (the CPU) or what's sent (the
 network) as a red one. The usage meters are its LED columns. Without a
@@ -20,6 +21,7 @@ about 360 processes takes a few milliseconds.
 | CPU | the usage meter, the total's history (green) with the kernel's time (red), each core's history with its load and clock; on the title: the package temperature, the load average, the uptime |
 | Memory | the used share as a meter and a history; used, available, cache (htop's: cached + reclaimable slab - shared), free, swap, zram |
 | Disks | each mounted filesystem with a device under it (btrfs subvolumes once): used as a bar, used / size, read and write per second |
+| GPU | where there's a card: its usage meter, its load's history (green) with the memory controller's (red), VRAM as a bar, power and its limit, clocks, fan, how many processes are on it; on the title its temperature. NVIDIA through NVML (the driver's `libnvidia-ml.so.1`, loaded when ctui-top starts; none, no box), AMD through amdgpu's files in `/sys`; `g` the next card when there are several |
 | Network | one interface (`i` for the next): received in green, sent in red, on one scale (1-2-5 steps from 1 KiB/s, from the last minute or so's peak); the rates and totals under it |
 | Processes | the table below |
 
@@ -31,6 +33,7 @@ about 360 processes takes a few milliseconds.
 | User | its real user |
 | CPU | % of one core over the last tick (htop's: two busy threads show 200) |
 | Memory | its resident memory |
+| GPU | its video memory where the driver tells it, `●` when it's on a GPU but the amount isn't told; only with a card (NVIDIA's for now) |
 | Thr | its threads |
 | I/O | disk bytes read + written per second; `-` for another user's process (the kernel doesn't tell) |
 | S | its state: R running, S sleeping, D waiting on I/O, Z zombie, T stopped, I idle kernel thread |
@@ -94,7 +97,8 @@ so.
 | `s` / `S` | sort by the next / previous column |
 | `r` | reverse the order |
 | `u` | your processes only, or everyone's |
-| `1` `2` `3` `4` | the CPU, memory + disks, network, processes boxes on or off |
+| `1` `2` `3` `4` `5` | the CPU, memory + disks, network, processes, GPU boxes on or off |
+| `g` | the GPU box's next card |
 | `i` / `I` | the network box's next / previous interface |
 | `+` / `-` | a slower / faster tick (for this run) |
 | `?`, F1 | the keys |
@@ -117,5 +121,5 @@ A click on a column's header sorts by it (again: the other way).
 The config's `"top"` ([config](config.md#top)):
 
 ```jsonc
-"top": { "every_ms": 2000, "boxes": ["cpu", "mem", "net", "procs"], "sort": "cpu" }
+"top": { "every_ms": 2000, "boxes": ["cpu", "gpu", "mem", "net", "procs"], "sort": "cpu" }
 ```

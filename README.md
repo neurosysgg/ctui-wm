@@ -229,7 +229,9 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   network's scale, `arrange.c` the boxes' places, `plist.c` the process
   rows (filter, sort, the tree and its folds, the cursor on its pid),
   `act.c` signals and priorities (pid + start time through a pidfd),
-  `procinfo.c` the Properties' details; `ui/` the screen (docs/top.md)
+  `procinfo.c` the Properties' details, `gpu.c` the GPUs (NVML
+  dlopen'd through a table of its calls, amdgpu's sysfs); `ui/` the
+  screen (docs/top.md)
 - `src/services/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/services/devices.c`: the UDisks2 client (drives, filesystems, mount,
   unmount, safely remove, the plug-in note's text); `src/widgets/devview.c`

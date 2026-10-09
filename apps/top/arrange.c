@@ -20,13 +20,19 @@ void ctui_wm_top_layout(int rows, int cols, unsigned shown, int ndisks,
                         CTUI_WM_TOP_RECT out[CTUI_WM_TOP_BOXES]) {
   memset(out, 0, sizeof *out * CTUI_WM_TOP_BOXES);
   int cpu = !!(shown & 1u << CTUI_WM_TOP_BOX_CPU);
+  int gpu = !!(shown & 1u << CTUI_WM_TOP_BOX_GPU);
   int mem = !!(shown & 1u << CTUI_WM_TOP_BOX_MEM);
   int net = !!(shown & 1u << CTUI_WM_TOP_BOX_NET);
   int procs = !!(shown & 1u << CTUI_WM_TOP_BOX_PROCS);
   int below = mem || net || procs;
-  int top = !cpu ? 0 : !below ? rows : min2(max2(8, rows * 35 / 100), rows);
+  int band = cpu || gpu;
+  int top = !band ? 0 : !below ? rows : min2(max2(8, rows * 35 / 100), rows);
+  int cpu_cols = !cpu ? 0 : !gpu ? cols : cols * 2 / 3;
   if (cpu) {
-    box(&out[CTUI_WM_TOP_BOX_CPU], 0, 0, top, cols);
+    box(&out[CTUI_WM_TOP_BOX_CPU], 0, 0, top, cpu_cols);
+  }
+  if (gpu) {
+    box(&out[CTUI_WM_TOP_BOX_GPU], 0, cpu_cols, top, cols - cpu_cols);
   }
   int h = rows - top;
   int left = !(mem || net) ? 0 : !procs ? cols : max2(30, cols * 42 / 100);
