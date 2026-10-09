@@ -42,7 +42,8 @@ int ctui_wm_mail_drafts_dir(char *out, size_t cap) {
 }
 
 void ctui_wm_mail_draft_path(const char *dir, char *out, size_t cap) {
-  static unsigned n;
+  static unsigned n; /* the drafts this process named: never twice (a
+                      * global on purpose: the process is what it counts) */
   snprintf(out, cap, "%s/%lld-%d-%u.json", dir, (long long)time(NULL),
            (int)getpid(), ++n);
 }

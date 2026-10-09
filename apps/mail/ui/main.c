@@ -28,8 +28,6 @@
 #include <termios.h>
 #include <unistd.h>
 
-CTUI_WM_APPSHELL g_sh; /* the reader's too */
-
 static void usage(FILE *f) {
   fprintf(f, "usage: ctui-mail [accounts|check|watch] [--profile=DIR]\n"
              "  (none)    read mail: the accounts' folders, their messages\n"
@@ -171,7 +169,8 @@ static int check(const char *profile_arg) {
 }
 
 int main(int argc, char **argv) {
-  if (ctui_wm_appshell_init(&g_sh, "mail", &argc, argv) != 0) {
+  CTUI_WM_APPSHELL sh;
+  if (ctui_wm_appshell_init(&sh, "mail", &argc, argv) != 0) {
     return 2;
   }
   const char *cmd = NULL, *profile = NULL;
@@ -198,10 +197,10 @@ int main(int argc, char **argv) {
     return check(profile);
   }
   if (cmd && !strcmp(cmd, "watch")) {
-    return ctui_wm_mail_ui_watch(profile);
+    return ctui_wm_mail_ui_watch(&sh, profile);
   }
   if (!cmd) {
-    return ctui_wm_mail_ui_reader(profile);
+    return ctui_wm_mail_ui_reader(&sh, profile);
   }
   usage(stderr);
   return 2;

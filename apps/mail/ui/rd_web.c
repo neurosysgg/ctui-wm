@@ -17,32 +17,20 @@
 #include <string.h>
 #include <strings.h>
 
-CTUI_WM_WEBVIEW g_wv;
-
 static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
                                     .header = ctui_wm_http_reply_header,
                                     .http_stream = ctui_wm_net_http_stream};
 
-static CTUI_WM_FETCH *g_fx;
-static CTUI_WM_MAIL_REMOTE g_senders; /* those said yes to, always */
-static int g_allowed;                 /* the shown message's said yes to */
-static int g_said;                    /* its blocked content mentioned */
 /* the body shown, kept to show again once its remote content may come */
-static char *g_body;
-static size_t g_len;
-static int g_body_html;
 /* the message's inline pictures: a part's bytes (decoded) by its index in
  * g_head.parts, NULL none */
-static CTUI_BUF *g_res;
-static int g_nres;
 /* the box: this message, its sender always, not now */
-static int g_asking;
-static char g_ask_text[512];
 
 static int remote_ok(void *ctx, const char *url) {
-  (void)ctx;
+  MAIL_UI *ui = ctx;
   (void)url;
-  return g_allowed || ctui_wm_mail_remote_has(&g_senders, g_head.from);
+  return ui->web.allowed ||
+         ctui_wm_mail_remote_has(&ui->web.senders, ui->head.from);
 }
 
 static int hexv(int c) {
@@ -55,7 +43,7 @@ static int hexv(int c) {
 /* cid:NAME: the message's part with that Content-ID */
 static int own_bytes(void *ctx, const char *url, const char **body,
                      size_t *len) {
-  (void)ctx;
+  MAIL_UI *ui = ctx;
   if (strncasecmp(url, "cid:", 4)) {
     return -1;
   }
@@ -72,10 +60,10 @@ static int own_bytes(void *ctx, const char *url, const char **body,
     }
   }
   cid[n] = '\0';
-  for (int i = 0; i < g_nres && i < g_head.parts.n; i++) {
-    if (g_res[i].s && !strcmp(g_head.parts.p[i].cid, cid)) {
-      *body = g_res[i].s;
-      *len = g_res[i].len;
+  for (int i = 0; i < ui->web.nres && i < ui->head.parts.n; i++) {
+    if (ui->web.res[i].s && !strcmp(ui->head.parts.p[i].cid, cid)) {
+      *body = ui->web.res[i].s;
+      *len = ui->web.res[i].len;
       return 0;
     }
   }
@@ -83,83 +71,87 @@ static int own_bytes(void *ctx, const char *url, const char **body,
 }
 
 static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)self;
+  MAIL_UI *ui = self->widget_data;
   (void)ev;
   CTUI_WM_FETCHED r;
-  while (ctui_wm_fetch_take(g_fx, &r)) {
-    if (!ctui_wm_webview_take(&g_wv, &r)) {
+  while (ctui_wm_fetch_take(ui->web.fx, &r)) {
+    if (!ctui_wm_webview_take(&ui->wv, &r)) {
       ctui_wm_fetched_free(&r);
     }
   }
   return 1;
 }
 
-int ctui_wm_mail_web_init(void) {
+int ctui_wm_mail_web_init(MAIL_UI *ui) {
   char dir[4096], path[4096];
-  g_fx = ctui_wm_fetch_new(
+  ui->web.fx = ctui_wm_fetch_new(
       &NET, 4, ctui_wm_cache_dir(dir, sizeof dir) == 0 ? dir : NULL);
-  if (!g_fx) {
+  if (!ui->web.fx) {
     return -1;
   }
   ctui_wm_mail_remote_load(
-      &g_senders,
+      &ui->web.senders,
       ctui_wm_mail_remote_path(path, sizeof path) == 0 ? path : NULL);
-  ctui_wm_webview_init(&g_wv, &g_sh, g_fx, 0);
+  ctui_wm_webview_init(&ui->wv, ui->sh, ui->web.fx, 0);
   /* a mail is shown whole, its remote content only when allowed */
-  g_wv.page.reader = 0;
-  g_wv.page.may = remote_ok;
-  g_wv.page.bytes = own_bytes;
+  ui->wv.page.reader = 0;
+  ui->wv.page.may = remote_ok;
+  ui->wv.page.may_ctx = ui;
+  ui->wv.page.bytes = own_bytes;
+  ui->wv.page.bytes_ctx = ui;
   return 0;
 }
 
-void ctui_wm_mail_web_start(int cols, int rows) {
-  ctui_wm_webview_start(&g_wv, cols, rows);
-  ctui_io_watch(ctui_wm_fetch_fd(g_fx), CTUI_IO_READ, &g_status_w, on_fetch);
+void ctui_wm_mail_web_start(MAIL_UI *ui, int cols, int rows) {
+  ctui_wm_webview_start(&ui->wv, cols, rows);
+  ctui_io_watch(ctui_wm_fetch_fd(ui->web.fx), CTUI_IO_READ, &ui->status_w,
+                on_fetch);
 }
 
-static void res_free(void) {
-  for (int i = 0; i < g_nres; i++) {
-    free(g_res[i].s);
+static void res_free(MAIL_UI *ui) {
+  for (int i = 0; i < ui->web.nres; i++) {
+    free(ui->web.res[i].s);
   }
-  free(g_res);
-  g_res = NULL;
-  g_nres = 0;
+  free(ui->web.res);
+  ui->web.res = NULL;
+  ui->web.nres = 0;
 }
 
-void ctui_wm_mail_web_free(void) {
-  res_free();
-  free(g_body);
-  g_body = NULL;
-  ctui_wm_webview_free(&g_wv);
-  ctui_wm_fetch_free(g_fx);
-  g_fx = NULL;
-  ctui_wm_mail_remote_free(&g_senders);
+void ctui_wm_mail_web_free(MAIL_UI *ui) {
+  res_free(ui);
+  free(ui->web.body);
+  ui->web.body = NULL;
+  ctui_wm_webview_free(&ui->wv);
+  ctui_wm_fetch_free(ui->web.fx);
+  ui->web.fx = NULL;
+  ctui_wm_mail_remote_free(&ui->web.senders);
 }
 
-void ctui_wm_mail_web_resource(int part, char *bytes, size_t len) {
-  if (part < 0 || part >= g_head.parts.n) {
+void ctui_wm_mail_web_resource(MAIL_UI *ui, int part, char *bytes, size_t len) {
+  if (part < 0 || part >= ui->head.parts.n) {
     free(bytes);
     return;
   }
-  if (g_nres < g_head.parts.n) {
-    CTUI_BUF *g = realloc(g_res, (size_t)g_head.parts.n * sizeof *g);
+  if (ui->web.nres < ui->head.parts.n) {
+    CTUI_BUF *g = realloc(ui->web.res, (size_t)ui->head.parts.n * sizeof *g);
     if (!g) {
       free(bytes);
       return;
     }
-    memset(g + g_nres, 0, (size_t)(g_head.parts.n - g_nres) * sizeof *g);
-    g_res = g;
-    g_nres = g_head.parts.n;
+    memset(g + ui->web.nres, 0,
+           (size_t)(ui->head.parts.n - ui->web.nres) * sizeof *g);
+    ui->web.res = g;
+    ui->web.nres = ui->head.parts.n;
   }
-  free(g_res[part].s);
-  g_res[part] = (CTUI_BUF){.s = bytes, .len = len, .cap = len};
+  free(ui->web.res[part].s);
+  ui->web.res[part] = (CTUI_BUF){.s = bytes, .len = len, .cap = len};
 }
 
 /* the message's address for its page: mid: (RFC 2392) and its Message-ID
  * -- not the web, not a file: its links and pictures resolve only when
  * they're absolute */
-static void page_url(char *out, size_t cap) {
-  const char *id = g_head.message_id ? g_head.message_id : "";
+static void page_url(MAIL_UI *ui, char *out, size_t cap) {
+  const char *id = ui->head.message_id ? ui->head.message_id : "";
   while (*id == '<' || *id == ' ') {
     id++;
   }
@@ -167,133 +159,137 @@ static void page_url(char *out, size_t cap) {
   snprintf(out, cap, "mid:%.*s", (int)(n ? n : 8), n ? id : "ctui-mail");
 }
 
-static void show(void) {
+static void show(MAIL_UI *ui) {
   char url[512];
-  page_url(url, sizeof url);
-  ctui_wm_page_clear(&g_wv.page);
-  if (g_body) {
-    ctui_wm_page_show(&g_wv.page, url, g_body, g_len,
-                      g_body_html ? "text/html; charset=utf-8"
-                                  : "text/plain; charset=utf-8");
+  page_url(ui, url, sizeof url);
+  ctui_wm_page_clear(&ui->wv.page);
+  if (ui->web.body) {
+    ctui_wm_page_show(&ui->wv.page, url, ui->web.body, ui->web.len,
+                      ui->web.body_html ? "text/html; charset=utf-8"
+                                        : "text/plain; charset=utf-8");
   }
-  if (g_wv.page.blocked && !g_said) {
-    g_said = 1;
-    ctui_wm_mail_rd_status(0,
+  if (ui->wv.page.blocked && !ui->web.said) {
+    ui->web.said = 1;
+    ctui_wm_mail_rd_status(ui, 0,
                            "remote content blocked (%d): L loads it, for this "
                            "mail or always from its sender",
-                           g_wv.page.blocked);
+                           ui->wv.page.blocked);
   }
 }
 
-void ctui_wm_mail_web_show(const char *body, size_t len, int html) {
+void ctui_wm_mail_web_show(MAIL_UI *ui, const char *body, size_t len,
+                           int html) {
   char *b = malloc(len + 1);
   if (!b) {
-    ctui_wm_mail_rd_status(1, "out of memory");
+    ctui_wm_mail_rd_status(ui, 1, "out of memory");
     return;
   }
   memcpy(b, body, len);
   b[len] = '\0';
-  free(g_body);
-  g_body = b;
-  g_len = len;
-  g_body_html = html;
-  show();
+  free(ui->web.body);
+  ui->web.body = b;
+  ui->web.len = len;
+  ui->web.body_html = html;
+  show(ui);
 }
 
-void ctui_wm_mail_web_clear(void) {
-  free(g_body);
-  g_body = NULL;
-  g_len = 0;
-  g_allowed = g_said = 0;
-  res_free();
-  ctui_wm_webview_stop(&g_wv);
-  ctui_wm_page_clear(&g_wv.page);
-  ctui_wm_webview_hide(&g_wv);
+void ctui_wm_mail_web_clear(MAIL_UI *ui) {
+  free(ui->web.body);
+  ui->web.body = NULL;
+  ui->web.len = 0;
+  ui->web.allowed = ui->web.said = 0;
+  res_free(ui);
+  ctui_wm_webview_stop(&ui->wv);
+  ctui_wm_page_clear(&ui->wv.page);
+  ctui_wm_webview_hide(&ui->wv);
 }
 
-void ctui_wm_mail_web_draw(CTUI_WIDGET *body, CTUI_COMPOSITOR *comp) {
-  ctui_wm_webview_layout(&g_wv);
-  ctui_wm_webview_draw(&g_wv, body, comp);
+void ctui_wm_mail_web_draw(MAIL_UI *ui, CTUI_WIDGET *body,
+                           CTUI_COMPOSITOR *comp) {
+  ctui_wm_webview_layout(&ui->wv);
+  ctui_wm_webview_draw(&ui->wv, body, comp);
 }
 
-void ctui_wm_mail_web_hide(void) { ctui_wm_webview_hide(&g_wv); }
+void ctui_wm_mail_web_hide(MAIL_UI *ui) { ctui_wm_webview_hide(&ui->wv); }
 
 /* --- L: the remote content box --- */
 
-void ctui_wm_mail_web_ask(void) {
-  if (!g_body || !g_body_html) {
-    ctui_wm_mail_rd_status(0, "no message with remote content open");
+void ctui_wm_mail_web_ask(MAIL_UI *ui) {
+  if (!ui->web.body || !ui->web.body_html) {
+    ctui_wm_mail_rd_status(ui, 0, "no message with remote content open");
     return;
   }
-  if (remote_ok(NULL, NULL)) {
-    ctui_wm_mail_rd_status(0, "its remote content loads already");
+  if (remote_ok(ui, NULL)) {
+    ctui_wm_mail_rd_status(ui, 0, "its remote content loads already");
     return;
   }
-  if (!g_wv.page.blocked) {
+  if (!ui->wv.page.blocked) {
     /* pictures are only fetched where they're drawn (a look, in kitty) */
-    ctui_wm_mail_rd_status(0, "nothing on the web to load here");
+    ctui_wm_mail_rd_status(ui, 0, "nothing on the web to load here");
     return;
   }
   char addr[320];
-  int has = ctui_wm_mail_remote_addr(g_head.from, addr, sizeof addr) == 0;
-  snprintf(g_ask_text, sizeof g_ask_text,
+  int has = ctui_wm_mail_remote_addr(ui->head.from, addr, sizeof addr) == 0;
+  snprintf(ui->web.ask_text, sizeof ui->web.ask_text,
            "This mail has %d picture%s or style sheet%s on the web. Fetching "
            "them tells %s when and where it was read.",
-           g_wv.page.blocked, g_wv.page.blocked == 1 ? "" : "s",
-           g_wv.page.blocked == 1 ? "" : "s", has ? addr : "its sender");
-  g_asking = 1;
-  g_dlg =
+           ui->wv.page.blocked, ui->wv.page.blocked == 1 ? "" : "s",
+           ui->wv.page.blocked == 1 ? "" : "s", has ? addr : "its sender");
+  ui->web.asking = 1;
+  ui->dlg =
       (CTUI_DIALOG){.open = 1,
                     .title = "Remote content",
-                    .text = g_ask_text,
+                    .text = ui->web.ask_text,
                     .buttons = {"This mail", "Always from sender", "Not now"},
                     .button_count = has ? 3 : 2,
                     .focus = 0,
                     .progress = -1,
                     .width = 56,
-                    .style = &g_sh.style};
+                    .style = &ui->sh->style};
   if (!has) {
-    g_dlg.buttons[1] = "Not now";
+    ui->dlg.buttons[1] = "Not now";
   }
 }
 
-static void ask_done(int button) {
-  g_asking = 0;
-  int always = g_dlg.button_count == 3 && button == 1;
+static void ask_done(MAIL_UI *ui, int button) {
+  ui->web.asking = 0;
+  int always = ui->dlg.button_count == 3 && button == 1;
   if (button != 0 && !always) {
     return;
   }
-  if (always && ctui_wm_mail_remote_add(&g_senders, g_head.from) != 0) {
-    ctui_wm_mail_rd_status(1, "can't keep the sender: %s",
-                           g_senders.path[0] ? g_senders.path : "no file");
+  if (always && ctui_wm_mail_remote_add(&ui->web.senders, ui->head.from) != 0) {
+    ctui_wm_mail_rd_status(ui, 1, "can't keep the sender: %s",
+                           ui->web.senders.path[0] ? ui->web.senders.path
+                                                   : "no file");
   } else if (always) {
     char addr[320];
-    ctui_wm_mail_remote_addr(g_head.from, addr, sizeof addr);
-    ctui_wm_mail_rd_status(0, "remote content loads from %s from now on", addr);
+    ctui_wm_mail_remote_addr(ui->head.from, addr, sizeof addr);
+    ctui_wm_mail_rd_status(ui, 0, "remote content loads from %s from now on",
+                           addr);
   } else {
-    ctui_wm_mail_rd_status(0, "loading this mail's remote content");
+    ctui_wm_mail_rd_status(ui, 0, "loading this mail's remote content");
   }
-  g_allowed = 1;
+  ui->web.allowed = 1;
   /* shown again, its place kept: what was blocked is asked for now */
-  int top = g_wv.page.view.top, sel = g_wv.page.view.sel;
-  show();
-  ctui_wm_markup_view_place(&g_wv.page.view, top, sel);
+  int top = ui->wv.page.view.top, sel = ui->wv.page.view.sel;
+  show(ui);
+  ctui_wm_markup_view_place(&ui->wv.page.view, top, sel);
 }
 
-int ctui_wm_mail_web_busy(void) { return g_asking; }
+int ctui_wm_mail_web_busy(MAIL_UI *ui) { return ui->web.asking; }
 
-int ctui_wm_mail_web_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  int r = ctui_dialog_key(&g_dlg, kp);
+int ctui_wm_mail_web_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  int r = ctui_dialog_key(&ui->dlg, kp);
   if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {
-    ask_done(r == CTUI_DIALOG_CHOSEN ? g_dlg.focus : -1);
+    ask_done(ui, r == CTUI_DIALOG_CHOSEN ? ui->dlg.focus : -1);
   }
   return 1;
 }
 
-int ctui_wm_mail_web_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
-  int r = ctui_dialog_mouse(&g_dlg, m);
+int ctui_wm_mail_web_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  int r = ctui_dialog_mouse(&ui->dlg, m);
   if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {
-    ask_done(r == CTUI_DIALOG_CHOSEN ? g_dlg.focus : -1);
+    ask_done(ui, r == CTUI_DIALOG_CHOSEN ? ui->dlg.focus : -1);
   }
   return 1;
 }

@@ -35,15 +35,17 @@
 /* the menu: accounts are 1..n */
 enum { ID_CHECK = 100000, ID_QUIT, ID_OPEN };
 
-extern CTUI_WM_APPSHELL g_sh; /* main.c's */
-
 typedef struct {
   int known, ok, idle;
   long long unseen;
   char err[256];
 } ACC;
 
-static struct {
+/* the watcher's whole state: one, made in ctui_wm_mail_ui_watch(), handed
+ * to every function here as `wt` (the tray's callbacks find it in its ud,
+ * the watch threads' reports in theirs) */
+typedef struct {
+  CTUI_WM_APPSHELL *sh;
   CTUI_WM_MAIL_UI m;
   int n;
   CTUI_WM_MAIL_WATCH *w;
@@ -63,73 +65,74 @@ static struct {
   CTUI_WM_MAIL_WATCH_EVENT *q;
   int qn, qcap;
   int evfd[2];
-} g = {.qlock = PTHREAD_MUTEX_INITIALIZER, .evfd = {-1, -1}};
+} WATCHER;
 
 /* --- from the watch threads --- */
 
 static void on_event(const CTUI_WM_MAIL_WATCH_EVENT *e, void *ud) {
+  WATCHER *wt = ud;
   (void)ud;
-  pthread_mutex_lock(&g.qlock);
-  if (g.qn == g.qcap) {
-    int cap = g.qcap ? g.qcap * 2 : 16;
-    CTUI_WM_MAIL_WATCH_EVENT *q = realloc(g.q, (size_t)cap * sizeof *q);
+  pthread_mutex_lock(&wt->qlock);
+  if (wt->qn == wt->qcap) {
+    int cap = wt->qcap ? wt->qcap * 2 : 16;
+    CTUI_WM_MAIL_WATCH_EVENT *q = realloc(wt->q, (size_t)cap * sizeof *q);
     if (!q) {
-      pthread_mutex_unlock(&g.qlock);
+      pthread_mutex_unlock(&wt->qlock);
       return;
     }
-    g.q = q;
-    g.qcap = cap;
+    wt->q = q;
+    wt->qcap = cap;
   }
-  g.q[g.qn++] = *e;
-  pthread_mutex_unlock(&g.qlock);
-  (void)!write(g.evfd[1], "e", 1);
+  wt->q[wt->qn++] = *e;
+  pthread_mutex_unlock(&wt->qlock);
+  (void)!write(wt->evfd[1], "e", 1);
 }
 
-static void poke_all(char what) {
-  for (int i = 0; i < g.n; i++) {
-    if (g.started[i]) {
-      ctui_wm_mail_watch_poke(&g.w[i], what);
+static void poke_all(WATCHER *wt, char what) {
+  for (int i = 0; i < wt->n; i++) {
+    if (wt->started[i]) {
+      ctui_wm_mail_watch_poke(&wt->w[i], what);
     }
   }
 }
 
 /* --- what the item shows --- */
 
-static long long total_unseen(void) {
+static long long total_unseen(WATCHER *wt) {
   long long t = 0;
-  for (int i = 0; i < g.n; i++) {
-    if (g.acc[i].known && g.acc[i].unseen > 0) {
-      t += g.acc[i].unseen;
+  for (int i = 0; i < wt->n; i++) {
+    if (wt->acc[i].known && wt->acc[i].unseen > 0) {
+      t += wt->acc[i].unseen;
     }
   }
   return t;
 }
 
-static int any_failing(void) {
-  for (int i = 0; i < g.n; i++) {
-    if (g.started[i] && !g.acc[i].ok && g.acc[i].err[0]) {
+static int any_failing(WATCHER *wt) {
+  for (int i = 0; i < wt->n; i++) {
+    if (wt->started[i] && !wt->acc[i].ok && wt->acc[i].err[0]) {
       return 1;
     }
   }
   return 0;
 }
 
-static const char *status_now(void) {
-  if (g.attention) {
+static const char *status_now(WATCHER *wt) {
+  if (wt->attention) {
     return "NeedsAttention";
   }
-  return total_unseen() > 0 || any_failing() ? "Active" : "Passive";
+  return total_unseen(wt) > 0 || any_failing(wt) ? "Active" : "Passive";
 }
 
-static const char *icon_now(void) {
-  return total_unseen() > 0 ? "mail-unread" : "mail-read";
+static const char *icon_now(WATCHER *wt) {
+  return total_unseen(wt) > 0 ? "mail-unread" : "mail-read";
 }
 
 /* an account's line: "name: 3 unread", or what's wrong */
-static void acc_line(int i, char *out, size_t cap) {
-  const ACC *a = &g.acc[i];
-  const char *name = g.m.acc[i].name;
-  if (!g.started[i]) {
+static void acc_line(WATCHER *wt, int i, char *out, size_t cap) {
+  const ACC *a = &wt->acc[i];
+  const char *name = wt->m.acc[i].name;
+  if (!wt->started[i]) {
     snprintf(out, cap, "%s: %s", name, a->err[0] ? a->err : "not watched");
   } else if (a->ok) {
     snprintf(out, cap, "%s: %lld unread%s", name, a->unseen,
@@ -181,81 +184,81 @@ static void envelope(unsigned char *px, int size, int unread) {
 }
 
 static void pixmap(CTUI_WM_TRAY *t, unsigned char *px, int size) {
-  (void)t;
-  envelope(px, size, total_unseen() > 0);
+  WATCHER *wt = t->ud;
+  envelope(px, size, total_unseen(wt) > 0);
 }
 
 /* the tray told what's what now */
-static void refresh_item(void) {
-  CTUI_WM_TRAY *t = &g.tray;
-  snprintf(t->status, sizeof t->status, "%s", status_now());
-  snprintf(t->icon, sizeof t->icon, "%s", icon_now());
+static void refresh_item(WATCHER *wt) {
+  CTUI_WM_TRAY *t = &wt->tray;
+  snprintf(t->status, sizeof t->status, "%s", status_now(wt));
+  snprintf(t->icon, sizeof t->icon, "%s", icon_now(wt));
   t->tip[0] = '\0';
-  if (!g.menu) {
+  if (!wt->menu) {
     ctui_wm_tray_update(t);
     return;
   }
   size_t used = 0;
   int k = 0;
-  for (int i = 0; i < g.n; i++) {
+  for (int i = 0; i < wt->n; i++) {
     char line[512];
-    acc_line(i, line, sizeof line);
+    acc_line(wt, i, line, sizeof line);
     int w = snprintf(t->tip + used, sizeof t->tip - used, "%s%s", i ? "\n" : "",
                      line);
     if (w > 0 && (size_t)w < sizeof t->tip - used) {
       used += (size_t)w;
     }
-    CTUI_WM_TRAY_ENTRY *e = &g.menu[k++];
+    CTUI_WM_TRAY_ENTRY *e = &wt->menu[k++];
     *e = (CTUI_WM_TRAY_ENTRY){.id = i + 1, .disabled = 1};
     snprintf(e->label, sizeof e->label, "%s", line);
   }
-  g.menu[k++] = (CTUI_WM_TRAY_ENTRY){.id = CTUI_WM_TRAY_SEP};
-  g.menu[k++] = (CTUI_WM_TRAY_ENTRY){
+  wt->menu[k++] = (CTUI_WM_TRAY_ENTRY){.id = CTUI_WM_TRAY_SEP};
+  wt->menu[k++] = (CTUI_WM_TRAY_ENTRY){
       .id = ID_OPEN, .label = "Open ctui-mail", .icon = "mail-client"};
-  g.menu[k++] = (CTUI_WM_TRAY_ENTRY){
+  wt->menu[k++] = (CTUI_WM_TRAY_ENTRY){
       .id = ID_CHECK, .label = "Check now", .icon = "view-refresh"};
-  g.menu[k++] = (CTUI_WM_TRAY_ENTRY){
+  wt->menu[k++] = (CTUI_WM_TRAY_ENTRY){
       .id = ID_QUIT, .label = "Quit", .icon = "application-exit"};
-  t->entries = g.menu;
+  t->entries = wt->menu;
   t->nentries = k;
   ctui_wm_tray_update(t);
 }
 
-static void clicked(void) {
-  g.attention = 0;
-  poke_all('c');
-  refresh_item();
+static void clicked(WATCHER *wt) {
+  wt->attention = 0;
+  poke_all(wt, 'c');
+  refresh_item(wt);
 }
 
 /* the reader, in a tab of the terminal zone (the hub), else in a terminal
  * of the desktop's */
-static void open_reader(void) {
+static void open_reader(WATCHER *wt) {
   char self[4096];
   char *argv[] = {(char *)ctui_wm_tray_self(self, sizeof self, "ctui-mail"),
                   NULL};
-  ctui_wm_tray_launch(&g_sh, argv);
+  ctui_wm_tray_launch(wt->sh, argv);
 }
 
 static void on_activate(CTUI_WM_TRAY *t) {
-  (void)t;
-  g.attention = 0;
-  refresh_item();
-  open_reader();
+  WATCHER *wt = t->ud;
+  wt->attention = 0;
+  refresh_item(wt);
+  open_reader(wt);
 }
 
 static void on_secondary(CTUI_WM_TRAY *t) {
-  (void)t;
-  clicked();
+  WATCHER *wt = t->ud;
+  clicked(wt);
 }
 
 static void on_menu(CTUI_WM_TRAY *t, int id) {
-  (void)t;
+  WATCHER *wt = t->ud;
   if (id == ID_CHECK) {
-    clicked();
+    clicked(wt);
   } else if (id == ID_OPEN) {
-    open_reader();
+    open_reader(wt);
   } else if (id == ID_QUIT) {
-    g.quit = 1;
+    wt->quit = 1;
   }
 }
 
@@ -266,15 +269,15 @@ static void on_opened(CTUI_WM_TRAY *t, const char *tag) {
 
 /* logind: after a resume every connection is suspect */
 static void on_resumed(CTUI_WM_TRAY *t) {
-  (void)t;
+  WATCHER *wt = t->ud;
   ctui_logf(E_INF, "[CTUI_WM:MAIL] - resumed: reconnecting\n");
-  poke_all('r');
+  poke_all(wt, 'r');
 }
 
 /* --- notifications --- */
 
-static void notify_new(const CTUI_WM_MAIL_WATCH_EVENT *e) {
-  const char *acc = g.m.acc[e->account].name;
+static void notify_new(WATCHER *wt, const CTUI_WM_MAIL_WATCH_EVENT *e) {
+  const char *acc = wt->m.acc[e->account].name;
   char summary[600];
   CTUI_BUF body = {0};
   if (e->fresh == 1 && e->n_mail == 1) {
@@ -295,27 +298,27 @@ static void notify_new(const CTUI_WM_MAIL_WATCH_EVENT *e) {
     }
   }
   ctui_buf_printf(&body, "\n%s", acc);
-  ctui_wm_tray_notify(&g.tray, "mail-unread", summary, body.s, "email.arrived",
-                      acc);
+  ctui_wm_tray_notify(&wt->tray, "mail-unread", summary, body.s,
+                      "email.arrived", acc);
   free(body.s);
 }
 
 /* --- the loop --- */
 
-static void take_events(void) {
+static void take_events(WATCHER *wt) {
   char buf[256];
-  while (read(g.evfd[0], buf, sizeof buf) > 0) {
+  while (read(wt->evfd[0], buf, sizeof buf) > 0) {
   }
-  pthread_mutex_lock(&g.qlock);
-  CTUI_WM_MAIL_WATCH_EVENT *q = g.q;
-  int n = g.qn;
-  g.q = NULL;
-  g.qn = g.qcap = 0;
-  pthread_mutex_unlock(&g.qlock);
+  pthread_mutex_lock(&wt->qlock);
+  CTUI_WM_MAIL_WATCH_EVENT *q = wt->q;
+  int n = wt->qn;
+  wt->q = NULL;
+  wt->qn = wt->qcap = 0;
+  pthread_mutex_unlock(&wt->qlock);
   int changed = 0;
   for (int i = 0; i < n; i++) {
     const CTUI_WM_MAIL_WATCH_EVENT *e = &q[i];
-    ACC *a = &g.acc[e->account];
+    ACC *a = &wt->acc[e->account];
     switch (e->kind) {
     case CTUI_WM_MAIL_WATCH_COUNTS:
       changed |= !a->known || !a->ok || a->unseen != e->unseen;
@@ -325,9 +328,9 @@ static void take_events(void) {
       a->err[0] = '\0';
       break;
     case CTUI_WM_MAIL_WATCH_NEW:
-      g.attention = 1;
+      wt->attention = 1;
       changed = 1;
-      notify_new(e);
+      notify_new(wt, e);
       break;
     case CTUI_WM_MAIL_WATCH_ERROR:
       a->ok = 0;
@@ -336,63 +339,65 @@ static void take_events(void) {
       changed = 1;
       break;
     case CTUI_WM_MAIL_WATCH_STOPPED:
-      g.running--;
+      wt->running--;
       break;
     }
   }
   free(q);
   if (changed) {
-    refresh_item();
+    refresh_item(wt);
   }
 }
 
-static int bus_up(void) {
-  CTUI_WM_TRAY *t = &g.tray;
+static int bus_up(WATCHER *wt) {
+  CTUI_WM_TRAY *t = &wt->tray;
   t->name = WATCH_NAME;
   t->id = "ctui-mail";
   t->title = "Mail";
   t->category = "Communications";
+  t->ud = wt;
   t->pixmap = pixmap;
   t->activate = on_activate;
   t->secondary = on_secondary;
   t->menu = on_menu;
   t->opened = on_opened;
   t->resumed = on_resumed;
-  snprintf(t->status, sizeof t->status, "%s", status_now());
-  snprintf(t->icon, sizeof t->icon, "%s", icon_now());
+  snprintf(t->status, sizeof t->status, "%s", status_now(wt));
+  snprintf(t->icon, sizeof t->icon, "%s", icon_now(wt));
   snprintf(t->attention, sizeof t->attention, "mail-unread");
   snprintf(t->tip_title, sizeof t->tip_title, "Mail");
   return ctui_wm_tray_open(t);
 }
 
-static void start_watches(void) {
-  for (int i = 0; i < g.n; i++) {
-    const CTUI_WM_MAIL_ACCOUNT *a = &g.m.acc[i];
-    ACC *st = &g.acc[i];
+static void start_watches(WATCHER *wt) {
+  for (int i = 0; i < wt->n; i++) {
+    const CTUI_WM_MAIL_ACCOUNT *a = &wt->m.acc[i];
+    ACC *st = &wt->acc[i];
     if (strcmp(a->in.type, "imap") != 0) {
       snprintf(st->err, sizeof st->err, "%s isn't watched (IMAP only)",
                a->in.type);
       continue;
     }
-    g.secret[i] = ctui_wm_mail_ui_secret(&g.m, a, g.scope[i], sizeof g.scope[i],
-                                         st->err, sizeof st->err);
-    if (!g.secret[i]) {
+    wt->secret[i] = ctui_wm_mail_ui_secret(
+        &wt->m, a, wt->scope[i], sizeof wt->scope[i], st->err, sizeof st->err);
+    if (!wt->secret[i]) {
       continue;
     }
-    CTUI_WM_MAIL_WATCH *w = &g.w[i];
+    CTUI_WM_MAIL_WATCH *w = &wt->w[i];
     *w = (CTUI_WM_MAIL_WATCH){.a = a,
                               .index = i,
-                              .secret = g.secret[i],
-                              .scope = g.scope[i],
-                              .report = on_event};
+                              .secret = wt->secret[i],
+                              .scope = wt->scope[i],
+                              .report = on_event,
+                              .ud = wt};
     if (ctui_wm_mail_watch_init(w) != 0) {
       snprintf(st->err, sizeof st->err, "no pipe");
       continue;
     }
-    g.started[i] =
-        pthread_create(&g.th[i], NULL, ctui_wm_mail_watch_run, w) == 0;
-    if (g.started[i]) {
-      g.running++;
+    wt->started[i] =
+        pthread_create(&wt->th[i], NULL, ctui_wm_mail_watch_run, w) == 0;
+    if (wt->started[i]) {
+      wt->running++;
     } else {
       snprintf(st->err, sizeof st->err, "no thread");
       ctui_wm_mail_watch_free(w);
@@ -400,7 +405,12 @@ static void start_watches(void) {
   }
 }
 
-int ctui_wm_mail_ui_watch(const char *profile_arg) {
+int ctui_wm_mail_ui_watch(CTUI_WM_APPSHELL *sh, const char *profile_arg) {
+  static WATCHER state;
+  WATCHER *wt = &state;
+  wt->sh = sh;
+  pthread_mutex_init(&wt->qlock, NULL);
+  wt->evfd[0] = wt->evfd[1] = -1;
   /* no terminal, so no ctui_init(): the log (the shell's path) opened here */
   ctui_log_init(E_INF | E_WRN | E_ERR);
 #ifdef __linux__
@@ -415,46 +425,46 @@ int ctui_wm_mail_ui_watch(const char *profile_arg) {
   /* before any thread, so they inherit it */
   pthread_sigmask(SIG_BLOCK, &sigs, NULL);
   int sfd = signalfd(-1, &sigs, SFD_CLOEXEC | SFD_NONBLOCK);
-  if (sfd < 0 || pipe2(g.evfd, O_CLOEXEC | O_NONBLOCK) != 0) {
+  if (sfd < 0 || pipe2(wt->evfd, O_CLOEXEC | O_NONBLOCK) != 0) {
     fprintf(stderr, "ctui-mail: %s\n", strerror(errno));
     return 1;
   }
-  if (bus_up() != 0) {
+  if (bus_up(wt) != 0) {
     return 1;
   }
-  if (ctui_wm_mail_ui_load(&g.m, profile_arg) != 0) {
+  if (ctui_wm_mail_ui_load(&wt->m, profile_arg) != 0) {
     return 1;
   }
-  if (!g.m.have_vault) {
-    ctui_wm_mail_ui_unload(&g.m);
+  if (!wt->m.have_vault) {
+    ctui_wm_mail_ui_unload(&wt->m);
     return 1;
   }
-  g.n = g.m.n;
-  size_t n = g.n ? (size_t)g.n : 1;
-  g.w = calloc(n, sizeof *g.w);
-  g.th = calloc(n, sizeof *g.th);
-  g.started = calloc(n, sizeof *g.started);
-  g.secret = calloc(n, sizeof *g.secret);
-  g.scope = calloc(n, sizeof *g.scope);
-  g.acc = calloc(n, sizeof *g.acc);
-  g.menu = calloc(n + 4, sizeof *g.menu);
-  if (!g.w || !g.th || !g.started || !g.secret || !g.scope || !g.acc ||
-      !g.menu) {
+  wt->n = wt->m.n;
+  size_t n = wt->n ? (size_t)wt->n : 1;
+  wt->w = calloc(n, sizeof *wt->w);
+  wt->th = calloc(n, sizeof *wt->th);
+  wt->started = calloc(n, sizeof *wt->started);
+  wt->secret = calloc(n, sizeof *wt->secret);
+  wt->scope = calloc(n, sizeof *wt->scope);
+  wt->acc = calloc(n, sizeof *wt->acc);
+  wt->menu = calloc(n + 4, sizeof *wt->menu);
+  if (!wt->w || !wt->th || !wt->started || !wt->secret || !wt->scope ||
+      !wt->acc || !wt->menu) {
     fprintf(stderr, "ctui-mail: out of memory\n");
     return 1;
   }
   /* NSS on this thread only: every secret first, then the threads; then
    * NSS goes (its heap and libraries), the secrets stay in memory */
-  start_watches();
-  ctui_wm_mail_ui_close_vault(&g.m);
-  ctui_logf(E_INF, "[CTUI_WM:MAIL] - watching %d of %d accounts\n", g.running,
-            g.n);
-  refresh_item();
+  start_watches(wt);
+  ctui_wm_mail_ui_close_vault(&wt->m);
+  ctui_logf(E_INF, "[CTUI_WM:MAIL] - watching %d of %d accounts\n", wt->running,
+            wt->n);
+  refresh_item(wt);
 
   long stop_by = 0;
-  while (g.running > 0 || !g.quit) {
-    if (g.quit && !stop_by) {
-      poke_all('q');
+  while (wt->running > 0 || !wt->quit) {
+    if (wt->quit && !stop_by) {
+      poke_all(wt, 'q');
       /* a thread stuck connecting gets this long, then the exit ends it */
       stop_by = ctui_wm_net_now() + 3000;
     }
@@ -465,8 +475,8 @@ int ctui_wm_mail_ui_watch(const char *profile_arg) {
         break;
       }
     }
-    struct pollfd p[4] = {{sfd, POLLIN, 0}, {g.evfd[0], POLLIN, 0}};
-    int np = 2 + ctui_wm_tray_prepare(&g.tray, &p[2], &timeout);
+    struct pollfd p[4] = {{sfd, POLLIN, 0}, {wt->evfd[0], POLLIN, 0}};
+    int np = 2 + ctui_wm_tray_prepare(&wt->tray, &p[2], &timeout);
     int r = poll(p, (nfds_t)np, timeout > INT32_MAX ? -1 : (int)timeout);
     if (r < 0 && errno != EINTR) {
       break;
@@ -474,39 +484,39 @@ int ctui_wm_mail_ui_watch(const char *profile_arg) {
     if (p[0].revents) {
       struct signalfd_siginfo si;
       while (read(sfd, &si, sizeof si) == sizeof si) {
-        g.quit = 1;
+        wt->quit = 1;
       }
     }
     if (p[1].revents) {
-      take_events();
+      take_events(wt);
     }
-    ctui_wm_tray_dispatch(&g.tray);
+    ctui_wm_tray_dispatch(&wt->tray);
   }
-  int all_stopped = g.running == 0;
-  for (int i = 0; i < g.n && all_stopped; i++) {
-    if (g.started[i]) {
-      pthread_join(g.th[i], NULL);
-      ctui_wm_mail_watch_free(&g.w[i]);
+  int all_stopped = wt->running == 0;
+  for (int i = 0; i < wt->n && all_stopped; i++) {
+    if (wt->started[i]) {
+      pthread_join(wt->th[i], NULL);
+      ctui_wm_mail_watch_free(&wt->w[i]);
     }
   }
-  ctui_wm_tray_close(&g.tray);
+  ctui_wm_tray_close(&wt->tray);
   /* threads still connecting read their secret: left to the exit */
   if (all_stopped) {
-    for (int i = 0; i < g.n; i++) {
-      if (g.secret[i]) {
-        explicit_bzero(g.secret[i], strlen(g.secret[i]));
-        free(g.secret[i]);
+    for (int i = 0; i < wt->n; i++) {
+      if (wt->secret[i]) {
+        explicit_bzero(wt->secret[i], strlen(wt->secret[i]));
+        free(wt->secret[i]);
       }
     }
-    ctui_wm_mail_ui_unload(&g.m);
-    free(g.w);
-    free(g.th);
-    free(g.started);
-    free(g.secret);
-    free(g.scope);
-    free(g.acc);
-    free(g.menu);
-    free(g.q);
+    ctui_wm_mail_ui_unload(&wt->m);
+    free(wt->w);
+    free(wt->th);
+    free(wt->started);
+    free(wt->secret);
+    free(wt->scope);
+    free(wt->acc);
+    free(wt->menu);
+    free(wt->q);
   }
   close(sfd);
   ctui_logf(E_INF, "[CTUI_WM:MAIL] - watch ended\n");

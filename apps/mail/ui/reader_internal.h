@@ -7,19 +7,22 @@
  * rd_keys.c (keys and mouse). Private to apps/mail/ui/. */
 
 #include "accounts.h"
+#include "compose.h"
 #include "msg.h"
+#include "remote.h"
+#include "send.h"
 #include "session.h"
 
 #include "app/appshell.h"
 #include "webview/webview.h"
+#include "widgets/editor.h"
 
 #include "ctui.h"
 #include "widgets/dialog.h"
 #include "widgets/table.h"
 
 #include <pthread.h>
-
-extern CTUI_WM_APPSHELL g_sh;
+#include <stddef.h>
 
 /* --- the accounts (reader.c) --- */
 typedef struct {
@@ -43,119 +46,314 @@ typedef struct {
   char smtp_scope[1024];
   char smtp_err[256];
 } ACCT;
-extern ACCT *g_acc;
-extern int g_nacc;
 
 /* --- the sidebar: accounts and their folders --- */
 typedef struct {
   int acc, folder; /* folder -1: the account's own row */
 } SROW;
-extern SROW *g_side;
-extern int g_nside, g_side_sel, g_side_top, g_side_page;
 enum { FOCUS_SIDE, FOCUS_LIST };
-extern int g_focus;
 
-/* --- the open folder and its list: row r is the message whose UID is
- * g_uids[g_count - 1 - r] (newest first) --- */
+/* --- the open folder's list, its lines a chunk at a time --- */
 #define CHUNK 100
-extern int g_cur;       /* its account, -1 none */
-extern char g_box[512]; /* its name (the server's) */
-extern char g_box_label[256];
-extern long long g_count;  /* messages: row r is sequence number count - r */
-extern unsigned *g_uids;   /* the folder's UIDs ascending, g_count of them */
-extern long long g_unseen; /* -1 not known */
-extern int g_opening;      /* asked, not answered yet, nothing cached */
-extern int g_syncing;      /* asked, not answered yet (the cache shows) */
-extern int g_gen;          /* bumped per open: stale answers dropped */
-extern CTUI_TABLE g_list;
 /* the list's lines, a chunk of CHUNK rows at a time */
 typedef struct {
   CTUI_WM_MAIL_SUMMARY m[CHUNK];
   unsigned char have[CHUNK];
 } LCHUNK;
-extern LCHUNK **g_chunks;
-extern unsigned char *g_asked; /* per chunk: asked for */
-extern int g_nchunks;
-extern char g_list_err[512];
 
-/* --- search (rd_search.c): while g_search, the list shows the hits of
- * a query (the open folder's, or its account's folders') --- */
+/* --- search (rd_search.c): a query's hits --- */
 typedef struct {
-  int box; /* its mailbox: g_hit_boxes[box] */
+  int box; /* its mailbox: hit_boxes[box] */
   CTUI_WM_MAIL_SUMMARY m;
 } HIT;
-extern int g_search; /* the list shows hits */
-extern int g_qedit;  /* the query line takes the keys */
-extern HIT *g_hits;  /* newest first */
-extern int g_nhits;
-extern char (*g_hit_boxes)[512];
-extern int g_nhit_boxes;
 
-/* --- the open message --- */
-extern int g_view;               /* the message is shown over the list */
-extern int g_view_row;           /* its row in the list */
-extern unsigned g_view_uid;      /* its UID */
-extern char g_view_box[512];     /* its mailbox */
-extern CTUI_WM_MAIL_HEAD g_head; /* uid 0 while it comes */
-extern int g_head_have;
-extern int g_html; /* HTML preferred (v switches) */
-extern int g_body_loading;
-extern char g_view_err[512];
-/* the body: a page drawn as ctui-web draws one (rd_web.c); its view is
- * the body's */
-extern CTUI_WM_WEBVIEW g_wv;
-extern char **g_text; /* per part of g_head: its text (decoded), NULL none */
-extern int *g_atts;   /* the head's listed parts, by index */
-extern int g_natts, g_att_sel;
-/* where the drawing put things, for the mouse */
-extern CTUI_WIDGET g_mv_area, g_list_area;
-extern int g_att_row0, g_att_rows; /* attachment lines in the main widget */
+/* --- the state --- */
 
-extern char g_status[512];
-extern int g_status_error;
-extern CTUI_WIDGET g_header_w, g_side_w, g_main_w, g_status_w;
+/* a message a question or the picker is about (rd_act.c) */
+typedef struct {
+  const char *box;
+  unsigned uid;
+  unsigned flags;
+  int known; /* its line is here (flags known) */
+  int row;
+} MAIL_TGT;
+
+/* a move or flag change asked of the server, until its answer (rd_act.c) */
+typedef struct {
+  int id;
+  int acc, undo; /* undo: it undoes the entry below */
+  int expunge;
+  char box[512], dest[512];
+  unsigned *uids;
+  int n;
+  HIT *hits; /* the hits it took out (box names in hit_box) */
+  char (*hit_box)[512];
+  int nhits;
+  long long unseen; /* how many of them were unread (known) */
+  /* an undo's: the move it undoes (its src -> dst) */
+  unsigned *u_src, *u_dst;
+  int u_n;
+  long long u_validity;
+} MAIL_ACT;
+#define MAIL_ACTS_MAX 64
+
+/* a move that can be undone (rd_act.c) */
+typedef struct {
+  int acc;
+  char box[512], dest[512]; /* from, to */
+  long long validity;       /* dest's */
+  unsigned *src, *dst;      /* the UIDs before and in dest */
+  int n;
+  HIT *hits; /* the hits it took (their box names in hit_box) */
+  char (*hit_box)[512];
+  int nhits;
+  long long unseen; /* how many were unread */
+} MAIL_UNDO;
+#define MAIL_UNDO_KEPT 16
+
+/* a message by its mailbox and UID; the rows kept around a change of
+ * them (reader.c) */
+typedef struct {
+  const char *box; /* box or a hit_boxes entry: they stay put */
+  unsigned uid;
+} MAIL_KEY;
+typedef struct {
+  MAIL_KEY sel;
+  int sel_row;
+  MAIL_KEY *marks;
+  int nmarks;
+} MAIL_KEEP;
+
+/* a session's thread, noting when it's done (reader.c) */
+typedef struct {
+  ACCT *a;
+  volatile int done;
+} MAIL_RUN;
+
+/* the compose screen (writer.c) */
+typedef struct {
+  int acc; /* the account sending: acc's index */
+  int kind;
+  int focus;
+  char to[4096], cc[4096], bcc[4096], subject[1024];
+  CTUI_ENTRY e[4]; /* To, Cc, Bcc, Subject */
+  CTUI_WM_EDITOR body;
+  CTUI_WIDGET body_w; /* where the body was drawn, for the mouse */
+  /* the message answered or forwarded */
+  char *in_reply_to, *references;
+  int orig_acc;
+  char orig_box[512];
+  unsigned orig_uid;
+  /* the draft */
+  char dir[4096];
+  char draft[4200]; /* its file, "" until first saved */
+  int dirty;
+  long changed_at;
+  CTUI_TIMER *timer;
+  /* sending */
+  int sending;
+  int thread_live;
+  pthread_t thread;
+  CTUI_WM_MAIL_SEND job;
+  CTUI_WM_MAIL_BUILT built;
+  int dlg;
+  char recover[4200];
+  char dlg_text[600];
+} MAIL_WRITER;
+
+/* the reader's whole state: one, made in ctui_wm_mail_ui_reader(), handed
+ * to every function here as `ui` (callbacks find it in their widget's,
+ * the tables', the sessions' and the threads' userdata) */
+typedef struct {
+  CTUI_WM_APPSHELL *sh;
+  CTUI_APP app;
+  /* the accounts */
+  ACCT *acc;
+  int nacc;
+  MAIL_RUN *runs;
+  int auto_acc; /* whose INBOX opens first, -1 */
+  int agen;
+  int waiting_note; /* the status line says "connecting…"/"checking…":
+                     * gone once an answer comes */
+  /* the sessions' answers: queued on their threads, taken on the loop's */
+  pthread_mutex_t evlock;
+  CTUI_WM_MAIL_EV **evq;
+  int nevq, capevq;
+  int evpipe[2];
+  /* the sidebar */
+  SROW *side;
+  int nside, side_sel, side_top, side_page;
+  int focus; /* FOCUS_* */
+  /* the open folder and its list: row r is the message whose UID is
+   * uids[count - 1 - r] (newest first) */
+  int cur;       /* its account, -1 none */
+  char box[512]; /* its name (the server's) */
+  char box_label[256];
+  long long count;  /* messages: row r is sequence number count - r */
+  unsigned *uids;   /* the folder's UIDs ascending, count of them */
+  long long unseen; /* -1 not known */
+  int opening;      /* asked, not answered yet, nothing cached */
+  int syncing;      /* asked, not answered yet (the cache shows) */
+  int gen;          /* bumped per open: stale answers dropped */
+  CTUI_TABLE list;
+  CTUI_TABLE_COLUMN list_cols[5], list_cols4[4];
+  LCHUNK **chunks;      /* the list's lines, a chunk of CHUNK rows at a time */
+  unsigned char *asked; /* per chunk: asked for */
+  int nchunks;
+  char list_err[512];
+  /* what's known of it besides its lines (hcache.h's) */
+  long long validity, modseq, uidnext;
+  int dirty; /* its lines or flags changed since the cache had them */
+  MAIL_KEEP keeping;
+  int keep_row; /* a re-open keeps the cursor here */
+  /* search (rd_search.c): while search, the list shows the hits of a
+   * query (the open folder's, or its account's folders') */
+  int search; /* the list shows hits */
+  int qedit;  /* the query line takes the keys */
+  HIT *hits;  /* newest first */
+  int nhits, cap;
+  char (*hit_boxes)[512];
+  int nhit_boxes;
+  char qbuf[512];
+  CTUI_ENTRY q;
+  char qtext[512]; /* the query searched */
+  int sid;         /* the search's id: answers to an older one dropped */
+  int busy;        /* asked, not all answered */
+  int wide;        /* the account's folders, not only the open one */
+  long long found;
+  int capped;     /* a folder had more hits than shown */
+  int failed;     /* folders that couldn't be searched */
+  char fail[256]; /* the last one's why */
+  int prev_row;
+  /* the open message */
+  int view;               /* the message is shown over the list */
+  int view_row;           /* its row in the list */
+  unsigned view_uid;      /* its UID */
+  char view_box[512];     /* its mailbox */
+  CTUI_WM_MAIL_HEAD head; /* uid 0 while it comes */
+  int head_have;
+  int html; /* HTML preferred (v switches) */
+  int body_loading;
+  char view_err[512];
+  int vgen; /* the open message's requests */
+  /* the parts its sections were asked for, in order: those shown, then
+   * the inline pictures (cid:) */
+  int secpart[CTUI_WM_MAIL_SECS], nsecpart;
+  char **text; /* per part of head: its text (decoded), NULL none */
+  int *atts;   /* the head's listed parts, by index */
+  int natts, att_sel;
+  char tmp[4200]; /* opened attachments' dir, "" none yet */
+  /* an attachment being fetched to save or open */
+  struct {
+    int active, open, id;
+    char enc[32];
+    char path[4200];
+  } att_op;
+  /* the body: a page drawn as ctui-web draws one (rd_web.c) */
+  CTUI_WM_WEBVIEW wv;
+  struct {
+    CTUI_WM_FETCH *fx;
+    CTUI_WM_MAIL_REMOTE senders; /* those said yes to, always */
+    int allowed;                 /* the shown message's said yes to */
+    int said;                    /* its blocked content mentioned */
+    char *body;
+    size_t len;
+    int body_html;
+    CTUI_BUF *res;
+    int nres;
+    int asking;
+    char ask_text[512];
+  } web;
+  /* where the drawing put things, for the mouse */
+  CTUI_WIDGET mv_area, list_area;
+  int att_row0, att_rows; /* attachment lines in the main widget */
+  char status[512];
+  int status_error;
+  char hint[200]; /* the status line's (rd_draw.c's) */
+  CTUI_WIDGET header_w, side_w, main_w, status_w, pick_w, write_w, dlg_w;
+  /* marks, flags, moves, undo (rd_act.c) */
+  MAIL_ACT acts[MAIL_ACTS_MAX];
+  int nacts, act_id;
+  MAIL_UNDO undo[MAIL_UNDO_KEPT];
+  int nundo;
+  struct {
+    int asking;  /* dlg is ours */
+    MAIL_TGT *t; /* what it's about (box names copied into boxes) */
+    char (*boxes)[512];
+    int n;
+    char text[600];
+  } ask;
+  /* the folder picker */
+  struct {
+    int open;
+    MAIL_TGT *t; /* what goes (box names in boxes) */
+    char (*boxes)[512];
+    int n;
+    char buf[256];
+    CTUI_ENTRY e;
+    int *rows; /* the folders shown (indices into the account's) */
+    int nrows, sel, top, page;
+    char (*paths)[512]; /* per folder of the account: its path as shown */
+    int npaths;
+    int x, y, w, h; /* the last drawing's box */
+  } pk;
+  /* the compose screen, over the sidebar and the list while open; its
+   * dialogs in the reader's dialog widget */
+  int writing;
+  CTUI_DIALOG dlg;
+  MAIL_WRITER wr;   /* reset by each compose */
+  int sent_pipe[2]; /* the sending thread's word that it's done */
+} MAIL_UI;
+
+/* the state a widget of its own belongs to: for dlg_w, whose data is the
+ * dialog (the others' data is ui itself) */
+#define MAIL_UI_OF(self, member)                                               \
+  ((MAIL_UI *)((char *)(self) - offsetof(MAIL_UI, member)))
 
 /* reader.c */
-void ctui_wm_mail_rd_status(int error, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
+void ctui_wm_mail_rd_status(MAIL_UI *ui, int error, const char *fmt, ...)
+    __attribute__((format(printf, 3, 4)));
 /* the list's rows: the open folder's, or the search's hits */
-int ctui_wm_mail_rd_rows(void);
+int ctui_wm_mail_rd_rows(MAIL_UI *ui);
 /* row's line (NULL: not come yet) and its mailbox */
-const CTUI_WM_MAIL_SUMMARY *ctui_wm_mail_rd_row(int row);
-const char *ctui_wm_mail_rd_row_box(int row);
+const CTUI_WM_MAIL_SUMMARY *ctui_wm_mail_rd_row(MAIL_UI *ui, int row);
+const char *ctui_wm_mail_rd_row_box(MAIL_UI *ui, int row);
 /* row's UID (0: none), even while its line is still coming */
-unsigned ctui_wm_mail_rd_row_uid(int row);
+unsigned ctui_wm_mail_rd_row_uid(MAIL_UI *ui, int row);
 /* g_list's count and marks follow the rows (marks kept by row) */
-void ctui_wm_mail_rd_list_fit(void);
+void ctui_wm_mail_rd_list_fit(MAIL_UI *ui);
 /* a message's flags changed: its lines (the folder's, the hits'), the
  * counts follow */
-void ctui_wm_mail_rd_set_flags(const char *box, unsigned uid, unsigned flags);
+void ctui_wm_mail_rd_set_flags(MAIL_UI *ui, const char *box, unsigned uid,
+                               unsigned flags);
 /* messages gone from box (moved, deleted): out of the lists and the
  * counts at once, the cursor and the marks kept on what stays */
-void ctui_wm_mail_rd_drop(const char *box, const unsigned *uids, int n);
+void ctui_wm_mail_rd_drop(MAIL_UI *ui, const char *box, const unsigned *uids,
+                          int n);
 /* around a change of the rows: the cursor, the marks and the open
  * message stay on their messages */
-void ctui_wm_mail_rd_keep_begin(void);
-void ctui_wm_mail_rd_keep_end(void);
+void ctui_wm_mail_rd_keep_begin(MAIL_UI *ui);
+void ctui_wm_mail_rd_keep_end(MAIL_UI *ui);
 /* the open folder asked again: what changed */
-void ctui_wm_mail_rd_resync(void);
+void ctui_wm_mail_rd_resync(MAIL_UI *ui);
 /* r asked of acc's session (its uids, set and data are then the
  * session's, or freed here) */
-void ctui_wm_mail_rd_ask(int acc, CTUI_WM_MAIL_REQ *r);
-void ctui_wm_mail_rd_side_build(void);
-void ctui_wm_mail_rd_side_select(int row);
-void ctui_wm_mail_rd_side_activate(void);
-void ctui_wm_mail_rd_open_box(int acc, const char *name);
-void ctui_wm_mail_rd_want_rows(void);
-void ctui_wm_mail_rd_reload(void);
-void ctui_wm_mail_rd_save(void);
-void ctui_wm_mail_rd_message_open(int row);
-void ctui_wm_mail_rd_message_close(void);
-void ctui_wm_mail_rd_switch_body(void);
-void ctui_wm_mail_rd_link(const char *url);
-void ctui_wm_mail_rd_attachment(int open);
-const CTUI_WM_MAIL_FOLDER *ctui_wm_mail_rd_folder(int acc, const char *name);
-void ctui_wm_mail_rd_title(void);
+void ctui_wm_mail_rd_ask(MAIL_UI *ui, int acc, CTUI_WM_MAIL_REQ *r);
+void ctui_wm_mail_rd_side_build(MAIL_UI *ui);
+void ctui_wm_mail_rd_side_select(MAIL_UI *ui, int row);
+void ctui_wm_mail_rd_side_activate(MAIL_UI *ui);
+void ctui_wm_mail_rd_open_box(MAIL_UI *ui, int acc, const char *name);
+void ctui_wm_mail_rd_want_rows(MAIL_UI *ui);
+void ctui_wm_mail_rd_reload(MAIL_UI *ui);
+void ctui_wm_mail_rd_save(MAIL_UI *ui);
+void ctui_wm_mail_rd_message_open(MAIL_UI *ui, int row);
+void ctui_wm_mail_rd_message_close(MAIL_UI *ui);
+void ctui_wm_mail_rd_switch_body(MAIL_UI *ui);
+void ctui_wm_mail_rd_link(MAIL_UI *ui, const char *url);
+void ctui_wm_mail_rd_attachment(MAIL_UI *ui, int open);
+const CTUI_WM_MAIL_FOLDER *ctui_wm_mail_rd_folder(MAIL_UI *ui, int acc,
+                                                  const char *name);
+void ctui_wm_mail_rd_title(MAIL_UI *ui);
 
 /* rd_draw.c */
 void ctui_wm_mail_rd_header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -174,39 +372,40 @@ const char *ctui_wm_mail_rd_cell(void *ctx, int row, int col, char *scratch,
 unsigned char ctui_wm_mail_rd_fg(void *ctx, int row);
 
 /* rd_search.c */
-void ctui_wm_mail_rd_search_begin(void); /* the query line opened (/) */
-int ctui_wm_mail_rd_search_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_mail_rd_search_begin(MAIL_UI *ui); /* the query line opened (/) */
+int ctui_wm_mail_rd_search_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
 /* the query searched: the open folder, or (wide) its account */
-void ctui_wm_mail_rd_search_run(int wide);
-void ctui_wm_mail_rd_search_end(void); /* back to the folder */
-void ctui_wm_mail_rd_search_event(CTUI_WM_MAIL_EV *e);
+void ctui_wm_mail_rd_search_run(MAIL_UI *ui, int wide);
+void ctui_wm_mail_rd_search_end(MAIL_UI *ui); /* back to the folder */
+void ctui_wm_mail_rd_search_event(MAIL_UI *ui, CTUI_WM_MAIL_EV *e);
 /* the line over the hits (or the query being typed) in row 0 of self */
-void ctui_wm_mail_rd_search_line(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_rd_search_line(MAIL_UI *ui, CTUI_WIDGET *self,
+                                 CTUI_COMPOSITOR *comp);
 /* what the header's right says while searching */
-void ctui_wm_mail_rd_search_summary(char *out, size_t cap);
+void ctui_wm_mail_rd_search_summary(MAIL_UI *ui, char *out, size_t cap);
 /* the hit of box's uid, -1 none */
-int ctui_wm_mail_rd_search_find(const char *box, unsigned uid);
+int ctui_wm_mail_rd_search_find(MAIL_UI *ui, const char *box, unsigned uid);
 /* hits put back (a failed move), by date */
-void ctui_wm_mail_rd_search_put(const HIT *h, int n);
+void ctui_wm_mail_rd_search_put(MAIL_UI *ui, const HIT *h, int n);
 /* hits' box index of a mailbox name (added when new), -1 without memory */
-int ctui_wm_mail_rd_search_box(const char *box);
+int ctui_wm_mail_rd_search_box(MAIL_UI *ui, const char *box);
 
 /* rd_act.c: marks, flags, moves (to Trash, Archive, Junk, a folder
  * picked), undo */
 enum { ACT_TRASH, ACT_ARCHIVE, ACT_JUNK, ACT_PICK };
-void ctui_wm_mail_act_flag(unsigned bit); /* SEEN or FLAGGED, toggled */
-void ctui_wm_mail_act_move(int kind);
-void ctui_wm_mail_act_undo(void);
-void ctui_wm_mail_act_event(CTUI_WM_MAIL_EV *e);
-int ctui_wm_mail_act_marked(void);
-void ctui_wm_mail_act_mark_all(void);
-void ctui_wm_mail_act_mark_clear(void);
-void ctui_wm_mail_act_mark_extend(int dir); /* shift+up/down */
+void ctui_wm_mail_act_flag(MAIL_UI *ui,
+                           unsigned bit); /* SEEN or FLAGGED, toggled */
+void ctui_wm_mail_act_move(MAIL_UI *ui, int kind);
+void ctui_wm_mail_act_undo(MAIL_UI *ui);
+void ctui_wm_mail_act_event(MAIL_UI *ui, CTUI_WM_MAIL_EV *e);
+int ctui_wm_mail_act_marked(MAIL_UI *ui);
+void ctui_wm_mail_act_mark_all(MAIL_UI *ui);
+void ctui_wm_mail_act_mark_clear(MAIL_UI *ui);
+void ctui_wm_mail_act_mark_extend(MAIL_UI *ui, int dir); /* shift+up/down */
 /* the folder picker or a question of ours is open: it takes the keys */
-int ctui_wm_mail_act_busy(void);
-int ctui_wm_mail_act_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_mail_act_mouse(const CTUI_MOUSE_EVENT_DATA *m);
-extern CTUI_WIDGET g_pick_w;
+int ctui_wm_mail_act_busy(MAIL_UI *ui);
+int ctui_wm_mail_act_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_mail_act_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
 void ctui_wm_mail_act_pick_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_act_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
@@ -216,46 +415,44 @@ int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
 
 /* --- the compose screen (writer.c), over the sidebar and the list while
  * open; its dialogs in the reader's dialog widget --- */
-extern int g_writing;
-extern CTUI_DIALOG g_dlg;
-extern CTUI_WIDGET g_write_w, g_dlg_w;
 enum { WR_NEW, WR_REPLY, WR_REPLY_ALL, WR_FORWARD };
-void ctui_wm_mail_wr_start(int kind);
-int ctui_wm_mail_wr_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_mail_wr_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+void ctui_wm_mail_wr_start(MAIL_UI *ui, int kind);
+int ctui_wm_mail_wr_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_mail_wr_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
 void ctui_wm_mail_wr_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_wr_dialog_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_wr_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-const char *ctui_wm_mail_wr_hint(void);
-const char *ctui_wm_mail_wr_title(void);
+const char *ctui_wm_mail_wr_hint(MAIL_UI *ui);
+const char *ctui_wm_mail_wr_title(MAIL_UI *ui);
 /* its pipe watched (sending's answers): 0, or -1 */
-int ctui_wm_mail_wr_init(void);
+int ctui_wm_mail_wr_init(MAIL_UI *ui);
 /* at quit: a mail being sent finishes, one being written is kept */
-void ctui_wm_mail_wr_quit(void);
+void ctui_wm_mail_wr_quit(MAIL_UI *ui);
 
 /* the reader's main (reader.c): 0, or 1 */
-int ctui_wm_mail_ui_reader(const char *profile_arg);
+int ctui_wm_mail_ui_reader(CTUI_WM_APPSHELL *sh, const char *profile_arg);
 
 /* rd_web.c: the body as a web page -- its inline (cid:) pictures from
  * the message's parts, its remote content once the reader says so
  * (remote.h). init before the terminal (0, or -1: no fetcher), start
  * after ctui_wm_appshell_setup(). */
-int ctui_wm_mail_web_init(void);
-void ctui_wm_mail_web_start(int cols, int rows);
-void ctui_wm_mail_web_free(void);
+int ctui_wm_mail_web_init(MAIL_UI *ui);
+void ctui_wm_mail_web_start(MAIL_UI *ui, int cols, int rows);
+void ctui_wm_mail_web_free(MAIL_UI *ui);
 /* the open message's body shown (HTML, else plain text) */
-void ctui_wm_mail_web_show(const char *body, size_t len, int html);
+void ctui_wm_mail_web_show(MAIL_UI *ui, const char *body, size_t len, int html);
 /* part's bytes (decoded; taken) for its cid: URLs */
-void ctui_wm_mail_web_resource(int part, char *bytes, size_t len);
+void ctui_wm_mail_web_resource(MAIL_UI *ui, int part, char *bytes, size_t len);
 /* the message gone: its body, pictures and say-so */
-void ctui_wm_mail_web_clear(void);
-void ctui_wm_mail_web_draw(CTUI_WIDGET *body, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_web_clear(MAIL_UI *ui);
+void ctui_wm_mail_web_draw(MAIL_UI *ui, CTUI_WIDGET *body,
+                           CTUI_COMPOSITOR *comp);
 /* something else drawn where the body was */
-void ctui_wm_mail_web_hide(void);
+void ctui_wm_mail_web_hide(MAIL_UI *ui);
 /* L: the box asking whether its remote content may come */
-void ctui_wm_mail_web_ask(void);
-int ctui_wm_mail_web_busy(void);
-int ctui_wm_mail_web_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-int ctui_wm_mail_web_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+void ctui_wm_mail_web_ask(MAIL_UI *ui);
+int ctui_wm_mail_web_busy(MAIL_UI *ui);
+int ctui_wm_mail_web_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_mail_web_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
 
 #endif
