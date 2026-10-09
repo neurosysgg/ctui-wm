@@ -157,15 +157,13 @@ static void format_time(long long t, char *out, size_t cap) {
 }
 
 /* the title row's text on the look's accent bar (NULL: none) */
-static const unsigned char *g_bar_rgb;
-
 /* puts at most the columns left of limit, "…" where it cuts; on the
  * accent bar in the look's accent_text */
 static void put_clipped(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                         int col, int limit, const char *s, unsigned char fg,
                         unsigned char bg) {
   ctui_wm_look_puts_cut(self, comp, row, col, s, limit - col, fg, bg,
-                        g_bar_rgb);
+                        ((const CTUI_WM_NOTELIST *)self->widget_data)->bar_rgb);
 }
 
 /* draws note i from row on, clipped at the widget's bottom; returns the
@@ -190,16 +188,16 @@ static int render_card(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   if (row < self->h) {
     unsigned char sfg = n->urgency == 2 ? nl->critical_fg : nl->fg;
     /* a popup card's title row: the look's title bar */
-    g_bar_rgb = nl->popup_mode
-                    ? ctui_wm_look_accent_bar(&nl->under, self, row, 0, w)
-                    : NULL;
+    nl->bar_rgb = nl->popup_mode
+                      ? ctui_wm_look_accent_bar(&nl->under, self, row, 0, w)
+                      : NULL;
     if (icon) {
       ctui_icon_put(self, comp, row, 0, icon, nl->bg);
     }
     put_clipped(self, comp, row, title_col, w - meta_w,
                 n->summary[0] ? n->summary : "(no summary)", sfg, nl->bg);
     put_clipped(self, comp, row, w - meta_w, w, meta, nl->meta_fg, nl->bg);
-    g_bar_rgb = NULL;
+    nl->bar_rgb = NULL;
   }
   row++;
 
@@ -272,7 +270,7 @@ void ctui_wm_notelist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_NOTELIST *nl = self->widget_data;
   ctui_drawn_under_begin(&nl->under);
   render(self, comp, nl);
-  g_bar_rgb = NULL;
+  nl->bar_rgb = NULL;
   ctui_drawn_under_end(&nl->under);
 }
 

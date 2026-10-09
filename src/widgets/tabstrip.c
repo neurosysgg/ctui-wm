@@ -663,6 +663,7 @@ int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self) {
 
 /* --- events --- */
 
+/* SIGUSR1 wakes the loop through this pipe (a global: the handler's) */
 static int g_pipe_wr = -1;
 
 static void on_sigusr1(int sig) {

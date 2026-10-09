@@ -37,6 +37,7 @@
 #define CTUI_WM_WEATHER_FULL_MM 5.0f
 
 CTUI_WM_WEATHER ctui_wm_weather_make(void) {
+  /* kitty's image ids are the terminal's: the process's to hand out */
   static unsigned int next_id = CTUI_WM_WEATHER_FIRST_ID;
   unsigned int id = next_id;
   next_id += CTUI_WM_WEATHER_MAX_DAYS;

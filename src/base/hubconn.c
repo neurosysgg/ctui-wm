@@ -15,7 +15,8 @@
 
 #define CTUI_WM_HUBCONN_RETRY_MS 2000
 /* hub-backed widgets in one zone process (the example's widget column has
- * 9); a connection that isn't in g_conns would never be read */
+ * 9); a connection that isn't in g_conns would never be read. A global:
+ * ctui's fd watches and timers hand their handlers only the widget */
 #define CTUI_WM_HUBCONN_MAX 32
 
 static CTUI_WM_HUBCONN *g_conns[CTUI_WM_HUBCONN_MAX];

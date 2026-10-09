@@ -158,18 +158,18 @@ static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
     ctui_app_quit(); /* done, or the supervisor is gone */
     return 0;
   }
-  static CTUI_WM_LAYOUT_STATE st;
-  if (ctui_wm_layout_state_read(msg, &st) != 0 ||
-      strcmp(st.screen, lv->screen) != 0) {
+  CTUI_WM_LAYOUT_STATE *st = &lv->incoming;
+  if (ctui_wm_layout_state_read(msg, st) != 0 ||
+      strcmp(st->screen, lv->screen) != 0) {
     return 0;
   }
-  lv->st = st;
+  lv->st = *st;
   lv->have_state = 1;
-  lv->lines.scale = st.scale > 0 ? st.scale : 1;
+  lv->lines.scale = st->scale > 0 ? st->scale : 1;
   /* a move in progress stays; the supervisor's answer to it comes later */
   if (!lv->dragging && !lv->changed) {
-    memcpy(lv->zones, st.zones, sizeof lv->zones);
-    lv->count = st.count;
+    memcpy(lv->zones, st->zones, sizeof lv->zones);
+    lv->count = st->count;
     ctui_wm_layoutview_update(lv);
   }
   return 1;

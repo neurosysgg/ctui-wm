@@ -220,6 +220,7 @@ int ctui_wm_sites_merge(CTUI_WM_SITES *s, const char *json, int user, char *err,
 }
 
 const char *ctui_wm_sites_user_path(void) {
+  /* the environment's, the same each call: config.c's paths' way */
   static char path[4096];
   const char *xdg = getenv("XDG_CONFIG_HOME");
   if (xdg && *xdg) {

@@ -61,6 +61,9 @@ typedef struct {
   /* in a look: the buttons raised, the separators etched, a popup's
    * title rows the accent's bar (95's title bar) */
   CTUI_DRAWN_UNDER under;
+  /* while drawn: a popup card's title on the look's title bar (NULL:
+   * none) */
+  const unsigned char *bar_rgb;
 } CTUI_WM_NOTELIST;
 
 CTUI_WM_NOTELIST ctui_wm_notelist_make(int popup_mode);

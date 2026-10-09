@@ -159,30 +159,27 @@ static int codes(INFLATE *s, const HUFF *lencode, const HUFF *distcode) {
 }
 
 static int fixed(INFLATE *s) {
-  static HUFF lencode, distcode;
-  static int built;
-  if (!built) {
-    short lengths[FIXLCODES];
-    int sym = 0;
-    for (; sym < 144; sym++) {
-      lengths[sym] = 8;
-    }
-    for (; sym < 256; sym++) {
-      lengths[sym] = 9;
-    }
-    for (; sym < 280; sym++) {
-      lengths[sym] = 7;
-    }
-    for (; sym < FIXLCODES; sym++) {
-      lengths[sym] = 8;
-    }
-    construct(&lencode, lengths, FIXLCODES);
-    for (sym = 0; sym < MAXDCODES; sym++) {
-      lengths[sym] = 5;
-    }
-    construct(&distcode, lengths, MAXDCODES);
-    built = 1;
+  /* built each time: a few hundred steps, cheap next to the block */
+  HUFF lencode, distcode;
+  short lengths[FIXLCODES];
+  int sym = 0;
+  for (; sym < 144; sym++) {
+    lengths[sym] = 8;
   }
+  for (; sym < 256; sym++) {
+    lengths[sym] = 9;
+  }
+  for (; sym < 280; sym++) {
+    lengths[sym] = 7;
+  }
+  for (; sym < FIXLCODES; sym++) {
+    lengths[sym] = 8;
+  }
+  construct(&lencode, lengths, FIXLCODES);
+  for (sym = 0; sym < MAXDCODES; sym++) {
+    lengths[sym] = 5;
+  }
+  construct(&distcode, lengths, MAXDCODES);
   return codes(s, &lencode, &distcode);
 }
 

@@ -96,39 +96,38 @@ static int run_overlay(const CTUI_WM_CONFIG *cfg, CTUI_WIDGET *content,
 /* the widget popup's frame (one per process): a one-child split around
  * the widget, plus what makes it a popup -- Esc or losing the focus
  * closes it, and so does the supervisor (a second click on the widget) */
-static struct {
-  char key[200]; /* SCREEN/ZONE/N, as the supervisor knows it */
+typedef struct {
+  CTUI_SPLIT split; /* first: the frame widget's data */
+  char key[200];    /* SCREEN/ZONE/N, as the supervisor knows it */
   CTUI_WM_HUBCONN conn;
-} g_wpopup;
+} WPOPUP;
 
-static void wpopup_close(const char *why) {
+static void wpopup_close(WPOPUP *wp, const char *why) {
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - widget popup closing (%s) @ tick %d\n",
             why, ctui_tick_advance());
   CTUI_BUF b = {0};
   ctui_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"action\":"
                       "\"closing\",\"key\":");
-  ctui_json_quote(&b, g_wpopup.key);
+  ctui_json_quote(&b, wp->key);
   ctui_buf_add(&b, "}", 1);
-  ctui_wm_hubconn_send(&g_wpopup.conn, b.s);
+  ctui_wm_hubconn_send(&wp->conn, b.s);
   free(b.s);
   ctui_app_quit();
 }
 
 static int wpopup_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)self;
   CTUI_KEYPRESS_EVENT_DATA *kp = ev->event_data;
   if (kp->type == CTUI_KEY_ESC) {
-    wpopup_close("esc");
+    wpopup_close(self->widget_data, "esc");
     return 1;
   }
   return 0;
 }
 
 static int wpopup_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)self;
   CTUI_FOCUS_EVENT_DATA *f = ev->event_data;
   if (!f->focused) {
-    wpopup_close("focus lost");
+    wpopup_close(self->widget_data, "focus lost");
   }
   return 0;
 }
@@ -142,13 +141,14 @@ static int wpopup_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
 }
 
 static void wpopup_setup(CTUI_WIDGET *self) {
-  g_wpopup.conn = (CTUI_WM_HUBCONN){
+  WPOPUP *wp = self->widget_data;
+  wp->conn = (CTUI_WM_HUBCONN){
       .role = "widgetpopup", .widget = self, .on_message = wpopup_message};
   ctui_focus_enable();
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, self, wpopup_key);
   ctui_event_register("input", CTUI_FOCUS_EVENT, self, wpopup_focus);
-  ctui_wm_hubconn_start(&g_wpopup.conn);
-  if (!ctui_wm_hubconn_connected(&g_wpopup.conn)) {
+  ctui_wm_hubconn_start(&wp->conn);
+  if (!ctui_wm_hubconn_connected(&wp->conn)) {
     ctui_app_quit();
   }
 }
@@ -169,17 +169,16 @@ int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   const CTUI_JSON *content = z && !z->backdrop && !named
                                  ? ctui_wm_content_nth(z->content, index)
                                  : NULL;
-  static char err[512];
-  static CTUI_JSON *made; /* a named one's content, for the process */
+  char err[512]; /* shown while it runs, below */
   if (named) {
     size_t n = strcspn(named, "=");
     CTUI_BUF b = {0};
     ctui_buf_printf(&b, "{\"widget\":\"%.*s\",\"arg\":", (int)n, named);
     ctui_json_quote(&b, named[n] ? named + n + 1 : "");
     ctui_buf_add(&b, "}", 1);
-    made = ctui_json_parse(b.s, err, sizeof err);
+    /* a named one's content, for the process */
+    content = ctui_json_parse(b.s, err, sizeof err);
     free(b.s);
-    content = made;
   }
   CTUI_WIDGET *child = NULL;
   if (!content) {
@@ -192,21 +191,20 @@ int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
     ctui_wm_widget_setups_drop();
     child = ctui_wm_zone_make_text(err, CTUI_COLOR_RED, CTUI_COLOR_DEFAULT, 0);
   }
+  WPOPUP *wp = calloc(1, sizeof *wp);
   if (named) {
-    snprintf(g_wpopup.key, sizeof g_wpopup.key, "%s/%s/%s", screen, zone,
-             named);
+    snprintf(wp->key, sizeof wp->key, "%s/%s/%s", screen, zone, named);
   } else {
-    snprintf(g_wpopup.key, sizeof g_wpopup.key, "%s/%s/%d", screen, zone,
-             index);
+    snprintf(wp->key, sizeof wp->key, "%s/%s/%d", screen, zone, index);
   }
   CTUI_WIDGET **kids = calloc(1, sizeof(*kids));
   int *weights = calloc(1, sizeof(*weights));
   kids[0] = child;
   weights[0] = 100;
-  CTUI_SPLIT *split = malloc(sizeof(*split));
-  *split = (CTUI_SPLIT){
+  wp->split = (CTUI_SPLIT){
       .mode = CTUI_SPLIT_V, .children = kids, .count = 1, .weights = weights};
-  CTUI_WIDGET *w = ctui_wm_zone_new_widget(split, ctui_split_render);
+  /* wp is its split (the first member): the widget's data */
+  CTUI_WIDGET *w = ctui_wm_zone_new_widget(wp, ctui_split_render);
   w->layout = ctui_split_layout;
   ctui_wm_after_init(w, wpopup_setup);
   return run_overlay(cfg, w, content);
@@ -226,7 +224,7 @@ int ctui_wm_shot_popup_run(const CTUI_WM_CONFIG *cfg, const char *file,
   ctui_buf_printf(&b, "{\"widget\":\"shot\",\"file\":");
   ctui_json_quote(&b, file);
   ctui_buf_add(&b, "}", 1);
-  static char err[512];
+  char err[512]; /* shown while it runs, below */
   CTUI_JSON *content = ctui_json_parse(b.s, err, sizeof err);
   free(b.s);
   CTUI_WIDGET *w = content ? ctui_wm_build(content, err, sizeof err) : NULL;

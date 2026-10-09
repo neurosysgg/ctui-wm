@@ -227,9 +227,6 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   }
 }
 
-/* the selected row's text on the look's accent bar (NULL: none) */
-static const unsigned char *g_sel_rgb;
-
 /* columns of the look's ▶ / ◀ (its glyph in the middle one: where the
  * text's › / ‹ goes) */
 #define ARROW_COLS 3
@@ -261,7 +258,8 @@ static int arrow(CTUI_WM_MENUVIEW *mv, const CTUI_WIDGET *self, int row,
 static void put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
                     int end, const char *s, unsigned char fg,
                     unsigned char bg) {
-  ctui_wm_look_puts_cut(self, comp, row, col, s, end - col, fg, bg, g_sel_rgb);
+  ctui_wm_look_puts_cut(self, comp, row, col, s, end - col, fg, bg,
+                        ((const CTUI_WM_MENUVIEW *)self->widget_data)->sel_rgb);
 }
 
 static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
@@ -273,7 +271,7 @@ void ctui_wm_menuview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (mv->open && self->w >= 4) {
     render(self, comp, mv);
   }
-  g_sel_rgb = NULL;
+  mv->sel_rgb = NULL;
   ctui_drawn_under_end(&mv->under);
 }
 
@@ -302,8 +300,8 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                 !row_item(mv, row)->enabled);
     }
     int bar_col = drawn_arrow && back ? ARROW_COLS : 0;
-    g_sel_rgb = NULL;
-    if (sel && (g_sel_rgb = ctui_wm_look_accent_bar(
+    mv->sel_rgb = NULL;
+    if (sel && (mv->sel_rgb = ctui_wm_look_accent_bar(
                     &mv->under, self, row, bar_col,
                     self->w - (drawn_arrow ? ARROW_COLS : 0)))) {
       bg = mv->bg; /* the bar under the text says it */

@@ -64,21 +64,9 @@ CTUI_WIDGET *ctui_wm_zone_make_text(const char *text, unsigned char fg,
 
 /* --- widget popups: a click on a one-row widget shows it in full --- */
 
-/* the content objects built so far in this zone: the next one's index for
- * ctui_wm_content_nth() */
-static int g_build_count = 0;
-
 /* widgets that pop up their full form when clicked in one row */
 static const char *const POPUP_WIDGETS[] = {"network", "battery", "bluetooth",
                                             "devices"};
-
-#define CTUI_WM_MAX_OPENERS 16
-static struct {
-  CTUI_WIDGET *widget;
-  const char *name; /* one of POPUP_WIDGETS */
-  int index;        /* its content's, in the zone */
-} g_openers[CTUI_WM_MAX_OPENERS];
-static int g_opener_count = 0;
 
 /* a left click on the widget while it's one row high: asks the
  * supervisor for its popup, with where the click was so it goes under
@@ -91,10 +79,10 @@ static int handle_opener(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   int index = -1;
   const char *name = "";
-  for (int i = 0; i < g_opener_count; i++) {
-    if (g_openers[i].widget == self) {
-      index = g_openers[i].index;
-      name = g_openers[i].name;
+  for (int i = 0; i < ctui_wm_zone_here.opener_count; i++) {
+    if (ctui_wm_zone_here.openers[i].widget == self) {
+      index = ctui_wm_zone_here.openers[i].index;
+      name = ctui_wm_zone_here.openers[i].name;
     }
   }
   /* no devices: its bar may be blank ("empty": ""), and there'd be
@@ -106,11 +94,8 @@ static int handle_opener(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   struct winsize ws = {0};
   ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
   CTUI_BUF b = {0};
-  char where[160];
-  snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
-           ctui_wm_zone_here.zone);
   ctui_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"zone\":");
-  ctui_json_quote(&b, where);
+  ctui_json_quote(&b, ctui_wm_zone_here.where);
   ctui_buf_printf(&b,
                   ",\"index\":%d,\"col\":%d,\"cols\":%d,\"rows\":%d,"
                   "\"xpixel\":%d,\"ypixel\":%d}",
@@ -131,10 +116,11 @@ static void opener_setup(CTUI_WIDGET *self) {
 static void add_opener(CTUI_WIDGET *w, const char *name, int index) {
   for (size_t i = 0; i < sizeof POPUP_WIDGETS / sizeof *POPUP_WIDGETS; i++) {
     if (strcmp(name, POPUP_WIDGETS[i]) == 0 &&
-        g_opener_count < CTUI_WM_MAX_OPENERS) {
-      g_openers[g_opener_count].widget = w;
-      g_openers[g_opener_count].name = POPUP_WIDGETS[i];
-      g_openers[g_opener_count++].index = index;
+        ctui_wm_zone_here.opener_count < CTUI_WM_ZONE_OPENERS) {
+      ctui_wm_zone_here.openers[ctui_wm_zone_here.opener_count].widget = w;
+      ctui_wm_zone_here.openers[ctui_wm_zone_here.opener_count].name =
+          POPUP_WIDGETS[i];
+      ctui_wm_zone_here.openers[ctui_wm_zone_here.opener_count++].index = index;
       ctui_wm_after_init(w, opener_setup);
     }
   }
@@ -216,7 +202,7 @@ int ctui_wm_zone_uses_plugin(const CTUI_JSON *v) {
 
 CTUI_WIDGET *ctui_wm_build(const CTUI_JSON *content, char *err,
                            size_t err_cap) {
-  int index = g_build_count++;
+  int index = ctui_wm_zone_here.build_count++;
   const char *name = ctui_json_str(ctui_json_get(content, "widget"), NULL);
   if (!name) {
     snprintf(err, err_cap, "content without a \"widget\" name");
@@ -249,7 +235,9 @@ void ctui_wm_zone_begin(const CTUI_WM_CONFIG *cfg, const char *screen,
   ctui_wm_zone_here.cfg = cfg;
   ctui_wm_zone_here.screen = screen;
   ctui_wm_zone_here.zone = zone;
-  g_build_count = g_opener_count = 0;
+  snprintf(ctui_wm_zone_here.where, sizeof ctui_wm_zone_here.where, "%s/%s",
+           screen, zone);
+  ctui_wm_zone_here.build_count = ctui_wm_zone_here.opener_count = 0;
   ctui_wm_zone_set_look(cfg);
 }
 

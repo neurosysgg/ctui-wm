@@ -213,6 +213,8 @@ static int spawn_detached(char *const argv[]) {
   return ctui_wm_spawn(&s, &p);
 }
 
+/* the terminal's title as we set it (one terminal a process: its title
+ * stack popped at exit) */
 static char g_title[256];
 
 static void title_pop(void) {

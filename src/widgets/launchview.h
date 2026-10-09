@@ -71,6 +71,9 @@ typedef struct {
   int zsh_late;    /* ... and went on without it (it's slow) */
   /* in a look: the line a sunken field, the selection the accent bar */
   CTUI_DRAWN_UNDER under;
+  /* while drawn: the selected row's text on the look's accent bar
+   * (NULL: none) */
+  const unsigned char *sel_rgb;
 } CTUI_WM_LAUNCHVIEW;
 
 CTUI_WM_LAUNCHVIEW ctui_wm_launchview_make(void);

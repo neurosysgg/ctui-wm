@@ -46,6 +46,8 @@ typedef struct {
   int ink, title, all, keep;
 } UNDER_NOTE;
 
+/* the frame's, one a process: ctui's style draws controls through a hook
+ * with no context to carry it */
 static struct {
   CTUI_DRAWN_UNDER u;
   UNDER_NOTE *note;

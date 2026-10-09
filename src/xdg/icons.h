@@ -39,6 +39,9 @@ typedef struct {
   void (*fn)(const unsigned char *src, int w, int h, unsigned char *out,
              int size, void *arg);
   void *arg;
+  /* the filter's own arg: freed with it (a filter set over it, the
+   * icons freed); NULL: the caller's */
+  void (*free_arg)(void *arg);
   int size;
   unsigned long long key; /* its settings' hash: in the files' names */
   /* hand-made icons that win over filtering: DIR/NAME.png (NAME the

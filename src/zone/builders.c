@@ -118,10 +118,6 @@ static CTUI_WIDGET *build_clock(const CTUI_JSON *s, char *err, size_t cap) {
 
 /* --- "column"/"row": CTUI_SPLIT over "children", sized per child --- */
 
-/* building a "wells" split's children: a window list leaves its own
- * list box out (the well is one) */
-static int g_in_well;
-
 /* the blank cells "gap" puts between a split's children */
 static void spacer_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   (void)self;
@@ -146,7 +142,8 @@ static CTUI_WIDGET *build_split(const CTUI_JSON *s, CTUI_SPLIT_MODE mode,
   int *weights = calloc((size_t)n, sizeof(*weights));
 
   int pct_total = 0, unsized = 0;
-  int wells = ctui_json_bool(ctui_json_get(s, "wells"), 0), was = g_in_well;
+  int wells = ctui_json_bool(ctui_json_get(s, "wells"), 0),
+      was = ctui_wm_zone_here.in_well;
   for (int i = 0; i < n; i++) {
     const CTUI_JSON *size = ctui_json_get(&children->items[i], "size");
     CTUI_WM_LEN len;
@@ -162,9 +159,9 @@ static CTUI_WIDGET *build_split(const CTUI_JSON *s, CTUI_SPLIT_MODE mode,
       snprintf(err, cap, "child %d: bad \"size\" (use 3 or \"40%%\")", i);
       return NULL;
     }
-    g_in_well = wells;
+    ctui_wm_zone_here.in_well = wells;
     kids[i] = ctui_wm_build(&children->items[i], err, cap);
-    g_in_well = was;
+    ctui_wm_zone_here.in_well = was;
     if (!kids[i]) {
       return NULL;
     }
@@ -308,10 +305,7 @@ static CTUI_WIDGET *build_tray(const CTUI_JSON *s, char *err, size_t cap) {
   tb->bg = ctui_wm_color(ctui_json_get(s, "bg"), tb->bg);
   tb->attention_fg =
       ctui_wm_color(ctui_json_get(s, "attention_fg"), tb->attention_fg);
-  static char where[160];
-  snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
-           ctui_wm_zone_here.zone);
-  tb->zone = where;
+  tb->zone = ctui_wm_zone_here.where;
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(tb, ctui_wm_traybar_render);
   ctui_wm_after_init(w, ctui_wm_traybar_setup);
   return w;
@@ -348,7 +342,7 @@ static CTUI_WIDGET *make_winlist(const CTUI_JSON *s, int row_mode, char *err,
   wl->pinned =
       row_mode && ctui_json_bool(ctui_json_get(s, "pinned"), wl->pinned);
   wl->buttons = ctui_json_bool(ctui_json_get(s, "buttons"), wl->buttons);
-  wl->list_box = !g_in_well;
+  wl->list_box = !ctui_wm_zone_here.in_well;
   const CTUI_JSON *max_width = ctui_json_get(s, "max_width");
   wl->max_width = ctui_json_int(max_width, wl->max_width);
   if (max_width && wl->max_width < 1) {
@@ -367,10 +361,7 @@ static CTUI_WIDGET *make_winlist(const CTUI_JSON *s, int row_mode, char *err,
   wl->idle_fg = ctui_wm_color(ctui_json_get(s, "idle_fg"), wl->idle_fg);
   wl->idle_bg = ctui_wm_color(ctui_json_get(s, "idle_bg"), wl->idle_bg);
   wl->kitties = !row_mode && ctui_json_bool(ctui_json_get(s, "kitties"), 1);
-  static char where[160];
-  snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
-           ctui_wm_zone_here.zone);
-  wl->zone = where;
+  wl->zone = ctui_wm_zone_here.where;
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(wl, ctui_wm_winlist_render);
   ctui_wm_after_init(w, ctui_wm_winlist_setup);
   return w;
@@ -461,10 +452,7 @@ static CTUI_WIDGET *build_volume(const CTUI_JSON *s, char *err, size_t cap) {
   vv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), vv->dim_fg);
   vv->bar_fg = ctui_wm_color(ctui_json_get(s, "bar_fg"), vv->bar_fg);
   vv->mute_fg = ctui_wm_color(ctui_json_get(s, "mute_fg"), vv->mute_fg);
-  static char where[160];
-  snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
-           ctui_wm_zone_here.zone);
-  vv->zone = where;
+  vv->zone = ctui_wm_zone_here.where;
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(vv, ctui_wm_volview_render);
   ctui_wm_after_init(w, ctui_wm_volview_setup);
   return w;
@@ -507,10 +495,7 @@ static CTUI_WIDGET *build_battery(const CTUI_JSON *s, char *err, size_t cap) {
   bv->good_fg = ctui_wm_color(ctui_json_get(s, "good_fg"), bv->good_fg);
   bv->warn_fg = ctui_wm_color(ctui_json_get(s, "warn_fg"), bv->warn_fg);
   bv->bad_fg = ctui_wm_color(ctui_json_get(s, "bad_fg"), bv->bad_fg);
-  static char where[160];
-  snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
-           ctui_wm_zone_here.zone);
-  bv->zone = where;
+  bv->zone = ctui_wm_zone_here.where;
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(bv, ctui_wm_batview_render);
   ctui_wm_after_init(w, ctui_wm_batview_setup);
   return w;
@@ -565,10 +550,7 @@ static CTUI_WIDGET *build_start(const CTUI_JSON *s, char *err, size_t cap) {
   sv->bg = ctui_wm_color(ctui_json_get(s, "bg"), sv->bg);
   sv->open_fg = ctui_wm_color(ctui_json_get(s, "open_fg"), sv->open_fg);
   sv->open_bg = ctui_wm_color(ctui_json_get(s, "open_bg"), sv->open_bg);
-  static char where[160];
-  snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
-           ctui_wm_zone_here.zone);
-  sv->zone = where;
+  sv->zone = ctui_wm_zone_here.where;
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(sv, ctui_wm_startview_render);
   ctui_wm_after_init(w, ctui_wm_startview_setup);
   return w;
@@ -788,28 +770,29 @@ const size_t ctui_wm_zone_builder_count =
 
 /* its zone rects come from the supervisor too (hub role
  * "backdrop:SCREEN"): the running layout, which the layout editor may have
- * changed since the config was read. One backdrop per process */
-static struct {
-  CTUI_WM_BACKDROP *bd;
+ * changed since the config was read; the link to it is the widget's */
+typedef struct {
+  CTUI_WM_BACKDROP bd; /* first: the widget's data */
   int gap, borders;
   char role[80];
   CTUI_WM_HUBCONN conn;
-} g_backdrop;
+  CTUI_WM_LAYOUT_STATE st; /* the last layout read (big: not on the stack) */
+} BACKDROP_LINK;
 
 static int backdrop_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
-  (void)conn;
-  static CTUI_WM_LAYOUT_STATE st;
-  CTUI_WM_BACKDROP *bd = g_backdrop.bd;
-  if (!msg || !g_backdrop.borders || ctui_wm_layout_state_read(msg, &st) != 0) {
+  BACKDROP_LINK *bl = conn->userdata;
+  CTUI_WM_LAYOUT_STATE *st = &bl->st;
+  CTUI_WM_BACKDROP *bd = &bl->bd;
+  if (!msg || !bl->borders || ctui_wm_layout_state_read(msg, st) != 0) {
     return 0;
   }
   CTUI_WM_RECT rects[CTUI_WM_LAYOUT_MAX_ZONES];
-  for (int i = 0; i < st.count; i++) {
-    const CTUI_WM_LZONE *z = &st.zones[i];
+  for (int i = 0; i < st->count; i++) {
+    const CTUI_WM_LZONE *z = &st->zones[i];
     rects[i] = (CTUI_WM_RECT){z->x, z->y, z->w, z->h};
   }
   CTUI_WM_BD_LINE lines[CTUI_WM_BD_MAX_LINES];
-  int n = ctui_wm_backdrop_lines(rects, st.count, g_backdrop.gap, lines,
+  int n = ctui_wm_backdrop_lines(rects, st->count, bl->gap, lines,
                                  CTUI_WM_BD_MAX_LINES);
   int same = n == bd->line_count;
   for (int i = 0; same && i < n; i++) {
@@ -826,9 +809,12 @@ static int backdrop_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
 }
 
 static void backdrop_setup(CTUI_WIDGET *self) {
-  g_backdrop.conn = (CTUI_WM_HUBCONN){
-      .role = g_backdrop.role, .widget = self, .on_message = backdrop_message};
-  ctui_wm_hubconn_start(&g_backdrop.conn);
+  BACKDROP_LINK *bl = self->widget_data;
+  bl->conn = (CTUI_WM_HUBCONN){.role = bl->role,
+                               .widget = self,
+                               .on_message = backdrop_message,
+                               .userdata = bl};
+  ctui_wm_hubconn_start(&bl->conn);
 }
 
 CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
@@ -840,7 +826,8 @@ CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
   for (int i = 0; i < cfg->screen_count && !scr; i++) {
     scr = strcmp(cfg->screens[i].name, screen) == 0 ? &cfg->screens[i] : NULL;
   }
-  CTUI_WM_BACKDROP *bd = calloc(1, sizeof(*bd));
+  BACKDROP_LINK *bl = calloc(1, sizeof(*bl));
+  CTUI_WM_BACKDROP *bd = &bl->bd;
   bd->width = ctui_json_int(ctui_json_get(s, "width"), 1);
   int gap = ctui_json_int(ctui_json_get(s, "gap"), 64);
   const char *color = ctui_json_str(ctui_json_get(s, "color"), NULL);
@@ -849,7 +836,7 @@ CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
     snprintf(err, cap,
              "backdrop: \"color\" is \"#rrggbb\", \"width\" "
              "at least 1 (px), \"gap\" not negative");
-    free(bd);
+    free(bl);
     return NULL;
   }
   /* in a look the lines are etched in it, on its face (zone.c) */
@@ -888,10 +875,9 @@ CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
   }
   snprintf(bd->dir, sizeof bd->dir, "%s", ctui_wm_runtime_dir());
   snprintf(bd->name, sizeof bd->name, "backdrop-%s", screen);
-  g_backdrop.bd = bd;
-  g_backdrop.gap = gap;
-  g_backdrop.borders = ctui_json_bool(ctui_json_get(s, "borders"), 1);
-  snprintf(g_backdrop.role, sizeof g_backdrop.role, "backdrop:%s", screen);
+  bl->gap = gap;
+  bl->borders = ctui_json_bool(ctui_json_get(s, "borders"), 1);
+  snprintf(bl->role, sizeof bl->role, "backdrop:%s", screen);
   CTUI_WIDGET *self = ctui_wm_zone_new_widget(bd, ctui_wm_backdrop_render);
   ctui_wm_after_init(self, backdrop_setup);
   return self;

@@ -330,6 +330,7 @@ int ctui_wm_art_png(const char *path, const char *cache_dir, char *out,
 }
 
 unsigned int ctui_wm_art_next_id(void) {
+  /* kitty's image ids are the terminal's: the process's to hand out */
   static unsigned int next = CTUI_WM_ART_FIRST_ID;
   return next++;
 }

@@ -23,7 +23,8 @@
 
 typedef struct {
   char screen[64];
-  CTUI_WM_LAYOUT_STATE st; /* as the supervisor last sent it */
+  CTUI_WM_LAYOUT_STATE st;       /* as the supervisor last sent it */
+  CTUI_WM_LAYOUT_STATE incoming; /* a message read into (big: not stacked) */
   int have_state;
   /* what's shown: st's zones plus the moves not sent yet */
   CTUI_WM_LZONE zones[CTUI_WM_LAYOUT_MAX_ZONES];

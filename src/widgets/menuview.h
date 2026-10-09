@@ -57,6 +57,9 @@ typedef struct {
   CTUI_WM_HUBCONN conn;
   /* in a look: the selected row's accent bar, the separators' grooves */
   CTUI_DRAWN_UNDER under;
+  /* while drawn: the selected row's text on the look's accent bar
+   * (NULL: none) */
+  const unsigned char *sel_rgb;
 } CTUI_WM_MENUVIEW;
 
 CTUI_WM_MENUVIEW ctui_wm_menuview_make(void);

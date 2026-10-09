@@ -134,15 +134,14 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 
 /* s at row/col, cut to end before column `end`; returns the column after */
 /* the selected row's text on the look's accent bar (NULL: none) */
-static const unsigned char *g_sel_rgb;
-
 static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
                    int end, const char *s, unsigned char fg, unsigned char bg) {
   if (end <= col) {
     return col;
   }
-  return col + ctui_wm_look_puts_cut(self, comp, row, col, s, end - col, fg, bg,
-                                     g_sel_rgb);
+  return col + ctui_wm_look_puts_cut(
+                   self, comp, row, col, s, end - col, fg, bg,
+                   ((const CTUI_WM_CLIPVIEW *)self->widget_data)->sel_rgb);
 }
 
 /* an entry's one-line form: its first non-blank line, tabs and control
@@ -176,10 +175,10 @@ static void draw_entry(CTUI_WM_CLIPVIEW *cv, CTUI_WIDGET *self,
   const CTUI_WM_CLIPVIEW_ITEM *item = &cv->items[cv->shown[i]];
   unsigned char fg = selected ? cv->sel_fg : cv->fg;
   unsigned char bg = selected ? cv->sel_bg : cv->bg;
-  g_sel_rgb = selected
-                  ? ctui_wm_look_accent_bar(&cv->under, self, row, 0, self->w)
-                  : NULL;
-  if (g_sel_rgb) {
+  cv->sel_rgb = selected
+                    ? ctui_wm_look_accent_bar(&cv->under, self, row, 0, self->w)
+                    : NULL;
+  if (cv->sel_rgb) {
     bg = cv->bg; /* the bar under the text says it */
   } else if (selected) {
     fill(self, comp, row, bg);
@@ -206,7 +205,7 @@ static void draw_entry(CTUI_WM_CLIPVIEW *cv, CTUI_WIDGET *self,
     put_cut(self, comp, row, col, self->w, more, selected ? fg : cv->dim_fg,
             bg);
   }
-  g_sel_rgb = NULL;
+  cv->sel_rgb = NULL;
 }
 
 static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,

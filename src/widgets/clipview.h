@@ -63,6 +63,9 @@ typedef struct {
   CTUI_WM_HUBCONN conn;
   /* in a look: the filter a sunken field, the selection the accent bar */
   CTUI_DRAWN_UNDER under;
+  /* while drawn: the selected entry's text on the look's accent bar
+   * (NULL: none) */
+  const unsigned char *sel_rgb;
 } CTUI_WM_CLIPVIEW;
 
 CTUI_WM_CLIPVIEW ctui_wm_clipview_make(void);

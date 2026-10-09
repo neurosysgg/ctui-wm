@@ -403,7 +403,8 @@ static int handle_first(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 }
 
 /* the live images' files go when the zone does (it quits through its
- * loop on SIGTERM): else every restart left a set in the runtime dir */
+ * loop on SIGTERM): else every restart left a set in the runtime dir.
+ * The views a global: atexit()'s function takes no context */
 static CTUI_WM_SYSVIEW *g_views[16];
 static int g_nviews;
 

@@ -8,13 +8,48 @@
 
 #include "zone/zone.h"
 
+#include "look/drawn.h"
 #include "look/look.h"
 
-/* where the tree being built runs: the config (what a plugin widget's
- * plugin gets), the screen and zone (for builders that need to know) */
+/* a one-row widget that pops up its full form when clicked (build.c) */
+#define CTUI_WM_ZONE_OPENERS 16
+typedef struct {
+  CTUI_WIDGET *widget;
+  const char *name; /* one of build.c's POPUP_WIDGETS */
+  int index;        /* its content's, in the zone */
+} CTUI_WM_ZONE_OPENER;
+
+/* the zone process's state, one object: a process runs one zone (or one
+ * popup), and the builders (CTUI_WM_BUILDER, a plugin's widget slot) have
+ * no context to carry it. Where the tree being built runs -- the config
+ * (what a plugin widget's plugin gets), the screen and zone (for builders
+ * that need to know) -- and what building it and running it keep */
 typedef struct {
   const CTUI_WM_CONFIG *cfg;
   const char *screen, *zone;
+  char where[160]; /* "SCREEN/ZONE", the widgets' name for it */
+  /* build.c: the content objects built so far (the next one's index for
+   * ctui_wm_content_nth()), the popup openers */
+  int build_count;
+  CTUI_WM_ZONE_OPENER openers[CTUI_WM_ZONE_OPENERS];
+  int opener_count;
+  /* builders.c: building a "wells" split's children (a window list
+   * leaves its own list box out: the well is one) */
+  int in_well;
+  /* zone.c: what the root's layout was (a split's: it runs after the
+   * root fills the panel); the box's and the window's size (logical px,
+   * 0 = unknown / from the cells; scale 0 = none given); the face drawn
+   * under the root (its own render, its bar's sides) */
+  void (*root_layout)(CTUI_WIDGET *, CTUI_COMPOSITOR *);
+  struct {
+    int w, h;
+    double scale;
+  } box, window;
+  struct {
+    void (*render)(CTUI_WIDGET *, CTUI_COMPOSITOR *);
+    CTUI_DRAWN_UNDER under;
+    int sides; /* CTUI_LOOK_CTL_BAR's */
+  } face;
 } CTUI_WM_ZONE_HERE;
 extern CTUI_WM_ZONE_HERE ctui_wm_zone_here;
 

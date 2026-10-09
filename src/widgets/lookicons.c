@@ -81,8 +81,6 @@ void ctui_wm_lookicons_set(const CTUI_LOOK *l) {
   ctui_icon_set_prepare(l ? prepare_icon : NULL);
 }
 
-static CTUI_LOOK g_filter_look; /* the filter's look, as long as it's set */
-
 static void icon_filter(const unsigned char *src, int w, int h,
                         unsigned char *out, int size, void *arg) {
   CTUI_LOOK l = *(const CTUI_LOOK *)arg;
@@ -92,11 +90,13 @@ static void icon_filter(const unsigned char *src, int w, int h,
 
 void ctui_wm_lookicons_filter(CTUI_WM_ICONS *ic, const CTUI_LOOK *l) {
   CTUI_WM_ICONS_FILTER f = {0};
-  if (l && l->filter.on) {
-    g_filter_look = *l;
+  CTUI_LOOK *copy = l && l->filter.on ? malloc(sizeof *copy) : NULL;
+  if (copy) {
+    *copy = *l; /* the filter's own (its free_arg) */
     const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     f = (CTUI_WM_ICONS_FILTER){.fn = icon_filter,
-                               .arg = &g_filter_look,
+                               .arg = copy,
+                               .free_arg = free,
                                .size = l->filter.size,
                                .key = ctui_look_filter_hash(l)};
     if (data && data[0]) {

@@ -83,6 +83,14 @@ static void stop(CTUI_WM_ICONS *ic, int abandon) {
   ic->running = -1;
 }
 
+/* the filter gone, its own arg freed */
+static void filter_drop(CTUI_WM_ICONS_FILTER *f) {
+  if (f->free_arg) {
+    f->free_arg(f->arg);
+  }
+  *f = (CTUI_WM_ICONS_FILTER){0};
+}
+
 void ctui_wm_icons_free(CTUI_WM_ICONS *ic) {
   stop(ic, 1);
   for (int i = 0; i < ic->count; i++) {
@@ -92,6 +100,7 @@ void ctui_wm_icons_free(CTUI_WM_ICONS *ic) {
   free(ic->icons);
   ic->icons = NULL;
   ic->count = 0;
+  filter_drop(&ic->filter);
 }
 
 static CTUI_WM_ICON *find(CTUI_WM_ICONS *ic, const char *key) {
@@ -444,10 +453,11 @@ const char *ctui_wm_icons_png(CTUI_WM_ICONS *ic, const unsigned char *png,
 
 void ctui_wm_icons_set_filter(CTUI_WM_ICONS *ic,
                               const CTUI_WM_ICONS_FILTER *f) {
+  filter_drop(&ic->filter);
   if (f && f->fn && f->size > 0) {
     ic->filter = *f;
-  } else {
-    ic->filter = (CTUI_WM_ICONS_FILTER){0};
+  } else if (f && f->free_arg) {
+    f->free_arg(f->arg); /* taken, not kept */
   }
 }
 

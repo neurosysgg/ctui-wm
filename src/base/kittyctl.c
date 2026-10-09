@@ -663,7 +663,7 @@ int ctui_wm_kitty_set_background(const CTUI_WM_KITTY *k, int window_id,
                                  const char *layout) {
   /* kitty takes the PNG 512 bytes at a time, an empty chunk last, all
    * under one stream id; one connection keeps them in order */
-  static unsigned serial;
+  static unsigned serial; /* the process's streams: unique with the pid */
   char stream[48];
   snprintf(stream, sizeof stream, "ctui-wm-%ld-%u", (long)getpid(), ++serial);
   CTUI_BUF req = {0};

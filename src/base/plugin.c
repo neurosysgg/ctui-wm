@@ -19,6 +19,8 @@ typedef struct {
   CTUI_WM_PLUGIN vt; /* the plugin's slots, NULL past its own size */
 } LOADED;
 
+/* the process's plugins: each dlopen()ed once, whoever asks (process-wide
+ * by nature: the libraries are) */
 static LOADED g_loaded[MAX_PLUGINS];
 static int g_count;
 

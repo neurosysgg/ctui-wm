@@ -24,16 +24,15 @@
 /* --- the zone app --- */
 
 /* the root always fills the whole panel; whatever layout it came with
- * (a split's ctui_split_layout) runs after, against that geometry */
-static void (*g_root_inner_layout)(CTUI_WIDGET *, CTUI_COMPOSITOR *);
-
+ * (a split's ctui_split_layout: ctui_wm_zone_here.root_layout) runs after,
+ * against that geometry */
 static void root_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->x = 0;
   self->y = 0;
   self->w = comp->cols;
   self->h = comp->rows;
-  if (g_root_inner_layout) {
-    g_root_inner_layout(self, comp);
+  if (ctui_wm_zone_here.root_layout) {
+    ctui_wm_zone_here.root_layout(self, comp);
   }
 }
 
@@ -50,7 +49,8 @@ static int handle_ctrl_c(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 /* SIGUSR2 (the supervisor, after it re-exec'd into a new build): quit, so
  * main() can re-exec us in place. Only zones listen (g_reexec.on): popups
- * are short-lived. The handler just wakes the loop through a pipe */
+ * are short-lived. The handler just wakes the loop through a pipe (a
+ * global: a signal handler has nothing else to find it by) */
 static struct {
   int on, wanted;
   int pipe[2];
@@ -96,7 +96,8 @@ int ctui_wm_zone_reexec_wanted(void) { return g_reexec.wanted; }
 /* SIGTERM / SIGHUP (the supervisor stopping or restarting the zone, its
  * kitty window closed): quit through the loop instead of dying in place,
  * so ctui_shutdown() removes what we left outside the process -- a kitty
- * image's buffers in /dev/shm (viz) stayed behind at every restart */
+ * image's buffers in /dev/shm (viz) stayed behind at every restart. The
+ * pipe a global: the handler's */
 static int g_stop_pipe[2] = {-1, -1};
 
 static void on_stop(int sig) {
@@ -133,15 +134,10 @@ static void stop_listen(CTUI_WIDGET *root) {
 
 /* --- the face: a zone as a bar in the look (config.h's "face") --- */
 
-static struct {
-  int w, h; /* logical px, 0 = unknown */
-  double scale;
-} g_box;
-
 void ctui_wm_zone_set_box(int w, int h, double scale) {
-  g_box.w = w;
-  g_box.h = h;
-  g_box.scale = scale;
+  ctui_wm_zone_here.box.w = w;
+  ctui_wm_zone_here.box.h = h;
+  ctui_wm_zone_here.box.scale = scale;
 }
 
 int ctui_wm_zone_parse_box(const char *s) {
@@ -156,11 +152,6 @@ int ctui_wm_zone_parse_box(const char *s) {
   return 0;
 }
 
-static struct {
-  int w, h;     /* logical px, 0 = from the cells */
-  double scale; /* 0 = none given */
-} g_window;
-
 int ctui_wm_zone_parse_window(const char *s) {
   int w, h;
   double scale;
@@ -169,39 +160,33 @@ int ctui_wm_zone_parse_window(const char *s) {
       w > 65535 || h > 65535 || !(scale > 0 && scale <= 16)) {
     return -1;
   }
-  g_window.w = w;
-  g_window.h = h;
-  g_window.scale = scale;
+  ctui_wm_zone_here.window.w = w;
+  ctui_wm_zone_here.window.h = h;
+  ctui_wm_zone_here.window.scale = scale;
   return 0;
 }
 
 int ctui_wm_zone_window(int *w, int *h, double *scale) {
-  if (g_window.scale <= 0) {
+  if (ctui_wm_zone_here.window.scale <= 0) {
     return -1;
   }
-  *w = g_window.w;
-  *h = g_window.h;
-  *scale = g_window.scale;
+  *w = ctui_wm_zone_here.window.w;
+  *h = ctui_wm_zone_here.window.h;
+  *scale = ctui_wm_zone_here.window.scale;
   return 0;
 }
-
-static struct {
-  void (*render)(CTUI_WIDGET *, CTUI_COMPOSITOR *);
-  CTUI_DRAWN_UNDER under;
-  int sides; /* CTUI_LOOK_CTL_BAR's */
-} g_face;
 
 /* without the box: the bar under every cell (a control under text, at
  * the bottom of their z-order: a task button sits on it), then the
  * widgets */
 static void face_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  ctui_drawn_under_begin(&g_face.under);
+  ctui_drawn_under_begin(&ctui_wm_zone_here.face.under);
   CTUI_LOOK_CONTROL bar = {.kind = CTUI_LOOK_CTL_BAR,
-                           .sides = (uint8_t)g_face.sides};
-  ctui_drawn_under_z(&g_face.under, self, 0, 0, &bar, self->w, self->h,
-                     CTUI_DRAWN_UNDER_Z - 1);
-  ctui_drawn_under_end(&g_face.under);
-  g_face.render(self, comp);
+                           .sides = (uint8_t)ctui_wm_zone_here.face.sides};
+  ctui_drawn_under_z(&ctui_wm_zone_here.face.under, self, 0, 0, &bar, self->w,
+                     self->h, CTUI_DRAWN_UNDER_Z - 1);
+  ctui_drawn_under_end(&ctui_wm_zone_here.face.under);
+  ctui_wm_zone_here.face.render(self, comp);
 }
 
 /* the sides of a bar along edge facing the screen (1 << top, right,
@@ -229,14 +214,19 @@ static int face_sides(CTUI_WM_EDGE edge) {
  * 0, or -1 (the cells' bar instead) */
 static int face_background(const CTUI_LOOK *l, int sides) {
   CTUI_WM_KITTY kitty;
-  if (!g_box.w || ctui_wm_kitty_from_env(&kitty) != 0 || kitty.self_id <= 0) {
+  if (!ctui_wm_zone_here.box.w || ctui_wm_kitty_from_env(&kitty) != 0 ||
+      kitty.self_id <= 0) {
     return -1;
   }
   int across = sides & (2 | 8); /* a left / right bar: a row of px */
   /* kitty makes an edge panel 1 px more than asked (glfw/wl_window.c,
    * calculate_layer_size(): `1. + spacing`) */
-  int w = across ? (int)lround((g_box.w + 1) * g_box.scale) : 1;
-  int h = across ? 1 : (int)lround((g_box.h + 1) * g_box.scale);
+  int w = across ? (int)lround((ctui_wm_zone_here.box.w + 1) *
+                               ctui_wm_zone_here.box.scale)
+                 : 1;
+  int h = across ? 1
+                 : (int)lround((ctui_wm_zone_here.box.h + 1) *
+                               ctui_wm_zone_here.box.scale);
   CTUI_LOOK_CONTROL bar = {.kind = CTUI_LOOK_CTL_BAR, .sides = (uint8_t)sides};
   char path[4096];
   ctui_drawn_path(&bar, l, w, h, path, sizeof path);
@@ -296,17 +286,17 @@ static void face_set(const CTUI_WM_ZONE *z, CTUI_WIDGET *root) {
   if (!l) {
     return;
   }
-  g_face.sides = face_sides(z->edge);
-  if (face_background(l, g_face.sides) == 0) {
+  ctui_wm_zone_here.face.sides = face_sides(z->edge);
+  if (face_background(l, ctui_wm_zone_here.face.sides) == 0) {
     return;
   }
-  g_face.render = root->render;
+  ctui_wm_zone_here.face.render = root->render;
   root->render = face_render;
 }
 
 /* runs root as the whole app until quit/EOF */
 int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
-  g_root_inner_layout = root->layout;
+  ctui_wm_zone_here.root_layout = root->layout;
   root->layout = root_layout;
 
   int rows, cols;
@@ -360,7 +350,7 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
               zone);
   }
 
-  static char err[512];
+  char err[512]; /* shown by the root while it runs, below */
   ctui_wm_zone_begin(cfg, screen, zone);
   CTUI_WIDGET *root = NULL;
   if (!z) {

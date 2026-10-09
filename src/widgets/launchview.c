@@ -245,15 +245,14 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 
 /* s at row/col, cut before column end; returns the column after it */
 /* the selected row's text on the look's accent bar (NULL: none) */
-static const unsigned char *g_sel_rgb;
-
 static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
                    int end, const char *s, unsigned char fg, unsigned char bg) {
   if (end <= col) {
     return col;
   }
-  return col + ctui_wm_look_puts_cut(self, comp, row, col, s, end - col, fg, bg,
-                                     g_sel_rgb);
+  return col + ctui_wm_look_puts_cut(
+                   self, comp, row, col, s, end - col, fg, bg,
+                   ((const CTUI_WM_LAUNCHVIEW *)self->widget_data)->sel_rgb);
 }
 
 static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
@@ -263,7 +262,7 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_LAUNCHVIEW *lv = self->widget_data;
   ctui_drawn_under_begin(&lv->under);
   render(self, comp, lv);
-  g_sel_rgb = NULL;
+  lv->sel_rgb = NULL;
   ctui_drawn_under_end(&lv->under);
 }
 
@@ -364,10 +363,10 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     int selected = i == lv->sel;
     unsigned char fg = selected ? lv->sel_fg : lv->fg;
     unsigned char bg = selected ? lv->sel_bg : lv->bg;
-    g_sel_rgb = selected ? ctui_wm_look_accent_bar(&lv->under, self, row, boxed,
-                                                   self->w - 2 * boxed)
-                         : NULL;
-    if (g_sel_rgb) {
+    lv->sel_rgb = selected ? ctui_wm_look_accent_bar(&lv->under, self, row,
+                                                     boxed, self->w - 2 * boxed)
+                           : NULL;
+    if (lv->sel_rgb) {
       bg = lv->bg; /* the bar under the text says it */
     } else if (selected) {
       fill(self, comp, row, bg);
@@ -378,7 +377,7 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     put_cut(self, comp, row, after + 2, self->w - 1, c->detail,
             selected ? fg : lv->dim_fg, bg);
   }
-  g_sel_rgb = NULL;
+  lv->sel_rgb = NULL;
   if (ctui_icon_enabled() && ctui_wm_hubconn_connected(&lv->conn)) {
     char *req = ctui_wm_launchview_icon_request(lv);
     if (req) {
