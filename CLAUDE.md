@@ -50,7 +50,9 @@ bridge's rules from a measured prototype; r0-r4, nothing built),
 in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6,
 nothing built), `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, nothing
-built).
+built), `ctop.md` a btop-like resource monitor of our own
+(`ctui-top`: /proc + /sys collectors, NVML for the GPU, the look's
+GRAPH; c0-c5, nothing built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,

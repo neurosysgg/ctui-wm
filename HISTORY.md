@@ -1914,6 +1914,18 @@ Estimate: a session each.
 
 ## Session log
 
+Session 176: **a btop-like resource monitor, studied**
+(`notes/ctop.md`, the user's question: how much work is our own btop?).
+Checked read-only: the sensors (k10temp for the CPU; jc42 / nvme limits
+are junk), NVML present for the RTX 3070 Ti (dlopen, as btop), no
+hidepid, another user's `/proc/PID/io` EACCES, PSI there; a full scan
+of stat + statm + io over 362 processes is 11 ms in Python. What
+exists: vmsbar's /proc/stat + meminfo, ctui's sortable table, vizview's
+braille, LEVEL, the planned GRAPH + live images. Steps c0-c5 (~4000-5000
+lines, 4-6 sessions). The user's calls, all as recommended: `ctui-top`
+("ctop"), btop's default boxes then the GPU, v3 step 4 first, own
+processes only; the panel widget once the app is done.
+
 Session 175: **apps in the look v3: step 2 committed, step 3 built
 (new pictograms)**. The user confirmed step 2: ctui 116fad1 pushed,
 ctui-wm 5918da4 (step 2's files and doc hunks only; the parked Qobuz

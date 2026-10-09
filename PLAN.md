@@ -6,7 +6,17 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-09, session 175)
+## State (2026-10-09, session 176)
+
+Session 176 (HISTORY.md): **a btop-like resource monitor studied**
+(`notes/ctop.md`; nothing built): collectors over /proc and /sys
+(fixture-tested), NVML dlopen'd for the GPU, the process table with
+tree and signals (pid + start time checked), graphs as braille text or
+the look's GRAPH. c0-c5, ~4000-5000 lines, 4-6 sessions. The user's
+calls, all as recommended: **`ctui-top`** ("ctop"), CPU / memory /
+network / processes first and the GPU straight after, **v3 step 4
+first**, own processes only, the panel widget once the app is done.
+**Next: v3 step 4** (METER, GRAPH, live images), then ctop c0.
 
 Session 175 (HISTORY.md): **apps in the look v3 steps 2 and 3
 user-confirmed and committed** (step 2: ctui 116fad1, ctui-wm 5918da4;
