@@ -63,15 +63,19 @@ static double io_rate(const CTUI_WM_TOP_PROC *p) {
   return p->io_read_rate < 0 ? -1 : p->io_read_rate + p->io_write_rate;
 }
 
-static const CTUI_WM_TOP_PLIST *g_sort_pl; /* qsort has no context */
-static const CTUI_WM_TOP *g_sort_t;
+/* qsort_r's context: the list being sorted, the processes it's of */
+typedef struct {
+  const CTUI_WM_TOP_PLIST *pl;
+  const CTUI_WM_TOP *t;
+} SORTING;
 
 static int cmp_d(double a, double b) { return (a > b) - (a < b); }
 
-static int compare(const void *x, const void *y) {
-  const CTUI_WM_TOP_PROC *a = &g_sort_t->procs[*(const int *)x];
-  const CTUI_WM_TOP_PROC *b = &g_sort_t->procs[*(const int *)y];
-  const CTUI_WM_TOP_PLIST *pl = g_sort_pl;
+static int compare(const void *x, const void *y, void *ctx) {
+  const SORTING *s = ctx;
+  const CTUI_WM_TOP_PROC *a = &s->t->procs[*(const int *)x];
+  const CTUI_WM_TOP_PROC *b = &s->t->procs[*(const int *)y];
+  const CTUI_WM_TOP_PLIST *pl = s->pl;
   int c = 0;
   switch (pl->sort) {
   case CTUI_WM_TOP_SORT_USER:
@@ -180,7 +184,8 @@ static void build_tree(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t) {
       order[kept++] = i;
     }
   }
-  qsort(order, (size_t)kept, sizeof *order, compare);
+  SORTING s = {pl, t};
+  qsort_r(order, (size_t)kept, sizeof *order, compare, &s);
   /* in the sort's order: each onto its parent's list (roots their own) */
   for (int k = 0; k < kept; k++) {
     int i = order[k], p = par[i] >= 0 && keep[par[i]] ? par[i] : -1;
@@ -256,8 +261,6 @@ void ctui_wm_top_plist_build(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t) {
     pl->cap = t->nprocs;
   }
   pl->count = 0;
-  g_sort_pl = pl;
-  g_sort_t = t;
   if (pl->tree) {
     prune_folds(pl, t);
     build_tree(pl, t);
@@ -267,10 +270,9 @@ void ctui_wm_top_plist_build(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t) {
         pl->rows[pl->count++] = i;
       }
     }
-    qsort(pl->rows, (size_t)pl->count, sizeof *pl->rows, compare);
+    SORTING s = {pl, t};
+    qsort_r(pl->rows, (size_t)pl->count, sizeof *pl->rows, compare, &s);
   }
-  g_sort_pl = NULL;
-  g_sort_t = NULL;
   for (int r = 0; pl->cursor_pid && r < pl->count; r++) {
     if (t->procs[pl->rows[r]].pid == pl->cursor_pid) {
       pl->selected = r;
