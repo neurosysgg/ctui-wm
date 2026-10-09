@@ -1914,6 +1914,52 @@ Estimate: a session each.
 
 ## Session log
 
+Session 185 (2026-10-09): **the big files' splits** (PLAN.md "Code
+quality"): files and functions measured (27 files past ~1000 lines, 16
+functions past 150), the five splits worth making done, each checked
+against the binary it replaced.
+- **src/main.c**: main() (372 lines of strcmp chains) as tables -- the
+  words that are commands of their own, the hub messages (`tell()`,
+  `run_action()` for session / layout), the modes, the popups -- the
+  options into an OPTS, each mode a function (main 70). 44 argument
+  cases: same output and exit codes (a scratch XDG_RUNTIME_DIR, so the
+  hub messages found no supervisor).
+- **src/markup/layout.c** (1934 -> 930): the word wrapping and the
+  pictures in it to layout_wrap.c (616), the result (lines tidied where
+  controls are drawn, links' / anchors' lines, layout_as) to
+  layout_lines.c (391); run_span, width_n, quiet, frame_cmp shared as
+  ctui_wm_markup_* through layout_internal.h, MU_FLOAT there too. The
+  analyzer, its paths apart, found an alert's icon frame setting the
+  depth of a frame that wasn't added (NULL frames without memory):
+  fixed; the wrapper's "leak" it had reported is gone from the baseline.
+  828 dumps of local pages (widths, --all, --frames, --no-css) identical.
+- **apps/web/ui/main.c** (1527 -> 642): search / sites / import
+  zen|firefox to cli_sites.c, filters / scripts / passwords to
+  cli_state.c, what they share (usage, the net, fetcher / ask / get) in
+  cli.h. 30 word cases offline in a scratch HOME the same (the old
+  binary run from the repo: shipped sites and moz.so are found next to
+  the executable).
+- **src/markup/md.c**: md_line (321) as CommonMark's phases --
+  md_continue, md_verbatim (code, HTML, lazy continuation), md_open,
+  md_leaf -> md_block / atx_heading -- over an MD_LINE. `ctui-web dump`
+  reads a .md as HTML, so a scratch driver linked against the old and
+  new md.c printed every run and frame: 432 Markdown files under
+  ~/Projects and markup's 5040 fuzz inputs, 3 widths, framed or not,
+  identical; 3 min of tools/fuzz.py markup clean.
+- **apps/mail/ui/reader.c** (1625 -> 1239): the open message (head and
+  parts as they come, plain / HTML, attachments, the temporary dir,
+  links) to rd_message.c (397). mail_fake.py under pty_harness, 16
+  screens (messages stepped through, v both ways, attachments cycled)
+  the same; saving / opening an attachment not driven (ctui-files'
+  chooser, an outside app).
+- Left as they are (PLAN.md "Code quality"): cascade.c, box.c, css.c,
+  select.c, dom.c (a parser or a pass each), webview/scripts.c (the
+  script host's vtable by section), config.c, mux.c, network.c,
+  battery.c, filter.c; the long key handlers (flat switches).
+- Gotcha met again: `pkill -f` with the pattern's text in the same
+  command's launch killed the shell; the fake server is now killed by
+  its pid ($!).
+
 Session 184 (2026-10-09): **globals to a minimum, src/.** Session
 183's way (tools/globals/) over the shared code: 133 -> 41, each left
 one said why where it's defined.

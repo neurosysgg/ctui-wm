@@ -27,14 +27,16 @@ web views a program object, ctui-web's filter lists / user styles /
 script decisions / localStorage the app's, the zone process one object,
 select.c's match context, ...; HISTORY.md says what stays and why), the
 plugins too (29 -> 24; listen_free's use-after-free fixed on the way).
+Session 185: the big files' splits worth making ("Code quality"):
+main() as tables, layout.c's wrapping and result, ctui-web's words,
+md_line's phases, ctui-mail's open message.
 
 ## Next
 
-Globals reduced to a minimum, throughout (the user, session 182): done
-(sessions 183-184: apps, src/, plugins). **Next: the user's pick** --
-the big files' splits
-("Code quality"), Cider c1 (notes/cider.md), the pile's ctui-web items
-in their order, ctui-parts p0.
+The big files' splits (session 185): the five worth it done; what's left
+past ~1000 lines was judged not worth splitting ("Code quality").
+**Next: the user's pick** -- Cider c1 (notes/cider.md), the pile's
+ctui-web items in their order, ctui-parts p0.
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
 
@@ -1590,15 +1592,13 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## Code quality
 
-- **Files past ~1000 lines** (session 182's count; tests not counted):
-  src/markup/layout.c 1934, apps/mail/ui/reader.c 1663,
-  src/webview/scripts.c 1601, src/markup/cascade.c 1578,
-  apps/web/ui/main.c 1518, src/markup/box.c 1471, src/markup/css.c
-  1430, src/web/page.c 1429, src/base/config.c 1356, apps/mail/imapc.c
-  1354, src/mux.c 1329, src/web/filter.c 1293, src/markup/select.c 1287,
-  apps/vms/virt.c 1262, src/markup/dom.c 1259, src/services/network.c
-  1217, src/services/battery.c 1216, then 13 more of 1000-1200. Splits
-  by concern, the user's pick of which.
+- **Files past ~1000 lines** (session 185's count; tests not counted):
+  27, the biggest src/webview/scripts.c 1607, src/markup/cascade.c
+  1574, box.c 1471, css.c 1430. Judged in session 185 (HISTORY.md) as
+  one subject each -- a parser, a pass over the styles, the script
+  host's vtable, flat key switches -- where a split only moves lines.
+  Candidates if one grows: cascade.c's "why an element looks as it
+  does" (~150 lines, cascade_why.c), scripts.c's network part (~440).
 
 ## Deferred and ideas (not scheduled; each its own decision)
 
