@@ -42,6 +42,10 @@ int ctui_wm_color_name(const char *name, unsigned char *out) {
   return -1;
 }
 
+/* The paths below come back in a buffer of their own (static): each is
+ * the environment's, the same at every call, and ~70 callers use them
+ * inline -- a caller's buffer each would buy nothing */
+
 const char *ctui_wm_config_default_path(void) {
   static char path[4096];
   const char *env = getenv("CTUI_WM_CONFIG");
@@ -169,12 +173,12 @@ static int valid_type(const char *type) {
   return one_of(type, types, sizeof types / sizeof *types);
 }
 
-const char *ctui_wm_zone_namespace(const char *screen, const CTUI_WM_ZONE *z) {
-  static char buf[256];
+const char *ctui_wm_zone_namespace(const char *screen, const CTUI_WM_ZONE *z,
+                                   char *buf) {
   if (strcmp(z->type, "normal") != 0) {
     return z->type;
   }
-  snprintf(buf, sizeof buf, "ctui-wm.%s.%s", screen, z->name);
+  snprintf(buf, CTUI_WM_ZONE_NAMESPACE_CAP, "ctui-wm.%s.%s", screen, z->name);
   return buf;
 }
 

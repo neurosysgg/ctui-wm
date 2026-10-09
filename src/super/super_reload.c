@@ -24,7 +24,8 @@
  * watcher (ATEXIT_PY): zones older than it keep their helper until their
  * next start. */
 int ctui_wm_super_sig_skips(const char *opt) {
-  const char *w = ctui_wm_super_atexit_watcher();
+  char ax[CTUI_WM_SUPER_PATH_CAP];
+  const char *w = ctui_wm_super_atexit_watcher(ax, sizeof ax);
   return strncmp(opt, "map=", 4) == 0 ||
          (strncmp(opt, "watcher=", 8) == 0 && strcmp(opt + 8, w) == 0);
 }

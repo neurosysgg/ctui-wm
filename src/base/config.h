@@ -304,9 +304,11 @@ typedef struct {
 
 /* the layer-shell namespace for a zone's surface: KWin maps "desktop" and
  * "dock" to those window types, anything else is a normal window (which
- * Show Desktop hides), so "normal" zones get "ctui-wm.<screen>.<zone>".
- * Returns a static buffer. */
-const char *ctui_wm_zone_namespace(const char *screen, const CTUI_WM_ZONE *z);
+ * Show Desktop hides), so "normal" zones get "ctui-wm.<screen>.<zone>"
+ * (into buf: CTUI_WM_ZONE_NAMESPACE_CAP). Returns it, or z's type */
+#define CTUI_WM_ZONE_NAMESPACE_CAP 256
+const char *ctui_wm_zone_namespace(const char *screen, const CTUI_WM_ZONE *z,
+                                   char *buf);
 
 /* "#rrggbb" -> rgb; 0, or -1 if it isn't one */
 int ctui_wm_parse_rgb(const char *s, unsigned char rgb[3]);

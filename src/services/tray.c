@@ -222,6 +222,10 @@ typedef struct {
   char key[];
 } CALL;
 
+/* bumped when the calls in flight go stale (the service gone, the state
+ * freed); process-wide on purpose: the async calls are floating and point
+ * at the state, which a reload frees and inits again in place -- a count
+ * kept in it would start over and match a late reply from before */
 static unsigned g_generation;
 
 static CALL *call_new(CTUI_WM_TRAY *t, const char *key) {

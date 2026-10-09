@@ -1,5 +1,5 @@
-/* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+/* strdup() is POSIX, qsort_r() GNU / POSIX 2024 */
+#define _GNU_SOURCE
 
 #include "services/devices.h"
 
@@ -173,13 +173,13 @@ static const char *volume_name(const CTUI_WM_DEV_VOLUME *v, char *fallback,
   return fallback;
 }
 
-static const CTUI_WM_DEVICES *g_sort_dv;
-
-static int volume_cmp(const void *pa, const void *pb) {
+/* qsort_r's: ctx the devices the volumes are of */
+static int volume_cmp(const void *pa, const void *pb, void *ctx) {
+  const CTUI_WM_DEVICES *dv = ctx;
   const CTUI_WM_DEV_VOLUME *a = *(CTUI_WM_DEV_VOLUME *const *)pa;
   const CTUI_WM_DEV_VOLUME *b = *(CTUI_WM_DEV_VOLUME *const *)pb;
-  int ra = removable(find_drive(g_sort_dv, a->drive));
-  int rb = removable(find_drive(g_sort_dv, b->drive));
+  int ra = removable(find_drive(dv, a->drive));
+  int rb = removable(find_drive(dv, b->drive));
   if (ra != rb) {
     return rb - ra;
   }
@@ -201,8 +201,7 @@ void ctui_wm_devices_json(const CTUI_WM_DEVICES *dv, CTUI_BUF *out) {
       order[n++] = &dv->volumes[i];
     }
   }
-  g_sort_dv = dv;
-  qsort(order, (size_t)n, sizeof *order, volume_cmp);
+  qsort_r(order, (size_t)n, sizeof *order, volume_cmp, (void *)dv);
   for (int i = 0; i < n; i++) {
     const CTUI_WM_DEV_VOLUME *v = order[i];
     const CTUI_WM_DEV_DRIVE *d = find_drive(dv, v->drive);
@@ -266,8 +265,7 @@ int ctui_wm_devices_note(const CTUI_WM_DEVICES *dv, const char *drive,
   if (!n) {
     return -1;
   }
-  g_sort_dv = dv;
-  qsort(order, (size_t)n, sizeof *order, volume_cmp);
+  qsort_r(order, (size_t)n, sizeof *order, volume_cmp, (void *)dv);
   size_t slen = 0, blen = 0;
   for (int i = 0; i < n; i++) {
     char size[32], fallback[48];
@@ -537,6 +535,10 @@ typedef struct {
   char what[];
 } CALL;
 
+/* bumped when the calls in flight go stale (the service gone, the state
+ * freed); process-wide on purpose: the async calls are floating and point
+ * at the state, which a reload frees and inits again in place -- a count
+ * kept in it would start over and match a late reply from before */
 static unsigned g_generation;
 
 static CALL *call_new(CTUI_WM_DEVICES *dv, const char *what) {

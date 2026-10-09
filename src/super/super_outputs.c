@@ -16,13 +16,9 @@
 
 #define MAX_HEADS 16
 
-/* the heads there at the last look, to tell a plugged-in one */
-static char g_seen[MAX_HEADS][64];
-static int g_seen_count;
-
-static int seen(const char *name) {
-  for (int i = 0; i < g_seen_count; i++) {
-    if (strcmp(g_seen[i], name) == 0) {
+static int seen(const SUPER *sv, const char *name) {
+  for (int i = 0; i < sv->outputs_seen_count; i++) {
+    if (strcmp(sv->outputs_seen[i], name) == 0) {
       return 1;
     }
   }
@@ -30,17 +26,16 @@ static int seen(const char *name) {
 }
 
 void ctui_wm_super_outputs_apply(SUPER *sv, int plugged) {
-  static int told; /* no wlr-output-management: said once */
   if (!sv->cfg || sv->cfg->output_count == 0) {
     return;
   }
   char err[256];
   CTUI_WM_OUTMAN *m = ctui_wm_outman_open(err, sizeof err);
   if (!m) {
-    if (!told) {
+    if (!sv->outputs_told) {
       ctui_logf(E_WRN, "[CTUI_WM:OUTPUTS] - \"outputs\" not applied: %s\n",
                 err);
-      told = 1;
+      sv->outputs_told = 1;
     }
     return;
   }
@@ -56,7 +51,7 @@ void ctui_wm_super_outputs_apply(SUPER *sv, int plugged) {
         c = &sv->cfg->outputs[k];
       }
     }
-    if (plugged && seen(heads[i].name)) {
+    if (plugged && seen(sv, heads[i].name)) {
       c = NULL; /* there before: left as it is */
     }
     on_after += c ? c->enabled : heads[i].enabled;
@@ -67,9 +62,10 @@ void ctui_wm_super_outputs_apply(SUPER *sv, int plugged) {
                c->name);
     }
   }
-  g_seen_count = 0;
+  sv->outputs_seen_count = 0;
   for (int i = 0; i < n && i < MAX_HEADS; i++) {
-    snprintf(g_seen[g_seen_count++], sizeof g_seen[0], "%s", heads[i].name);
+    snprintf(sv->outputs_seen[sv->outputs_seen_count++],
+             sizeof sv->outputs_seen[0], "%s", heads[i].name);
   }
   if (count == 0) {
     ctui_logf(E_INF, "[CTUI_WM:OUTPUTS] - %s\n",

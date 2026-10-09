@@ -23,6 +23,7 @@
 #include "compositor/wltop.h"
 #include "ctui.h"
 #include "launcher/launcher.h"
+#include "layout.h"
 #include "mux.h"
 #include "services/battery.h"
 #include "services/bluetooth.h"
@@ -363,6 +364,16 @@ typedef struct {
   char *layout_text;
   int layout_pending;
   long layout_launched_at;
+  CTUI_WM_LAYOUT_STATE layout_st; /* one being sent (big: not stacked) */
+  /* "outputs" (super_outputs.c): the heads there at the last look, to
+   * tell a plugged-in one; no wlr-output-management said once */
+  char outputs_seen[16][64];
+  int outputs_seen_count, outputs_told;
+  /* systemd's watchdog (super.c): its variables, taken out of the
+   * environment */
+  struct {
+    char socket[108], usec[24], pid[24];
+  } watchdog;
   /* ctui-remote (super_remote.c, the config's "remote"): its process, the
    * "remote" object it was started with (JSON text: a reload that changes
    * it restarts it), respawned with backoff like a zone */
@@ -498,8 +509,9 @@ int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_BUF *report);
 void ctui_wm_super_kitty_warn(SUPER *sv, const CTUI_WM_CONFIG *cfg);
 /* what runs in c's window: `ctui-wm zone ... <screen>/<zone>` */
 void ctui_wm_super_zone_cmd(const SUPER *sv, const CHILD *c, ARGV *a);
-/* the path of the __atexit__ watcher (ATEXIT_PY) */
-const char *ctui_wm_super_atexit_watcher(void);
+/* the path of the __atexit__ watcher (ATEXIT_PY), into out: out */
+#define CTUI_WM_SUPER_PATH_CAP (4096 + 16)
+const char *ctui_wm_super_atexit_watcher(char *out, size_t cap);
 /* removes what kitty's `__atexit__` helper would have after pid died */
 void ctui_wm_super_kitty_leftovers(pid_t pid);
 /* remembers what outputs looked like (for parking, see CHILD) */

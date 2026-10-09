@@ -155,7 +155,6 @@ src/services/devices.c: Although the value stored to 'r' is used in the enclosin
 # cppcheck: filled before use where it can't follow -- an out-parameter
 # (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
 # pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-src/services/devices.c: Uninitialized variables: order.path, order.drive, order.device, order.label, order.hint_name, order.usage, order.size, order.ignore, order.filesystem, order.mount, order.busy, order.error, order.fresh [cppcheck:uninitvar]
 
 # while ((r = sd_bus_...) > 0): r kept for the loop's shape
 src/services/network.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]

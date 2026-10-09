@@ -29,20 +29,18 @@
  * us and starts over -- every zone from scratch, up to the unit's start
  * limit. sd_notify by hand, so a basu build has it too. Its variables
  * are taken out of the environment (every shell and app we start would
- * inherit them) and put back only for a re-exec */
-static struct {
-  char socket[108], usec[24], pid[24];
-} WATCHDOG;
+ * inherit them, sv->watchdog has them) and put back only for a re-exec */
 
 /* the ping period in ms, 0: no watchdog */
-static long watchdog_take(void) {
-  static const struct {
+static long watchdog_take(SUPER *sv) {
+  const struct {
     const char *name;
     char *dst;
     size_t cap;
-  } VARS[] = {{"NOTIFY_SOCKET", WATCHDOG.socket, sizeof WATCHDOG.socket},
-              {"WATCHDOG_USEC", WATCHDOG.usec, sizeof WATCHDOG.usec},
-              {"WATCHDOG_PID", WATCHDOG.pid, sizeof WATCHDOG.pid}};
+  } VARS[] = {
+      {"NOTIFY_SOCKET", sv->watchdog.socket, sizeof sv->watchdog.socket},
+      {"WATCHDOG_USEC", sv->watchdog.usec, sizeof sv->watchdog.usec},
+      {"WATCHDOG_PID", sv->watchdog.pid, sizeof sv->watchdog.pid}};
   for (size_t i = 0; i < sizeof VARS / sizeof *VARS; i++) {
     const char *v = getenv(VARS[i].name);
     if (v && strlen(v) < VARS[i].cap) {
@@ -50,17 +48,18 @@ static long watchdog_take(void) {
     }
     unsetenv(VARS[i].name);
   }
-  if (!WATCHDOG.socket[0] || !WATCHDOG.usec[0] ||
-      (WATCHDOG.pid[0] && atol(WATCHDOG.pid) != (long)getpid())) {
+  if (!sv->watchdog.socket[0] || !sv->watchdog.usec[0] ||
+      (sv->watchdog.pid[0] && atol(sv->watchdog.pid) != (long)getpid())) {
     return 0;
   }
-  return atol(WATCHDOG.usec) / 1000 / 2;
+  return atol(sv->watchdog.usec) / 1000 / 2;
 }
 
 /* for the re-exec: the same pid, so the new image pings on */
-static void watchdog_give_back(int back) {
+static void watchdog_give_back(const SUPER *sv, int back) {
   const char *names[] = {"NOTIFY_SOCKET", "WATCHDOG_USEC", "WATCHDOG_PID"};
-  const char *vals[] = {WATCHDOG.socket, WATCHDOG.usec, WATCHDOG.pid};
+  const char *vals[] = {sv->watchdog.socket, sv->watchdog.usec,
+                        sv->watchdog.pid};
   for (int i = 0; i < 3; i++) {
     if (back && vals[i][0]) {
       setenv(names[i], vals[i], 1);
@@ -70,8 +69,8 @@ static void watchdog_give_back(int back) {
   }
 }
 
-static void notify_systemd(const char *msg) {
-  const char *path = WATCHDOG.socket;
+static void notify_systemd(const SUPER *sv, const char *msg) {
+  const char *path = sv->watchdog.socket;
   struct sockaddr_un a = {.sun_family = AF_UNIX};
   size_t len = strlen(path);
   if (!len || len >= sizeof a.sun_path || (path[0] != '/' && path[0] != '@')) {
@@ -436,9 +435,9 @@ static int reexec(SUPER *sv) {
   char *argv[] = {sv->self_exe, config, handoff,
                   sv->verbosity & E_INF ? "-v" : NULL, NULL};
   ctui_log_shutdown();
-  watchdog_give_back(1);
+  watchdog_give_back(sv, 1);
   execv(sv->self_exe, argv);
-  watchdog_give_back(0);
+  watchdog_give_back(sv, 0);
 
   ctui_log_init(sv->verbosity);
   ctui_logf(E_ERR, "[CTUI_WM:SUPER] - re-exec: %s: %s\n", sv->self_exe,
@@ -856,7 +855,7 @@ static void loop_tick(SUPER *sv, const LOOP *lp) {
 static void loop_round(SUPER *sv, LOOP *lp) {
   long now = ctui_wm_super_now_ms();
   if (lp->watchdog_ms && now >= lp->watchdog_at) {
-    notify_systemd("WATCHDOG=1");
+    notify_systemd(sv, "WATCHDOG=1");
     lp->watchdog_at = now + lp->watchdog_ms;
   }
   long timeout = loop_timeout(sv, lp, now);
@@ -877,7 +876,7 @@ static void loop_round(SUPER *sv, LOOP *lp) {
 static int loop_start(SUPER *sv, LOOP *lp, const sigset_t *mask,
                       int handoff_fd) {
   /* before anything is started, so nothing inherits them */
-  lp->watchdog_ms = watchdog_take();
+  lp->watchdog_ms = watchdog_take(sv);
   ctui_wm_super_init_dirs(sv);
   char err[512];
   if (ctui_wm_runtime_dir_trusted(err, sizeof err) != 0) {

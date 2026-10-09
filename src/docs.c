@@ -162,12 +162,12 @@ int ctui_wm_docs_main(int argc, char **argv) {
     return 1;
   }
 
+  char configured[1024]; /* the config's viewer, past the config */
   if (!viewer) {
     char err[512];
     CTUI_WM_CONFIG *cfg = ctui_wm_config_load(
         config ? config : ctui_wm_config_default_path(), err, sizeof err);
     if (cfg && cfg->docs_viewer) {
-      static char configured[1024];
       snprintf(configured, sizeof configured, "%s", cfg->docs_viewer);
       viewer = configured;
     }

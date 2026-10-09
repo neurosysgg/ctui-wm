@@ -511,8 +511,8 @@ static int method_capabilities(sd_bus_message *m, void *userdata,
   (void)err;
   /* no "body-markup": clients then send plain text, which is all a cell
    * grid shows anyway */
-  static const char *caps[] = {"body", "actions", "persistence", "icon-static",
-                               NULL};
+  static const char *const caps[] = {"body", "actions", "persistence",
+                                     "icon-static", NULL};
   sd_bus_message *reply;
   int r = sd_bus_message_new_method_return(m, &reply);
   if (r >= 0) {

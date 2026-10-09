@@ -426,6 +426,10 @@ typedef struct {
   char what[];
 } CALL;
 
+/* bumped when the calls in flight go stale (the service gone, the state
+ * freed); process-wide on purpose: the async calls are floating and point
+ * at the state, which a reload frees and inits again in place -- a count
+ * kept in it would start over and match a late reply from before */
 static unsigned g_up_generation, g_pp_generation;
 
 static CALL *call_new(CTUI_WM_BATTERY *b, int pp, const char *what) {
@@ -804,6 +808,7 @@ int ctui_wm_battery_set_profile(CTUI_WM_BATTERY *b, const char *profile) {
 
 /* --- the sleep/lock block (powerdevil, session bus) --- */
 
+/* the same for powerdevil's calls (process-wide: as above) */
 static unsigned g_pa_generation;
 
 typedef struct {

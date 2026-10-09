@@ -237,10 +237,9 @@ static const char ATEXIT_PY[] =
     "    w.stdin.close()\n"
     "    atexit.register(_cleanup, lines)\n";
 
-const char *ctui_wm_super_atexit_watcher(void) {
-  static char path[4096 + 16];
-  snprintf(path, sizeof path, "%s/atexit.py", ctui_wm_runtime_dir());
-  return path;
+const char *ctui_wm_super_atexit_watcher(char *out, size_t cap) {
+  snprintf(out, cap, "%s/atexit.py", ctui_wm_runtime_dir());
+  return out;
 }
 
 static void write_file(const char *path, const char *head, const char *body) {
@@ -258,7 +257,8 @@ void ctui_wm_super_write_watcher(const SUPER *sv) {
   char hub[4096 + 16];
   snprintf(hub, sizeof hub, "_HUB = '%s'\n", ctui_wm_hub_socket());
   write_file(sv->watcher, hub, WATCHER_PY);
-  write_file(ctui_wm_super_atexit_watcher(), "", ATEXIT_PY);
+  char ax[CTUI_WM_SUPER_PATH_CAP];
+  write_file(ctui_wm_super_atexit_watcher(ax, sizeof ax), "", ATEXIT_PY);
 }
 
 /* what kitty's `__atexit__` helper would have deleted after pid died
@@ -672,11 +672,12 @@ void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
   ARGV set;
   ctui_wm_super_panel_settings(c, &set);
   ctui_wm_super_argv_reset(a);
+  char ns[CTUI_WM_ZONE_NAMESPACE_CAP];
   if (z->shared) {
     ctui_wm_super_arg(a, "launch");
     ctui_wm_super_arg(a, "--type=os-panel");
     ctui_wm_super_arg(a, "--os-window-class=%s",
-                      ctui_wm_zone_namespace(c->screen, z));
+                      ctui_wm_zone_namespace(c->screen, z, ns));
     ctui_wm_super_arg(a, "--var=" CTUI_WM_ZONE_VAR "=%s/%s", c->screen,
                       c->zone);
     for (int i = 0; i < set.argc; i++) {
@@ -690,7 +691,7 @@ void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
 
   ctui_wm_super_arg(a, "kitten");
   ctui_wm_super_arg(a, "panel");
-  ctui_wm_super_arg(a, "--app-id=%s", ctui_wm_zone_namespace(c->screen, z));
+  ctui_wm_super_arg(a, "--app-id=%s", ctui_wm_zone_namespace(c->screen, z, ns));
   for (int i = 0; i < set.argc; i++) {
     if (strcmp(set.argv[i], "override-exclusive-zone=yes") == 0) {
       ctui_wm_super_arg(a, "--override-exclusive-zone");
@@ -707,7 +708,9 @@ void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
   ctui_wm_super_arg(a, "-o");
   ctui_wm_super_arg(a, "auto_reload_config=-1");
   ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "watcher=%s", ctui_wm_super_atexit_watcher());
+  char ax[CTUI_WM_SUPER_PATH_CAP];
+  ctui_wm_super_arg(a, "watcher=%s",
+                    ctui_wm_super_atexit_watcher(ax, sizeof ax));
   if (strcmp(ctui_json_str(ctui_json_get(z->content, "widget"), ""),
              "terminal") == 0) {
     terminal_args(sv, c, a);
@@ -735,7 +738,9 @@ void ctui_wm_super_build_host_argv(const HOST *h, ARGV *a) {
   ctui_wm_super_arg(a, "-o");
   ctui_wm_super_arg(a, "auto_reload_config=-1");
   ctui_wm_super_arg(a, "-o");
-  ctui_wm_super_arg(a, "watcher=%s", ctui_wm_super_atexit_watcher());
+  char ax[CTUI_WM_SUPER_PATH_CAP];
+  ctui_wm_super_arg(a, "watcher=%s",
+                    ctui_wm_super_atexit_watcher(ax, sizeof ax));
   /* the cell grid from the window's top-left pixel, not centered in it:
    * the screenshot popup lays its capture over the screen pixel for pixel
    * from there (a zone's "kitty" options, after this, still win) */

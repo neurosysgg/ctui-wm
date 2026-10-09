@@ -193,8 +193,10 @@ static double psi_some10(const CTUI_WM_TOP *t, const char *what) {
 
 void ctui_wm_top_sample_cpu(CTUI_WM_TOP *t) {
   CTUI_WM_TOP_CPUS *c = &t->cpu;
-  static char buf[65536]; /* 1024 cores' lines and then some */
-  if (ctui_wm_top_read(t, "/proc/stat", buf, sizeof buf) < 0) {
+  enum { CAP = 65536 }; /* 1024 cores' lines and then some */
+  char *buf = malloc(CAP);
+  if (!buf || ctui_wm_top_read(t, "/proc/stat", buf, CAP) < 0) {
+    free(buf);
     return;
   }
   CTUI_WM_TOP_CPU total = {.pct = -1};
@@ -229,6 +231,7 @@ void ctui_wm_top_sample_cpu(CTUI_WM_TOP *t) {
     line = strchr(line, '\n');
     line = line ? line + 1 : NULL;
   }
+  free(buf);
   ctui_wm_top_cpu_rate(&c->total, &total);
   for (int i = 0; i < ncores && i < c->ncores; i++) {
     ctui_wm_top_cpu_rate(&c->cores[i], &cores[i]);

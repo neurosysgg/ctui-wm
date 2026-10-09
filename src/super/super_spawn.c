@@ -195,13 +195,14 @@ static void shared_spawn(SUPER *sv, CHILD *c, const char *logdir) {
   CTUI_WM_KITTY k = {0};
   /* fits: host_ready() checked its length */
   snprintf(k.path, sizeof k.path, "%s", ctui_wm_super_child_socket(sv, c));
+  char ns[CTUI_WM_ZONE_NAMESPACE_CAP];
   CTUI_WM_LAUNCH spec = {.type = "os-panel",
                          .cwd = logdir,
                          .var = var,
                          .args = (const char *const *)cmd.argv,
                          .os_panel = (const char *const *)set.argv,
                          .os_window_class =
-                             ctui_wm_zone_namespace(c->screen, c->cfg)};
+                             ctui_wm_zone_namespace(c->screen, c->cfg, ns)};
   int id = ctui_wm_kitty_launch(&k, &spec);
   pid_t pid = id > 0 ? window_pid(&k, id) : -1;
   int fd = pid > 0 ? (int)syscall(SYS_pidfd_open, pid, 0) : -1;

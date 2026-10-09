@@ -41,9 +41,9 @@ static void show(CTUI_WM_OSD *o, const char *icon, const char *label,
   changed(o);
 }
 
-static const char *volume_icon(const char *base, int percent) {
-  static char icon[64];
-  snprintf(icon, sizeof icon, "%s-%s", base,
+/* base's icon for percent, into icon (64 bytes) */
+static const char *volume_icon(const char *base, int percent, char *icon) {
+  snprintf(icon, 64, "%s-%s", base,
            percent <= 0   ? "muted"
            : percent < 34 ? "low"
            : percent < 67 ? "medium"
@@ -67,18 +67,20 @@ int ctui_wm_osd_call(CTUI_WM_OSD *o, const char *member,
   const char *s0 = a->str_count > 0 ? a->strs[0] : "";
   const char *s1 = a->str_count > 1 ? a->strs[1] : "";
   int b0 = a->bool_count > 0 ? a->bools[0] : 0;
+  char icon[64];
 
   if (strcmp(member, "volumeChanged") == 0) {
     /* (percent) or (percent, maximum percent) -- max goes past 100 when
      * plasma-pa allows raising the volume above 100% */
-    show(o, volume_icon("audio-volume", i0), "Volume", "", i0,
+    show(o, volume_icon("audio-volume", i0, icon), "Volume", "", i0,
          a->int_count > 1 ? a->ints[1] : 100, now_ms);
   } else if (strcmp(member, "microphoneVolumeChanged") == 0) {
-    show(o, volume_icon("microphone-sensitivity", i0), "Microphone", "", i0,
-         100, now_ms);
+    show(o, volume_icon("microphone-sensitivity", i0, icon), "Microphone", "",
+         i0, 100, now_ms);
   } else if (strcmp(member, "mediaPlayerVolumeChanged") == 0) {
     /* (percent, player name, player icon) */
-    show(o, a->str_count > 1 && *s1 ? s1 : volume_icon("audio-volume", i0),
+    show(o,
+         a->str_count > 1 && *s1 ? s1 : volume_icon("audio-volume", i0, icon),
          *s0 ? s0 : "Player", "", i0, 100, now_ms);
   } else if (strcmp(member, "brightnessChanged") == 0) {
     show(o, "video-display-brightness", "Brightness", "", i0, 100, now_ms);

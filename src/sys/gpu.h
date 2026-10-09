@@ -77,6 +77,7 @@ typedef struct {
   int nprocs;
   /* NVML: the library's calls once loaded (or a test's), its handles */
   const CTUI_WM_TOP_NVML *nvml;
+  CTUI_WM_TOP_NVML loaded; /* what dlsym found (nvml points here) */
   void *lib;
   int nvml_tried, nvml_ok;
   CTUI_WM_TOP_NVML_DEV dev[CTUI_WM_TOP_GPU_MAX];

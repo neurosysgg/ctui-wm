@@ -85,11 +85,15 @@ static int disk_stat(const char *stats, CTUI_WM_TOP_DISK *d) {
 }
 
 void ctui_wm_top_sample_disks(CTUI_WM_TOP *t, double dt_s) {
-  static char mounts[65536], stats[65536];
-  if (ctui_wm_top_read(t, "/proc/self/mounts", mounts, sizeof mounts) < 0) {
+  enum { CAP = 65536 };
+  char *mounts = malloc(CAP), *stats = malloc(CAP);
+  if (!mounts || !stats ||
+      ctui_wm_top_read(t, "/proc/self/mounts", mounts, CAP) < 0) {
+    free(mounts);
+    free(stats);
     return;
   }
-  if (ctui_wm_top_read(t, "/proc/diskstats", stats, sizeof stats) < 0) {
+  if (ctui_wm_top_read(t, "/proc/diskstats", stats, CAP) < 0) {
     stats[0] = '\0';
   }
   int cap = 8, n = 0;
@@ -148,6 +152,8 @@ void ctui_wm_top_sample_disks(CTUI_WM_TOP *t, double dt_s) {
       d->busy_pct = busy > 100 ? 100 : busy;
     }
   }
+  free(mounts);
+  free(stats);
   free(t->disks);
   t->disks = v;
   t->ndisks = v ? n : 0;

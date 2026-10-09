@@ -50,22 +50,24 @@ static void layout_state(const SUPER *sv, const CHILD *any,
   }
 }
 
-static char *role(const char *kind, const char *screen) {
-  static char buf[96];
-  snprintf(buf, sizeof buf, "%s:%s", kind, screen);
+/* a hub role: KIND:SCREEN, into buf (ROLE_CAP) */
+#define ROLE_CAP 96
+static char *role(char *buf, const char *kind, const char *screen) {
+  snprintf(buf, ROLE_CAP, "%s:%s", kind, screen);
   return buf;
 }
 
 void ctui_wm_super_layout_broadcast(SUPER *sv) {
   const CHILD *screens[16];
   int n = layout_screens(sv, screens, 16);
-  static CTUI_WM_LAYOUT_STATE st;
+  CTUI_WM_LAYOUT_STATE *st = &sv->layout_st;
+  char r[ROLE_CAP];
   for (int i = 0; i < n; i++) {
-    layout_state(sv, screens[i], &st);
+    layout_state(sv, screens[i], st);
     CTUI_BUF b = {0};
-    ctui_wm_layout_state_write(&b, &st);
-    ctui_wm_hub_broadcast(sv->hub, role("layout", st.screen), b.s);
-    ctui_wm_hub_broadcast(sv->hub, role("backdrop", st.screen), b.s);
+    ctui_wm_layout_state_write(&b, st);
+    ctui_wm_hub_broadcast(sv->hub, role(r, "layout", st->screen), b.s);
+    ctui_wm_hub_broadcast(sv->hub, role(r, "backdrop", st->screen), b.s);
     free(b.s);
   }
 }
@@ -73,12 +75,12 @@ void ctui_wm_super_layout_broadcast(SUPER *sv) {
 void ctui_wm_super_layout_hello(SUPER *sv, int client, const char *screen) {
   const CHILD *screens[16];
   int n = layout_screens(sv, screens, 16);
-  static CTUI_WM_LAYOUT_STATE st;
+  CTUI_WM_LAYOUT_STATE *st = &sv->layout_st;
   for (int i = 0; i < n; i++) {
     if (strcmp(screens[i]->screen, screen) == 0) {
-      layout_state(sv, screens[i], &st);
+      layout_state(sv, screens[i], st);
       CTUI_BUF b = {0};
-      ctui_wm_layout_state_write(&b, &st);
+      ctui_wm_layout_state_write(&b, st);
       ctui_wm_hub_send(sv->hub, client, b.s);
       free(b.s);
     }
@@ -111,10 +113,11 @@ void ctui_wm_super_layout_forget(SUPER *sv) {
 }
 
 static int editing(const SUPER *sv) {
+  char r[ROLE_CAP];
   const CHILD *screens[16];
   int n = layout_screens(sv, screens, 16);
   for (int i = 0; i < n; i++) {
-    if (ctui_wm_hub_count(sv->hub, role("layout", screens[i]->screen)) > 0) {
+    if (ctui_wm_hub_count(sv->hub, role(r, "layout", screens[i]->screen)) > 0) {
       return 1;
     }
   }
@@ -122,10 +125,11 @@ static int editing(const SUPER *sv) {
 }
 
 static void close_editors(SUPER *sv) {
+  char r[ROLE_CAP];
   const CHILD *screens[16];
   int n = layout_screens(sv, screens, 16);
   for (int i = 0; i < n; i++) {
-    ctui_wm_hub_broadcast(sv->hub, role("layout", screens[i]->screen),
+    ctui_wm_hub_broadcast(sv->hub, role(r, "layout", screens[i]->screen),
                           "{\"layout_close\":true}");
   }
 }

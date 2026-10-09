@@ -14,8 +14,6 @@
 #define NVML_CLOCK_MEM 2
 #define NVML_NOT_AVAILABLE 0xffffffffffffffffull
 
-static CTUI_WM_TOP_NVML g_nvml; /* what dlsym found */
-
 /* one symbol of the first name the library has */
 static void *sym(void *lib, const char *a, const char *b) {
   void *f = dlsym(lib, a);
@@ -28,7 +26,7 @@ static int load_nvml(CTUI_WM_TOP_GPUS *g) {
     return -1;
   }
   /* function pointers out of void *: POSIX allows it, ISO C doesn't say */
-#define SYM(field, a, b) *(void **)&g_nvml.field = sym(g->lib, a, b)
+#define SYM(field, a, b) *(void **)&g->loaded.field = sym(g->lib, a, b)
   SYM(init, "nvmlInit_v2", "nvmlInit");
   SYM(shutdown, "nvmlShutdown", NULL);
   SYM(count, "nvmlDeviceGetCount_v2", "nvmlDeviceGetCount");
@@ -48,12 +46,12 @@ static int load_nvml(CTUI_WM_TOP_GPUS *g) {
   SYM(cprocs, "nvmlDeviceGetComputeRunningProcesses_v3",
       "nvmlDeviceGetComputeRunningProcesses_v2");
 #undef SYM
-  if (!g_nvml.init || !g_nvml.count || !g_nvml.handle) {
+  if (!g->loaded.init || !g->loaded.count || !g->loaded.handle) {
     dlclose(g->lib);
     g->lib = NULL;
     return -1;
   }
-  g->nvml = &g_nvml;
+  g->nvml = &g->loaded;
   return 0;
 }
 
