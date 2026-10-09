@@ -18,18 +18,8 @@
 #include <time.h>
 
 /* the window, its two tables (widgets of their own, inside its frame) */
-CTUI_WIDGET g_sp_w, g_sp_sites_w, g_sp_cookies_w;
 
-static int g_open;
-static int g_focus;   /* 0 the sites, 1 the cookies */
-static int g_finding; /* typing into the sites' filter */
 /* a decision about the shown page's site changed: fetched again at close */
-static int g_touched;
-static char g_shown_site[256];
-static CTUI_WM_WEB_SITEPREFS g_sp;
-static CTUI_WM_COOKIE *g_ck;
-static int g_nck;
-static CTUI_TABLE g_sites_t, g_cookies_t;
 
 static const CTUI_TABLE_COLUMN SITE_COLS[] = {
     {"Site", 0, 0},   {"Cookies", 9, 0},  {"n", 4, 1},
@@ -42,16 +32,16 @@ static const CTUI_TABLE_COLUMN COOKIE_COLS[] = {{"Name", 0, 0},
 
 static long long now_s(void) { return (long long)time(NULL); }
 
-static const CTUI_WM_WEB_SITEPREF *picked(void) {
-  return ctui_wm_web_siteprefs_row(&g_sp, g_sites_t.selected);
+static const CTUI_WM_WEB_SITEPREF *picked(WEB_UI *ui) {
+  return ctui_wm_web_siteprefs_row(&ui->sp.sp, ui->sp.sites_t.selected);
 }
 
 /* --- the tables' cells --- */
 
 static const char *site_cell(void *ctx, int row, int col, char *scratch,
                              size_t cap) {
-  (void)ctx;
-  const CTUI_WM_WEB_SITEPREF *r = ctui_wm_web_siteprefs_row(&g_sp, row);
+  WEB_UI *ui = ctx;
+  const CTUI_WM_WEB_SITEPREF *r = ctui_wm_web_siteprefs_row(&ui->sp.sp, row);
   if (!r) {
     return "";
   }
@@ -82,11 +72,11 @@ static const char *site_cell(void *ctx, int row, int col, char *scratch,
 
 static const char *cookie_cell(void *ctx, int row, int col, char *scratch,
                                size_t cap) {
-  (void)ctx;
-  if (row < 0 || row >= g_nck) {
+  WEB_UI *ui = ctx;
+  if (row < 0 || row >= ui->sp.nck) {
     return "";
   }
-  const CTUI_WM_COOKIE *k = &g_ck[row];
+  const CTUI_WM_COOKIE *k = &ui->sp.ck[row];
   switch (col) {
   case 0:
     return k->name;
@@ -109,101 +99,103 @@ static const char *cookie_cell(void *ctx, int row, int col, char *scratch,
 /* --- the rows --- */
 
 /* the picked site's cookies read again */
-static void cookies_load(void) {
-  ctui_wm_cookies_list_free(g_ck, g_nck);
-  g_ck = NULL;
-  g_nck = 0;
-  const CTUI_WM_WEB_SITEPREF *r = picked();
-  if (r && g_jar) {
-    g_nck = ctui_wm_cookies_list(g_jar, r->site, now_s(), &g_ck);
-    g_nck = g_nck < 0 ? 0 : g_nck;
+static void cookies_load(WEB_UI *ui) {
+  ctui_wm_cookies_list_free(ui->sp.ck, ui->sp.nck);
+  ui->sp.ck = NULL;
+  ui->sp.nck = 0;
+  const CTUI_WM_WEB_SITEPREF *r = picked(ui);
+  if (r && ui->jar) {
+    ui->sp.nck = ctui_wm_cookies_list(ui->jar, r->site, now_s(), &ui->sp.ck);
+    ui->sp.nck = ui->sp.nck < 0 ? 0 : ui->sp.nck;
   }
-  g_cookies_t.count = g_nck;
-  ctui_table_select(&g_cookies_t, g_cookies_t.selected);
+  ui->sp.cookies_t.count = ui->sp.nck;
+  ctui_table_select(&ui->sp.cookies_t, ui->sp.cookies_t.selected);
 }
 
 /* the sites read again, the cursor kept on site (NULL: the one it's on) */
-static void sites_load(const char *site) {
+static void sites_load(WEB_UI *ui, const char *site) {
   char keep[256] = "";
-  const CTUI_WM_WEB_SITEPREF *r = picked();
+  const CTUI_WM_WEB_SITEPREF *r = picked(ui);
   snprintf(keep, sizeof keep, "%s", site ? site : r ? r->site : "");
   char path[4096];
   if (ctui_wm_web_siteprefs_load(
-          &g_sp, g_jar,
+          &ui->sp.sp, ui->jar,
           ctui_wm_cookies_path("filters", path, sizeof path) == 0 ? path : NULL,
           now_s()) != 0) {
-    ctui_wm_web_br_status(1, "sites: no memory");
+    ctui_wm_web_br_status(ui, 1, "sites: no memory");
   }
-  g_sites_t.count = g_sp.nshown;
-  int at = ctui_wm_web_siteprefs_find(&g_sp, keep);
-  ctui_table_select(&g_sites_t, at >= 0 ? at : g_sites_t.selected);
-  cookies_load();
+  ui->sp.sites_t.count = ui->sp.sp.nshown;
+  int at = ctui_wm_web_siteprefs_find(&ui->sp.sp, keep);
+  ctui_table_select(&ui->sp.sites_t, at >= 0 ? at : ui->sp.sites_t.selected);
+  cookies_load(ui);
 }
 
-int ctui_wm_web_br_siteprefs_open(void) { return g_open; }
+int ctui_wm_web_br_siteprefs_open(WEB_UI *ui) { return ui->sp.open; }
 
-void ctui_wm_web_br_siteprefs_show(void) {
-  g_sites_t = (CTUI_TABLE){.columns = SITE_COLS,
-                           .column_count = 6,
-                           .header = 1,
-                           .sort_col = -1,
-                           .cell = site_cell,
-                           .style = &g_sh->style};
-  g_cookies_t = (CTUI_TABLE){.columns = COOKIE_COLS,
-                             .column_count = 5,
-                             .header = 1,
-                             .sort_col = -1,
-                             .cell = cookie_cell,
-                             .style = &g_sh->style};
-  g_shown_site[0] = '\0';
-  const char *u = g_wv->page.cur.url;
+void ctui_wm_web_br_siteprefs_show(WEB_UI *ui) {
+  ui->sp.sites_t = (CTUI_TABLE){.ctx = ui,
+                                .columns = SITE_COLS,
+                                .column_count = 6,
+                                .header = 1,
+                                .sort_col = -1,
+                                .cell = site_cell,
+                                .style = &ui->sh->style};
+  ui->sp.cookies_t = (CTUI_TABLE){.ctx = ui,
+                                  .columns = COOKIE_COLS,
+                                  .column_count = 5,
+                                  .header = 1,
+                                  .sort_col = -1,
+                                  .cell = cookie_cell,
+                                  .style = &ui->sh->style};
+  ui->sp.shown_site[0] = '\0';
+  const char *u = ui->wv->page.cur.url;
   if (u) {
-    ctui_wm_cookies_url_site(u, g_shown_site, sizeof g_shown_site);
+    ctui_wm_cookies_url_site(u, ui->sp.shown_site, sizeof ui->sp.shown_site);
   }
-  ctui_wm_web_siteprefs_filter(&g_sp, "");
-  g_open = 1;
-  g_focus = g_finding = g_touched = 0;
-  sites_load(g_shown_site);
+  ctui_wm_web_siteprefs_filter(&ui->sp.sp, "");
+  ui->sp.open = 1;
+  ui->sp.focus = ui->sp.finding = ui->sp.touched = 0;
+  sites_load(ui, ui->sp.shown_site);
 }
 
-static void close_window(void) {
-  g_open = 0;
-  ctui_wm_cookies_list_free(g_ck, g_nck);
-  g_ck = NULL;
-  g_nck = 0;
-  ctui_wm_web_siteprefs_free(&g_sp);
-  if (g_touched && g_wv->page.cur.url) {
-    ctui_wm_page_reload(&g_wv->page);
+static void close_window(WEB_UI *ui) {
+  ui->sp.open = 0;
+  ctui_wm_cookies_list_free(ui->sp.ck, ui->sp.nck);
+  ui->sp.ck = NULL;
+  ui->sp.nck = 0;
+  ctui_wm_web_siteprefs_free(&ui->sp.sp);
+  if (ui->sp.touched && ui->wv->page.cur.url) {
+    ctui_wm_page_reload(&ui->wv->page);
   }
 }
 
 /* --- what the keys do --- */
 
 /* the picked site's row changed something of the shown page's */
-static void touched(const char *site) {
-  g_touched |= g_shown_site[0] && !strcmp(site, g_shown_site);
+static void touched(WEB_UI *ui, const char *site) {
+  ui->sp.touched |= ui->sp.shown_site[0] && !strcmp(site, ui->sp.shown_site);
 }
 
-static void cookies_decide(int policy) {
-  const CTUI_WM_WEB_SITEPREF *r = picked();
-  if (!r || !g_jar) {
+static void cookies_decide(WEB_UI *ui, int policy) {
+  const CTUI_WM_WEB_SITEPREF *r = picked(ui);
+  if (!r || !ui->jar) {
     return;
   }
   char site[256];
   snprintf(site, sizeof site, "%s", r->site);
-  if (ctui_wm_cookies_decide(g_jar, site, policy) != 0) {
-    ctui_wm_web_br_status(1, "%s: the decision couldn't be written", site);
+  if (ctui_wm_cookies_decide(ui->jar, site, policy) != 0) {
+    ctui_wm_web_br_status(ui, 1, "%s: the decision couldn't be written", site);
   } else {
-    ctui_wm_web_br_status(0, "%s's cookies: %s", site,
+    ctui_wm_web_br_status(ui, 0, "%s's cookies: %s", site,
                           ctui_wm_web_siteprefs_cookies_word(policy));
   }
-  touched(site);
-  sites_load(site);
+  touched(ui, site);
+  sites_load(ui, site);
 }
 
 /* allow -> never -> ask -> allow */
-static void scripts_next(void) {
-  const CTUI_WM_WEB_SITEPREF *r = picked();
+static void scripts_next(WEB_UI *ui) {
+  const CTUI_WM_WEB_SITEPREF *r = picked(ui);
   if (!r) {
     return;
   }
@@ -216,24 +208,24 @@ static void scripts_next(void) {
                  ? CTUI_WM_SCRIPT_SITE_ASK
                  : CTUI_WM_SCRIPT_SITE_ALLOW;
   if (ctui_wm_scripts_sites_decide(site, next) != 0) {
-    ctui_wm_web_br_status(1, "%s: the decision couldn't be written", site);
+    ctui_wm_web_br_status(ui, 1, "%s: the decision couldn't be written", site);
   } else {
-    ctui_wm_web_br_status(0, "%s's scripts: %s", site,
+    ctui_wm_web_br_status(ui, 0, "%s's scripts: %s", site,
                           ctui_wm_web_siteprefs_scripts_word(next));
   }
-  touched(site);
-  sites_load(site);
+  touched(ui, site);
+  sites_load(ui, site);
 }
 
-static void trust_toggle(void) {
-  const CTUI_WM_WEB_SITEPREF *r = picked();
+static void trust_toggle(WEB_UI *ui) {
+  const CTUI_WM_WEB_SITEPREF *r = picked(ui);
   char path[4096], site[256];
   if (!r || ctui_wm_cookies_path("filters", path, sizeof path) != 0) {
     return;
   }
   snprintf(site, sizeof site, "%s", r->site);
   if (r->filters == CTUI_WM_WEB_FILTERS_LISTED) {
-    ctui_wm_web_br_status(1,
+    ctui_wm_web_br_status(ui, 1,
                           "%s: a subscribed list trusts it (not yours to "
                           "undo here)",
                           site);
@@ -241,44 +233,46 @@ static void trust_toggle(void) {
   }
   int on = r->filters != CTUI_WM_WEB_FILTERS_TRUSTED;
   if (ctui_wm_filter_trust(path, site, on) != 0) {
-    ctui_wm_web_br_status(1, "%s: the filters file can't be written", path);
+    ctui_wm_web_br_status(ui, 1, "%s: the filters file can't be written", path);
     return;
   }
   ctui_wm_filter_open(path);
-  ctui_wm_web_br_status(0,
+  ctui_wm_web_br_status(ui, 0,
                         on ? "%s trusted: the filter lists do nothing on it"
                            : "%s: the filter lists on again",
                         site);
-  touched(site);
-  sites_load(site);
+  touched(ui, site);
+  sites_load(ui, site);
 }
 
 /* Del: the picked cookie, or all the picked site's (signed out) */
-static void remove_picked(void) {
-  const CTUI_WM_WEB_SITEPREF *r = picked();
-  if (!r || !g_jar) {
+static void remove_picked(WEB_UI *ui) {
+  const CTUI_WM_WEB_SITEPREF *r = picked(ui);
+  if (!r || !ui->jar) {
     return;
   }
   char site[256];
   snprintf(site, sizeof site, "%s", r->site);
-  if (g_focus == 1) {
-    int i = g_cookies_t.selected;
-    if (i < 0 || i >= g_nck) {
+  if (ui->sp.focus == 1) {
+    int i = ui->sp.cookies_t.selected;
+    if (i < 0 || i >= ui->sp.nck) {
       return;
     }
-    ctui_wm_cookies_remove(g_jar, g_ck[i].name, g_ck[i].domain, g_ck[i].path);
-    ctui_wm_web_br_status(0, "%s: cookie %s removed", site, g_ck[i].name);
+    ctui_wm_cookies_remove(ui->jar, ui->sp.ck[i].name, ui->sp.ck[i].domain,
+                           ui->sp.ck[i].path);
+    ctui_wm_web_br_status(ui, 0, "%s: cookie %s removed", site,
+                          ui->sp.ck[i].name);
   } else {
     if (!r->count) {
-      ctui_wm_web_br_status(0, "%s holds no cookies", site);
+      ctui_wm_web_br_status(ui, 0, "%s holds no cookies", site);
       return;
     }
-    ctui_wm_cookies_forget(g_jar, site);
-    ctui_wm_web_br_status(0, "%s: signed out (its cookies removed)", site);
+    ctui_wm_cookies_forget(ui->jar, site);
+    ctui_wm_web_br_status(ui, 0, "%s: signed out (its cookies removed)", site);
   }
-  ctui_wm_cookies_save(g_jar);
-  touched(site);
-  sites_load(site);
+  ctui_wm_cookies_save(ui->jar);
+  touched(ui, site);
+  sites_load(ui, site);
 }
 
 static int is_key(const CTUI_KEYPRESS_EVENT_DATA *kp, uint32_t ch) {
@@ -286,20 +280,20 @@ static int is_key(const CTUI_KEYPRESS_EVENT_DATA *kp, uint32_t ch) {
          !(kp->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT));
 }
 
-static void find_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  size_t n = strlen(g_sp.filter);
-  char text[sizeof g_sp.filter];
-  snprintf(text, sizeof text, "%s", g_sp.filter);
+static void find_key(WEB_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  size_t n = strlen(ui->sp.sp.filter);
+  char text[sizeof ui->sp.sp.filter];
+  snprintf(text, sizeof text, "%s", ui->sp.sp.filter);
   if (kp->type == CTUI_KEY_ENTER) {
-    g_finding = 0;
+    ui->sp.finding = 0;
     return;
   }
   if (kp->type == CTUI_KEY_ESC) {
-    g_finding = 0;
+    ui->sp.finding = 0;
     text[0] = '\0';
   } else if (kp->type == CTUI_KEY_CHAR && (kp->ch == 0x7f || kp->ch == 0x08)) {
     if (!n) {
-      g_finding = 0;
+      ui->sp.finding = 0;
       return;
     }
     while (n && (text[n - 1] & 0xc0) == 0x80) {
@@ -313,35 +307,36 @@ static void find_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   } else {
     return;
   }
-  ctui_wm_web_siteprefs_filter(&g_sp, text);
-  g_sites_t.count = g_sp.nshown;
-  ctui_table_select(&g_sites_t, 0);
-  cookies_load();
+  ctui_wm_web_siteprefs_filter(&ui->sp.sp, text);
+  ui->sp.sites_t.count = ui->sp.sp.nshown;
+  ctui_table_select(&ui->sp.sites_t, 0);
+  cookies_load(ui);
 }
 
-int ctui_wm_web_br_siteprefs_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  if (!g_open) {
+int ctui_wm_web_br_siteprefs_key(WEB_UI *ui,
+                                 const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  if (!ui->sp.open) {
     return 0;
   }
-  if (g_finding) {
-    find_key(kp);
+  if (ui->sp.finding) {
+    find_key(ui, kp);
     return 1;
   }
   if (kp->type == CTUI_KEY_ESC || is_key(kp, 'q') || is_key(kp, 'S')) {
-    close_window();
+    close_window(ui);
     return 1;
   }
   if (kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB) {
-    g_focus = !g_focus;
+    ui->sp.focus = !ui->sp.focus;
     return 1;
   }
   if (kp->type == CTUI_KEY_DELETE || is_key(kp, 'd')) {
-    remove_picked();
+    remove_picked(ui);
     return 1;
   }
   if (is_key(kp, '/')) {
-    g_finding = 1;
-    g_focus = 0;
+    ui->sp.finding = 1;
+    ui->sp.focus = 0;
     return 1;
   }
   static const struct {
@@ -353,44 +348,46 @@ int ctui_wm_web_br_siteprefs_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
                 {'?', CTUI_WM_COOKIES_ASK}};
   for (size_t i = 0; i < sizeof DECIDE / sizeof *DECIDE; i++) {
     if (is_key(kp, (uint32_t)DECIDE[i].ch)) {
-      cookies_decide(DECIDE[i].policy);
+      cookies_decide(ui, DECIDE[i].policy);
       return 1;
     }
   }
   if (is_key(kp, 'j')) {
-    scripts_next();
+    scripts_next(ui);
     return 1;
   }
   if (is_key(kp, 'f')) {
-    trust_toggle();
+    trust_toggle(ui);
     return 1;
   }
-  CTUI_TABLE *t = g_focus ? &g_cookies_t : &g_sites_t;
-  int was = g_sites_t.selected;
+  CTUI_TABLE *t = ui->sp.focus ? &ui->sp.cookies_t : &ui->sp.sites_t;
+  int was = ui->sp.sites_t.selected;
   ctui_table_key(t, kp);
-  if (!g_focus && g_sites_t.selected != was) {
-    g_cookies_t.selected = 0;
-    cookies_load();
+  if (!ui->sp.focus && ui->sp.sites_t.selected != was) {
+    ui->sp.cookies_t.selected = 0;
+    cookies_load(ui);
   }
   return 1;
 }
 
-int ctui_wm_web_br_siteprefs_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
-  if (!g_open) {
+int ctui_wm_web_br_siteprefs_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (!ui->sp.open) {
     return 0;
   }
-  if (ctui_widget_contains(&g_sp_sites_w, m->row, m->col)) {
-    int was = g_sites_t.selected;
-    if (ctui_table_mouse(&g_sites_t, &g_sp_sites_w, m) != CTUI_TABLE_NONE) {
-      g_focus = 0;
+  if (ctui_widget_contains(&ui->sp_sites_w, m->row, m->col)) {
+    int was = ui->sp.sites_t.selected;
+    if (ctui_table_mouse(&ui->sp.sites_t, &ui->sp_sites_w, m) !=
+        CTUI_TABLE_NONE) {
+      ui->sp.focus = 0;
     }
-    if (g_sites_t.selected != was) {
-      g_cookies_t.selected = 0;
-      cookies_load();
+    if (ui->sp.sites_t.selected != was) {
+      ui->sp.cookies_t.selected = 0;
+      cookies_load(ui);
     }
-  } else if (ctui_widget_contains(&g_sp_cookies_w, m->row, m->col)) {
-    if (ctui_table_mouse(&g_cookies_t, &g_sp_cookies_w, m) != CTUI_TABLE_NONE) {
-      g_focus = 1;
+  } else if (ctui_widget_contains(&ui->sp_cookies_w, m->row, m->col)) {
+    if (ctui_table_mouse(&ui->sp.cookies_t, &ui->sp_cookies_w, m) !=
+        CTUI_TABLE_NONE) {
+      ui->sp.focus = 1;
     }
   }
   /* the window's modal: the page under it takes nothing */
@@ -420,32 +417,37 @@ static void parts(const CTUI_COMPOSITOR *comp, int *sites, int *cookies) {
 }
 
 void ctui_wm_web_br_siteprefs_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  WEB_UI *ui = self->widget_data;
   int x, y, w, h, s, c;
   box(comp, &x, &y, &w, &h);
   parts(comp, &s, &c);
-  if (self == &g_sp_w) {
+  if (self == &ui->sp_w) {
     self->x = x;
     self->y = y;
     self->w = w;
     self->h = h;
     return;
   }
-  self->widget_data = self == &g_sp_sites_w ? &g_sites_t : &g_cookies_t;
   self->x = x + 1;
   self->w = w - 2 > 1 ? w - 2 : 1;
-  self->y = self == &g_sp_sites_w ? y + 1 : y + 2 + s;
-  self->h = self == &g_sp_sites_w ? s : c;
+  self->y = self == &ui->sp_sites_w ? y + 1 : y + 2 + s;
+  self->h = self == &ui->sp_sites_w ? s : c;
 }
 
 void ctui_wm_web_br_siteprefs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  if (!g_open) {
+  WEB_UI *ui = self->widget_data;
+  if (!ui->sp.open) {
     return;
   }
-  if (self != &g_sp_w) {
-    ctui_table_render(self, comp);
+  if (self != &ui->sp_w) {
+    /* a table's widget: its data stays ui, the table handed to a copy */
+    CTUI_WIDGET t = *self;
+    t.widget_data =
+        self == &ui->sp_sites_w ? &ui->sp.sites_t : &ui->sp.cookies_t;
+    ctui_table_render(&t, comp);
     return;
   }
-  const CTUI_STYLE *st = ctui_style_of(&g_sh->style);
+  const CTUI_STYLE *st = ctui_style_of(&ui->sh->style);
   int w = self->w, h = self->h, s, c;
   parts(comp, &s, &c);
   unsigned char fg = st->fg, bg = st->bg, dim = st->dim_fg;
@@ -474,42 +476,46 @@ void ctui_wm_web_br_siteprefs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
   }
   ctui_widget_puts_cut(self, comp, 0, 2, " Sites ", w - 4,
-                       g_focus ? dim : st->title_fg, bg);
-  const CTUI_WM_WEB_SITEPREF *r = picked();
+                       ui->sp.focus ? dim : st->title_fg, bg);
+  const CTUI_WM_WEB_SITEPREF *r = picked(ui);
   char t[400];
   snprintf(t, sizeof t, " %s%s ", r ? r->site : "no site",
            r ? "'s cookies" : "");
   ctui_widget_puts_cut(self, comp, mid, 2, t, w - 4,
-                       g_focus ? st->title_fg : dim, bg);
-  if (g_finding || g_sp.filter[0]) {
-    snprintf(t, sizeof t, " /%s%s ", g_sp.filter, g_finding ? "_" : "");
+                       ui->sp.focus ? st->title_fg : dim, bg);
+  if (ui->sp.finding || ui->sp.sp.filter[0]) {
+    snprintf(t, sizeof t, " /%s%s ", ui->sp.sp.filter,
+             ui->sp.finding ? "_" : "");
     int tw = ctui_utf8_width(t);
     ctui_widget_puts_cut(self, comp, 0, w - 2 - tw, t, tw, fg, bg);
   }
   /* the detail line: the cookie's value, or the site's in words */
   int detail = h - 2;
-  if (g_focus && g_cookies_t.selected >= 0 && g_cookies_t.selected < g_nck) {
-    const CTUI_WM_COOKIE *k = &g_ck[g_cookies_t.selected];
+  if (ui->sp.focus && ui->sp.cookies_t.selected >= 0 &&
+      ui->sp.cookies_t.selected < ui->sp.nck) {
+    const CTUI_WM_COOKIE *k = &ui->sp.ck[ui->sp.cookies_t.selected];
     snprintf(t, sizeof t, "%s=%s", k->name, k->value);
   } else if (r) {
-    snprintf(
-        t, sizeof t, "%s: %s%s", r->site,
-        r->wanted                             ? "wants cookies, not decided"
-        : r->cookies == CTUI_WM_COOKIES_KEEP  ? "kept signed in (on disk)"
-        : r->cookies == CTUI_WM_COOKIES_ALLOW ? "cookies till ctui-web closes"
-        : r->cookies == CTUI_WM_COOKIES_NEVER ? "cookies never kept"
-                                              : "cookies asked about",
-        g_shown_site[0] && !strcmp(r->site, g_shown_site) ? " -- the page shown"
-                                                          : "");
+    snprintf(t, sizeof t, "%s: %s%s", r->site,
+             r->wanted                            ? "wants cookies, not decided"
+             : r->cookies == CTUI_WM_COOKIES_KEEP ? "kept signed in (on disk)"
+             : r->cookies == CTUI_WM_COOKIES_ALLOW
+                 ? "cookies till ctui-web closes"
+             : r->cookies == CTUI_WM_COOKIES_NEVER ? "cookies never kept"
+                                                   : "cookies asked about",
+             ui->sp.shown_site[0] && !strcmp(r->site, ui->sp.shown_site)
+                 ? " -- the page shown"
+                 : "");
   } else {
     snprintf(t, sizeof t, "%s",
-             g_sp.filter[0] ? "no site matches" : "no site holds anything yet");
+             ui->sp.sp.filter[0] ? "no site matches"
+                                 : "no site holds anything yet");
   }
   ctui_widget_puts_cut(self, comp, detail, 2, t, w - 4, fg, bg);
   const char *hint =
-      g_finding ? " type to find a site · Enter keep · Esc clear "
-      : g_focus ? " Del remove · Tab the sites · Esc close "
-                : " cookies: k keep · a session · n never · ? ask · "
-                  "j scripts · f filters · Del sign out · / find · Esc ";
+      ui->sp.finding ? " type to find a site · Enter keep · Esc clear "
+      : ui->sp.focus ? " Del remove · Tab the sites · Esc close "
+                     : " cookies: k keep · a session · n never · ? ask · "
+                       "j scripts · f filters · Del sign out · / find · Esc ";
   ctui_widget_puts_cut(self, comp, h - 1, 2, hint, w - 4, dim, bg);
 }

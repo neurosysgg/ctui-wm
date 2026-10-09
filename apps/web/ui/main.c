@@ -1453,7 +1453,7 @@ static int dump(int argc, char **argv) {
 
 int main(int argc, char **argv) {
   /* ctui's log pointed at the state dir, as the other apps' words */
-  static CTUI_WM_APPSHELL sh;
+  CTUI_WM_APPSHELL sh;
   if (ctui_wm_appshell_init(&sh, "web", &argc, argv) != 0) {
     return 2;
   }

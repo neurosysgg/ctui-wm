@@ -15,33 +15,19 @@
 #include <string.h>
 #include <strings.h>
 
-CTUI_WM_WEB_TAB *g_tabs[CTUI_WM_WEB_TABS];
-int g_ntabs;
-CTUI_WM_WEB_TAB *g_tab;
-CTUI_WM_WEBVIEW *g_wv;
-CTUI_WIDGET g_tabs_w;
-
 /* the drawn tabs under their titles */
-static CTUI_DRAWN_UNDER g_under;
 /* where the last draw put each tab: its first column and width in the
  * row (w 0: not shown, the row scrolled past it) */
-static int g_at[CTUI_WM_WEB_TABS], g_w[CTUI_WM_WEB_TABS];
 
 /* tabs asked for from inside a page's callbacks (a frame's link, a
  * script's window.open), opened once the event is done */
-#define LATER 8
-static struct {
-  char *url;
-  int show;
-  char name[64];
-} g_later[LATER];
-static int g_nlater;
+#define LATER WEB_TABS_LATER
 
-int ctui_wm_web_br_tabs_rows(void) { return g_ntabs > 1; }
+int ctui_wm_web_br_tabs_rows(WEB_UI *ui) { return ui->ntabs > 1; }
 
-int ctui_wm_web_br_tab_index(void) {
-  for (int i = 0; i < g_ntabs; i++) {
-    if (g_tabs[i] == g_tab) {
+int ctui_wm_web_br_tab_index(WEB_UI *ui) {
+  for (int i = 0; i < ui->ntabs; i++) {
+    if (ui->tabs[i] == ui->tab) {
       return i;
     }
   }
@@ -49,29 +35,29 @@ int ctui_wm_web_br_tab_index(void) {
 }
 
 /* the row came or went: what's under it laid out again */
-static void row_changed(int had) {
-  if (had == ctui_wm_web_br_tabs_rows() || !g_app.comp) {
+static void row_changed(WEB_UI *ui, int had) {
+  if (had == ctui_wm_web_br_tabs_rows(ui) || !ui->app.comp) {
     return;
   }
   if (!had) {
-    ctui_wm_webview_hide(g_wv); /* its pictures move down a row */
+    ctui_wm_webview_hide(ui->wv); /* its pictures move down a row */
   } else {
-    ctui_drawn_under_clear(&g_under);
+    ctui_drawn_under_clear(&ui->tb.under);
   }
-  ctui_widget_init(&g_tabs_w, g_app.comp);
-  ctui_widget_init(&g_page_w, g_app.comp);
-  ctui_widget_init(&g_tree_w, g_app.comp);
+  ctui_widget_init(&ui->tabs_w, ui->app.comp);
+  ctui_widget_init(&ui->page_w, ui->app.comp);
+  ctui_widget_init(&ui->tree_w, ui->app.comp);
 }
 
-int ctui_wm_web_br_tabs_init(void) {
+int ctui_wm_web_br_tabs_init(WEB_UI *ui) {
   CTUI_WM_WEB_TAB *t = calloc(1, sizeof *t);
   if (!t) {
     return -1;
   }
-  ctui_wm_web_br_tab_setup(t);
-  g_tabs[0] = g_tab = t;
-  g_ntabs = 1;
-  g_wv = &t->wv;
+  ctui_wm_web_br_tab_setup(ui, t);
+  ui->tabs[0] = ui->tab = t;
+  ui->ntabs = 1;
+  ui->wv = &t->wv;
   return 0;
 }
 
@@ -81,134 +67,137 @@ static void tab_free(CTUI_WM_WEB_TAB *t) {
   free(t);
 }
 
-void ctui_wm_web_br_tabs_free(void) {
-  for (int i = 0; i < g_ntabs; i++) {
-    if (g_tabs[i] != g_tab) {
-      tab_free(g_tabs[i]);
+void ctui_wm_web_br_tabs_free(WEB_UI *ui) {
+  for (int i = 0; i < ui->ntabs; i++) {
+    if (ui->tabs[i] != ui->tab) {
+      tab_free(ui->tabs[i]);
     }
   }
-  if (g_tab) {
-    tab_free(g_tab); /* the one shown last: the pictures' files with it */
+  if (ui->tab) {
+    tab_free(ui->tab); /* the one shown last: the pictures' files with it */
   }
-  g_ntabs = 0;
-  g_tab = NULL;
-  g_wv = NULL;
-  for (int i = 0; i < g_nlater; i++) {
-    free(g_later[i].url);
+  ui->ntabs = 0;
+  ui->tab = NULL;
+  ui->wv = NULL;
+  for (int i = 0; i < ui->tb.nlater; i++) {
+    free(ui->tb.later[i].url);
   }
-  g_nlater = 0;
-  ctui_drawn_under_clear(&g_under);
-  free(g_under.put);
-  free(g_under.next);
-  g_under = (CTUI_DRAWN_UNDER){0};
+  ui->tb.nlater = 0;
+  ctui_drawn_under_clear(&ui->tb.under);
+  free(ui->tb.under.put);
+  free(ui->tb.under.next);
+  ui->tb.under = (CTUI_DRAWN_UNDER){0};
 }
 
-void ctui_wm_web_br_tab_show(int i) {
-  if (i < 0 || i >= g_ntabs || g_tabs[i] == g_tab || g_dlg.open) {
+void ctui_wm_web_br_tab_show(WEB_UI *ui, int i) {
+  if (i < 0 || i >= ui->ntabs || ui->tabs[i] == ui->tab || ui->dlg.open) {
     return;
   }
-  ctui_wm_web_br_scripts_away();
-  if (g_editing != EDIT_NONE) {
-    ctui_wm_web_br_edit(0);
+  ctui_wm_web_br_scripts_away(ui);
+  if (ui->editing != EDIT_NONE) {
+    ctui_wm_web_br_edit(ui, 0);
   }
-  g_tab = g_tabs[i];
-  g_wv = &g_tab->wv;
-  ctui_wm_webview_show(g_wv);
-  ctui_wm_inspector_page(&g_wv->page);
-  ctui_wm_web_br_status(0, "");
-  ctui_wm_web_br_addr_follow();
-  ctui_wm_web_br_title();
+  ui->tab = ui->tabs[i];
+  ui->wv = &ui->tab->wv;
+  ctui_wm_webview_show(ui->wv);
+  ctui_wm_inspector_page(&ui->ins, &ui->wv->page);
+  ctui_wm_web_br_status(ui, 0, "");
+  ctui_wm_web_br_addr_follow(ui);
+  ctui_wm_web_br_title(ui);
 }
 
-int ctui_wm_web_br_tab_open(const char *url, int show, const char *name) {
-  if (g_ntabs == CTUI_WM_WEB_TABS) {
-    ctui_wm_web_br_status(1, "%d tabs open: no more", CTUI_WM_WEB_TABS);
+int ctui_wm_web_br_tab_open(WEB_UI *ui, const char *url, int show,
+                            const char *name) {
+  if (ui->ntabs == CTUI_WM_WEB_TABS) {
+    ctui_wm_web_br_status(ui, 1, "%d tabs open: no more", CTUI_WM_WEB_TABS);
     return -1;
   }
   CTUI_WM_WEB_TAB *t = calloc(1, sizeof *t);
   if (!t) {
     return -1;
   }
-  ctui_wm_web_br_tab_setup(t);
+  ctui_wm_web_br_tab_setup(ui, t);
   snprintf(t->name, sizeof t->name, "%s", name ? name : "");
   /* laid out as the shown one is: the terminal's size, its cells */
-  ctui_wm_webview_start(&t->wv, g_wv->vp_cols, g_wv->vp_rows);
-  int at = ctui_wm_web_br_tab_index() + 1, had = ctui_wm_web_br_tabs_rows();
-  memmove(&g_tabs[at + 1], &g_tabs[at],
-          (size_t)(g_ntabs - at) * sizeof *g_tabs);
-  g_tabs[at] = t;
-  g_ntabs++;
-  row_changed(had);
+  ctui_wm_webview_start(&t->wv, ui->wv->vp_cols, ui->wv->vp_rows);
+  int at = ctui_wm_web_br_tab_index(ui) + 1, had = ctui_wm_web_br_tabs_rows(ui);
+  memmove(&ui->tabs[at + 1], &ui->tabs[at],
+          (size_t)(ui->ntabs - at) * sizeof *ui->tabs);
+  ui->tabs[at] = t;
+  ui->ntabs++;
+  row_changed(ui, had);
   if (ctui_wm_page_open(&t->wv.page, url && *url ? url : "about:home") != 0) {
-    ctui_wm_web_br_status(1, "can't open %s", url);
+    ctui_wm_web_br_status(ui, 1, "can't open %s", url);
   }
   if (show) {
-    ctui_wm_web_br_tab_show(at);
+    ctui_wm_web_br_tab_show(ui, at);
   } else {
-    ctui_wm_web_br_status(0, "in a new tab (%d of %d): %s", at + 1, g_ntabs,
-                          url);
+    ctui_wm_web_br_status(ui, 0, "in a new tab (%d of %d): %s", at + 1,
+                          ui->ntabs, url);
   }
   return at;
 }
 
-void ctui_wm_web_br_tab_later(const char *url, int show, const char *name) {
-  if (g_nlater == LATER) {
+void ctui_wm_web_br_tab_later(WEB_UI *ui, const char *url, int show,
+                              const char *name) {
+  if (ui->tb.nlater == LATER) {
     return;
   }
   char *u = strdup(url);
   if (!u) {
     return;
   }
-  g_later[g_nlater].url = u;
-  g_later[g_nlater].show = show;
-  snprintf(g_later[g_nlater].name, sizeof g_later[g_nlater].name, "%s",
-           name ? name : "");
-  g_nlater++;
+  ui->tb.later[ui->tb.nlater].url = u;
+  ui->tb.later[ui->tb.nlater].show = show;
+  snprintf(ui->tb.later[ui->tb.nlater].name,
+           sizeof ui->tb.later[ui->tb.nlater].name, "%s", name ? name : "");
+  ui->tb.nlater++;
 }
 
-int ctui_wm_web_br_tabs_pending(void) {
-  int n = g_nlater;
+int ctui_wm_web_br_tabs_pending(WEB_UI *ui) {
+  int n = ui->tb.nlater;
   for (int i = 0; i < n; i++) {
-    ctui_wm_web_br_tab_open(g_later[i].url, g_later[i].show, g_later[i].name);
-    free(g_later[i].url);
+    ctui_wm_web_br_tab_open(ui, ui->tb.later[i].url, ui->tb.later[i].show,
+                            ui->tb.later[i].name);
+    free(ui->tb.later[i].url);
   }
-  g_nlater = 0;
+  ui->tb.nlater = 0;
   return n > 0;
 }
 
-void ctui_wm_web_br_tab_close(int i) {
-  if (i < 0 || i >= g_ntabs || g_dlg.open) {
+void ctui_wm_web_br_tab_close(WEB_UI *ui, int i) {
+  if (i < 0 || i >= ui->ntabs || ui->dlg.open) {
     return;
   }
-  if (g_ntabs == 1) {
-    ctui_wm_web_br_status(0, "the last tab: q quits");
+  if (ui->ntabs == 1) {
+    ctui_wm_web_br_status(ui, 0, "the last tab: q quits");
     return;
   }
-  CTUI_WM_WEB_TAB *t = g_tabs[i];
-  if (t == g_tab) {
-    ctui_wm_web_br_tab_show(i + 1 < g_ntabs ? i + 1 : i - 1);
+  CTUI_WM_WEB_TAB *t = ui->tabs[i];
+  if (t == ui->tab) {
+    ctui_wm_web_br_tab_show(ui, i + 1 < ui->ntabs ? i + 1 : i - 1);
   }
-  int had = ctui_wm_web_br_tabs_rows();
-  memmove(&g_tabs[i], &g_tabs[i + 1],
-          (size_t)(g_ntabs - i - 1) * sizeof *g_tabs);
-  g_ntabs--;
-  g_tabs[g_ntabs] = NULL;
+  int had = ctui_wm_web_br_tabs_rows(ui);
+  memmove(&ui->tabs[i], &ui->tabs[i + 1],
+          (size_t)(ui->ntabs - i - 1) * sizeof *ui->tabs);
+  ui->ntabs--;
+  ui->tabs[ui->ntabs] = NULL;
   tab_free(t);
-  row_changed(had);
+  row_changed(ui, had);
 }
 
-int ctui_wm_web_br_tab_named(const char *name) {
-  for (int i = 0; name && *name && i < g_ntabs; i++) {
-    if (!strcasecmp(g_tabs[i]->name, name)) {
+int ctui_wm_web_br_tab_named(WEB_UI *ui, const char *name) {
+  for (int i = 0; name && *name && i < ui->ntabs; i++) {
+    if (!strcasecmp(ui->tabs[i]->name, name)) {
       return i;
     }
   }
   return -1;
 }
 
-int ctui_wm_web_br_tabs_take(CTUI_WM_FETCHED *r) {
-  for (int i = 0; i < g_ntabs; i++) {
-    if (g_tabs[i] != g_tab && ctui_wm_webview_take(&g_tabs[i]->wv, r)) {
+int ctui_wm_web_br_tabs_take(WEB_UI *ui, CTUI_WM_FETCHED *r) {
+  for (int i = 0; i < ui->ntabs; i++) {
+    if (ui->tabs[i] != ui->tab && ctui_wm_webview_take(&ui->tabs[i]->wv, r)) {
       return 1;
     }
   }
@@ -218,10 +207,11 @@ int ctui_wm_web_br_tabs_take(CTUI_WM_FETCHED *r) {
 /* --- the row --- */
 
 void ctui_wm_web_br_tabs_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  WEB_UI *ui = self->widget_data;
   self->x = 0;
   self->y = ctui_wm_web_br_top_rows(comp->cols);
   self->w = comp->cols;
-  self->h = ctui_wm_web_br_tabs_rows();
+  self->h = ctui_wm_web_br_tabs_rows(ui);
 }
 
 /* what a tab is called: its page's title, else what it's loading */
@@ -236,45 +226,46 @@ static const char *label(const CTUI_WM_WEB_TAB *t) {
   return p->want ? "Loading…" : "New Tab";
 }
 
-const char *ctui_wm_web_br_tab_label(int i) {
-  return i >= 0 && i < g_ntabs ? label(g_tabs[i]) : "";
+const char *ctui_wm_web_br_tab_label(WEB_UI *ui, int i) {
+  return i >= 0 && i < ui->ntabs ? label(ui->tabs[i]) : "";
 }
 
 /* each tab's place in a row of cols: as wide as fits (8 to 24 columns),
  * the row scrolled to keep the shown one in it */
-static void place(int cols) {
-  int n = g_ntabs, w = n ? cols / n : cols;
+static void place(WEB_UI *ui, int cols) {
+  int n = ui->ntabs, w = n ? cols / n : cols;
   w = w > 24 ? 24 : w < 8 ? 8 : w;
-  int fit = cols / w, cur = ctui_wm_web_br_tab_index();
+  int fit = cols / w, cur = ctui_wm_web_br_tab_index(ui);
   int first = cur - fit + 1 > 0 ? cur - fit + 1 : 0;
   for (int i = 0; i < n; i++) {
     int k = i - first;
-    g_at[i] = k * w;
-    g_w[i] = k >= 0 && k < fit ? w : 0;
+    ui->tb.at[i] = k * w;
+    ui->tb.w[i] = k >= 0 && k < fit ? w : 0;
   }
 }
 
 void ctui_wm_web_br_tabs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  WEB_UI *ui = self->widget_data;
   if (!self->h) {
     return;
   }
-  const CTUI_STYLE *st = &g_sh->style;
-  CTUI_CELL face = g_look ? ctui_wm_pagelook_cell(g_text, g_face, 0)
-                          : (CTUI_CELL){.fg = st->fg, .bg = st->bg};
+  const CTUI_STYLE *st = &ui->sh->style;
+  CTUI_CELL face = ui->look ? ctui_wm_pagelook_cell(ui->text, ui->face, 0)
+                            : (CTUI_CELL){.fg = st->fg, .bg = st->bg};
   ctui_wm_web_br_fill(self, comp, 0, 0, self->w, &face);
-  place(self->w);
+  place(ui, self->w);
   int drawn = ctui_wm_web_br_chrome(self->w);
   if (drawn) {
-    ctui_drawn_under_begin(&g_under);
+    ctui_drawn_under_begin(&ui->tb.under);
   }
-  for (int i = 0; i < g_ntabs; i++) {
-    int w = g_w[i], col = g_at[i], cur = g_tabs[i] == g_tab;
+  for (int i = 0; i < ui->ntabs; i++) {
+    int w = ui->tb.w[i], col = ui->tb.at[i], cur = ui->tabs[i] == ui->tab;
     if (!w) {
       continue;
     }
     /* the title between a column each side (the bevels' room) */
     if (drawn) {
-      ctui_widget_puts_cut(self, comp, 0, col + 1, label(g_tabs[i]), w - 2,
+      ctui_widget_puts_cut(self, comp, 0, col + 1, label(ui->tabs[i]), w - 2,
                            st->fg, st->bg);
       /* the shown one raised, its sides down to the page it's open to;
        * the others behind the sheet: its lit edge under them */
@@ -287,26 +278,26 @@ void ctui_wm_web_br_tabs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                        : CTUI_LOOK_BOX_BOTTOM | CTUI_LOOK_BOX_FLUSH |
                              CTUI_LOOK_BOX_FLUSH_X,
           .span = w,
-          .under = CTUI_LOOK_CTL_TINT | g_face};
-      if (ctui_drawn_under(&g_under, self, 0, col, &c, w)) {
-        ctui_wm_web_br_bare(self, comp, 0, col, w, cur ? g_text : g_dim, -1,
-                            -1);
+          .under = CTUI_LOOK_CTL_TINT | ui->face};
+      if (ctui_drawn_under(&ui->tb.under, self, 0, col, &c, w)) {
+        ctui_wm_web_br_bare(ui, self, comp, 0, col, w, cur ? ui->text : ui->dim,
+                            -1, -1);
       }
       continue;
     }
-    CTUI_CELL sep = g_look ? ctui_wm_pagelook_cell(g_dim, g_face, 0)
-                           : (CTUI_CELL){.fg = st->dim_fg, .bg = st->bg};
-    ctui_widget_puts_cut(self, comp, 0, col + 1, label(g_tabs[i]), w - 2,
+    CTUI_CELL sep = ui->look ? ctui_wm_pagelook_cell(ui->dim, ui->face, 0)
+                             : (CTUI_CELL){.fg = st->dim_fg, .bg = st->bg};
+    ctui_widget_puts_cut(self, comp, 0, col + 1, label(ui->tabs[i]), w - 2,
                          cur ? st->sel_fg : st->fg, cur ? st->sel_bg : st->bg);
     if (cur) {
       ctui_widget_puts_cell(self, comp, 0, col, " ", 1,
                             &(CTUI_CELL){.fg = st->sel_fg, .bg = st->sel_bg});
       ctui_widget_puts_cell(self, comp, 0, col + w - 1, " ", 1,
                             &(CTUI_CELL){.fg = st->sel_fg, .bg = st->sel_bg});
-    } else if (i + 1 < g_ntabs && g_tabs[i + 1] != g_tab) {
+    } else if (i + 1 < ui->ntabs && ui->tabs[i + 1] != ui->tab) {
       ctui_widget_puts_cell(self, comp, 0, col + w - 1, "│", strlen("│"), &sep);
     }
-    if (g_look) {
+    if (ui->look) {
       /* the shown one on the page's paper, the others on the face */
       for (int k = 0; k < w; k++) {
         int x = self->x + col + k, y = self->y;
@@ -314,8 +305,8 @@ void ctui_wm_web_br_tabs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
           break;
         }
         CTUI_CELL *cell = &comp->cells[y * comp->cols + x];
-        uint32_t f = cur ? g_text : (k == w - 1 ? g_dim : g_text);
-        uint32_t b = cur ? g_field : g_face;
+        uint32_t f = cur ? ui->text : (k == w - 1 ? ui->dim : ui->text);
+        uint32_t b = cur ? ui->field : ui->face;
         cell->fg_r = (unsigned char)(f >> 16);
         cell->fg_g = (unsigned char)(f >> 8);
         cell->fg_b = (unsigned char)f;
@@ -327,33 +318,34 @@ void ctui_wm_web_br_tabs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
   }
   if (drawn) {
-    ctui_drawn_under_end(&g_under);
-  } else if (g_under.nput) {
-    ctui_drawn_under_clear(&g_under);
+    ctui_drawn_under_end(&ui->tb.under);
+  } else if (ui->tb.under.nput) {
+    ctui_drawn_under_clear(&ui->tb.under);
   }
 }
 
-int ctui_wm_web_br_tabs_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
-  if (!g_tabs_w.h || !ctui_widget_contains(&g_tabs_w, m->row, m->col)) {
+int ctui_wm_web_br_tabs_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (!ui->tabs_w.h || !ctui_widget_contains(&ui->tabs_w, m->row, m->col)) {
     return 0;
   }
-  int cur = ctui_wm_web_br_tab_index();
+  int cur = ctui_wm_web_br_tab_index(ui);
   if (m->action == CTUI_MOUSE_SCROLL_UP ||
       m->action == CTUI_MOUSE_SCROLL_DOWN) {
     int to = cur + (m->action == CTUI_MOUSE_SCROLL_DOWN ? 1 : -1);
-    ctui_wm_web_br_tab_show(to);
+    ctui_wm_web_br_tab_show(ui, to);
     return 1;
   }
   if (m->action != CTUI_MOUSE_PRESS) {
     return 1;
   }
-  int col = m->col - g_tabs_w.x;
-  for (int i = 0; i < g_ntabs; i++) {
-    if (g_w[i] && col >= g_at[i] && col < g_at[i] + g_w[i]) {
+  int col = m->col - ui->tabs_w.x;
+  for (int i = 0; i < ui->ntabs; i++) {
+    if (ui->tb.w[i] && col >= ui->tb.at[i] &&
+        col < ui->tb.at[i] + ui->tb.w[i]) {
       if (m->button == 1) {
-        ctui_wm_web_br_tab_close(i);
+        ctui_wm_web_br_tab_close(ui, i);
       } else if (m->button == 0) {
-        ctui_wm_web_br_tab_show(i);
+        ctui_wm_web_br_tab_show(ui, i);
       }
       break;
     }

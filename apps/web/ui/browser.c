@@ -23,25 +23,7 @@
 #include <time.h>
 #include <unistd.h>
 
-CTUI_WM_APPSHELL *g_sh;
-CTUI_APP g_app;
-CTUI_SCREEN *g_screen;
-CTUI_WIDGET g_bar_w, g_page_w, g_tree_w, g_status_w;
-CTUI_WM_VISITED g_visited;
-static int g_visited_ok; /* opened: the tabs' pages mark links followed */
-CTUI_WM_WEB_MENUBAR g_menus;
-CTUI_WIDGET g_menu_w;
-CTUI_WIDGET g_sub_w[CTUI_WM_WEB_SUBMENUS];
-static int g_levels[1 + CTUI_WM_WEB_SUBMENUS] = {0, 1, 2, 3, 4};
-CTUI_DRAWN_UNDER g_menu_under[1 + CTUI_WM_WEB_SUBMENUS];
-CTUI_WM_BOOKMARKS g_bookmarks;
-CTUI_WM_WEB_RECENT g_recent;
-static CTUI_WM_FETCH *g_fx;
-CTUI_WM_COOKIES *g_jar;
-CTUI_DIALOG g_dlg;
-static CTUI_WIDGET g_dlg_w;
 /* the sites whose results and wiki articles are pages of ours */
-static CTUI_WM_SITES g_sites;
 
 /* a wiki's article through its API, unless its site's scripts are let run
  * (the user's call, session 152: asked on the API's page, then the
@@ -59,57 +41,34 @@ static int source_resolve(void *ctx, const char *url, char *out, size_t cap) {
   return ctui_wm_results_resolve(ctx, url, out, cap);
 }
 
-static const CTUI_WM_PAGE_SOURCE g_source = {.resolve = source_resolve,
-                                             .convert = ctui_wm_results_convert,
-                                             .ctx = &g_sites,
-                                             .real = ctui_wm_results_article};
-int g_look;
-uint32_t g_face, g_field, g_text, g_dim, g_accent, g_accent_text;
-CTUI_DRAWN_UNDER g_bar_under, g_status_under;
-int g_pressed = -1;
-unsigned g_frame;
-int g_loading;
-
-char g_addr_text[4096];
-CTUI_ENTRY g_addr = {.buf = g_addr_text, .cap = sizeof g_addr_text};
-int g_editing;
-char g_field_label[64];
-int g_field_secret;
-static char g_infield_text[4096];
-CTUI_ENTRY g_infield = {.buf = g_infield_text, .cap = sizeof g_infield_text};
-int g_infield_row, g_infield_col, g_infield_cols;
-char g_status[512];
-int g_status_err;
-static unsigned g_shown_job; /* the fetch the toolbar last drew */
-
-void ctui_wm_web_br_status(int err, const char *fmt, ...) {
+void ctui_wm_web_br_status(WEB_UI *ui, int err, const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(g_status, sizeof g_status, fmt, ap);
+  vsnprintf(ui->status, sizeof ui->status, fmt, ap);
   va_end(ap);
-  g_status_err = err;
+  ui->status_err = err;
 }
 
-void ctui_wm_web_br_title(void) {
+void ctui_wm_web_br_title(WEB_UI *ui) {
   char t[300];
   snprintf(t, sizeof t, "%s - ctui-web",
-           g_wv->page.cur.url ? g_wv->page.title : "ctui-web");
+           ui->wv->page.cur.url ? ui->wv->page.title : "ctui-web");
   ctui_wm_appshell_title(t);
 }
 
 /* the address shows the page's URL unless it's being edited */
-void ctui_wm_web_br_addr_follow(void) {
-  if (g_editing != EDIT_ADDR && g_editing != EDIT_FIELD) {
-    ctui_entry_set(&g_addr, g_wv->page.want      ? g_wv->page.want
-                            : g_wv->page.cur.url ? g_wv->page.cur.url
-                                                 : "");
+void ctui_wm_web_br_addr_follow(WEB_UI *ui) {
+  if (ui->editing != EDIT_ADDR && ui->editing != EDIT_FIELD) {
+    ctui_entry_set(&ui->addr, ui->wv->page.want      ? ui->wv->page.want
+                              : ui->wv->page.cur.url ? ui->wv->page.cur.url
+                                                     : "");
   }
 }
 
 /* what the address bar was given: a URL (a scheme, or a host-looking word:
  * https:// in front), a file's path ("/x", "~/x", "./x", "../x"), a site
  * search ("gh ctui", "!w x"), else the default site's search */
-static int address_url(const char *in, char *out, size_t cap) {
+static int address_url(WEB_UI *ui, const char *in, char *out, size_t cap) {
   while (*in == ' ') {
     in++;
   }
@@ -131,14 +90,14 @@ static int address_url(const char *in, char *out, size_t cap) {
   }
   const char *key = in[0] == '!' ? in + 1 : in;
   size_t kl = sp ? (size_t)(sp - key) : strlen(key);
-  const CTUI_WM_SITE *e = sp ? ctui_wm_sites_find(&g_sites, key, kl) : NULL;
+  const CTUI_WM_SITE *e = sp ? ctui_wm_sites_find(&ui->sites, key, kl) : NULL;
   if (in[0] == '?' && (in[1] == ' ' || !in[1])) {
-    e = ctui_wm_sites_default(&g_sites);
+    e = ctui_wm_sites_default(&ui->sites);
     sp = in + 1;
   }
   const char *q = e ? (*sp ? sp + 1 : sp) : in;
   if (!e) {
-    e = ctui_wm_sites_default(&g_sites);
+    e = ctui_wm_sites_default(&ui->sites);
   }
   while (*q == ' ') {
     q++;
@@ -146,28 +105,28 @@ static int address_url(const char *in, char *out, size_t cap) {
   return e ? ctui_wm_sites_url(e, q, out, cap) : -1;
 }
 
-void ctui_wm_web_br_go(const char *in) {
+void ctui_wm_web_br_go(WEB_UI *ui, const char *in) {
   char url[4096];
-  if (address_url(in, url, sizeof url) != 0) {
-    ctui_wm_web_br_status(1, "not an address: %s", in);
+  if (address_url(ui, in, url, sizeof url) != 0) {
+    ctui_wm_web_br_status(ui, 1, "not an address: %s", in);
     return;
   }
-  if (ctui_wm_page_open(&g_wv->page, url) != 0) {
-    ctui_wm_web_br_status(1, "can't open %s", url);
+  if (ctui_wm_page_open(&ui->wv->page, url) != 0) {
+    ctui_wm_web_br_status(ui, 1, "can't open %s", url);
     return;
   }
-  ctui_wm_web_br_status(0, "");
+  ctui_wm_web_br_status(ui, 0, "");
 }
 
-void ctui_wm_web_br_open_outside(const char *url) {
-  if (ctui_wm_appshell_open(g_sh, url) != 0) {
-    ctui_wm_web_br_status(1, "couldn't open %s", url);
+void ctui_wm_web_br_open_outside(WEB_UI *ui, const char *url) {
+  if (ctui_wm_appshell_open(ui->sh, url) != 0) {
+    ctui_wm_web_br_status(ui, 1, "couldn't open %s", url);
   } else {
-    ctui_wm_web_br_status(0, "opened in the browser: %s", url);
+    ctui_wm_web_br_status(ui, 0, "opened in the browser: %s", url);
   }
 }
 
-void ctui_wm_web_br_copy(const char *s) {
+void ctui_wm_web_br_copy(WEB_UI *ui, const char *s) {
   size_t n = strlen(s), bl = ctui_util_base64_len(n);
   char *b = malloc(bl + 1);
   if (!b) {
@@ -177,60 +136,60 @@ void ctui_wm_web_br_copy(const char *s) {
   printf("\x1b]52;c;%s\x07", b);
   fflush(stdout);
   free(b);
-  ctui_wm_web_br_status(0, "copied %s", s);
+  ctui_wm_web_br_status(ui, 0, "copied %s", s);
 }
 
 /* the page with the keys: the focused frame's (panes.h), else the
  * page's own; where it's drawn */
-CTUI_WM_PAGE *ctui_wm_web_br_pg(void) {
-  return ctui_wm_webview_focus(g_wv, NULL);
+CTUI_WM_PAGE *ctui_wm_web_br_pg(WEB_UI *ui) {
+  return ctui_wm_webview_focus(ui->wv, NULL);
 }
 
 /* File > Open File: the shown file's folder as an index, else the one
  * ctui-web was started in -- the files to pick from */
-void ctui_wm_web_br_open_file(void) {
+void ctui_wm_web_br_open_file(WEB_UI *ui) {
   char url[4096], cwd[4096];
-  const char *u = ctui_wm_web_br_pg()->cur.url;
+  const char *u = ctui_wm_web_br_pg(ui)->cur.url;
   if (!(u && !strncmp(u, "file:///", 8) &&
         ctui_wm_url_join(u, "./", url, sizeof url) == 0) &&
       ctui_wm_url_of_path(".", getcwd(cwd, sizeof cwd), NULL, url,
                           sizeof url) != 0) {
-    ctui_wm_web_br_status(1, "no folder to open");
+    ctui_wm_web_br_status(ui, 1, "no folder to open");
     return;
   }
-  if (ctui_wm_page_open(ctui_wm_web_br_pg(), url) != 0) {
-    ctui_wm_web_br_status(1, "can't open %s", url);
+  if (ctui_wm_page_open(ctui_wm_web_br_pg(ui), url) != 0) {
+    ctui_wm_web_br_status(ui, 1, "can't open %s", url);
   }
 }
 
-CTUI_WIDGET *ctui_wm_web_br_pg_w(void) {
-  CTUI_WIDGET *w = &g_page_w;
-  ctui_wm_webview_focus(g_wv, &w);
+CTUI_WIDGET *ctui_wm_web_br_pg_w(WEB_UI *ui) {
+  CTUI_WIDGET *w = &ui->page_w;
+  ctui_wm_webview_focus(ui->wv, &w);
   return w;
 }
 
 /* back / forward: the frames' history first (panes.h), then the entries
  * the page's scripts pushed (back only: popstate), then the page's */
-int ctui_wm_web_br_can_back(void) {
-  return g_wv->page.nback > 0 || g_wv->page.job || ctui_wm_panes_can_back() ||
-         ctui_wm_web_br_scripts_can_back();
+int ctui_wm_web_br_can_back(WEB_UI *ui) {
+  return ui->wv->page.nback > 0 || ui->wv->page.job ||
+         ctui_wm_panes_can_back() || ctui_wm_web_br_scripts_can_back(ui);
 }
 
-int ctui_wm_web_br_can_forward(void) {
-  return g_wv->page.nfwd > 0 || ctui_wm_panes_can_forward();
+int ctui_wm_web_br_can_forward(WEB_UI *ui) {
+  return ui->wv->page.nfwd > 0 || ctui_wm_panes_can_forward();
 }
 
-int ctui_wm_web_br_page_back(void) {
-  return ctui_wm_panes_back() || ctui_wm_web_br_scripts_back() ||
-         ctui_wm_page_back(&g_wv->page);
+int ctui_wm_web_br_page_back(WEB_UI *ui) {
+  return ctui_wm_panes_back() || ctui_wm_web_br_scripts_back(ui) ||
+         ctui_wm_page_back(&ui->wv->page);
 }
 
-int ctui_wm_web_br_page_forward(void) {
-  return ctui_wm_panes_forward() || ctui_wm_page_forward(&g_wv->page);
+int ctui_wm_web_br_page_forward(WEB_UI *ui) {
+  return ctui_wm_panes_forward() || ctui_wm_page_forward(&ui->wv->page);
 }
 
 /* every fetch stopped: the page's and its frames' */
-void ctui_wm_web_br_stop_all(void) { ctui_wm_webview_stop(g_wv); }
+void ctui_wm_web_br_stop_all(WEB_UI *ui) { ctui_wm_webview_stop(ui->wv); }
 
 /* Help's pages: ctui-web's own, shown like a page */
 static const char KEYS_PAGE[] =
@@ -273,45 +232,45 @@ static const char ABOUT_PAGE[] =
     "ctui-wm.</p><hr><p>Pages are read, never run: no scripts. Their "
     "style sheets count where a terminal can follow them, their pictures "
     "come in 216 colours.</p></body></html>";
-void ctui_wm_web_br_did(int what) {
+void ctui_wm_web_br_did(WEB_UI *ui, int what) {
   if (what == CTUI_WM_PAGE_OUTSIDE) {
-    if (!strncmp(ctui_wm_web_br_pg()->outside, "http", 4)) {
-      ctui_wm_web_br_open_outside(ctui_wm_web_br_pg()->outside);
+    if (!strncmp(ctui_wm_web_br_pg(ui)->outside, "http", 4)) {
+      ctui_wm_web_br_open_outside(ui, ctui_wm_web_br_pg(ui)->outside);
     } else {
-      ctui_wm_web_br_status(0, "%s: o opens it outside",
-                            ctui_wm_web_br_pg()->outside);
+      ctui_wm_web_br_status(ui, 0, "%s: o opens it outside",
+                            ctui_wm_web_br_pg(ui)->outside);
     }
   } else if (what == CTUI_WM_PAGE_FIELD) {
-    ctui_wm_web_br_field_edit(NULL);
+    ctui_wm_web_br_field_edit(ui, NULL);
   } else if (what == CTUI_WM_PAGE_POST) {
-    ctui_wm_web_br_post_ask(ctui_wm_web_br_pg());
+    ctui_wm_web_br_post_ask(ui, ctui_wm_web_br_pg(ui));
   } else if (what == CTUI_WM_PAGE_START) {
-    ctui_wm_web_br_status(0, "nothing before this page");
+    ctui_wm_web_br_status(ui, 0, "nothing before this page");
   } else if (what == CTUI_WM_PAGE_DONE) {
-    ctui_wm_web_br_status(0, "");
+    ctui_wm_web_br_status(ui, 0, "");
   }
 }
 
-void ctui_wm_web_br_edit(int on) {
-  g_editing = on ? EDIT_ADDR : EDIT_NONE;
-  ctui_wm_web_br_pg()->field = -1;
+void ctui_wm_web_br_edit(WEB_UI *ui, int on) {
+  ui->editing = on ? EDIT_ADDR : EDIT_NONE;
+  ctui_wm_web_br_pg(ui)->field = -1;
   if (on) {
-    ctui_entry_set(&g_addr, g_wv->page.cur.url ? g_wv->page.cur.url : "");
+    ctui_entry_set(&ui->addr, ui->wv->page.cur.url ? ui->wv->page.cur.url : "");
   }
 }
 
 /* no link under the pointer (a key moved the page, another came) */
-void ctui_wm_web_br_hover(int link) {
+void ctui_wm_web_br_hover(WEB_UI *ui, int link) {
   (void)link;
-  ctui_wm_webview_unhover(g_wv);
+  ctui_wm_webview_unhover(ui->wv);
 }
 
 /* the home page (n7) */
-void ctui_wm_web_br_go_home(void) {
-  if (ctui_wm_page_open(&g_wv->page, "about:home") == 0) {
-    ctui_wm_web_br_status(0, "");
+void ctui_wm_web_br_go_home(WEB_UI *ui) {
+  if (ctui_wm_page_open(&ui->wv->page, "about:home") == 0) {
+    ctui_wm_web_br_status(ui, 0, "");
   } else {
-    ctui_wm_web_br_edit(1);
+    ctui_wm_web_br_edit(ui, 1);
   }
 }
 
@@ -320,9 +279,9 @@ void ctui_wm_web_br_go_home(void) {
  * search sent from the home page), about:keys, about:ctui-web */
 static int local_page(void *ctx, const char *url, CTUI_BUF *html, char *to,
                       size_t cap) {
-  (void)ctx;
+  WEB_UI *ui = ctx;
   if (!strncasecmp(url, "about:search", 12)) {
-    return ctui_wm_web_home_search(url, &g_sites, to, cap) == 0 ? 1 : -1;
+    return ctui_wm_web_home_search(url, &ui->sites, to, cap) == 0 ? 1 : -1;
   }
   char u[64];
   snprintf(u, sizeof u, "%.*s", (int)strcspn(url, "?#"), url);
@@ -353,10 +312,10 @@ static int local_page(void *ctx, const char *url, CTUI_BUF *html, char *to,
                           : ctui_wm_web_home_90s;
   n = mine ? n : strlen(src);
   CTUI_WM_WEB_HOME h = {
-      .bookmarks = g_bookmarks.b,
-      .nbookmarks = g_bookmarks.n,
-      .sites = &g_sites,
-      .recent = &g_recent,
+      .bookmarks = ui->bookmarks.b,
+      .nbookmarks = ui->bookmarks.n,
+      .sites = &ui->sites,
+      .recent = &ui->recent,
       .now = (long long)time(NULL),
       .dir = mine ? dir : NULL,
       /* $XDG_STATE_HOME/ctui-web/home-hits */
@@ -374,58 +333,59 @@ static int local_page(void *ctx, const char *url, CTUI_BUF *html, char *to,
  * tab, shown (named after it), one a tab has there; _top and _parent are
  * the page itself (it has no frames round it) */
 static int top_aim(void *ctx, const char *url, const char *target) {
-  (void)ctx;
+  WEB_UI *ui = ctx;
   if (!strcasecmp(target, "_top") || !strcasecmp(target, "_parent")) {
     return 0;
   }
   int named = strcasecmp(target, "_blank") != 0;
-  int i = named ? ctui_wm_web_br_tab_named(target) : -1;
+  int i = named ? ctui_wm_web_br_tab_named(ui, target) : -1;
   if (i >= 0) {
-    ctui_wm_web_br_tab_show(i);
-    ctui_wm_page_open(&g_wv->page, url);
+    ctui_wm_web_br_tab_show(ui, i);
+    ctui_wm_page_open(&ui->wv->page, url);
     return 1;
   }
-  ctui_wm_web_br_tab_later(url, 1, named ? target : "");
+  ctui_wm_web_br_tab_later(ui, url, 1, named ? target : "");
   return 1;
 }
 
 /* a frame's link aimed at _blank (webview.h's blank) */
 static void blank_tab(void *ctx, const char *url) {
-  (void)ctx;
-  ctui_wm_web_br_tab_later(url, 1, "");
+  WEB_UI *ui = ctx;
+  ctui_wm_web_br_tab_later(ui, url, 1, "");
 }
 
-void ctui_wm_web_br_tab_setup(CTUI_WM_WEB_TAB *t) {
-  ctui_wm_webview_init(&t->wv, g_sh, g_fx, CTUI_WM_WEBVIEW_FRAMES);
-  if (g_visited_ok) {
-    t->wv.page.visited = &g_visited;
+void ctui_wm_web_br_tab_setup(WEB_UI *ui, CTUI_WM_WEB_TAB *t) {
+  ctui_wm_webview_init(&t->wv, ui->sh, ui->fx, CTUI_WM_WEBVIEW_FRAMES);
+  if (ui->visited_ok) {
+    t->wv.page.visited = &ui->visited;
   }
-  t->wv.page.src = &g_source;
+  t->wv.page.src = &ui->source;
   t->wv.page.local = local_page;
   t->wv.page.trust = ctui_wm_web_br_trust_url;
   t->wv.page.aim = top_aim;
-  t->wv.page.aim_ctx = t;
+  t->wv.page.aim_ctx = ui;
+  t->wv.page.local_ctx = ui;
+  t->wv.page.trust_ctx = ui;
   t->wv.blank = blank_tab;
-  t->wv.blank_ctx = t;
+  t->wv.blank_ctx = ui;
 }
 
 /* the page shown, with its title, among the recent ones (once a showing) */
-static void remember(void) {
-  static char *last;
-  const char *u = g_wv->page.cur.url;
-  if (!u || strncasecmp(u, "http", 4) || (last && !strcmp(last, u))) {
+static void remember(WEB_UI *ui) {
+  const char *u = ui->wv->page.cur.url;
+  if (!u || strncasecmp(u, "http", 4) ||
+      (ui->remembered && !strcmp(ui->remembered, u))) {
     return;
   }
-  free(last);
-  last = strdup(u);
-  ctui_wm_web_recent_add(&g_recent, u, g_wv->page.title, (long long)time(NULL));
+  free(ui->remembered);
+  ui->remembered = strdup(u);
+  ctui_wm_web_recent_add(&ui->recent, u, ui->wv->page.title,
+                         (long long)time(NULL));
 }
 
 /* image-perf.md p4: while a page's pictures and sheets stream in, each
  * one's arrival would draw -- and lay the page out again (~9 ms on a big
  * article) -- on its own; drawn once a tick instead, the layouts with it */
-static long long g_fetch_drawn; /* when a fetch's result was last drawn */
-static int g_fetch_owed;        /* one came since: the next tick draws */
 
 static long long now_ms(void) {
   struct timespec ts;
@@ -434,226 +394,281 @@ static long long now_ms(void) {
 }
 
 static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)self;
+  WEB_UI *ui = self->widget_data;
   (void)ev;
-  ctui_wm_web_br_hover(-1); /* the page under the pointer may be another */
+  ctui_wm_web_br_hover(ui, -1); /* the page under the pointer may be another */
   CTUI_WM_FETCHED r;
-  while (ctui_wm_fetch_take(g_fx, &r)) {
-    if (!ctui_wm_webview_take(g_wv, &r) && !ctui_wm_web_br_tabs_take(&r) &&
-        !ctui_wm_web_br_filters_take(&r)) {
+  while (ctui_wm_fetch_take(ui->fx, &r)) {
+    if (!ctui_wm_webview_take(ui->wv, &r) &&
+        !ctui_wm_web_br_tabs_take(ui, &r) &&
+        !ctui_wm_web_br_filters_take(ui, &r)) {
       ctui_wm_fetched_free(&r);
     }
   }
-  ctui_wm_web_br_scripts_fetched();
-  if (g_jar) {
-    ctui_wm_web_br_cookie_hint();
-    ctui_wm_cookies_save(g_jar);
+  ctui_wm_web_br_scripts_fetched(ui);
+  if (ui->jar) {
+    ctui_wm_web_br_cookie_hint(ui);
+    ctui_wm_cookies_save(ui->jar);
   }
-  remember();
-  ctui_wm_web_br_title();
+  remember(ui);
+  ctui_wm_web_br_title(ui);
   long long now = now_ms();
-  if (now - g_fetch_drawn < TICK_MS) {
-    g_fetch_owed = 1;
+  if (now - ui->fetch_drawn < TICK_MS) {
+    ui->fetch_owed = 1;
     return 0;
   }
-  g_fetch_drawn = now;
+  ui->fetch_drawn = now;
   return 1;
 }
 
 static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)self;
+  WEB_UI *ui = self->widget_data;
   (void)ev;
   /* the toolbar's stop turns back into reload once a fetch is gone */
-  int changed = g_shown_job != g_wv->page.job || g_fetch_owed;
-  g_shown_job = g_wv->page.job;
-  if (g_fetch_owed) {
-    g_fetch_owed = 0;
-    g_fetch_drawn = now_ms();
+  int changed = ui->shown_job != ui->wv->page.job || ui->fetch_owed;
+  ui->shown_job = ui->wv->page.job;
+  if (ui->fetch_owed) {
+    ui->fetch_owed = 0;
+    ui->fetch_drawn = now_ms();
   }
   /* the drawn chrome's throbber turns and its progress bar fills while
    * the page and its sheets come */
   long long got, total;
-  int loading = ctui_wm_webview_loading(g_wv, &got, &total);
-  changed |= !loading != !g_loading;
-  g_loading = loading;
-  if (loading && ctui_wm_web_br_chrome(g_bar_w.w)) {
-    g_frame++;
+  int loading = ctui_wm_webview_loading(ui->wv, &got, &total);
+  changed |= !loading != !ui->loading;
+  ui->loading = loading;
+  if (loading && ctui_wm_web_br_chrome(ui->bar_w.w)) {
+    ui->frame++;
     changed = 1;
   }
   /* the page's scripts: asked about, their timers */
-  changed |= ctui_wm_web_br_scripts_tick();
-  changed |= ctui_wm_web_br_field_follow();
+  changed |= ctui_wm_web_br_scripts_tick(ui);
+  changed |= ctui_wm_web_br_field_follow(ui);
   /* a login form its site has saved logins for: said */
-  changed |= ctui_wm_web_br_logins_tick();
+  changed |= ctui_wm_web_br_logins_tick(ui);
   /* tabs a frame's link or a script asked for */
-  changed |= ctui_wm_web_br_tabs_pending();
+  changed |= ctui_wm_web_br_tabs_pending(ui);
   /* a <blink> or <marquee> shown: on with them */
-  return changed || ctui_wm_webview_moving(g_wv);
+  return changed || ctui_wm_webview_moving(ui->wv);
 }
 
 /* --- the app --- */
 
 /* the chrome's colours: the look's (the page's are the web view's) */
-static void look_colours(void) {
-  g_look = g_sh->has_look;
-  if (!g_look) {
+static void look_colours(WEB_UI *ui) {
+  ui->look = ui->sh->has_look;
+  if (!ui->look) {
     return;
   }
-  g_face = g_wv->face;
-  g_field = g_wv->paper;
-  g_text = g_wv->text;
-  g_accent = g_wv->accent;
-  g_accent_text = ctui_wm_pagelook_rgb(&g_sh->look, CTUI_LOOK_ACCENT_TEXT);
-  g_dim = g_wv->dim;
+  ui->face = ui->wv->face;
+  ui->field = ui->wv->paper;
+  ui->text = ui->wv->text;
+  ui->accent = ui->wv->accent;
+  ui->accent_text = ctui_wm_pagelook_rgb(&ui->sh->look, CTUI_LOOK_ACCENT_TEXT);
+  ui->dim = ui->wv->dim;
+}
+
+/* the dev console's hooks (inspector.h) and its panel */
+static void insp_status(void *ctx, int err, const char *fmt, ...) {
+  WEB_UI *ui = ctx;
+  char t[512];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(t, sizeof t, fmt, ap);
+  va_end(ap);
+  ctui_wm_web_br_status(ui, err, "%s", t);
+}
+
+static void insp_copy(void *ctx, const char *s) {
+  WEB_UI *ui = ctx;
+  ctui_wm_web_br_copy(ui, s);
+}
+
+static void insp_open(void *ctx, const char *url) {
+  WEB_UI *ui = ctx;
+  ctui_wm_web_br_go(ui, url);
+}
+
+static void tree_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  WEB_UI *ui = self->widget_data;
+  ctui_wm_inspector_render(&ui->ins, self, comp);
+}
+
+/* the state's starting values: what isn't zero, and what points into it */
+static void ui_init(WEB_UI *ui, CTUI_WM_APPSHELL *sh) {
+  ui->sh = sh;
+  for (int k = 0; k <= CTUI_WM_WEB_SUBMENUS; k++) {
+    ui->levels[k] = k; /* the menus' widgets' data (WEB_UI_OF finds ui) */
+  }
+  ui->pm_link = -1;
+  ui->pressed = -1;
+  ui->addr = (CTUI_ENTRY){.buf = ui->addr_text, .cap = sizeof ui->addr_text};
+  ui->infield =
+      (CTUI_ENTRY){.buf = ui->infield_text, .cap = sizeof ui->infield_text};
+  ui->source = (CTUI_WM_PAGE_SOURCE){.resolve = source_resolve,
+                                     .convert = ctui_wm_results_convert,
+                                     .ctx = &ui->sites,
+                                     .real = ctui_wm_results_article};
+  ui->lg.seen_links = -1;
+  ui->lg.pw = (CTUI_ENTRY){
+      .buf = ui->lg.pw_text, .cap = sizeof ui->lg.pw_text, .secret = 1};
+  ui->sc.entry =
+      (CTUI_ENTRY){.buf = ui->sc.entry_text, .cap = sizeof ui->sc.entry_text};
+  ctui_wm_web_br_scripts_ui(ui);
 }
 
 int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
                         const char *start) {
-  g_sh = sh;
+  static WEB_UI state;
+  WEB_UI *ui = &state;
+  ui_init(ui, sh);
   char dir[4096];
-  g_fx = ctui_wm_fetch_new(
+  ui->fx = ctui_wm_fetch_new(
       net, 4, ctui_wm_cache_dir(dir, sizeof dir) == 0 ? dir : NULL);
-  if (!g_fx) {
+  if (!ui->fx) {
     fprintf(stderr, "ctui-web: can't start fetching\n");
     return 1;
   }
   char spath[4096], jpath[4096];
-  g_jar = ctui_wm_cookies_new(
+  ui->jar = ctui_wm_cookies_new(
       ctui_wm_cookies_path("cookie-sites", spath, sizeof spath) == 0 ? spath
                                                                      : NULL,
       ctui_wm_cookies_path("cookies.txt", jpath, sizeof jpath) == 0 ? jpath
                                                                     : NULL);
-  if (g_jar) {
-    ctui_wm_fetch_cookies(g_fx, g_jar);
+  if (ui->jar) {
+    ctui_wm_fetch_cookies(ui->fx, ui->jar);
   }
-  ctui_wm_web_br_scripts_init(g_fx);
+  ctui_wm_web_br_scripts_init(ui, ui->fx);
   char styles[4096];
   ctui_wm_userstyles_open(
       ctui_wm_userstyles_path(styles, sizeof styles) == 0 ? styles : NULL);
   char vpath[4096];
-  g_visited_ok =
+  ui->visited_ok =
       ctui_wm_visited_open(
-          &g_visited,
+          &ui->visited,
           ctui_wm_visited_path(vpath, sizeof vpath) == 0 ? vpath : NULL) == 0;
-  if (ctui_wm_web_br_tabs_init() != 0) {
+  if (ctui_wm_web_br_tabs_init(ui) != 0) {
     fprintf(stderr, "ctui-web: no memory\n");
-    ctui_wm_fetch_free(g_fx);
+    ctui_wm_fetch_free(ui->fx);
     return 1;
   }
-  ctui_wm_sites_load(&g_sites);
+  ctui_wm_sites_load(&ui->sites);
   char bpath[4096];
   ctui_wm_bookmarks_load(
-      &g_bookmarks,
+      &ui->bookmarks,
       ctui_wm_bookmarks_path(bpath, sizeof bpath) == 0 ? bpath : NULL);
   char rpath[4096];
   ctui_wm_web_recent_open(
-      &g_recent,
+      &ui->recent,
       ctui_wm_web_recent_path(rpath, sizeof rpath) == 0 ? rpath : NULL);
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
   if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
     fprintf(stderr, "ctui-web: can't set up the terminal\n");
-    ctui_wm_fetch_free(g_fx);
+    ctui_wm_fetch_free(ui->fx);
     return 1;
   }
   int rows, cols;
   ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  g_screen = screen;
-  look_colours();
-  g_bar_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_bar_render,
-                             ctui_wm_web_br_bar_layout);
-  g_page_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_page_render,
-                              ctui_wm_web_br_page_layout);
-  g_tree_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_inspector_render,
-                              ctui_wm_web_br_tree_layout);
-  g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_status_render,
-                                ctui_wm_web_br_status_layout);
-  g_tabs_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_tabs_render,
-                              ctui_wm_web_br_tabs_layout);
-  g_menu_w =
-      ctui_widget_make(0, 0, 0, 0, &g_levels[0], ctui_wm_web_br_menu_render,
+  ui->screen = screen;
+  look_colours(ui);
+  ui->bar_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_web_br_bar_render,
+                               ctui_wm_web_br_bar_layout);
+  ui->page_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_web_br_page_render,
+                                ctui_wm_web_br_page_layout);
+  ui->tree_w =
+      ctui_widget_make(0, 0, 0, 0, ui, tree_render, ctui_wm_web_br_tree_layout);
+  ui->status_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_web_br_status_render,
+                                  ctui_wm_web_br_status_layout);
+  ui->tabs_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_web_br_tabs_render,
+                                ctui_wm_web_br_tabs_layout);
+  ui->menu_w =
+      ctui_widget_make(0, 0, 0, 0, &ui->levels[0], ctui_wm_web_br_menu_render,
                        ctui_wm_web_br_menu_layout);
   for (int k = 0; k < CTUI_WM_WEB_SUBMENUS; k++) {
-    g_sub_w[k] = ctui_widget_make(0, 0, 0, 0, &g_levels[k + 1],
-                                  ctui_wm_web_br_menu_render,
-                                  ctui_wm_web_br_menu_layout);
+    ui->sub_w[k] = ctui_widget_make(0, 0, 0, 0, &ui->levels[k + 1],
+                                    ctui_wm_web_br_menu_render,
+                                    ctui_wm_web_br_menu_layout);
   }
-  g_sp_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_siteprefs_render,
-                            ctui_wm_web_br_siteprefs_layout);
-  g_sp_sites_w =
-      ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_siteprefs_render,
+  ui->sp_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_web_br_siteprefs_render,
+                              ctui_wm_web_br_siteprefs_layout);
+  ui->sp_sites_w =
+      ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_web_br_siteprefs_render,
                        ctui_wm_web_br_siteprefs_layout);
-  g_sp_cookies_w =
-      ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_siteprefs_render,
+  ui->sp_cookies_w =
+      ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_web_br_siteprefs_render,
                        ctui_wm_web_br_siteprefs_layout);
-  g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, ctui_wm_web_br_dlg_render,
-                             ctui_wm_web_br_dlg_layout);
-  ctui_wm_web_menus_init(&g_menus);
-  ctui_wm_inspector_init(&(CTUI_WM_INSPECTOR){.page = &g_wv->page,
-                                              .style = &g_sh->style,
-                                              .status = ctui_wm_web_br_status,
-                                              .copy = ctui_wm_web_br_copy,
-                                              .open = ctui_wm_web_br_go});
+  ui->dlg_w = ctui_widget_make(0, 0, 0, 0, &ui->dlg, ctui_wm_web_br_dlg_render,
+                               ctui_wm_web_br_dlg_layout);
+  ctui_wm_web_menus_init(&ui->menus);
+  ctui_wm_inspector_init(&ui->ins, &(CTUI_WM_INSPECTOR){.page = &ui->wv->page,
+                                                        .style = &ui->sh->style,
+                                                        .status = insp_status,
+                                                        .copy = insp_copy,
+                                                        .open = insp_open,
+                                                        .ctx = ui});
   /* the drop-down, the Sites window, then the box, last: over the rest */
-  CTUI_WIDGET *widgets[] = {
-      &g_bar_w,  &g_tabs_w,     &g_page_w,       &g_tree_w,   &g_status_w,
-      &g_menu_w, &g_sub_w[0],   &g_sub_w[1],     &g_sub_w[2], &g_sub_w[3],
-      &g_sp_w,   &g_sp_sites_w, &g_sp_cookies_w, &g_dlg_w};
+  CTUI_WIDGET *widgets[] = {&ui->bar_w,        &ui->tabs_w,   &ui->page_w,
+                            &ui->tree_w,       &ui->status_w, &ui->menu_w,
+                            &ui->sub_w[0],     &ui->sub_w[1], &ui->sub_w[2],
+                            &ui->sub_w[3],     &ui->sp_w,     &ui->sp_sites_w,
+                            &ui->sp_cookies_w, &ui->dlg_w};
   int nw = (int)(sizeof widgets / sizeof *widgets);
-  if (ctui_app_init(&g_app, widgets, nw, rows, cols) != 0) {
+  if (ctui_app_init(&ui->app, widgets, nw, rows, cols) != 0) {
     ctui_shutdown();
-    ctui_wm_fetch_free(g_fx);
+    ctui_wm_fetch_free(ui->fx);
     fprintf(stderr, "ctui-web: can't set up the app\n");
     return 1;
   }
-  ctui_wm_appshell_setup(sh, &g_app, &g_bar_w);
-  ctui_wm_webview_start(g_wv, cols, rows);
+  ctui_wm_appshell_setup(sh, &ui->app, &ui->bar_w);
+  ctui_wm_webview_start(ui->wv, cols, rows);
   /* laid out again now that whether controls are drawn is known: the
    * drawn chrome is taller */
   for (int i = 0; i < nw; i++) {
-    ctui_widget_init(widgets[i], g_app.comp);
+    ctui_widget_init(widgets[i], ui->app.comp);
   }
-  ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_bar_w,
+  ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->bar_w,
                       ctui_wm_web_br_on_key);
-  ctui_event_register("input", CTUI_MOUSE_EVENT, &g_bar_w,
+  ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->bar_w,
                       ctui_wm_web_br_on_mouse);
-  ctui_io_watch(ctui_wm_fetch_fd(g_fx), CTUI_IO_READ, &g_status_w, on_fetch);
-  ctui_timer_register(TICK_MS, &g_status_w, on_tick);
+  ctui_io_watch(ctui_wm_fetch_fd(ui->fx), CTUI_IO_READ, &ui->status_w,
+                on_fetch);
+  ctui_timer_register(TICK_MS, &ui->status_w, on_tick);
   /* the pointer's link named in the status line */
   ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY);
   if (start && start[0]) {
-    ctui_wm_web_br_go(start);
+    ctui_wm_web_br_go(ui, start);
   } else {
-    ctui_wm_web_br_go_home();
+    ctui_wm_web_br_go_home(ui);
   }
-  ctui_wm_web_br_title();
+  ctui_wm_web_br_title(ui);
 
-  ctui_app_run(&g_app, screen, 0);
+  ctui_app_run(&ui->app, screen, 0);
 
-  ctui_wm_inspector_free();
-  ctui_wm_web_br_tabs_free();
-  ctui_wm_web_br_scripts_free();
+  ctui_wm_inspector_free(&ui->ins);
+  ctui_wm_web_br_tabs_free(ui);
+  ctui_wm_web_br_scripts_free(ui);
   ctui_wm_userstyles_close();
-  ctui_wm_web_br_logins_free();
-  free(g_bar_under.put);
-  free(g_bar_under.next);
-  free(g_status_under.put);
-  free(g_status_under.next);
-  ctui_wm_visited_free(&g_visited);
-  ctui_wm_bookmarks_free(&g_bookmarks);
-  ctui_wm_web_recent_free(&g_recent);
+  ctui_wm_web_br_logins_free(ui);
+  free(ui->bar_under.put);
+  free(ui->bar_under.next);
+  free(ui->status_under.put);
+  free(ui->status_under.next);
+  ctui_wm_visited_free(&ui->visited);
+  ctui_wm_bookmarks_free(&ui->bookmarks);
+  ctui_wm_web_recent_free(&ui->recent);
   for (int k = 0; k <= CTUI_WM_WEB_SUBMENUS; k++) {
-    free(g_menu_under[k].put);
-    free(g_menu_under[k].next);
+    free(ui->menu_under[k].put);
+    free(ui->menu_under[k].next);
   }
   /* the jar goes with the fetcher, once its requests are done: what's
    * kept written now, in case they aren't before the exit */
-  if (g_jar) {
-    ctui_wm_cookies_save(g_jar);
+  if (ui->jar) {
+    ctui_wm_cookies_save(ui->jar);
   }
-  ctui_wm_fetch_free(g_fx);
-  ctui_wm_sites_free(&g_sites);
-  ctui_app_free(&g_app);
+  ctui_wm_fetch_free(ui->fx);
+  ctui_wm_sites_free(&ui->sites);
+  ctui_app_free(&ui->app);
   ctui_screen_free(screen);
   ctui_shutdown();
   return 0;

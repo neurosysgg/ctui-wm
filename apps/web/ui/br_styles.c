@@ -12,22 +12,22 @@
 
 /* the shown page, its panes and iframes restyled with the sheets as they
  * are now */
-static void restyle_all(void) {
+static void restyle_all(WEB_UI *ui) {
   ctui_wm_userstyles_refresh();
-  ctui_wm_page_restyle(&g_wv->page);
+  ctui_wm_page_restyle(&ui->wv->page);
   ctui_wm_panes_restyle();
   ctui_wm_iframes_restyle();
 }
 
-void ctui_wm_web_br_style_edit(void) {
-  const char *u = ctui_wm_web_br_pg()->cur.url;
+void ctui_wm_web_br_style_edit(WEB_UI *ui) {
+  const char *u = ctui_wm_web_br_pg(ui)->cur.url;
   char dir[4096], path[4400];
   if (!u || ctui_wm_userstyles_path(dir, sizeof dir) != 0) {
-    ctui_wm_web_br_status(1, "no page shown to style");
+    ctui_wm_web_br_status(ui, 1, "no page shown to style");
     return;
   }
   if (ctui_wm_web_style_file(dir, u, path, sizeof path) != 0) {
-    ctui_wm_web_br_status(1, "this page has no site to style (%s)", dir);
+    ctui_wm_web_br_status(ui, 1, "this page has no site to style (%s)", dir);
     return;
   }
   /* $EDITOR may hold arguments ("code -w"): the shell splits it */
@@ -35,20 +35,20 @@ void ctui_wm_web_br_style_edit(void) {
                         "sh",      path, NULL};
   int rc = ctui_wm_appshell_run_here(dir, argv);
   ctui_wm_userstyles_set_on(1);
-  restyle_all();
+  restyle_all(ui);
   if (rc != 0) {
-    ctui_wm_web_br_status(1, "the editor ended with %d (%s)", rc, path);
+    ctui_wm_web_br_status(ui, 1, "the editor ended with %d (%s)", rc, path);
   } else {
-    ctui_wm_web_br_status(0, "%s: your style applied", path);
+    ctui_wm_web_br_status(ui, 0, "%s: your style applied", path);
   }
 }
 
-void ctui_wm_web_br_styles_toggle(void) {
+void ctui_wm_web_br_styles_toggle(WEB_UI *ui) {
   int on = !ctui_wm_userstyles_on();
   ctui_wm_userstyles_set_on(on);
-  restyle_all();
+  restyle_all(ui);
   int n = ctui_wm_userstyles_count();
-  ctui_wm_web_br_status(0,
+  ctui_wm_web_br_status(ui, 0,
                         on ? "your styles on (%d sheet%s)"
                            : "your styles off for now (u turns them on)",
                         n, n == 1 ? "" : "s");
