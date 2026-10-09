@@ -1608,7 +1608,7 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   stay), sys 4, web 5, xdg 3, app 3; result buffers returned by
   functions (config paths, main.c's) and id counters among them. Then
   plugins: net 11, moz 7, river 3, lock 3, viz 2, shot 2, vms 1. Same
-  method (the tool, then the users checked: the supervisor headless,
+  method (tools/globals/: the tool, then the users checked: the supervisor headless,
   ctui-web's pages); what a callback without userdata forces stays,
   said why next to it.
 - **Files past ~1000 lines** (session 182's count; tests not counted):
