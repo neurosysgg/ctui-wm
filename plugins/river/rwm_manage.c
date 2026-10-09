@@ -316,7 +316,10 @@ static void win_render(RWM *r, WIN *w, int focused) {
     river_node_v1_set_position(w->node, x, y);
     w->placed_x = x, w->placed_y = y;
   }
-  int border = w->ssd && r->rules.border > 0 ? focused : -1;
+  /* river's own border, unless a look's frame is drawn round it instead */
+  int looked = r->rules.frames == CTUI_WM_RWM_FRAMES_LOOK &&
+               ctui_wm_rwm_win_framed(r, w);
+  int border = w->ssd && r->rules.border > 0 && !looked ? focused : -1;
   if (border != w->border) {
     w->border = border;
     const uint8_t *c = focused ? r->rules.active : r->rules.inactive;
@@ -347,7 +350,7 @@ static void win_render(RWM *r, WIN *w, int focused) {
     };
     memcpy(bar.bg, focused ? r->rules.active : r->rules.inactive, 3);
     ctui_wm_rwm_frame_render(w->frame, ctui_wm_rwm_win_framed(r, w), w->w, w->h,
-                             r->rules.border, &bar);
+                             ctui_wm_rwm_frame_border(r), &bar);
   }
 }
 

@@ -1962,6 +1962,30 @@ Session 181 (2026-10-09): **housekeeping, then window frames step 1.**
   "very nice, confirmed working"; their one change: **macOS's order and
   side** kept (close, minimize, maximize at the left, a margin apart, the
   title after them), the buttons 95's.
+- **Window frames step 3** (user-confirmed, committed): the
+  frame round window and caption in a look. Its width is the look's
+  bevel + `"border"` px of face (`ctui_wm_rwm_frame_border()`: the
+  extents and the frame use it; river's own border is off for those
+  windows). One `ctui_look_paint_box(RAISED)` of the whole frame, cut
+  into pieces (`paint_frame()`, paint clips): the bar surface grows by
+  the frame's top and sides, the caption inside it; left / right are a
+  buffer one row high the viewport stretches; the bottom carries both
+  corners (`ctui_wm_rwm_frame_side()` in caption.c, pure: offsets, sizes,
+  device px, the part shown). The bevel stays the look's depth in device
+  px at any scale (crisp lines; at 1.5 the frame is 2 + 4). Resizing:
+  `ring_edges()` counts the frame's width as edge in a look, and every
+  surface's point is moved onto the ring's (`surf_edges()`), so the
+  sides, the bar's frame rows and the 6 px past them all resize; the
+  caption still moves. frame.c had grown to ~1160 lines: split by
+  concern into frame.c (life, render, pointer, setup, sweep box; 650)
+  and frame_draw.c (buffers, painting, the bar, the sides; 420) over
+  `frame_internal.h`. Tests: rwm_test 4 new (the sides at 1.0 and 1.5);
+  105 suites 5212/0, SAN rwm, lint 0 new. Seen headless (the step 2
+  recipe, the user's look): the bevel's profile on each side (highlight
+  / light / face, face / shadow / dark), a drag on the right side and on
+  the top frame row resized (the opposite edge held), a caption drag
+  moved; at scale 1.5 (`"outputs"`) the frame 6 px all round, the bar
+  and sides seamless.
 
 Session 180: **Cider c0: its API checked live** (notes/cider.md "c0";
 nothing built, no command sent to Cider).

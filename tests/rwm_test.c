@@ -568,6 +568,26 @@ static void test_caption(void) {
                            CTUI_WM_RWM_PART_NONE,
                    "a greyed button takes no click; off the bar nothing");
 
+  /* the frame's sides round a 400 x 300 window, 4 px under a 24 px
+   * caption: one 408 x 332 box (the bar 28, the window, the bottom 4) */
+  CTUI_WM_RWM_SIDE sd;
+  ctui_wm_rwm_frame_side(CTUI_WM_RWM_SIDE_LEFT, 400, 300, 4, 24, 120, &sd);
+  CTUI_TEST_ASSERT(sd.x == -4 && sd.y == 0 && sd.lw == 4 && sd.lh == 300 &&
+                       sd.pw == 4 && sd.ph == 1 && sd.ox == 0 && sd.oy == 166 &&
+                       sd.fw == 408 && sd.fh == 332,
+                   "left: one row of the frame's middle, stretched down");
+  ctui_wm_rwm_frame_side(CTUI_WM_RWM_SIDE_RIGHT, 400, 300, 4, 24, 120, &sd);
+  CTUI_TEST_ASSERT(sd.x == 400 && sd.ox == 404 && sd.pw == 4,
+                   "right: the box's right edge");
+  ctui_wm_rwm_frame_side(CTUI_WM_RWM_SIDE_BOTTOM, 400, 300, 4, 24, 120, &sd);
+  CTUI_TEST_ASSERT(sd.x == -4 && sd.y == 300 && sd.lw == 408 && sd.lh == 4 &&
+                       sd.pw == 408 && sd.ph == 4 && sd.ox == 0 && sd.oy == 328,
+                   "bottom: the box's last rows, both corners");
+  ctui_wm_rwm_frame_side(CTUI_WM_RWM_SIDE_BOTTOM, 400, 300, 4, 24, 180, &sd);
+  CTUI_TEST_ASSERT(sd.fw == 612 && sd.fh == 42 + 450 + 6 && sd.ph == 6 &&
+                       sd.oy == sd.fh - 6,
+                   "at 1.5: the device px of each part, summed");
+
   CTUI_LOOK l;
   ctui_look_builtin("win95", &l);
   uint8_t bg[3], fg[3];

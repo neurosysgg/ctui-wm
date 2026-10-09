@@ -4,7 +4,7 @@ What it would take for the river WM's frames (`plugins/river/frame.c`,
 `titlebar.c`) to be drawn in the config's `"look"` (nt-dark for the
 user): NT's window frame, caption and caption buttons, the way round 3
 (gui_overhaul.md) did the bars, tray, popups and tab strip. Steps 1
-and 2 built (session 181).
+to 3 built (session 181).
 
 **The user's calls (session 171): opt-in (`"wm": {"frames": "look"}`),
 solid captions (NT4's, no gradient).** Today's macOS lights stay the
@@ -83,7 +83,9 @@ via `ctui_look_control_paint` into the same buffer. `CTUI_WM_RWM_TITLEBAR`
 gains `maximized` (□ vs. restore). Hover no longer lights anything (95
 has none); pressed sinks the button. ~1 session.
 
-**3. The bevelled border, as decorations.** `set_borders` off for a
+**3. The bevelled border, as decorations** -- built (session 181,
+HISTORY.md: the bevel stays the look's 2 device px at any scale, the
+face takes the rest). `set_borders` off for a
 framed window in look mode, and the frame drawn by us. Not one surface
 round the whole window (a 1920x1080 window = 8 MB a buffer, two of
 them, per window) but strips:

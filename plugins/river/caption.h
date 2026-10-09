@@ -46,6 +46,24 @@ unsigned ctui_wm_rwm_caption_flag(int i);
 CTUI_WM_RWM_PART ctui_wm_rwm_caption_hit(const CTUI_WM_RWM_CAPTION *c, int w,
                                          int h, unsigned buttons, int x, int y);
 
+/* A side of the look's frame round a w x h window (logical px), b px wide
+ * under a t px caption, at scale120: one raised box of the whole frame
+ * (fw x fh device px) drawn piece by piece. The top is the bar's (the
+ * caption inside it); left and right are one row the viewport stretches,
+ * the bottom carries both corners. */
+enum { CTUI_WM_RWM_SIDE_LEFT, CTUI_WM_RWM_SIDE_RIGHT, CTUI_WM_RWM_SIDE_BOTTOM };
+
+typedef struct {
+  int x, y;   /* where it sits, from the window's top left (logical) */
+  int lw, lh; /* its size (logical) */
+  int pw, ph; /* its buffer (device px) */
+  int ox, oy; /* the part of the frame it shows (device px) */
+  int fw, fh; /* the whole frame (device px) */
+} CTUI_WM_RWM_SIDE;
+
+void ctui_wm_rwm_frame_side(int side, int w, int h, int b, int t, int scale120,
+                            CTUI_WM_RWM_SIDE *out);
+
 /* the bar's colour and its title's in look l */
 void ctui_wm_rwm_caption_colors(const CTUI_LOOK *l, int active, uint8_t bg[3],
                                 uint8_t fg[3]);

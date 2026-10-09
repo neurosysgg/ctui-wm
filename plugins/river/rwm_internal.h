@@ -250,6 +250,7 @@ int ctui_wm_rwm_win_visible(const WIN *w);
 void ctui_wm_rwm_win_destroy(RWM *r, WIN *w);
 int ctui_wm_rwm_win_framed(RWM *r, WIN *w);
 void ctui_wm_rwm_win_extents(RWM *r, WIN *w, int *top, int *side);
+int ctui_wm_rwm_frame_border(RWM *r);
 CTUI_WM_RWM_BOX ctui_wm_rwm_tile_box(RWM *r, WIN *w);
 void ctui_wm_rwm_win_float(RWM *r, WIN *w);
 void ctui_wm_rwm_win_tile(WIN *w, const char *zone);

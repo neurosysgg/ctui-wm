@@ -81,3 +81,24 @@ void ctui_wm_rwm_caption_colors(const CTUI_LOOK *l, int active, uint8_t bg[3],
   memcpy(bg, l->color[CTUI_LOOK_DISABLED], 3);
   memcpy(fg, luma(f) > luma(t) ? f : t, 3);
 }
+
+/* logical px at a scale, whole device px */
+static int dev(int v, int scale120) { return (v * scale120 + 60) / 120; }
+
+void ctui_wm_rwm_frame_side(int side, int w, int h, int b, int t, int scale120,
+                            CTUI_WM_RWM_SIDE *out) {
+  int bd = dev(b, scale120);
+  out->fw = dev(w + 2 * b, scale120);
+  /* the bar's height as it's drawn, then the window, then the bottom */
+  out->fh = dev(t + b, scale120) + dev(h, scale120) + bd;
+  if (side == CTUI_WM_RWM_SIDE_BOTTOM) {
+    *out = (CTUI_WM_RWM_SIDE){-b, h, w + 2 * b,    b,       out->fw,
+                              bd, 0, out->fh - bd, out->fw, out->fh};
+    return;
+  }
+  int right = side == CTUI_WM_RWM_SIDE_RIGHT;
+  /* every row of a side is the same: the middle one */
+  *out = (CTUI_WM_RWM_SIDE){
+      right ? w : -b,           0,           b,       h,      bd, 1,
+      right ? out->fw - bd : 0, out->fh / 2, out->fw, out->fh};
+}

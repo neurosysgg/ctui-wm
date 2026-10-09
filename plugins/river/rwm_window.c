@@ -265,9 +265,16 @@ int ctui_wm_rwm_win_framed(RWM *r, WIN *w) {
 void ctui_wm_rwm_win_extents(RWM *r, WIN *w, int *top, int *side) {
   *top = *side = 0;
   if (ctui_wm_rwm_win_framed(r, w)) {
-    *side = r->rules.border;
-    *top = r->rules.border + ctui_wm_rwm_frames_title_h(r->frames);
+    *side = ctui_wm_rwm_frame_border(r);
+    *top = *side + ctui_wm_rwm_frames_title_h(r->frames);
   }
+}
+
+/* a frame's width round its window: the border, and in a look the
+ * bevel outside it (95's 2 + the user's 2 = NT's 4) */
+int ctui_wm_rwm_frame_border(RWM *r) {
+  return r->rules.border +
+         (r->rules.frames == CTUI_WM_RWM_FRAMES_LOOK ? r->rules.look.bevel : 0);
 }
 
 /* the box a tiled window's content fills (its frame around it) */
