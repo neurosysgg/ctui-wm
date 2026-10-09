@@ -56,6 +56,7 @@ void ctui_wm_viz_init(CTUI_WM_VIZ *v) {
   for (int i = 0; i < CTUI_WM_VIZ_MAX_BARS; i++) {
     v->level[i] = v->peak[i] = UDSP_DBFS_FLOOR;
   }
+  /* kitty's image ids are the terminal's: the process's to hand out */
   static unsigned int next_id = VIZ_FIRST_ID;
   v->image_id = next_id++;
 }

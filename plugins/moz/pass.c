@@ -11,14 +11,18 @@
 #include <string.h>
 #include <sys/stat.h>
 
-/* the open store: the profile, its logins as last read and which file
- * that was (logins.json is replaced by rename: a new inode), whether its
- * key database is open (1) and unlocked (2) */
-static char g_dir[4096];
-static CTUI_WM_MOZ_LOGIN *g_logins;
-static int g_n;
-static struct stat g_st;
-static int g_keys;
+/* the open store, one a process (the password slot's calls take no
+ * handle; NSS, under the keys, is process-wide anyway): the profile, its
+ * logins as last read and which file that was (logins.json is replaced
+ * by rename: a new inode), whether its key database is open (1) and
+ * unlocked (2) */
+static struct {
+  char dir[4096];
+  CTUI_WM_MOZ_LOGIN *logins;
+  int n;
+  struct stat st;
+  int keys;
+} g_store;
 
 /* an origin "scheme://host[:port]" (anything after it ignored) split:
  * the scheme and host+port (default ports dropped), lower case. 0, or -1
@@ -89,9 +93,9 @@ int ctui_wm_moz_pass_match(const CTUI_WM_MOZ_LOGIN *l, const char *origin,
 }
 
 static void drop_logins(void) {
-  ctui_wm_moz_logins_free(g_logins, g_n);
-  g_logins = NULL;
-  g_n = 0;
+  ctui_wm_moz_logins_free(g_store.logins, g_store.n);
+  g_store.logins = NULL;
+  g_store.n = 0;
 }
 
 /* logins.json read again if it isn't the one read last: 0, or -1 with
@@ -99,15 +103,15 @@ static void drop_logins(void) {
 static int reload(char *err, size_t err_cap) {
   char path[4200];
   struct stat st;
-  snprintf(path, sizeof path, "%s/logins.json", g_dir);
+  snprintf(path, sizeof path, "%s/logins.json", g_store.dir);
   if (stat(path, &st) != 0) {
     drop_logins();
-    memset(&g_st, 0, sizeof g_st);
+    memset(&g_store.st, 0, sizeof g_store.st);
     return 0;
   }
-  if (st.st_ino == g_st.st_ino && st.st_size == g_st.st_size &&
-      st.st_mtim.tv_sec == g_st.st_mtim.tv_sec &&
-      st.st_mtim.tv_nsec == g_st.st_mtim.tv_nsec) {
+  if (st.st_ino == g_store.st.st_ino && st.st_size == g_store.st.st_size &&
+      st.st_mtim.tv_sec == g_store.st.st_mtim.tv_sec &&
+      st.st_mtim.tv_nsec == g_store.st.st_mtim.tv_nsec) {
     return 0;
   }
   FILE *f = fopen(path, "rb");
@@ -130,9 +134,9 @@ static int reload(char *err, size_t err_cap) {
     return -1;
   }
   drop_logins();
-  g_logins = l;
-  g_n = n;
-  g_st = st;
+  g_store.logins = l;
+  g_store.n = n;
+  g_store.st = st;
   return 0;
 }
 
@@ -142,14 +146,14 @@ int ctui_wm_moz_pass_open(const char *source, char *err, size_t err_cap) {
   struct stat st;
   snprintf(path, sizeof path, "%s/key4.db", source);
   if (stat(path, &st) == 0) {
-    snprintf(g_dir, sizeof g_dir, "%s", source);
-  } else if (ctui_wm_moz_profile(source, g_dir, sizeof g_dir, err, err_cap) !=
-             0) {
-    g_dir[0] = '\0';
+    snprintf(g_store.dir, sizeof g_store.dir, "%s", source);
+  } else if (ctui_wm_moz_profile(source, g_store.dir, sizeof g_store.dir, err,
+                                 err_cap) != 0) {
+    g_store.dir[0] = '\0';
     return -1;
   }
   if (reload(err, err_cap) != 0) {
-    g_dir[0] = '\0';
+    g_store.dir[0] = '\0';
     return -1;
   }
   return 0;
@@ -157,12 +161,12 @@ int ctui_wm_moz_pass_open(const char *source, char *err, size_t err_cap) {
 
 int ctui_wm_moz_pass_count(const char *origin) {
   char err[256];
-  if (!g_dir[0] || reload(err, sizeof err) != 0) {
+  if (!g_store.dir[0] || reload(err, sizeof err) != 0) {
     return 0;
   }
   int n = 0;
-  for (int i = 0; i < g_n; i++) {
-    n += ctui_wm_moz_pass_match(&g_logins[i], origin, NULL) > 0;
+  for (int i = 0; i < g_store.n; i++) {
+    n += ctui_wm_moz_pass_match(&g_store.logins[i], origin, NULL) > 0;
   }
   return n;
 }
@@ -170,22 +174,22 @@ int ctui_wm_moz_pass_count(const char *origin) {
 /* the key database open and unlocked: 0, 1 (the primary password
  * first), -1 */
 static int keys(char *err, size_t err_cap) {
-  if (g_keys == 2) {
+  if (g_store.keys == 2) {
     return 0;
   }
-  if (g_keys == 1) {
+  if (g_store.keys == 1) {
     return 1;
   }
-  int rc = ctui_wm_moz_keydb_open(g_dir, err, err_cap);
+  int rc = ctui_wm_moz_keydb_open(g_store.dir, err, err_cap);
   if (rc < 0) {
     return -1;
   }
-  g_keys = rc == 1 ? 1 : 2;
+  g_store.keys = rc == 1 ? 1 : 2;
   return rc;
 }
 
 int ctui_wm_moz_pass_unlock(const char *password, char *err, size_t err_cap) {
-  if (!g_dir[0]) {
+  if (!g_store.dir[0]) {
     snprintf(err, err_cap, "no store open");
     return -1;
   }
@@ -196,7 +200,7 @@ int ctui_wm_moz_pass_unlock(const char *password, char *err, size_t err_cap) {
   if (ctui_wm_moz_keydb_unlock(password, err, err_cap) != 0) {
     return -1;
   }
-  g_keys = 2;
+  g_store.keys = 2;
   return 0;
 }
 
@@ -235,7 +239,7 @@ int ctui_wm_moz_pass_find(const char *origin, const char *action,
                           size_t err_cap) {
   *out = NULL;
   *n = 0;
-  if (!g_dir[0]) {
+  if (!g_store.dir[0]) {
     snprintf(err, err_cap, "no store open");
     return -1;
   }
@@ -246,14 +250,14 @@ int ctui_wm_moz_pass_find(const char *origin, const char *action,
   if (rc != 0) {
     return rc;
   }
-  FOUND *f = calloc(g_n ? (size_t)g_n : 1, sizeof *f);
+  FOUND *f = calloc(g_store.n ? (size_t)g_store.n : 1, sizeof *f);
   if (!f) {
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
   int k = 0, failed = 0;
-  for (int i = 0; i < g_n; i++) {
-    const CTUI_WM_MOZ_LOGIN *s = &g_logins[i];
+  for (int i = 0; i < g_store.n; i++) {
+    const CTUI_WM_MOZ_LOGIN *s = &g_store.logins[i];
     int how = ctui_wm_moz_pass_match(s, origin, action);
     if (!how) {
       continue;
@@ -311,7 +315,7 @@ int ctui_wm_moz_pass_find(const char *origin, const char *action,
 }
 
 char *ctui_wm_moz_pass_secret(const char *id, char *err, size_t err_cap) {
-  if (!g_dir[0]) {
+  if (!g_store.dir[0]) {
     snprintf(err, err_cap, "no store open");
     return NULL;
   }
@@ -325,9 +329,10 @@ char *ctui_wm_moz_pass_secret(const char *id, char *err, size_t err_cap) {
     }
     return NULL;
   }
-  for (int i = 0; i < g_n; i++) {
-    if (*id && !strcmp(g_logins[i].guid, id)) {
-      return ctui_wm_moz_keydb_decrypt(g_logins[i].enc_pass, err, err_cap);
+  for (int i = 0; i < g_store.n; i++) {
+    if (*id && !strcmp(g_store.logins[i].guid, id)) {
+      return ctui_wm_moz_keydb_decrypt(g_store.logins[i].enc_pass, err,
+                                       err_cap);
     }
   }
   snprintf(err, err_cap, "that login is gone");
@@ -335,11 +340,11 @@ char *ctui_wm_moz_pass_secret(const char *id, char *err, size_t err_cap) {
 }
 
 void ctui_wm_moz_pass_close(void) {
-  if (g_keys) {
+  if (g_store.keys) {
     ctui_wm_moz_keydb_close();
-    g_keys = 0;
+    g_store.keys = 0;
   }
   drop_logins();
-  memset(&g_st, 0, sizeof g_st);
-  g_dir[0] = '\0';
+  memset(&g_store.st, 0, sizeof g_store.st);
+  g_store.dir[0] = '\0';
 }

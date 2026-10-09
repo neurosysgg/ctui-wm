@@ -110,6 +110,7 @@ static int checker(void *arg) {
   CTUI_WM_LOCKAUTH_CHECK check = c->check;
   int fd = 3;
   prctl(PR_SET_DUMPABLE, 0);
+  /* fixed and mlock()ed: a typed password never reaches swap */
   static char password[PASS_MAX + 1];
   static char reply[1 + MSG_MAX];
   mlock(password, sizeof password);

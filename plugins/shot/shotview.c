@@ -88,13 +88,13 @@ int ctui_wm_shot_copy_file(const char *src, const char *dst) {
   return rc;
 }
 
-/* "~/Pictures/x.png" for the status line */
-static const char *pretty(const char *path) {
-  static char buf[4096];
+/* "~/Pictures/x.png" for the status line, into buf (PRETTY_CAP) */
+#define PRETTY_CAP 4096
+static const char *pretty(const char *path, char *buf) {
   const char *home = getenv("HOME");
   size_t n = home ? strlen(home) : 0;
   if (n && strncmp(path, home, n) == 0 && path[n] == '/') {
-    snprintf(buf, sizeof buf, "~%s", path + n);
+    snprintf(buf, PRETTY_CAP, "~%s", path + n);
     return buf;
   }
   return path;
@@ -107,7 +107,8 @@ static const char *base(const char *path) {
 
 static int save_to(CTUI_WM_SHOTVIEW *v, const char *path) {
   if (ctui_wm_shot_copy_file(v->file, path) != 0) {
-    snprintf(v->status, sizeof v->status, "can't save %s: %s", pretty(path),
+    char pb[PRETTY_CAP];
+    snprintf(v->status, sizeof v->status, "can't save %s: %s", pretty(path, pb),
              strerror(errno));
     return -1;
   }

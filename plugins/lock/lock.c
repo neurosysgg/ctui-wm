@@ -890,7 +890,7 @@ static int loop(LOCK *lk) {
 }
 
 int ctui_wm_lock_main(const CTUI_WM_CONFIG *cfg, int preview, int ready_fd) {
-  static LOCK lk;
+  static LOCK lk; /* the lock's state, one a process, at a fixed place */
   /* what's typed stays out of swap */
   if (mlock(&lk, sizeof lk) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:LOCK] - mlock: %s\n", strerror(errno));

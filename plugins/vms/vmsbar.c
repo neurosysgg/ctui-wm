@@ -17,6 +17,8 @@
 /* how often it tries again without libvirt */
 #define VMSBAR_RETRY_MS 10000
 
+/* the config's libvirt URI, from the plugin's init() (the widget slot
+ * takes no config) */
 static char g_default_uri[256];
 
 void ctui_wm_vmsbar_default_uri(const char *uri) {

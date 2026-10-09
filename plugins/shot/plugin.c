@@ -7,6 +7,8 @@
 
 #include "base/plugin.h"
 
+/* the config init() was given, for the widgets built later (the widget
+ * slot takes none) */
 static const CTUI_WM_CONFIG *g_cfg;
 
 static int shot_init(const CTUI_WM_CONFIG *cfg) {

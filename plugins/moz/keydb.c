@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+/* NSS is process-wide: its context and the key slot, one a process */
 static NSSInitContext *g_ctx;
 static PK11SlotInfo *g_slot;
 

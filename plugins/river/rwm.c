@@ -15,6 +15,7 @@
 #include <time.h>
 #include <unistd.h>
 
+/* set by the signal handler (it has nothing else to reach) */
 static volatile sig_atomic_t quit_flag, reload_flag;
 
 static void on_signal(int sig) {
@@ -144,7 +145,7 @@ static void reload(RWM *r) {
 }
 
 int ctui_wm_rwm_main(const CTUI_WM_CONFIG *cfg, const char *config_path) {
-  static RWM rwm;
+  static RWM rwm; /* the WM's state, one a process (big: not stacked) */
   RWM *r = &rwm;
   r->cfg = cfg;
   r->config_path = config_path;
