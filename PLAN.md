@@ -8,6 +8,14 @@ leaves this file.
 
 ## State (2026-10-09, session 177)
 
+Session 177, part 2 (HISTORY.md): **ctop c1 user-confirmed and
+committed** (ctui 32a28f1 pushed): ctui-top's screen in the look (NT
+Task Manager graphs and meters, 95 group boxes, btop's arrangement),
+the process table with filter / sort / cursor on its pid, `"top"`
+config, docs/top.md. **Next: c2** (tree, details pane, signals +
+renice, own processes only), plan first. Not installed to ~/.local/bin
+yet (the launcher entry needs it).
+
 Session 177 (HISTORY.md): **ctop c0 built, user-confirmed and
 committed**: `apps/top/` (`ctui-top`), the collectors over /proc and /sys
 (CPU per core with clocks and the hwmon chip's temperatures, memory +

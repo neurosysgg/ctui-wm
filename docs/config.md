@@ -153,6 +153,7 @@ reload. Its rectangle and kitty options only change with a reload.
   "popups": { ... },
   "apps": { ... },
   "vms": { ... },
+  "top": { ... },
   "git": { ... },
   "wm": { ... },
   "outputs": { ... },
@@ -162,7 +163,7 @@ reload. Its rectangle and kitty options only change with a reload.
 ```
 
 A section that is present (even as `{}`) turns its service on; leaving
-it out turns it off (`docs`, `popups`, `apps`, `vms`, `git`, `wm` and `outputs` only hold settings, and
+it out turns it off (`docs`, `popups`, `apps`, `vms`, `top`, `git`, `wm` and `outputs` only hold settings, and
 `agents` switches each agent on by its own key). Each must be an object,
 except `look` (a name or an object, see [look](#look)). `start` holds
 settings only (the start menu's items). Unknown top-level keys are
@@ -1145,6 +1146,16 @@ ctui-vms' settings ([ctui-vms](vms.md)).
 |---|---|---|---|
 | `uri` | string | `"qemu:///system"` | the libvirt connection (`-c` on the command line wins) |
 | `viewers` | object | none | a machine's name (or `"*"` for the rest) to the command that shows its screen; `{name}`, `{uuid}`, `{uri}` are filled in, quoted. Without one: looking-glass-client for a machine with a looking-glass region, else virt-viewer, else virt-manager's console |
+
+## top
+
+ctui-top's settings ([ctui-top](top.md)).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `every_ms` | number, 250 to 60000 | `2000` | the tick (`--every` wins; `+` / `-` change it for a run) |
+| `boxes` | list | `["cpu", "mem", "net", "procs"]` | the boxes shown (`mem` brings the disks along) |
+| `sort` | string | `"cpu"` | the processes' order: `pid`, `user`, `cpu`, `mem`, `threads`, `io` or `name` (numbers biggest first, names A to Z) |
 
 ## git
 

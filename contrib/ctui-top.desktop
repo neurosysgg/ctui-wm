@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-top
+GenericName=System Monitor
+Comment=CPU, memory, disks, network and processes in the terminal
+Exec=ctui-top
+Terminal=true
+Icon=utilities-system-monitor
+Categories=System;Monitor;
+Keywords=top;ctop;btop;htop;processes;cpu;memory;monitor;task;ctui-wm;

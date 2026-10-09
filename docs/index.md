@@ -33,6 +33,9 @@ can keep your config open in the tab next to it.
 - [ctui-vms](vms.md): virtual machines: their state and load, actions,
   snapshots, editing their XML, new machines, networks and storage,
   viewers.
+- [ctui-top](top.md): a resource monitor: CPU, memory, disks and the
+  network as Task Manager's graphs, the processes as a table to sort and
+  filter.
 - [ctui-git](git.md): git repos: their state, a repo's log as a graph,
   a commit's files and patch; GitHub's repos searched.
 - [ctui-audio](audio.md): a small audio recorder/editor: record from a

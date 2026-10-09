@@ -225,7 +225,10 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   the CPU's hwmon chip, load and pressure; `collect.c` memory, zram, the
   network; `disk.c` mounts, space, diskstats; `procs.c` the processes,
   status and cmdline once per pid + start time), all under a root the
-  tests point at a scratch tree; `ui/` for now only `ctui-top dump`
+  tests point at a scratch tree; `hist.c` the histories and the
+  network's scale, `arrange.c` the boxes' places, `plist.c` the process
+  rows (filter, sort, the cursor on its pid); `ui/` the screen
+  (docs/top.md)
 - `src/services/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/services/devices.c`: the UDisks2 client (drives, filesystems, mount,
   unmount, safely remove, the plug-in note's text); `src/widgets/devview.c`

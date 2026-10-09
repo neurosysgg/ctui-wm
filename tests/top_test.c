@@ -4,7 +4,10 @@
  * going backwards), then the real machine once. */
 #define _GNU_SOURCE
 
+#include "top/arrange.h"
 #include "top/collect.h"
+#include "top/hist.h"
+#include "top/plist.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -409,6 +412,195 @@ static void fixture(void) {
   CTUI_TEST_ASSERT(system(rm) == 0, "cleaned up");
 }
 
+static void history(void) {
+  CTUI_WM_TOP_RING r = {0};
+  ctui_wm_top_ring_push(&r, -1);
+  ctui_wm_top_ring_push(&r, 12.4);
+  ctui_wm_top_ring_push(&r, 150);
+  CTUI_TEST_ASSERT(r.count == 2 && r.v[0] == 12 && r.v[1] == 100,
+                   "a ring: no rate isn't a sample, rounded, clamped");
+  for (int i = 0; i < CTUI_WM_TOP_HIST + 5; i++) {
+    ctui_wm_top_ring_push(&r, i % 100);
+  }
+  CTUI_TEST_ASSERT(r.count == CTUI_WM_TOP_HIST &&
+                       r.v[CTUI_WM_TOP_HIST - 1] == (CTUI_WM_TOP_HIST + 4) % 100,
+                   "full: the oldest goes, the newest at the end");
+
+  CTUI_WM_TOP_RATES rx = {0}, tx = {0};
+  unsigned char a[CTUI_WM_TOP_HIST], b[CTUI_WM_TOP_HIST];
+  int shown;
+  ctui_wm_top_rates_push(&rx, 100);
+  ctui_wm_top_rates_push(&rx, 3000);
+  ctui_wm_top_rates_push(&tx, 1500);
+  double scale = ctui_wm_top_scale(&rx, &tx, 10, 1024, a, b, &shown);
+  CTUI_TEST_ASSERT(scale == 5120 && shown == 2 && a[1] == 59 && b[0] == 0 &&
+                       b[1] == 29,
+                   "one scale for both, 1-2-5 steps of the floor (%.0f): "
+                   "the shorter history padded at the old end",
+                   scale);
+  CTUI_WM_TOP_RATES quiet = {0};
+  ctui_wm_top_rates_push(&quiet, 0);
+  CTUI_TEST_ASSERT(ctui_wm_top_scale(&quiet, NULL, 10, 1024, a, NULL,
+                                     &shown) == 1024 &&
+                       a[0] == 0,
+                   "nothing moving: the floor");
+  for (int i = 0; i < 30; i++) {
+    ctui_wm_top_rates_push(&quiet, i == 0 ? 1e6 : 10);
+  }
+  CTUI_TEST_ASSERT(ctui_wm_top_scale(&quiet, NULL, 10, 1024, a, NULL,
+                                     &shown) == 1024,
+                   "a peak out of the window no longer counts");
+
+  char s[32];
+  ctui_wm_top_bytes(0, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "0"), "0 bytes: %s", s);
+  ctui_wm_top_bytes(512, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "512B"), "bytes: %s", s);
+  ctui_wm_top_bytes(1536, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "1.5K"), "a figure after the point: %s", s);
+  ctui_wm_top_bytes(33523994624.0, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "31G"), "none past 10: %s", s);
+  ctui_wm_top_bytes(1000, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "1.0K"), "1000 shows as K (three figures): %s",
+                   s);
+  ctui_wm_top_uptime(5, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "5s"), "%s", s);
+  ctui_wm_top_uptime(245, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "4:05"), "%s", s);
+  ctui_wm_top_uptime(11052, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "3:04:12"), "%s", s);
+  ctui_wm_top_uptime(2 * 86400 + 3 * 3600 + 4 * 60, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "2d 3:04"), "uptimes: %s", s);
+}
+
+static void arrangement(void) {
+  CTUI_WM_TOP_RECT b[CTUI_WM_TOP_BOXES];
+  ctui_wm_top_layout(60, 200, CTUI_WM_TOP_SHOW_ALL, 3, b);
+  const CTUI_WM_TOP_RECT *cpu = &b[CTUI_WM_TOP_BOX_CPU],
+                         *mem = &b[CTUI_WM_TOP_BOX_MEM],
+                         *dk = &b[CTUI_WM_TOP_BOX_DISKS],
+                         *net = &b[CTUI_WM_TOP_BOX_NET],
+                         *pr = &b[CTUI_WM_TOP_BOX_PROCS];
+  CTUI_TEST_ASSERT(cpu->row == 0 && cpu->rows == 21 && cpu->cols == 200,
+                   "CPU across the top third (%d rows)", cpu->rows);
+  CTUI_TEST_ASSERT(mem->row == 21 && mem->rows == 8 && dk->row == 29 &&
+                       dk->rows == 5 && net->row == 34 &&
+                       net->rows == 26 && mem->cols == 84 &&
+                       pr->col == 84 && pr->cols == 116 && pr->rows == 39,
+                   "memory, the disks (as many rows as they need) and the "
+                   "network on the left, the processes on the right "
+                   "(%d %d %d / %d %d)",
+                   mem->rows, dk->rows, net->rows, mem->cols, pr->cols);
+  ctui_wm_top_layout(60, 200, 1u << CTUI_WM_TOP_BOX_PROCS, 3, b);
+  CTUI_TEST_ASSERT(pr->row == 0 && pr->rows == 60 && pr->col == 0 &&
+                       pr->cols == 200 && !b[CTUI_WM_TOP_BOX_CPU].rows,
+                   "one box alone: the whole screen");
+  ctui_wm_top_layout(60, 200, CTUI_WM_TOP_SHOW_ALL & ~(1u << CTUI_WM_TOP_BOX_PROCS),
+                     3, b);
+  CTUI_TEST_ASSERT(mem->cols == 200 && net->cols == 200 && !pr->rows,
+                   "no processes: the left side takes the width");
+  ctui_wm_top_layout(60, 200, 1u << CTUI_WM_TOP_BOX_MEM, 3, b);
+  CTUI_TEST_ASSERT(mem->rows == 55 && dk->rows == 5 && !net->rows,
+                   "memory without the network: it takes what the disks "
+                   "don't need");
+  ctui_wm_top_layout(10, 40, CTUI_WM_TOP_SHOW_ALL, 2, b);
+  int fits = 1;
+  for (int i = 0; i < CTUI_WM_TOP_BOXES; i++) {
+    fits &= !b[i].rows || (b[i].rows >= 3 && b[i].row + b[i].rows <= 10 &&
+                           b[i].col + b[i].cols <= 40);
+  }
+  CTUI_TEST_ASSERT(fits, "a tiny window: what's shown fits, the rest gone");
+}
+
+static const char *fake_user(unsigned uid, void *ctx) {
+  (void)ctx;
+  return uid == 0 ? "root" : uid == 1000 ? "me" : "zed";
+}
+
+static void process_rows(void) {
+  CTUI_WM_TOP t;
+  memset(&t, 0, sizeof t);
+  CTUI_WM_TOP_PROC procs[5] = {
+      {.pid = 1, .uid = 0, .cpu = 0.5, .rss = 900, .comm = "init",
+       .cmdline = "/sbin/init"},
+      {.pid = 20, .uid = 1000, .cpu = 30, .rss = 100, .comm = "zen",
+       .cmdline = "/opt/zen/zen -contentproc"},
+      {.pid = 30, .uid = 1000, .cpu = 30, .rss = 500, .comm = "kitty",
+       .cmdline = "kitty"},
+      {.pid = 40, .uid = 2000, .cpu = 90, .rss = 50, .comm = "Build",
+       .cmdline = "make -j16"},
+      {.pid = 50, .uid = 0, .cpu = -1, .rss = 10, .comm = "kworker",
+       .cmdline = ""},
+  };
+  t.procs = procs;
+  t.nprocs = 5;
+  CTUI_WM_TOP_PLIST pl;
+  ctui_wm_top_plist_init(&pl, 1000, fake_user, NULL);
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.count == 5 && procs[pl.rows[0]].pid == 40 &&
+                       procs[pl.rows[1]].pid == 20 &&
+                       procs[pl.rows[2]].pid == 30 &&
+                       procs[pl.rows[4]].pid == 50 && pl.cursor_pid == 40,
+                   "by CPU, busiest first, ties by pid; the cursor on the "
+                   "first");
+  ctui_wm_top_plist_select(&pl, &t, 2);
+  procs[2].cpu = 95; /* kitty gets busy: it moves to the top */
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.cursor_pid == 30 && pl.selected == 0,
+                   "the cursor follows its process to its new row");
+  procs[2].pid = 31; /* gone (another pid in its place) */
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.selected == 0 && pl.cursor_pid == 31,
+                   "its process gone: the row it was on, and whoever's "
+                   "there now");
+  procs[2].pid = 30;
+
+  pl.sort = CTUI_WM_TOP_SORT_USER;
+  pl.desc = 0;
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(procs[pl.rows[0]].uid == 1000 &&
+                       procs[pl.rows[2]].uid == 0 &&
+                       procs[pl.rows[4]].uid == 2000,
+                   "by user name (me, root, zed), not uid");
+  pl.sort = CTUI_WM_TOP_SORT_NAME;
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(procs[pl.rows[0]].pid == 40,
+                   "by name, any case (Build first)");
+  pl.sort = CTUI_WM_TOP_SORT_MEM;
+  pl.desc = 1;
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(procs[pl.rows[0]].pid == 1 && procs[pl.rows[4]].pid == 50,
+                   "by memory");
+
+  snprintf(pl.filter, sizeof pl.filter, "ZEN");
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.count == 1 && procs[pl.rows[0]].pid == 20,
+                   "the filter: in the name or the command, any case");
+  snprintf(pl.filter, sizeof pl.filter, "contentproc");
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.count == 1, "the command's middle");
+  snprintf(pl.filter, sizeof pl.filter, "40");
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.count == 1 && procs[pl.rows[0]].pid == 40,
+                   "digits: a pid");
+  snprintf(pl.filter, sizeof pl.filter, "nothing-like-it");
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.count == 0 && !ctui_wm_top_plist_cursor(&pl, &t) &&
+                       pl.cursor_pid == 0,
+                   "nothing left: no cursor");
+  pl.filter[0] = '\0';
+  pl.own_only = 1;
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.count == 2, "your own only");
+  CTUI_TEST_ASSERT(ctui_wm_top_sort_parse("threads") ==
+                           CTUI_WM_TOP_SORT_THREADS &&
+                       ctui_wm_top_sort_parse("x") == -1 &&
+                       !strcmp(ctui_wm_top_sort_name(CTUI_WM_TOP_SORT_IO),
+                               "io"),
+                   "sort names");
+  ctui_wm_top_plist_free(&pl);
+}
+
 static void real_machine(void) {
   CTUI_WM_TOP t;
   ctui_wm_top_init(&t, NULL);
@@ -428,6 +620,9 @@ static void real_machine(void) {
 int main(void) {
   ctui_log_init(E_ERR);
   parsers();
+  history();
+  arrangement();
+  process_rows();
   fixture();
   real_machine();
   return ctui_test_summary();

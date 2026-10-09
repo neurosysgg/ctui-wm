@@ -838,6 +838,56 @@ static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_JSON *v,
 
 char *ctui_wm_config_read(const char *path) { return read_file(path); }
 
+/* ctui-top's "top" (apps/top/plist.h has the sort names too) */
+static int check_top(const CTUI_JSON *top, char *why, size_t cap) {
+  static const char *const boxes[] = {"cpu", "mem", "net", "procs"};
+  static const char *const sorts[] = {"pid",     "user", "cpu", "mem",
+                                      "threads", "io",   "name"};
+  if (!top) {
+    return 0;
+  }
+  if (top->type != CTUI_JSON_OBJECT) {
+    snprintf(why, cap, "must be an object");
+    return -1;
+  }
+  const CTUI_JSON *every = ctui_json_get(top, "every_ms");
+  if (every && (every->type != CTUI_JSON_NUMBER || every->number < 250 ||
+                every->number > 60000)) {
+    snprintf(why, cap, "\"every_ms\" must be a number from 250 to 60000");
+    return -1;
+  }
+  const CTUI_JSON *b = ctui_json_get(top, "boxes");
+  if (b && b->type != CTUI_JSON_ARRAY) {
+    snprintf(why, cap, "\"boxes\" must be a list");
+    return -1;
+  }
+  for (int i = 0; b && i < b->count; i++) {
+    const char *n = ctui_json_str(&b->items[i], NULL);
+    int ok = 0;
+    for (size_t k = 0; n && k < sizeof boxes / sizeof *boxes; k++) {
+      ok |= !strcmp(n, boxes[k]);
+    }
+    if (!ok) {
+      snprintf(why, cap, "\"boxes\": \"cpu\", \"mem\", \"net\" or \"procs\"");
+      return -1;
+    }
+  }
+  const CTUI_JSON *sort = ctui_json_get(top, "sort");
+  if (sort) {
+    const char *n = ctui_json_str(sort, NULL);
+    int ok = 0;
+    for (size_t k = 0; n && k < sizeof sorts / sizeof *sorts; k++) {
+      ok |= !strcmp(n, sorts[k]);
+    }
+    if (!ok) {
+      snprintf(why, cap,
+               "\"sort\": pid, user, cpu, mem, threads, io or name");
+      return -1;
+    }
+  }
+  return 0;
+}
+
 CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
                                     size_t err_cap) {
   char *text = read_file(path);
@@ -1162,6 +1212,13 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
       (viewers && viewers->type != CTUI_JSON_OBJECT)) {
     snprintf(err, err_cap, "%s: \"vms\" must be an object, its \"viewers\" too",
              path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  cfg->top = ctui_json_get(doc, "top");
+  char top_why[160];
+  if (check_top(cfg->top, top_why, sizeof top_why) != 0) {
+    snprintf(err, err_cap, "%s: \"top\": %s", path, top_why);
     ctui_wm_config_free(cfg);
     return NULL;
   }

@@ -1914,6 +1914,51 @@ Estimate: a session each.
 
 ## Session log
 
+Session 177, part 2: **ctop c1 built: the screen, user-confirmed
+("confirmed working") and committed** with ctui 32a28f1 pushed
+(notes/ctop.md "c1 plan"). The user's calls: a process's
+CPU as % of one core, a 2 s tick, btop's arrangement **but every box in
+the look, real line graphs rather than braille, leaning into NT / 95**.
+- ctui (32a28f1): `CTUI_LOOK_CTL_METER` taller
+  than wide is NT Task Manager's usage meter (rows of LEDs from the
+  bottom, two columns, all green); `CTUI_LOOK_CONTROL.samples2`, a
+  GRAPH's second line in red (kernel time; the network's sent), keyed
+  with the picture. The user's one note: the big CPU graph's line
+  stopped short of the grid's left edge (a point every h / 10 px from
+  the right: up to ~33 px bare on that tall graph); now the line runs on
+  toward the point past the edge, cut there (that point keys the
+  picture too). look_test 8 new, 937/0. ctui-mus check: a scratch copy
+  against ../ctui warning-free, 1228/0, its screens.sh dumps identical.
+- `apps/top/hist.c` (rings of one sample a tick; the network's scale in
+  1-2-5 steps of 1 KiB/s over the shown window, both lines on one
+  scale; bytes and uptime text), `arrange.c` (btop's boxes: CPU 35 % on
+  top, memory 8 rows + disks as many as they need + the network on the
+  left, the processes right; a box off gives its room away, the memory
+  takes it when the network is off; `layout.h` was taken by another
+  header on the include path), `plist.c` (the rows: filter in name /
+  command any case or a pid, own only, sort by pid / user name / CPU /
+  memory / threads / I/O / name with ties by pid, the cursor on its
+  pid; a vanished process leaves it on the row).
+- `ui/`: every box a `CTUI_CONTROL_GROUP` (95's group box under the
+  title); CPU: the usage meter, the total's history with the kernel's
+  in red, the cores' histories in a grid as square as fits, each with
+  its load and clock; memory: meter, history, the numbers; disks: LEVEL
+  bars, used / size, rates; network: received green / sent red on one
+  scale, ←/→ for the interface; processes: ctui's table (header clicks
+  sort; I/O and threads, then user and state dropped when narrow),
+  the filter as a field on the box's last row. Every graph a live slot
+  (20 at once with 16 cores). Text fallback: box drawing, block-column
+  graphs. Keys / f filter, s S sort, r, u, 1-4, ←→, + -, ? / F1 help, q.
+  The config's `"top"` (every_ms 250-60000, boxes, sort), checked by
+  `ctui-wm check`; docs/top.md, docs/config.md, contrib/ctui-top.desktop.
+- Checked: top_test 72/0 (32 new: rings, scale, formats, the
+  arrangement at a few sizes, the rows), SAN, full suite 5122/0; pty
+  dumps at 140x40, 80x24, 60x24; live in a headless sway + kitty in
+  the user's nt-dark look and in win95 (screenshots): graphs, meters,
+  group boxes, filter, box toggles, help, the config's sort and tick.
+  The pid 182974 prompt-popup still spun at 100 % after the user's kill
+  (told them).
+
 Session 177: **ctop c0 built: the collectors** (`apps/top/`, user-confirmed
 and committed; notes/ctop.md). `collect.h`: one `CTUI_WM_TOP`
 sampled each tick, rates against the tick before, everything read under

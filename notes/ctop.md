@@ -162,7 +162,7 @@ AUR), so a bare `ctop` binary could clash if ever packaged.
 | step | what | size |
 |---|---|---|
 | c0 (**built**, session 177) | collectors: cpu (per core, freq, temps), mem/swap, disks (usage + rates), net, processes (cached cmdline/status, pid reuse); fixture tests | M, ~1200 lines |
-| c1 | the screen: boxes, text meters + braille graphs, process table (sort, filter, cursor follows its pid), `?` help, config (interval, boxes) | M, ~1500 lines |
+| c1 (**built**, session 177) | the screen: boxes, text meters + braille graphs, process table (sort, filter, cursor follows its pid), `?` help, config (interval, boxes) | M, ~1500 lines |
 | c2 | process tree (fold, sums), details pane (one process's graph, memory, I/O, cmdline, cwd/exe), signals + renice with the pid + start-time check | S-M, ~800 lines |
 | c3 | in the look: GRAPH / LEVEL / METER, live images; text stays the fallback | S, ~400 lines, **after v3 step 4** |
 | c4 | GPU: NVML (utilisation, VRAM, temp, power, clocks, per-process VRAM) + amdgpu sysfs | S, ~500 lines |
@@ -199,3 +199,57 @@ is a harder test than vms' one).
    later maybe (c5).
 5. **The panel widget** (`sysmon` in a zone, on the same collectors):
    once the app is done, not before.
+
+## c1 plan (session 177; built, see HISTORY.md)
+
+As built, after the user's calls: the boxes in the look, NT Task
+Manager's line graphs (no braille), CPU % of one core, a 2 s tick.
+
+The screen, in two parts, each committed on its own:
+
+**c1a, the boxes** (~800 lines):
+- `apps/top/hist.c` (tested): a history ring per series (one sample a
+  tick, as many as the widest graph needs), the network's axis scaling
+  to the recent peak (it drops back after a minute without one), and
+  the byte and rate formats ("1.2G", "340K/s").
+- `apps/top/braille.c` (tested, pure): a series into braille cells
+  (2x4 dots a cell, filled under the line as btop does, or a line),
+  colour by height. It's vizview's dot table, written for a history
+  rather than a wave; the two move together only when a third user turns
+  up.
+- The layout (btop's default): CPU across the top third, memory + disks
+  and the network stacked on the left below it, processes on the right.
+  The boxes reflow with the window; one that's toggled off (1-4) gives
+  its room to the others. The boxes are titled frames, in the look as
+  95's group boxes.
+- CPU: the total's history graph wide, the cores beside it in columns
+  (`cpu3 ▕████▏ 42% 4.8G 54°`), with load, uptime, the package
+  temperature and PSI on the title line. Memory: used / available /
+  cache / free, each a value and a bar, swap, zram; then the disks
+  (path, a used bar, free, r/w rates). Network: the interface with
+  traffic (←/→ to switch), down and up graphs on the shared peak, the
+  rates and totals.
+- In a look: the big graphs (CPU total, net down/up) as GRAPH through
+  live slots and the bars as LEVEL; text when there's no look or no
+  kitty.
+
+**c1b, the processes** (~700 lines):
+- `apps/top/plist.c` (tested): the rows shown: filter (name or command,
+  as you type), sort (pid, name, user, CPU, memory, threads, I/O; one
+  key cycles, another reverses), and **the cursor follows its pid**
+  across re-sorts and ticks. A process that's gone moves the cursor to
+  the row where it was.
+- The table on ctui's `CTUI_TABLE`: pid, user, CPU %, memory, threads,
+  I/O, state, command (kernel threads as `[name]`); the user names
+  resolved once per uid; header clicks sort; `u` toggles your own
+  processes only.
+- Keys: arrows / j k / PgUp PgDn / Home End, `/` or `f` filter, `s`
+  the next sort column, `r` reverse, `u` own only, 1-4 boxes, `+` / `-`
+  interval, `?` help, `q` quit. (Tree, details and signals are c2.)
+- Config: a "top" object (`every_ms`, `boxes`, `sort`, `per_core`), in
+  config.c's checks like "vms".
+
+Testing: hist, braille and plist as plain data; `pty_harness.py` dumps
+of `ctui-top --root=FIXTURE` (a fixture root makes a dump repeatable)
+for the layout at a few sizes, sort, filter and box toggles; live
+against btop side by side.
