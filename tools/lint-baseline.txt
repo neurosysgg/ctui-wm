@@ -115,11 +115,6 @@ src/launcher/launcher.c: The 1st argument to 'faccessat' is between -99 and -1 b
 src/launcher/launcher.c: The 1st argument to 'fstatat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
 src/launcher/launcher.c: The 1st argument to 'fstatat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
 
-# the wrapper's word buffer (WRAP.seg, wrap_beside()'s local) is freed
-# after its last word_flush(); past seg_emit() -> wrap_line() ->
-# sink_flush() the analyzer loses that and calls it leaked
-src/markup/layout.c: Potential memory leak [unix.Malloc]
-
 # cppcheck: filled before use where it can't follow -- an out-parameter
 # (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
 # pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
