@@ -69,7 +69,8 @@ static int map_file(CTUI_WM_AUDIO_SOURCE *s) {
  * running instance's alone by the pid). 0, or -1 */
 static int new_names(const char *dir, char path[CTUI_WM_AUDIO_PATH],
                      char side[CTUI_WM_AUDIO_PATH]) {
-  static unsigned seq;
+  static unsigned seq; /* names this process made: never twice (a global
+                        * on purpose: the process is what it counts for) */
   struct timespec t;
   clock_gettime(CLOCK_REALTIME, &t);
   char id[96];

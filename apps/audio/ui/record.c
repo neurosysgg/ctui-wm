@@ -22,338 +22,324 @@
 #define REC_REDRAW_MS 500 /* the growing lane this often */
 #define METER_FLOOR (-60.0f)
 
-CTUI_WM_AUDIO_PW *g_pw;
-static CTUI_WM_AUDIO_REC *g_rec;
-static CTUI_WM_AUDIO_TAKE g_take;
-int g_recording, g_monitoring;
-int g_dirty;
-static int g_rec_piece;     /* the take's piece in g_doc */
-static int g_rec_undo;      /* the take's undo snapshot was taken */
-static size_t g_rec_at;     /* the document frame it went in at */
-static int g_monitor_after; /* armed before the take: armed again after */
-static int g_rec_redraw_ms;
-
 /* what to record from: "" = the default source */
-static char g_node[128];
-static int g_node_sink;
-char g_rec_label[160] = "the default source";
 
 /* the meter, dBFS: the bar, its held peak; a clip latched until the next
  * start */
-static float g_bar[2] = {METER_FLOOR, METER_FLOOR},
-             g_hold[2] = {METER_FLOOR, METER_FLOOR}, g_hold_age[2];
-static int g_clipped;
 
 /* --- the connection --- */
 
-static CTUI_WM_AUDIO_PW *pw_get(void) {
-  if (g_pw && atomic_load(&g_pw->gone)) {
+static CTUI_WM_AUDIO_PW *pw_get(AUDIO_UI *ui) {
+  if (ui->pw && atomic_load(&ui->pw->gone)) {
     /* PipeWire went away: start over (nothing may be using it now) */
-    if (g_playing || g_recording || g_monitoring) {
+    if (ui->playing || ui->recording || ui->monitoring) {
       return NULL;
     }
-    ctui_wm_audio_play_free(g_play);
-    ctui_wm_audio_rec_free(g_rec);
-    ctui_wm_audio_pw_free(g_pw);
-    g_play = NULL;
-    g_rec = NULL;
-    g_pw = NULL;
+    ctui_wm_audio_play_free(ui->play);
+    ctui_wm_audio_rec_free(ui->rec.rec);
+    ctui_wm_audio_pw_free(ui->pw);
+    ui->play = NULL;
+    ui->rec.rec = NULL;
+    ui->pw = NULL;
   }
   char err[256] = "";
-  if (!g_pw && !(g_pw = ctui_wm_audio_pw_new(err, sizeof err))) {
-    ctui_wm_audio_msg(1, "No PipeWire: %s", err);
+  if (!ui->pw && !(ui->pw = ctui_wm_audio_pw_new(err, sizeof err))) {
+    ctui_wm_audio_msg(ui, 1, "No PipeWire: %s", err);
     return NULL;
   }
-  if (!g_rec && !(g_rec = ctui_wm_audio_rec_new(g_pw))) {
-    ctui_wm_audio_msg(1, "Out of memory");
+  if (!ui->rec.rec && !(ui->rec.rec = ctui_wm_audio_rec_new(ui->pw))) {
+    ctui_wm_audio_msg(ui, 1, "Out of memory");
     return NULL;
   }
-  if (!g_play && !(g_play = ctui_wm_audio_play_new(g_pw))) {
-    ctui_wm_audio_msg(1, "Out of memory");
+  if (!ui->play && !(ui->play = ctui_wm_audio_play_new(ui->pw))) {
+    ctui_wm_audio_msg(ui, 1, "Out of memory");
     return NULL;
   }
-  return g_pw;
+  return ui->pw;
 }
 
-CTUI_WM_AUDIO_PW *ctui_wm_audio_pw(void) { return pw_get(); }
+CTUI_WM_AUDIO_PW *ctui_wm_audio_pw(AUDIO_UI *ui) { return pw_get(ui); }
 
-void ctui_wm_audio_pw_done(void) {
-  ctui_wm_audio_rec_free(g_rec);
-  ctui_wm_audio_play_free(g_play);
-  ctui_wm_audio_pw_free(g_pw);
-  g_rec = NULL;
-  g_play = NULL;
-  g_pw = NULL;
+void ctui_wm_audio_pw_done(AUDIO_UI *ui) {
+  ctui_wm_audio_rec_free(ui->rec.rec);
+  ctui_wm_audio_play_free(ui->play);
+  ctui_wm_audio_pw_free(ui->pw);
+  ui->rec.rec = NULL;
+  ui->play = NULL;
+  ui->pw = NULL;
 }
 
-/* the node to capture (g_node, or the default source), its channels, the
+/* the node to capture (rec.node, or the default source), its channels, the
  * graph's rate. 0, or -1 (none there: message set) */
-static int resolve(char name[128], int *sink, int *channels, int *rate) {
+static int resolve(AUDIO_UI *ui, char name[128], int *sink, int *channels,
+                   int *rate) {
   CTUI_WM_PW_NODE nodes[CTUI_WM_PW_MAX_NODES];
   char def_sink[128], def_source[128];
-  int n = ctui_wm_audio_pw_nodes(g_pw, nodes, CTUI_WM_PW_MAX_NODES, def_sink,
+  int n = ctui_wm_audio_pw_nodes(ui->pw, nodes, CTUI_WM_PW_MAX_NODES, def_sink,
                                  def_source, rate);
-  const char *want = g_node[0] ? g_node : def_source;
-  *sink = g_node[0] ? g_node_sink : 0;
+  const char *want = ui->rec.node[0] ? ui->rec.node : def_source;
+  *sink = ui->rec.node[0] ? ui->rec.node_sink : 0;
   for (int i = 0; i < n; i++) {
     if (strcmp(nodes[i].name, want) == 0 && nodes[i].sink == *sink) {
       snprintf(name, 128, "%s", nodes[i].name);
       *channels = nodes[i].channels == 1 ? 1 : 2;
-      if (!g_node[0]) {
-        snprintf(g_rec_label, sizeof g_rec_label, "%s", nodes[i].desc);
+      if (!ui->rec.node[0]) {
+        snprintf(ui->rec.label, sizeof ui->rec.label, "%s", nodes[i].desc);
       }
       return 0;
     }
   }
-  if (!g_node[0] && !n) {
-    ctui_wm_audio_msg(1, "PipeWire has no sources yet: try again");
-  } else if (!g_node[0]) {
-    ctui_wm_audio_msg(1, "No default source to record from: S picks one");
+  if (!ui->rec.node[0] && !n) {
+    ctui_wm_audio_msg(ui, 1, "PipeWire has no sources yet: try again");
+  } else if (!ui->rec.node[0]) {
+    ctui_wm_audio_msg(ui, 1, "No default source to record from: S picks one");
   } else {
-    ctui_wm_audio_msg(1, "%s is gone: S picks another source", g_rec_label);
+    ctui_wm_audio_msg(ui, 1, "%s is gone: S picks another source",
+                      ui->rec.label);
   }
   return -1;
 }
 
-static void meter_reset(void) {
+static void meter_reset(AUDIO_UI *ui) {
   for (int c = 0; c < 2; c++) {
-    g_bar[c] = g_hold[c] = METER_FLOOR;
-    g_hold_age[c] = 0;
+    ui->rec.bar[c] = ui->rec.hold[c] = METER_FLOOR;
+    ui->rec.hold_age[c] = 0;
   }
-  g_clipped = 0;
+  ui->rec.clipped = 0;
 }
 
 /* --- arming --- */
 
-static void monitor_stop(void) {
-  if (g_monitoring) {
-    ctui_wm_audio_rec_stop(g_rec);
-    g_monitoring = 0;
+static void monitor_stop(AUDIO_UI *ui) {
+  if (ui->monitoring) {
+    ctui_wm_audio_rec_stop(ui->rec.rec);
+    ui->monitoring = 0;
   }
 }
 
-static int monitor_start(void) {
-  if (!pw_get()) {
+static int monitor_start(AUDIO_UI *ui) {
+  if (!pw_get(ui)) {
     return -1;
   }
   char name[128];
   int sink, ch, rate;
-  if (resolve(name, &sink, &ch, &rate) != 0) {
+  if (resolve(ui, name, &sink, &ch, &rate) != 0) {
     return -1;
   }
-  rate = g_nsrc ? g_rate : rate > 0 ? rate : 48000;
-  ctui_wm_audio_take_init(&g_take, NULL, g_nsrc ? g_channels : ch);
+  rate = ui->nsrc ? ui->rate : rate > 0 ? rate : 48000;
+  ctui_wm_audio_take_init(&ui->rec.take, NULL, ui->nsrc ? ui->channels : ch);
   char err[256];
-  if (ctui_wm_audio_rec_start(g_rec, name, sink, rate, &g_take, err,
+  if (ctui_wm_audio_rec_start(ui->rec.rec, name, sink, rate, &ui->rec.take, err,
                               sizeof err) != 0) {
-    ctui_wm_audio_msg(1, "Can't listen to %s: %s", g_rec_label, err);
+    ctui_wm_audio_msg(ui, 1, "Can't listen to %s: %s", ui->rec.label, err);
     return -1;
   }
-  meter_reset();
-  g_monitoring = 1;
+  meter_reset(ui);
+  ui->monitoring = 1;
   return 0;
 }
 
-void ctui_wm_audio_monitor_toggle(void) {
-  if (g_recording) {
-    ctui_wm_audio_msg(0, "Recording: the level shows already");
+void ctui_wm_audio_monitor_toggle(AUDIO_UI *ui) {
+  if (ui->recording) {
+    ctui_wm_audio_msg(ui, 0, "Recording: the level shows already");
     return;
   }
-  if (g_monitoring) {
-    monitor_stop();
-    ctui_wm_audio_msg(0, "Disarmed");
-  } else if (monitor_start() == 0) {
-    ctui_wm_audio_msg(0, "Armed: %s's level, nothing kept (r records)",
-                      g_rec_label);
+  if (ui->monitoring) {
+    monitor_stop(ui);
+    ctui_wm_audio_msg(ui, 0, "Disarmed");
+  } else if (monitor_start(ui) == 0) {
+    ctui_wm_audio_msg(ui, 0, "Armed: %s's level, nothing kept (r records)",
+                      ui->rec.label);
   }
-  ctui_wm_audio_tick_update();
+  ctui_wm_audio_tick_update(ui);
 }
 
 /* --- recording --- */
 
-static size_t take_frames(void) {
-  return ctui_wm_audio_source_frames(g_src[g_doc.p[g_rec_piece].source]);
+static size_t take_frames(AUDIO_UI *ui) {
+  return ctui_wm_audio_source_frames(ui->src[ui->doc.p[ui->rec.piece].source]);
 }
 
-static void dropouts(char *out, size_t cap) {
-  unsigned drops = atomic_load(&g_take.drops);
-  size_t lost = atomic_load(&g_take.dropped);
+static void dropouts(AUDIO_UI *ui, char *out, size_t cap) {
+  unsigned drops = atomic_load(&ui->rec.take.drops);
+  size_t lost = atomic_load(&ui->rec.take.dropped);
   if (!drops) {
     out[0] = '\0';
     return;
   }
   char t[32];
-  ctui_wm_audio_time(lost, g_rate, t, sizeof t);
+  ctui_wm_audio_time(lost, ui->rate, t, sizeof t);
   snprintf(out, cap, " \xc2\xb7 %u dropout%s, %s lost", drops,
            drops == 1 ? "" : "s", t);
 }
 
-void ctui_wm_audio_record_end(const char *why) {
-  if (!g_recording) {
+void ctui_wm_audio_record_end(AUDIO_UI *ui, const char *why) {
+  if (!ui->recording) {
     return;
   }
-  ctui_wm_audio_rec_stop(g_rec);
-  g_recording = 0;
-  int k = g_doc.p[g_rec_piece].source;
-  CTUI_WM_AUDIO_DECODE *job = g_jobs[k];
+  ctui_wm_audio_rec_stop(ui->rec.rec);
+  ui->recording = 0;
+  int k = ui->doc.p[ui->rec.piece].source;
+  CTUI_WM_AUDIO_DECODE *job = ui->jobs[k];
   size_t n = ctui_wm_audio_source_frames(&job->src);
   ctui_wm_audio_sums_feed(&job->sums, &job->src);
   ctui_wm_audio_sums_finish(&job->sums, &job->src);
   ctui_wm_audio_source_finish(&job->src);
-  g_doc.p[g_rec_piece].len = n;
-  g_lanes_dirty = 1;
+  ui->doc.p[ui->rec.piece].len = n;
+  ui->lanes_dirty = 1;
   char drop[96];
-  dropouts(drop, sizeof drop);
+  dropouts(ui, drop, sizeof drop);
   if (n == 0) {
     /* nothing came: no piece, no source (it's the last one) */
-    memmove(&g_doc.p[g_rec_piece], &g_doc.p[g_rec_piece + 1],
-            (size_t)(g_doc.n - g_rec_piece - 1) * sizeof *g_doc.p);
-    g_doc.n--;
+    memmove(&ui->doc.p[ui->rec.piece], &ui->doc.p[ui->rec.piece + 1],
+            (size_t)(ui->doc.n - ui->rec.piece - 1) * sizeof *ui->doc.p);
+    ui->doc.n--;
     ctui_wm_audio_sums_free(&job->sums);
     ctui_wm_audio_source_close(&job->src, 1);
     free(job);
-    g_jobs[k] = NULL;
-    g_src[k] = NULL;
-    g_sums[k] = NULL;
-    g_nsrc--;
-    if (g_rec_undo) {
-      ctui_wm_audio_edit_cancel();
+    ui->jobs[k] = NULL;
+    ui->src[k] = NULL;
+    ui->sums[k] = NULL;
+    ui->nsrc--;
+    if (ui->rec.undo) {
+      ctui_wm_audio_edit_cancel(ui);
     }
-    ctui_wm_audio_msg(1, "Nothing recorded%s%s", why ? ": " : "",
+    ctui_wm_audio_msg(ui, 1, "Nothing recorded%s%s", why ? ": " : "",
                       why ? why : "");
   } else {
     char len[32];
-    ctui_wm_audio_time(n, g_rate, len, sizeof len);
-    ctui_wm_audio_msg(why || drop[0], "Recorded %s%s%s%s", len, drop,
+    ctui_wm_audio_time(n, ui->rate, len, sizeof len);
+    ctui_wm_audio_msg(ui, why || drop[0], "Recorded %s%s%s%s", len, drop,
                       why ? " \xc2\xb7 " : "", why ? why : "");
-    g_cursor = g_rec_at + n;
+    ui->cursor = ui->rec.at + n;
   }
   ctui_logf(E_INF,
             "[CTUI_WM:AUDIO] - take ended: %zu frames, %u dropouts%s%s\n", n,
-            atomic_load(&g_take.drops), why ? ": " : "", why ? why : "");
-  if (!g_nsrc && !g_doc.n) {
-    ctui_wm_audio_doc_close();
+            atomic_load(&ui->rec.take.drops), why ? ": " : "", why ? why : "");
+  if (!ui->nsrc && !ui->doc.n) {
+    ctui_wm_audio_doc_close(ui);
   }
-  if (g_monitor_after) {
-    g_monitor_after = 0;
-    monitor_start();
+  if (ui->rec.monitor_after) {
+    ui->rec.monitor_after = 0;
+    monitor_start(ui);
   }
-  ctui_wm_audio_title_set();
-  ctui_wm_audio_tick_update();
+  ctui_wm_audio_title_set(ui);
+  ctui_wm_audio_tick_update(ui);
 }
 
-static void record_start(void) {
-  if (g_loading || g_saving) {
-    ctui_wm_audio_msg(1, g_loading ? "Still reading the file"
-                                   : "Still saving: record after");
+static void record_start(AUDIO_UI *ui) {
+  if (ui->loading || ui->saving) {
+    ctui_wm_audio_msg(ui, 1,
+                      ui->loading ? "Still reading the file"
+                                  : "Still saving: record after");
     return;
   }
-  if (g_nsrc >= AUDIO_SOURCES) {
-    ctui_wm_audio_msg(1, "No room for another take in this document");
+  if (ui->nsrc >= AUDIO_SOURCES) {
+    ctui_wm_audio_msg(ui, 1, "No room for another take in this document");
     return;
   }
-  if (g_playing) {
-    ctui_wm_audio_play_toggle();
+  if (ui->playing) {
+    ctui_wm_audio_play_toggle(ui);
   }
-  if (!pw_get()) {
+  if (!pw_get(ui)) {
     return;
   }
   char name[128];
   int sink, ch, rate;
-  if (resolve(name, &sink, &ch, &rate) != 0) {
+  if (resolve(ui, name, &sink, &ch, &rate) != 0) {
     return;
   }
-  int fresh = !g_nsrc;
+  int fresh = !ui->nsrc;
   if (fresh) {
     rate = rate > 0 ? rate : 48000;
   } else {
-    rate = g_rate;
-    ch = g_channels;
+    rate = ui->rate;
+    ch = ui->channels;
   }
   CTUI_WM_AUDIO_DECODE *job = calloc(1, sizeof *job);
   if (!job ||
-      ctui_wm_audio_source_create(&job->src, g_spool, rate, ch, "", 0) != 0) {
-    ctui_wm_audio_msg(1, "Can't make a spool file in %s", g_spool);
+      ctui_wm_audio_source_create(&job->src, ui->spool, rate, ch, "", 0) != 0) {
+    ctui_wm_audio_msg(ui, 1, "Can't make a spool file in %s", ui->spool);
     free(job);
     return;
   }
   if (ctui_wm_audio_sums_init(&job->sums, rate, ch) != 0) {
-    ctui_wm_audio_msg(1, "Out of memory");
+    ctui_wm_audio_msg(ui, 1, "Out of memory");
     ctui_wm_audio_source_close(&job->src, 1);
     free(job);
     return;
   }
   atomic_store(&job->state, CTUI_WM_AUDIO_JOB_DONE);
   snprintf(job->format, sizeof job->format, "recording");
-  /* the arming stream writes into g_take too: gone before it's reset */
-  g_monitor_after = g_monitoring;
-  monitor_stop();
-  ctui_wm_audio_take_init(&g_take, &job->src, ch);
+  /* the arming stream writes into ui->rec.take too: gone before it's reset */
+  ui->rec.monitor_after = ui->monitoring;
+  monitor_stop(ui);
+  ctui_wm_audio_take_init(&ui->rec.take, &job->src, ch);
   char err[256] = "";
-  if (ctui_wm_audio_take_prepare(&g_take, (size_t)rate * AHEAD_S) != 0 ||
-      ctui_wm_audio_rec_start(g_rec, name, sink, rate, &g_take, err,
+  if (ctui_wm_audio_take_prepare(&ui->rec.take, (size_t)rate * AHEAD_S) != 0 ||
+      ctui_wm_audio_rec_start(ui->rec.rec, name, sink, rate, &ui->rec.take, err,
                               sizeof err) != 0) {
-    ctui_wm_audio_msg(1, "Can't record: %s",
+    ctui_wm_audio_msg(ui, 1, "Can't record: %s",
                       err[0] ? err : "out of disk space");
     ctui_wm_audio_sums_free(&job->sums);
     ctui_wm_audio_source_close(&job->src, 1);
     free(job);
-    if (g_monitor_after) {
-      g_monitor_after = 0;
-      monitor_start();
+    if (ui->rec.monitor_after) {
+      ui->rec.monitor_after = 0;
+      monitor_start(ui);
     }
     return;
   }
-  size_t at =
-      g_cursor < ctui_wm_audio_frames() ? g_cursor : ctui_wm_audio_frames();
-  CTUI_WM_AUDIO_PIECE p = {.source = g_nsrc, .gain = 1};
+  size_t at = ui->cursor < ctui_wm_audio_frames(ui) ? ui->cursor
+                                                    : ctui_wm_audio_frames(ui);
+  CTUI_WM_AUDIO_PIECE p = {.source = ui->nsrc, .gain = 1};
   /* a take into a document is an edit (undo takes it out again) */
-  g_rec_undo = g_doc.n > 0;
-  int idx = !g_rec_undo || ctui_wm_audio_edit_begin() == 0
-                ? ctui_wm_audio_pieces_insert(&g_doc, at, &p)
+  ui->rec.undo = ui->doc.n > 0;
+  int idx = !ui->rec.undo || ctui_wm_audio_edit_begin(ui) == 0
+                ? ctui_wm_audio_pieces_insert(&ui->doc, at, &p)
                 : -1;
   if (idx < 0) {
-    if (g_rec_undo) {
-      ctui_wm_audio_edit_cancel();
+    if (ui->rec.undo) {
+      ctui_wm_audio_edit_cancel(ui);
     }
-    ctui_wm_audio_rec_stop(g_rec);
-    ctui_wm_audio_msg(1, "Out of memory");
+    ctui_wm_audio_rec_stop(ui->rec.rec);
+    ctui_wm_audio_msg(ui, 1, "Out of memory");
     ctui_wm_audio_sums_free(&job->sums);
     ctui_wm_audio_source_close(&job->src, 1);
     free(job);
     return;
   }
-  g_jobs[g_nsrc] = job;
-  g_src[g_nsrc] = &job->src;
-  g_sums[g_nsrc] = &job->sums;
-  g_nsrc++;
-  g_rec_piece = idx;
-  g_rec_at = at;
-  g_recording = 1;
-  g_dirty = 1;
-  g_rec_redraw_ms = 0;
-  g_sel_a = g_sel_b = 0;
-  meter_reset();
+  ui->jobs[ui->nsrc] = job;
+  ui->src[ui->nsrc] = &job->src;
+  ui->sums[ui->nsrc] = &job->sums;
+  ui->nsrc++;
+  ui->rec.piece = idx;
+  ui->rec.at = at;
+  ui->recording = 1;
+  ui->dirty = 1;
+  ui->rec.redraw_ms = 0;
+  ui->sel_a = ui->sel_b = 0;
+  meter_reset(ui);
   if (fresh) {
-    g_rate = rate;
-    g_channels = ch;
-    snprintf(g_file_format, sizeof g_file_format, "recording");
+    ui->rate = rate;
+    ui->channels = ch;
+    snprintf(ui->file_format, sizeof ui->file_format, "recording");
     /* half a minute across, then it pages on */
-    g_from = 0;
-    g_fitted = 0;
-    g_fpp = (double)rate * 30 / (g_lane_px > 0 ? g_lane_px : 1);
+    ui->from = 0;
+    ui->fitted = 0;
+    ui->fpp = (double)rate * 30 / (ui->lane_px > 0 ? ui->lane_px : 1);
   }
-  g_lanes_dirty = 1;
-  ctui_wm_audio_msg(0, "Recording\xe2\x80\xa6 (r stops)");
-  ctui_wm_audio_title_set();
-  ctui_wm_audio_tick_update();
+  ui->lanes_dirty = 1;
+  ctui_wm_audio_msg(ui, 0, "Recording\xe2\x80\xa6 (r stops)");
+  ctui_wm_audio_title_set(ui);
+  ctui_wm_audio_tick_update(ui);
 }
 
-void ctui_wm_audio_record_toggle(void) {
-  if (g_recording) {
-    ctui_wm_audio_record_end(NULL);
+void ctui_wm_audio_record_toggle(AUDIO_UI *ui) {
+  if (ui->recording) {
+    ctui_wm_audio_record_end(ui, NULL);
   } else {
-    record_start();
+    record_start(ui);
   }
 }
 
@@ -364,52 +350,55 @@ static float to_db(float v) {
   return d < METER_FLOOR ? METER_FLOOR : d;
 }
 
-void ctui_wm_audio_record_tick(int ms) {
-  if (!g_recording && !g_monitoring) {
+void ctui_wm_audio_record_tick(AUDIO_UI *ui, int ms) {
+  if (!ui->recording && !ui->monitoring) {
     return;
   }
   float pk[2], rms[2], db[2];
-  ctui_wm_audio_take_meter(&g_take, pk, rms);
+  ctui_wm_audio_take_meter(&ui->rec.take, pk, rms);
   for (int c = 0; c < 2; c++) {
     db[c] = to_db(pk[c]);
-    g_clipped |= pk[c] >= 1.0f;
+    ui->rec.clipped |= pk[c] >= 1.0f;
   }
   float dt = (float)ms / 1000.0f;
   /* up at once, down over ~0.3 s; the peak held 1.5 s, then 20 dB/s */
-  udsp_ballistics(g_bar, db, 2, dt, 0, 0.3f);
-  udsp_peak_hold(g_hold, g_hold_age, g_bar, 2, dt, 1.5f, 20.0f);
-  if (!ctui_wm_audio_rec_ok(g_rec)) {
-    if (g_recording) {
-      ctui_wm_audio_record_end("the source went away");
+  udsp_ballistics(ui->rec.bar, db, 2, dt, 0, 0.3f);
+  udsp_peak_hold(ui->rec.hold, ui->rec.hold_age, ui->rec.bar, 2, dt, 1.5f,
+                 20.0f);
+  if (!ctui_wm_audio_rec_ok(ui->rec.rec)) {
+    if (ui->recording) {
+      ctui_wm_audio_record_end(ui, "the source went away");
     } else {
-      monitor_stop();
-      ctui_wm_audio_msg(1, "%s went away: disarmed", g_rec_label);
+      monitor_stop(ui);
+      ctui_wm_audio_msg(ui, 1, "%s went away: disarmed", ui->rec.label);
     }
     return;
   }
-  if (!g_recording) {
+  if (!ui->recording) {
     return;
   }
-  int k = g_doc.p[g_rec_piece].source;
-  if (ctui_wm_audio_take_prepare(&g_take, (size_t)g_rate * AHEAD_S) != 0 &&
-      atomic_load(&g_take.ready) <= take_frames()) {
-    ctui_wm_audio_record_end("out of disk space for the spool");
+  int k = ui->doc.p[ui->rec.piece].source;
+  if (ctui_wm_audio_take_prepare(&ui->rec.take, (size_t)ui->rate * AHEAD_S) !=
+          0 &&
+      atomic_load(&ui->rec.take.ready) <= take_frames(ui)) {
+    ctui_wm_audio_record_end(ui, "out of disk space for the spool");
     return;
   }
-  size_t n = take_frames();
-  g_doc.p[g_rec_piece].len = n;
-  ctui_wm_audio_sums_feed(g_sums[k], g_src[k]);
-  g_cursor = g_rec_at + n;
-  ctui_wm_audio_follow(g_cursor);
-  g_rec_redraw_ms += ms;
-  if (g_rec_redraw_ms >= REC_REDRAW_MS) {
-    g_rec_redraw_ms = 0;
-    g_lanes_dirty = 1;
-    ctui_wm_audio_source_sync(g_src[k]); /* the sidecar: what a crash keeps */
+  size_t n = take_frames(ui);
+  ui->doc.p[ui->rec.piece].len = n;
+  ctui_wm_audio_sums_feed(ui->sums[k], ui->src[k]);
+  ui->cursor = ui->rec.at + n;
+  ctui_wm_audio_follow(ui, ui->cursor);
+  ui->rec.redraw_ms += ms;
+  if (ui->rec.redraw_ms >= REC_REDRAW_MS) {
+    ui->rec.redraw_ms = 0;
+    ui->lanes_dirty = 1;
+    ctui_wm_audio_source_sync(ui->src[k]); /* the sidecar: what a crash keeps */
   }
   char drop[96];
-  dropouts(drop, sizeof drop);
-  ctui_wm_audio_msg(drop[0] != 0, "Recording\xe2\x80\xa6 (r stops)%s", drop);
+  dropouts(ui, drop, sizeof drop);
+  ctui_wm_audio_msg(ui, drop[0] != 0, "Recording\xe2\x80\xa6 (r stops)%s",
+                    drop);
 }
 
 /* --- the meter (the header's right end) --- */
@@ -420,13 +409,13 @@ static void zone_rgb(float db, uint8_t rgb[3]) {
   memcpy(rgb, db >= -3 ? red : db >= -18 ? amber : green, 3);
 }
 
-int ctui_wm_audio_meter_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                               int right) {
-  const CTUI_STYLE *st = &g_sh.style;
+int ctui_wm_audio_meter_render(AUDIO_UI *ui, CTUI_WIDGET *self,
+                               CTUI_COMPOSITOR *comp, int right) {
+  const CTUI_STYLE *st = &ui->sh.style;
   enum { BAR = 12 };
-  int nch = g_take.channels > 1 ? 2 : 1;
+  int nch = ui->rec.take.channels > 1 ? 2 : 1;
   /* "L ▕bar▏ R ▕bar▏ CLIP" */
-  int w = nch * (BAR + 4) + (g_clipped ? 5 : 0);
+  int w = nch * (BAR + 4) + (ui->rec.clipped ? 5 : 0);
   int x = right - w;
   if (x < 0) {
     return 0;
@@ -442,19 +431,21 @@ int ctui_wm_audio_meter_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
      * 95 % of the 60 dB shown) */
     CTUI_LOOK_CONTROL mc = {
         .kind = CTUI_LOOK_CTL_METER,
-        .value = (int)((g_bar[c] - METER_FLOOR) / -METER_FLOOR * 1000),
+        .value = (int)((ui->rec.bar[c] - METER_FLOOR) / -METER_FLOOR * 1000),
         .max = 1000,
-        .span = g_hold[c] > METER_FLOOR
-                    ? (int)((g_hold[c] - METER_FLOOR) / -METER_FLOOR * 1000)
-                    : 0,
-        .flags = CTUI_LOOK_CTL_BARE | (g_clipped ? CTUI_LOOK_CTL_CHECKED : 0)};
+        .span =
+            ui->rec.hold[c] > METER_FLOOR
+                ? (int)((ui->rec.hold[c] - METER_FLOOR) / -METER_FLOOR * 1000)
+                : 0,
+        .flags =
+            CTUI_LOOK_CTL_BARE | (ui->rec.clipped ? CTUI_LOOK_CTL_CHECKED : 0)};
     if (ctui_drawn_on() && ctui_drawn_or_text(self, comp, 0, x, &mc, BAR, NULL,
                                               BAR, st->fg, st->bg) == BAR) {
       x += BAR + 2;
       continue;
     }
-    float fill = (g_bar[c] - METER_FLOOR) / -METER_FLOOR * BAR;
-    int hold = (int)((g_hold[c] - METER_FLOOR) / -METER_FLOOR * BAR);
+    float fill = (ui->rec.bar[c] - METER_FLOOR) / -METER_FLOOR * BAR;
+    int hold = (int)((ui->rec.hold[c] - METER_FLOOR) / -METER_FLOOR * BAR);
     hold = hold >= BAR ? BAR - 1 : hold;
     for (int i = 0; i < BAR; i++, x++) {
       float part = fill - (float)i;
@@ -467,7 +458,7 @@ int ctui_wm_audio_meter_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       } else if (e > 0) { /* ▏..▉: eighths */
         ctui_widget_putc_rgb_fg(self, comp, 0, x, 0x2590 - (uint32_t)e, rgb[0],
                                 rgb[1], rgb[2], st->bg);
-      } else if (i == hold && g_hold[c] > METER_FLOOR) {
+      } else if (i == hold && ui->rec.hold[c] > METER_FLOOR) {
         ctui_widget_putc_rgb_fg(self, comp, 0, x, 0x258F, rgb[0], rgb[1],
                                 rgb[2], st->bg);
       } else {
@@ -476,7 +467,7 @@ int ctui_wm_audio_meter_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     }
     x += 2;
   }
-  if (g_clipped) {
+  if (ui->rec.clipped) {
     ctui_widget_puts(self, comp, 0, x, "CLIP", st->error_fg, st->bg);
   }
   return w;
@@ -484,28 +475,28 @@ int ctui_wm_audio_meter_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 
 /* --- the source picker --- */
 
-typedef struct {
-  char name[128];
-  char desc[128];
-  int sink;
-  int is_default;
-} ROW;
+typedef AUDIO_PICK_ROW ROW;
 
-int g_pick_open;
-static ROW g_rows[CTUI_WM_PW_MAX_NODES + 1];
-static unsigned g_pick_serial;
-static const CTUI_TABLE_COLUMN g_cols_def[] = {
+static const CTUI_TABLE_COLUMN PICK_COLUMNS[] = {
     {"", 2, 0}, {"Record from", 0, 0}, {"What", 20, 0}};
-CTUI_TABLE g_pick = {
-    .columns = g_cols_def, .column_count = 3, .header = 1, .sort_col = -1};
+
+void ctui_wm_audio_record_init(AUDIO_UI *ui) {
+  snprintf(ui->rec.label, sizeof ui->rec.label, "the default source");
+  meter_reset(ui);
+  ui->pick = (CTUI_TABLE){.columns = PICK_COLUMNS,
+                          .column_count = 3,
+                          .header = 1,
+                          .sort_col = -1,
+                          .ctx = ui};
+}
 
 static const char *pick_cell(void *ctx, int row, int col, char *scratch,
                              size_t cap) {
-  (void)ctx;
-  const ROW *r = &g_rows[row];
-  int current = row == 0 ? !g_node[0]
-                         : g_node[0] && r->sink == g_node_sink &&
-                               strcmp(r->name, g_node) == 0;
+  AUDIO_UI *ui = ctx;
+  const ROW *r = &ui->pick_rows[row];
+  int current = row == 0 ? !ui->rec.node[0]
+                         : ui->rec.node[0] && r->sink == ui->rec.node_sink &&
+                               strcmp(r->name, ui->rec.node) == 0;
   switch (col) {
   case 0:
     return current ? "\xe2\x97\x8f" : ""; /* ● */
@@ -524,115 +515,119 @@ static const char *pick_cell(void *ctx, int row, int col, char *scratch,
   }
 }
 
-static void pick_fill(void) {
+static void pick_fill(AUDIO_UI *ui) {
   CTUI_WM_PW_NODE nodes[CTUI_WM_PW_MAX_NODES];
   char def_sink[128], def_source[128];
   int rate;
-  g_pick_serial = atomic_load(&g_pw->serial);
-  int n = ctui_wm_audio_pw_nodes(g_pw, nodes, CTUI_WM_PW_MAX_NODES, def_sink,
+  ui->pick_serial = atomic_load(&ui->pw->serial);
+  int n = ctui_wm_audio_pw_nodes(ui->pw, nodes, CTUI_WM_PW_MAX_NODES, def_sink,
                                  def_source, &rate);
   int count = 1;
-  memset(&g_rows[0], 0, sizeof g_rows[0]);
+  memset(&ui->pick_rows[0], 0, sizeof ui->pick_rows[0]);
   /* the inputs first, then what the outputs play */
   for (int pass = 0; pass < 2; pass++) {
     for (int i = 0; i < n; i++) {
       if (nodes[i].sink != pass) {
         continue;
       }
-      ROW *r = &g_rows[count++];
+      ROW *r = &ui->pick_rows[count++];
       snprintf(r->name, sizeof r->name, "%s", nodes[i].name);
       snprintf(r->desc, sizeof r->desc, "%s", nodes[i].desc);
       r->sink = nodes[i].sink;
       r->is_default =
           strcmp(nodes[i].name, nodes[i].sink ? def_sink : def_source) == 0;
       if (!r->sink && r->is_default) {
-        snprintf(g_rows[0].desc, sizeof g_rows[0].desc, "%s", r->desc);
+        snprintf(ui->pick_rows[0].desc, sizeof ui->pick_rows[0].desc, "%s",
+                 r->desc);
       }
     }
   }
-  g_pick.count = count;
-  g_pick.cell = pick_cell;
-  g_pick.style = &g_sh.style;
-  ctui_table_select(&g_pick, g_pick.selected);
+  ui->pick.count = count;
+  ui->pick.cell = pick_cell;
+  ui->pick.style = &ui->sh.style;
+  ctui_table_select(&ui->pick, ui->pick.selected);
 }
 
-void ctui_wm_audio_pick_open(void) {
-  if (g_recording) {
-    ctui_wm_audio_msg(1, "Recording: stop it first to pick another source");
+void ctui_wm_audio_pick_open(AUDIO_UI *ui) {
+  if (ui->recording) {
+    ctui_wm_audio_msg(ui, 1, "Recording: stop it first to pick another source");
     return;
   }
-  if (!pw_get()) {
+  if (!pw_get(ui)) {
     return;
   }
-  g_pick.selected = 0;
-  g_pick.scroll = 0;
-  pick_fill();
-  for (int i = 1; i < g_pick.count; i++) {
-    if (g_node[0] && g_rows[i].sink == g_node_sink &&
-        strcmp(g_rows[i].name, g_node) == 0) {
-      ctui_table_select(&g_pick, i);
+  ui->pick.selected = 0;
+  ui->pick.scroll = 0;
+  pick_fill(ui);
+  for (int i = 1; i < ui->pick.count; i++) {
+    if (ui->rec.node[0] && ui->pick_rows[i].sink == ui->rec.node_sink &&
+        strcmp(ui->pick_rows[i].name, ui->rec.node) == 0) {
+      ctui_table_select(&ui->pick, i);
     }
   }
-  g_pick_open = 1;
-  ctui_wm_audio_images_hide();
-  ctui_wm_audio_tick_update(); /* the list follows the graph while open */
+  ui->pick_open = 1;
+  ctui_wm_audio_images_hide(ui);
+  ctui_wm_audio_tick_update(ui); /* the list follows the graph while open */
 }
 
-static void pick_close(int row) {
-  g_pick_open = 0;
-  g_lanes_dirty = 1;
-  ctui_wm_audio_tick_update();
-  if (row < 0 || row >= g_pick.count) {
+static void pick_close(AUDIO_UI *ui, int row) {
+  ui->pick_open = 0;
+  ui->lanes_dirty = 1;
+  ctui_wm_audio_tick_update(ui);
+  if (row < 0 || row >= ui->pick.count) {
     return;
   }
   if (row == 0) {
-    g_node[0] = '\0';
-    g_node_sink = 0;
-    snprintf(g_rec_label, sizeof g_rec_label, "%s",
-             g_rows[0].desc[0] ? g_rows[0].desc : "the default source");
+    ui->rec.node[0] = '\0';
+    ui->rec.node_sink = 0;
+    snprintf(ui->rec.label, sizeof ui->rec.label, "%s",
+             ui->pick_rows[0].desc[0] ? ui->pick_rows[0].desc
+                                      : "the default source");
   } else {
-    snprintf(g_node, sizeof g_node, "%s", g_rows[row].name);
-    g_node_sink = g_rows[row].sink;
-    snprintf(g_rec_label, sizeof g_rec_label, "%s%s", g_rows[row].desc,
-             g_node_sink ? " (what it plays)" : "");
+    snprintf(ui->rec.node, sizeof ui->rec.node, "%s", ui->pick_rows[row].name);
+    ui->rec.node_sink = ui->pick_rows[row].sink;
+    snprintf(ui->rec.label, sizeof ui->rec.label, "%s%s",
+             ui->pick_rows[row].desc,
+             ui->rec.node_sink ? " (what it plays)" : "");
   }
   ctui_logf(E_INF, "[CTUI_WM:AUDIO] - records from %s%s\n",
-            g_node[0] ? g_node : "the default source",
-            g_node_sink ? " (monitor)" : "");
-  ctui_wm_audio_msg(0, "Records from %s", g_rec_label);
-  if (g_monitoring) {
-    monitor_stop();
-    monitor_start();
+            ui->rec.node[0] ? ui->rec.node : "the default source",
+            ui->rec.node_sink ? " (monitor)" : "");
+  ctui_wm_audio_msg(ui, 0, "Records from %s", ui->rec.label);
+  if (ui->monitoring) {
+    monitor_stop(ui);
+    monitor_start(ui);
   }
 }
 
-void ctui_wm_audio_pick_tick(void) {
-  if (g_pick_open && g_pw && atomic_load(&g_pw->serial) != g_pick_serial) {
-    pick_fill();
+void ctui_wm_audio_pick_tick(AUDIO_UI *ui) {
+  if (ui->pick_open && ui->pw &&
+      atomic_load(&ui->pw->serial) != ui->pick_serial) {
+    pick_fill(ui);
   }
 }
 
-int ctui_wm_audio_pick_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+int ctui_wm_audio_pick_key(AUDIO_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   if (kp->type == CTUI_KEY_ESC ||
       (kp->type == CTUI_KEY_CHAR && (kp->ch == 'q' || kp->ch == 'S'))) {
-    pick_close(-1);
+    pick_close(ui, -1);
     return 1;
   }
-  if (ctui_table_key(&g_pick, kp) == CTUI_TABLE_ACTIVATE) {
-    pick_close(g_pick.selected);
+  if (ctui_table_key(&ui->pick, kp) == CTUI_TABLE_ACTIVATE) {
+    pick_close(ui, ui->pick.selected);
   }
   return 1;
 }
 
-int ctui_wm_audio_pick_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
+int ctui_wm_audio_pick_mouse(AUDIO_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   if (m->action == CTUI_MOUSE_PRESS &&
-      !ctui_widget_contains(&g_pick_w, m->row, m->col) &&
-      !ctui_widget_contains(&g_pick_title_w, m->row, m->col)) {
-    pick_close(-1); /* a click outside */
+      !ctui_widget_contains(&ui->pick_w, m->row, m->col) &&
+      !ctui_widget_contains(&ui->pick_title_w, m->row, m->col)) {
+    pick_close(ui, -1); /* a click outside */
     return 1;
   }
-  if (ctui_table_mouse(&g_pick, &g_pick_w, m) == CTUI_TABLE_ACTIVATE) {
-    pick_close(g_pick.selected);
+  if (ctui_table_mouse(&ui->pick, &ui->pick_w, m) == CTUI_TABLE_ACTIVATE) {
+    pick_close(ui, ui->pick.selected);
   }
   return 1;
 }
@@ -667,8 +662,8 @@ void ctui_wm_audio_pick_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = h - 3 > 1 ? h - 3 : 1;
 }
 
-static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
+static void fill(AUDIO_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
   for (int r = 0; r < self->h; r++) {
     for (int c = 0; c < self->w; c++) {
       ctui_widget_putc(self, comp, r, c, ' ', st->fg, st->bg);
@@ -677,39 +672,37 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_audio_pick_title_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  if (!g_pick_open) {
+  AUDIO_UI *ui = self->widget_data;
+  if (!ui->pick_open) {
     return;
   }
-  ctui_wm_appshell_box(&g_sh, self, comp, 0, 0, self->w, self->h, "Record from",
-                       "enter picks \xc2\xb7 esc closes");
+  ctui_wm_appshell_box(&ui->sh, self, comp, 0, 0, self->w, self->h,
+                       "Record from", "enter picks \xc2\xb7 esc closes");
   /* the list drawn from here, so the box's frame stays under it (a later
    * widget drawing over it would take it away) */
-  ctui_widget_init(&g_pick_w, comp);
+  ctui_widget_init(&ui->pick_w, comp);
   ctui_wm_appshell_listbox(self, 1, 1, self->w - 2, self->h - 3);
-  ctui_widget_dispatch_render(&g_pick_w, comp);
+  ctui_widget_dispatch_render(&ui->pick_w, comp);
 }
 
 void ctui_wm_audio_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  if (!g_pick_open) {
+  AUDIO_UI *ui = AUDIO_UI_OF(self, pick_w);
+  if (!ui->pick_open) {
     return;
   }
-  fill(self, comp);
+  fill(ui, self, comp);
   ctui_table_render(self, comp);
 }
 
 /* --- takes left behind --- */
 
-static char g_left[4][CTUI_WM_AUDIO_PATH];
-static int g_left_n, g_left_at;
-static char g_left_text[512];
-
 /* the next leftover's question, or nothing: 1 if asked */
-static int left_ask(void) {
-  while (g_left_at < g_left_n) {
+static int left_ask(AUDIO_UI *ui) {
+  while (ui->rec.left_at < ui->rec.left_n) {
     CTUI_WM_AUDIO_SOURCE s;
-    const char *side = g_left[g_left_at];
+    const char *side = ui->rec.left[ui->rec.left_at];
     if (ctui_wm_audio_source_open(&s, side) != 0) {
-      g_left_at++;
+      ui->rec.left_at++;
       continue;
     }
     char len[32], when[64] = "";
@@ -722,46 +715,48 @@ static int left_ask(void) {
       strftime(when, sizeof when, ", last written %Y-%m-%d %H:%M", &tm);
     }
     char more[32] = "";
-    if (g_left_n > 1) {
-      snprintf(more, sizeof more, " (%d of %d)", g_left_at + 1, g_left_n);
+    if (ui->rec.left_n > 1) {
+      snprintf(more, sizeof more, " (%d of %d)", ui->rec.left_at + 1,
+               ui->rec.left_n);
     }
-    snprintf(g_left_text, sizeof g_left_text,
+    snprintf(ui->rec.left_text, sizeof ui->rec.left_text,
              "A recording was left behind by a ctui-audio that didn't close%s: "
              "%s, %g kHz %s%s. Recover it? Later keeps it for next time.",
              more, len, s.rate / 1000.0, s.channels == 1 ? "mono" : "stereo",
              when);
     ctui_wm_audio_source_close(&s, 0);
-    g_dlg_kind = AUDIO_DLG_RECOVER;
-    g_dlg.title = "Recover a recording";
-    g_dlg.text = g_left_text;
-    g_dlg.buttons[0] = "Recover";
-    g_dlg.buttons[1] = "Discard";
-    g_dlg.buttons[2] = "Later";
-    g_dlg.button_count = 3;
-    g_dlg.focus = 0;
-    g_dlg.width = 64;
-    g_dlg.open = 1;
+    ui->dlg_kind = AUDIO_DLG_RECOVER;
+    ui->dlg.title = "Recover a recording";
+    ui->dlg.text = ui->rec.left_text;
+    ui->dlg.buttons[0] = "Recover";
+    ui->dlg.buttons[1] = "Discard";
+    ui->dlg.buttons[2] = "Later";
+    ui->dlg.button_count = 3;
+    ui->dlg.focus = 0;
+    ui->dlg.width = 64;
+    ui->dlg.open = 1;
     return 1;
   }
   return 0;
 }
 
-void ctui_wm_audio_leftovers(char kept[][CTUI_WM_AUDIO_PATH], int n) {
-  g_left_n = n < 4 ? n : 4;
-  for (int i = 0; i < g_left_n; i++) {
-    memcpy(g_left[i], kept[i], sizeof g_left[i]);
+void ctui_wm_audio_leftovers(AUDIO_UI *ui, char kept[][CTUI_WM_AUDIO_PATH],
+                             int n) {
+  ui->rec.left_n = n < 4 ? n : 4;
+  for (int i = 0; i < ui->rec.left_n; i++) {
+    memcpy(ui->rec.left[i], kept[i], sizeof ui->rec.left[i]);
   }
-  g_left_at = 0;
-  left_ask();
+  ui->rec.left_at = 0;
+  left_ask(ui);
 }
 
-void ctui_wm_audio_leftover_answer(int button) {
-  if (g_left_at >= g_left_n) {
+void ctui_wm_audio_leftover_answer(AUDIO_UI *ui, int button) {
+  if (ui->rec.left_at >= ui->rec.left_n) {
     return;
   }
-  const char *side = g_left[g_left_at];
+  const char *side = ui->rec.left[ui->rec.left_at];
   if (button == 0) {
-    ctui_wm_audio_recover(side);
+    ctui_wm_audio_recover(ui, side);
     return; /* one take per document: the rest wait for next time */
   }
   if (button == 1) {
@@ -770,9 +765,9 @@ void ctui_wm_audio_leftover_answer(int button) {
       ctui_wm_audio_source_close(&s, 1);
       ctui_logf(E_INF, "[CTUI_WM:AUDIO] - discarded %s\n", side);
     }
-    g_left_at++;
-    left_ask();
+    ui->rec.left_at++;
+    left_ask(ui);
     return;
   }
-  g_left_at = g_left_n; /* later: all of them */
+  ui->rec.left_at = ui->rec.left_n; /* later: all of them */
 }

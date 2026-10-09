@@ -273,18 +273,8 @@ void ctui_wm_audio_lane_raster(const CTUI_WM_AUDIO_SUM *cols,
   if (w <= 0 || h <= 0) {
     return;
   }
-  static int32_t *spans;
-  static int cap;
   int wp = (w + PX_LANES - 1) / PX_LANES * PX_LANES;
-  if (wp > cap) {
-    int32_t *ns = malloc((size_t)wp * 8 * sizeof *ns);
-    if (!ns) {
-      return;
-    }
-    free(spans);
-    spans = ns;
-    cap = wp;
-  }
+  int32_t *spans = malloc((size_t)wp * 8 * sizeof *spans);
   if (!spans) {
     return;
   }
@@ -349,6 +339,7 @@ void ctui_wm_audio_lane_raster(const CTUI_WM_AUDIO_SUM *cols,
       memcpy(row + (size_t)x * 4, &out, 4);
     }
   }
+  free(spans);
 }
 
 /* --- the spectrogram's raster --- */
