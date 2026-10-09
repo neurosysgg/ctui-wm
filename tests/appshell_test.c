@@ -286,6 +286,53 @@ static void test_chrome(CTUI_WM_APPSHELL *sh) {
   ctui_screen_free(screen);
 }
 
+/* a sunken panel (ctui-top's boxes), a table-like widget drawn inside it
+ * afterwards */
+static CTUI_WM_APPSHELL *g_ssh;
+static int g_sunken;
+
+static void sunken_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_ssh->style;
+  g_sunken = ctui_wm_appshell_sunken(self, 0, 0, self->w, self->h);
+  ctui_widget_puts(self, comp, 0, 1, " CPU ", st->title_fg, st->bg);
+}
+
+static void inside_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_widget_puts(self, comp, 0, 0, "1271 river", CTUI_COLOR_GREEN,
+                   g_ssh->style.bg);
+}
+
+static void test_sunken(CTUI_WM_APPSHELL *sh) {
+  int rows = 6, cols = 20;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  g_ssh = sh;
+  CTUI_WIDGET w = ctui_widget_make(0, 0, cols, rows, NULL, sunken_render, NULL);
+  CTUI_WIDGET in =
+      ctui_widget_make(2, 1, cols - 4, 3, NULL, inside_render, NULL);
+  CTUI_WIDGET *widgets[] = {&w, &in};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 2, rows, cols);
+  ctui_wm_appshell_under_hooks(sh, &app);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(g_sunken && ctui_wm_appshell_under_shown() == 4 &&
+                       role_ink(&app.comp->cells[2], &sh->look, CTUI_LOOK_TEXT),
+                   "a sunken panel: the heading's face, the sides', the "
+                   "well (%d), all kept under a widget drawn inside it; the "
+                   "heading in the look's text",
+                   ctui_wm_appshell_under_shown());
+  CTUI_TEST_ASSERT(app.comp->cells[1 * cols + 2].fg == CTUI_COLOR_GREEN &&
+                       app.comp->cells[1 * cols + 2].color_mode ==
+                           CTUI_COLOR_MODE_BASIC,
+                   "the well's text keeps its colours");
+  ctui_icon_enable(0);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(!g_sunken && ctui_wm_appshell_under_shown() == 0,
+                   "nothing drawn: 0, the caller's glyphs");
+  ctui_icon_enable(1);
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+}
+
 /* the config's look through the shell's style: a form's controls */
 static void test_look(CTUI_WM_APPSHELL *sh) {
   CTUI_TEST_ASSERT(sh->has_look && sh->style.control &&
@@ -328,6 +375,7 @@ static void test_look(CTUI_WM_APPSHELL *sh) {
                    "an app's own control goes the same way");
   test_scrollbar(sh);
   test_under(sh);
+  test_sunken(sh);
   test_chrome(sh);
   ctui_icon_enable(0);
   CTUI_TEST_ASSERT(!ctui_wm_appshell_control(sh, &w, comp, 1, 0, 5, &meter, 0),

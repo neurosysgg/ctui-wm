@@ -1914,6 +1914,28 @@ Estimate: a session each.
 
 ## Session log
 
+Session 179: **ctui-top's last GUI pass: the boxes sunk into the face**
+(the user: the panels more visibly separate, the look's sunken edge).
+- Before: 95 group boxes (an etched groove); in nt-dark the groove is
+  near the app's background (the terminal's #161616, the look's
+  groove), the panels ran together.
+- `ctui_wm_appshell_sunken()` (src/app/appshell_look.c): the title row
+  and one column each side the face (whole cells, their text in the
+  look's), inside them a BOX_INSET THICK well along the cells' outer
+  sides with no fill -- the terminal's background shows, so the app's
+  own text colours stay legible (a GROOVE fill was white in win95 under
+  ctui-top's light text). Panels side by side: ~2 cells of face
+  between them, a row above each.
+- The under-placements got a `keep` note: a sunken panel's pieces stay
+  when a later widget draws over them (ctui-top's process table is its
+  own widget inside its box: its well was dropped). What can cover them
+  (Properties, the menu, help, the big graph) paints its own face at a
+  higher z; checked with screenshots.
+- Seen headless (sway + kitty + grim): nt-dark (the user's config) and
+  win95; the user confirmed. Tests: appshell 2 new (48), top 123, SAN
+  appshell, lint 0, clang-format clean. docs/top.md; ctui-top
+  reinstalled to ~/.local/bin.
+
 Session 178: **Cider's API studied for ctui-mus** (notes/cider.md;
 nothing built, Cider not running, nothing checked live).
 - From the installed 4.0.9.1 bundle (app.asar's Fastify server): a

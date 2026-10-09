@@ -103,6 +103,15 @@ int ctui_wm_appshell_box(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
  * that hasn't the focus) */
 void ctui_wm_appshell_unfocused(CTUI_STYLE *st);
 
+/* a panel sunk into the face round rows rows of cols cells from (row,
+ * col): its first row and outer columns the face (a heading there in the
+ * look's text), the well inside them (95's client edge, 2 px, along the
+ * cells' outer sides; the cells' own background in it), so side by side
+ * panels have the face between them. The caller leaves the edge cells
+ * blank. */
+int ctui_wm_appshell_sunken(CTUI_WIDGET *self, int row, int col, int cols,
+                            int rows);
+
 /* a list box (sunken, the groove inside) round rows rows of cols cells
  * from (row, col): the lines go inside its edges, a column in each side */
 int ctui_wm_appshell_listbox(CTUI_WIDGET *self, int row, int col, int cols,

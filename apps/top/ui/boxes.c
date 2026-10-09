@@ -1,8 +1,9 @@
-/* ctui-top's boxes: CPU, memory, disks and the network, each a group box
- * (95's, in the look). The graphs are NT Task Manager's: a black well,
- * the green grid and line, kernel time (or what's sent) a red line over
- * it; the usage meters its LED columns. Without a look, or outside
- * kitty: box drawing, block-column graphs, text meters. */
+/* ctui-top's boxes: CPU, memory, disks and the network, each a panel
+ * sunk into the face (95's client edge, in the look). The graphs are NT
+ * Task Manager's: a black well, the green grid and line, kernel time (or
+ * what's sent) a red line over it; the usage meters its LED columns.
+ * Without a look, or outside kitty: box drawing, block-column graphs, text
+ * meters. */
 #define _GNU_SOURCE
 #include "top_internal.h"
 
@@ -40,7 +41,8 @@ static void text(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
   }
 }
 
-/* r's group box titled title, its cells cleared; the inside into in */
+/* r's box titled title, its cells cleared: sunken in the look, each its
+ * own well; the inside into in */
 static void group(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                   const CTUI_WM_TOP_RECT *r, const char *title,
                   CTUI_WM_TOP_RECT *in) {
@@ -49,12 +51,7 @@ static void group(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   if (tw > r->cols - 4) {
     tw = r->cols - 4;
   }
-  CTUI_CONTROL g = {.kind = CTUI_CONTROL_GROUP,
-                    .rows = r->rows,
-                    .label = 1,
-                    .label_cols = tw > 0 ? tw : 0};
-  int drawn =
-      ctui_style_control(s, self, comp, r->row, r->col, r->cols, &g, s->bg);
+  int drawn = ctui_wm_appshell_sunken(self, r->row, r->col, r->cols, r->rows);
   for (int y = 0; y < r->rows; y++) {
     for (int x = 0; x < r->cols; x++) {
       int top = y == 0, bot = y == r->rows - 1, lft = x == 0,

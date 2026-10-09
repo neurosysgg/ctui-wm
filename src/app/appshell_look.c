@@ -40,8 +40,10 @@ typedef struct {
   /* its text in this look role (a button's, a field's: the look's text),
    * -1 = left as it is; with title the style's title colour too (a
    * window's: everything on its face), with all every basic colour (a
-   * selection's: a directory's blue too) */
-  int ink, title, all;
+   * selection's: a directory's blue too); keep: a background for widgets
+   * drawn over it (a sunken panel's: what covers it later, a dialog or a
+   * menu, paints its own face over it at a higher z), not dropped */
+  int ink, title, all, keep;
 } UNDER_NOTE;
 
 static struct {
@@ -161,7 +163,8 @@ static void under_end(CTUI_COMPOSITOR *comp, void *arg) {
   CTUI_DRAWN_UNDER *u = &g_under.u;
   int n = u->nnext < g_under.noted ? u->nnext : g_under.noted;
   for (int i = 0; i < n; i++) {
-    if (!under_kept(comp, &u->next[i], &g_under.note[i])) {
+    if (!g_under.note[i].keep &&
+        !under_kept(comp, &u->next[i], &g_under.note[i])) {
       g_under.note[i].ink = -2; /* drawn over: dropped */
     }
   }
@@ -424,6 +427,46 @@ int ctui_wm_appshell_box(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
                      st->dim_fg, st->bg);
   }
   return drawn;
+}
+
+/* the face alone over rows rows of cols cells from (row, col), the text
+ * on it in the look's (a heading's too): a sunken panel's, kept */
+static int face(CTUI_WIDGET *self, int row, int col, int cols, int rows) {
+  CTUI_LOOK_CONTROL f = {.kind = CTUI_LOOK_CTL_BOX,
+                         .box = CTUI_LOOK_BOX_SOLID,
+                         .span = cols,
+                         .under = tint(CTUI_LOOK_FACE)};
+  if (!under(self, row, col, cols, rows, &f, CTUI_DRAWN_UNDER_Z - 8,
+             CTUI_LOOK_TEXT)) {
+    return 0;
+  }
+  g_under.note[g_under.u.nnext - 1].title = 1;
+  g_under.note[g_under.u.nnext - 1].keep = 1;
+  return 1;
+}
+
+int ctui_wm_appshell_sunken(CTUI_WIDGET *self, int row, int col, int cols,
+                            int rows) {
+  if (!chrome_on() || cols < 4 || rows < 3) {
+    return 0;
+  }
+  CTUI_LOOK_CONTROL well = {
+      .kind = CTUI_LOOK_CTL_BOX,
+      .box = CTUI_LOOK_BOX_INSET,
+      .sides = 0xf,
+      .span = cols - 2,
+      .place = CTUI_LOOK_BOX_TOP | CTUI_LOOK_BOX_BOTTOM | CTUI_LOOK_BOX_FLUSH |
+               CTUI_LOOK_BOX_FLUSH_X | CTUI_LOOK_BOX_THICK};
+  if (!face(self, row, col, cols, 1) ||
+      !face(self, row + 1, col, 1, rows - 1) ||
+      !face(self, row + 1, col + cols - 1, 1, rows - 1) ||
+      !under(self, row + 1, col + 1, cols - 2, rows - 1, &well,
+             CTUI_DRAWN_UNDER_Z - 8, -1)) {
+    return 0;
+  }
+  /* its own widgets (a table) draw inside it afterwards */
+  g_under.note[g_under.u.nnext - 1].keep = 1;
+  return 1;
 }
 
 int ctui_wm_appshell_listbox(CTUI_WIDGET *self, int row, int col, int cols,

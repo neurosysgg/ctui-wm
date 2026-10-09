@@ -6,7 +6,12 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-09, session 177)
+## State (2026-10-09, session 179)
+
+Session 179 (HISTORY.md): **ctui-top's boxes sunk into the face**,
+user-confirmed and committed: each panel a well with 95's 2 px client
+edge, its title on a face strip above it, the face between panels
+(`ctui_wm_appshell_sunken`). **Next: the user's pick.**
 
 Session 177, part 9 (HISTORY.md): **ctop c5 D user-confirmed and
 committed** (ctui ae59759 + 53ca0bf pushed): a graph's value under the

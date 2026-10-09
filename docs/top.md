@@ -3,8 +3,9 @@
 `ctui-top` ("ctop") shows how the machine is doing, in btop's
 arrangement and the look's controls: the CPU across the top with the
 GPU beside it, memory, disks and the network on the left, the processes
-on the right. The
-graphs are NT Task Manager's: a black well, a green grid, the total as a
+on the right, each box a panel sunk into the look's face (95's 2 px
+client edge, its title on the face above it, the face between boxes).
+The graphs are NT Task Manager's: a black well, a green grid, the total as a
 green line and the kernel's share (the CPU) or what's sent (the
 network) as a red one. The usage meters are its LED columns. Without a
 look, or outside kitty, the same boxes are drawn with box-drawing
