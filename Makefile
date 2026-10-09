@@ -13,8 +13,10 @@ OPT ?= -O2
 # (AVX2 on the user's Ryzen), in objects of its own; the default runs on
 # any x86-64. What it buys: c-udsp/bench/README.md, HISTORY.md session 79
 ARCH ?=
+# -ffunction-sections -fdata-sections: a section per function and object,
+# so the apps' link (--gc-sections, below) drops what they never call
 CFLAGS = -Wall -Wextra -Wno-format-truncation -std=c11 -I$(CTUI_DIR)/src -Isrc \
-	-Igen -g $(OPT) $(if $(ARCH),-march=$(ARCH))
+	-Igen -g $(OPT) $(if $(ARCH),-march=$(ARCH)) -ffunction-sections -fdata-sections
 # -rdynamic: plugins (src/base/plugin.h) use ctui and ctui-wm from the binary
 LDLIBS = -lm -lwayland-client -rdynamic
 
@@ -296,8 +298,10 @@ ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
 # what an app hands the plugins it loads (not -rdynamic: the rest of it
-# stays its own): ctui's json/json.c, for moz.so's pass slot (logins.json)
-APP_EXPORTS = -Wl,--export-dynamic-symbol='ctui_json_*'
+# stays its own): ctui's json/json.c, for moz.so's pass slot (logins.json).
+# Every app links all of APP_LIB (markup, web, look, ...); --gc-sections
+# leaves out what it never reaches (the exports stay: they're roots)
+APP_EXPORTS = -Wl,--export-dynamic-symbol='ctui_json_*' -Wl,--gc-sections
 
 $(foreach a,$(APPS),$(eval $(B)/apps/$(a)/%.o: OBJ_CFLAGS = $$(APP_CFLAGS_$(a)) -Iapps/$(a)))
 

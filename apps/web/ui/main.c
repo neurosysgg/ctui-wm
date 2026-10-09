@@ -1078,7 +1078,8 @@ static void read_all(FILE *f, CTUI_BUF *b) {
 
 /* the page from where (a URL, a file, "-" = stdin) as UTF-8 into b: 0,
  * or -1 (said). url (NULL: not wanted): where a URL's redirects led, ""
- * for a file */
+ * for a file named by its path. A file:// URL is read by the fetcher, as
+ * the browser does */
 static int page_text(const char *where, CTUI_BUF *b, char *url, size_t cap) {
   if (url) {
     url[0] = '\0';
@@ -1086,7 +1087,8 @@ static int page_text(const char *where, CTUI_BUF *b, char *url, size_t cap) {
   char *raw = NULL;
   size_t n = 0;
   char type[128] = "";
-  if (!strncmp(where, "http://", 7) || !strncmp(where, "https://", 8)) {
+  if (!strncmp(where, "http://", 7) || !strncmp(where, "https://", 8) ||
+      !strncmp(where, "file://", 7)) {
     CTUI_WM_FETCH *fx = fetcher();
     CTUI_WM_FETCHED r;
     if (!fx || get(fx, where, "text/html, */*;q=0.5", &r) != 0) {
@@ -1096,7 +1098,9 @@ static int page_text(const char *where, CTUI_BUF *b, char *url, size_t cap) {
     }
     if (r.status != 200 || !r.body) {
       fprintf(stderr, "ctui-web: %s: %s\n", where,
-              r.status ? "not found (HTTP)" : r.err);
+              !r.status         ? r.err
+              : where[0] == 'f' ? "no such file"
+                                : "not found (HTTP)");
       ctui_wm_fetched_free(&r);
       ctui_wm_fetch_free(fx);
       return -1;
