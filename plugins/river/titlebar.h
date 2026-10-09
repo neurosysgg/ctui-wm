@@ -24,6 +24,7 @@ typedef enum {
   CTUI_WM_RWM_PART_MINIMIZE,
   CTUI_WM_RWM_PART_MAXIMIZE,
   CTUI_WM_RWM_PART_CLOSE,
+  CTUI_WM_RWM_PART_ICON, /* a look's caption: the app icon (the window menu) */
 } CTUI_WM_RWM_PART;
 
 /* which buttons a bar has */
@@ -41,6 +42,7 @@ typedef struct {
   /* the look's caption (caption.h) instead of the lights; NULL = none */
   const CTUI_LOOK *look;
   int maximized;            /* a tiled window: restore, not maximize */
+  const char *icon;         /* a look's caption: the app's PNG, NULL none */
   CTUI_WM_RWM_PART pressed; /* held down, drawn sunk while under hover */
 } CTUI_WM_RWM_TITLEBAR;
 

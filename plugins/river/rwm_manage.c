@@ -347,6 +347,7 @@ static void win_render(RWM *r, WIN *w, int focused) {
         .look =
             r->rules.frames == CTUI_WM_RWM_FRAMES_LOOK ? &r->rules.look : NULL,
         .maximized = w->mode == MODE_TILE,
+        .icon = w->icon,
     };
     memcpy(bar.bg, focused ? r->rules.active : r->rules.inactive, 3);
     ctui_wm_rwm_frame_render(w->frame, ctui_wm_rwm_win_framed(r, w), w->w, w->h,

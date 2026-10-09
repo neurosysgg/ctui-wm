@@ -18,6 +18,7 @@ static void window_free(CTUI_WM_WINDOW *w) {
   free(w->app);
   free(w->output);
   free(w->icon_path);
+  free(w->wm_icon);
   for (int i = 0; i < w->desktop_count; i++) {
     free(w->desktops[i]);
   }

@@ -7,6 +7,8 @@
 #include "viewporter-client-protocol.h"
 
 #include "look/control.h"
+#include "xdg/icons.h"
+#include "xdg/png.h"
 
 #include <errno.h>
 #include <math.h>
@@ -161,6 +163,51 @@ static void paint_frame(uint32_t *px, int pw, int ph, int ox, int oy, int fw,
   free(rgba);
 }
 
+void ctui_wm_rwm_frame_icon_load(CTUI_WM_RWM_FRAME *fr) {
+  if (fr->icon_scale == fr->scale120) {
+    return;
+  }
+  free(fr->icon_px);
+  fr->icon_px = NULL;
+  fr->icon_w = fr->icon_h = 0;
+  fr->icon_scale = fr->scale120;
+  if (!fr->icon_path) {
+    return;
+  }
+  /* 16 px, or the supervisor's sibling half again as big where 16 px
+   * would come out at 24 device px or more */
+  char big[4096 + 64];
+  int big_side = ctui_wm_icons_big_path(fr->icon_path, 16, big, sizeof big);
+  const char *path = big_side && ctui_wm_rwm_frame_dev(fr, 16) >= big_side
+                         ? big
+                         : fr->icon_path;
+  if (ctui_wm_png_load(path, &fr->icon_px, &fr->icon_w, &fr->icon_h) != 0 &&
+      (path == fr->icon_path ||
+       ctui_wm_png_load(fr->icon_path, &fr->icon_px, &fr->icon_w,
+                        &fr->icon_h) != 0)) {
+    fr->icon_px = NULL;
+    fr->icon_w = fr->icon_h = 0;
+  }
+}
+
+/* the icon's RGBA over the caption at r */
+static void paint_icon(const CTUI_WM_RWM_FRAME *fr, uint32_t *px, int pw,
+                       int ph, const CTUI_WM_RWM_RECT *r) {
+  if (!fr->icon_px) {
+    return;
+  }
+  for (int y = 0; y < fr->icon_h && r->y + y < ph; y++) {
+    for (int x = 0; x < fr->icon_w && r->x + x < pw; x++) {
+      const unsigned char *q =
+          fr->icon_px + ((size_t)y * (size_t)fr->icon_w + (size_t)x) * 4;
+      if (q[3]) {
+        uint32_t *p = &px[(r->y + y) * pw + r->x + x];
+        *p = blend(*p, q, q[3] / 255.0);
+      }
+    }
+  }
+}
+
 /* a caption button: the look's BUTTON control painted into r of the bar
  * (pw px a row), over the caption where it leaves pixels clear */
 static void paint_button(uint32_t *px, int pw, const CTUI_LOOK *l,
@@ -259,10 +306,13 @@ int ctui_wm_rwm_frame_bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
   int cx = bd, cy = bd, cpw = pw - 2 * bd, cph = ph - bd;
   int tx = 0, tw = pw;
   if (fr->look.look) {
-    ctui_wm_rwm_caption_layout(cpw, cph, fr->scale120, &cap);
+    ctui_wm_rwm_frame_icon_load(fr);
+    ctui_wm_rwm_caption_layout(cpw, cph, fr->scale120,
+                               fr->icon_px ? fr->icon_w : 0, &cap);
     for (int i = 0; i < CTUI_WM_RWM_CAPTION_BUTTONS; i++) {
       cap.button[i].x += cx, cap.button[i].y += cy;
     }
+    cap.icon.x += cx, cap.icon.y += cy;
     tx = cx + cap.title.x, tw = cap.title.w;
   }
   int cols = tw / cw > 0 ? tw / cw : 1;
@@ -292,6 +342,9 @@ int ctui_wm_rwm_frame_bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
                       ph, tx, cy + (cph - ch) / 2);
   if (fr->look.look) {
     paint_buttons(fr, b->pixels, pw, &cap);
+    if (cap.icon.w > 0) {
+      paint_icon(fr, b->pixels, pw, ph, &cap.icon);
+    }
   } else {
     paint_lights(fr, b->pixels, pw, ph, cw, ch);
   }

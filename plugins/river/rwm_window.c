@@ -251,6 +251,7 @@ void ctui_wm_rwm_win_destroy(RWM *r, WIN *w) {
   river_window_v1_destroy(w->obj);
   free(w->app_id);
   free(w->title);
+  free(w->icon);
   free(w->ident);
   free(w);
 }

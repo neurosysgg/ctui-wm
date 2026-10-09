@@ -27,12 +27,14 @@ typedef struct {
 typedef struct {
   CTUI_WM_RWM_RECT title; /* where the title's cells go */
   CTUI_WM_RWM_RECT button[CTUI_WM_RWM_CAPTION_BUTTONS];
+  CTUI_WM_RWM_RECT icon; /* the app's icon, before the title (w 0: none) */
 } CTUI_WM_RWM_CAPTION;
 
 /* the caption of a w x h px bar at scale120 (120 = 1.0): the margins
  * scale with it, whole pixels; a bar too narrow for its buttons gets none
- * (w 0) and is all title */
-void ctui_wm_rwm_caption_layout(int w, int h, int scale120,
+ * (w 0) and is all title. icon: the app icon's side in px (0: none),
+ * centred between the buttons and the title, a margin either side */
+void ctui_wm_rwm_caption_layout(int w, int h, int scale120, int icon,
                                 CTUI_WM_RWM_CAPTION *out);
 
 /* button i's part (CTUI_WM_RWM_PART_MINIMIZE, ...) and its flag in a
@@ -41,8 +43,8 @@ CTUI_WM_RWM_PART ctui_wm_rwm_caption_part(int i);
 unsigned ctui_wm_rwm_caption_flag(int i);
 
 /* the part under px (x, y) of a caption: a button the window has (in
- * buttons), else TITLE anywhere else on the bar, NONE off it or on a
- * button it lacks */
+ * buttons), the icon, else TITLE anywhere else on the bar, NONE off it or
+ * on a button it lacks */
 CTUI_WM_RWM_PART ctui_wm_rwm_caption_hit(const CTUI_WM_RWM_CAPTION *c, int w,
                                          int h, unsigned buttons, int x, int y);
 

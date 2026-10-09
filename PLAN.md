@@ -16,33 +16,19 @@ sessions 178-180). Session 181: the docs swept for what's open, the
 uncommitted tree sorted into commits (the kitty fork on 0.49.2, md5 into
 `src/base`, sessions 163-164's ctui-mus docs, ctui-qobuz committed as
 parked), this file trimmed to what's open (every session's write-up is
-in HISTORY.md); then window frames step 1 (ctui c6d103a: the caption
-glyphs) step 2 (the caption in the look, user-confirmed) and step 3 (the
-frame, user-confirmed).
+in HISTORY.md); then **window frames in the look, steps 1-4, all
+user-confirmed** (notes/decorations.md: `"wm": {"frames": "look"}`, 95's
+caption with macOS's button order, the raised frame, the app icon, the
+settings choice; live in the user's config).
 
 ## Next
 
-**Window frames in the look** (the user, session 181; notes/decorations.md,
-its section below): steps 1 and 2 done (session 181, user-confirmed:
-`"wm": {"frames": "look"}`, the caption in the look's colours and
-buttons, macOS's order at the left; live in the user's config); step 3
-done (session 181, user-confirmed: 95's raised frame round window and
-caption, resizing from it). Next: step 4 (ctui-settings, the optional app icon; reload already redraws).
-
-After it, the user's pick. Ready to build: Cider c1 (notes/cider.md),
-the pile's ctui-web items in their order, ctui-parts p0. Small: the
-"Code quality" list below.
-
-## Window frames in the look (studied session 171)
-
-`notes/decorations.md`: the user's calls in (opt-in `"frames": "look"`,
-solid captions). Steps: 1 ctui's minimize / maximize / restore glyphs
-(done, session 181: ctui c6d103a, ctui-mus check identical); 2 (done,
-session 181); 3 (done, session 181) the caption laid out in
-px and drawn with the look's controls (`plugins/river/`); 3 the bevel
-as decoration strips, resize from them, `set_borders` off; 4 config,
-reload, docs, ctui-settings, the optional app icon. Tested in a nested
-river headless; the live WM is the user's to restart.
+**Next session (the user, session 181): the "Code quality" items
+below**, in that section's order: `ctui_wm_super_run`'s restructure,
+`ctui-web dump file://`, the apps' `--gc-sections` (ctui-qobuz 3.5 MB),
+the apps' ui/ globals into a state struct. Then the user's pick: Cider
+c1 (notes/cider.md), the pile's ctui-web items in their order,
+ctui-parts p0.
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
 

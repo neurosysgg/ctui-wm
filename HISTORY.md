@@ -1986,6 +1986,24 @@ Session 181 (2026-10-09): **housekeeping, then window frames step 1.**
   the top frame row resized (the opposite edge held), a caption drag
   moved; at scale 1.5 (`"outputs"`) the frame 6 px all round, the bar
   and sides seamless.
+- **Window frames step 4** (user-confirmed, committed; the frames done).
+  ctui-settings' "Title bars" is a WORD with `"bools"` (new in
+  CTUI_WM_SETTING: its "on" / "off" are the config's true / false):
+  default / on / off / look, so rewriting the config keeps "look"
+  (settings_test 3 new). The app icon (the user: after the buttons,
+  before the title): the supervisor sends the WM `{"wm":"icon","id",
+  "path"}` per window when its filtered PNG (the tasks row's) is known or
+  changes (`ctui_wm_super_wm_icons()`, `CTUI_WM_WINDOW.wm_icon` the last
+  told; a WM hello resets the list, so all go again); the WM keeps it per
+  window, the frame loads it with `src/xdg/png.c` -- the 24 px sibling
+  where 16 px comes out at 24 device px or more -- into the caption's
+  icon slot (`caption_layout`'s `icon`: after the buttons, a margin
+  either side; no room = none), a left click on it opens the window
+  menu (95's system menu; `CTUI_WM_RWM_PART_ICON`). rwm_test 2 new;
+  105 suites 5217/0, SAN rwm + settings, lint 0 new. Seen headless (a
+  scratch XDG_CACHE_HOME): kitty's filtered cat after the buttons, a
+  click on it opened the window menu. Reload already redrew every frame
+  (step 2's check).
 
 Session 180: **Cider c0: its API checked live** (notes/cider.md "c0";
 nothing built, no command sent to Cider).

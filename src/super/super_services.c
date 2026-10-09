@@ -34,6 +34,7 @@ void ctui_wm_super_windows_icons(SUPER *sv) {
 
 void ctui_wm_super_windows_send(SUPER *sv, int client) {
   ctui_wm_super_windows_icons(sv);
+  ctui_wm_super_wm_icons(sv);
   CTUI_BUF b = {0};
   ctui_wm_windows_json(&sv->windows, &b);
   ctui_wm_super_pinned_json(sv, &b);

@@ -56,6 +56,7 @@ struct WIN {
   struct river_window_v1 *obj;
   struct river_node_v1 *node;
   char *app_id, *title, *ident;
+  char *icon; /* its app icon (the supervisor's filtered PNG); NULL = none */
   int pid;
   WIN *parent;
   int min_w, min_h, max_w, max_h;

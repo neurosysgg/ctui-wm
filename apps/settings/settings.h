@@ -39,6 +39,7 @@ typedef struct {
   const char *label;
   const char *path[CTUI_WM_SET_DEPTH + 1]; /* NULL-terminated */
   const char *const *words; /* WORD: the config's words, NULL-terminated */
+  int bools; /* WORD: its "on" / "off" are the config's true / false */
   /* NUMBER: the slider's range; config value = slider * mul / div (0 = 1) */
   int min, max, step, mul, div;
   int unset;           /* NUMBER: the slider value written as "unset" */

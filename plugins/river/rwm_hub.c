@@ -1,5 +1,7 @@
 /* The river window manager: its hub connection, and the supervisor's
  * commands it brings */
+/* strdup(): POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
 
 #include "rwm_internal.h"
 #include "json/json.h"
@@ -77,11 +79,26 @@ WIN *ctui_wm_rwm_win_by_id(RWM *r, const char *id) {
   return NULL;
 }
 
+/* a window's app icon (the supervisor's, filtered): kept for its frame */
+static void hub_icon(RWM *r, const CTUI_JSON *msg) {
+  WIN *w =
+      ctui_wm_rwm_win_by_id(r, ctui_json_str(ctui_json_get(msg, "id"), ""));
+  const char *path = ctui_json_str(ctui_json_get(msg, "path"), "");
+  if (!w || (w->icon && strcmp(w->icon, path) == 0)) {
+    return;
+  }
+  free(w->icon);
+  w->icon = *path ? strdup(path) : NULL;
+  river_window_manager_v1_manage_dirty(r->wm);
+}
+
 static void hub_message(RWM *r, const char *line) {
   char err[128];
   CTUI_JSON *msg = ctui_json_parse(line, err, sizeof err);
   const char *action = ctui_json_str(ctui_json_get(msg, "wm"), NULL);
-  if (action && r->cmd_count < RWM_HUB_QUEUE) {
+  if (action && strcmp(action, "icon") == 0) {
+    hub_icon(r, msg);
+  } else if (action && r->cmd_count < RWM_HUB_QUEUE) {
     HUBCMD *c = &r->cmds[r->cmd_count++];
     memset(c, 0, sizeof *c);
     snprintf(c->action, sizeof c->action, "%s", action);

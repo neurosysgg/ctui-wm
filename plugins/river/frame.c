@@ -65,6 +65,13 @@ void ctui_wm_rwm_frame_render(CTUI_WM_RWM_FRAME *fr, int show, int w, int h,
   if (bar->look) {
     fr->caption = *bar->look;
   }
+  const char *icon = bar->icon && *bar->icon ? bar->icon : NULL;
+  if (!icon != !fr->icon_path || (icon && strcmp(icon, fr->icon_path) != 0)) {
+    free(fr->icon_path);
+    fr->icon_path = icon ? strdup(icon) : NULL;
+    fr->icon_scale = 0; /* loaded again on the next draw */
+    fr->drawn = 0;
+  }
   fr->look.look = bar->look ? &fr->caption : NULL;
   fr->look.maximized = bar->maximized;
   fr->look.title = fr->title;
@@ -189,6 +196,8 @@ void ctui_wm_rwm_frame_free(CTUI_WM_RWM_FRAME *fr) {
     wl_buffer_destroy(fr->ring_buffer);
   }
   ctui_wm_rwm_frame_strips_free(fr);
+  free(fr->icon_path);
+  free(fr->icon_px);
   ctui_wm_rwm_frame_buf_free(&fr->bufs[0]);
   ctui_wm_rwm_frame_buf_free(&fr->bufs[1]);
   ctui_wm_raster_free(fr->raster);
@@ -284,7 +293,8 @@ static CTUI_WM_RWM_PART bar_part(const CTUI_WM_RWM_FRAME *fr, double x,
     int pw = ctui_wm_rwm_frame_dev(fr, fr->bar_w) - 2 * bd,
         ph = ctui_wm_rwm_frame_dev(fr, ctui_wm_rwm_frame_bar_h(fr)) - bd;
     CTUI_WM_RWM_CAPTION cap;
-    ctui_wm_rwm_caption_layout(pw, ph, fr->scale120, &cap);
+    ctui_wm_rwm_caption_layout(pw, ph, fr->scale120,
+                               fr->icon_px ? fr->icon_w : 0, &cap);
     return ctui_wm_rwm_caption_hit(&cap, pw, ph, fr->look.buttons,
                                    (int)(x * fr->scale120 / 120) - bd,
                                    (int)(y * fr->scale120 / 120) - bd);
@@ -310,7 +320,7 @@ static void pointer_update(CTUI_WM_RWM_FRAMES *f) {
     shape = edge_shape(edges);
   } else if (tag) {
     hover = bar_part(tag->frame, f->px, f->py);
-    if (hover == CTUI_WM_RWM_PART_TITLE) {
+    if (hover == CTUI_WM_RWM_PART_TITLE || hover == CTUI_WM_RWM_PART_ICON) {
       hover = CTUI_WM_RWM_PART_NONE;
     }
   }
@@ -406,7 +416,10 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial,
       return;
     }
     CTUI_WM_RWM_PART part = bar_part(fr, f->px, f->py);
-    if (part == CTUI_WM_RWM_PART_TITLE) {
+    if (part == CTUI_WM_RWM_PART_ICON && f->cb.menu) {
+      /* 95's system menu: the window menu, from the icon */
+      f->cb.menu(f->ctx, fr->user, f->px, f->py);
+    } else if (part == CTUI_WM_RWM_PART_TITLE) {
       long now = now_ms();
       int dbl = f->last_title_on == fr && now - f->last_title_ms < DOUBLE_MS;
       f->last_title_on = dbl ? NULL : fr;

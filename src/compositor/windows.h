@@ -24,6 +24,7 @@ typedef struct {
   char *app;       /* desktop file name (may be "") */
   char *output;    /* connector name ("DP-1") */
   char *icon_path; /* the PNG to show (icons.h), set by the supervisor */
+  char *wm_icon;   /* the icon_path river's WM was last told (NULL: none) */
   char **desktops; /* virtual desktop ids; none = on all desktops */
   int desktop_count;
   int minimized;
@@ -87,7 +88,8 @@ void ctui_wm_windows_free(CTUI_WM_WINDOWS *ws);
 
 /* forgets every window and the active one */
 int ctui_wm_windows_reset(CTUI_WM_WINDOWS *ws);
-/* adds window src->id, or updates it: every field but id, icon_path and
+/* adds window src->id, or updates it: every field but id, icon_path,
+ * wm_icon and
  * seq is copied (NULL strings count as "") */
 int ctui_wm_windows_set(CTUI_WM_WINDOWS *ws, const CTUI_WM_WINDOW *src);
 int ctui_wm_windows_remove(CTUI_WM_WINDOWS *ws, const char *id);

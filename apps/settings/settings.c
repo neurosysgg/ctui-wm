@@ -221,14 +221,19 @@ static const char *const COLORS[] = {"black",  "red",   "green",
                                      "yellow", "blue",  "magenta",
                                      "cyan",   "white", NULL};
 
+/* "wm" "frames": the lights (on), none (off), or 95's frame in the look */
+static const char *const FRAMES[] = {"on", "off", "look", NULL};
+
 #define WM(key) {"wm", key, NULL}
 
 static const CTUI_WM_SETTING WM_PAGE[] = {
     {.kind = CTUI_WM_SET_HEADING, .label = "Windows"},
-    {.kind = CTUI_WM_SET_BOOL,
+    {.kind = CTUI_WM_SET_WORD,
      .label = "Title bars",
      .path = WM("frames"),
-     .dflt = "on, for windows that draw none"},
+     .words = FRAMES,
+     .bools = 1,
+     .dflt = "on, for windows that draw none (look: in the look's style)"},
     {.kind = CTUI_WM_SET_NUMBER,
      .label = "Border",
      .path = WM("border"),
@@ -628,14 +633,19 @@ void ctui_wm_settings_show(const CTUI_JSON *doc, const CTUI_WM_SETTING *s,
     row->value = !v || v->type != CTUI_JSON_BOOL ? 0 : v->boolean ? 1 : 2;
     break;
   case CTUI_WM_SET_WORD:
-  case CTUI_WM_SET_SCREEN:
+  case CTUI_WM_SET_SCREEN: {
+    const char *word = ctui_json_str(v, "");
+    if (s->bools && v && v->type == CTUI_JSON_BOOL) {
+      word = v->boolean ? "on" : "off";
+    }
     row->value = 0;
     for (int i = 1; i < row->option_count; i++) {
-      if (strcmp(ctui_json_str(v, ""), row->options[i]) == 0) {
+      if (strcmp(word, row->options[i]) == 0) {
         row->value = i;
       }
     }
     break;
+  }
   case CTUI_WM_SET_SECTION:
     row->value = v && v->type == CTUI_JSON_OBJECT;
     break;
@@ -671,6 +681,12 @@ int ctui_wm_settings_value(const CTUI_WM_SETTING *s, const CTUI_FORM_ROW *row,
   case CTUI_WM_SET_SCREEN:
     if (row->value <= 0 || row->value >= row->option_count) {
       return 0;
+    }
+    if (s->bools && (strcmp(row->options[row->value], "on") == 0 ||
+                     strcmp(row->options[row->value], "off") == 0)) {
+      *out = (CTUI_JSON){.type = CTUI_JSON_BOOL,
+                         .boolean = row->options[row->value][1] == 'n'};
+      return 1;
     }
     *out = (CTUI_JSON){.type = CTUI_JSON_STRING,
                        .string = (char *)row->options[row->value]};

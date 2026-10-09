@@ -4,7 +4,7 @@ What it would take for the river WM's frames (`plugins/river/frame.c`,
 `titlebar.c`) to be drawn in the config's `"look"` (nt-dark for the
 user): NT's window frame, caption and caption buttons, the way round 3
 (gui_overhaul.md) did the bars, tray, popups and tab strip. Steps 1
-to 3 built (session 181).
+to 4 built (session 181).
 
 **The user's calls (session 171): opt-in (`"wm": {"frames": "look"}`),
 solid captions (NT4's, no gradient).** Today's macOS lights stay the
@@ -106,7 +106,8 @@ Widths: the bevel (2) + `"border"` px of face -- the user's 2 gives
 NT's 4. `ctui_wm_rwm_win_extents` already sizes tiles round a frame,
 so layout follows. ~1 session.
 
-**4. Config, reload, rest.** Opt-in (the user's call), like round 3's
+**4. Config, reload, rest** -- built (session 181, HISTORY.md: the
+icon after the buttons, the user's call; the supervisor sends it). Opt-in (the user's call), like round 3's
 `"face"` / `"buttons"` / `"well"`: `"wm": {"frames": "look"}` draws
 them in the config's `"look"` (`true` stays the lights, `false` none;
 `"look"` without a `"look"` in the config falls back to the lights,

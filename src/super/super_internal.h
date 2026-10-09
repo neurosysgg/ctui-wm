@@ -599,6 +599,8 @@ long ctui_wm_super_wm_next_ms(const SUPER *sv, long now);
 void ctui_wm_super_wm_tick(SUPER *sv, long now);
 void ctui_wm_super_wm_reload(SUPER *sv);  /* the config changed */
 void ctui_wm_super_wm_upgrade(SUPER *sv); /* a new binary: restart it */
+/* each window's app icon to the WM (its frames' captions), when it changed */
+void ctui_wm_super_wm_icons(SUPER *sv);
 void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_windows_send(SUPER *sv, int client);
 void ctui_wm_super_windows_icons(SUPER *sv); /* resolve every icon_path */

@@ -1112,6 +1112,53 @@ static void test_system(void) {
 
 /* the Appearance page's model: themes found by kind, gsettings quoting;
  * the window manager's cursor keys */
+/* "Title bars": a word whose "on" / "off" are the config's true / false */
+static void test_frames(void) {
+  const CTUI_WM_SETTING *set = NULL;
+  for (int k = 0; k < ctui_wm_settings_page_count && !set; k++) {
+    const CTUI_WM_SETTINGS_PAGE *pg = &ctui_wm_settings_pages[k];
+    for (int i = 0; i < pg->count; i++) {
+      if (pg->settings[i].label &&
+          strcmp(pg->settings[i].label, "Title bars") == 0) {
+        set = &pg->settings[i];
+      }
+    }
+  }
+  CTUI_TEST_ASSERT(set && set->kind == CTUI_WM_SET_WORD && set->bools,
+                   "Title bars is a choice");
+  if (!set) {
+    return;
+  }
+  ROWS r;
+  ctui_wm_settings_rows(set, 1, r.rows, r.entries, r.texts);
+  const char *cfg[] = {"{\"wm\": {\"frames\": true}}",
+                       "{\"wm\": {\"frames\": false}}",
+                       "{\"wm\": {\"frames\": \"look\"}}", "{\"wm\": {}}"};
+  const char *want[] = {"on", "off", "look", "default"};
+  int shown = 1;
+  for (int i = 0; i < 4; i++) {
+    CTUI_JSON *doc = ctui_json_parse(cfg[i], NULL, 0);
+    ctui_wm_settings_show(doc, set, &r.rows[0]);
+    shown &= strcmp(r.rows[0].options[r.rows[0].value], want[i]) == 0;
+    ctui_json_free(doc);
+  }
+  CTUI_TEST_ASSERT(shown, "true / false / \"look\" / unset shown as on / "
+                          "off / look / default");
+  CTUI_JSON v;
+  int wrote = 1;
+  for (int i = 1; i < r.rows[0].option_count; i++) {
+    r.rows[0].value = i;
+    wrote &= ctui_wm_settings_value(set, &r.rows[0], &v) == 1;
+    const char *o = r.rows[0].options[i];
+    wrote &=
+        strcmp(o, "look") == 0
+            ? v.type == CTUI_JSON_STRING && strcmp(v.string, "look") == 0
+            : v.type == CTUI_JSON_BOOL && v.boolean == (strcmp(o, "on") == 0);
+  }
+  CTUI_TEST_ASSERT(wrote, "on / off written as true / false, look as "
+                          "\"look\"");
+}
+
 static void test_look(void) {
   char root[] = "/tmp/settings-look-XXXXXX";
   if (!mkdtemp(root)) {
@@ -1272,6 +1319,7 @@ int main(void) {
   test_zones();
   test_live();
   test_system();
+  test_frames();
   test_look();
   test_xkb();
   ctui_log_shutdown();

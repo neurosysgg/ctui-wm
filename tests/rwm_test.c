@@ -525,7 +525,7 @@ static void test_titlebar(void) {
 /* "frames": "look": the caption's layout, hits, colours, the config */
 static void test_caption(void) {
   CTUI_WM_RWM_CAPTION c;
-  ctui_wm_rwm_caption_layout(400, 24, 120, &c);
+  ctui_wm_rwm_caption_layout(400, 24, 120, 0, &c);
   /* 2 px margins: buttons 22 x 20 at the left, macOS's order */
   CTUI_TEST_ASSERT(c.button[0].x == 2 && c.button[0].y == 2 &&
                        c.button[0].w == 22 && c.button[0].h == 20 &&
@@ -537,13 +537,13 @@ static void test_caption(void) {
                    "the title after the buttons to the right edge (%d+%d)",
                    c.title.x, c.title.w);
   CTUI_WM_RWM_CAPTION big;
-  ctui_wm_rwm_caption_layout(600, 36, 180, &big);
+  ctui_wm_rwm_caption_layout(600, 36, 180, 0, &big);
   CTUI_TEST_ASSERT(big.button[0].x == 3 && big.button[0].y == 3 &&
                        big.button[0].h == 30 && big.button[1].x == 38 &&
                        big.button[2].x == 73,
                    "at 1.5 the margins 3 px, whole pixels");
   CTUI_WM_RWM_CAPTION thin;
-  ctui_wm_rwm_caption_layout(60, 24, 120, &thin);
+  ctui_wm_rwm_caption_layout(60, 24, 120, 0, &thin);
   CTUI_TEST_ASSERT(thin.button[0].w == 0 && thin.button[2].w == 0 &&
                        thin.title.w == 52,
                    "too narrow for its buttons: all title");
@@ -567,6 +567,20 @@ static void test_caption(void) {
                        ctui_wm_rwm_caption_hit(&c, 400, 24, all, 400, 10) ==
                            CTUI_WM_RWM_PART_NONE,
                    "a greyed button takes no click; off the bar nothing");
+  CTUI_WM_RWM_CAPTION ic;
+  ctui_wm_rwm_caption_layout(400, 24, 120, 16, &ic);
+  CTUI_TEST_ASSERT(c.icon.w == 0 && ic.icon.x == 76 && ic.icon.y == 4 &&
+                       ic.icon.w == 16 && ic.title.x == 96 &&
+                       ic.title.w == 302 &&
+                       ctui_wm_rwm_caption_hit(&ic, 400, 24, all, 80, 10) ==
+                           CTUI_WM_RWM_PART_ICON &&
+                       ctui_wm_rwm_caption_hit(&ic, 400, 24, all, 80, 2) ==
+                           CTUI_WM_RWM_PART_TITLE,
+                   "the app icon after the buttons, centred, a margin "
+                   "either side, then the title");
+  ctui_wm_rwm_caption_layout(90, 24, 120, 16, &ic);
+  CTUI_TEST_ASSERT(ic.icon.w == 0 && ic.button[2].w == 22,
+                   "no room for the icon: the buttons stay, no icon");
 
   /* the frame's sides round a 400 x 300 window, 4 px under a 24 px
    * caption: one 408 x 332 box (the bar 28, the window, the bottom 4) */

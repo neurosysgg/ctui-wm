@@ -232,6 +232,30 @@ int ctui_wm_super_wm_open(SUPER *sv) {
   return 0;
 }
 
+void ctui_wm_super_wm_icons(SUPER *sv) {
+  if (!sv->windows_on || sv->windows.backend != &RIVER_BACKEND ||
+      ctui_wm_hub_count(sv->hub, "wm") == 0) {
+    return;
+  }
+  for (int i = 0; i < sv->windows.count; i++) {
+    CTUI_WM_WINDOW *w = &sv->windows.windows[i];
+    const char *path = w->icon_path ? w->icon_path : "";
+    if (w->wm_icon && strcmp(w->wm_icon, path) == 0) {
+      continue;
+    }
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b, "{\"wm\":\"icon\",\"id\":");
+    ctui_json_quote(&b, w->id);
+    ctui_buf_printf(&b, ",\"path\":");
+    ctui_json_quote(&b, path);
+    ctui_buf_printf(&b, "}");
+    ctui_wm_hub_broadcast(sv->hub, "wm", b.s);
+    free(b.s);
+    free(w->wm_icon);
+    w->wm_icon = strdup(path);
+  }
+}
+
 void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   if (!sv->windows_on || sv->windows.backend != &RIVER_BACKEND) {

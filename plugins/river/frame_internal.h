@@ -83,7 +83,12 @@ struct CTUI_WM_RWM_FRAME {
   char *title;
   CTUI_WM_RWM_TITLEBAR look; /* its title is the frame's own copy */
   CTUI_LOOK caption;         /* look.look points here when it has one */
-  int drawn;                 /* look/size/scale are what the bar shows */
+  /* the app icon in a look's caption: its file, its pixels as loaded for
+   * icon_scale (16 px, the 24 px sibling from 1.5 up); NULL = none */
+  char *icon_path;
+  unsigned char *icon_px;
+  int icon_w, icon_h, icon_scale;
+  int drawn; /* look/size/scale are what the bar shows */
 };
 
 struct CTUI_WM_RWM_FRAMES {
@@ -117,6 +122,8 @@ struct CTUI_WM_RWM_FRAMES {
 /* --- frame_draw.c --- */
 
 void ctui_wm_rwm_frame_buf_free(BUF *b);
+/* the icon's pixels for the frame's scale, (re)loaded when that changed */
+void ctui_wm_rwm_frame_icon_load(CTUI_WM_RWM_FRAME *fr);
 /* the bar's height: the caption, and in a look the frame's top above it */
 int ctui_wm_rwm_frame_bar_h(const CTUI_WM_RWM_FRAME *fr);
 /* logical px at the frame's scale, whole device px */

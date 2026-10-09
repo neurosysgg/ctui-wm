@@ -20,7 +20,7 @@ unsigned ctui_wm_rwm_caption_flag(int i) {
   return i >= 0 && i < CTUI_WM_RWM_CAPTION_BUTTONS ? BUTTONS[i].flag : 0;
 }
 
-void ctui_wm_rwm_caption_layout(int w, int h, int scale120,
+void ctui_wm_rwm_caption_layout(int w, int h, int scale120, int icon,
                                 CTUI_WM_RWM_CAPTION *out) {
   memset(out, 0, sizeof *out);
   /* 95's 2 px round the buttons, at 1.0; between them too (macOS's even
@@ -39,6 +39,10 @@ void ctui_wm_rwm_caption_layout(int w, int h, int scale120,
   }
   for (int i = 0; i < CTUI_WM_RWM_CAPTION_BUTTONS; i++) {
     out->button[i] = (CTUI_WM_RWM_RECT){m + i * (bw + m), m, bw, bh};
+  }
+  if (icon > 0 && icon <= h && tx + icon + 2 * m + lead <= w) {
+    out->icon = (CTUI_WM_RWM_RECT){tx, (h - icon) / 2, icon, icon};
+    tx += icon + 2 * m;
   }
   out->title = (CTUI_WM_RWM_RECT){tx, 0, w - tx - m, h};
 }
@@ -59,6 +63,9 @@ CTUI_WM_RWM_PART ctui_wm_rwm_caption_hit(const CTUI_WM_RWM_CAPTION *c, int w,
       return (buttons & BUTTONS[i].flag) ? BUTTONS[i].part
                                          : CTUI_WM_RWM_PART_NONE;
     }
+  }
+  if (inside(&c->icon, x, y)) {
+    return CTUI_WM_RWM_PART_ICON;
   }
   return CTUI_WM_RWM_PART_TITLE;
 }
