@@ -14,7 +14,6 @@
 
 #include "app/appshell.h"
 #include "base/config.h"
-#include "markup/view.h"
 #include "web/page.h"
 
 #include "ctui.h"

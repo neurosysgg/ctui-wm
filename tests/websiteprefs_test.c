@@ -5,7 +5,6 @@
 
 #include "web/siteprefs.h"
 
-#include "web/filter.h"
 #include "webview/scripts.h"
 
 #include "ctui.h"

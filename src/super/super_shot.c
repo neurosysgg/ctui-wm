@@ -4,8 +4,6 @@
 
 #include "super/super_internal.h"
 
-#include "shot.h"
-
 #include <sys/stat.h>
 
 /* how long a capture may take before another key press starts over (the

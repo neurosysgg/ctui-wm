@@ -11,7 +11,6 @@
 
 #include "app/appshell.h"
 #include "app/tray.h"
-#include "base/spawn.h"
 #include "json/buf.h"
 
 #include "ctui.h"

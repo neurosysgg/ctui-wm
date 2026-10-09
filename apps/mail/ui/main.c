@@ -9,7 +9,6 @@
 
 #include "accounts.h"
 #include "check.h"
-#include "prefs.h"
 #include "vault.h"
 
 #include "ui/load.h"
@@ -17,7 +16,6 @@
 #include "ui/watcher.h"
 
 #include "app/appshell.h"
-#include "base/config.h"
 #include "base/plugin.h"
 
 #include "ctui.h"

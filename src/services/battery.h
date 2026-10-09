@@ -1,7 +1,6 @@
 #ifndef CTUI_WM_BATTERY_H
 #define CTUI_WM_BATTERY_H
 
-#include "base/bus.h"
 #include "services/brightness.h"
 #include "json/buf.h"
 

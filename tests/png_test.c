@@ -8,7 +8,6 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "look/png.h"
-#include "xdg/icons.h"
 #include "xdg/png.h"
 
 #include "ctui.h"

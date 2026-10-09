@@ -17,8 +17,6 @@
 #include "results.h"
 
 #include "app/appshell.h"
-#include "base/plugin.h"
-#include "base/sites.h"
 #include "look/control.h"
 #include "look/drawn.h"
 #include "web/cache.h"

@@ -16,7 +16,6 @@
 
 #include "app/tray.h"
 #include "base/libc.h"
-#include "web/cache.h"
 
 #include <errno.h>
 #include <poll.h>

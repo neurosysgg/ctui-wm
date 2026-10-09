@@ -5,7 +5,6 @@
 
 #include "look/icon.h"
 #include "look/png.h"
-#include "xdg/icons.h"
 
 #include <math.h>
 #include <stdio.h>

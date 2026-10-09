@@ -13,7 +13,6 @@
 #include "app/appshell.h"
 #include "http.h"
 #include "net.h"
-#include "web/cache.h"
 
 #include "ctui.h"
 

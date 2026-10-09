@@ -7,7 +7,6 @@
 #include "look/filter.h"
 #include "look/icon.h"
 #include "look/png.h"
-#include "xdg/icons.h"
 
 #include "ctui.h"
 

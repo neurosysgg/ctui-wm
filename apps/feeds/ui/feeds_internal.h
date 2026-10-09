@@ -15,7 +15,6 @@
 
 #include "app/appshell.h"
 #include "base/plugin.h"
-#include "markup/view.h"
 #include "web/page.h"
 #include "webview/webview.h"
 

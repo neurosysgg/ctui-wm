@@ -2,7 +2,6 @@
 #define CTUI_WM_WEB_RESULTS_H
 
 #include "base/sites.h"
-#include "web/page.h"
 #include "json/json.h"
 
 #include <stddef.h>
