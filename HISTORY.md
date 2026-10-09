@@ -1914,6 +1914,70 @@ Estimate: a session each.
 
 ## Session log
 
+Session 183 (2026-10-09): **globals to a minimum, the apps.** The ctui-vms
+pilot's way carried to the other nine apps' screens, then their tested
+logic.
+- **A tool for it** (scratch, libclang over compile_commands.json): a
+  map of global -> state field, then `NAME_UI *ui` first in every
+  function that reaches the state (a fixed point over the call graph;
+  callbacks with fixed signatures named, with where they find ui: a
+  widget's data, a table's / hook's ctx, a container-of for a widget
+  whose data is its dialog or table), the argument at every call, a
+  printf attribute's numbers moved; macro arguments (`strrchr`,
+  `atomic_load`) placed by name. What it can't see went by hand: the
+  definitions' starting values into a `ui_init()`, function-local
+  statics (text a dialog keeps a pointer to: copied by the dialog's
+  open, else a field), callback slots without context given `ui`
+  (settings' done / save / hints / chosen / write, photo's dialog and
+  worker callbacks).
+- **Per app**: one `NAME_UI` in its internal header (each file's private
+  state a sub-struct, its private types moved up), made `static` in main
+  (or the mode's entry: the feeds and mail watchers have their own,
+  `WATCH` / `WATCHER`). ctui-web's dev console became an object
+  (`CTUI_WM_INSPECTOR_UI`, its hooks with a ctx); its page hooks
+  (aim / blank / local / trust, the scripts' boxes) get ui as ctx.
+  ctui-mail's session threads and photo's worker get ui through their
+  `ud` / arg; mail's sending pipe left the writer's struct (each compose
+  resets that one: caught by the screen diff -- a mail sent, never told).
+- **Checked, each app**: HEAD's binary (a scratch worktree, plugins from
+  the checkout) and the new one through the same keys, screens diffed:
+  feeds (10 cases over a local feed server, its watcher on a private bus
+  with a tray call), top (9, over a copied /proc and /sys), audio (10,
+  PipeWire pointed at a socket that isn't; its kitty lanes: 11
+  screenshots in a headless sway), settings (13, a scratch config, no
+  hub), files (10 on the playground: archive, jobs, trash, tabs, go to),
+  git (7 on scratch repos with a submodule, a stash, staged changes),
+  mail (8 against mail_fake + mailsink: a mail sent), photo (14
+  screenshots in a headless sway with kitty: tools, adjustments, Camera
+  Raw through the worker), web (11 on a local site: tabs, menus, the
+  console, the Sites window, a script run). Identical but for clocks,
+  a live disk figure and the fake mail server's now-relative times. On
+  the way: two crashes (top's user lookup and git's repo icon called with
+  the wrong context) and a dropped dialog pipe, all from the change and
+  fixed before the diff came clean; settings' `go[][]` read past what a
+  save set (it was zeroed as a static: now initialized).
+- **The apps' logic**: top's process list and files' directory sort with
+  `qsort_r` (glibc, musl 1.2.3+); feeds' services memo is the store's
+  (`CTUI_WM_FEEDS_MEMO`, handed to `ctui_wm_feeds_svc_begin()`); settings'
+  choice lists an object the rows point into (`CTUI_WM_SETTINGS_CHOICES`);
+  ctui-remote's config and TLS server one object its listeners carry
+  (served and refused alike, old and new); the lane raster's scratch
+  allocated per call.
+- **What stays in the apps** (23 symbols, each commented where it's
+  defined): each app's one state object (13, `static` in main / the
+  mode's entry); the signal handlers' pipes (feeds, git, mail, remote: a
+  handler has no userdata); files' copy child (its cancel flag set by a
+  signal, its run state reached from `nftw()`'s callbacks) and git's clone
+  size sum (`nftw()`); vms' libvirt event table (virEventRegisterImpl's
+  callbacks carry no context); two counters that name files uniquely per
+  process (audio's takes, mail's drafts).
+- Count (objdump, .data/.bss not .data.rel.ro, function-local statics
+  included -- so higher than session 182's figures): apps 1067 -> 23; src
+  133 and plugins 29 not started.
+- Checks: gcc -O2 warning-free; 105 suites 5217/0, plain and SAN=1; lint
+  0 new (one finding baselined: memclone's realloc size through ui; one
+  gone), deps 0, clang-format clean.
+
 Session 182 (2026-10-09): **the "Code quality" items, a line count and
 include graph pass.**
 - **Line count**: 841 C files of ours, 270k lines (src 103k, apps 90k,
