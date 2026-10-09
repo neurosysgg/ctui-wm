@@ -347,14 +347,26 @@ void ctui_wm_mail_rd_open_box(MAIL_UI *ui, int acc, const char *name);
 void ctui_wm_mail_rd_want_rows(MAIL_UI *ui);
 void ctui_wm_mail_rd_reload(MAIL_UI *ui);
 void ctui_wm_mail_rd_save(MAIL_UI *ui);
-void ctui_wm_mail_rd_message_open(MAIL_UI *ui, int row);
-void ctui_wm_mail_rd_message_close(MAIL_UI *ui);
-void ctui_wm_mail_rd_switch_body(MAIL_UI *ui);
-void ctui_wm_mail_rd_link(MAIL_UI *ui, const char *url);
-void ctui_wm_mail_rd_attachment(MAIL_UI *ui, int open);
 const CTUI_WM_MAIL_FOLDER *ctui_wm_mail_rd_folder(MAIL_UI *ui, int acc,
                                                   const char *name);
 void ctui_wm_mail_rd_title(MAIL_UI *ui);
+
+/* rd_message.c: the open message */
+void ctui_wm_mail_rd_message_open(MAIL_UI *ui, int row);
+void ctui_wm_mail_rd_message_close(MAIL_UI *ui);
+/* plain text <-> HTML, when the mail has both */
+void ctui_wm_mail_rd_switch_body(MAIL_UI *ui);
+/* a web link opened outside */
+void ctui_wm_mail_rd_link(MAIL_UI *ui, const char *url);
+/* the selected attachment saved (open 0) or opened */
+void ctui_wm_mail_rd_attachment(MAIL_UI *ui, int open);
+/* the sessions' answers for it: its head (the parts to show asked for,
+ * the attachments listed), the parts' bytes, an attachment's */
+void ctui_wm_mail_rd_head_came(MAIL_UI *ui, CTUI_WM_MAIL_EV *e);
+void ctui_wm_mail_rd_sections_came(MAIL_UI *ui, CTUI_WM_MAIL_EV *e);
+void ctui_wm_mail_rd_attachment_came(MAIL_UI *ui, CTUI_WM_MAIL_EV *e);
+/* the temporary dir opened attachments went to, emptied and gone */
+void ctui_wm_mail_rd_tmp_remove(MAIL_UI *ui);
 
 /* rd_draw.c */
 void ctui_wm_mail_rd_header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
