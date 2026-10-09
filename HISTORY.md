@@ -1914,6 +1914,69 @@ Estimate: a session each.
 
 ## Session log
 
+Session 184 (2026-10-09): **globals to a minimum, src/.** Session
+183's way (tools/globals/) over the shared code: 133 -> 41, each left
+one said why where it's defined.
+- **src/webview (37 -> 0)**: a program's web views are an object,
+  `CTUI_WM_WEBVIEWS` (the view shown, the frames' panes and iframes, the
+  picture files, the SVG / pix decoders loaded once), each view pointing
+  to it (`ctui_wm_webview_init(w, all, ...)`, `_show(all, w)`; each app
+  showing pages keeps one). Panes and iframes are objects
+  (`CTUI_WM_PANES`, `CTUI_WM_IFRAMES`, threaded by uithread.py) whose
+  hooks get a ctx; pagectl's picture files `CTUI_WM_PAGECTL_PICS`; the
+  page's decoder hooks a `decoders_ctx`; the resize timer a widget of the
+  view's own (a ctui timer hands its handler only the widget). The
+  scripts' localStorage is the app's `CTUI_WM_SCRIPT_STORAGE` (through
+  `CTUI_WM_SCRIPT_UI.storage`), the sites' decisions its
+  `CTUI_WM_SCRIPT_SITES` (slot judging, the iframes' and ctui-web's
+  Sites window take it).
+- **ctui-web's filter lists and user styles** the app's objects too
+  (`CTUI_WM_FILTER_APP`, `CTUI_WM_USERSTYLES`): a page points to them
+  (`p->filters`, `p->styles`, copied by `ctui_wm_webview_setup()`), so
+  a reopened list (a new pointer) is seen by every page.
+- **src/zone (22 -> 3)**: the zone process's state one object,
+  `ctui_wm_zone_here` (builders and plugins' widget slots have no
+  context): the build count, popup openers, wells, "SCREEN/ZONE" once
+  (five builders kept a copy each), the root's layout, box, window and
+  face. The backdrop's hub link and the widget popup's state are their
+  widget's (hubconn's userdata; the split as the popup object's first
+  member). The error texts shown while a zone runs are its run
+  function's locals. Left: that object and the two signal pipes.
+- **src/widgets (15 -> 6)**: the accent-bar colour a draw keeps
+  (menuview, clipview, launchview, notelist) is the widget's; the
+  layout view's incoming state its own; runtime.c's four one object
+  (the plugin ABI's slots take no context); lookicons' filter look a
+  copy the icons' filter owns (`free_arg`, new in xdg/icons.h). Left:
+  that object, sysview's view list (atexit), the tab strip's signal
+  pipe, kitty image id counters (art, weather).
+- **src/markup**: select.c's :hover / :scope a match context threaded
+  through the matcher (`ctui_wm_css_complex_match_hover()` instead of
+  `assume_hover(1)` around a call); html.c's escape room the builder's.
+  Left: the viewport and cell size (markup.h: one terminal a program).
+- **src/super**: the watchdog's variables, the outputs seen, the layout
+  state being sent are `SUPER`'s; hub roles and the atexit watcher's
+  path in the caller's buffer. **src/sys**: /proc reads in buffers of
+  the call, NVML's table the GPUs'. **src/services**: devices' sort with
+  `qsort_r`; the generations stay (a reload frees and re-inits a
+  service in place while its floating D-Bus calls point at it: a count
+  in the state would start over and match a late reply). osd's icon
+  name, docs' viewer, config's zone namespace, page_pics' URL rooms, the
+  PNG fixed tables: the caller's / locals.
+- **Left in src (41)**: config's and sites' paths (the environment's,
+  ~70 inline callers), main()'s, the plugin registry, hubconn's
+  connections (fd watches hand only the widget), appshell's terminal
+  title and the frame's control placements (ctui's style hook has no
+  context), id counters (kitty streams, DOM events, request stand-ins),
+  the services' generations, the ones above.
+- Checked: HEAD's binaries vs the new ones (tools/globals/compare/: web
+  11 cases, feeds 10, mail 16, git 14) identical but for clocks; a user
+  style (h1 hidden, text upper-cased) on a page and a frameset's panes,
+  identical; zones of config.example.json dumped headless (widgets,
+  dock) identical; the headless bench's zones and 64-widget zone came
+  up. 5217/0 plain and
+  SAN=1; lint 0 new (one baseline entry gone), deps 0, clang-format
+  clean. Plugins (29) not started.
+
 Session 183 (2026-10-09): **globals to a minimum, the apps.** The ctui-vms
 pilot's way carried to the other nine apps' screens, then their tested
 logic.

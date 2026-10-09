@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-09, session 183)
+## State (2026-10-09, session 184)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -22,13 +22,16 @@ screen in one `NAME_UI` like ctui-vms', their tested logic's statics
 gone where a context could carry them (1067 -> 23, the rest forced or
 an app's one state object, each said why); each app checked against
 HEAD's binary, screens diffed (photo and audio's lanes by screenshots
-in a headless sway).
+in a headless sway). Session 184: src/'s the same way (133 -> 41: the
+web views a program object, ctui-web's filter lists / user styles /
+script decisions / localStorage the app's, the zone process one object,
+select.c's match context, ...; HISTORY.md says what stays and why).
 
 ## Next
 
 **Next (the user, session 182): globals reduced to a minimum,
-throughout** -- the apps done (session 183); src/ and the plugins left
-("Globals to a minimum" in "Code quality" below). Then the user's
+throughout** -- the apps done (session 183), src/ (session 184); the
+plugins left ("Globals to a minimum" in "Code quality" below). Then the user's
 pick: the big files' splits
 ("Code quality"), Cider c1 (notes/cider.md), the pile's ctui-web items
 in their order, ctui-parts p0.
@@ -1587,30 +1590,15 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## Code quality
 
-- **Globals to a minimum, throughout** (the user, session 182). Mutable
-  file-scope variables by section (objdump: .data/.bss, not
-  .data.rel.ro, so const tables don't count), session 182: **~1115** --
-  apps 1008 (git 176, web 130, mail 113, files 112, photo 106, audio
-  103, settings 100, top 89, feeds 70, vms 6, remote 3, qobuz 0), src 84
-  (webview 33, zone 13, widgets 12, services 10, markup 5, base 3, super
-  3, app 2, web 2, sys 1), plugins 23 (net 11, moz 7, river 2, ...).
-  **The apps: done** (session 183, HISTORY.md; counted with
-  function-local statics too: 1067 -> 23, what stays said there).
-  **Left: src/ (133 by that count) and the plugins (29)**: webview 37
-  (the program's shown view, its panes and iframes, pagectl's picture
-  files, localStorage, the script-sites file: a program-level object the
-  views point to, the panes' / iframes' hooks given a ctx), zone 22 (the
-  zone process's own: build.c, zone.c, overlay.c), widgets 15 (look
-  colours as globals, sysview's views, runtime), services 12 (each
-  service's change generation: into its state), markup 8 (layout's cell
-  size, select's hover / scope, html's media), super 8, base 10 (the
-  plugin registry and appshell's title stack: process-wide, probably
-  stay), sys 4, web 5, xdg 3, app 3; result buffers returned by
-  functions (config paths, main.c's) and id counters among them. Then
-  plugins: net 11, moz 7, river 3, lock 3, viz 2, shot 2, vms 1. Same
-  method (tools/globals/: the tool, then the users checked: the supervisor headless,
-  ctui-web's pages); what a callback without userdata forces stays,
-  said why next to it.
+- **Globals to a minimum, throughout** (the user, session 182). Counted
+  by objdump (.data/.bss, not .data.rel.ro; function-local statics
+  too). **The apps: done** (session 183, 1067 -> 23), **src/: done**
+  (session 184, 133 -> 41; HISTORY.md says what stays). **Left: the
+  plugins (29)**: net 11 (tls.c 6, net.c 4, listen.c), moz 7 (pass.c 5,
+  keydb.c 2), river 3 (rwm.c), lock 3, viz 2, shot 2, vms 1. Same method
+  (tools/globals/: the tool, then the users checked -- the supervisor
+  headless, ctui-web's pages, ctui-mail against mail_fake); what a
+  callback without userdata forces stays, said why next to it.
 - **Files past ~1000 lines** (session 182's count; tests not counted):
   src/markup/layout.c 1934, apps/mail/ui/reader.c 1663,
   src/webview/scripts.c 1601, src/markup/cascade.c 1578,
