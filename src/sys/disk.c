@@ -2,7 +2,7 @@
  * (/proc/self/mounts), their space (statvfs) and their traffic
  * (/proc/diskstats). */
 #define _GNU_SOURCE
-#include "collect.h"
+#include "sys/collect.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -25,9 +25,9 @@ void ctui_wm_top_unescape(char *s) {
 
 int ctui_wm_top_real_fs(const char *fstype) {
   static const char *const real[] = {
-      "ext2",  "ext3", "ext4",    "xfs",      "btrfs", "f2fs",    "vfat",
-      "exfat", "ntfs", "ntfs3",   "fuseblk",  "zfs",   "bcachefs", "jfs",
-      "reiserfs", "nilfs2", "hfsplus", "msdos", "udf", "iso9660"};
+      "ext2",     "ext3",   "ext4",    "xfs",     "btrfs", "f2fs",     "vfat",
+      "exfat",    "ntfs",   "ntfs3",   "fuseblk", "zfs",   "bcachefs", "jfs",
+      "reiserfs", "nilfs2", "hfsplus", "msdos",   "udf",   "iso9660"};
   for (size_t i = 0; i < sizeof real / sizeof *real; i++) {
     if (!strcmp(fstype, real[i])) {
       return 1;

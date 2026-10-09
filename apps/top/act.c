@@ -113,7 +113,7 @@ int ctui_wm_top_nice_floor(void) {
 }
 
 const char *ctui_wm_top_prio_name(int nice) {
-  return nice <= -8  ? "High"
+  return nice <= -8   ? "High"
          : nice <= -3 ? "Above Normal"
          : nice <= 2  ? "Normal"
          : nice <= 10 ? "Below Normal"

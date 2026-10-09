@@ -10,15 +10,20 @@ network) as a red one. The usage meters are its LED columns. Without a
 look, or outside kitty, the same boxes are drawn with box-drawing
 characters and the graphs as block columns.
 
-Open it from the launcher (Meta, type `top`), or run it in any terminal.
+Open it from the launcher (Meta, type `top`), or run it in any terminal;
+for a panel, the [sysmon](widgets.md#sysmon) widget shows the same
+graphs and opens ctui-top on a click.
 It reads everything from `/proc` and `/sys` every two seconds; a tick of
-about 360 processes takes a few milliseconds.
+about 360 processes takes a few milliseconds. Measured against btop at
+the same 2 s tick, each alone in a kitty (`tools/memprobe.py bench top
+--headless`, 2026-10-09): ctui-top 0.5 % of a core and 36 MB RSS, btop
+4.2 % and 41 MB.
 
 ## The boxes
 
 | Box | Shows |
 |---|---|
-| CPU | the usage meter, the total's history (green) with the kernel's time (red), each core's history with its load and clock; on the title: the package temperature, the load average, the uptime |
+| CPU | the usage meter, the total's history (green) with the kernel's time (red), each core's history with its load and clock; on the title: the package temperature, the load average, the uptime and, while the box is wide enough, the pressure (PSI's "some" over 10 s for the CPU / memory / I/O: the share of time something waited for it, in %) |
 | Memory | the used share as a meter and a history; used, available, cache (htop's: cached + reclaimable slab - shared), free, swap, zram |
 | Disks | each mounted filesystem with a device under it (btrfs subvolumes once): used as a bar, used / size, read and write per second |
 | GPU | where there's a card: its usage meter, its load's history (green) with the memory controller's (red), VRAM as a bar, power and its limit, clocks, fan, how many processes are on it; on the title its temperature. NVIDIA through NVML (the driver's `libnvidia-ml.so.1`, loaded when ctui-top starts; none, no box), AMD through amdgpu's files in `/sys`; `g` the next card when there are several |

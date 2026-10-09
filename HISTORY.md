@@ -1914,6 +1914,77 @@ Estimate: a session each.
 
 ## Session log
 
+Session 177, part 8: **ctop c5 B built: the `sysmon` widget**
+(notes/ctop.md "c5 plan").
+- The collectors (collect / cpu / disk / procs / gpu / hist) moved from
+  apps/top/ to `src/sys/` (`git mv`, names kept; includes `"sys/..."`;
+  tools/deps.py: src/sys on src/base, allowed to src/widgets and the
+  apps; Makefile `APP_EXTRA_top`; README's layout). -Isrc puts it before
+  libc's `<sys/...>`: no file there may be named like one (said in
+  collect.h). `ctui_wm_top_busiest_net()` there now, ctui-top's pick
+  shared with the widget.
+- `src/widgets/sysview.c`, `"widget": "sysmon"`: `"show"` (cpu, mem, gpu,
+  net; default cpu + mem, each once), `"every"` (seconds, 0.5-60, default
+  2; the second reading a second after the first, rates need two),
+  `"net"` (default the busiest), fg / bg / dim_fg. By shape: 3+ rows per
+  item, Task Manager graphs stacked under a heading (one live image
+  each; kernel / memory controller / sent the red line; the network
+  scaled 1-2-5), a blank row between where there's room; a row per item,
+  stacked meters; fewer, meters side by side, each at most 22 columns
+  (`CTUI_WM_SYSVIEW_METER_MAX`; at first they split the whole width, a
+  quarter of a 2560 px bar each). Meters are the look's LEVEL, eighth
+  blocks without. Reads only what it shows (no process scan; NVML only
+  for "gpu"; no card, no GPU). A left click: `{"cmd":"app","action":
+  "tab","cwd":HOME,"argv":["ctui-top"]}`. Its live images' files are
+  removed at exit (an atexit list: the zone quits through its loop on
+  SIGTERM; before that every restart left 8 PNGs in the runtime dir).
+  ctui-settings' widget list has it; docs/widgets.md, docs/top.md.
+- Checked headless (sway, the user's nt-dark + purple accent): a top bar
+  (clock + sysmon of all four) and a 415 px column; screenshots read
+  back; a faked SGR click reached the supervisor ("no running terminal
+  zone for a tab": none in that config).
+- Tests: sysmon_test 17 new (names, two ticks over a scratch /proc, the
+  three shapes as text and in a look, the click); full suite 5181/0 +
+  the new; SAN sysmon + top; lint 0 new, deps 0.
+- In the user's config: `{"widget": "sysmon", "show": ["cpu", "mem"],
+  "size": 36}` between viz and tray in both top bars (backup
+  config.json.bak-2026-10-09-sysmon); ctui-wm installed to ~/.local/bin,
+  the user reloaded; **user-confirmed ("looks good")**.
+- Then the full lint, clang fixed by the user (23.1.1): clang 23's new
+  findings -- four dead stores (`-Wunused-but-set-global`: files' button
+  width, photo's last pointer pixel, tray_test's change counter (the pure
+  remove never calls it), vptr's t0) removed; five unchecked test
+  `fopen`s (core.NonNullParamChecker) baselined with their kind -- and
+  35 files clang-format had never seen (written while it was broken:
+  ctui-top since c0, src/sys, the session-175 look work) formatted.
+  Committed: c5 A + B, then the lint pass on its own.
+
+Session 177, part 7: **ctop c5 A built** (notes/ctop.md "c5 plan").
+- PSI on the CPU box's title: "pressure 0.0 / 0.0 / 0.0" (cpu / memory
+  / io, some avg10, already collected since c0) after the uptime, added
+  only while it fits whole, so it's the first piece to go as the box
+  narrows (at 200 columns it's there, at 120 not); a kernel without PSI
+  shows none, a missing memory/io file "-". docs/top.md.
+- Installed: `install -m755 ctui-top ~/.local/bin/`; the .desktop was
+  already in ~/.local/share/applications (everything had been installed
+  at 11:34 that day).
+- `tools/memprobe.py bench top --headless`: ctui-top, then btop, each the
+  only thing in a kitty of its own (`--config NONE`, scratch
+  XDG_CONFIG/STATE, the same 2 s tick: `--every=2000` / `-u 2000`), 5 s
+  to settle, then CPU (schedstat) over 60 s. **ctui-top 0.52 % of a
+  core, RSS 36.3 MB (PSS 28.1); btop 4.21 %, RSS 41.4 MB**; their
+  kitties 0.13 % vs 0.29 % drawing them. btop has file capabilities
+  (cap_dac_read_search, cap_perfmon): non-dumpable, smaps root-only, so
+  `measure()` also sums VmRSS from status and the scenario compares RSS.
+  The kitten beside each kitty (~31 MB PSS) is kitty's own helper.
+  Logged to mem.jsonl.
+- `make lint`: cppcheck flagged tests/top_test.c's `ghost = *p` after a
+  `p && ...` assert (nullPointerRedundantCheck), now guarded. clang-format
+  didn't run: the system has a partial upgrade (clang 22.1.8 against
+  llvm-libs 23.1.1, libLLVM.so.22.1 gone), the user's to fix (`pacman
+  -Syu`); the diff checked for 80 columns by hand.
+  Tests: top 114/0.
+
 Session 177, part 5: **greyed items in the look, user-confirmed and
 committed** with ctui ea26cc3 pushed (the user's ask after c2:
 ctui-top's unreachable priorities looked like the rest). Cause:

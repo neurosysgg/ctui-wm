@@ -53,8 +53,8 @@ static void group(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                     .rows = r->rows,
                     .label = 1,
                     .label_cols = tw > 0 ? tw : 0};
-  int drawn = ctui_style_control(s, self, comp, r->row, r->col, r->cols, &g,
-                                 s->bg);
+  int drawn =
+      ctui_style_control(s, self, comp, r->row, r->col, r->cols, &g, s->bg);
   for (int y = 0; y < r->rows; y++) {
     for (int x = 0; x < r->cols; x++) {
       int top = y == 0, bot = y == r->rows - 1, lft = x == 0,
@@ -89,7 +89,7 @@ static void text_graph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
     int eighths = i >= 0 ? (v[i] * rows * 8 + 50) / 100 : 0;
     for (int y = 0; y < rows; y++) {
       int here = eighths - (rows - 1 - y) * 8;
-      uint32_t ch = here >= 8 ? 0x2588 /* █ */
+      uint32_t ch = here >= 8  ? 0x2588                  /* █ */
                     : here > 0 ? 0x2580 + (uint32_t)here /* ▁..▇ */
                     : y == rows - 1 && i >= 0 ? 0x2581
                                               : ' ';
@@ -222,12 +222,30 @@ static void cpu_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int o = snprintf(title, sizeof title, "CPU \xe2\x80\x94 %s",
                    pct_text(c->total.pct, p, sizeof p));
   if (c->package_c > -273) {
-    o += snprintf(title + o, sizeof title - (size_t)o, " \xc2\xb7 %.0f \xc2\xb0"
-                  "C", c->package_c);
+    o += snprintf(title + o, sizeof title - (size_t)o,
+                  " \xc2\xb7 %.0f \xc2\xb0"
+                  "C",
+                  c->package_c);
   }
-  snprintf(title + o, sizeof title - (size_t)o,
-           " \xc2\xb7 load %.2f %.2f %.2f \xc2\xb7 up %s", c->load[0],
-           c->load[1], c->load[2], up);
+  o += snprintf(title + o, sizeof title - (size_t)o,
+                " \xc2\xb7 load %.2f %.2f %.2f \xc2\xb7 up %s", c->load[0],
+                c->load[1], c->load[2], up);
+  /* PSI's some avg10 (cpu / memory / io) while it fits whole: the first
+   * thing to go when the box narrows */
+  if (c->psi_cpu >= 0) {
+    char psi[96], m[16] = "-", io[16] = "-";
+    if (c->psi_mem >= 0) {
+      snprintf(m, sizeof m, "%.1f", c->psi_mem);
+    }
+    if (c->psi_io >= 0) {
+      snprintf(io, sizeof io, "%.1f", c->psi_io);
+    }
+    snprintf(psi, sizeof psi, " \xc2\xb7 pressure %.1f / %s / %s", c->psi_cpu,
+             m, io);
+    if (ctui_utf8_width(title) + ctui_utf8_width(psi) + 2 <= r->cols - 4) {
+      snprintf(title + o, sizeof title - (size_t)o, "%s", psi);
+    }
+  }
   CTUI_WM_TOP_RECT in;
   group(self, comp, r, title, &in);
   if (in.rows < 2 || in.cols < 10) {
@@ -244,8 +262,10 @@ static void cpu_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int rest = in.col + in.cols - gx;
   int gw = c->ncores > 1 ? rest * 2 / 5 : rest;
   char head[96];
-  snprintf(head, sizeof head, "History \xc2\xb7 user %.0f %% \xc2\xb7 kernel "
-           "%.0f %%", c->total.user_pct < 0 ? 0 : c->total.user_pct,
+  snprintf(head, sizeof head,
+           "History \xc2\xb7 user %.0f %% \xc2\xb7 kernel "
+           "%.0f %%",
+           c->total.user_pct < 0 ? 0 : c->total.user_pct,
            c->total.system_pct < 0 ? 0 : c->total.system_pct);
   text(self, comp, in.row, gx, gw, head, st()->dim_fg);
   graph(self, comp, &g_lv_cpu, in.row + 1, gx, gw, in.rows - 1, g_cpu_hist.v,
@@ -267,7 +287,9 @@ static void gpu_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int o = snprintf(title, sizeof title, "GPU \xe2\x80\x94 %s", g->name);
   if (g->temp_c > -273) {
     o += snprintf(title + o, sizeof title - (size_t)o,
-                  " \xc2\xb7 %.0f \xc2\xb0" "C", g->temp_c);
+                  " \xc2\xb7 %.0f \xc2\xb0"
+                  "C",
+                  g->temp_c);
   }
   if (g_t.gpus.n > 1) {
     snprintf(title + o, sizeof title - (size_t)o, " \xc2\xb7 %d/%d (g)",
@@ -292,8 +314,7 @@ static void gpu_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     snprintf(head, sizeof head, "History \xc2\xb7 memory controller %.0f %%",
              g->mem_load < 0 ? 0 : g->mem_load);
     text(self, comp, in.row, gx, gw, head, st()->dim_fg);
-    graph(self, comp, &g_lv_gpu, in.row + 1, gx, gw, in.rows - 1,
-          g_gpu_hist.v,
+    graph(self, comp, &g_lv_gpu, in.row + 1, gx, gw, in.rows - 1, g_gpu_hist.v,
           g_gpu_mem_hist.count == g_gpu_hist.count ? g_gpu_mem_hist.v : NULL,
           g_gpu_hist.count);
   }
@@ -360,8 +381,10 @@ static void mem_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   struct {
     const char *name;
     unsigned long long v;
-  } rows[] = {{"Used", m->used},          {"Available", m->available},
-              {"Cache", m->cache},        {"Free", m->free},
+  } rows[] = {{"Used", m->used},
+              {"Available", m->available},
+              {"Cache", m->cache},
+              {"Free", m->free},
               {"Swap", m->swap_total - m->swap_free},
               {"zram", m->zram_used}};
   int nrows = (int)(sizeof rows / sizeof *rows) - (m->zram_orig ? 0 : 1);
@@ -443,8 +466,8 @@ static void net_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   const CTUI_WM_TOP_NET *n = ctui_wm_top_net_shown();
   char title[96];
   snprintf(title, sizeof title, "Network \xe2\x80\x94 %s%s",
-           n ? n->name : "none", g_t.nnets > 1 ? "  \xe2\x97\x82 \xe2\x96\xb8"
-                                               : "");
+           n ? n->name : "none",
+           g_t.nnets > 1 ? "  \xe2\x97\x82 \xe2\x96\xb8" : "");
   CTUI_WM_TOP_RECT in;
   group(self, comp, r, title, &in);
   if (!n || in.rows < 1 || in.cols < 10) {
@@ -483,11 +506,11 @@ static void net_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 static void procs_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                       const CTUI_WM_TOP_RECT *r) {
   char title[256];
-  int o = snprintf(title, sizeof title,
-                   "Processes \xe2\x80\x94 %d, %d running \xc2\xb7 by %s %s",
-                   g_t.nprocs, g_t.procs_running,
-                   ctui_wm_top_sort_name(g_pl.sort),
-                   g_pl.desc ? "\xe2\x96\xbc" : "\xe2\x96\xb2");
+  int o =
+      snprintf(title, sizeof title,
+               "Processes \xe2\x80\x94 %d, %d running \xc2\xb7 by %s %s",
+               g_t.nprocs, g_t.procs_running, ctui_wm_top_sort_name(g_pl.sort),
+               g_pl.desc ? "\xe2\x96\xbc" : "\xe2\x96\xb2");
   if (g_pl.own_only) {
     o += snprintf(title + o, sizeof title - (size_t)o, " \xc2\xb7 yours");
   }

@@ -2,7 +2,7 @@
  * tick), memory and the network. The CPU is cpu.c, disks disk.c,
  * processes procs.c. */
 #define _GNU_SOURCE
-#include "collect.h"
+#include "sys/collect.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -237,6 +237,18 @@ void ctui_wm_top_sample_nets(CTUI_WM_TOP *t, double dt_s) {
   t->nnets = v ? n : 0;
 }
 
+const CTUI_WM_TOP_NET *ctui_wm_top_busiest_net(const CTUI_WM_TOP *t) {
+  const CTUI_WM_TOP_NET *best = NULL;
+  for (int i = 0; i < t->nnets; i++) {
+    const CTUI_WM_TOP_NET *n = &t->nets[i];
+    if (strcmp(n->name, "lo") != 0 && n->up &&
+        (!best || n->rx + n->tx > best->rx + best->tx)) {
+      best = n;
+    }
+  }
+  return best ? best : t->nnets ? &t->nets[0] : NULL;
+}
+
 /* the GPUs */
 
 void ctui_wm_top_sample_gpus(CTUI_WM_TOP *t) {
@@ -245,8 +257,8 @@ void ctui_wm_top_sample_gpus(CTUI_WM_TOP *t) {
   }
   ctui_wm_top_gpus_sample(&t->gpus, t->root);
   for (int i = 0; i < t->nprocs; i++) {
-    const CTUI_WM_TOP_GPU_PROC *g = ctui_wm_top_gpu_proc(&t->gpus,
-                                                         t->procs[i].pid);
+    const CTUI_WM_TOP_GPU_PROC *g =
+        ctui_wm_top_gpu_proc(&t->gpus, t->procs[i].pid);
     t->procs[i].on_gpu = g != NULL;
     t->procs[i].gpu_mem = g ? g->vram : -1;
   }

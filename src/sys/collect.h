@@ -1,14 +1,16 @@
 #ifndef CTUI_WM_TOP_COLLECT_H
 #define CTUI_WM_TOP_COLLECT_H
 
-#include "gpu.h"
+#include "sys/gpu.h"
 
 #include <stddef.h>
 #include <sys/statvfs.h>
 
-/* ctui-top's collectors (notes/ctop.md c0): the machine's numbers from
- * /proc and /sys, read again each tick and turned into rates against the
- * tick before. Everything is read under `root` ("" = the real one), so
+/* The machine's numbers (notes/ctop.md c0), ctui-top's and the sysmon
+ * widget's (src/sys/ since c5): read from /proc and /sys again each tick
+ * and turned into rates against the tick before. (-Isrc puts this
+ * directory before libc's <sys/...>: never a file named like one of
+ * those here.) Everything is read under `root` ("" = the real one), so
  * the tests point it at a fixture tree (tests/data/proc/). Plain files,
  * parsed by hand: no libraries. */
 
@@ -39,7 +41,7 @@ typedef struct {
   CTUI_WM_TOP_CPU total;
   CTUI_WM_TOP_CPU *cores; /* cpu0..cpuN-1 (offline ones: online 0) */
   int ncores;
-  char chip[32]; /* the hwmon chip read for temperatures, "" = none */
+  char chip[32];    /* the hwmon chip read for temperatures, "" = none */
   double package_c; /* Tctl / "Package id 0" / the first one; < -273 none */
   CTUI_WM_TOP_SENSOR sensors[CTUI_WM_TOP_SENSORS];
   int nsensors;
@@ -53,18 +55,18 @@ typedef struct {
 typedef struct {
   unsigned long long total, free, available, buffers, cached, sreclaimable,
       shmem, swap_total, swap_free, swap_cached;
-  unsigned long long used;       /* total less available */
-  unsigned long long cache;      /* cached + sreclaimable - shmem (htop's) */
-  unsigned long long zram_orig;  /* what zram holds, uncompressed */
-  unsigned long long zram_used;  /* what that costs (mem_used_total) */
+  unsigned long long used;      /* total less available */
+  unsigned long long cache;     /* cached + sreclaimable - shmem (htop's) */
+  unsigned long long zram_orig; /* what zram holds, uncompressed */
+  unsigned long long zram_used; /* what that costs (mem_used_total) */
   int ok;
 } CTUI_WM_TOP_MEM;
 
 /* a mounted filesystem with a device under it */
 typedef struct {
-  char dev[128];   /* /dev/nvme0n1p2 as mounted */
-  char block[64];  /* its /proc/diskstats name (nvme0n1p2, dm-0), "" */
-  char path[256];  /* the mount point */
+  char dev[128];  /* /dev/nvme0n1p2 as mounted */
+  char block[64]; /* its /proc/diskstats name (nvme0n1p2, dm-0), "" */
+  char path[256]; /* the mount point */
   char fstype[32];
   unsigned long long size, free, avail; /* statvfs, bytes; avail = a user's */
   unsigned long long read_bytes, write_bytes; /* so far (diskstats) */
@@ -88,14 +90,14 @@ typedef struct {
   unsigned uid; /* the real one (status) */
   char state;   /* R S D Z T t I ... */
   int nice, threads;
-  int kthread;               /* a kernel thread (PF_KTHREAD) */
-  unsigned long long start;  /* clock ticks after boot: pid + start = it */
-  unsigned long long ticks;  /* utime + stime */
-  unsigned long long rss;    /* bytes */
+  int kthread;                 /* a kernel thread (PF_KTHREAD) */
+  unsigned long long start;    /* clock ticks after boot: pid + start = it */
+  unsigned long long ticks;    /* utime + stime */
+  unsigned long long rss;      /* bytes */
   long long io_read, io_write; /* bytes so far; -1 = not ours to read */
-  double cpu;                /* % of one core over the tick; -1 = new */
-  int on_gpu;                /* a GPU's driver lists it */
-  long long gpu_mem;         /* its VRAM; -1 unknown (or not on one) */
+  double cpu;                  /* % of one core over the tick; -1 = new */
+  int on_gpu;                  /* a GPU's driver lists it */
+  long long gpu_mem;           /* its VRAM; -1 unknown (or not on one) */
   double io_read_rate, io_write_rate; /* bytes/s; -1 = new or unreadable */
   char comm[64];
   char *cmdline; /* args joined by spaces; "" for kernel threads, zombies */
@@ -121,7 +123,7 @@ typedef struct {
   int nprocs;
   int procs_running; /* in state R */
   CTUI_WM_TOP_GPUS gpus;
-  int no_gpu; /* don't look for GPUs (a test of the rest) */
+  int no_gpu;        /* don't look for GPUs (a test of the rest) */
   int hwmon_scanned; /* the CPU chip is looked up once */
   char hwmon_dir[512];
 } CTUI_WM_TOP;
@@ -142,6 +144,10 @@ void ctui_wm_top_sample_nets(CTUI_WM_TOP *t, double dt_s);
 void ctui_wm_top_sample_procs(CTUI_WM_TOP *t, double dt_s);
 /* the GPUs, their processes marked (after sample_procs) */
 void ctui_wm_top_sample_gpus(CTUI_WM_TOP *t);
+
+/* the busiest interface (bytes so far) that's up and not lo, else the
+ * first; NULL with none */
+const CTUI_WM_TOP_NET *ctui_wm_top_busiest_net(const CTUI_WM_TOP *t);
 
 /* the process with this pid, or NULL (a binary search) */
 const CTUI_WM_TOP_PROC *ctui_wm_top_proc(const CTUI_WM_TOP *t, int pid);

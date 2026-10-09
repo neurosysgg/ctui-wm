@@ -6,11 +6,11 @@
  * (the processes), input.c (keys, mouse, the menu, help), props.c (a
  * process's Properties window). */
 
-#include "collect.h"
-#include "hist.h"
 #include "arrange.h"
-#include "procinfo.h"
 #include "plist.h"
+#include "procinfo.h"
+#include "sys/collect.h"
+#include "sys/hist.h"
 
 #include "app/appshell.h"
 #include "base/config.h"
@@ -28,11 +28,11 @@ extern CTUI_WM_APPSHELL g_sh;
 extern CTUI_WM_TOP g_t;
 extern CTUI_WM_TOP_PLIST g_pl;
 extern CTUI_TABLE g_table;
-extern unsigned g_shown;  /* 1 << CTUI_WM_TOP_BOX_* */
-extern int g_every_ms;    /* the tick */
-extern char g_net[32];    /* the interface the network box shows */
+extern unsigned g_shown; /* 1 << CTUI_WM_TOP_BOX_* */
+extern int g_every_ms;   /* the tick */
+extern char g_net[32];   /* the interface the network box shows */
 extern CTUI_WM_TOP_RECT g_box[CTUI_WM_TOP_BOXES];
-extern int g_filtering;   /* typing into the filter */
+extern int g_filtering; /* typing into the filter */
 extern CTUI_ENTRY g_filter;
 extern CTUI_DIALOG g_dlg;
 extern CTUI_POPMENU g_menu;
@@ -46,7 +46,7 @@ extern CTUI_WM_TOP_RING g_cpu_hist, g_cpu_kern, g_mem_hist;
 extern CTUI_WM_TOP_RING *g_core_hist; /* g_t.cpu.ncores of them */
 extern int g_core_hist_n;
 extern CTUI_WM_TOP_RATES g_rx, g_tx; /* g_net's */
-extern int g_gpu;                     /* the card the GPU box shows */
+extern int g_gpu;                    /* the card the GPU box shows */
 extern CTUI_WM_TOP_RING g_gpu_hist, g_gpu_mem_hist; /* its load, its memory
                                                      * controller's */
 

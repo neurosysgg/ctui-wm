@@ -136,9 +136,8 @@ static void prune_folds(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t) {
 }
 
 /* the subtree of i summed into *cpu / *rss (its kept processes) */
-static void branch_sum(const CTUI_WM_TOP *t, const int *first,
-                       const int *next, int i, double *cpu,
-                       unsigned long long *rss, int depth) {
+static void branch_sum(const CTUI_WM_TOP *t, const int *first, const int *next,
+                       int i, double *cpu, unsigned long long *rss, int depth) {
   const CTUI_WM_TOP_PROC *p = &t->procs[i];
   *cpu += p->cpu > 0 ? p->cpu : 0;
   *rss += p->rss;
@@ -158,8 +157,7 @@ static void build_tree(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t) {
   int *order = malloc((size_t)n * sizeof *order);
   int *stack = malloc((size_t)n * sizeof *stack);
   unsigned char *keep = calloc((size_t)n, 1), *match = calloc((size_t)n, 1);
-  if (!par || !first || !next || !tail || !order || !stack || !keep ||
-      !match) {
+  if (!par || !first || !next || !tail || !order || !stack || !keep || !match) {
     goto out;
   }
   for (int i = 0; i < n; i++) {
@@ -303,14 +301,14 @@ void ctui_wm_top_plist_guides(const CTUI_WM_TOP_PLIST *pl, int row, char *out,
   }
   if (o + 8 < cap) {
     snprintf(out + o, cap - o, "%s",
-             r->kids ? (r->folded ? "\xe2\x96\xb8 " : "\xe2\x96\xbe ")
+             r->kids    ? (r->folded ? "\xe2\x96\xb8 " : "\xe2\x96\xbe ")
              : r->depth ? "\xe2\x94\x80 "
                         : "");
   }
 }
 
-int ctui_wm_top_plist_fold(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t,
-                           int row, int fold) {
+int ctui_wm_top_plist_fold(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t, int row,
+                           int fold) {
   if (!pl->tree || row < 0 || row >= pl->count || !pl->info[row].kids ||
       pl->info[row].folded == !!fold) {
     return 0;

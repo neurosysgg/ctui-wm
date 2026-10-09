@@ -35,8 +35,7 @@ static const CTUI_STYLE *st(void) { return &g_sh.style; }
 
 static void sample(void) {
   const CTUI_WM_TOP_PROC *p = ctui_wm_top_proc(&g_t, g_pid);
-  if (!p || p->start != g_start ||
-      ctui_wm_top_details(&g_t, p, &g_det) != 0) {
+  if (!p || p->start != g_start || ctui_wm_top_details(&g_t, p, &g_det) != 0) {
     g_gone = 1;
     return;
   }
@@ -74,7 +73,9 @@ static void end_process(void) {
   }
 }
 
-static void tab_step(int step) { g_tab = ((g_tab + step) % TABS + TABS) % TABS; }
+static void tab_step(int step) {
+  g_tab = ((g_tab + step) % TABS + TABS) % TABS;
+}
 
 int ctui_wm_top_props_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   switch (kp->type) {
@@ -126,8 +127,7 @@ int ctui_wm_top_props_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
 /* "label    value" on a line of the page */
 static void line(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
                  int w, const char *label, const char *value) {
-  ctui_widget_puts_cut(self, comp, row, col, label, 12, st()->dim_fg,
-                       st()->bg);
+  ctui_widget_puts_cut(self, comp, row, col, label, 12, st()->dim_fg, st()->bg);
   ctui_widget_puts_cut(self, comp, row, col + 13, value, w - 13, st()->fg,
                        st()->bg);
 }
@@ -212,8 +212,9 @@ static void graph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, CTUI_DRAWN_LIVE *lv,
     int e = i >= 0 ? (v[i] * rows * 8 + 50) / 100 : 0;
     for (int y = 0; y < rows; y++) {
       int here = e - (rows - 1 - y) * 8;
-      uint32_t ch = here >= 8 ? 0x2588 : here > 0 ? 0x2580 + (uint32_t)here
-                                                  : ' ';
+      uint32_t ch = here >= 8  ? 0x2588
+                    : here > 0 ? 0x2580 + (uint32_t)here
+                               : ' ';
       ctui_widget_putc(self, comp, row + y, col + x, ch, CTUI_COLOR_GREEN,
                        st()->bg);
     }
@@ -228,14 +229,14 @@ static void performance(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
     return;
   }
   /* CPU on a scale of whole cores (100, 200, 500 %...); memory on its own */
-  double cs = ctui_wm_top_scale(&g_cpu, NULL, gw * 2, 100, g_cpu_pct, NULL,
-                                &shown);
+  double cs =
+      ctui_wm_top_scale(&g_cpu, NULL, gw * 2, 100, g_cpu_pct, NULL, &shown);
   snprintf(v, sizeof v, "CPU %.0f %% of a core (scale %.0f %%)",
            g_last.cpu < 0 ? 0 : g_last.cpu, cs);
   ctui_widget_puts_cut(self, comp, row, col, v, w, st()->dim_fg, st()->bg);
   graph(self, comp, &g_lv_cpu, row + 1, col, gw, gh, g_cpu_pct, shown);
-  double ms = ctui_wm_top_scale(&g_mem, NULL, gw * 2, 1 << 20, g_mem_pct, NULL,
-                                &shown);
+  double ms =
+      ctui_wm_top_scale(&g_mem, NULL, gw * 2, 1 << 20, g_mem_pct, NULL, &shown);
   ctui_wm_top_bytes((double)g_last.rss, a, sizeof a);
   ctui_wm_top_bytes(ms, b, sizeof b);
   snprintf(v, sizeof v, "Memory %s (scale %s)", a, b);
@@ -261,7 +262,8 @@ static void io(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
                          st()->dim_fg, st()->bg);
     return;
   }
-  line(self, comp, row++, col, w, "Disk read", bytes_or(p->io_read, a, sizeof a));
+  line(self, comp, row++, col, w, "Disk read",
+       bytes_or(p->io_read, a, sizeof a));
   line(self, comp, row++, col, w, "Disk written",
        bytes_or(p->io_write, a, sizeof a));
   if (p->io_read_rate >= 0) {
@@ -272,7 +274,8 @@ static void io(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
     line(self, comp, row++, col, w, "Now", v);
   }
   row++;
-  line(self, comp, row++, col, w, "All read", bytes_or(g_det.rchar, a, sizeof a));
+  line(self, comp, row++, col, w, "All read",
+       bytes_or(g_det.rchar, a, sizeof a));
   line(self, comp, row++, col, w, "All written",
        bytes_or(g_det.wchar, a, sizeof a));
   snprintf(v, sizeof v, "%lld reads, %lld writes", g_det.syscr, g_det.syscw);
@@ -286,7 +289,8 @@ static void io(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
 static void button(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
                    int cols, const char *label, int off) {
   CTUI_CONTROL c = {.kind = CTUI_CONTROL_BUTTON, .disabled = off};
-  int drawn = ctui_style_control(st(), self, comp, row, col, cols, &c, st()->bg);
+  int drawn =
+      ctui_style_control(st(), self, comp, row, col, cols, &c, st()->bg);
   char t[64];
   snprintf(t, sizeof t, drawn ? "%s" : "[ %s ]", label);
   int tw = ctui_utf8_width(t);
@@ -319,7 +323,10 @@ void ctui_wm_top_props_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     CTUI_CONTROL c = {.kind = CTUI_CONTROL_TAB, .value = i == g_tab};
     int drawn = ctui_style_control(st(), self, comp, tr, tx, tw, &c, st()->bg);
     char t[32];
-    snprintf(t, sizeof t, drawn ? " %s " : i == g_tab ? "[%s]" : " %s ",
+    snprintf(t, sizeof t,
+             drawn        ? " %s "
+             : i == g_tab ? "[%s]"
+                          : " %s ",
              TAB_NAMES[i]);
     ctui_widget_puts_cut(self, comp, tr, tx, t, tw,
                          i == g_tab ? st()->title_fg : st()->fg, st()->bg);

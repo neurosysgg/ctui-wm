@@ -22,6 +22,7 @@ const CTUI_WM_WIDGET_KIND ctui_wm_widget_kinds[] = {
     {"bluetooth", "Bluetooth devices", NULL, NULL},
     {"devices", "removable drives", NULL, NULL},
     {"clipboard", "the clipboard history", NULL, NULL},
+    {"sysmon", "CPU, memory, GPU, network at a glance", NULL, NULL},
     {"weather", "open-meteo's forecast", "location",
      "Where: a place name (\"Springfield, US\" picks among namesakes)."},
     {"viz", "the audio visualizer (plugin)", NULL, NULL},

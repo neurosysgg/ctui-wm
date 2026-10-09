@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_TOP_ACT_H
 #define CTUI_WM_TOP_ACT_H
 
-#include "collect.h"
+#include "sys/collect.h"
 
 #include <stddef.h>
 

@@ -4,16 +4,17 @@
  * going backwards), then the real machine once. */
 #define _GNU_SOURCE
 
+#include "sys/collect.h"
+#include "sys/hist.h"
 #include "top/act.h"
 #include "top/arrange.h"
-#include "top/procinfo.h"
-#include "top/collect.h"
-#include "top/hist.h"
 #include "top/plist.h"
+#include "top/procinfo.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
@@ -22,7 +23,6 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <dirent.h>
 #include <unistd.h>
 
 static char g_root[] = "/tmp/ctui-wm-top-XXXXXX";
@@ -98,17 +98,16 @@ static int near(double a, double b) { return a > b - 0.01 && a < b + 0.01; }
 
 static void parsers(void) {
   CTUI_WM_TOP_CPU c;
-  CTUI_TEST_ASSERT(ctui_wm_top_parse_cpu_line(
-                       "cpu  10 1 5 80 4 0 0 0 7 0\n", &c) == -1 &&
-                       c.user == 10 && c.nice == 1 && c.idle == 80 &&
-                       c.iowait == 4 && c.pct == -1 && c.online,
-                   "the total line; guest (7) isn't added again");
+  CTUI_TEST_ASSERT(
+      ctui_wm_top_parse_cpu_line("cpu  10 1 5 80 4 0 0 0 7 0\n", &c) == -1 &&
+          c.user == 10 && c.nice == 1 && c.idle == 80 && c.iowait == 4 &&
+          c.pct == -1 && c.online,
+      "the total line; guest (7) isn't added again");
   CTUI_TEST_ASSERT(ctui_wm_top_parse_cpu_line("cpu12 1 2 3 4\n", &c) == 12 &&
                        c.idle == 4 && c.steal == 0,
                    "a core, old kernels' four fields");
   CTUI_TEST_ASSERT(ctui_wm_top_parse_cpu_line("intr 5 6\n", &c) == -2 &&
-                       ctui_wm_top_parse_cpu_line("cpux 1 2 3 4\n", &c) ==
-                           -2 &&
+                       ctui_wm_top_parse_cpu_line("cpux 1 2 3 4\n", &c) == -2 &&
                        ctui_wm_top_parse_cpu_line("cpu0 1 2\n", &c) == -2,
                    "not a cpu line");
 
@@ -314,15 +313,14 @@ static void fixture(void) {
   CTUI_TEST_ASSERT(c->ncores == 2 && c->total.pct == -1 &&
                        c->cores[0].pct == -1,
                    "two cores, no rates on the first tick");
-  CTUI_TEST_ASSERT(!strcmp(c->chip, "coretemp") && c->nsensors == 3 &&
-                       near(c->package_c, 61) &&
-                       c->cores[0].sensor == 1 && near(c->cores[0].temp_c, 55) &&
-                       c->cores[1].sensor == 2 &&
-                       near(c->cores[1].temp_c, 57.5) &&
-                       near(c->total.temp_c, 61),
-                   "coretemp found by name (not the first hwmon), its "
-                   "sparse sensors, each core's by core_id (%s %d %.1f)",
-                   c->chip, c->nsensors, c->package_c);
+  CTUI_TEST_ASSERT(
+      !strcmp(c->chip, "coretemp") && c->nsensors == 3 &&
+          near(c->package_c, 61) && c->cores[0].sensor == 1 &&
+          near(c->cores[0].temp_c, 55) && c->cores[1].sensor == 2 &&
+          near(c->cores[1].temp_c, 57.5) && near(c->total.temp_c, 61),
+      "coretemp found by name (not the first hwmon), its "
+      "sparse sensors, each core's by core_id (%s %d %.1f)",
+      c->chip, c->nsensors, c->package_c);
   CTUI_TEST_ASSERT(c->cores[0].freq_mhz == 3600 && c->cores[1].freq_mhz == 0,
                    "clock per core, 0 where cpufreq has none");
   CTUI_TEST_ASSERT(near(c->load[0], 0.5) && near(c->load[2], 0.1) &&
@@ -331,9 +329,9 @@ static void fixture(void) {
                    "load, uptime, pressure (memory's file missing: -1)");
 
   const CTUI_WM_TOP_MEM *m = &t.mem;
-  CTUI_TEST_ASSERT(m->ok && m->total == 1000 * 1024 &&
-                       m->used == 400 * 1024 && m->cache == 320 * 1024 &&
-                       m->buffers == 50 * 1024 && m->swap_total == 500 * 1024 &&
+  CTUI_TEST_ASSERT(m->ok && m->total == 1000 * 1024 && m->used == 400 * 1024 &&
+                       m->cache == 320 * 1024 && m->buffers == 50 * 1024 &&
+                       m->swap_total == 500 * 1024 &&
                        m->swap_free == 400 * 1024 && m->zram_orig == 4096 &&
                        m->zram_used == 2048,
                    "memory: used = total - available, cache = cached + "
@@ -348,23 +346,20 @@ static void fixture(void) {
                    "skipped), the escaped path, /dev/mapper's link to dm-0 "
                    "(%d)",
                    t.ndisks);
-  CTUI_TEST_ASSERT(t.disks[1].size == 409600 && t.disks[1].free == 204800 &&
-                       t.disks[1].avail == 163840 &&
-                       t.disks[0].size == 1024000 &&
-                       t.disks[0].read_bytes == 2000 * 512 &&
-                       t.disks[0].read_rate == -1,
-                   "space from statvfs; diskstats' sectors are 512 bytes");
+  CTUI_TEST_ASSERT(
+      t.disks[1].size == 409600 && t.disks[1].free == 204800 &&
+          t.disks[1].avail == 163840 && t.disks[0].size == 1024000 &&
+          t.disks[0].read_bytes == 2000 * 512 && t.disks[0].read_rate == -1,
+      "space from statvfs; diskstats' sectors are 512 bytes");
 
   CTUI_TEST_ASSERT(t.nnets == 2 && !strcmp(t.nets[1].name, "eth0") &&
                        t.nets[1].rx == 5000 && t.nets[1].tx == 2000 &&
-                       t.nets[1].up && t.nets[0].up &&
-                       t.nets[1].rx_rate == -1,
+                       t.nets[1].up && t.nets[0].up && t.nets[1].rx_rate == -1,
                    "interfaces, their counters and state (lo's unknown "
                    "counts as up)");
 
   CTUI_TEST_ASSERT(t.nprocs == 4 && t.procs_running == 1,
-                   "four processes (500's files gone: skipped): %d",
-                   t.nprocs);
+                   "four processes (500's files gone: skipped): %d", t.nprocs);
   const CTUI_WM_TOP_PROC *p = ctui_wm_top_proc(&t, 1);
   CTUI_TEST_ASSERT(p && p->uid == 1000 && p->rss == 25 * 4096 &&
                        !strcmp(p->cmdline, "/sbin/init splash") &&
@@ -391,7 +386,7 @@ static void fixture(void) {
                        d.vm_swap == 4 * 1024 && d.rchar == 1 && d.syscw == 4,
                    "details: exe and folder, its unit, started (boot time + "
                    "start), open files, memory peaks, I/O counts");
-  CTUI_WM_TOP_PROC ghost = *p;
+  CTUI_WM_TOP_PROC ghost = p ? *p : (CTUI_WM_TOP_PROC){.pid = 1};
   ghost.start = 999;
   CTUI_TEST_ASSERT(ctui_wm_top_details(&t, &ghost, &d) == -1,
                    "details of a process that's another now: none");
@@ -413,19 +408,16 @@ static void fixture(void) {
   CTUI_TEST_ASSERT(near(c->total.pct, 75) && near(c->total.user_pct, 50) &&
                        near(c->total.system_pct, 25) &&
                        near(c->total.iowait_pct, 5) &&
-                       near(c->cores[0].pct, 100) &&
-                       near(c->cores[1].pct, 50),
+                       near(c->cores[0].pct, 100) && near(c->cores[1].pct, 50),
                    "CPU over the tick: total %.1f, cores %.1f %.1f",
                    c->total.pct, c->cores[0].pct, c->cores[1].pct);
   CTUI_TEST_ASSERT(t.nnets == 1 && t.nets[0].rx_rate == 2000 &&
                        t.nets[0].tx_rate == 0,
                    "net rates; a counter gone backwards counts 0");
-  CTUI_TEST_ASSERT(t.disks[0].read_rate == 2048 &&
-                       t.disks[0].write_rate == 0 &&
+  CTUI_TEST_ASSERT(t.disks[0].read_rate == 2048 && t.disks[0].write_rate == 0 &&
                        near(t.disks[0].busy_pct, 50),
                    "disk rates and busy time (%.1f)", t.disks[0].busy_pct);
-  CTUI_TEST_ASSERT(t.nprocs == 3 && !ctui_wm_top_proc(&t, 2),
-                   "a process gone");
+  CTUI_TEST_ASSERT(t.nprocs == 3 && !ctui_wm_top_proc(&t, 2), "a process gone");
   p = ctui_wm_top_proc(&t, 1);
   CTUI_TEST_ASSERT(p && near(p->cpu, 50) && p->io_read_rate == 4096 &&
                        p->io_write_rate == 512 && p->uid == 1000,
@@ -473,7 +465,8 @@ static void history(void) {
     ctui_wm_top_ring_push(&r, i % 100);
   }
   CTUI_TEST_ASSERT(r.count == CTUI_WM_TOP_HIST &&
-                       r.v[CTUI_WM_TOP_HIST - 1] == (CTUI_WM_TOP_HIST + 4) % 100,
+                       r.v[CTUI_WM_TOP_HIST - 1] ==
+                           (CTUI_WM_TOP_HIST + 4) % 100,
                    "full: the oldest goes, the newest at the end");
 
   CTUI_WM_TOP_RATES rx = {0}, tx = {0};
@@ -490,15 +483,15 @@ static void history(void) {
                    scale);
   CTUI_WM_TOP_RATES quiet = {0};
   ctui_wm_top_rates_push(&quiet, 0);
-  CTUI_TEST_ASSERT(ctui_wm_top_scale(&quiet, NULL, 10, 1024, a, NULL,
-                                     &shown) == 1024 &&
+  CTUI_TEST_ASSERT(ctui_wm_top_scale(&quiet, NULL, 10, 1024, a, NULL, &shown) ==
+                           1024 &&
                        a[0] == 0,
                    "nothing moving: the floor");
   for (int i = 0; i < 30; i++) {
     ctui_wm_top_rates_push(&quiet, i == 0 ? 1e6 : 10);
   }
-  CTUI_TEST_ASSERT(ctui_wm_top_scale(&quiet, NULL, 10, 1024, a, NULL,
-                                     &shown) == 1024,
+  CTUI_TEST_ASSERT(ctui_wm_top_scale(&quiet, NULL, 10, 1024, a, NULL, &shown) ==
+                       1024,
                    "a peak out of the window no longer counts");
 
   char s[32];
@@ -535,9 +528,9 @@ static void arrangement(void) {
   CTUI_TEST_ASSERT(cpu->row == 0 && cpu->rows == 21 && cpu->cols == 200,
                    "CPU across the top third (%d rows)", cpu->rows);
   CTUI_TEST_ASSERT(mem->row == 21 && mem->rows == 8 && dk->row == 29 &&
-                       dk->rows == 5 && net->row == 34 &&
-                       net->rows == 26 && mem->cols == 84 &&
-                       pr->col == 84 && pr->cols == 116 && pr->rows == 39,
+                       dk->rows == 5 && net->row == 34 && net->rows == 26 &&
+                       mem->cols == 84 && pr->col == 84 && pr->cols == 116 &&
+                       pr->rows == 39,
                    "memory, the disks (as many rows as they need) and the "
                    "network on the left, the processes on the right "
                    "(%d %d %d / %d %d)",
@@ -571,15 +564,35 @@ static void process_rows(void) {
   CTUI_WM_TOP t;
   memset(&t, 0, sizeof t);
   CTUI_WM_TOP_PROC procs[5] = {
-      {.pid = 1, .uid = 0, .cpu = 0.5, .rss = 900, .comm = "init",
+      {.pid = 1,
+       .uid = 0,
+       .cpu = 0.5,
+       .rss = 900,
+       .comm = "init",
        .cmdline = "/sbin/init"},
-      {.pid = 20, .uid = 1000, .cpu = 30, .rss = 100, .comm = "zen",
+      {.pid = 20,
+       .uid = 1000,
+       .cpu = 30,
+       .rss = 100,
+       .comm = "zen",
        .cmdline = "/opt/zen/zen -contentproc"},
-      {.pid = 30, .uid = 1000, .cpu = 30, .rss = 500, .comm = "kitty",
+      {.pid = 30,
+       .uid = 1000,
+       .cpu = 30,
+       .rss = 500,
+       .comm = "kitty",
        .cmdline = "kitty"},
-      {.pid = 40, .uid = 2000, .cpu = 90, .rss = 50, .comm = "Build",
+      {.pid = 40,
+       .uid = 2000,
+       .cpu = 90,
+       .rss = 50,
+       .comm = "Build",
        .cmdline = "make -j16"},
-      {.pid = 50, .uid = 0, .cpu = -1, .rss = 10, .comm = "kworker",
+      {.pid = 50,
+       .uid = 0,
+       .cpu = -1,
+       .rss = 10,
+       .comm = "kworker",
        .cmdline = ""},
   };
   t.procs = procs;
@@ -653,12 +666,11 @@ static void process_rows(void) {
   pl.own_only = 1;
   ctui_wm_top_plist_build(&pl, &t);
   CTUI_TEST_ASSERT(pl.count == 2, "your own only");
-  CTUI_TEST_ASSERT(ctui_wm_top_sort_parse("threads") ==
-                           CTUI_WM_TOP_SORT_THREADS &&
-                       ctui_wm_top_sort_parse("x") == -1 &&
-                       !strcmp(ctui_wm_top_sort_name(CTUI_WM_TOP_SORT_IO),
-                               "io"),
-                   "sort names");
+  CTUI_TEST_ASSERT(
+      ctui_wm_top_sort_parse("threads") == CTUI_WM_TOP_SORT_THREADS &&
+          ctui_wm_top_sort_parse("x") == -1 &&
+          !strcmp(ctui_wm_top_sort_name(CTUI_WM_TOP_SORT_IO), "io"),
+      "sort names");
   ctui_wm_top_plist_free(&pl);
 }
 
@@ -667,13 +679,48 @@ static void tree_rows(void) {
   memset(&t, 0, sizeof t);
   /* sorted by pid, as the collector keeps them */
   CTUI_WM_TOP_PROC procs[] = {
-      {.pid = 1, .ppid = 0, .cpu = 1, .rss = 10, .comm = "init", .cmdline = "init"},
-      {.pid = 2, .ppid = 0, .cpu = 0, .rss = 0, .comm = "kthreadd", .cmdline = ""},
-      {.pid = 10, .ppid = 1, .cpu = 2, .rss = 100, .comm = "shell", .cmdline = "zsh"},
-      {.pid = 11, .ppid = 1, .cpu = 3, .rss = 200, .comm = "daemon", .cmdline = "d"},
-      {.pid = 20, .ppid = 10, .cpu = 40, .rss = 1000, .comm = "make", .cmdline = "make"},
-      {.pid = 30, .ppid = 2, .cpu = 0, .rss = 0, .comm = "kworker", .cmdline = ""},
-      {.pid = 99, .ppid = 77, .cpu = 0, .rss = 5, .comm = "orphan", .cmdline = "o"},
+      {.pid = 1,
+       .ppid = 0,
+       .cpu = 1,
+       .rss = 10,
+       .comm = "init",
+       .cmdline = "init"},
+      {.pid = 2,
+       .ppid = 0,
+       .cpu = 0,
+       .rss = 0,
+       .comm = "kthreadd",
+       .cmdline = ""},
+      {.pid = 10,
+       .ppid = 1,
+       .cpu = 2,
+       .rss = 100,
+       .comm = "shell",
+       .cmdline = "zsh"},
+      {.pid = 11,
+       .ppid = 1,
+       .cpu = 3,
+       .rss = 200,
+       .comm = "daemon",
+       .cmdline = "d"},
+      {.pid = 20,
+       .ppid = 10,
+       .cpu = 40,
+       .rss = 1000,
+       .comm = "make",
+       .cmdline = "make"},
+      {.pid = 30,
+       .ppid = 2,
+       .cpu = 0,
+       .rss = 0,
+       .comm = "kworker",
+       .cmdline = ""},
+      {.pid = 99,
+       .ppid = 77,
+       .cpu = 0,
+       .rss = 5,
+       .comm = "orphan",
+       .cmdline = "o"},
   };
   for (int i = 0; i < 7; i++) {
     procs[i].start = (unsigned long long)procs[i].pid * 10;
@@ -695,13 +742,15 @@ static void tree_rows(void) {
                        "an orphan its own root");
   char g[64];
   ctui_wm_top_plist_guides(&pl, 2, g, sizeof g);
-  CTUI_TEST_ASSERT(!strcmp(g, "\xe2\x94\x82 \xe2\x94\x94\xe2\x94\x80\xe2\x94\x80 "),
-                   "guides: the parent's line goes on below, its own └─ (%s)", g);
+  CTUI_TEST_ASSERT(
+      !strcmp(g, "\xe2\x94\x82 \xe2\x94\x94\xe2\x94\x80\xe2\x94\x80 "),
+      "guides: the parent's line goes on below, its own └─ (%s)", g);
   ctui_wm_top_plist_guides(&pl, 3, g, sizeof g);
   CTUI_TEST_ASSERT(!strcmp(g, "\xe2\x94\x94\xe2\x94\x80\xe2\x94\x80 "),
                    "the last child: └─ (%s)", g);
   ctui_wm_top_plist_guides(&pl, 0, g, sizeof g);
-  CTUI_TEST_ASSERT(!strcmp(g, "\xe2\x96\xbe "), "a root with children: ▾ (%s)", g);
+  CTUI_TEST_ASSERT(!strcmp(g, "\xe2\x96\xbe "), "a root with children: ▾ (%s)",
+                   g);
   ctui_wm_top_plist_guides(&pl, 6, g, sizeof g);
   CTUI_TEST_ASSERT(!g[0], "a root without: nothing");
   CTUI_TEST_ASSERT(ctui_wm_top_plist_parent(&pl, 2) == 1 &&
@@ -834,8 +883,8 @@ static void actions(void) {
   int floor = ctui_wm_top_nice_floor();
   int r = ctui_wm_top_renice(NULL, pid, start, -5);
   CTUI_TEST_ASSERT(floor <= -5 ? r == 0 : r == EACCES,
-                   "a higher one only within RLIMIT_NICE (floor %d: %s)",
-                   floor, ctui_wm_top_act_error(r));
+                   "a higher one only within RLIMIT_NICE (floor %d: %s)", floor,
+                   ctui_wm_top_act_error(r));
   CTUI_TEST_ASSERT(ctui_wm_top_signal(NULL, pid, start, SIGTERM) == 0,
                    "TERM to the right process");
   int status = 0;
@@ -932,12 +981,21 @@ static int f_cprocs(CTUI_WM_TOP_NVML_DEV d, unsigned int *n,
 }
 
 static void gpus(void) {
-  static const CTUI_WM_TOP_NVML fake = {
-      .init = f_ok,     .shutdown = f_ok,   .count = f_count,
-      .handle = f_handle, .name = f_name,   .util = f_util,
-      .mem = f_mem,     .mem2 = f_mem2,     .temp = f_temp,
-      .power = f_power, .limit = f_limit,   .clock = f_clock,
-      .fan = f_nofan,   .gprocs = f_gprocs, .cprocs = f_cprocs};
+  static const CTUI_WM_TOP_NVML fake = {.init = f_ok,
+                                        .shutdown = f_ok,
+                                        .count = f_count,
+                                        .handle = f_handle,
+                                        .name = f_name,
+                                        .util = f_util,
+                                        .mem = f_mem,
+                                        .mem2 = f_mem2,
+                                        .temp = f_temp,
+                                        .power = f_power,
+                                        .limit = f_limit,
+                                        .clock = f_clock,
+                                        .fan = f_nofan,
+                                        .gprocs = f_gprocs,
+                                        .cprocs = f_cprocs};
   /* put() writes under g_root: a root of its own there, the template
    * back afterwards for the fixture */
   char saved[sizeof g_root];
@@ -963,31 +1021,30 @@ static void gpus(void) {
   g.nvml = &fake;
   ctui_wm_top_gpus_sample(&g, root);
   const CTUI_WM_TOP_GPU *n = &g.gpu[0], *a = &g.gpu[1];
-  CTUI_TEST_ASSERT(g.n == 2 && !strcmp(n->kind, "nvidia") &&
-                       !strcmp(n->name, "Fake RTX") && n->load == 33 &&
-                       n->mem_load == 12 && n->temp_c == 48 &&
-                       near(n->power_w, 33.94) && n->power_limit_w == 310 &&
-                       n->clock_mhz == 225 && n->mem_clock_mhz == 810 &&
-                       n->fan_pct == -1,
-                   "NVML: the card's numbers; no fan: unknown (%d cards)",
-                   g.n);
+  CTUI_TEST_ASSERT(
+      g.n == 2 && !strcmp(n->kind, "nvidia") && !strcmp(n->name, "Fake RTX") &&
+          n->load == 33 && n->mem_load == 12 && n->temp_c == 48 &&
+          near(n->power_w, 33.94) && n->power_limit_w == 310 &&
+          n->clock_mhz == 225 && n->mem_clock_mhz == 810 && n->fan_pct == -1,
+      "NVML: the card's numbers; no fan: unknown (%d cards)", g.n);
   CTUI_TEST_ASSERT(n->vram_used == 868ll << 20 && n->vram_total == 8ll << 30 &&
-                       g_mem2_version == (unsigned)sizeof(CTUI_WM_TOP_NVML_MEM2) +
-                                             (2u << 24),
+                       g_mem2_version ==
+                           (unsigned)sizeof(CTUI_WM_TOP_NVML_MEM2) + (2u << 24),
                    "VRAM from the v2 call (the reserved part not \"used\", as "
                    "nvidia-smi), its version stamped");
   const CTUI_WM_TOP_GPU_PROC *p1 = ctui_wm_top_gpu_proc(&g, 1),
                              *p3 = ctui_wm_top_gpu_proc(&g, 300);
-  CTUI_TEST_ASSERT(g.nprocs == 2 && p1 && p1->vram == (64ll << 20) + (1ll << 30) &&
-                       p3 && p3->vram == -1 && !ctui_wm_top_gpu_proc(&g, 2),
+  CTUI_TEST_ASSERT(g.nprocs == 2 && p1 &&
+                       p1->vram == (64ll << 20) + (1ll << 30) && p3 &&
+                       p3->vram == -1 && !ctui_wm_top_gpu_proc(&g, 2),
                    "its processes: graphics and compute summed, \"not "
                    "available\" unknown");
-  CTUI_TEST_ASSERT(!strcmp(a->kind, "amdgpu") && !strcmp(a->name, "Radeon Fake") &&
-                       a->load == 57 && a->mem_load == 20 &&
-                       a->vram_used == 1ll << 30 && a->vram_total == 16ll << 30 &&
-                       near(a->temp_c, 61) && near(a->power_w, 45) &&
-                       near(a->power_limit_w, 200) && a->clock_mhz == 2100 &&
-                       a->fan_pct == 50,
+  CTUI_TEST_ASSERT(!strcmp(a->kind, "amdgpu") &&
+                       !strcmp(a->name, "Radeon Fake") && a->load == 57 &&
+                       a->mem_load == 20 && a->vram_used == 1ll << 30 &&
+                       a->vram_total == 16ll << 30 && near(a->temp_c, 61) &&
+                       near(a->power_w, 45) && near(a->power_limit_w, 200) &&
+                       a->clock_mhz == 2100 && a->fan_pct == 50,
                    "amdgpu over sysfs: its card (not the connector, not "
                    "the Intel one), hwmon's numbers");
   ctui_wm_top_gpus_sample(&g, root);
@@ -1003,14 +1060,13 @@ static void gpus(void) {
   /* the GPU box beside the CPU, a third */
   CTUI_WM_TOP_RECT b[CTUI_WM_TOP_BOXES];
   ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL, 3, b);
-  CTUI_TEST_ASSERT(b[CTUI_WM_TOP_BOX_CPU].cols == 140 &&
-                       b[CTUI_WM_TOP_BOX_GPU].col == 140 &&
-                       b[CTUI_WM_TOP_BOX_GPU].cols == 70 &&
-                       b[CTUI_WM_TOP_BOX_GPU].rows ==
-                           b[CTUI_WM_TOP_BOX_CPU].rows,
-                   "the GPU beside the CPU: a third of the top band");
-  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL & ~(1u << CTUI_WM_TOP_BOX_CPU),
-                     3, b);
+  CTUI_TEST_ASSERT(
+      b[CTUI_WM_TOP_BOX_CPU].cols == 140 && b[CTUI_WM_TOP_BOX_GPU].col == 140 &&
+          b[CTUI_WM_TOP_BOX_GPU].cols == 70 &&
+          b[CTUI_WM_TOP_BOX_GPU].rows == b[CTUI_WM_TOP_BOX_CPU].rows,
+      "the GPU beside the CPU: a third of the top band");
+  ctui_wm_top_layout(60, 210,
+                     CTUI_WM_TOP_SHOW_ALL & ~(1u << CTUI_WM_TOP_BOX_CPU), 3, b);
   CTUI_TEST_ASSERT(!b[CTUI_WM_TOP_BOX_CPU].rows &&
                        b[CTUI_WM_TOP_BOX_GPU].col == 0 &&
                        b[CTUI_WM_TOP_BOX_GPU].cols == 210,

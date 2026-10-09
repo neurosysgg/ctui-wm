@@ -3,8 +3,8 @@
 
 /* ctui-top's boxes over the screen, btop's arrangement: the CPU across
  * the top (the GPU beside it, a third), memory, disks and the network
- * stacked on the left below it, the processes on the right. A box toggled off gives its room to the
- * others; one with no room left has rows 0. */
+ * stacked on the left below it, the processes on the right. A box toggled off
+ * gives its room to the others; one with no room left has rows 0. */
 
 enum {
   CTUI_WM_TOP_BOX_CPU,

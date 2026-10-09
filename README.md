@@ -122,6 +122,9 @@ is:
 - `src/compositor/`: the compositor seam (outputs, window list with its
   KWin / wlroots / sway backends, the Wayland clipboard)
 - `src/launcher/`: the launcher's completion, zsh capture, `ctui-wm run`
+- `src/sys/`: the machine's numbers from `/proc` and `/sys` (CPU, memory,
+  disks, network, processes, GPUs; histories): ctui-top's and the
+  `sysmon` widget's
 - `src/xdg/`: freedesktop specs (desktop entries, icon themes, MIME)
 - `src/widgets/`: ctui widgets only ctui-wm needs; `runtime.h` is what
   any widget (a plugin's too) may use from the process it runs in

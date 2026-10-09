@@ -25,6 +25,7 @@
 #include "widgets/osdview.h"
 #include "widgets/promptview.h"
 #include "widgets/startview.h"
+#include "widgets/sysview.h"
 #include "widgets/tabstrip.h"
 #include "widgets/traybar.h"
 #include "widgets/volview.h"
@@ -573,6 +574,54 @@ static CTUI_WIDGET *build_start(const CTUI_JSON *s, char *err, size_t cap) {
   return w;
 }
 
+/* --- "sysmon": the machine at a glance (widgets/sysview.h) --- */
+
+static CTUI_WIDGET *build_sysmon(const CTUI_JSON *s, char *err, size_t cap) {
+  CTUI_WM_SYSVIEW *sv = malloc(sizeof(*sv));
+  *sv = ctui_wm_sysview_make();
+  const CTUI_JSON *show = ctui_json_get(s, "show");
+  if (show) {
+    if (show->type != CTUI_JSON_ARRAY || show->count < 1 ||
+        show->count > CTUI_WM_SYSVIEW_KINDS) {
+      snprintf(err, cap, "sysmon: \"show\" lists cpu, mem, gpu, net");
+      free(sv);
+      return NULL;
+    }
+    sv->nshow = 0;
+    for (int i = 0; i < show->count; i++) {
+      int k = ctui_wm_sysview_kind(ctui_json_str(&show->items[i], ""));
+      for (int j = 0; j < sv->nshow && k >= 0; j++) {
+        k = sv->show[j] == (CTUI_WM_SYSVIEW_KIND)k ? -1 : k;
+      }
+      if (k < 0) {
+        snprintf(err, cap,
+                 "sysmon: \"show\" lists cpu, mem, gpu, net (each once)");
+        free(sv);
+        return NULL;
+      }
+      sv->show[sv->nshow++] = (CTUI_WM_SYSVIEW_KIND)k;
+    }
+  }
+  double every = ctui_json_num(ctui_json_get(s, "every"), 2);
+  sv->every_ms = (int)(every * 1000 + 0.5);
+  if (sv->every_ms < CTUI_WM_SYSVIEW_MIN_EVERY ||
+      sv->every_ms > CTUI_WM_SYSVIEW_MAX_EVERY) {
+    snprintf(err, cap, "sysmon: \"every\" goes from %g to %d (seconds)",
+             CTUI_WM_SYSVIEW_MIN_EVERY / 1000.0,
+             CTUI_WM_SYSVIEW_MAX_EVERY / 1000);
+    free(sv);
+    return NULL;
+  }
+  snprintf(sv->net, sizeof sv->net, "%s",
+           ctui_json_str(ctui_json_get(s, "net"), ""));
+  sv->fg = ctui_wm_color(ctui_json_get(s, "fg"), sv->fg);
+  sv->bg = ctui_wm_color(ctui_json_get(s, "bg"), sv->bg);
+  sv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), sv->dim_fg);
+  CTUI_WIDGET *w = ctui_wm_zone_new_widget(sv, ctui_wm_sysview_render);
+  ctui_wm_after_init(w, ctui_wm_sysview_setup);
+  return w;
+}
+
 /* --- "weather": open-meteo via a curl child (widgets/weather.h) --- */
 
 static CTUI_WIDGET *build_weather(const CTUI_JSON *s, char *err, size_t cap) {
@@ -718,6 +767,7 @@ const CTUI_WM_ZONE_BUILDER ctui_wm_zone_builders[] = {
     {"volume", build_volume},
     {"network", build_network},
     {"weather", build_weather},
+    {"sysmon", build_sysmon},
     {"battery", build_battery},
     {"bluetooth", build_bluetooth},
     {"devices", build_devices},

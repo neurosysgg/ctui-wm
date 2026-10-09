@@ -138,7 +138,8 @@ static void ask_kill(void) {
 }
 
 static void dialog_done(int what) {
-  if (what == CTUI_DIALOG_CHOSEN && g_dlg_kind == DLG_KILL && g_dlg.focus == 0) {
+  if (what == CTUI_DIALOG_CHOSEN && g_dlg_kind == DLG_KILL &&
+      g_dlg.focus == 0) {
     ctui_wm_top_send(g_target.pid, g_target.start, g_target.comm, SIGKILL);
   }
   if (what == CTUI_DIALOG_CHOSEN || what == CTUI_DIALOG_CANCEL) {
@@ -162,9 +163,8 @@ static void open_menu(int row, int col) {
   int floor = ctui_wm_top_nice_floor();
   for (int i = 0; i < 5; i++) {
     /* a higher priority than now, past what this user may set: greyed */
-    unsigned no = nices[i] < g_target.nice && nices[i] < floor
-                      ? CTUI_POPMENU_OFF
-                      : 0;
+    unsigned no =
+        nices[i] < g_target.nice && nices[i] < floor ? CTUI_POPMENU_OFF : 0;
     unsigned cur = !strcmp(ctui_wm_top_prio_name(g_target.nice),
                            ctui_wm_top_prio_name(nices[i]))
                        ? CTUI_POPMENU_CHECKED | CTUI_POPMENU_RADIO
@@ -183,7 +183,9 @@ static void open_menu(int row, int col) {
       {.label = "&Hang Up", .act = ACT_SIG, .arg = SIGHUP, .flags = off},
       {.label = "&Interrupt", .act = ACT_SIG, .arg = SIGINT, .flags = off},
       {.flags = CTUI_POPMENU_SEP},
-      {.label = "Set &Priority", .sub = g_prio_items, .sub_count = 5,
+      {.label = "Set &Priority",
+       .sub = g_prio_items,
+       .sub_count = 5,
        .flags = off},
       {.flags = CTUI_POPMENU_SEP},
       {.label = "P&roperties", .keys = "Enter", .act = ACT_PROPS},
@@ -218,8 +220,8 @@ static void menu_chosen(const CTUI_POPMENU_ITEM *it) {
   case ACT_PRIO: {
     int err = ctui_wm_top_renice("", g_target.pid, g_target.start, it->arg);
     if (err) {
-      ctui_wm_top_msg(1, "Priority of %s (%d): %s", g_target.comm,
-                      g_target.pid, ctui_wm_top_act_error(err));
+      ctui_wm_top_msg(1, "Priority of %s (%d): %s", g_target.comm, g_target.pid,
+                      ctui_wm_top_act_error(err));
     } else {
       ctui_wm_top_msg(0, "%s (%d) set to %s", g_target.comm, g_target.pid,
                       ctui_wm_top_prio_name(it->arg));
@@ -456,13 +458,12 @@ int ctui_wm_top_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ctui_wm_top_every(g_every_ms < 1000 ? g_every_ms * 2 : g_every_ms + 1000);
     return 1;
   case '-':
-    ctui_wm_top_every(g_every_ms <= 1000 ? g_every_ms / 2
-                                         : g_every_ms - 1000);
+    ctui_wm_top_every(g_every_ms <= 1000 ? g_every_ms / 2 : g_every_ms - 1000);
     return 1;
   case 'j':
   case 'k': {
-    CTUI_KEYPRESS_EVENT_DATA arrow = {
-        .type = kp->ch == 'j' ? CTUI_KEY_DOWN : CTUI_KEY_UP};
+    CTUI_KEYPRESS_EVENT_DATA arrow = {.type = kp->ch == 'j' ? CTUI_KEY_DOWN
+                                                            : CTUI_KEY_UP};
     return table_key(&arrow);
   }
   default:

@@ -1,7 +1,7 @@
 /* ctui-top's CPU box: /proc/stat's per-core ticks, each core's clock,
  * the CPU's hwmon chip, the load, uptime and pressure. */
 #define _GNU_SOURCE
-#include "collect.h"
+#include "sys/collect.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -25,8 +25,8 @@ int ctui_wm_top_parse_cpu_line(const char *line, CTUI_WM_TOP_CPU *c) {
     return -2;
   }
   unsigned long long v[8] = {0};
-  if (sscanf(s, "%llu %llu %llu %llu %llu %llu %llu %llu", &v[0], &v[1],
-             &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]) < 4) {
+  if (sscanf(s, "%llu %llu %llu %llu %llu %llu %llu %llu", &v[0], &v[1], &v[2],
+             &v[3], &v[4], &v[5], &v[6], &v[7]) < 4) {
     return -2;
   }
   memset(c, 0, sizeof *c);
@@ -56,11 +56,11 @@ void ctui_wm_top_cpu_rate(const CTUI_WM_TOP_CPU *prev, CTUI_WM_TOP_CPU *cur) {
   }
   /* the total is the fields' own differences summed, each at least 0:
    * iowait going backwards on its own (it does) doesn't shrink it */
-  double user = (double)(diff(prev->user, cur->user) +
-                         diff(prev->nice, cur->nice));
-  double system = (double)(diff(prev->system, cur->system) +
-                           diff(prev->irq, cur->irq) +
-                           diff(prev->softirq, cur->softirq));
+  double user =
+      (double)(diff(prev->user, cur->user) + diff(prev->nice, cur->nice));
+  double system =
+      (double)(diff(prev->system, cur->system) + diff(prev->irq, cur->irq) +
+               diff(prev->softirq, cur->softirq));
   double iowait = (double)diff(prev->iowait, cur->iowait);
   double idle = (double)diff(prev->idle, cur->idle) + iowait;
   double busy = user + system + (double)diff(prev->steal, cur->steal);
@@ -150,10 +150,10 @@ static void read_temps(CTUI_WM_TOP *t) {
                     ? strtol(buf, NULL, 10) / 1000.0
                     : NO_TEMP;
     /* Tdie is the real one where Tctl has an offset (some Zen 1) */
-    int rank = !strcmp(s->label, "Tdie")           ? 3
-               : !strcmp(s->label, "Tctl")         ? 2
+    int rank = !strcmp(s->label, "Tdie")          ? 3
+               : !strcmp(s->label, "Tctl")        ? 2
                : !strncmp(s->label, "Package", 7) ? 2
-                                                   : 0;
+                                                  : 0;
     if (s->temp_c > NO_TEMP && (package < 0 || rank > package)) {
       package = rank;
       c->package_c = s->temp_c;
@@ -167,8 +167,8 @@ static void map_core_sensors(CTUI_WM_TOP *t) {
   for (int i = 0; i < c->ncores; i++) {
     c->cores[i].sensor = -1;
     char path[128], buf[32];
-    snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/topology/core_id",
-             i);
+    snprintf(path, sizeof path,
+             "/sys/devices/system/cpu/cpu%d/topology/core_id", i);
     if (ctui_wm_top_read(t, path, buf, sizeof buf) <= 0) {
       continue;
     }
@@ -212,9 +212,12 @@ void ctui_wm_top_sample_cpu(CTUI_WM_TOP *t) {
           break;
         }
         for (int i = ncores; i <= k; i++) {
-          g[i] = (CTUI_WM_TOP_CPU){
-              .pct = -1, .user_pct = -1, .system_pct = -1, .iowait_pct = -1,
-              .temp_c = NO_TEMP, .sensor = -1};
+          g[i] = (CTUI_WM_TOP_CPU){.pct = -1,
+                                   .user_pct = -1,
+                                   .system_pct = -1,
+                                   .iowait_pct = -1,
+                                   .temp_c = NO_TEMP,
+                                   .sensor = -1};
         }
         cores = g;
         ncores = k + 1;

@@ -40,13 +40,12 @@ static long long mono_ms(void) {
 }
 
 static void usage(FILE *f) {
-  fprintf(f,
-          "usage: ctui-top [--config=PATH] [--every=MS] [--root=DIR]\n"
-          "       ctui-top dump [--root=DIR] [--every=MS] [--procs=N]\n"
-          "A resource monitor: CPU, memory, disks, network, processes.\n"
-          "--every: the tick (the config's \"top\": {\"every_ms\"}, else "
-          "2000);\n--root: read /proc and /sys under DIR (a fixture); dump: "
-          "one tick as text.\n");
+  fprintf(f, "usage: ctui-top [--config=PATH] [--every=MS] [--root=DIR]\n"
+             "       ctui-top dump [--root=DIR] [--every=MS] [--procs=N]\n"
+             "A resource monitor: CPU, memory, disks, network, processes.\n"
+             "--every: the tick (the config's \"top\": {\"every_ms\"}, else "
+             "2000);\n--root: read /proc and /sys under DIR (a fixture); dump: "
+             "one tick as text.\n");
 }
 
 /* the user names, looked up once per uid */
@@ -91,16 +90,8 @@ static void pick_net(void) {
   if (ctui_wm_top_net_shown()) {
     return;
   }
-  const CTUI_WM_TOP_NET *best = NULL;
-  for (int i = 0; i < g_t.nnets; i++) {
-    const CTUI_WM_TOP_NET *n = &g_t.nets[i];
-    if (strcmp(n->name, "lo") != 0 && n->up &&
-        (!best || n->rx + n->tx > best->rx + best->tx)) {
-      best = n;
-    }
-  }
-  snprintf(g_net, sizeof g_net, "%s",
-           best ? best->name : g_t.nnets ? g_t.nets[0].name : "");
+  const CTUI_WM_TOP_NET *best = ctui_wm_top_busiest_net(&g_t);
+  snprintf(g_net, sizeof g_net, "%s", best ? best->name : "");
   g_rx.count = g_tx.count = 0;
 }
 
@@ -110,16 +101,16 @@ static void push_history(void) {
   ctui_wm_top_ring_push(&g_cpu_kern, c->total.system_pct);
   if (g_core_hist_n != c->ncores) {
     free(g_core_hist);
-    g_core_hist = calloc((size_t)(c->ncores ? c->ncores : 1),
-                         sizeof *g_core_hist);
+    g_core_hist =
+        calloc((size_t)(c->ncores ? c->ncores : 1), sizeof *g_core_hist);
     g_core_hist_n = g_core_hist ? c->ncores : 0;
   }
   for (int i = 0; i < g_core_hist_n; i++) {
     ctui_wm_top_ring_push(&g_core_hist[i], c->cores[i].pct);
   }
   if (g_t.mem.ok && g_t.mem.total) {
-    ctui_wm_top_ring_push(&g_mem_hist, (double)g_t.mem.used * 100.0 /
-                                           (double)g_t.mem.total);
+    ctui_wm_top_ring_push(&g_mem_hist,
+                          (double)g_t.mem.used * 100.0 / (double)g_t.mem.total);
   }
   if (g_gpu >= g_t.gpus.n) {
     g_gpu = 0;
@@ -167,7 +158,8 @@ static void boxes_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->y = 0;
   self->w = comp->cols;
   self->h = comp->rows > 1 ? comp->rows - 1 : 0;
-  unsigned shown = g_t.gpus.n ? g_shown : g_shown & ~(1u << CTUI_WM_TOP_BOX_GPU);
+  unsigned shown =
+      g_t.gpus.n ? g_shown : g_shown & ~(1u << CTUI_WM_TOP_BOX_GPU);
   ctui_wm_top_layout(self->h, self->w, shown, g_t.ndisks, g_box);
 }
 
@@ -209,11 +201,10 @@ static void configure(void) {
       ctui_wm_top_sort_parse(ctui_json_str(ctui_json_get(top, "sort"), NULL));
   if (sort >= 0) {
     g_pl.sort = sort;
-    g_pl.desc = sort != CTUI_WM_TOP_SORT_PID &&
-                sort != CTUI_WM_TOP_SORT_USER && sort != CTUI_WM_TOP_SORT_NAME;
+    g_pl.desc = sort != CTUI_WM_TOP_SORT_PID && sort != CTUI_WM_TOP_SORT_USER &&
+                sort != CTUI_WM_TOP_SORT_NAME;
   }
 }
-
 
 static const char *human(unsigned long long b, char *buf, size_t cap) {
   static const char *const units[] = {"B", "K", "M", "G", "T", "P"};
@@ -226,7 +217,6 @@ static const char *human(unsigned long long b, char *buf, size_t cap) {
   snprintf(buf, cap, u ? "%.1f%s" : "%.0f%s", v, units[u]);
   return buf;
 }
-
 
 static int busier(const void *a, const void *b) {
   const CTUI_WM_TOP_PROC *x = *(CTUI_WM_TOP_PROC *const *)a,
@@ -294,13 +284,13 @@ static void dump(const CTUI_WM_TOP *t, int nprocs) {
   }
   for (int i = 0; i < t->nnets; i++) {
     const CTUI_WM_TOP_NET *k = &t->nets[i];
-    printf("net %-12s %-4s rx %s (%s/s) tx %s (%s/s)\n", k->name,
-           k->up ? "up" : "down", human(k->rx, a, sizeof a),
-           human(k->rx_rate > 0 ? (unsigned long long)k->rx_rate : 0, b,
-                 sizeof b),
-           human(k->tx, d, sizeof d),
-           human(k->tx_rate > 0 ? (unsigned long long)k->tx_rate : 0, e,
-                 sizeof e));
+    printf(
+        "net %-12s %-4s rx %s (%s/s) tx %s (%s/s)\n", k->name,
+        k->up ? "up" : "down", human(k->rx, a, sizeof a),
+        human(k->rx_rate > 0 ? (unsigned long long)k->rx_rate : 0, b, sizeof b),
+        human(k->tx, d, sizeof d),
+        human(k->tx_rate > 0 ? (unsigned long long)k->tx_rate : 0, e,
+              sizeof e));
   }
   for (int i = 0; i < t->gpus.n; i++) {
     const CTUI_WM_TOP_GPU *g = &t->gpus.gpu[i];
@@ -418,17 +408,16 @@ int main(int argc, char **argv) {
 
   g_boxes_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_top_boxes_render,
                                boxes_layout);
-  g_table_w = ctui_widget_make(0, 0, 0, 0, &g_table,
-                               ctui_wm_top_table_render,
+  g_table_w = ctui_widget_make(0, 0, 0, 0, &g_table, ctui_wm_top_table_render,
                                ctui_wm_top_table_layout);
   g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_top_status_render,
                                 status_layout);
-  g_props_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_top_props_render,
-                               full_layout);
+  g_props_w =
+      ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_top_props_render, full_layout);
   g_menu_w = ctui_widget_make(0, 0, 0, 0, &g_menu, ctui_wm_top_menu_render,
                               full_layout);
-  g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, ctui_wm_top_dlg_render,
-                             full_layout);
+  g_dlg_w =
+      ctui_widget_make(0, 0, 0, 0, &g_dlg, ctui_wm_top_dlg_render, full_layout);
   ctui_wm_top_table_setup();
   ctui_wm_top_tick_now();
   /* the boxes first: their layout places the table */
@@ -470,7 +459,7 @@ void ctui_wm_top_next_gpu(void) {
 }
 
 void ctui_wm_top_every(int ms) {
-  g_every_ms = ms < TOP_MIN_EVERY ? TOP_MIN_EVERY
+  g_every_ms = ms < TOP_MIN_EVERY   ? TOP_MIN_EVERY
                : ms > TOP_MAX_EVERY ? TOP_MAX_EVERY
                                     : ms;
   ctui_timer_cancel(g_tick);

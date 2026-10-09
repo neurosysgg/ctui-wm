@@ -1,5 +1,5 @@
 /* ctui-top's histories, the network's scale and the numbers' text. */
-#include "hist.h"
+#include "sys/hist.h"
 
 #include <stdio.h>
 #include <string.h>

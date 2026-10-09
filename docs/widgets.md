@@ -43,7 +43,7 @@ Widget list: [start](#start), [clock](#clock), [label](#label), [text](#text),
 [tasks](#tasks), [notifications](#notifications), [tray](#tray),
 [media](#media), [volume](#volume), [network](#network),
 [battery](#battery), [wiz](#wiz), [hidpp](#hidpp), [bluetooth](#bluetooth), [devices](#devices),
-[clipboard](#clipboard), [weather](#weather), [art](#art),
+[clipboard](#clipboard), [sysmon](#sysmon), [weather](#weather), [art](#art),
 [viz](#viz), [vms](#vms), [terminal](#terminal).
 
 ## start
@@ -625,6 +625,39 @@ The same widget is the Meta+V popup; see [services](services.md).
 ```jsonc
 { "widget": "clipboard", "size": 6 }
 ```
+
+## sysmon
+
+The machine at a glance, on the same collectors as
+[ctui-top](top.md) (`/proc` and `/sys`, nothing else running): the CPU,
+memory, the GPU and the network, drawn by the zone's shape.
+
+- Three rows or more for each item it shows: Task Manager's graphs
+  stacked, each under a heading (`CPU 12 % · 48 °C`, `Memory 32 % · 10G of
+  31G`, `GPU 35 % · 49 °C`, `wlan0 ▼ 1.2M ▲ 30K`, per second). The CPU's
+  kernel time, the GPU's memory controller and what's sent are the red
+  line, the rest the green one; the network's graph has a scale of its own
+  (1K, 2K, 5K, ... at or over its peak). In a look each graph is one
+  picture redrawn in place; without one, block columns.
+- A row for each: one labelled meter per row (`CPU ▕██████░░▏  75%`, the
+  network as its two rates).
+- Fewer rows (a bar): the meters side by side, each at most 22 columns.
+  In a look the meters are its level bars.
+
+It reads only what it shows: no process list, and NVIDIA's NVML is
+loaded only for `"gpu"` (AMD's cards through amdgpu's files; no card,
+no GPU shown). A left click opens ctui-top in a tab of the terminal zone.
+
+```jsonc
+"content": { "widget": "sysmon", "show": ["cpu", "mem", "gpu", "net"] }
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `show` | list | `["cpu", "mem"]` | what to show, in this order: `cpu`, `mem`, `gpu`, `net` (each once) |
+| `every` | number | `2` | seconds between readings, 0.5 to 60; the first two come a second apart |
+| `net` | string | the busiest | the interface shown; by default the one with the most traffic that's up and isn't `lo` |
+| `fg`, `bg`, `dim_fg` | color | `default`, `default`, `blue` | the numbers, the background, the labels |
 
 ## weather
 

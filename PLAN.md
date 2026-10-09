@@ -8,6 +8,22 @@ leaves this file.
 
 ## State (2026-10-09, session 177)
 
+Session 177, parts 7-8 (HISTORY.md): **ctop c5 A and B user-confirmed
+and committed**: PSI on the CPU box's title while it fits,
+`memprobe bench top` (ctui-top 0.52 % CPU / 36 MB RSS vs btop 4.21 % /
+41 MB at a 2 s tick); the collectors in `src/sys/`, `"widget":
+"sysmon"` (graphs in a column, meters on a bar, a click opens
+ctui-top), CPU + memory meters in the user's top bars. Then a lint pass
+on clang 23 (committed apart). **Next: c5 D**, the mouse on ctui-top's
+graphs (values on hover, a big graph on a click).
+
+Session 177, part 6: **ctop c5 planned** (notes/ctop.md "c5 plan"):
+the user picked **A** (PSI on the CPU box, ctui-top installed to
+~/.local/bin, a memprobe scenario against btop), **B** (a `sysmon`
+panel widget on the collectors moved to `src/sys/`), **D** (the mouse
+on the graphs: values on hover, a big graph on a click), in that order;
+root actions (E) parked, units (C) not now. **Next: c5 A.**
+
 Session 177, part 5 (HISTORY.md): **greyed items in the look fixed,
 user-confirmed and committed** (ctui ea26cc3 pushed; faint = off: ctui's popmenu / form mark it, the look's re-inking greys
 it; before/after shown). Part 4: **ctop c4 user-confirmed and

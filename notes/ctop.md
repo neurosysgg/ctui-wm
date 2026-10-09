@@ -313,3 +313,42 @@ in the process table.
 - The column `GPU`: a process's VRAM, or `●` when it's on the GPU with
   no number; sortable (`gpu`); only when a card was found. Properties'
   General gets a GPU line.
+
+## c5 options (session 177)
+
+Each small and on its own; the user picks which and the order.
+
+| | what | size |
+|---|---|---|
+| A | **Finishing bits**: the pressure (PSI, collected since c0) on the CPU box's title or a line; ctui-top installed to ~/.local/bin (the launcher entry then finds it); a memprobe scenario `top`: ctui-top against btop at the same tick, CPU over 60 s and RSS (the study's "below btop on both") | S |
+| B | **A `sysmon` panel widget** (`"widget": "sysmon"` in a zone): CPU / memory / GPU / network as small Task Manager graphs or meters in a bar or a column, on the same collectors. They then move from apps/top to a shared place (`src/sys/`, deps.py's table), the widget rule's second user; vmsbar's host line can follow later | M |
+| C | **Group by unit** (`U`, systemd-cgtop's view): the processes under their systemd unit / scope (the cgroup's last part, read once per process like cmdline), each group's CPU and memory summed, folded and unfolded like the tree | S-M |
+| D | **The mouse on the graphs**: hovering a graph says its value at that point and how long ago on the status line; a click on a core's graph opens a bigger one | S |
+| E | **Actions as root** through polkit: a small helper run by pkexec (a policy file installed system-wide: root's step), our polkit agent asks; signals / priority on others' processes then. The one with a security edge: last, or not at all | M |
+
+### c5 plan: the user's calls (session 177; A and B built, see HISTORY.md)
+
+**A, B and D, in that order; E (root actions) parked.** C (units) not
+now either.
+
+- **A** -- PSI on the CPU box's title ("pressure 0.4 / 0.0 / 1.2": cpu,
+  memory, io some-avg10) while there's room, dropped before the load;
+  `install -m755 ctui-top ~/.local/bin/` and contrib/ctui-top.desktop
+  into ~/.local/share/applications (never `make install`: it'd replace
+  the live ctui-wm); `tools/memprobe.py bench top`: ctui-top and btop
+  each run 60 s in a headless kitty at the same 2 s tick, CPU time and
+  RSS (PSS) compared and logged.
+- **B** -- the collectors (collect/cpu/disk/procs/gpu/hist) move to
+  `src/sys/` (a module of their own: base below it, apps/top and the
+  widget above; tools/deps.py's ALLOWED), names kept. `src/widgets/
+  sysview.c`, `"widget": "sysmon"`: `"show"` (cpu, mem, gpu, net; the
+  default cpu + mem), `"every"` (2 s), drawn by its zone's shape: a bar
+  (one row) gets labelled meters (LEVEL in the look, text bars without),
+  a box (a column's) Task Manager graphs stacked, one live slot each.
+  It samples only what it shows (no process scan). docs/widgets.md;
+  a click opens ctui-top (the hub's app command).
+- **D** -- motion reports while the pointer is over a graph: the status
+  line says "CPU 3: 42 % 18 s ago" for the sample under it (its cell's
+  share of the samples shown); a click on a core's graph (or the total,
+  the GPU's, the network's) opens a big one in a 95 window with its
+  scale and the last few minutes, Esc closes.

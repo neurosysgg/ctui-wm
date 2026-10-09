@@ -1,6 +1,6 @@
 /* ctui-top's GPUs: NVML (dlopen'd) and amdgpu's sysfs. */
 #define _GNU_SOURCE
-#include "gpu.h"
+#include "sys/gpu.h"
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -63,7 +63,8 @@ static void add_proc(CTUI_WM_TOP_GPUS *g, unsigned int pid,
   for (int i = 0; i < g->nprocs; i++) {
     if (g->procs[i].pid == (int)pid) {
       if (vram >= 0) { /* on two cards, or graphics and compute */
-        g->procs[i].vram = g->procs[i].vram < 0 ? vram : g->procs[i].vram + vram;
+        g->procs[i].vram =
+            g->procs[i].vram < 0 ? vram : g->procs[i].vram + vram;
       }
       return;
     }
@@ -103,9 +104,14 @@ static void nvml_sample(CTUI_WM_TOP_GPUS *g) {
   for (int i = 0; i < g->ndev && g->n < CTUI_WM_TOP_GPU_MAX; i++) {
     CTUI_WM_TOP_NVML_DEV d = g->dev[i];
     CTUI_WM_TOP_GPU *c = &g->gpu[g->n++];
-    *c = (CTUI_WM_TOP_GPU){.load = -1, .mem_load = -1, .vram_used = -1,
-                           .vram_total = -1, .temp_c = -300, .power_w = -1,
-                           .power_limit_w = -1, .fan_pct = -1};
+    *c = (CTUI_WM_TOP_GPU){.load = -1,
+                           .mem_load = -1,
+                           .vram_used = -1,
+                           .vram_total = -1,
+                           .temp_c = -300,
+                           .power_w = -1,
+                           .power_limit_w = -1,
+                           .fan_pct = -1};
     snprintf(c->kind, sizeof c->kind, "nvidia");
     if (!f->name || f->name(d, c->name, sizeof c->name) != 0) {
       snprintf(c->name, sizeof c->name, "NVIDIA GPU %d", i);
@@ -116,8 +122,7 @@ static void nvml_sample(CTUI_WM_TOP_GPUS *g) {
       c->mem_load = u.memory;
     }
     /* v2 as nvidia-smi: the driver's reserved part isn't "used" */
-    CTUI_WM_TOP_NVML_MEM2 m2 = {
-        .version = (unsigned int)sizeof m2 | 2u << 24};
+    CTUI_WM_TOP_NVML_MEM2 m2 = {.version = (unsigned int)sizeof m2 | 2u << 24};
     CTUI_WM_TOP_NVML_MEM m;
     if (f->mem2 && f->mem2(d, &m2) == 0) {
       c->vram_used = (long long)m2.used;

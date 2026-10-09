@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_TOP_PLIST_H
 #define CTUI_WM_TOP_PLIST_H
 
-#include "collect.h"
+#include "sys/collect.h"
 
 #include <stddef.h>
 
@@ -26,13 +26,13 @@ typedef const char *(*CTUI_WM_TOP_USER_FN)(unsigned uid, void *ctx);
 
 /* a row's place in the tree */
 typedef struct {
-  int depth;           /* 0 = a root */
+  int depth;               /* 0 = a root */
   unsigned long long last; /* bit d: its line's process at depth d is
                             * its parent's last child (the guides) */
-  unsigned char kids;   /* has children shown */
-  unsigned char folded; /* they're folded away */
-  unsigned char match;  /* passes the filter (else only above a match) */
-  double cpu;           /* itself, or its branch summed when folded */
+  unsigned char kids;      /* has children shown */
+  unsigned char folded;    /* they're folded away */
+  unsigned char match;     /* passes the filter (else only above a match) */
+  double cpu;              /* itself, or its branch summed when folded */
   unsigned long long rss;
 } CTUI_WM_TOP_TREEROW;
 
@@ -80,8 +80,8 @@ int ctui_wm_top_plist_match(const CTUI_WM_TOP_PLIST *pl,
 void ctui_wm_top_plist_guides(const CTUI_WM_TOP_PLIST *pl, int row, char *out,
                               size_t cap);
 /* folds (1) or unfolds (0) row's branch; 0 if it has none to change */
-int ctui_wm_top_plist_fold(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t,
-                           int row, int fold);
+int ctui_wm_top_plist_fold(CTUI_WM_TOP_PLIST *pl, const CTUI_WM_TOP *t, int row,
+                           int fold);
 /* row's parent's row, or -1 (a root, or outside the tree) */
 int ctui_wm_top_plist_parent(const CTUI_WM_TOP_PLIST *pl, int row);
 /* a column's sort key's name ("cpu"), and back (-1 unknown) */

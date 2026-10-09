@@ -6,8 +6,18 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { COL_PID, COL_USER, COL_CPU, COL_MEM, COL_GPU, COL_THR, COL_IO,
-       COL_STATE, COL_CMD, COLS };
+enum {
+  COL_PID,
+  COL_USER,
+  COL_CPU,
+  COL_MEM,
+  COL_GPU,
+  COL_THR,
+  COL_IO,
+  COL_STATE,
+  COL_CMD,
+  COLS
+};
 
 static CTUI_TABLE_COLUMN g_columns[COLS] = {
     {.title = "PID", .width = 7, .align_right = 1},
@@ -22,10 +32,10 @@ static CTUI_TABLE_COLUMN g_columns[COLS] = {
 };
 /* the sort key each column's header picks (-1: none) */
 static const int COL_SORT[COLS] = {
-    CTUI_WM_TOP_SORT_PID,     CTUI_WM_TOP_SORT_USER, CTUI_WM_TOP_SORT_CPU,
-    CTUI_WM_TOP_SORT_MEM,     CTUI_WM_TOP_SORT_GPU,
-    CTUI_WM_TOP_SORT_THREADS,
-    CTUI_WM_TOP_SORT_IO,      -1,
+    CTUI_WM_TOP_SORT_PID, CTUI_WM_TOP_SORT_USER,
+    CTUI_WM_TOP_SORT_CPU, CTUI_WM_TOP_SORT_MEM,
+    CTUI_WM_TOP_SORT_GPU, CTUI_WM_TOP_SORT_THREADS,
+    CTUI_WM_TOP_SORT_IO,  -1,
     CTUI_WM_TOP_SORT_NAME};
 
 /* the columns shown (a narrow table drops I/O and threads, then the GPU's,

@@ -19,6 +19,11 @@ a time:
   viz         the visualizer in a top-bar slot    idle, playing, stopped
               (--signal music: a song-like signal, --secs S per step)
               (a tone into a null sink it adds to PipeWire, never heard)
+  top         ctui-top against btop, each alone   ctui-top, btop
+              in a kitty at a 2 s tick (--secs S
+              measured, default 60, 20 with --quick; --headless only;
+              btop's PSS is root-only (file capabilities), RSS compared;
+              the kitten beside each kitty is kitty's own helper)
 
 Numbers are PSS (smaps_rollup: shared pages split between their users),
 summed per role over the supervisor's process tree, plus kitty's VRAM
@@ -169,7 +174,7 @@ def measure(root):
         p = ps.get(pid)
         if not p:
             continue
-        r = out.setdefault(role(p), dict(n=0, pss=0, rss=0, cpu=0.0, vram=0))
+        r = out.setdefault(role(p), dict(n=0, pss=0, rss=0, status_rss=0, cpu=0.0, vram=0))
         r['n'] += 1
         r['cpu'] += p['cpu']
         try:
@@ -177,6 +182,12 @@ def measure(root):
                 k, _, v = line.partition(':')
                 if k in ('Pss', 'Rss'):
                     r[k.lower()] += int(v.split()[0])
+        except OSError:
+            pass
+        try:  # readable for a non-dumpable process too (smaps isn't)
+            for line in open(f'/proc/{pid}/status'):
+                if line.startswith('VmRSS:'):
+                    r['status_rss'] += int(line.split()[1])
         except OSError:
             pass
         if p['comm'] == 'kitty':
@@ -458,8 +469,59 @@ def sc_viz(a, emit):
     os.unlink(wav)
 
 
+def sc_top(a, emit):
+    """ctui-top and btop one after the other, each the only thing in a
+    kitty of its own (same window, same 2 s tick): the monitor's own CPU
+    and PSS, and what its kitty spends drawing it"""
+    if not a.compositor:
+        sys.exit('memprobe: top runs in a headless sway only (--headless)')
+    secs = a.secs or (20 if a.quick else 60)
+    tick = 2000
+    for name, argv in (('ctui-top', [os.path.join(ROOT, 'ctui-top'), f'--every={tick}']),
+                       ('btop', ['btop', '-u', str(tick)])):
+        if not os.access(argv[0], os.X_OK) and not which(argv[0]):
+            emit(name, {}, 'not installed')
+            continue
+        d = tempfile.mkdtemp(prefix='memprobe-top-', dir=a.state)
+        # scratch config/state: btop writes its btop.conf, ctui-top its
+        # ctui.log (cwd) and state; neither touches the user's
+        env = dict(os.environ, XDG_CONFIG_HOME=d, XDG_STATE_HOME=d,
+                   CTUI_WM_PLUGIN_PATH=os.path.join(ROOT, 'plugins'),
+                   TERM='xterm-kitty')
+        kitty = subprocess.Popen(['kitty', '--config', 'NONE', '-o', 'allow_remote_control=no',
+                                  '--class', 'memprobe-top', '--', *argv],
+                                 env=env, cwd=d, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            time.sleep(5)  # its first ticks, the process list's first scan
+            before = measure(kitty.pid)
+            time.sleep(secs)
+            after = measure(kitty.pid)
+        finally:
+            kitty.terminate()
+            try:
+                kitty.wait(10)
+            except subprocess.TimeoutExpired:
+                kitty.kill()
+            subprocess.run(['rm', '-rf', d])
+        app = after.get('other')
+        if not app:
+            emit(name, after, 'it never ran (see the kitty)')
+            continue
+        cpu = {r: (after[r]['cpu'] - before.get(r, {'cpu': 0})['cpu']) * 100 / secs
+               for r in after}
+        # btop has file capabilities (cap_perfmon, ...): non-dumpable, its
+        # smaps root-only. Its RSS comes from status, so both are given that
+        # way; its PSS shows as "?"
+        pss = f"{app['pss'] / 1024:.1f}M" if app['pss'] else '?'
+        emit(name, after, f"{name} {cpu['other']:.2f}% CPU, RSS {app['status_rss'] / 1024:.1f}M "
+             f"(PSS {pss}); kitty {cpu.get('kitty', 0):.2f}% CPU, over {secs}s",
+             dict(app_cpu_pct=cpu['other'], app_pss=app['pss'], app_rss=app['status_rss'],
+                  kitty_cpu_pct=cpu.get('kitty', 0), secs=secs, tick_ms=tick))
+
+
 SCENARIOS = {'zones': sc_zones, 'tabs': sc_tabs, 'scrollback': sc_scrollback,
-             'widgets': sc_widgets, 'viz': sc_viz}
+             'widgets': sc_widgets, 'viz': sc_viz, 'top': sc_top}
 
 # --- comparing whole desktops (compare) ---------------------------------
 #
@@ -1056,7 +1118,8 @@ def main():
                    help="viz: what plays (default a 440 Hz tone; music: a song-like "
                    "signal that changes every frame)")
     b.add_argument('--secs', type=int, metavar='S',
-                   help='viz: seconds each step is measured (default 10, 5 with --quick)')
+                   help='viz: seconds each step is measured (default 10, 5 with --quick); '
+                   'top: (60, 20 with --quick)')
     b.add_argument('--log', help='append JSON lines here')
     b.add_argument('--own-kitty', action='store_true',
                    help='widget zones get a kitty each ("shared": false), as before')
@@ -1135,6 +1198,7 @@ def main():
     if bad:
         sys.exit(f"memprobe: unknown scenario {', '.join(bad)}")
     a.state = tempfile.gettempdir()
+    a.compositor = compositor
     global OWN_KITTY
     OWN_KITTY = a.own_kitty
     rev, stamp = git_rev(), time.strftime('%Y-%m-%d %H:%M')

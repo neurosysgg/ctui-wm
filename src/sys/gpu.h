@@ -11,14 +11,14 @@
 
 typedef struct {
   char name[96];
-  char kind[8];          /* "nvidia", "amdgpu" */
-  double load;           /* % busy; -1 unknown */
-  double mem_load;       /* % of the memory controller busy; -1 */
+  char kind[8];                    /* "nvidia", "amdgpu" */
+  double load;                     /* % busy; -1 unknown */
+  double mem_load;                 /* % of the memory controller busy; -1 */
   long long vram_used, vram_total; /* bytes; -1 */
-  double temp_c;         /* < -273 unknown */
-  double power_w, power_limit_w; /* -1 */
-  int clock_mhz, mem_clock_mhz;  /* 0 unknown */
-  int fan_pct;                   /* -1 */
+  double temp_c;                   /* < -273 unknown */
+  double power_w, power_limit_w;   /* -1 */
+  int clock_mhz, mem_clock_mhz;    /* 0 unknown */
+  int fan_pct;                     /* -1 */
 } CTUI_WM_TOP_GPU;
 
 /* a process on a GPU */

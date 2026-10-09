@@ -40,8 +40,8 @@ static long long field(const char *text, const char *key) {
   return s ? strtoll(s + strlen(key), NULL, 10) : -1;
 }
 
-static void link_of(const CTUI_WM_TOP *t, int pid, const char *what,
-                    char *out, size_t cap) {
+static void link_of(const CTUI_WM_TOP *t, int pid, const char *what, char *out,
+                    size_t cap) {
   char path[PATH_MAX];
   snprintf(path, sizeof path, "%s/proc/%d/%s", t->root, pid, what);
   ssize_t n = readlink(path, out, cap - 1);
@@ -68,7 +68,8 @@ int ctui_wm_top_details(const CTUI_WM_TOP *t, const CTUI_WM_TOP_PROC *p,
   if (ctui_wm_top_read(t, "/proc/stat", buf, sizeof buf) > 0) {
     long long btime = field(buf, "\nbtime ");
     if (btime > 0 && t->clk_tck > 0) {
-      d->started = btime + (long long)(p->start / (unsigned long long)t->clk_tck);
+      d->started =
+          btime + (long long)(p->start / (unsigned long long)t->clk_tck);
     }
   }
   snprintf(path, sizeof path, "/proc/%d/status", p->pid);

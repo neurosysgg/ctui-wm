@@ -2,7 +2,7 @@
  * cmdline once per process (pid + start time: a reused pid is a new one;
  * cmdline again after an exec, which changes comm). */
 #define _GNU_SOURCE
-#include "collect.h"
+#include "sys/collect.h"
 
 #include <dirent.h>
 #include <stdio.h>
