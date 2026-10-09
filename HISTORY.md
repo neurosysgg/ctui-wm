@@ -1914,6 +1914,52 @@ Estimate: a session each.
 
 ## Session log
 
+Session 174: **apps in the look v3, step 2: ctui's tables and tabs ask
+the look; file icons in ctui-files** (the user: "continue with the apps
+looks work"). Built, uncommitted for the user's look; ctui 116fad1 is
+committed locally in ../ctui, not pushed, the submodule checked out on
+it.
+- ctui (116fad1): three `CTUI_CONTROL` kinds drawn under text, asked by
+  the widgets: `HEADER` (a table column's title, a button from its
+  column to the next one's, the last to the table's edge; value its
+  sort, the ▾▴ stay text), `TAB` (a bar's tab; the │ between becomes a
+  gap) and `SELECTION` (a table's cursor row, a sidebar's selection:
+  written in the plain colours, the hook colours it).
+  `CTUI_TABLE.cell_icon`: the app draws at the start of a cell (an
+  icon), the text after the cells it took. Tests 914/0 (table 5,
+  tabs 3 new). ctui-mus check: a scratch copy against ../ctui builds
+  warning-free, 1228/0 in 40 suites, pty_harness dumps identical to the
+  pinned build (both of its hooks decline the new kinds).
+- appshell: HEADER -> a raised button (the title in the look's text),
+  TAB -> `_sheet_tab`, SELECTION -> the accent bar across the row's
+  cells (flush with them), every basic colour on it in accent_text (a
+  directory's blue too; an icon's placeholder cells are RGB and stay).
+  `ctui_wm_appshell_unfocused(style)`: an unfocused pane's selection on
+  the face in the look's text (95's list without the focus); ctui-files'
+  dimmed style uses it. Every app with a ctui table or sidebar gets
+  these without changes (files, settings, mail, git's repo table, vms,
+  feeds, web's Sites).
+- ctui-files' icons (apps/files/ui/icons.c): a file's type from its name
+  alone (`ctui_wm_mime_type_of_name()`, no look inside), the theme's icon
+  for it (`ctui_wm_mime_icons()`: shared-mime-info's icons, the type,
+  its generic-icons entry or media-x-generic; then text-x-generic /
+  folder) through xdg/icons.h's child lookups (SVGs converted off the
+  UI; its pipe a ctui_io watch, the finished child reaped there, the
+  supervisor's waitpid(-1) not being in an app), cached per kind of name
+  (from its first dot, or the whole name; programs one kind), the look's
+  period filter over them as the launcher's: the filter's setup moved
+  from super_tray.c to `ctui_wm_lookicons_filter()` for both. In a look
+  in kitty only; without one the table is as before.
+- Checked headless (sway + kitty + grim): files in all three looks
+  (folders, svg / mp4 / pdf / images, archives, text), settings win95
+  (the sidebar's selection), git nt-dark. Tests 5048/0, SAN 5048/0,
+  mime_test 5 new, lint 0 new.
+- Left for the user's eye: left-aligned header titles sit against their
+  button's left edge (no padding: they line up with the column's text);
+  icons are 2 cells x 1 row (~20 px). ctui-git's log, commit and status
+  views draw their rows by hand, so their cursor rows aren't the accent
+  yet (step 1's `_list_row` could take them).
+
 Session 173: **apps in the look v3: the apps' own chrome, surveyed, and
 step 1 built** (the user: "check the existing apps for which of them
 could make more use of our looks; for example files and mail"). The

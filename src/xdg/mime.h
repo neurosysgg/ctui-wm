@@ -25,6 +25,15 @@ int ctui_wm_mime_is_url(const char *target);
  * path. */
 int ctui_wm_mime_type(const char *target, char *out, size_t cap);
 
+/* name's type by its name alone (shared-mime-info's globs; no look at a
+ * file): 0, or -1 if no glob matched */
+int ctui_wm_mime_type_of_name(const char *name, char *out, size_t cap);
+
+/* the icon names for type, the best first: shared-mime-info's icons file,
+ * the type as "media-subtype", its generic-icons entry or
+ * "media-x-generic"; how many were written (at most cap) */
+int ctui_wm_mime_icons(const char *type, char out[][64], int cap);
+
 /* the default app for type among apps (installed ones only), or NULL */
 const CTUI_WM_APP *ctui_wm_mime_default(const CTUI_WM_APPS *apps,
                                         const char *type);

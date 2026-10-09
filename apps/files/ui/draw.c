@@ -219,6 +219,7 @@ static void focus_styles(void) {
   g_blur = g_sh.style;
   g_blur.sel_bg = CTUI_COLOR_BLACK;
   g_blur.sel_fg = focus_fg();
+  ctui_wm_appshell_unfocused(&g_blur);
   g_table.style = table_focused() ? &g_sh.style : &g_blur;
   g_side.style = g_focus == FOCUS_PLACES ? &g_sh.style : &g_blur;
 }

@@ -252,4 +252,8 @@ void ctui_wm_files_ui_widgets_make(void);
 /* input.c: keys, the mouse, drag and drop */
 void ctui_wm_files_ui_input_setup(void);
 
+/* icons.c: the files' icons in the table (in a look, in kitty) */
+void ctui_wm_files_ui_icons_setup(void);
+void ctui_wm_files_ui_icons_free(void);
+
 #endif

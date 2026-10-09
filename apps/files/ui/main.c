@@ -262,6 +262,7 @@ int main(int argc, char **argv) {
   }
   ctui_wm_appshell_setup(&g_sh, &g_files_app, &g_header_w);
   ctui_wm_files_ui_input_setup();
+  ctui_wm_files_ui_icons_setup();
 
   g_inotify = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   if (g_inotify >= 0) {
@@ -310,6 +311,7 @@ int main(int argc, char **argv) {
   ctui_wm_files_preview_free(&g_pv);
   ctui_textview_free(&g_text);
   ctui_wm_markup_view_free(&g_md);
+  ctui_wm_files_ui_icons_free();
   ctui_wm_files_free(&g_dir);
   ctui_app_free(&g_files_app);
   ctui_screen_free(screen);

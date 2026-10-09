@@ -236,8 +236,8 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `key:` sends any string, so `$'key:\e[13;5u'` (no commas in a step).
   The user's own accounts are theirs to run (`! ./ctui-mail`), sending
   above all.
-- ctui itself: `make test` in `../ctui` (the checkout you change; 906 assertions across 23
-  suites as of 2026-10-08).
+- ctui itself: `make test` in `../ctui` (the checkout you change; 914 assertions across 25
+  suites as of 2026-10-09).
 - ctui-remote headless: `tools/certs ca|server|client DIR ...` in a
   scratch dir (or tests/data/pki: server.crt/key, client-ca.crt, phone.*,
   stranger.*), a config with only a `"remote"` object (`listen`

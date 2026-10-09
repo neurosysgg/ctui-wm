@@ -94,6 +94,11 @@ static void setup(void) {
                          "50:text/markdown:*.md\n"
                          "50:application/x-shellscript:*.sh\n");
   put("data/mime/globs2", "50:image/apng:*.png\n");
+  /* the icons: one of its own, generic ones (one type in both) */
+  put("sys/mime/icons", "text/x-makefile:make-icon\n");
+  put("sys/mime/generic-icons",
+      "text/x-makefile:text-x-script\n"
+      "application/x-compressed-tar:package-x-generic\n");
   put("sys/mime/subclasses", "image/apng image/png\n"
                              "text/markdown text/plain\n"
                              "application/x-compressed-tar application/gzip\n");
@@ -245,6 +250,33 @@ static void test_open(const CTUI_WM_APPS *apps) {
                    "another host's file: URL is just a URL");
 }
 
+/* a name's type and the icons for a type (ctui-files' icons) */
+static void test_icons(void) {
+  char type[256] = "stale";
+  CTUI_TEST_ASSERT(ctui_wm_mime_type_of_name("x.tar.gz", type, sizeof type) ==
+                           0 &&
+                       !strcmp(type, "application/x-compressed-tar"),
+                   "by name: the longest glob (%s)", type);
+  CTUI_TEST_ASSERT(
+      ctui_wm_mime_type_of_name("nothing-here", type, sizeof type) == -1 &&
+          !type[0],
+      "by name: no glob, nothing (no look inside)");
+  char icons[4][64];
+  int n = ctui_wm_mime_icons("text/x-makefile", icons, 4);
+  CTUI_TEST_ASSERT(n == 3 && !strcmp(icons[0], "make-icon") &&
+                       !strcmp(icons[1], "text-x-makefile") &&
+                       !strcmp(icons[2], "text-x-script"),
+                   "icons: its own, the type's, its generic one (%d: %s %s %s)",
+                   n, icons[0], n > 1 ? icons[1] : "", n > 2 ? icons[2] : "");
+  n = ctui_wm_mime_icons("image/png", icons, 4);
+  CTUI_TEST_ASSERT(n == 2 && !strcmp(icons[0], "image-png") &&
+                       !strcmp(icons[1], "image-x-generic"),
+                   "icons: none listed: the type's, media-x-generic");
+  n = ctui_wm_mime_icons("application/x-compressed-tar", icons, 1);
+  CTUI_TEST_ASSERT(n == 1 && !strcmp(icons[0], "application-x-compressed-tar"),
+                   "icons: no more than asked for");
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   if (!mkdtemp(g_dir)) {
@@ -257,6 +289,7 @@ int main(void) {
   test_type();
   test_default(&apps);
   test_open(&apps);
+  test_icons();
   ctui_wm_apps_free(&apps);
 
   char cmd[4200];

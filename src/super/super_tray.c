@@ -5,6 +5,7 @@
 
 #include "look/filter.h"
 #include "look/lookconf.h"
+#include "widgets/lookicons.h"
 
 #include <math.h>
 
@@ -369,36 +370,12 @@ static void icons_changed(CTUI_WM_ICONS *ic, void *userdata) {
 
 /* --- the app icons' period filter (look/filter.h) --- */
 
-static CTUI_LOOK g_icon_look; /* the filter's look, as long as it's set */
-
-static void icon_filter(const unsigned char *src, int w, int h,
-                        unsigned char *out, int size, void *arg) {
-  CTUI_LOOK l = *(const CTUI_LOOK *)arg;
-  l.filter.size = size; /* the look's, or its bigger sibling's */
-  ctui_look_filter_icon(src, w, h, &l, out);
-}
-
 void ctui_wm_super_icons_apply(SUPER *sv) {
   CTUI_LOOK l;
   char err[160];
-  CTUI_WM_ICONS_FILTER f = {0};
-  if (ctui_look_parse(sv->cfg->look, &l, err, sizeof err) == 1 && l.filter.on) {
-    g_icon_look = l;
-    const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
-    f = (CTUI_WM_ICONS_FILTER){.fn = icon_filter,
-                               .arg = &g_icon_look,
-                               .size = l.filter.size,
-                               .key = ctui_look_filter_hash(&l)};
-    if (data && data[0]) {
-      snprintf(f.overrides, sizeof f.overrides, "%s/ctui-wm/looks/%s/icons",
-               data, l.name);
-    } else {
-      snprintf(f.overrides, sizeof f.overrides,
-               "%s/.local/share/ctui-wm/looks/%s/icons", home ? home : "",
-               l.name);
-    }
-  }
-  ctui_wm_icons_set_filter(ctui_wm_super_icons(sv), &f);
+  ctui_wm_lookicons_filter(
+      ctui_wm_super_icons(sv),
+      ctui_look_parse(sv->cfg->look, &l, err, sizeof err) == 1 ? &l : NULL);
 }
 
 CTUI_WM_ICONS *ctui_wm_super_icons(SUPER *sv) {

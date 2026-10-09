@@ -6,7 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-09, session 173)
+## State (2026-10-09, session 174)
+
+Session 174 (HISTORY.md): **apps in the look v3 step 2 built,
+uncommitted for the user's look** (ctui 116fad1 committed locally in
+../ctui, not pushed; the submodule checked out on it): ctui's tables ask
+the look for their headers (raised buttons) and cursor row (the accent
+bar; an unfocused pane's on the face), its tabs for 95 tabs and a
+sidebar's selection; `CTUI_TABLE.cell_icon`, through which ctui-files
+shows the theme's file-type icons (filtered by the look as the
+launcher's). ctui-mus check passed. **Next: the user's look; on their
+go push ctui, commit the bump with this; then step 3** (new
+pictograms).
 
 Session 173 (HISTORY.md): **apps in the look v3 surveyed, step 1
 built, user-confirmed and committed**: what each app draws itself
@@ -1560,6 +1571,10 @@ remote a server, so neither has anything to draw.
 **Step 1, as built (session 173):** see HISTORY.md session 173. Left
 for tuning: a list box's last line on its bottom edge; files' splitters
 don't drag.
+
+**Step 2, as built (session 174):** see HISTORY.md session 174 (headers,
+selection, tabs through ctui's hook; files' icons). Left for tuning:
+header titles unpadded; ctui-git's hand-drawn rows keep sel_bg.
 
 ## kitty fork (session 80)
 

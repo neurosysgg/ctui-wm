@@ -39,8 +39,9 @@ typedef struct {
   size_t at; /* its cells in g_under.snap */
   /* its text in this look role (a button's, a field's: the look's text),
    * -1 = left as it is; with title the style's title colour too (a
-   * window's: everything on its face) */
-  int ink, title;
+   * window's: everything on its face), with all every basic colour (a
+   * selection's: a directory's blue too) */
+  int ink, title, all;
 } UNDER_NOTE;
 
 static struct {
@@ -133,7 +134,7 @@ static void under_recolour(CTUI_COMPOSITOR *comp, const CTUI_DRAWN_PUT *p,
       CTUI_CELL *cell = &comp->cells[y * comp->cols + x];
       if (cell->color_mode != CTUI_COLOR_MODE_BASIC ||
           cell->bg != CTUI_COLOR_DEFAULT ||
-          (cell->fg != g_under.fg && cell->fg != g_under.dim &&
+          (!k->all && cell->fg != g_under.fg && cell->fg != g_under.dim &&
            cell->fg != CTUI_COLOR_DEFAULT &&
            !(k->title && cell->fg == g_under.title))) {
         continue;
@@ -226,9 +227,40 @@ static int under_box(CTUI_WIDGET *self, int row, int col, int cols,
   return 1;
 }
 
-/* the kinds ctui's widgets draw under their text (style.h) */
+/* a selected line's bar in the accent over cols cells, its text in
+ * accent_text (all of it: with all, the row's own colours too); blur: an
+ * unfocused list's, the face under the look's text */
+static int accent_bar(CTUI_WIDGET *self, int row, int col, int cols, int all,
+                      int blur) {
+  CTUI_LOOK_CONTROL bar = {.kind = CTUI_LOOK_CTL_BOX,
+                           .box = CTUI_LOOK_BOX_SOLID,
+                           .span = cols,
+                           .fill =
+                               tint(blur ? CTUI_LOOK_FACE : CTUI_LOOK_ACCENT)};
+  if (all) { /* a table's row: across its cells, to their outer sides */
+    bar.place = CTUI_LOOK_BOX_FLUSH_X;
+  }
+  if (!under(self, row, col, cols, 1, &bar, CTUI_DRAWN_UNDER_Z,
+             !all   ? -1
+             : blur ? CTUI_LOOK_TEXT
+                    : CTUI_LOOK_ACCENT_TEXT)) {
+    return 0;
+  }
+  g_under.note[g_under.u.nnext - 1].all = all;
+  return 1;
+}
+
+/* an unfocused pane's style's control_arg (ctui_wm_appshell_unfocused) */
+static const char g_blur_arg;
+
+void ctui_wm_appshell_unfocused(CTUI_STYLE *st) {
+  st->control_arg = (void *)&g_blur_arg;
+}
+
+/* the kinds ctui's widgets draw under their text (style.h); blur: for an
+ * unfocused pane */
 static int draw_under(CTUI_WIDGET *self, int row, int col, int cols,
-                      const CTUI_CONTROL *c) {
+                      const CTUI_CONTROL *c, int blur) {
   if (!g_under.hooked) {
     return 0;
   }
@@ -257,6 +289,14 @@ static int draw_under(CTUI_WIDGET *self, int row, int col, int cols,
   case CTUI_CONTROL_FRAME:
     return under_box(self, row, col, cols, c, CTUI_LOOK_BOX_OUTSET,
                      CTUI_DRAWN_UNDER_Z - 4);
+  case CTUI_CONTROL_HEADER: /* a list view's header: a row of buttons */
+    d.kind = CTUI_LOOK_CTL_BUTTON;
+    return under(self, row, col, cols, 1, &d, CTUI_DRAWN_UNDER_Z,
+                 CTUI_LOOK_TEXT);
+  case CTUI_CONTROL_TAB:
+    return ctui_wm_appshell_sheet_tab(self, row, col, cols, c->value);
+  case CTUI_CONTROL_SELECTION:
+    return cols > 0 && accent_bar(self, row, col, cols, 1, blur);
   default:
     return 0;
   }
@@ -269,12 +309,11 @@ int ctui_wm_appshell_draw_control(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                                   int row, int col, int cols,
                                   const CTUI_CONTROL *c, unsigned char bg,
                                   void *arg) {
-  (void)arg;
   if (!ctui_drawn_on()) {
     return 0;
   }
   if (c->kind >= CTUI_CONTROL_BUTTON) {
-    return draw_under(self, row, col, cols, c);
+    return draw_under(self, row, col, cols, c, arg == &g_blur_arg);
   }
   CTUI_LOOK_CONTROL d = {.value = c->value, .max = c->max};
   switch (c->kind) {
@@ -403,13 +442,7 @@ void ctui_wm_appshell_list_row(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
                          st->bg);
     return;
   }
-  CTUI_LOOK_CONTROL bar = {
-      .kind = CTUI_LOOK_CTL_BOX, .box = CTUI_LOOK_BOX_SOLID, .span = cols};
-  if (chrome_on()) {
-    bar.fill = tint(CTUI_LOOK_ACCENT);
-  }
-  if (!chrome_on() ||
-      !under(self, row, col, cols, 1, &bar, CTUI_DRAWN_UNDER_Z, -1)) {
+  if (!chrome_on() || !accent_bar(self, row, col, cols, 0, 0)) {
     for (int c = 0; c < cols; c++) {
       ctui_widget_putc(self, comp, row, col + c, ' ', st->sel_fg, st->sel_bg);
     }

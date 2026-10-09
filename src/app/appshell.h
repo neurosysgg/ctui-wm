@@ -97,6 +97,11 @@ int ctui_wm_appshell_box(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
                          CTUI_COMPOSITOR *comp, int row, int col, int cols,
                          int rows, const char *title, const char *hint);
 
+/* st (a copy of the shell's style) as an unfocused pane's: its tables'
+ * and sidebars' selection in the look's face, not the accent (95's list
+ * that hasn't the focus) */
+void ctui_wm_appshell_unfocused(CTUI_STYLE *st);
+
 /* a list box (sunken, the groove inside) round rows rows of cols cells
  * from (row, col): the lines go inside its edges, a column in each side */
 int ctui_wm_appshell_listbox(CTUI_WIDGET *self, int row, int col, int cols,

@@ -286,6 +286,77 @@ int ctui_wm_mime_type(const char *target, char *out, size_t cap) {
   return rc;
 }
 
+int ctui_wm_mime_type_of_name(const char *name, char *out, size_t cap) {
+  if (cap == 0) {
+    return -1;
+  }
+  out[0] = '\0';
+  return glob_type(name, out, cap);
+}
+
+/* type's entry in every data dir's mime/FILE ("type:icon" lines), the
+ * first found, into out */
+static int icon_entry(const char *file, const char *type, char *out,
+                      size_t cap) {
+  DIRS d = {0};
+  char sub[64];
+  snprintf(sub, sizeof sub, "/mime/%s", file);
+  data_dirs(&d, sub);
+  size_t tl = strlen(type);
+  int found = -1;
+  for (int i = 0; found < 0 && i < d.n; i++) {
+    char *text = slurp(d.v[i]);
+    for (char *line = text; line && *line && found < 0;) {
+      char *next = line + strcspn(line, "\n");
+      if (strncmp(line, type, tl) == 0 && line[tl] == ':' &&
+          next > line + tl + 1) {
+        snprintf(out, cap, "%.*s", (int)(next - line - tl - 1), line + tl + 1);
+        found = 0;
+      }
+      line = *next ? next + 1 : next;
+    }
+    free(text);
+  }
+  dirs_free(&d);
+  return found;
+}
+
+static int add_icon(char out[][64], int n, int cap, const char *name) {
+  if (n >= cap || !name[0]) {
+    return n;
+  }
+  for (int i = 0; i < n; i++) {
+    if (strcmp(out[i], name) == 0) {
+      return n;
+    }
+  }
+  snprintf(out[n], 64, "%s", name);
+  return n + 1;
+}
+
+int ctui_wm_mime_icons(const char *type, char out[][64], int cap) {
+  char name[64];
+  int n = 0;
+  if (icon_entry("icons", type, name, sizeof name) == 0) {
+    n = add_icon(out, n, cap, name);
+  }
+  snprintf(name, sizeof name, "%s", type);
+  char *slash = strchr(name, '/');
+  if (slash) {
+    *slash = '-';
+  }
+  n = add_icon(out, n, cap, name);
+  if (icon_entry("generic-icons", type, name, sizeof name) == 0) {
+    n = add_icon(out, n, cap, name);
+  } else if (slash) {
+    char generic[64];
+    snprintf(generic, sizeof generic, "%.*s-x-generic",
+             (int)(strchr(type, '/') - type), type);
+    n = add_icon(out, n, cap, generic);
+  }
+  return n;
+}
+
 /* --- the app --- */
 
 /* id is in list (';'-separated desktop ids) */
