@@ -5288,6 +5288,49 @@ first item built: compressed replies and kept connections in plugins/net.
   skip links off screen by `top: calc(20em * -1)`, GitHub's Layout
   template), grid rows.
 
+Session 133 (2026-10-03): session 132 committed (the user: "wikipedia
+looks genuinely great now"), then Qobuz q1 + q4 as `ctui-qobuz`, staged
+in ctui-wm (not committed; parked by the user after a partial q0).
+- **Where** (the user): staged in ctui-wm on plugins/net and
+  src/base/json, to move into ctui-mus with its overhaul (ctui-mus has
+  no HTTPS/JSON yet; its working tree holds uncommitted work of the
+  user's, left alone).
+- **The keys are the user's**: reading play.qobuz.com's bundle
+  (8.2.0) for the flow worked, but deriving its secret was blocked by
+  Claude Code's auto-mode safety check (a third-party client's secret).
+  The user: "delegate the scrape to 'let a human do this' and just
+  provide a config setting for a key". So qobuz.json holds app_id,
+  app_secret, private_key, filled in by hand; nothing in the repo
+  fetches them. The flow found (OAuth sign-in, oauth/callback,
+  user/login POST extra=partner, the signature, getFileUrl's new
+  url_template / sample): notes/music-streaming.md "q1 + q4 built".
+- **Built** (`apps/qobuz/`): api.c (signature, URLs, calls through a
+  `CTUI_WM_NET_OPS` -- the tests pass a fake --, Qobuz's error replies),
+  account.c (qobuz.json, the login, session.json 0600; named so beside
+  apps/settings' keys.h: tools/deps.py caught the clash), catalog.c
+  (albums, tracks, purchase pages, getFileUrl), flac.c (a streaming
+  rewriter of a FLAC's head: the Vorbis comment written while the file
+  downloads, 4 KiB padding last), sync.c (purchases -> music_dir, .part
+  files, the memo, a file already there kept), ui/main.c (the CLI).
+  `src/base/md5.c` (out of apps/files/thumb.c: its second user).
+  `tools/qobuz_fake.py` (conf + serve: a fake API checking signatures
+  and tokens, files to download).
+- **Checked**: tests/qobuz_test.c 60/0 (SAN too), lint 0 new, fuzz
+  `qobuz` (replies, the FLAC head whole and in pieces, codes and names;
+  4 min, 1370 edges) clean; end to end against the fake: login refused
+  and taken, whoami, purchases, sync --dry-run, sync (2 fetched, the
+  sample refused), sync again (nothing fetched); metaflac reads the
+  tags and the padding.
+- **q0, live** (the user): the redirect lands on http://localhost/ with
+  `code_autorisation` (fixed: the parser read `code`); then
+  `oauth/callback: 404` = no private key (the user added theirs); then
+  sign-in, whoami and purchases worked. `sync`: getFileUrl's signature
+  refused -- the secret the user had didn't sign. app_secret now takes
+  a list (tried in turn, the one that signs said). '+' in a code read as a blank.
+- **Parked** (the user: "significantly less smooth than I had hoped;
+  let's park this while I think this over"); uncommitted.
+- **Left**: a secret that signs (the user's), MP3 purchases' ID3 tags, a
+  localhost listener for the code, q2/q3 (in ctui-mus).
 
 Session 132 (2026-10-03): w2b's core finished: inline-block rows and
 the tables onto a grid (colspan, rowspan). The user tried it

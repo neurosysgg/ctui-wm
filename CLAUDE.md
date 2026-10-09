@@ -224,6 +224,11 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   show, "FAIL" lines not, and its log shows which sheets are fetched.
   `ctui-web dump --all http://127.0.0.1:8765/PAGE | grep FAIL` checks
   it headless.
+- ctui-qobuz headless: `tools/qobuz_fake.py conf DIR --port N` writes a
+  qobuz.json with made-up keys and the fake's endpoints, `serve --port N`
+  the fake Qobuz (code `good` signs in); run `CTUI_WM_QOBUZ=DIR/qobuz.json
+  XDG_STATE_HOME=DIR/state ./ctui-qobuz login good`, `purchases`, `sync`.
+  The real keys and account are the user's to run (`! ./ctui-qobuz ...`).
 - ctui-mail headless: `tools/mail_fake.py profile DIR --port N` makes a
   scratch Thunderbird profile (NSS key4.db, one account on 127.0.0.1:N)
   and `tools/mail_fake.py serve --port N` a fake IMAP server for it

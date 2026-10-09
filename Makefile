@@ -221,6 +221,11 @@ APP_LIBS_git = $(NET_LIBS) -lpthread
 APP_EXTRA_web = $(NET_CLIENT_SRC) src/base/sites.c
 APP_CFLAGS_web = $(NET_CFLAGS)
 APP_LIBS_web = $(NET_LIBS) -lpthread
+# ctui-qobuz: the API and the downloads over plugins/net's client, linked
+# in (mbedtls: this binary's)
+APP_EXTRA_qobuz = $(NET_CLIENT_SRC)
+APP_CFLAGS_qobuz = $(NET_CFLAGS)
+APP_LIBS_qobuz = $(NET_LIBS) -lpthread
 # ctui-top: the machine's numbers, src/sys/ (the sysmon widget's too)
 APP_EXTRA_top = $(wildcard src/sys/*.c)
 # ctui-photo: its engine is plugins/photo.so (ctui-rs), loaded at start;

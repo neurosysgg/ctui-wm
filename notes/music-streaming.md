@@ -289,8 +289,7 @@ session is the fallback. Credentials are the user's to enter/run live.
 
 What's already here: plugins/net (HTTPS, http_stream for bodies as
 they arrive, Range for seeking), src/base/json, an MD5
-(`ctui_wm_files_md5_hex` in apps/files: moves to src/base with a second
-user), libsndfile (FLAC from memory via virtual I/O), PipeWire output
+(`ctui_wm_md5_hex`, `src/base/md5.c` since session 133), libsndfile (FLAC from memory via virtual I/O), PipeWire output
 (ctui-audio's pw_thread_loop), MPRIS on the reading side
 (src/services/media.c; a player needs the serving side). ctui-mus
 (~/Projects/ctui-mus) is the local-collection player (own FLAC/MP3
@@ -317,6 +316,87 @@ overhaul that makes it fit ctui-wm (how ctui-mus gets plugins/net and
 friends is that overhaul's question). **Purchases sync first** (q4
 before q2/q3): it only touches music the user owns and feeds the local
 collection; streaming after.
+
+## q1 + q4 built, staged in ctui-wm (session 133, 2026-10-03)
+
+**Where**: `apps/qobuz/` -> `ctui-qobuz` (a CLI for now), staged in
+ctui-wm on plugins/net, src/base/json and the test/fuzz setup, to move
+into ctui-mus with its overhaul (the user, session 133: ctui-mus has no
+HTTPS/JSON yet). Only base/ and plugins/net headers: what moves with it.
+
+**The keys are the user's** (decided, session 133): `qobuz.json`
+(`~/.config/ctui-wm/qobuz.json`, `$CTUI_WM_QOBUZ`) holds `app_id`,
+`app_secret`, `private_key`, filled in by hand -- a partner key of their
+own, or whatever they choose to use. Nothing in the repo fetches,
+derives or holds them. Why: deriving the web player's secret from its
+bundle was blocked by Claude Code's auto-mode safety check (a
+third-party-client secret); the user moved that step to themselves
+("delegate the scrape to 'let a human do this' and just provide a
+config setting for a key"). Other settings: `music_dir`
+(`~/Music/Qobuz`), `format` (27), `redirect_url`
+(`http://localhost/`), `api` / `web` (a fake's endpoints).
+
+**What the web player does today** (bundle 8.2.0, read 2026-10-03;
+field names and flow only):
+- *Sign-in is OAuth*: the browser goes to
+  `www.qobuz.com/signin/oauth?ext_app_id=ID&redirect_url=URL` and comes
+  back to URL with `?code_autorisation=...` (not `code`: the user's
+  first try failed on it, session 133); `oauth/callback?code=&private_key=`
+  (GET, X-App-Id) answers the token and the user's id (mapped to
+  `token` / `userId`); then `user/login` (a form POST, `extra=partner`,
+  X-User-Auth-Token) answers the user (`user.credential.parameters`:
+  `short_label`, `lossless_streaming`, `hires_streaming`).
+- *Signing*: `request_sig` = md5(object + name + the parameters'
+  names and values sorted by name + `request_ts` + the secret)
+  (`genSignedRequest`; its `sha256()` helper is the md5 of its second
+  argument). getFileUrl is signed, getUserPurchases and album/get are
+  not. Headers: `X-App-Id`, `X-User-Auth-Token`.
+- *Purchases*: `purchase/getUserPurchases` {type: albums|tracks, limit
+  50, offset, flat}; `purchase/getUserPurchasesIds` is a cheap ids-only
+  list (not used yet).
+- *getFileUrl* (track_id, format_id, intent) can now answer
+  `url_template` and `file_type` (HLS segments) besides `url`, and
+  `sample: true` for a 30 s preview; the player treats "restrictions
+  and (not FULL, or a sample, or no URL)" as not playable.
+
+**Built**: `api.c` (the signature, URLs encoded as encodeURIComponent,
+Qobuz's `{"status":"error"}` replies as "CODE: message", errors naming
+the method, never the signed URL), `account.c` (qobuz.json, a warning
+when others can read it, the login chain, session.json 0600 in
+`$XDG_STATE_HOME/ctui-qobuz/`), `catalog.c` (albums, tracks with their
+version, purchase pages -- a bought track as its album holding it --,
+getFileUrl: a sample or segments-only refused), `flac.c` (the head
+retagged while downloading: STREAMINFO first, the Vorbis comment
+rewritten -- fields we set replaced, the rest kept, the vendor kept --,
+padding dropped and 4 KiB put last; then the audio passed through),
+`sync.c` (purchases -> `music_dir/ARTIST/ALBUM (YEAR)/[D-]NN
+TITLE.flac` + `cover.jpg`, through `.part` files, a file already there
+left alone and remembered, `purchases.json` memo track id -> file, a
+401 stops it). `ctui-qobuz login [URL|CODE]`, `logout`, `whoami`,
+`purchases`, `sync [--dry-run]`. MP3 purchases are written as they come
+(no ID3 tagging yet).
+
+**Open, for q0** (the user, live, with their own keys):
+1. ~~Whether the sign-in accepts `redirect_url=http://localhost/`~~:
+   it does (the user's browser landed on their local Apache page, the
+   code in its address as `code_autorisation`). A listener on 127.0.0.1
+   (plugins/net's listen/httpd) can take the code itself.
+2. Which format a purchase's `intent=download` gives when 27 is asked
+   for an album bought in 16 bit (the restrictions say?).
+3. Whether a download answers `url` or only `url_template`.
+4. ~~The real `oauth/callback` reply's field names~~: the user's
+   sign-in went through (session 133), so `token` / `user_id` (or the
+   alternatives taken) are what it answers.
+
+**q0 so far** (the user, session 133): sign-in works with their own
+keys. First try: "no code in that" (the redirect brings
+`code_autorisation`, fixed); second: `oauth/callback: 404: No result
+matching given argument` = a wrong private key. A '+' in a pasted code
+is read as a blank, as the web player's URLSearchParams does.
+Third: `track/getFileUrl: 400: Invalid Request Signature parameter
+(request_sig)` -- the request as the web player's, so the secret didn't
+sign. `app_secret` may now be a list, tried in turn on the first signed
+call; ctui-qobuz says which one signed.
 
 ## Importing playlists and liked songs (the user's addition, 2026-09-30)
 

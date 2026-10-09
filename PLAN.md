@@ -656,6 +656,21 @@ go.dev, web.dev, MDN, Smashing, sourcehut now laid out as on a tablet;
 the rest of the sample unchanged. Tests 4385/0, SAN, lint, fuzz css +
 markup clean.
 
+Session 133 (HISTORY.md): session 132 committed (user-confirmed); then
+**Qobuz q1 + q4**, staged in ctui-wm as `apps/qobuz/` -> `ctui-qobuz`
+(a CLI: `login`, `logout`, `whoami`, `purchases`, `sync [--dry-run]`),
+**not committed yet, not run against Qobuz yet**: the keys are the
+user's to put in `~/.config/ctui-wm/qobuz.json` (app_id, app_secret,
+private_key; nothing here fetches them), the OAuth sign-in (paste the
+address the browser lands on), purchases synced into
+`~/Music/Qobuz/ARTIST/ALBUM (YEAR)/NN TITLE.flac`, tagged while they
+download, `cover.jpg`, a memo. The MD5 moved to `src/base/md5.c`.
+Tests 66 new (qobuz_test), SAN, lint, fuzz (`qobuz`, 4 min) clean;
+end to end against `tools/qobuz_fake.py`. **Parked by the user**
+(session 133) after q0 got partway: sign-in, whoami and purchases work
+live with their keys; getFileUrl's signature is refused (the secret
+they had didn't sign). Still uncommitted.
+
 Session 132 (HISTORY.md): w2b's core finished, committed,
 user-confirmed ("wikipedia looks genuinely great now": articles, the
 main page): **inline-block** (a block holding only inline
@@ -2702,8 +2717,10 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   with an active subscription, kept in memory, plays reported like the
   web player; downloads of purchases only), then a partner key of our
   own. Lives in ctui-mus as a plugin, with its overhaul (shared HTTP
-  libs); purchases sync first (q4 before q2/q3). Steps q0-q5; q0 = the
-  user checks login/scrape/getFileUrl live (possible now). Playlists and
+  libs); staged in ctui-wm meanwhile (`apps/qobuz/`, session 133: q1 +
+  q4 built, the keys the user's own in qobuz.json); purchases sync first
+  (q4 before q2/q3). Steps q0-q5; q0 = the user runs ctui-qobuz live
+  with their keys (Next). Playlists and
   liked songs imported from Apple Music, YouTube Music (Takeout), any
   M3U/XSPF/CSV -> Qobuz playlists/favorites and local-collection
   playlists: m0-m3 (m1 beside q4, m2 after q1).

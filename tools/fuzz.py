@@ -34,11 +34,13 @@ matched on it, each match's own selector, ctui-web's outline of it), img
 (a web page's pictures: plugins/img's decoders, scaled to a size),
 bookmarks (ctui-web's Netscape-format bookmarks, read and written back),
 source (View > Document Source: HTML / CSS / plain text coloured, laid
-out, wrapped at blanks), frames (ctui-web's framesets read and placed
-at a few sizes), cookies (ctui-web's jar: Set-Cookie lines, a
-cookies.txt, the decisions file, cookie dates), webhome (ctui-web's
-home page: its made-up elements expanded, the recent pages' file,
-about:search), filter (ctui-web's filter lists:
+out, wrapped at blanks), qobuz (ctui-qobuz: Qobuz's replies read as
+albums, purchases, files, users, sign-ins; a FLAC head retagged, whole
+and in pieces; sign-in codes and path names), frames (ctui-web's
+framesets read and placed at a few sizes), cookies (ctui-web's jar:
+Set-Cookie lines, a cookies.txt, the decisions file, cookie dates),
+webhome (ctui-web's home page: its made-up elements expanded, the
+recent pages' file, about:search), filter (ctui-web's filter lists:
 uBlock Origin's rules read, addresses matched), dom (the element tree changed: nodes
 made, put in, moved, taken out, texts and attributes set, listeners
 hearing events and changing it as they hear, then the page made again
@@ -379,6 +381,39 @@ def seeds(name):
                  b"</item></channel></rss>",
                  b"\x07https://g/s?q={q}&t=r\0https://g/s?q=a%20b+%E9&t=r",
                  b"\x07https://w/wiki/{t}\0https://w/wiki/A/B_(c)%"])
+    if name == "qobuz":
+        album = (b'{"id": "A1", "title": "T", "version": "V", "artist": '
+                 b'{"name": "A"}, "release_date_original": "2011-03-14", '
+                 b'"media_count": 2, "tracks_count": 2, "image": {"large": '
+                 b'"https://i/x.jpg"}, "tracks": {"items": [{"id": 11, '
+                 b'"title": "a/b", "track_number": 1, "media_number": 2, '
+                 b'"performer": {"name": "P"}, "isrc": "GB1"}, {"id": "12"}]}}')
+        tracks = (b'{"tracks": {"total": 2, "items": [{"id": 21, "title": '
+                  b'"S", "album": {"id": 99, "released_at": 1600000000}}]}, '
+                  b'"albums": {"total": 1, "items": [{"id": "A1"}]}}')
+        file_ = (b'{"url": "https://c/1.flac", "format_id": 27, "bit_depth": '
+                 b'24, "sampling_rate": 96, "mime_type": "audio/flac", '
+                 b'"restrictions": [{"code": "x"}]}')
+        user = (b'{"user": {"id": 42, "display_name": "N", "credential": '
+                b'{"parameters": {"short_label": "Studio", '
+                b'"hires_streaming": true}}}, "user_auth_token": "t", '
+                b'"token": "t", "user_id": "42"}')
+        def block(last, typ, data):
+            return bytes([(0x80 if last else 0) | typ]) + \
+                len(data).to_bytes(3, "big") + data
+        def le(n):
+            return n.to_bytes(4, "little")
+        vc = le(3) + b"ref" + le(2) + le(9) + b"TITLE=old" + le(5) + b"X=y=z"
+        flac = (b"fLaC" + block(0, 0, bytes(34)) + block(0, 4, vc) +
+                block(0, 6, bytes(40)) + block(1, 1, bytes(10)) + b"AUDIO")
+        return [b"\x00" + album, b"\x00" + tracks, b"\x00" + file_,
+                b"\x00" + user,
+                b'\x00{"status": "error", "code": 401, "message": "x"}',
+                b"\x01\x05" + flac, b"\x01\x00" + flac[:60],
+                b"\x01\x10fLaC" + block(1, 0, bytes(34)) + b"A",
+                b"\x02http://localhost/?state=1&code=ab%2Fc#x",
+                b"\x02http://localhost/?code_autorisation=q%3D&x=1",
+                b"\x02..AC/DC: \x01Live.. ", b"\x02" + "é".encode() * 70]
     if name == "png":
         cases = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "png",
                                               "*.png")))
