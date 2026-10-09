@@ -319,340 +319,280 @@ static int run_icon(int argc, char **argv) {
   return rc;
 }
 
-int main(int argc, char **argv) {
-  const char *mode = "super";
-  const char *config = NULL;
-  const char *target = NULL;
-  int verbosity = E_WRN | E_ERR;
-  int handoff_fd = -1;
-  int preview = 0, ready_fd = -1;
+/* one message to the running supervisor; 1 when there is none */
+static int tell(const char *cmd) {
+  if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
+    fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
+            ctui_wm_hub_socket());
+    return 1;
+  }
+  return 0;
+}
 
-  int i = 1;
-  if (i < argc && strcmp(argv[i], "help") == 0) {
-    usage(stdout);
-    return 0;
-  }
-  if (i < argc && strcmp(argv[i], "ctl") == 0) {
-    return run_ctl(argc - 2, argv + 2);
-  }
-  if (i < argc && strcmp(argv[i], "run") == 0) {
-    return ctui_wm_run_main(argc - 2, argv + 2);
-  }
-  if (i < argc && strcmp(argv[i], "icon") == 0) {
-    return run_icon(argc - 2, argv + 2);
-  }
-  if (i < argc && strcmp(argv[i], "open") == 0) {
-    return ctui_wm_mime_main(argc - 2, argv + 2);
-  }
-  if (i < argc && strcmp(argv[i], "docs") == 0) {
-    return ctui_wm_docs_main(argc - 2, argv + 2);
-  }
-  if (i < argc && strcmp(argv[i], "outputs") == 0) {
-    return run_outputs(argc - 2, argv + 2);
-  }
-  if (i < argc &&
-      (strcmp(argv[i], "clipboard") == 0 || strcmp(argv[i], "launcher") == 0 ||
-       strcmp(argv[i], "screenshot") == 0 || strcmp(argv[i], "restore") == 0)) {
-    const char *cmd =
-        argv[i][0] == 'c'   ? "{\"cmd\":\"clipboard\",\"action\":\"popup\"}"
-        : argv[i][0] == 's' ? "{\"cmd\":\"screenshot\",\"action\":\"take\"}"
-        : argv[i][0] == 'r' ? "{\"cmd\":\"restore\"}"
-                            : "{\"cmd\":\"launcher\",\"action\":\"popup\"}";
-    if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
-      fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
-              ctui_wm_hub_socket());
-      return 1;
-    }
-    return 0;
-  }
-  if (i < argc && strcmp(argv[i], "start") == 0) {
-    if (i + 1 < argc) {
+/* `ctui-wm clipboard|launcher|screenshot|restore|start`: the supervisor's
+ * keys from outside (start takes no argument, the others ignore theirs) */
+static int run_tell(const char *word, int argc) {
+  if (strcmp(word, "start") == 0) {
+    if (argc > 0) {
       usage(stderr);
       return 2;
     }
-    if (ctui_wm_hub_tell(ctui_wm_hub_socket(), "{\"cmd\":\"start\"}") != 0) {
-      fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
-              ctui_wm_hub_socket());
-      return 1;
-    }
-    return 0;
+    return tell("{\"cmd\":\"start\"}");
   }
-  if (i < argc && strcmp(argv[i], "session") == 0) {
-    const char *action = i + 1 < argc ? argv[i + 1] : "menu";
-    static const char *actions[] = {"menu",   "lock",   "suspend",
-                                    "logout", "reboot", "poweroff"};
-    size_t k = 0;
-    while (k < sizeof actions / sizeof *actions &&
-           strcmp(action, actions[k]) != 0) {
-      k++;
-    }
-    if (k == sizeof actions / sizeof *actions || i + 2 < argc) {
-      usage(stderr);
-      return 2;
-    }
-    char cmd[96];
-    snprintf(cmd, sizeof cmd, "{\"cmd\":\"session\",\"action\":\"%s\"}",
-             action);
-    if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
-      fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
-              ctui_wm_hub_socket());
-      return 1;
-    }
-    return 0;
+  return tell(word[0] == 'c'   ? "{\"cmd\":\"clipboard\",\"action\":\"popup\"}"
+              : word[0] == 's' ? "{\"cmd\":\"screenshot\",\"action\":\"take\"}"
+              : word[0] == 'r' ? "{\"cmd\":\"restore\"}"
+                               : "{\"cmd\":\"launcher\",\"action\":\"popup\"}");
+}
+
+/* `ctui-wm session|layout [ACTION]`: one of actions (the first when none
+ * is given) as {"cmd":CMD,"action":ACTION} */
+static int run_action(const char *cmd, const char *const *actions, int nactions,
+                      int argc, char **argv) {
+  const char *action = argc > 0 ? argv[0] : actions[0];
+  int k = 0;
+  while (k < nactions && strcmp(action, actions[k]) != 0) {
+    k++;
   }
-  if (i < argc && strcmp(argv[i], "window") == 0) {
-    /* the rest is one action with its argument: "zone main" */
-    CTUI_BUF what = {0};
-    for (int k = i + 1; k < argc; k++) {
-      ctui_buf_printf(&what, "%s%s", k > i + 1 ? " " : "", argv[k]);
-    }
-    if (!what.s) {
-      usage(stderr);
-      return 2;
-    }
-    CTUI_BUF cmd = {0};
-    ctui_buf_printf(&cmd, "{\"cmd\":\"window\",\"action\":\"do\",\"do\":");
-    ctui_json_quote(&cmd, what.s);
-    ctui_buf_add(&cmd, "}", 1);
-    int rc = ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd.s);
-    free(what.s);
-    free(cmd.s);
-    if (rc != 0) {
-      fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
-              ctui_wm_hub_socket());
-      return 1;
-    }
-    return 0;
+  if (k == nactions || argc > 1) {
+    usage(stderr);
+    return 2;
   }
-  if (i < argc && strcmp(argv[i], "layout") == 0) {
-    const char *action = i + 1 < argc ? argv[i + 1] : "toggle";
-    static const char *actions[] = {"toggle", "edit", "close", "save",
-                                    "revert"};
-    size_t k = 0;
-    while (k < sizeof actions / sizeof *actions &&
-           strcmp(action, actions[k]) != 0) {
-      k++;
-    }
-    if (k == sizeof actions / sizeof *actions || i + 2 < argc) {
-      usage(stderr);
-      return 2;
-    }
-    char cmd[96];
-    snprintf(cmd, sizeof cmd, "{\"cmd\":\"layout\",\"action\":\"%s\"}", action);
-    if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
-      fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
-              ctui_wm_hub_socket());
-      return 1;
-    }
-    return 0;
+  char msg[96];
+  snprintf(msg, sizeof msg, "{\"cmd\":\"%s\",\"action\":\"%s\"}", cmd, action);
+  return tell(msg);
+}
+
+static int run_session(int argc, char **argv) {
+  static const char *const actions[] = {"menu",   "lock",   "suspend",
+                                        "logout", "reboot", "poweroff"};
+  return run_action("session", actions, sizeof actions / sizeof *actions, argc,
+                    argv);
+}
+
+static int run_layout(int argc, char **argv) {
+  static const char *const actions[] = {"toggle", "edit", "close", "save",
+                                        "revert"};
+  return run_action("layout", actions, sizeof actions / sizeof *actions, argc,
+                    argv);
+}
+
+/* `ctui-wm window ACTION [ARG]`: the rest is one action with its argument,
+ * "zone main" */
+static int run_window(int argc, char **argv) {
+  CTUI_BUF what = {0};
+  for (int k = 0; k < argc; k++) {
+    ctui_buf_printf(&what, "%s%s", k > 0 ? " " : "", argv[k]);
   }
-  if (i < argc &&
-      (strcmp(argv[i], "zone") == 0 || strcmp(argv[i], "layout-editor") == 0 ||
-       strcmp(argv[i], "popup") == 0 || strcmp(argv[i], "osd") == 0 ||
-       strcmp(argv[i], "menu") == 0 || strcmp(argv[i], "clip-popup") == 0 ||
-       strcmp(argv[i], "launcher-popup") == 0 ||
-       strcmp(argv[i], "prompt-popup") == 0 ||
-       strcmp(argv[i], "switcher-popup") == 0 ||
-       strcmp(argv[i], "shot-capture") == 0 ||
-       strcmp(argv[i], "shot-popup") == 0 ||
-       strcmp(argv[i], "widget-popup") == 0 || strcmp(argv[i], "lock") == 0 ||
-       strcmp(argv[i], "wm") == 0 || strcmp(argv[i], "check") == 0)) {
-    mode = argv[i++];
+  if (!what.s) {
+    usage(stderr);
+    return 2;
   }
+  CTUI_BUF cmd = {0};
+  ctui_buf_printf(&cmd, "{\"cmd\":\"window\",\"action\":\"do\",\"do\":");
+  ctui_json_quote(&cmd, what.s);
+  ctui_buf_add(&cmd, "}", 1);
+  int rc = tell(cmd.s);
+  free(what.s);
+  free(cmd.s);
+  return rc;
+}
+
+static int run_help(int argc, char **argv) {
+  (void)argc;
+  (void)argv;
+  usage(stdout);
+  return 0;
+}
+
+/* the words that are a whole command of their own, given what follows */
+static const struct {
+  const char *word;
+  int (*run)(int argc, char **argv);
+} COMMANDS[] = {
+    {"help", run_help},          {"ctl", run_ctl},
+    {"run", ctui_wm_run_main},   {"icon", run_icon},
+    {"open", ctui_wm_mime_main}, {"docs", ctui_wm_docs_main},
+    {"outputs", run_outputs},    {"session", run_session},
+    {"window", run_window},      {"layout", run_layout},
+};
+
+/* the supervisor's messages from outside, see run_tell */
+static const char *const TELLS[] = {"clipboard", "launcher", "screenshot",
+                                    "restore", "start"};
+
+/* the words that pick a mode of the process itself, options following
+ * (no word: the supervisor) */
+static const char *const MODES[] = {"zone",           "layout-editor",
+                                    "popup",          "osd",
+                                    "menu",           "clip-popup",
+                                    "launcher-popup", "prompt-popup",
+                                    "switcher-popup", "shot-capture",
+                                    "shot-popup",     "widget-popup",
+                                    "lock",           "wm",
+                                    "check"};
+
+/* a mode and its options, as the command line gave them */
+typedef struct {
+  const char *mode;
+  const char *config;
+  const char *target;
+  int verbosity;
+  int handoff_fd;
+  int preview, ready_fd;
+} OPTS;
+
+/* argv[i..] as options for o->mode; -1 to go on, else the exit status */
+static int parse_opts(OPTS *o, int argc, char **argv, int i) {
   for (; i < argc; i++) {
-    if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+    const char *a = argv[i];
+    int super = strcmp(o->mode, "super") == 0;
+    int zone = strcmp(o->mode, "zone") == 0;
+    int lock = strcmp(o->mode, "lock") == 0;
+    if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
       usage(stdout);
       return 0;
-    } else if (strcmp(argv[i], "-v") == 0) {
-      verbosity = E_ALL;
-    } else if (strcmp(argv[i], "-c") == 0 && i + 1 < argc) {
-      config = argv[++i];
-    } else if (strncmp(argv[i], "--config=", 9) == 0) {
-      config = argv[i] + 9;
-    } else if (strcmp(mode, "super") == 0 &&
-               strncmp(argv[i], "--handoff=", 10) == 0) {
+    } else if (strcmp(a, "-v") == 0) {
+      o->verbosity = E_ALL;
+    } else if (strcmp(a, "-c") == 0 && i + 1 < argc) {
+      o->config = argv[++i];
+    } else if (strncmp(a, "--config=", 9) == 0) {
+      o->config = a + 9;
+    } else if (super && strncmp(a, "--handoff=", 10) == 0) {
       /* internal: a re-exec'd supervisor's inheritance (super.h) */
-      handoff_fd = atoi(argv[i] + 10);
-    } else if (strcmp(mode, "zone") == 0 &&
-               strncmp(argv[i], "--box=", 6) == 0) {
+      o->handoff_fd = atoi(a + 10);
+    } else if (zone && strncmp(a, "--box=", 6) == 0) {
       /* internal: the surface the supervisor made (zone.h) */
-      if (ctui_wm_zone_parse_box(argv[i] + 6) != 0) {
+      if (ctui_wm_zone_parse_box(a + 6) != 0) {
         usage(stderr);
         return 2;
       }
-    } else if (strcmp(mode, "zone") != 0 && strcmp(mode, "super") != 0 &&
-               strncmp(argv[i], "--window=", 9) == 0) {
+    } else if (!zone && !super && strncmp(a, "--window=", 9) == 0) {
       /* internal: an overlay's window as the supervisor made it */
-      if (ctui_wm_zone_parse_window(argv[i] + 9) != 0) {
+      if (ctui_wm_zone_parse_window(a + 9) != 0) {
         usage(stderr);
         return 2;
       }
-    } else if (strcmp(mode, "lock") == 0 && strcmp(argv[i], "--preview") == 0) {
-      preview = 1;
-    } else if (strcmp(mode, "lock") == 0 &&
-               strncmp(argv[i], "--ready-fd=", 11) == 0) {
-      ready_fd = atoi(argv[i] + 11);
-    } else if (!target && argv[i][0] != '-' && strcmp(mode, "super") != 0) {
-      target = argv[i];
+    } else if (lock && strcmp(a, "--preview") == 0) {
+      o->preview = 1;
+    } else if (lock && strncmp(a, "--ready-fd=", 11) == 0) {
+      o->ready_fd = atoi(a + 11);
+    } else if (!o->target && a[0] != '-' && !super) {
+      o->target = a;
     } else {
       usage(stderr);
       return 2;
     }
   }
-  if (!config) {
-    config = ctui_wm_config_default_path();
-  }
-  /* the supervisor chdir()s into its state dir and hands the path to
-   * every zone, so a relative path has to be pinned down now */
-  static char abs_config[PATH_MAX];
-  if (realpath(config, abs_config)) {
-    config = abs_config;
-  }
+  return -1;
+}
 
-  if (strcmp(mode, "check") == 0) {
-    return ctui_wm_super_check(config);
+/* the config for a mode that can't do without one: NULL said why */
+static CTUI_WM_CONFIG *config_load(const char *path) {
+  char err[512];
+  CTUI_WM_CONFIG *cfg = ctui_wm_config_load(path, err, sizeof err);
+  if (!cfg) {
+    fprintf(stderr, "ctui-wm: %s\n", err);
   }
-  if (strcmp(mode, "super") == 0) {
-    return ctui_wm_super_run(config, verbosity, handoff_fd);
-  }
+  return cfg;
+}
 
-  if (strcmp(mode, "popup") == 0 || strcmp(mode, "osd") == 0 ||
-      strcmp(mode, "menu") == 0 || strcmp(mode, "clip-popup") == 0 ||
-      strcmp(mode, "launcher-popup") == 0 ||
-      strcmp(mode, "prompt-popup") == 0 ||
-      strcmp(mode, "switcher-popup") == 0) {
-    char err[512];
-    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
-    if (!cfg) {
-      fprintf(stderr, "ctui-wm: %s\n", err);
-      return 1;
-    }
-    int rc = strcmp(mode, "osd") == 0    ? ctui_wm_osd_run(cfg, verbosity)
-             : strcmp(mode, "menu") == 0 ? ctui_wm_menu_run(cfg, verbosity)
-             : strcmp(mode, "clip-popup") == 0
-                 ? ctui_wm_clippopup_run(cfg, verbosity)
-             : strcmp(mode, "launcher-popup") == 0
-                 ? ctui_wm_launcher_popup_run(cfg, verbosity)
-             : strcmp(mode, "prompt-popup") == 0
-                 ? ctui_wm_prompt_popup_run(cfg, verbosity)
-             : strcmp(mode, "switcher-popup") == 0
-                 ? ctui_wm_switcher_popup_run(cfg, verbosity)
-                 : ctui_wm_popup_run(cfg, verbosity);
+/* the overlays the supervisor starts, each with only a config */
+static const struct {
+  const char *mode;
+  int (*run)(const CTUI_WM_CONFIG *cfg, int verbosity);
+} POPUPS[] = {
+    {"popup", ctui_wm_popup_run},
+    {"osd", ctui_wm_osd_run},
+    {"menu", ctui_wm_menu_run},
+    {"clip-popup", ctui_wm_clippopup_run},
+    {"launcher-popup", ctui_wm_launcher_popup_run},
+    {"prompt-popup", ctui_wm_prompt_popup_run},
+    {"switcher-popup", ctui_wm_switcher_popup_run},
+};
+
+static int run_shot(const OPTS *o) {
+  int popup = strcmp(o->mode, "shot-popup") == 0;
+  if (popup && !o->target) {
+    usage(stderr);
+    return 2;
+  }
+  CTUI_WM_CONFIG *cfg = config_load(o->config);
+  if (!cfg) {
+    return 1;
+  }
+  int rc = popup ? ctui_wm_shot_popup_run(cfg, o->target, o->verbosity)
+                 : ctui_wm_shot_capture_main(cfg);
+  ctui_wm_config_free(cfg);
+  return rc;
+}
+
+static int run_layout_editor(const OPTS *o) {
+  char err[512];
+  CTUI_WM_CONFIG *cfg = ctui_wm_config_load(o->config, err, sizeof err);
+  if (!cfg || !o->target) {
+    fprintf(stderr, "ctui-wm: %s\n", cfg ? "which SCREEN?" : err);
     ctui_wm_config_free(cfg);
-    return rc;
+    return cfg ? 2 : 1;
   }
+  int rc = ctui_wm_layout_editor_run(cfg, o->target, o->verbosity);
+  ctui_wm_config_free(cfg);
+  return rc;
+}
 
-  if (strcmp(mode, "shot-capture") == 0 || strcmp(mode, "shot-popup") == 0) {
-    if (strcmp(mode, "shot-popup") == 0 && !target) {
-      usage(stderr);
-      return 2;
-    }
-    char err[512];
-    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
-    if (!cfg) {
-      fprintf(stderr, "ctui-wm: %s\n", err);
-      return 1;
-    }
-    int rc = strcmp(mode, "shot-capture") == 0
-                 ? ctui_wm_shot_capture_main(cfg)
-                 : ctui_wm_shot_popup_run(cfg, target, verbosity);
+/* lock and wm: a broken config must not keep the screen from locking nor
+ * leave the session without window management, so theirs may be empty */
+static int run_plugin_mode(const OPTS *o) {
+  int lock = strcmp(o->mode, "lock") == 0;
+  CTUI_WM_CONFIG *cfg = config_load(o->config);
+  static CTUI_WM_CONFIG empty;
+  const CTUI_WM_CONFIG *use = cfg ? cfg : &empty;
+  ctui_log_init(o->verbosity);
+  char perr[512];
+  const CTUI_WM_PLUGIN *p =
+      ctui_wm_plugin_load(lock ? "lock" : "river", use, perr, sizeof perr);
+  int rc = lock ? 2 : 1; /* nothing locked / managed */
+  if (lock && (!p || !p->lock)) {
+    fprintf(stderr, "ctui-wm lock: %s\n",
+            p ? "the lock plugin can't lock" : perr);
+    ctui_logf(E_ERR, "[CTUI_WM:PLUGIN] - %s\n", p ? "no lock slot" : perr);
+  } else if (!lock && (!p || !p->wm)) {
+    fprintf(stderr, "ctui-wm wm: %s\n",
+            p ? "the river plugin has no window manager" : perr);
+    ctui_logf(E_ERR, "[CTUI_WM:PLUGIN] - %s\n", p ? "no wm slot" : perr);
+  } else {
+    rc = lock ? p->lock(use, o->preview, o->ready_fd) : p->wm(use, o->config);
+  }
+  ctui_wm_plugin_unload_all();
+  ctui_log_shutdown();
+  if (cfg) {
     ctui_wm_config_free(cfg);
-    return rc;
   }
+  return rc;
+}
 
-  if (strcmp(mode, "layout-editor") == 0) {
-    char err[512];
-    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
-    if (!cfg || !target) {
-      fprintf(stderr, "ctui-wm: %s\n", cfg ? "which SCREEN?" : err);
-      ctui_wm_config_free(cfg);
-      return cfg ? 2 : 1;
-    }
-    int rc = ctui_wm_layout_editor_run(cfg, target, verbosity);
-    ctui_wm_config_free(cfg);
-    return rc;
+static int run_widget_popup(const OPTS *o) {
+  char screen[64], zone[64], which[200];
+  int index = -1;
+  /* SCREEN/ZONE/N, or SCREEN/ZONE/NAME=ARG: a widget not in the config */
+  if (!o->target ||
+      sscanf(o->target, "%63[^/]/%63[^/]/%199s", screen, zone, which) != 3 ||
+      (!strchr(which, '=') && sscanf(which, "%d", &index) != 1)) {
+    usage(stderr);
+    return 2;
   }
-
-  if (strcmp(mode, "lock") == 0) {
-    char err[512];
-    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
-    /* a broken config must not keep the screen from locking */
-    static CTUI_WM_CONFIG empty;
-    if (!cfg) {
-      fprintf(stderr, "ctui-wm: %s\n", err);
-    }
-    const CTUI_WM_CONFIG *use = cfg ? cfg : &empty;
-    ctui_log_init(verbosity);
-    char perr[512];
-    const CTUI_WM_PLUGIN *lock =
-        ctui_wm_plugin_load("lock", use, perr, sizeof perr);
-    int rc = 2; /* nothing locked */
-    if (!lock || !lock->lock) {
-      fprintf(stderr, "ctui-wm lock: %s\n",
-              lock ? "the lock plugin can't lock" : perr);
-      ctui_logf(E_ERR, "[CTUI_WM:PLUGIN] - %s\n", lock ? "no lock slot" : perr);
-    } else {
-      rc = lock->lock(use, preview, ready_fd);
-    }
-    ctui_wm_plugin_unload_all();
-    ctui_log_shutdown();
-    if (cfg) {
-      ctui_wm_config_free(cfg);
-    }
-    return rc;
+  CTUI_WM_CONFIG *cfg = config_load(o->config);
+  if (!cfg) {
+    return 1;
   }
+  int rc =
+      ctui_wm_widget_popup_run(cfg, screen, zone, index,
+                               strchr(which, '=') ? which : NULL, o->verbosity);
+  ctui_wm_config_free(cfg);
+  return rc;
+}
 
-  if (strcmp(mode, "wm") == 0) {
-    char err[512];
-    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
-    /* a broken config must not leave the session without window management */
-    static CTUI_WM_CONFIG empty;
-    if (!cfg) {
-      fprintf(stderr, "ctui-wm: %s\n", err);
-    }
-    const CTUI_WM_CONFIG *use = cfg ? cfg : &empty;
-    ctui_log_init(verbosity);
-    char perr[512];
-    const CTUI_WM_PLUGIN *river =
-        ctui_wm_plugin_load("river", use, perr, sizeof perr);
-    int rc = 1;
-    if (!river || !river->wm) {
-      fprintf(stderr, "ctui-wm wm: %s\n",
-              river ? "the river plugin has no window manager" : perr);
-      ctui_logf(E_ERR, "[CTUI_WM:PLUGIN] - %s\n", river ? "no wm slot" : perr);
-    } else {
-      rc = river->wm(use, config);
-    }
-    ctui_wm_plugin_unload_all();
-    ctui_log_shutdown();
-    if (cfg) {
-      ctui_wm_config_free(cfg);
-    }
-    return rc;
-  }
-
-  if (strcmp(mode, "widget-popup") == 0) {
-    char screen[64], zone[64], which[200];
-    int index = -1;
-    /* SCREEN/ZONE/N, or SCREEN/ZONE/NAME=ARG: a widget not in the config */
-    if (!target ||
-        sscanf(target, "%63[^/]/%63[^/]/%199s", screen, zone, which) != 3 ||
-        (!strchr(which, '=') && sscanf(which, "%d", &index) != 1)) {
-      usage(stderr);
-      return 2;
-    }
-    char err[512];
-    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
-    if (!cfg) {
-      fprintf(stderr, "ctui-wm: %s\n", err);
-      return 1;
-    }
-    int rc = ctui_wm_widget_popup_run(
-        cfg, screen, zone, index, strchr(which, '=') ? which : NULL, verbosity);
-    ctui_wm_config_free(cfg);
-    return rc;
-  }
-
+static int run_zone(const OPTS *o, char **argv) {
   /* kitty's watcher nudges tab strips with SIGUSR1 as soon as they exist;
    * until the strip installs its handler, that must not kill us */
   signal(SIGUSR1, SIG_IGN);
@@ -663,20 +603,18 @@ int main(int argc, char **argv) {
   self_exe[len > 0 ? len : 0] = '\0';
 
   char screen[64], zone[64];
-  if (!target || sscanf(target, "%63[^/]/%63s", screen, zone) != 2) {
+  if (!o->target || sscanf(o->target, "%63[^/]/%63s", screen, zone) != 2) {
     usage(stderr);
     return 2;
   }
-  char err[512];
-  CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
+  CTUI_WM_CONFIG *cfg = config_load(o->config);
   if (!cfg) {
     /* still come up, so the error is visible in the zone itself rather
      * than a panel that flashes and dies */
     static CTUI_WM_CONFIG empty;
-    fprintf(stderr, "ctui-wm: %s\n", err);
-    return ctui_wm_zone_run(&empty, screen, zone, verbosity);
+    return ctui_wm_zone_run(&empty, screen, zone, o->verbosity);
   }
-  int rc = ctui_wm_zone_run(cfg, screen, zone, verbosity);
+  int rc = ctui_wm_zone_run(cfg, screen, zone, o->verbosity);
   ctui_wm_config_free(cfg);
   if (ctui_wm_zone_reexec_wanted() && self_exe[0]) {
     /* same pid, same pty, same kitty window; what we set to be ignored
@@ -690,4 +628,77 @@ int main(int argc, char **argv) {
     fprintf(stderr, "ctui-wm: re-exec %s failed\n", self_exe);
   }
   return rc;
+}
+
+#define COUNT(a) (sizeof(a) / sizeof *(a))
+
+int main(int argc, char **argv) {
+  const char *word = argc > 1 ? argv[1] : "";
+  for (size_t k = 0; k < COUNT(COMMANDS); k++) {
+    if (strcmp(word, COMMANDS[k].word) == 0) {
+      return COMMANDS[k].run(argc - 2, argv + 2);
+    }
+  }
+  for (size_t k = 0; k < COUNT(TELLS); k++) {
+    if (strcmp(word, TELLS[k]) == 0) {
+      return run_tell(word, argc - 2);
+    }
+  }
+
+  OPTS o = {.mode = "super",
+            .verbosity = E_WRN | E_ERR,
+            .handoff_fd = -1,
+            .ready_fd = -1};
+  int i = 1;
+  for (size_t k = 0; k < COUNT(MODES); k++) {
+    if (strcmp(word, MODES[k]) == 0) {
+      o.mode = argv[i++];
+      break;
+    }
+  }
+  int rc = parse_opts(&o, argc, argv, i);
+  if (rc >= 0) {
+    return rc;
+  }
+  if (!o.config) {
+    o.config = ctui_wm_config_default_path();
+  }
+  /* the supervisor chdir()s into its state dir and hands the path to
+   * every zone, so a relative path has to be pinned down now */
+  static char abs_config[PATH_MAX];
+  if (realpath(o.config, abs_config)) {
+    o.config = abs_config;
+  }
+
+  const char *mode = o.mode;
+  if (strcmp(mode, "check") == 0) {
+    return ctui_wm_super_check(o.config);
+  }
+  if (strcmp(mode, "super") == 0) {
+    return ctui_wm_super_run(o.config, o.verbosity, o.handoff_fd);
+  }
+  for (size_t k = 0; k < COUNT(POPUPS); k++) {
+    if (strcmp(mode, POPUPS[k].mode) == 0) {
+      CTUI_WM_CONFIG *cfg = config_load(o.config);
+      if (!cfg) {
+        return 1;
+      }
+      rc = POPUPS[k].run(cfg, o.verbosity);
+      ctui_wm_config_free(cfg);
+      return rc;
+    }
+  }
+  if (strcmp(mode, "shot-capture") == 0 || strcmp(mode, "shot-popup") == 0) {
+    return run_shot(&o);
+  }
+  if (strcmp(mode, "layout-editor") == 0) {
+    return run_layout_editor(&o);
+  }
+  if (strcmp(mode, "lock") == 0 || strcmp(mode, "wm") == 0) {
+    return run_plugin_mode(&o);
+  }
+  if (strcmp(mode, "widget-popup") == 0) {
+    return run_widget_popup(&o);
+  }
+  return run_zone(&o, argv);
 }
