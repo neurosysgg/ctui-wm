@@ -23,13 +23,9 @@
 #include <time.h>
 #include <unistd.h>
 
-/* the state (vms_internal.h says what each is) */
-CTUI_WM_APPSHELL g_sh;
-static CTUI_APP g_app;
-CTUI_WM_CONFIG *g_cfg;
-const char *g_uri = DEFAULT_URI;
-CTUI_WM_VMS g_v = {.lifecycle_id = -1};
-static CTUI_TABLE_COLUMN g_columns[] = {
+/* the tables' columns, copied into the state (the State column widens in
+ * a look) */
+static const CTUI_TABLE_COLUMN VM_COLUMNS[] = {
     {.title = "Name"},
     {.title = "State", .width = 10},
     {.title = "CPU", .width = 4, .align_right = 1},
@@ -37,39 +33,20 @@ static CTUI_TABLE_COLUMN g_columns[] = {
     {.title = "Disk", .width = 8, .align_right = 1},
     {.title = "Net", .width = 8, .align_right = 1},
 };
-CTUI_TABLE g_table = {
-    .columns = g_columns, .column_count = 6, .header = 1, .sort_col = -1};
-CTUI_WM_VMS_DETAILS g_det;
-char g_viewer[1024];
-int g_page;
-int g_page_from[PAGES], g_page_to[PAGES]; /* the tabs' cells */
-
-int g_view;
-CTUI_WM_VMS_SNAP *g_snaps;
-int g_snap_count;
-char g_snap_sel[128]; /* the selected one's name, kept over reloads */
-static CTUI_TABLE_COLUMN g_snap_columns[] = {
+static const CTUI_TABLE_COLUMN SNAP_COLUMNS[] = {
     {.title = "Snapshot"},
     {.title = "Taken", .width = 16},
     {.title = "State", .width = 9},
     {.title = "Memory", .width = 6},
 };
-CTUI_TABLE g_snap_table = {
-    .columns = g_snap_columns, .column_count = 4, .header = 1, .sort_col = -1};
-/* the networks and storage pages */
-static CTUI_TABLE_COLUMN g_net_columns[] = {
+static const CTUI_TABLE_COLUMN NET_COLUMNS[] = {
     {.title = "Network"},
     {.title = "State", .width = 8},
     {.title = "Auto", .width = 4},
     {.title = "Mode", .width = 7},
     {.title = "Address", .width = 18},
 };
-CTUI_TABLE g_net_table = {
-    .columns = g_net_columns, .column_count = 5, .header = 1, .sort_col = -1};
-char g_net_sel[VIR_UUID_STRING_BUFLEN];
-char g_net_users[256]; /* the running machines on the selected one */
-int g_net_user_count;
-static CTUI_TABLE_COLUMN g_pool_columns[] = {
+static const CTUI_TABLE_COLUMN POOL_COLUMNS[] = {
     {.title = "Pool"},
     {.title = "State", .width = 9},
     {.title = "Auto", .width = 4},
@@ -77,46 +54,69 @@ static CTUI_TABLE_COLUMN g_pool_columns[] = {
     {.title = "Size", .width = 6, .align_right = 1},
     {.title = "Free", .width = 6, .align_right = 1},
 };
-CTUI_TABLE g_pool_table = {
-    .columns = g_pool_columns, .column_count = 6, .header = 1, .sort_col = -1};
-int g_oview;
-int g_oform_kind;
-CTUI_FORM_ROW g_of_rows[OF_ROWS];
-CTUI_FORM g_oform = {.rows = g_of_rows, .count = OF_ROWS, .drag = -1};
-char g_oform_err[200];
-CTUI_WM_VMS_VOL *g_vols;
-int g_vol_count;
-char g_vol_sel[256];
-static CTUI_TABLE_COLUMN g_vol_columns[] = {
+static const CTUI_TABLE_COLUMN VOL_COLUMNS[] = {
     {.title = "Volume"},
     {.title = "Format", .width = 6},
     {.title = "Size", .width = 6, .align_right = 1},
     {.title = "Used", .width = 6, .align_right = 1},
 };
-CTUI_TABLE g_vol_table = {
-    .columns = g_vol_columns, .column_count = 4, .header = 1, .sort_col = -1};
-char g_pool_sel[VIR_UUID_STRING_BUFLEN];
 
-char *g_isos[ISOS]; /* found ISOs, newest first */
-int g_iso_count;
-CTUI_FORM_ROW g_new_rows[NEW_ROWS];
-CTUI_FORM g_form = {.rows = g_new_rows, .count = NEW_ROWS, .drag = -1};
-char g_new_cmd[2048]; /* what it runs, for the pane */
-char g_new_err[160];  /* what's missing, for the pane */
+/* a table over cols (copied into to), its callbacks handed ui */
+static CTUI_TABLE table_make(VMS_UI *ui, CTUI_TABLE_COLUMN *to,
+                             const CTUI_TABLE_COLUMN *cols, int n) {
+  memcpy(to, cols, (size_t)n * sizeof *cols);
+  return (CTUI_TABLE){.columns = to,
+                      .column_count = n,
+                      .header = 1,
+                      .sort_col = -1,
+                      .ctx = ui,
+                      .style = &ui->sh.style};
+}
 
-CTUI_WM_VMS_JOB g_jobs[JOBS];
-CTUI_TIMER *g_stats, *g_retry, *g_soon;
-char g_status[512];
-int g_status_error;
+static CTUI_ENTRY entry_make(char *buf, size_t cap, const char *placeholder) {
+  return (CTUI_ENTRY){.buf = buf, .cap = cap, .placeholder = placeholder};
+}
 
-CTUI_DIALOG g_dlg = {.progress = -1};
-int g_dlg_mode;
-char g_dlg_snap[256]; /* the snapshot or volume a question is about */
-char g_dlg_title[300], g_dlg_text[600];
-int g_menu[CTUI_DIALOG_MAX_BUTTONS]; /* the buttons' actions */
-
-CTUI_WIDGET g_header_w, g_table_w_, g_status_w;
-static CTUI_WIDGET g_pv_w_, g_rules_w, g_dlg_w;
+/* the state's starting values: what isn't zero, and what points into it */
+static void ui_init(VMS_UI *ui) {
+  ui->uri = DEFAULT_URI;
+  ui->v.lifecycle_id = -1;
+  ui->v.notify = ctui_wm_vms_notify;
+  ui->v.ctx = ui;
+  ui->table = table_make(ui, ui->columns, VM_COLUMNS, 6);
+  ui->table.cell = ctui_wm_vms_cell;
+  ui->table.cell_icon = ctui_wm_vms_cell_icon;
+  ui->table.row_fg = ctui_wm_vms_row_fg;
+  ui->snap.table = table_make(ui, ui->snap.columns, SNAP_COLUMNS, 4);
+  ui->snap.table.cell = ctui_wm_vms_snap_cell;
+  ui->snap.table.cell_icon = ctui_wm_vms_snap_cell_icon;
+  ui->snap.table.row_fg = ctui_wm_vms_snap_row_fg;
+  ui->snap.entry = entry_make(ui->snap.name, sizeof ui->snap.name, "its name");
+  ui->net.table = table_make(ui, ui->net.columns, NET_COLUMNS, 5);
+  ui->net.table.cell = ctui_wm_vms_net_cell;
+  ui->net.table.row_fg = ctui_wm_vms_net_row_fg;
+  ui->pool.table = table_make(ui, ui->pool.columns, POOL_COLUMNS, 6);
+  ui->pool.table.cell = ctui_wm_vms_pool_cell;
+  ui->pool.table.row_fg = ctui_wm_vms_pool_row_fg;
+  ui->vol.table = table_make(ui, ui->vol.columns, VOL_COLUMNS, 4);
+  ui->vol.table.cell = ctui_wm_vms_vol_cell;
+  ui->oform.form = (CTUI_FORM){.rows = ui->oform.rows,
+                               .count = OF_ROWS,
+                               .drag = -1,
+                               .style = &ui->sh.style};
+  ui->oform.name_e =
+      entry_make(ui->oform.name, sizeof ui->oform.name, "its name");
+  ui->oform.text_e = entry_make(ui->oform.text, sizeof ui->oform.text, NULL);
+  ui->inst.form = (CTUI_FORM){.rows = ui->inst.rows,
+                              .count = NEW_ROWS,
+                              .drag = -1,
+                              .style = &ui->sh.style};
+  ui->inst.name_e = entry_make(ui->inst.name, sizeof ui->inst.name, "a name");
+  ui->inst.iso_e =
+      entry_make(ui->inst.iso, sizeof ui->inst.iso, "an ISO file, or a URL");
+  ui->inst.os_e = entry_make(ui->inst.os, sizeof ui->inst.os, "detect");
+  ui->dlg.box = (CTUI_DIALOG){.progress = -1, .style = &ui->sh.style};
+}
 
 long long ctui_wm_vms_now_ms(void) {
   struct timespec ts;
@@ -124,17 +124,17 @@ long long ctui_wm_vms_now_ms(void) {
   return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-void ctui_wm_vms_status(int error, const char *fmt, ...) {
+void ctui_wm_vms_status(VMS_UI *ui, int error, const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);
-  vsnprintf(g_status, sizeof g_status, fmt, ap);
+  vsnprintf(ui->status, sizeof ui->status, fmt, ap);
   va_end(ap);
-  g_status_error = error;
+  ui->status_error = error;
 }
 
-CTUI_WM_VM *ctui_wm_vms_selected(void) {
-  return g_table.selected >= 0 && g_table.selected < g_v.count
-             ? &g_v.vms[g_table.selected]
+CTUI_WM_VM *ctui_wm_vms_selected(VMS_UI *ui) {
+  return ui->table.selected >= 0 && ui->table.selected < ui->v.count
+             ? &ui->v.vms[ui->table.selected]
              : NULL;
 }
 
@@ -148,10 +148,10 @@ int ctui_wm_vms_active(const CTUI_WM_VM *vm) {
          vm->state == VIR_DOMAIN_PMSUSPENDED;
 }
 
-const CTUI_WM_VMS_JOB *ctui_wm_vms_job_for(const char *uuid) {
+const CTUI_WM_VMS_JOB *ctui_wm_vms_job_for(VMS_UI *ui, const char *uuid) {
   for (int i = 0; i < JOBS; i++) {
-    if (g_jobs[i].pid > 0 && !strcmp(g_jobs[i].uuid, uuid)) {
-      return &g_jobs[i];
+    if (ui->jobs[i].pid > 0 && !strcmp(ui->jobs[i].uuid, uuid)) {
+      return &ui->jobs[i];
     }
   }
   return NULL;
@@ -189,7 +189,10 @@ static void usage(FILE *f) {
 }
 
 int main(int argc, char **argv) {
-  if (ctui_wm_appshell_init(&g_sh, "vms", &argc, argv) != 0) {
+  static VMS_UI state;
+  VMS_UI *ui = &state;
+  ui_init(ui);
+  if (ctui_wm_appshell_init(&ui->sh, "vms", &argc, argv) != 0) {
     return 2;
   }
   const char *uri = NULL;
@@ -209,10 +212,10 @@ int main(int argc, char **argv) {
     }
   }
   char err[512] = "";
-  g_cfg = ctui_wm_config_load(g_sh.config, err, sizeof err);
+  ui->cfg = ctui_wm_config_load(ui->sh.config, err, sizeof err);
   const char *cfg_uri =
-      ctui_json_str(ctui_json_get(g_cfg ? g_cfg->vms : NULL, "uri"), NULL);
-  g_uri = uri ? uri : cfg_uri ? cfg_uri : DEFAULT_URI;
+      ctui_json_str(ctui_json_get(ui->cfg ? ui->cfg->vms : NULL, "uri"), NULL);
+  ui->uri = uri ? uri : cfg_uri ? cfg_uri : DEFAULT_URI;
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
   if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
@@ -223,81 +226,60 @@ int main(int argc, char **argv) {
   ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
 
-  g_table.cell = ctui_wm_vms_cell;
-  g_table.cell_icon = ctui_wm_vms_cell_icon;
-  g_table.row_fg = ctui_wm_vms_row_fg;
-  g_table.style = &g_sh.style;
-  g_snap_table.cell = ctui_wm_vms_snap_cell;
-  g_snap_table.cell_icon = ctui_wm_vms_snap_cell_icon;
-  g_snap_table.row_fg = ctui_wm_vms_snap_row_fg;
-  g_snap_table.style = &g_sh.style;
-  g_net_table.cell = ctui_wm_vms_net_cell;
-  g_net_table.row_fg = ctui_wm_vms_obj_row_fg;
-  g_net_table.ctx = &g_net_table;
-  g_net_table.style = &g_sh.style;
-  g_pool_table.cell = ctui_wm_vms_pool_cell;
-  g_pool_table.row_fg = ctui_wm_vms_obj_row_fg;
-  g_pool_table.ctx = &g_pool_table;
-  g_pool_table.style = &g_sh.style;
-  g_form.style = &g_sh.style;
-  g_oform.style = &g_sh.style;
-  g_vol_table.cell = ctui_wm_vms_vol_cell;
-  g_vol_table.style = &g_sh.style;
-  g_dlg.style = &g_sh.style;
-
-  g_header_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_vms_header_render,
-                                ctui_wm_vms_header_layout);
-  g_table_w_ = ctui_widget_make(0, 0, 0, 0, &g_table, ctui_wm_vms_table_render,
-                                ctui_wm_vms_table_layout);
-  g_pv_w_ = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_vms_pv_render,
-                             ctui_wm_vms_pv_layout);
-  g_rules_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_vms_rules_render,
+  ui->header_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_vms_header_render,
+                                  ctui_wm_vms_header_layout);
+  ui->table_w =
+      ctui_widget_make(0, 0, 0, 0, &ui->table, ctui_wm_vms_table_render,
+                       ctui_wm_vms_table_layout);
+  ui->pv_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_vms_pv_render,
+                              ctui_wm_vms_pv_layout);
+  ui->rules_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_vms_rules_render,
+                                 ctui_wm_vms_full_layout);
+  ui->status_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_vms_status_render,
+                                  ctui_wm_vms_status_layout);
+  ui->dlg_w = ctui_widget_make(0, 0, 0, 0, &ui->dlg.box, ctui_wm_vms_dlg_render,
                                ctui_wm_vms_full_layout);
-  g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_vms_status_render,
-                                ctui_wm_vms_status_layout);
-  g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, ctui_wm_vms_dlg_render,
-                             ctui_wm_vms_full_layout);
   /* the header first: it sets the panes' columns */
-  CTUI_WIDGET *widgets[] = {&g_header_w, &g_rules_w,  &g_table_w_,
-                            &g_pv_w_,    &g_status_w, &g_dlg_w};
-  if (ctui_app_init(&g_app, widgets, 6, rows, cols) != 0) {
+  CTUI_WIDGET *widgets[] = {&ui->header_w, &ui->rules_w,  &ui->table_w,
+                            &ui->pv_w,     &ui->status_w, &ui->dlg_w};
+  if (ctui_app_init(&ui->app, widgets, 6, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-vms: can't set up the app\n");
     return 1;
   }
-  ctui_wm_appshell_setup(&g_sh, &g_app, &g_header_w);
+  ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->header_w);
   if (ctui_drawn_on()) {
-    g_columns[1].width += CTUI_DRAWN_PICTO_COLS + 1; /* its light */
+    ui->columns[1].width += CTUI_DRAWN_PICTO_COLS + 1; /* its light */
   }
   ctui_wm_appshell_title("Virtual Machines");
-  ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_header_w,
+  ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->header_w,
                       ctui_wm_vms_on_key);
-  ctui_event_register("input", CTUI_MOUSE_EVENT, &g_header_w,
+  ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->header_w,
                       ctui_wm_vms_on_mouse);
 
   ctui_wm_vms_event_init();
-  g_v.notify = ctui_wm_vms_notify;
-  ctui_wm_vms_connect_now();
-  g_stats = ctui_timer_register(STATS_MS, &g_header_w, ctui_wm_vms_on_stats);
+  ctui_wm_vms_connect_now(ui);
+  ui->stats =
+      ctui_timer_register(STATS_MS, &ui->header_w, ctui_wm_vms_on_stats);
 
-  ctui_app_run(&g_app, screen, 0);
+  ctui_app_run(&ui->app, screen, 0);
 
-  ctui_wm_vms_edit_clear(); /* a save still running has the text already */
-  ctui_wm_vms_snaps_close();
-  for (int i = 0; i < g_iso_count; i++) {
-    free(g_isos[i]);
+  ctui_wm_vms_edit_clear(ui); /* a save still running has the text already */
+  ctui_wm_vms_snaps_close(ui);
+  for (int i = 0; i < ui->inst.iso_count; i++) {
+    free(ui->inst.isos[i]);
   }
-  ctui_wm_vms_close(&g_v);
+  ctui_wm_vms_close(&ui->v);
   ctui_wm_vms_event_free();
   for (int i = 0; i < JOBS; i++) {
-    if (g_jobs[i].pid > 0) {
-      close(g_jobs[i].fd); /* it finishes on its own; nobody waits */
+    if (ui->jobs[i].pid > 0) {
+      close(ui->jobs[i].fd); /* it finishes on its own; nobody waits */
     }
   }
-  ctui_drawn_live_free(&g_cpu_graph);
-  ctui_app_free(&g_app);
+  ctui_drawn_live_free(&ui->cpu_graph);
+  ctui_app_free(&ui->app);
   ctui_screen_free(screen);
   ctui_shutdown();
-  ctui_wm_config_free(g_cfg);
+  ctui_wm_config_free(ui->cfg);
   return 0;
 }

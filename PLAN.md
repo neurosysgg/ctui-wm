@@ -6,29 +6,27 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-09, session 181)
+## State (2026-10-09, session 182)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
-ctui-mus's overhaul (m0-m8's radio) are in use. Recent: ctui-top (ctop
-c0-c5, sessions 176-179), Cider's API studied and checked live (c0,
-sessions 178-180). Session 181: the docs swept for what's open, the
-uncommitted tree sorted into commits (the kitty fork on 0.49.2, md5 into
-`src/base`, sessions 163-164's ctui-mus docs, ctui-qobuz committed as
-parked), this file trimmed to what's open (every session's write-up is
-in HISTORY.md); then **window frames in the look, steps 1-4, all
-user-confirmed** (notes/decorations.md: `"wm": {"frames": "look"}`, 95's
-caption with macOS's button order, the raised frame, the app icon, the
-settings choice; live in the user's config).
+ctui-mus's overhaul (m0-m8's radio) are in use. Recent: window frames in
+the look (session 181, notes/decorations.md), ctui-top (sessions
+176-179), Cider's API (c0, sessions 178-180). Session 182: the "Code
+quality" items -- the supervisor's main loop split into its phases,
+`ctui-web dump file://`, the apps linked with `--gc-sections` (text
+10-92 % smaller), ctui-vms' screen state in one `VMS_UI` struct (the
+pilot) -- and a line count / include graph pass (21 dead includes
+dropped).
 
 ## Next
 
-**Next session (the user, session 181): the "Code quality" items
-below**, in that section's order: `ctui_wm_super_run`'s restructure,
-`ctui-web dump file://`, the apps' `--gc-sections` (ctui-qobuz 3.5 MB),
-the apps' ui/ globals into a state struct. Then the user's pick: Cider
-c1 (notes/cider.md), the pile's ctui-web items in their order,
-ctui-parts p0.
+**Next session (the user, session 182): globals reduced to a minimum,
+throughout** -- "Globals to a minimum" in "Code quality" below: the
+ctui-vms pattern (`VMS_UI`) carried to the other nine apps' screens,
+then src/ and the plugins. Then the user's pick: the big files' splits
+("Code quality"), Cider c1 (notes/cider.md), the pile's ctui-web items
+in their order, ctui-parts p0.
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
 
@@ -1582,23 +1580,34 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   the 81 MB mapping coming back (no `BIG` lines): re-attach only if the
   widget kitty grows again.
 
-## Code quality (found in session 73's pass)
+## Code quality
 
-- `ctui_wm_super_run` (src/super/super.c) is one ~490-line function: the
-  supervisor's loop wants a restructure (setup / one poll round / the
-  timers / teardown), not a move. The re-exec pieces (`reexec`,
-  `binary_ok`) stay beside it: they need `on_hub`, `apply_all`,
-  `services_stop` and the watchdog, all local to super.c.
-- `ctui-web dump file:///...` fails ("No such file or directory"):
-  dump's page_text() fopen()s anything not http(s) as a path; the
-  browser itself opens file:// fine (session 143).
-- Every app links all of src/markup, src/web and src/look (`APP_LIB`, no
-  `--gc-sections`): ctui-qobuz, a CLI, is 3.5 MB with 106
-  `ctui_wm_markup_*` functions in it (session 143). Either
-  `-ffunction-sections -Wl,--gc-sections` or per-app lists.
-- The apps' ui/ files are one global state each (~50 shared globals in
-  ctui-vms): fine as a split, a state struct passed around (like
-  super's SUPER) would be the next step if they keep growing.
+- **Globals to a minimum, throughout** (the user, session 182). Mutable
+  file-scope variables by section (objdump: .data/.bss, not
+  .data.rel.ro, so const tables don't count), session 182: **~1115** --
+  apps 1008 (git 176, web 130, mail 113, files 112, photo 106, audio
+  103, settings 100, top 89, feeds 70, vms 6, remote 3, qobuz 0), src 84
+  (webview 33, zone 13, widgets 12, services 10, markup 5, base 3, super
+  3, app 2, web 2, sys 1), plugins 23 (net 11, moz 7, river 2, ...).
+  Order: the apps' screens first, each the ctui-vms way (session 182,
+  HISTORY.md: one `NAME_UI` struct by concern, `ui` first in every
+  function reaching it by a fixed point over the call graph, callbacks
+  from their userdata -- beware a widget whose data changes type: find
+  `ui` by its place in the struct; then old vs new binary under
+  pty_harness, screens diffed), then the apps' tested logic (vms'
+  virtev.c 6: libvirt's event loop glue), then src/ and the plugins
+  (what a callback without userdata forces stays, said why next to it).
+  What's left at the end is listed here with its reason; the count
+  re-run with the same objdump filter.
+- **Files past ~1000 lines** (session 182's count; tests not counted):
+  src/markup/layout.c 1934, apps/mail/ui/reader.c 1663,
+  src/webview/scripts.c 1601, src/markup/cascade.c 1578,
+  apps/web/ui/main.c 1518, src/markup/box.c 1471, src/markup/css.c
+  1430, src/web/page.c 1429, src/base/config.c 1356, apps/mail/imapc.c
+  1354, src/mux.c 1329, src/web/filter.c 1293, src/markup/select.c 1287,
+  apps/vms/virt.c 1262, src/markup/dom.c 1259, src/services/network.c
+  1217, src/services/battery.c 1216, then 13 more of 1000-1200. Splits
+  by concern, the user's pick of which.
 
 ## Deferred and ideas (not scheduled; each its own decision)
 

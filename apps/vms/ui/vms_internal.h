@@ -28,38 +28,17 @@
 #define JOBS 8
 #define DEFAULT_URI "qemu:///system"
 
-extern CTUI_WM_APPSHELL g_sh;
-extern CTUI_WM_CONFIG *g_cfg;
-extern const char *g_uri;
-extern CTUI_WM_VMS g_v;
-extern CTUI_TABLE g_table;
-extern CTUI_WM_VMS_DETAILS g_det;
-extern char g_viewer[1024];
 /* the pages, a tab each in the header */
 enum { PAGE_VMS, PAGE_NETS, PAGE_POOLS, PAGES };
-extern int g_page;
-extern int g_page_from[PAGES], g_page_to[PAGES]; /* the tabs' cells */
 
 /* the machines page's views: the list, one domain's snapshots, or the
  * new-machine form in the list's place */
 enum { VIEW_VMS, VIEW_SNAPS, VIEW_NEW };
-extern int g_view;
-extern CTUI_WM_VMS_SNAP *g_snaps;
-extern int g_snap_count;
-extern char g_snap_sel[128]; /* the selected one's name, kept over reloads */
-extern CTUI_TABLE g_snap_table;
 /* the networks and storage pages */
-extern CTUI_TABLE g_net_table;
-extern char g_net_sel[VIR_UUID_STRING_BUFLEN];
-extern char g_net_users[256]; /* the running machines on the selected one */
-extern int g_net_user_count;
-extern CTUI_TABLE g_pool_table;
 /* the networks and storage pages' views: the list, a form for a new
  * network / pool / volume, or one pool's volumes, in the list's place */
 enum { OVIEW_LIST, OVIEW_FORM, OVIEW_VOLS };
-extern int g_oview;
 enum { OFORM_NET, OFORM_POOL, OFORM_VOL };
-extern int g_oform_kind;
 enum {
   OF_NAME,
   OF_TEXT,
@@ -70,15 +49,7 @@ enum {
   OF_CANCEL,
   OF_ROWS
 };
-extern CTUI_FORM_ROW g_of_rows[OF_ROWS];
-extern CTUI_FORM g_oform;
-extern char g_oform_err[200];
 /* one pool's volumes */
-extern CTUI_WM_VMS_VOL *g_vols;
-extern int g_vol_count;
-extern char g_vol_sel[256];
-extern CTUI_TABLE g_vol_table;
-extern char g_pool_sel[VIR_UUID_STRING_BUFLEN];
 
 /* the new-machine form (install.h) */
 #define ISOS 24
@@ -99,19 +70,9 @@ enum {
   NEW_CANCEL,
   NEW_ROWS
 };
-extern char *g_isos[ISOS]; /* found ISOs, newest first */
-extern int g_iso_count;
-extern CTUI_FORM_ROW g_new_rows[NEW_ROWS];
-extern CTUI_FORM g_form;
-extern char g_new_cmd[2048]; /* what it runs, for the pane */
-extern char g_new_err[160];  /* what's missing, for the pane */
 
 /* the XML being edited (actions.c): what it is */
 enum { EDIT_DOMAIN, EDIT_NET, EDIT_POOL };
-extern CTUI_WM_VMS_JOB g_jobs[JOBS];
-extern CTUI_TIMER *g_stats, *g_retry, *g_soon;
-extern char g_status[512];
-extern int g_status_error;
 
 /* the dialog: an action's menu, or a question */
 enum {
@@ -128,11 +89,6 @@ enum {
   DLG_OBJ_DELETE,
   DLG_VOL_DELETE,
 };
-extern CTUI_DIALOG g_dlg;
-extern int g_dlg_mode;
-extern char g_dlg_snap[256]; /* the snapshot or volume a question is about */
-extern char g_dlg_title[300], g_dlg_text[600];
-extern int g_menu[CTUI_DIALOG_MAX_BUTTONS]; /* the buttons' actions */
 
 enum {
   ACT_VIEW = 100,
@@ -148,79 +104,189 @@ enum {
   ACT_OBJ_DELETE,
 };
 
-extern CTUI_WIDGET g_header_w, g_table_w_, g_status_w;
+/* the screen's whole state: one, made in main(), handed to every function
+ * here as `ui` (callbacks find it in their widget's, table's or the
+ * connection's userdata), the way the supervisor's SUPER is */
+typedef struct {
+  CTUI_WM_APPSHELL sh;
+  CTUI_APP app;
+  CTUI_WM_CONFIG *cfg;
+  const char *uri;
+  CTUI_WM_VMS v;    /* the connection and what it lists */
+  CTUI_TABLE table; /* the machines */
+  CTUI_TABLE_COLUMN columns[6];
+  CTUI_WM_VMS_DETAILS det;               /* the selected machine's */
+  char sel_uuid[VIR_UUID_STRING_BUFLEN]; /* the selection, kept over reloads */
+  char det_uuid[VIR_UUID_STRING_BUFLEN]; /* whose det is */
+  int ticks;                             /* stats ticks since det was read */
+  char viewer[1024];
+  int page;                             /* PAGE_* */
+  int page_from[PAGES], page_to[PAGES]; /* the tabs' cells */
+  int view;                             /* VIEW_*: the machines page's */
+  int oview;                            /* OVIEW_*: the other pages' */
+  struct {
+    CTUI_WM_VMS_SNAP *list;
+    int count;
+    char uuid[VIR_UUID_STRING_BUFLEN]; /* whose */
+    char sel[128]; /* the selected one's name, kept over reloads */
+    CTUI_TABLE table;
+    CTUI_TABLE_COLUMN columns[4];
+    char name[128]; /* a new snapshot's, typed */
+    CTUI_ENTRY entry;
+  } snap;
+  /* the networks and storage pages */
+  struct {
+    CTUI_TABLE table;
+    CTUI_TABLE_COLUMN columns[5];
+    char sel[VIR_UUID_STRING_BUFLEN];
+    char users[256]; /* the running machines on the selected one */
+    int user_count;
+  } net;
+  struct {
+    CTUI_TABLE table;
+    CTUI_TABLE_COLUMN columns[6];
+    char sel[VIR_UUID_STRING_BUFLEN];
+  } pool;
+  /* one pool's volumes */
+  struct {
+    CTUI_WM_VMS_VOL *list;
+    int count;
+    char pool[VIR_UUID_STRING_BUFLEN]; /* whose */
+    char sel[256];
+    CTUI_TABLE table;
+    CTUI_TABLE_COLUMN columns[4];
+  } vol;
+  /* the form for a new network, pool or volume */
+  struct {
+    int kind; /* OFORM_* */
+    int back; /* the view it goes back to */
+    CTUI_FORM_ROW rows[OF_ROWS];
+    CTUI_FORM form;
+    char err[200];
+    char name[64], text[1024];
+    CTUI_ENTRY name_e, text_e;
+  } oform;
+  /* the new-machine form */
+  struct {
+    char *isos[ISOS]; /* found ISOs, newest first */
+    int iso_count;
+    const char *iso_labels[ISOS + 1]; /* their names, then "-" */
+    const char *pool_opts[32];
+    int pool_opt_count;
+    const char *net_opts[34]; /* networks, then user, none */
+    int net_opt_count, net_opt_user, net_opt_none;
+    CTUI_FORM_ROW rows[NEW_ROWS];
+    CTUI_FORM form;
+    char cmd[2048]; /* what it runs, for the pane */
+    char err[160];  /* what's missing, for the pane */
+    char name[128], iso[PATH_MAX], os[64];
+    CTUI_ENTRY name_e, iso_e, os_e;
+  } inst;
+  /* the XML being edited: a file of ours until it's saved or dropped */
+  struct {
+    char path[PATH_MAX];
+    char uuid[VIR_UUID_STRING_BUFLEN];
+    char name[128];
+    char *orig; /* what libvirt gave: unchanged = nothing to save */
+    int kind;   /* EDIT_DOMAIN, EDIT_NET, EDIT_POOL */
+  } edit;
+  CTUI_WM_VMS_JOB jobs[JOBS];
+  CTUI_IO_WATCH *job_watch[JOBS];
+  CTUI_TIMER *stats, *retry, *soon;
+  char status[512];
+  int status_error;
+  /* the dialog: an action's menu, or a question */
+  struct {
+    CTUI_DIALOG box;
+    int mode;                          /* DLG_* */
+    char uuid[VIR_UUID_STRING_BUFLEN]; /* what it's about */
+    char about[256]; /* the snapshot or volume a question is about */
+    char title[300], text[600];
+    int menu[CTUI_DIALOG_MAX_BUTTONS]; /* the buttons' actions */
+  } dlg;
+  CTUI_WIDGET header_w, rules_w, table_w, pv_w, status_w, dlg_w;
+  int table_cols, pv_x, pv_cols; /* the panes (render.c's layout) */
+  CTUI_DRAWN_LIVE cpu_graph;     /* the CPU graph's live image (in a look) */
+} VMS_UI;
+
+/* the state a widget of its own belongs to: for table_w, whose data is
+ * whichever table or form shows (the others' data is ui itself) */
+#define VMS_UI_OF(self, member)                                                \
+  ((VMS_UI *)((char *)(self) - offsetof(VMS_UI, member)))
 
 /* main.c */
 long long ctui_wm_vms_now_ms(void);
-void ctui_wm_vms_status(int error, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
-CTUI_WM_VM *ctui_wm_vms_selected(void);
+void ctui_wm_vms_status(VMS_UI *ui, int error, const char *fmt, ...)
+    __attribute__((format(printf, 3, 4)));
+CTUI_WM_VM *ctui_wm_vms_selected(VMS_UI *ui);
 int ctui_wm_vms_running(const CTUI_WM_VM *vm);
 int ctui_wm_vms_active(const CTUI_WM_VM *vm);
-const CTUI_WM_VMS_JOB *ctui_wm_vms_job_for(const char *uuid);
+const CTUI_WM_VMS_JOB *ctui_wm_vms_job_for(VMS_UI *ui, const char *uuid);
 void ctui_wm_vms_human(double bytes, int spelled, char *out, size_t cap);
 
 /* actions.c */
-void ctui_wm_vms_table_bind(void);
-void ctui_wm_vms_page_refresh(void);
-void ctui_wm_vms_select_moved(void);
+void ctui_wm_vms_table_bind(VMS_UI *ui);
+void ctui_wm_vms_page_refresh(VMS_UI *ui);
+void ctui_wm_vms_select_moved(VMS_UI *ui);
 int ctui_wm_vms_on_stats(CTUI_WIDGET *self, CTUI_EVENT *ev);
-void ctui_wm_vms_connect_now(void);
+void ctui_wm_vms_connect_now(VMS_UI *ui);
 void ctui_wm_vms_notify(void *ctx);
-int ctui_wm_vms_job_slot(void);
-void ctui_wm_vms_job_watch(int slot);
-int ctui_wm_vms_job_go(const char *uuid, const char *name, CTUI_WM_VMS_ACTION a,
-                       const char *arg, const char *snap);
-void ctui_wm_vms_act(CTUI_WM_VM *vm, CTUI_WM_VMS_ACTION a);
-void ctui_wm_vms_view(CTUI_WM_VM *vm);
-void ctui_wm_vms_dialog_open(int mode, const char *uuid, int focus);
-void ctui_wm_vms_destroy_ask(CTUI_WM_VM *vm);
-void ctui_wm_vms_menu_add(const char *label, int action);
-CTUI_WM_VMS_SNAP *ctui_wm_vms_snap_selected(void);
-CTUI_WM_VM *ctui_wm_vms_snap_vm(void);
-void ctui_wm_vms_snaps_close(void);
-void ctui_wm_vms_snaps_open(CTUI_WM_VM *vm);
-void ctui_wm_vms_snap_take_ask(CTUI_WM_VM *vm);
-void ctui_wm_vms_snap_revert_ask(CTUI_WM_VM *vm, const CTUI_WM_VMS_SNAP *sn);
-void ctui_wm_vms_snap_delete_ask(CTUI_WM_VM *vm, const CTUI_WM_VMS_SNAP *sn);
-void ctui_wm_vms_snap_menu_open(CTUI_WM_VM *vm);
-void ctui_wm_vms_edit_clear(void);
-void ctui_wm_vms_edit_start(CTUI_WM_VM *vm);
-void ctui_wm_vms_edit_begin(int kind, const char *uuid, const char *name,
-                            char *xml);
-void ctui_wm_vms_menu_open(CTUI_WM_VM *vm);
-void ctui_wm_vms_dialog_done(int pick);
+int ctui_wm_vms_job_slot(VMS_UI *ui);
+void ctui_wm_vms_job_watch(VMS_UI *ui, int slot);
+int ctui_wm_vms_job_go(VMS_UI *ui, const char *uuid, const char *name,
+                       CTUI_WM_VMS_ACTION a, const char *arg, const char *snap);
+void ctui_wm_vms_act(VMS_UI *ui, CTUI_WM_VM *vm, CTUI_WM_VMS_ACTION a);
+void ctui_wm_vms_view(VMS_UI *ui, CTUI_WM_VM *vm);
+void ctui_wm_vms_dialog_open(VMS_UI *ui, int mode, const char *uuid, int focus);
+void ctui_wm_vms_destroy_ask(VMS_UI *ui, CTUI_WM_VM *vm);
+void ctui_wm_vms_menu_add(VMS_UI *ui, const char *label, int action);
+CTUI_WM_VMS_SNAP *ctui_wm_vms_snap_selected(VMS_UI *ui);
+CTUI_WM_VM *ctui_wm_vms_snap_vm(VMS_UI *ui);
+void ctui_wm_vms_snaps_close(VMS_UI *ui);
+void ctui_wm_vms_snaps_open(VMS_UI *ui, CTUI_WM_VM *vm);
+void ctui_wm_vms_snap_take_ask(VMS_UI *ui, CTUI_WM_VM *vm);
+void ctui_wm_vms_snap_revert_ask(VMS_UI *ui, CTUI_WM_VM *vm,
+                                 const CTUI_WM_VMS_SNAP *sn);
+void ctui_wm_vms_snap_delete_ask(VMS_UI *ui, CTUI_WM_VM *vm,
+                                 const CTUI_WM_VMS_SNAP *sn);
+void ctui_wm_vms_snap_menu_open(VMS_UI *ui, CTUI_WM_VM *vm);
+void ctui_wm_vms_edit_clear(VMS_UI *ui);
+void ctui_wm_vms_edit_start(VMS_UI *ui, CTUI_WM_VM *vm);
+void ctui_wm_vms_edit_begin(VMS_UI *ui, int kind, const char *uuid,
+                            const char *name, char *xml);
+void ctui_wm_vms_menu_open(VMS_UI *ui, CTUI_WM_VM *vm);
+void ctui_wm_vms_dialog_done(VMS_UI *ui, int pick);
 
 /* objects.c */
-CTUI_WM_VMS_NET *ctui_wm_vms_net_selected(void);
-CTUI_WM_VMS_POOL *ctui_wm_vms_pool_selected(void);
-void ctui_wm_vms_net_users(void);
-void ctui_wm_vms_nets_sync(void);
-void ctui_wm_vms_pools_sync(void);
-void ctui_wm_vms_page_set(int page);
-int ctui_wm_vms_obj_selected(const char **uuid, const char **name, int *active_,
-                             int *autostart);
-void ctui_wm_vms_obj_act(CTUI_WM_VMS_ACTION net_action);
-void ctui_wm_vms_obj_stop_ask(void);
-void ctui_wm_vms_obj_menu_open(void);
-void ctui_wm_vms_obj_dialog_done(int pick);
-CTUI_WM_VMS_POOL *ctui_wm_vms_vol_pool(void);
-CTUI_WM_VMS_VOL *ctui_wm_vms_vol_selected(void);
-void ctui_wm_vms_vols_load(void);
-void ctui_wm_vms_vols_open(void);
-void ctui_wm_vms_oform_open(int kind);
-void ctui_wm_vms_oform_did(int what);
-int ctui_wm_vms_oform_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-void ctui_wm_vms_obj_edit(void);
-void ctui_wm_vms_obj_delete_ask(void);
-void ctui_wm_vms_vol_delete_ask(void);
-int ctui_wm_vms_vol_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+CTUI_WM_VMS_NET *ctui_wm_vms_net_selected(VMS_UI *ui);
+CTUI_WM_VMS_POOL *ctui_wm_vms_pool_selected(VMS_UI *ui);
+void ctui_wm_vms_net_users(VMS_UI *ui);
+void ctui_wm_vms_nets_sync(VMS_UI *ui);
+void ctui_wm_vms_pools_sync(VMS_UI *ui);
+void ctui_wm_vms_page_set(VMS_UI *ui, int page);
+int ctui_wm_vms_obj_selected(VMS_UI *ui, const char **uuid, const char **name,
+                             int *active_, int *autostart);
+void ctui_wm_vms_obj_act(VMS_UI *ui, CTUI_WM_VMS_ACTION net_action);
+void ctui_wm_vms_obj_stop_ask(VMS_UI *ui);
+void ctui_wm_vms_obj_menu_open(VMS_UI *ui);
+void ctui_wm_vms_obj_dialog_done(VMS_UI *ui, int pick);
+CTUI_WM_VMS_POOL *ctui_wm_vms_vol_pool(VMS_UI *ui);
+CTUI_WM_VMS_VOL *ctui_wm_vms_vol_selected(VMS_UI *ui);
+void ctui_wm_vms_vols_load(VMS_UI *ui);
+void ctui_wm_vms_vols_open(VMS_UI *ui);
+void ctui_wm_vms_oform_open(VMS_UI *ui, int kind);
+void ctui_wm_vms_oform_did(VMS_UI *ui, int what);
+int ctui_wm_vms_oform_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_vms_obj_edit(VMS_UI *ui);
+void ctui_wm_vms_obj_delete_ask(VMS_UI *ui);
+void ctui_wm_vms_vol_delete_ask(VMS_UI *ui);
+int ctui_wm_vms_vol_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
 
 /* new.c */
-void ctui_wm_vms_new_open(void);
-void ctui_wm_vms_new_done(const CTUI_WM_VMS_JOB *j);
-void ctui_wm_vms_new_form_did(int what);
-int ctui_wm_vms_new_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_vms_new_open(VMS_UI *ui);
+void ctui_wm_vms_new_done(VMS_UI *ui, const CTUI_WM_VMS_JOB *j);
+void ctui_wm_vms_new_form_did(VMS_UI *ui, int what);
+int ctui_wm_vms_new_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
 
 /* render.c */
 void ctui_wm_vms_header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -245,10 +311,9 @@ const char *ctui_wm_vms_pool_cell(void *ctx, int row, int col, char *scratch,
                                   size_t cap);
 const char *ctui_wm_vms_vol_cell(void *ctx, int row, int col, char *scratch,
                                  size_t cap);
-unsigned char ctui_wm_vms_obj_row_fg(void *ctx, int row);
+unsigned char ctui_wm_vms_net_row_fg(void *ctx, int row);
+unsigned char ctui_wm_vms_pool_row_fg(void *ctx, int row);
 unsigned char ctui_wm_vms_snap_row_fg(void *ctx, int row);
-/* render.c: the CPU graph's live image (in a look) */
-extern CTUI_DRAWN_LIVE g_cpu_graph;
 
 int ctui_wm_vms_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
                           CTUI_COMPOSITOR *comp, int line, int x, int w,

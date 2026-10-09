@@ -1914,6 +1914,78 @@ Estimate: a session each.
 
 ## Session log
 
+Session 182 (2026-10-09): **the "Code quality" items, a line count and
+include graph pass.**
+- **Line count**: 841 C files of ours, 270k lines (src 103k, apps 90k,
+  tests 49k, plugins 23k, tools 5k). 30 non-test files past 1000 lines,
+  the biggest src/markup/layout.c (1934), apps/mail/ui/reader.c (1663),
+  src/webview/scripts.c (1601), src/markup/cascade.c (1578): listed in
+  PLAN.md "Code quality" for the user to pick splits from.
+- **Include graph**: `tools/deps.py` 0 findings (52 modules, 2385
+  includes); at file level no cycles, no orphan headers. Fattest
+  closures: the supervisor's files (43-48 headers each, through
+  super_internal.h's 35). Dead includes found by a heuristic (no name of
+  the header used) and confirmed by compiling: each dropped, every
+  translation unit that sees it compiled with -Werror on implicit
+  declarations, the headers checked standalone. 21 removed across 17
+  files (bus.h from battery.h, config.h from super.h, view.h from three
+  apps' internal headers, cache.h x3, icons.h x3, ...); 2385 -> 2364.
+- **`ctui_wm_super_run`** (src/super/super.c, 498 lines) -> `loop_start`
+  (dirs, log, config, hub, services, zones), `loop_round` (the
+  watchdog's ping, then:) `loop_timeout` (each service's next deadline;
+  `sooner()` / `sooner_at()` replace 20 copies of the min-of-two
+  pattern), `loop_prepare` (the poll set into a `ROUND`: each source's
+  offset and count), `loop_signal`, `loop_dispatch`, `loop_outputs`
+  (the settle / teardown / restore, the layout editor's reload),
+  `loop_tick`, `loop_stop`; `run` itself 38 lines, the longest piece 70.
+  Two deliberate changes on the way: a SIGHUP reload marks the round's
+  pollfds stale like a failed re-exec already did (the services it
+  retunes may have closed fds the round still held), and wlclip's and
+  volume's dispatch moved ahead of the outputs / layout reloads for the
+  same reason. Headless check (sway, private bus, a bar + terminal
+  zone): notifications before and after a SIGHUP reload, a SIGUSR2
+  re-exec keeping both kittys (same pids, "took over 2 of 2"), a hub
+  `{"cmd":"reload"}`, a killed zone respawned, SIGTERM clean.
+- **`ctui-web dump file:///...`**: page_text() now hands file:// URLs to
+  the fetcher, which already read them for the browser (%XX decoded,
+  typed by extension, 200 / 404); the URL is the base for relative
+  links; a missing file says "no such file". `query` shares page_text.
+- **`--gc-sections`**: `-ffunction-sections -fdata-sections` on every
+  object, `-Wl,--gc-sections` on the apps' link (APP_EXPORTS). Text:
+  ctui-remote 1111 -> 84 KB, ctui-qobuz 1121 -> 107 KB (no
+  `ctui_wm_markup_*` left; 118 KB stripped), ctui-top 1132 -> 339,
+  ctui-vms 1157 -> 369, ctui-audio / photo -66 %, settings -61 %, files
+  -35 %, git / mail / feeds -22..25 %, ctui-web -10 %. The files on disk
+  stay 3-5 MB: -g's debug info. ctui-wm (-rdynamic: everything is a
+  root) and the plugins unchanged; the apps' dynamic exports identical
+  (`ctui_json_*` for moz.so).
+- **The apps' ui/ globals, piloted on ctui-vms** (the user's call: one
+  app first, then decide): its 46 shared globals and 21 file-statics
+  into `VMS_UI` (vms_internal.h), grouped by concern (snap, net, pool,
+  vol, oform, inst, edit, dlg; the panes' layout; the CPU graph), made
+  in main() (`ui_init`: the tables from const column lists, the forms,
+  the entries pointing into it). A script did the mechanical part: a
+  rename map, then `VMS_UI *ui` first in every function that reaches
+  the state (a fixed point over the call graph: 88), passed at every
+  call. The 25 callbacks with fixed signatures find it in their userdata:
+  the header / pane / status widgets' data, every table's ctx (the
+  networks' and pools' row colour split in two: it told them apart by
+  ctx), `v.ctx` for libvirt's notify; `table_w` by its place in the
+  struct (`VMS_UI_OF`): its data is whichever table *or form* shows --
+  the first version cast it to a table and the new-machine form never
+  showed (caught by the screen diff). Checked: the HEAD binary and the
+  new one under pty_harness against libvirt's `test:///default`, 13
+  screens by keys (list, details, menu, snapshots and their dialog, both
+  forms, networks, pools, volumes, a pause job) and 5 by mouse (tabs, a
+  row, a right-click menu, the wheel): identical but for the default
+  snapshot name's clock. Cost: 1443 + / 1385 - of 3589 lines (3647 now).
+- Checks: gcc -O2 warning-free; 105 suites 5217/0, plain and SAN=1 (a
+  first SAN run collided with a concurrent `make lint`, which removes
+  built binaries: run them one after the other); lint 0 new, deps 0
+  findings, clang-format clean. Committed in four commits; the user
+  wants the globals reduced to a minimum throughout next (PLAN.md: ~1115
+  mutable file-scope variables counted, apps 1008, src 84, plugins 23).
+
 Session 181 (2026-10-09): **housekeeping, then window frames step 1.**
 - The docs swept for what's open (PLAN.md, the studies' "Open"); the
   user picked housekeeping first, then window frames.
