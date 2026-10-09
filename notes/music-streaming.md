@@ -52,6 +52,10 @@ circumvention: not explored.
 
 ## Cider's local API: the real lever
 
+(Superseded for Cider 4 by `notes/cider.md`, session 178: a scoped v2
+API, a token-request dialog, run-v3 as a POST, and the port open on
+all interfaces, not localhost.)
+
 Cider serves a REST API on `http://localhost:10767` (Settings >
 Connectivity > Manage External Application Access; the user's config
 has `connectivity.webSockets.enabled: true` and API tokens set up).

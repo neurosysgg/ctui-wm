@@ -1914,6 +1914,26 @@ Estimate: a session each.
 
 ## Session log
 
+Session 178: **Cider's API studied for ctui-mus** (notes/cider.md;
+nothing built, Cider not running, nothing checked live).
+- From the installed 4.0.9.1 bundle (app.asar's Fastify server): a
+  second, scoped `/api/v2` beside v1 (playback, queue, audio, library
+  read-only, client/tokens, config, plugins), its own reference served
+  at `/api/v2/events/catalog`, tokens by `POST /api/v2/auth/request`
+  (an approve dialog in Cider, rate-limited). `/api/v1/amapi/run-v3` is
+  a POST `{path}` running an Apple Music API GET with Cider's tokens,
+  any token, no scope; no library writes reachable. socket.io
+  broadcasts `API:Playback` to every socket, unauthenticated;
+  `/api/v1/audiocasts/audio.mp3` streams Cider's output re-encoded to
+  MP3 without a token (not proposed: past the controller-only line).
+- Corrections to music-streaming.md: the server binds 0.0.0.0, the
+  config holds no API tokens now, v2 indexes are 0-based.
+- ctui-mus fit: a second player behind a GUI-side front (the GUI binds
+  ~15 player commands + the snapshot), not a `MUS_SOURCE`; panels for
+  the library, search and Cider's queue; engine.io long-polling over
+  `mus_net_http()` (no WebSocket needed); c0 live check by the user,
+  c1-c3 ~3 sessions, c4 visualizer capture optional.
+
 Session 177, part 9: **ctop c5 D built: the mouse on ctui-top's
 graphs; user-confirmed ("very nice work") and committed** (notes/ctop.md
 "c5 plan"). c5 done (E parked, C not now).

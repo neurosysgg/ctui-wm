@@ -52,7 +52,9 @@ nothing built), `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, nothing
 built), `ctop.md` a btop-like resource monitor of our own
 (`ctui-top`: /proc + /sys collectors, NVML for the GPU, the look's
-GRAPH; c0-c5, nothing built).
+GRAPH; c0-c5, nothing built), `cider.md` Cider 4's local API (v2,
+scopes, run-v3, socket.io) and driving it from ctui-mus (c0-c4,
+nothing built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,

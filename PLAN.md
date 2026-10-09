@@ -2823,6 +2823,13 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   = the user confirms Cider 4.0.9 still answers (curl); MPRIS cover art
   in the media widget is independent and useful for every player.
   Qobuz: moved onto the pile (the user, session 129).
+  Session 178 (notes/cider.md): Cider 4's API mapped from its bundle --
+  a scoped v2 (playback, queue, audio, read-only library), a token by
+  `POST /api/v2/auth/request` (a dialog in Cider), run-v3 GET-only via
+  POST {path}, socket.io events to anyone, the port on 0.0.0.0. Into
+  ctui-mus as a second player behind a front (not a MUS_SOURCE): c0
+  (the user, live) .. c4, ~3-4 sessions. Open: build it or not, c4's
+  visualizer capture, a firewall rule for 10767.
 - Streaming mode (the user, notes/streaming-mode.md): know when the
   screen is being captured and react (quiet notifications/OSD, hide
   sensitive widgets): portal ScreenCast sessions or an idle-inhibit

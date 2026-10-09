@@ -763,4 +763,6 @@ first point where the user sees the new player.
 ## Open (user)
 
 - Which remote sources first (m8): radio / HTTP streams, Subsonic /
-  Jellyfin, Qobuz, Cider as a controller.
+  Jellyfin, Qobuz, Cider as a controller. Cider studied in
+  `notes/cider.md` (session 178): a second player behind a front, not
+  a `MUS_SOURCE`; c0-c4, ~3-4 sessions.
