@@ -558,12 +558,20 @@ int ctui_wm_files_trash_tidy(const char *trash) {
 
 /* --- the job: the child's side --- */
 
+/* the job's run, in the child it forked: nftw() hands its callbacks no
+ * userdata, and a signal handler sets cancel -- so this is the child
+ * process's own, one of it */
 static volatile sig_atomic_t g_cancel;
-static int g_out = -1, g_in = -1;
-static CTUI_WM_FILES_JOB *g_job;
-static int g_sticky; /* an "all" answer given */
-static long long g_bytes;
-static int g_items;
+static struct {
+  int out, in; /* the pipes to and from the app */
+  CTUI_WM_FILES_JOB *job;
+  int sticky; /* an "all" answer given */
+  long long bytes;
+  int items;
+  /* the totals of a tree being scanned: file bytes and entries */
+  long long scan_bytes;
+  int scan_items;
+} g_run = {.out = -1, .in = -1};
 
 static void on_term(int sig) {
   (void)sig;
@@ -591,7 +599,7 @@ static void say(const char *fmt, ...) {
     }
   }
   for (int off = 0; off < n;) {
-    ssize_t w = write(g_out, buf + off, (size_t)(n - off));
+    ssize_t w = write(g_run.out, buf + off, (size_t)(n - off));
     if (w < 0 && errno == EINTR) {
       continue;
     }
@@ -609,22 +617,20 @@ static const char *base_of(const char *path) {
 }
 
 static void progress(const char *name) {
-  say("P %lld %d %s\n", g_bytes, g_items, name);
+  say("P %lld %d %s\n", g_run.bytes, g_run.items, name);
 }
 
 static void fail(int err, const char *path) { say("E %d %s\n", err, path); }
 
 /* the totals of a tree: file bytes and entries */
-static long long g_scan_bytes;
-static int g_scan_items;
 static int scan_one(const char *p, const struct stat *st, int flag,
                     struct FTW *ftw) {
   (void)p;
   (void)flag;
   (void)ftw;
-  g_scan_items++;
+  g_run.scan_items++;
   if (S_ISREG(st->st_mode)) {
-    g_scan_bytes += st->st_size;
+    g_run.scan_bytes += st->st_size;
   }
   return g_cancel ? 1 : 0;
 }
@@ -639,8 +645,8 @@ static int remove_one(const char *p, const struct stat *st, int flag,
   if ((flag == FTW_DP ? rmdir(p) : unlink(p)) != 0) {
     fail(errno, p);
   }
-  g_items++;
-  if (ftw->level == 0 || g_items % 64 == 0) {
+  g_run.items++;
+  if (ftw->level == 0 || g_run.items % 64 == 0) {
     progress(base_of(p));
   }
   return 0;
@@ -652,18 +658,18 @@ static int remove_tree(const char *path) {
 
 /* one answer for a conflict over dst's name */
 static int ask(const char *name, int mixed) {
-  if (g_sticky == CTUI_WM_FILES_SKIP_ALL) {
+  if (g_run.sticky == CTUI_WM_FILES_SKIP_ALL) {
     return CTUI_WM_FILES_SKIP;
   }
-  if (g_sticky == CTUI_WM_FILES_REPLACE_ALL && !mixed) {
+  if (g_run.sticky == CTUI_WM_FILES_REPLACE_ALL && !mixed) {
     return CTUI_WM_FILES_REPLACE;
   }
   say("C %d %s\n", mixed, name);
   char a = CTUI_WM_FILES_CANCEL;
-  while (read(g_in, &a, 1) < 0 && errno == EINTR && !g_cancel) {
+  while (read(g_run.in, &a, 1) < 0 && errno == EINTR && !g_cancel) {
   }
   if (a == CTUI_WM_FILES_SKIP_ALL || a == CTUI_WM_FILES_REPLACE_ALL) {
-    g_sticky = a;
+    g_run.sticky = a;
     a = a == CTUI_WM_FILES_SKIP_ALL ? CTUI_WM_FILES_SKIP
                                     : CTUI_WM_FILES_REPLACE;
   }
@@ -709,7 +715,7 @@ static int copy_file(const char *src, const struct stat *st, const char *dst,
         continue;
       }
     } else {
-      static char buf[1 << 16];
+      char buf[1 << 16];
       n = read(in, buf, sizeof buf);
       for (ssize_t off = 0; n > 0 && off < n;) {
         ssize_t w = write(out, buf + off, (size_t)(n - off));
@@ -733,9 +739,9 @@ static int copy_file(const char *src, const struct stat *st, const char *dst,
     if (n == 0) {
       break;
     }
-    long long before = g_bytes;
-    g_bytes += n;
-    if (g_bytes / CHUNK != before / CHUNK) {
+    long long before = g_run.bytes;
+    g_run.bytes += n;
+    if (g_run.bytes / CHUNK != before / CHUNK) {
       progress(base_of(src));
     }
   }
@@ -808,7 +814,7 @@ static int make(const char *src, const struct stat *st, const char *dst,
       fail(errno, dst);
       return -1;
     }
-    g_items++;
+    g_run.items++;
     rc = put_children(src, dst, 0);
     chmod(dst, st->st_mode & 07777);
     struct timespec times[2] = {st->st_atim, st->st_mtim};
@@ -843,7 +849,7 @@ static int make(const char *src, const struct stat *st, const char *dst,
     }
     return -1;
   }
-  g_items++;
+  g_run.items++;
   progress(base_of(dst));
   return 0;
 }
@@ -874,7 +880,7 @@ static int put(const char *src, const char *dstdir, const char *name, int move,
   if (lstat(dst, &ds) == 0) {
     if (ds.st_dev == st.st_dev && ds.st_ino == st.st_ino) {
       if (move) {
-        g_items++;
+        g_run.items++;
         return 0; /* already there */
       }
       ctui_wm_files_free_name(dstdir, name, S_ISDIR(st.st_mode), 1, free_name,
@@ -891,7 +897,7 @@ static int put(const char *src, const char *dstdir, const char *name, int move,
         fail(errno, src);
         rc = -1;
       }
-      g_items++;
+      g_run.items++;
       return rc;
     }
     int mixed = S_ISDIR(st.st_mode) != S_ISDIR(ds.st_mode);
@@ -904,9 +910,9 @@ static int put(const char *src, const char *dstdir, const char *name, int move,
                               sizeof free_name);
       return put(src, dstdir, free_name, move, top);
     case CTUI_WM_FILES_SKIP:
-      g_items++;
+      g_run.items++;
       if (S_ISREG(st.st_mode)) {
-        g_bytes += st.st_size;
+        g_run.bytes += st.st_size;
       }
       progress(name);
       return 0;
@@ -921,7 +927,7 @@ static int put(const char *src, const char *dstdir, const char *name, int move,
     if (replace
             ? rename(src, dst) == 0
             : renameat2(AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE) == 0) {
-      g_items++;
+      g_run.items++;
       progress(name);
       return 0;
     }
@@ -930,31 +936,31 @@ static int put(const char *src, const char *dstdir, const char *name, int move,
       return -1;
     }
     /* another file system: copy, then remove what was copied */
-    g_scan_bytes = 0;
-    g_scan_items = 0;
+    g_run.scan_bytes = 0;
+    g_run.scan_items = 0;
     nftw(src, scan_one, 32, FTW_PHYS);
-    g_job->bytes_total += g_scan_bytes;
-    say("T %lld %d\n", g_job->bytes_total, g_job->items_total);
+    g_run.job->bytes_total += g_run.scan_bytes;
+    say("T %lld %d\n", g_run.job->bytes_total, g_run.job->items_total);
     if (make(src, &st, dst, replace) != 0) {
       return -1;
     }
-    int items = g_items;
+    int items = g_run.items;
     int rc = remove_tree(src) == 0 ? 0 : -1;
-    g_items = items;
+    g_run.items = items;
     return rc;
   }
   return make(src, &st, dst, replace);
 }
 
 static void job_run(CTUI_WM_FILES_JOB *j) {
-  g_job = j;
+  g_run.job = j;
   if (j->kind == CTUI_WM_FILES_JOB_COPY ||
       j->kind == CTUI_WM_FILES_JOB_DELETE) {
     for (int i = 0; i < j->count && !g_cancel; i++) {
       nftw(j->srcs[i], scan_one, 32, FTW_PHYS);
     }
-    j->bytes_total = j->kind == CTUI_WM_FILES_JOB_COPY ? g_scan_bytes : 0;
-    j->items_total = g_scan_items;
+    j->bytes_total = j->kind == CTUI_WM_FILES_JOB_COPY ? g_run.scan_bytes : 0;
+    j->items_total = g_run.scan_items;
   } else {
     j->items_total = j->count;
   }
@@ -972,7 +978,7 @@ static void job_run(CTUI_WM_FILES_JOB *j) {
       if (rc != 0) {
         fail(-rc, src);
       }
-      g_items++;
+      g_run.items++;
       progress(base_of(src));
       break;
     }
@@ -994,8 +1000,8 @@ static int job_child(void *arg) {
   signal(SIGPIPE, SIG_IGN);
   struct sigaction sa = {.sa_handler = on_term};
   sigaction(SIGTERM, &sa, NULL);
-  g_out = 1;
-  g_in = 0;
+  g_run.out = 1;
+  g_run.in = 0;
   job_run(arg);
   return 0;
 }

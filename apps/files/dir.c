@@ -217,25 +217,24 @@ int ctui_wm_files_natcmp(const char *a, const char *b) {
   return 0;
 }
 
-/* qsort has no context: the directory being sorted */
-static const CTUI_WM_FILES_DIR *g_sorting;
-
-static int cmp(const void *pa, const void *pb) {
-  const CTUI_WM_FILE *a = &g_sorting->all[*(const int *)pa];
-  const CTUI_WM_FILE *b = &g_sorting->all[*(const int *)pb];
+/* qsort_r's: d the directory being sorted */
+static int cmp(const void *pa, const void *pb, void *d) {
+  const CTUI_WM_FILES_DIR *dir = d;
+  const CTUI_WM_FILE *a = &dir->all[*(const int *)pa];
+  const CTUI_WM_FILE *b = &dir->all[*(const int *)pb];
   if (a->is_dir != b->is_dir) {
     return a->is_dir ? -1 : 1; /* directories first, either way */
   }
   int c = 0;
-  if (g_sorting->sort == CTUI_WM_FILES_BY_SIZE && !a->is_dir) {
+  if (dir->sort == CTUI_WM_FILES_BY_SIZE && !a->is_dir) {
     c = (a->size > b->size) - (a->size < b->size);
-  } else if (g_sorting->sort == CTUI_WM_FILES_BY_TIME) {
+  } else if (dir->sort == CTUI_WM_FILES_BY_TIME) {
     c = (a->mtime > b->mtime) - (a->mtime < b->mtime);
   }
   if (c) {
-    return g_sorting->desc ? -c : c;
+    return dir->desc ? -c : c;
   }
-  if (g_sorting->sort == CTUI_WM_FILES_BY_NAME && g_sorting->desc) {
+  if (dir->sort == CTUI_WM_FILES_BY_NAME && dir->desc) {
     const CTUI_WM_FILE *t = a;
     a = b;
     b = t;
@@ -263,9 +262,7 @@ void ctui_wm_files_view(CTUI_WM_FILES_DIR *d) {
     }
     d->shown[d->shown_count++] = i;
   }
-  g_sorting = d;
-  qsort(d->shown, (size_t)d->shown_count, sizeof *d->shown, cmp);
-  g_sorting = NULL;
+  qsort_r(d->shown, (size_t)d->shown_count, sizeof *d->shown, cmp, d);
 }
 
 int ctui_wm_files_find(const CTUI_WM_FILES_DIR *d, const char *name) {

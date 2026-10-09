@@ -25,6 +25,7 @@
 #include "launcher/launcher.h"
 #include "launcher/zcomp.h"
 #include "markup/view.h"
+#include "xdg/icons.h"
 
 #include "ctui.h"
 #include "widgets/border.h"
@@ -35,51 +36,10 @@
 #include "widgets/textview.h"
 
 #include <limits.h>
+#include <stddef.h>
 #include <sys/types.h>
 
 enum { FOCUS_TABLE, FOCUS_PREVIEW, FOCUS_PLACES, FOCUS_FILTER, FOCUS_NAME };
-
-extern CTUI_WM_APPSHELL g_sh;
-extern CTUI_APP g_files_app;
-extern CTUI_WM_FILES_DIR g_dir;
-extern CTUI_WM_FILES_PLACES g_places;
-extern CTUI_TABS g_side;
-extern CTUI_TABLE_COLUMN g_columns[3];
-extern CTUI_TABLE g_table;
-extern CTUI_TEXTVIEW g_text;
-/* a markdown or HTML file's preview, drawn instead of g_text */
-extern CTUI_WM_MARKUP_VIEW g_md;
-extern CTUI_WM_FILES_PREVIEW g_pv;
-extern char g_pv_name[256];
-
-/* the preview's picture (in kitty): a PNG kitty loads itself -- the file,
- * or its thumbnail from the freedesktop cache, made in a child when
- * missing (thumb.h), one at a time */
-extern int g_kitty;
-extern char g_thumbs[PATH_MAX]; /* the cache: ~/.cache/thumbnails */
-extern char g_pv_path[PATH_MAX];
-extern char g_img[PATH_MAX]; /* shown now, "" = none */
-extern pid_t g_thumb_pid;
-extern char g_thumb_for[PATH_MAX];
-extern CTUI_ENTRY g_filter;
-extern int g_focus;
-extern char g_status[512];
-extern char g_home[PATH_MAX];
-extern int g_inotify;
-
-/* the area inside a popup's frame (the whole terminal without one) */
-extern int g_ox, g_oy;
-extern CTUI_WIDGET g_frame_w;
-
-/* geometry, from the inner area: the columns each pane starts at (from
- * g_ox) and its width (0 = hidden) */
-extern int g_side_w, g_pv_w;
-
-extern CTUI_WIDGET g_header_w, g_side_w_, g_table_w_, g_pv_w_, g_text_w,
-    g_rules_w, g_status_w, g_dlg_w;
-
-/* the table's marks, one per view row, mirrored from the entries */
-extern unsigned char *g_marks;
 
 /* the dialog: one at a time, for a new folder, a rename, a confirm, a
  * job's progress or its conflict */
@@ -93,19 +53,6 @@ enum {
   DLG_REPLACE, /* a chooser's save onto an existing file */
   DLG_EMPTY,   /* empty the trash */
 };
-extern CTUI_DIALOG g_dlg;
-extern char g_dlg_text[768];
-extern char g_name[NAME_MAX + 1];
-extern CTUI_ENTRY g_name_entry;
-
-/* the job running (copy, move, trash, delete), if any */
-extern CTUI_WM_FILES_JOB g_job;
-extern int g_quit_armed;            /* q during a job: once more stops it */
-extern char g_trash[PATH_MAX];      /* the home trash */
-extern char g_view_trash[PATH_MAX]; /* the trash shown (home's or a drive's:
-                                     * its files/ is g_dir), "" if none */
-/* the copy job started by X in an archive: says "extracted" */
-extern int g_job_extract;
 
 /* an archive shown as a folder (arcview.h): the file, the folder inside
  * it, its listing, and where its files are taken out to (made on first
@@ -118,14 +65,6 @@ typedef struct {
   int n;
   char tmp[PATH_MAX];
 } CTUI_WM_FILES_UI_ARC;
-extern CTUI_WM_FILES_UI_ARC g_arc;
-
-static inline int in_archive(void) { return g_arc.file[0] != '\0'; }
-
-/* tabs (nav.c): a row of them under the header once there are two */
-extern int g_tab_count, g_tab_cur;
-
-static inline int tab_rows(void) { return g_tab_count > 1 ? 1 : 0; }
 
 /* "Go to" (:), zsh completing the folder (nav.c) */
 typedef struct {
@@ -141,119 +80,245 @@ typedef struct {
   int idx[CTUI_WM_LAUNCHER_MAX]; /* the candidates that are folders */
   int n, sel, scroll;            /* sel: -1 = the typed text */
 } CTUI_WM_FILES_UI_GO;
-extern CTUI_WM_FILES_UI_GO g_go;
 
-/* kitty's drag and drop (dnd.h), on while running in a kitty */
-extern CTUI_WM_FILES_DND g_dnd;
-extern int g_dnd_ok;
+/* tabs (nav.c): each one a folder of its own, the one shown in dir; saved
+ * on leaving it, loaded on coming back */
+#define TABS_MAX 9
+typedef struct {
+  char path[PATH_MAX]; /* the folder (an archive's: arc and inner too) */
+  char arc[PATH_MAX];
+  char inner[PATH_MAX];
+  char sel[NAME_MAX + 1]; /* the selected entry */
+} FILES_TAB;
 
-/* chooser mode (--chooser=MODE, chooser.h): what's being chosen, for
- * which of the supervisor's requests, the portal's filters, a save's name
- * and the footer's buttons */
+/* a kind of file's icon (icons.c): what the name ends in from its first
+ * dot, or the whole name without one */
+#define FILES_ICON_CANDS 4
+typedef struct {
+  char *key;
+  char cand[FILES_ICON_CANDS][64]; /* icon names, the best first */
+  int ncand, at;                   /* the one asked for now */
+  char *path;                      /* NULL: not yet; "": none */
+} FILES_KIND;
+
 #define CHOOSER_FILTERS 16
-extern int g_choose;
-extern unsigned g_choose_id;
-extern const char *g_choose_title, *g_choose_accept;
-extern CTUI_WM_FILES_FILTER g_filters[CHOOSER_FILTERS];
-extern int g_nfilters, g_cur_filter;
-extern char g_save_name[NAME_MAX + 1];
-extern CTUI_ENTRY g_save_entry;
-extern char g_replace_path[PATH_MAX];
-extern CTUI_WM_HUBCONN g_choose_conn;
-extern char **g_picked; /* for stdout when there's no supervisor */
-extern int g_npicked;
-extern int g_accept_x, g_cancel_x; /* clicks */
 
-/* the last copy/cut, for pasting when the clipboard couldn't take it (no
- * Wayland: a TTY, ssh) */
-extern CTUI_WM_FILES_CLIP g_clip;
+/* the screen's whole state: one, made in main(), handed to every function
+ * here as `ui` (callbacks find it in their widget's userdata, the table's
+ * or the hub connection's) */
+typedef struct {
+  CTUI_WM_APPSHELL sh;
+  CTUI_APP app;
+  CTUI_WM_FILES_DIR dir;
+  CTUI_WM_FILES_PLACES places;
+  CTUI_TABS_ITEM place_items[CTUI_WM_FILES_PLACES_MAX];
+  CTUI_TABS side;
+  CTUI_TABLE_COLUMN columns[3];
+  CTUI_TABLE table;
+  CTUI_TEXTVIEW text;
+  /* a markdown or HTML file's preview, drawn instead of text */
+  CTUI_WM_MARKUP_VIEW md;
+  CTUI_WM_FILES_PREVIEW pv;
+  char pv_name[256];
+  /* the preview's picture (in kitty): a PNG kitty loads itself -- the
+   * file, or its thumbnail from the freedesktop cache, made in a child
+   * when missing (thumb.h), one at a time */
+  int kitty;
+  char thumbs[PATH_MAX]; /* the cache: ~/.cache/thumbnails */
+  char pv_path[PATH_MAX];
+  char img[PATH_MAX]; /* shown now, "" = none */
+  pid_t thumb_pid;
+  char thumb_for[PATH_MAX];
+  int thumb_fd;
+  CTUI_IO_WATCH *thumb_watch;
+  char thumb_failed[PATH_MAX];
+  /* a photo's camera line: plugins/pix's metadata reader, loaded the
+   * first time a picture is previewed */
+  const CTUI_WM_PIX_OPS *pix;
+  int pix_tried;
+  CTUI_ENTRY filter;
+  int focus; /* FOCUS_* */
+  char status[512];
+  char home[PATH_MAX];
+  int inotify;
+  int wd; /* the folder's inotify watch */
+  CTUI_TIMER *reload;
+  /* the area inside a popup's frame (the whole terminal without one) */
+  int ox, oy;
+  CTUI_WIDGET frame_w;
+  /* geometry, from the inner area: the columns each pane starts at (from
+   * ox) and its width (0 = hidden) */
+  int side_cols, pv_cols, table_x, table_cols, pv_x;
+  int iw, ih; /* the inner area */
+  CTUI_BORDER frame;
+  CTUI_STYLE blur;       /* an unfocused pane's style: its selection muted */
+  char placed[PATH_MAX]; /* the picture placed, its size */
+  int placed_w, placed_h;
+  CTUI_WIDGET header_w, side_w, table_w, pv_w, text_w, rules_w, status_w, dlg_w;
+  /* the table's marks, one per view row, mirrored from the entries */
+  unsigned char *marks;
+  int open_row; /* a click's row: again opens it */
+  /* the dialog: one at a time, for a new folder, a rename, a confirm, a
+   * job's progress or its conflict */
+  CTUI_DIALOG dlg;
+  int dlg_mode; /* DLG_* */
+  char dlg_text[768];
+  char name[NAME_MAX + 1];
+  CTUI_ENTRY name_entry;
+  char rename_from[NAME_MAX + 1];
+  /* the job running (copy, move, trash, delete), if any */
+  CTUI_WM_FILES_JOB job;
+  CTUI_IO_WATCH *job_watch;
+  CTUI_TIMER *job_timer;
+  int job_cut;          /* it pastes a cut: the clipboard empties after */
+  int job_cut_wl;       /* ... and that cut came from the clipboard */
+  int job_extract;      /* the copy job started by X in an archive */
+  int quit_armed;       /* q during a job: once more stops it */
+  char trash[PATH_MAX]; /* the home trash */
+  char trash_files[PATH_MAX + 8]; /* trash/files */
+  char view_trash[PATH_MAX];      /* the trash shown (home's or a drive's: its
+                                   * files/ is dir), "" if none */
+  /* the last copy/cut, for pasting when the clipboard couldn't take it
+   * (no Wayland: a TTY, ssh) */
+  CTUI_WM_FILES_CLIP clip;
+  int clip_local;
+  /* an archive shown as a folder */
+  CTUI_WM_FILES_UI_ARC arc;
+  /* tabs: a row of them under the header once there are two */
+  FILES_TAB tabs[TABS_MAX];
+  int tab_count, tab_cur;
+  int tab_from[TABS_MAX + 1], tab_to[TABS_MAX + 1]; /* [count]: + */
+  CTUI_WM_FILES_UI_GO go;
+  /* kitty's drag and drop (dnd.h), on while running in a kitty */
+  CTUI_WM_FILES_DND dnd;
+  int dnd_ok;
+  /* chooser mode (--chooser=MODE, chooser.h): what's being chosen, for
+   * which of the supervisor's requests, the portal's filters, a save's
+   * name and the footer's buttons */
+  int choose;
+  unsigned choose_id;
+  const char *choose_title, *choose_accept;
+  CTUI_WM_FILES_FILTER filters[CHOOSER_FILTERS];
+  int nfilters, cur_filter;
+  char save_name[NAME_MAX + 1];
+  CTUI_ENTRY save_entry;
+  char replace_path[PATH_MAX];
+  CTUI_WM_HUBCONN choose_conn;
+  char choose_role[32];
+  char **picked; /* for stdout when there's no supervisor */
+  int npicked;
+  int accept_x, cancel_x; /* clicks */
+  /* the icons (icons.c) */
+  struct {
+    CTUI_WM_ICONS icons;
+    int on;
+    FILES_KIND *kinds;
+    int nkinds, cap;
+    CTUI_IO_WATCH *watch;
+    int watch_fd;
+  } ic;
+} FILES_UI;
+
+/* the state a widget of its own belongs to: for those whose data is
+ * their table, text or dialog (the others' data is ui itself) */
+#define FILES_UI_OF(self, member)                                              \
+  ((FILES_UI *)((char *)(self) - offsetof(FILES_UI, member)))
+
+static inline int in_archive(FILES_UI *ui) { return ui->arc.file[0] != '\0'; }
+
+/* the tabs' row under the header: once there are two */
+static inline int tab_rows(FILES_UI *ui) { return ui->tab_count > 1 ? 1 : 0; }
 
 /* view.c: the directory, the preview, its thumbnails */
-void ctui_wm_files_ui_status(const char *fmt, ...)
-    __attribute__((format(printf, 1, 2)));
-CTUI_WM_FILE *ctui_wm_files_ui_selected(void);
-void ctui_wm_files_ui_preview_update(void);
+void ctui_wm_files_ui_status(FILES_UI *ui, const char *fmt, ...)
+    __attribute__((format(printf, 2, 3)));
+CTUI_WM_FILE *ctui_wm_files_ui_selected(FILES_UI *ui);
+void ctui_wm_files_ui_preview_update(FILES_UI *ui);
 /* a link in the preview followed (opened with its default app) */
-void ctui_wm_files_ui_follow_link(const char *url);
-void ctui_wm_files_ui_table_sync(void);
-void ctui_wm_files_ui_review(void);
-void ctui_wm_files_ui_side_sync(void);
-int ctui_wm_files_ui_in_trash(void);
-int ctui_wm_files_ui_go(const char *path, const char *select);
-void ctui_wm_files_ui_show(CTUI_WM_FILES_DIR *nextp, const char *select,
-                           const char *trash);
-void ctui_wm_files_ui_go_up(void);
+void ctui_wm_files_ui_follow_link(FILES_UI *ui, const char *url);
+void ctui_wm_files_ui_table_sync(FILES_UI *ui);
+void ctui_wm_files_ui_review(FILES_UI *ui);
+void ctui_wm_files_ui_side_sync(FILES_UI *ui);
+int ctui_wm_files_ui_in_trash(FILES_UI *ui);
+int ctui_wm_files_ui_go(FILES_UI *ui, const char *path, const char *select);
+void ctui_wm_files_ui_show(FILES_UI *ui, CTUI_WM_FILES_DIR *nextp,
+                           const char *select, const char *trash);
+void ctui_wm_files_ui_go_up(FILES_UI *ui);
 int ctui_wm_files_ui_on_inotify(CTUI_WIDGET *self, CTUI_EVENT *ev);
 
 /* archive.c: archives, shown as folders */
-void ctui_wm_files_ui_arc_leave(void);
-int ctui_wm_files_ui_arc_go(const char *inner, const char *select);
-int ctui_wm_files_ui_arc_open(const char *path);
-void ctui_wm_files_ui_arc_up(void);
-void ctui_wm_files_ui_arc_member(const char *name, char *out, size_t cap);
-char **ctui_wm_files_ui_arc_extract(char **members, int n);
-char **ctui_wm_files_ui_arc_targets(int *n);
-void ctui_wm_files_ui_arc_extract_here(void);
-void ctui_wm_files_ui_arc_cleanup(void);
+void ctui_wm_files_ui_arc_leave(FILES_UI *ui);
+int ctui_wm_files_ui_arc_go(FILES_UI *ui, const char *inner,
+                            const char *select);
+int ctui_wm_files_ui_arc_open(FILES_UI *ui, const char *path);
+void ctui_wm_files_ui_arc_up(FILES_UI *ui);
+void ctui_wm_files_ui_arc_member(FILES_UI *ui, const char *name, char *out,
+                                 size_t cap);
+char **ctui_wm_files_ui_arc_extract(FILES_UI *ui, char **members, int n);
+char **ctui_wm_files_ui_arc_targets(FILES_UI *ui, int *n);
+void ctui_wm_files_ui_arc_extract_here(FILES_UI *ui);
+void ctui_wm_files_ui_arc_cleanup(FILES_UI *ui);
 
 /* nav.c: tabs, "Go to", opening */
-void ctui_wm_files_ui_tab_switch(int i);
-void ctui_wm_files_ui_tab_new(void);
-void ctui_wm_files_ui_tab_close(int i);
-void ctui_wm_files_ui_tabs_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-int ctui_wm_files_ui_tab_at(int col);
-void ctui_wm_files_ui_go_open(void);
-int ctui_wm_files_ui_go_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
-void ctui_wm_files_ui_go_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-void ctui_wm_files_ui_open_selected(void);
-void ctui_wm_files_ui_edit_selected(void);
-void ctui_wm_files_ui_git_here(void);
-void ctui_wm_files_ui_go_place(int i);
+void ctui_wm_files_ui_tab_switch(FILES_UI *ui, int i);
+void ctui_wm_files_ui_tab_new(FILES_UI *ui);
+void ctui_wm_files_ui_tab_close(FILES_UI *ui, int i);
+void ctui_wm_files_ui_tabs_draw(FILES_UI *ui, CTUI_WIDGET *self,
+                                CTUI_COMPOSITOR *comp);
+int ctui_wm_files_ui_tab_at(FILES_UI *ui, int col);
+void ctui_wm_files_ui_go_open(FILES_UI *ui);
+int ctui_wm_files_ui_go_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_files_ui_go_render(FILES_UI *ui, CTUI_WIDGET *self,
+                                CTUI_COMPOSITOR *comp);
+void ctui_wm_files_ui_open_selected(FILES_UI *ui);
+void ctui_wm_files_ui_edit_selected(FILES_UI *ui);
+void ctui_wm_files_ui_git_here(FILES_UI *ui);
+void ctui_wm_files_ui_go_place(FILES_UI *ui, int i);
 
 /* jobs.c: operations, the dialog, the job */
-char **ctui_wm_files_ui_targets(int *n);
+char **ctui_wm_files_ui_targets(FILES_UI *ui, int *n);
 void ctui_wm_files_ui_paths_free(char **paths, int n);
-void ctui_wm_files_ui_marks_clear(void);
-void ctui_wm_files_ui_marks_from_table(void);
-void ctui_wm_files_ui_mark_all(void);
-void ctui_wm_files_ui_clip_set(int op);
-void ctui_wm_files_ui_paste(void);
+void ctui_wm_files_ui_marks_clear(FILES_UI *ui);
+void ctui_wm_files_ui_marks_from_table(FILES_UI *ui);
+void ctui_wm_files_ui_mark_all(FILES_UI *ui);
+void ctui_wm_files_ui_clip_set(FILES_UI *ui, int op);
+void ctui_wm_files_ui_paste(FILES_UI *ui);
 /* the buttons' end: a pointer, whatever the libc's NULL is (glibc,
  * musl); `sentinel` has the compiler check every call ends with it */
 #define DLG_END ((const char *)NULL)
-void ctui_wm_files_ui_dialog_open(int mode, const char *title,
+void ctui_wm_files_ui_dialog_open(FILES_UI *ui, int mode, const char *title,
                                   CTUI_ENTRY *entry, int focus, ...)
     __attribute__((sentinel));
-void ctui_wm_files_ui_mkdir_ask(void);
-void ctui_wm_files_ui_rename_ask(void);
-void ctui_wm_files_ui_delete_ask(void);
-void ctui_wm_files_ui_trash(void);
-void ctui_wm_files_ui_restore(void);
-void ctui_wm_files_ui_empty_ask(void);
-const char *ctui_wm_files_ui_job_verb(int kind, int done);
-void ctui_wm_files_ui_job_begin(int kind, char **paths, int n,
+void ctui_wm_files_ui_mkdir_ask(FILES_UI *ui);
+void ctui_wm_files_ui_rename_ask(FILES_UI *ui);
+void ctui_wm_files_ui_delete_ask(FILES_UI *ui);
+void ctui_wm_files_ui_trash(FILES_UI *ui);
+void ctui_wm_files_ui_restore(FILES_UI *ui);
+void ctui_wm_files_ui_empty_ask(FILES_UI *ui);
+const char *ctui_wm_files_ui_job_verb(FILES_UI *ui, int kind, int done);
+void ctui_wm_files_ui_job_begin(FILES_UI *ui, int kind, char **paths, int n,
                                 const char *dest);
-void ctui_wm_files_ui_dialog_done(int pick);
+void ctui_wm_files_ui_dialog_done(FILES_UI *ui, int pick);
 
 /* choose.c: chooser mode */
-int ctui_wm_files_ui_choosing_dir(void);
+int ctui_wm_files_ui_choosing_dir(FILES_UI *ui);
 int ctui_wm_files_ui_keep_file(const CTUI_WM_FILE *f, void *ctx);
-const char *ctui_wm_files_ui_accept_label(void);
-void ctui_wm_files_ui_choose_finish(char **paths, int n);
-void ctui_wm_files_ui_quit_app(void);
-void ctui_wm_files_ui_choose_filter_next(void);
-void ctui_wm_files_ui_choose_accept(void);
+const char *ctui_wm_files_ui_accept_label(FILES_UI *ui);
+void ctui_wm_files_ui_choose_finish(FILES_UI *ui, char **paths, int n);
+void ctui_wm_files_ui_quit_app(FILES_UI *ui);
+void ctui_wm_files_ui_choose_filter_next(FILES_UI *ui);
+void ctui_wm_files_ui_choose_accept(FILES_UI *ui);
 int ctui_wm_files_ui_on_choose_message(CTUI_WM_HUBCONN *conn,
                                        const CTUI_JSON *msg);
 
 /* draw.c: layout and drawing; makes the widgets */
-void ctui_wm_files_ui_widgets_make(void);
+void ctui_wm_files_ui_widgets_make(FILES_UI *ui);
 
 /* input.c: keys, the mouse, drag and drop */
-void ctui_wm_files_ui_input_setup(void);
+void ctui_wm_files_ui_input_setup(FILES_UI *ui);
 
 /* icons.c: the files' icons in the table (in a look, in kitty) */
-void ctui_wm_files_ui_icons_setup(void);
-void ctui_wm_files_ui_icons_free(void);
+void ctui_wm_files_ui_icons_setup(FILES_UI *ui);
+void ctui_wm_files_ui_icons_free(FILES_UI *ui);
 
 #endif

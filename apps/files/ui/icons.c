@@ -23,92 +23,83 @@
  * the whole name without one (Makefile): a directory of 2000 photos asks
  * the globs once. */
 
-#define CANDS 4
+#define CANDS FILES_ICON_CANDS
 #define KINDS_MAX 512 /* past it the kinds start over */
 
-typedef struct {
-  char *key;
-  char cand[CANDS][64]; /* icon names, the best first */
-  int ncand, at;        /* the one asked for now */
-  char *path;           /* NULL: not yet; "": none */
-} KIND;
+typedef FILES_KIND KIND;
 
-static CTUI_WM_ICONS g_icons;
-static int g_on;
-static KIND *g_kinds;
-static int g_nkinds, g_cap;
-static CTUI_IO_WATCH *g_watch;
-static int g_watch_fd = -1;
-
-static void watch_sync(void);
+static void watch_sync(FILES_UI *ui);
 
 static int on_lookup(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  FILES_UI *ui = self->widget_data;
   (void)self, (void)ev;
-  struct pollfd p = {.fd = g_icons.fd, .events = POLLIN, .revents = POLLIN};
-  pid_t was = g_icons.pid;
-  ctui_wm_icons_dispatch(&g_icons, &p, 1);
-  if (was > 0 && g_icons.pid != was) {
+  struct pollfd p = {
+      .fd = ui->ic.icons.fd, .events = POLLIN, .revents = POLLIN};
+  pid_t was = ui->ic.icons.pid;
+  ctui_wm_icons_dispatch(&ui->ic.icons, &p, 1);
+  if (was > 0 && ui->ic.icons.pid != was) {
     /* done (its answer read to the end): reaped here, the supervisor's
      * waitpid(-1) isn't in this process */
     waitpid(was, NULL, 0);
   }
-  watch_sync();
+  watch_sync(ui);
   return 1; /* an icon may have come: draw again */
 }
 
 /* the running lookup's pipe in the app's loop */
-static void watch_sync(void) {
-  if (g_watch_fd == g_icons.fd) {
+static void watch_sync(FILES_UI *ui) {
+  if (ui->ic.watch_fd == ui->ic.icons.fd) {
     return;
   }
-  if (g_watch) {
-    ctui_io_unwatch(g_watch);
-    g_watch = NULL;
+  if (ui->ic.watch) {
+    ctui_io_unwatch(ui->ic.watch);
+    ui->ic.watch = NULL;
   }
-  g_watch_fd = g_icons.fd;
-  if (g_watch_fd >= 0) {
-    g_watch = ctui_io_watch(g_watch_fd, CTUI_IO_READ, &g_header_w, on_lookup);
+  ui->ic.watch_fd = ui->ic.icons.fd;
+  if (ui->ic.watch_fd >= 0) {
+    ui->ic.watch =
+        ctui_io_watch(ui->ic.watch_fd, CTUI_IO_READ, &ui->header_w, on_lookup);
   }
 }
 
-static void kinds_clear(void) {
-  for (int i = 0; i < g_nkinds; i++) {
-    free(g_kinds[i].key);
-    free(g_kinds[i].path);
+static void kinds_clear(FILES_UI *ui) {
+  for (int i = 0; i < ui->ic.nkinds; i++) {
+    free(ui->ic.kinds[i].key);
+    free(ui->ic.kinds[i].path);
   }
-  g_nkinds = 0;
+  ui->ic.nkinds = 0;
 }
 
-static KIND *kind_of(const CTUI_WM_FILE *f) {
+static KIND *kind_of(FILES_UI *ui, const CTUI_WM_FILE *f) {
   const char *dot = strchr(f->name + 1, '.'); /* a dotfile's own dot isn't */
   const char *key = f->is_dir ? "/" : dot ? dot : f->name;
   char exe[] = "*";
   if (!f->is_dir && !dot && f->exec) {
     key = exe; /* a program: its own kind, not its name's */
   }
-  for (int i = 0; i < g_nkinds; i++) {
-    if (strcmp(g_kinds[i].key, key) == 0) {
-      return &g_kinds[i];
+  for (int i = 0; i < ui->ic.nkinds; i++) {
+    if (strcmp(ui->ic.kinds[i].key, key) == 0) {
+      return &ui->ic.kinds[i];
     }
   }
-  if (g_nkinds == KINDS_MAX) {
-    kinds_clear();
+  if (ui->ic.nkinds == KINDS_MAX) {
+    kinds_clear(ui);
   }
-  if (g_nkinds == g_cap) {
-    int cap = g_cap ? g_cap * 2 : 32;
-    KIND *k = realloc(g_kinds, (size_t)cap * sizeof *k);
+  if (ui->ic.nkinds == ui->ic.cap) {
+    int cap = ui->ic.cap ? ui->ic.cap * 2 : 32;
+    KIND *k = realloc(ui->ic.kinds, (size_t)cap * sizeof *k);
     if (!k) {
       return NULL;
     }
-    g_kinds = k;
-    g_cap = cap;
+    ui->ic.kinds = k;
+    ui->ic.cap = cap;
   }
-  KIND *k = &g_kinds[g_nkinds];
+  KIND *k = &ui->ic.kinds[ui->ic.nkinds];
   *k = (KIND){.key = strdup(key)};
   if (!k->key) {
     return NULL;
   }
-  g_nkinds++;
+  ui->ic.nkinds++;
   char type[256] = "application/octet-stream";
   if (f->is_dir) {
     snprintf(type, sizeof type, "inode/directory");
@@ -127,15 +118,16 @@ static KIND *kind_of(const CTUI_WM_FILE *f) {
 }
 
 /* k's icon: its file, NULL while it's looked up or if there's none */
-static const char *kind_path(KIND *k) {
+static const char *kind_path(FILES_UI *ui, KIND *k) {
   while (!k->path && k->at < k->ncand) {
-    const char *p = ctui_wm_icons_name(&g_icons, k->cand[k->at], NULL);
+    const char *p = ctui_wm_icons_name(&ui->ic.icons, k->cand[k->at], NULL);
     if (p) {
-      k->path = strdup(ctui_wm_icons_filtered(&g_icons, p, k->cand[k->at]));
-    } else if (ctui_wm_icons_idle(&g_icons)) {
+      k->path =
+          strdup(ctui_wm_icons_filtered(&ui->ic.icons, p, k->cand[k->at]));
+    } else if (ctui_wm_icons_idle(&ui->ic.icons)) {
       k->at++; /* none by that name: the next one */
     } else {
-      watch_sync();
+      watch_sync(ui);
       return NULL; /* asked: on_lookup draws again */
     }
   }
@@ -149,20 +141,20 @@ static const char *kind_path(KIND *k) {
 static int cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
                      CTUI_COMPOSITOR *comp, int line, int x, int w,
                      const CTUI_CELL *pen) {
-  (void)ctx;
+  FILES_UI *ui = ctx;
   if (col != 0 || w < CTUI_ICON_COLS + 2 || !ctui_icon_enabled() ||
       !ctui_drawn_on()) {
     return 0;
   }
-  KIND *k = kind_of(ctui_wm_files_at(&g_dir, row));
-  const char *path = k ? kind_path(k) : NULL;
+  KIND *k = kind_of(ui, ctui_wm_files_at(&ui->dir, row));
+  const char *path = k ? kind_path(ui, k) : NULL;
   unsigned int id = path ? ctui_icon_id(path) : 0;
   ctui_icon_put(self, comp, line, x, id, pen->bg);
   return CTUI_ICON_COLS; /* the slot kept while it's looked up */
 }
 
-void ctui_wm_files_ui_icons_setup(void) {
-  if (!g_sh.has_look || !ctui_icon_enabled()) {
+void ctui_wm_files_ui_icons_setup(FILES_UI *ui) {
+  if (!ui->sh.has_look || !ctui_icon_enabled()) {
     return;
   }
   const char *cache = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
@@ -172,24 +164,24 @@ void ctui_wm_files_ui_icons_setup(void) {
   } else {
     snprintf(dir, sizeof dir, "%s/.cache/ctui-wm/icons", home ? home : "/tmp");
   }
-  ctui_wm_icons_init(&g_icons, dir);
-  ctui_wm_lookicons_filter(&g_icons, &g_sh.look);
-  g_table.cell_icon = cell_icon;
-  g_on = 1;
+  ctui_wm_icons_init(&ui->ic.icons, dir);
+  ctui_wm_lookicons_filter(&ui->ic.icons, &ui->sh.look);
+  ui->table.cell_icon = cell_icon;
+  ui->ic.on = 1;
 }
 
-void ctui_wm_files_ui_icons_free(void) {
-  if (!g_on) {
+void ctui_wm_files_ui_icons_free(FILES_UI *ui) {
+  if (!ui->ic.on) {
     return;
   }
-  if (g_watch) {
-    ctui_io_unwatch(g_watch);
-    g_watch = NULL;
+  if (ui->ic.watch) {
+    ctui_io_unwatch(ui->ic.watch);
+    ui->ic.watch = NULL;
   }
-  ctui_wm_icons_free(&g_icons);
-  kinds_clear();
-  free(g_kinds);
-  g_kinds = NULL;
-  g_cap = 0;
-  g_on = 0;
+  ctui_wm_icons_free(&ui->ic.icons);
+  kinds_clear(ui);
+  free(ui->ic.kinds);
+  ui->ic.kinds = NULL;
+  ui->ic.cap = 0;
+  ui->ic.on = 0;
 }
