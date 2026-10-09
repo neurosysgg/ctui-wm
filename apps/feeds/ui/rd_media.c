@@ -18,14 +18,12 @@
 #define TIMEOUT_MS 30000
 
 /* a download under way */
-typedef struct {
+typedef struct RD_DL {
   unsigned id;
   char path[4200];
   char title[256]; /* the item's, for the status line */
   int play;        /* played once it's there */
 } DL;
-static DL *g_dls;
-static int g_ndls, g_capdls;
 
 static int media_path(const CTUI_WM_FEEDS_ITEM *it, char *out, size_t cap) {
   char dir[4096];
@@ -36,10 +34,10 @@ static int media_path(const CTUI_WM_FEEDS_ITEM *it, char *out, size_t cap) {
              : -1;
 }
 
-static DL *dl_of(const char *path) {
-  for (int i = 0; i < g_ndls; i++) {
-    if (!strcmp(g_dls[i].path, path)) {
-      return &g_dls[i];
+static DL *dl_of(FEEDS_UI *ui, const char *path) {
+  for (int i = 0; i < ui->media.n; i++) {
+    if (!strcmp(ui->media.dls[i].path, path)) {
+      return &ui->media.dls[i];
     }
   }
   return NULL;
@@ -62,23 +60,24 @@ static void audio_exe(char *out, size_t cap) {
   }
 }
 
-static void play(const char *path, const char *title) {
+static void play(FEEDS_UI *ui, const char *path, const char *title) {
   ctui_wm_feeds_media_touch(path);
   if (ctui_wm_feeds_media_ours(path)) {
     char exe[PATH_MAX];
     audio_exe(exe, sizeof exe);
     char *argv[] = {exe, (char *)path, NULL};
-    if (ctui_wm_appshell_tab(&g_sh, NULL, argv) == 0) {
-      ctui_wm_feeds_rd_status(0, "playing %s in ctui-audio (a new tab)", title);
+    if (ctui_wm_appshell_tab(ui->sh, NULL, argv) == 0) {
+      ctui_wm_feeds_rd_status(ui, 0, "playing %s in ctui-audio (a new tab)",
+                              title);
       return;
     }
     if (ctui_wm_appshell_run_here(NULL, argv) >= 0) {
-      ctui_wm_feeds_rd_status(0, "back from ctui-audio");
+      ctui_wm_feeds_rd_status(ui, 0, "back from ctui-audio");
       return;
     }
   }
-  int failed = ctui_wm_appshell_open(&g_sh, path) != 0;
-  ctui_wm_feeds_rd_status(failed, "%s %s", failed ? "can't open" : "opened",
+  int failed = ctui_wm_appshell_open(ui->sh, path) != 0;
+  ctui_wm_feeds_rd_status(ui, failed, "%s %s", failed ? "can't open" : "opened",
                           title);
 }
 
@@ -86,34 +85,34 @@ static const char *title_of(const CTUI_WM_FEEDS_ITEM *it) {
   return it->title && it->title[0] ? it->title : "the episode";
 }
 
-void ctui_wm_feeds_rd_media_get(int row, int then_play) {
-  CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(row, NULL);
+void ctui_wm_feeds_rd_media_get(FEEDS_UI *ui, int row, int then_play) {
+  CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(ui, row, NULL);
   char path[4200];
   if (!it || !it->enc_url) {
-    ctui_wm_feeds_rd_status(0, "this item has no episode to fetch");
+    ctui_wm_feeds_rd_status(ui, 0, "this item has no episode to fetch");
     return;
   }
   if (strncmp(it->enc_url, "https://", 8) != 0 &&
       strncmp(it->enc_url, "http://", 7) != 0) {
-    ctui_wm_feeds_rd_status(0, "%s: only web files download", it->enc_url);
+    ctui_wm_feeds_rd_status(ui, 0, "%s: only web files download", it->enc_url);
     return;
   }
   if (media_path(it, path, sizeof path) != 0) {
-    ctui_wm_feeds_rd_status(1, "no folder for downloads");
+    ctui_wm_feeds_rd_status(ui, 1, "no folder for downloads");
     return;
   }
   if (ctui_wm_feeds_media_state(path, NULL) == CTUI_WM_FEEDS_MEDIA_DONE) {
     if (then_play) {
-      play(path, title_of(it));
+      play(ui, path, title_of(it));
     } else {
-      ctui_wm_feeds_rd_status(0, "already downloaded: P plays it");
+      ctui_wm_feeds_rd_status(ui, 0, "already downloaded: P plays it");
     }
     return;
   }
-  DL *d = dl_of(path);
+  DL *d = dl_of(ui, path);
   if (d) {
     d->play |= then_play;
-    ctui_wm_feeds_rd_status(0, "downloading%s",
+    ctui_wm_feeds_rd_status(ui, 0, "downloading%s",
                             d->play ? ", plays when done" : "");
     return;
   }
@@ -135,73 +134,75 @@ void ctui_wm_feeds_rd_media_get(int row, int then_play) {
       }
     }
   }
-  if (g_ndls == g_capdls) {
-    int cap = g_capdls ? g_capdls * 2 : 4;
-    DL *n = realloc(g_dls, (size_t)cap * sizeof *n);
+  if (ui->media.n == ui->media.cap) {
+    int cap = ui->media.cap ? ui->media.cap * 2 : 4;
+    DL *n = realloc(ui->media.dls, (size_t)cap * sizeof *n);
     if (!n) {
       return;
     }
-    g_dls = n;
-    g_capdls = cap;
+    ui->media.dls = n;
+    ui->media.cap = cap;
   }
-  d = &g_dls[g_ndls];
+  d = &ui->media.dls[ui->media.n];
   memset(d, 0, sizeof *d);
   snprintf(d->path, sizeof d->path, "%s", path);
   snprintf(d->title, sizeof d->title, "%s", title_of(it));
   d->play = then_play;
   CTUI_WM_HTTP_REQ req = {.url = it->enc_url, .timeout_ms = TIMEOUT_MS};
-  d->id = ctui_wm_fetch_download(ctui_wm_feeds_rd_fetcher(), &req, path, NULL);
+  d->id =
+      ctui_wm_fetch_download(ctui_wm_feeds_rd_fetcher(ui), &req, path, NULL);
   if (!d->id) {
-    ctui_wm_feeds_rd_status(1, "can't download: out of memory");
+    ctui_wm_feeds_rd_status(ui, 1, "can't download: out of memory");
     return;
   }
-  g_ndls++;
-  ctui_wm_feeds_rd_status(0, "downloading %s%s", d->title,
+  ui->media.n++;
+  ctui_wm_feeds_rd_status(ui, 0, "downloading %s%s", d->title,
                           then_play ? " (plays when done)" : "");
 }
 
-void ctui_wm_feeds_rd_media_delete(int row) {
-  CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(row, NULL);
+void ctui_wm_feeds_rd_media_delete(FEEDS_UI *ui, int row) {
+  CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(ui, row, NULL);
   char path[4200];
   if (!it || !it->enc_url || media_path(it, path, sizeof path) != 0) {
-    ctui_wm_feeds_rd_status(0, "this item has no episode");
+    ctui_wm_feeds_rd_status(ui, 0, "this item has no episode");
     return;
   }
-  DL *d = dl_of(path);
+  DL *d = dl_of(ui, path);
   if (d) {
-    ctui_wm_fetch_cancel(ctui_wm_feeds_rd_fetcher(), d->id);
-    *d = g_dls[--g_ndls];
+    ctui_wm_fetch_cancel(ctui_wm_feeds_rd_fetcher(ui), d->id);
+    *d = ui->media.dls[--ui->media.n];
   }
   /* a cancelled download writes on until its next piece: its .part may
    * come back once, harmless (resumed or trimmed) */
   int n = ctui_wm_feeds_media_remove(path);
-  ctui_wm_feeds_rd_status(0, d   ? "download stopped and deleted"
-                             : n ? "download deleted"
-                                 : "nothing downloaded to delete");
+  ctui_wm_feeds_rd_status(ui, 0,
+                          d   ? "download stopped and deleted"
+                          : n ? "download deleted"
+                              : "nothing downloaded to delete");
 }
 
-int ctui_wm_feeds_rd_media_took(const CTUI_WM_FETCHED *r) {
-  for (int i = 0; i < g_ndls; i++) {
-    if (g_dls[i].id != r->id) {
+int ctui_wm_feeds_rd_media_took(FEEDS_UI *ui, const CTUI_WM_FETCHED *r) {
+  for (int i = 0; i < ui->media.n; i++) {
+    if (ui->media.dls[i].id != r->id) {
       continue;
     }
-    DL d = g_dls[i];
-    g_dls[i] = g_dls[--g_ndls];
+    DL d = ui->media.dls[i];
+    ui->media.dls[i] = ui->media.dls[--ui->media.n];
     if (r->status == 200) {
       char dir[4096];
       if (ctui_wm_feeds_media_dir(dir, sizeof dir) == 0) {
         ctui_wm_feeds_media_trim(dir, CTUI_WM_FEEDS_MEDIA_CAP, d.path);
       }
       if (d.play) {
-        play(d.path, d.title);
+        play(ui, d.path, d.title);
       } else {
-        ctui_wm_feeds_rd_status(0, "downloaded %s: P plays it", d.title);
+        ctui_wm_feeds_rd_status(ui, 0, "downloaded %s: P plays it", d.title);
       }
     } else if (r->status) {
-      ctui_wm_feeds_rd_status(1, "%s: HTTP %d", d.title, r->status);
+      ctui_wm_feeds_rd_status(ui, 1, "%s: HTTP %d", d.title, r->status);
     } else {
-      ctui_wm_feeds_rd_status(1, "%s: %s (D tries again, from there)", d.title,
-                              r->err[0] ? r->err : "failed");
+      ctui_wm_feeds_rd_status(ui, 1, "%s: %s (D tries again, from there)",
+                              d.title, r->err[0] ? r->err : "failed");
     }
     return 1;
   }
@@ -212,16 +213,17 @@ static void mb(long long n, char *out, size_t cap) {
   snprintf(out, cap, "%.1f", (double)n / (1 << 20));
 }
 
-int ctui_wm_feeds_rd_media_state(const CTUI_WM_FEEDS_ITEM *it, int *pct) {
+int ctui_wm_feeds_rd_media_state(FEEDS_UI *ui, const CTUI_WM_FEEDS_ITEM *it,
+                                 int *pct) {
   char path[4200];
   *pct = -1;
   if (!it || !it->enc_url || media_path(it, path, sizeof path) != 0) {
     return -1;
   }
-  DL *d = dl_of(path);
+  DL *d = dl_of(ui, path);
   if (d) {
     long long got = 0, total = 0;
-    ctui_wm_fetch_progress(ctui_wm_feeds_rd_fetcher(), d->id, &got, &total);
+    ctui_wm_fetch_progress(ctui_wm_feeds_rd_fetcher(ui), d->id, &got, &total);
     if (total > 0) {
       *pct = (int)(got * 100 / total);
     }
@@ -230,18 +232,18 @@ int ctui_wm_feeds_rd_media_state(const CTUI_WM_FEEDS_ITEM *it, int *pct) {
   return ctui_wm_feeds_media_state(path, NULL);
 }
 
-void ctui_wm_feeds_rd_media_text(const CTUI_WM_FEEDS_ITEM *it, char *out,
-                                 size_t cap) {
+void ctui_wm_feeds_rd_media_text(FEEDS_UI *ui, const CTUI_WM_FEEDS_ITEM *it,
+                                 char *out, size_t cap) {
   char path[4200];
   out[0] = '\0';
   if (!it || !it->enc_url || media_path(it, path, sizeof path) != 0) {
     return;
   }
-  DL *d = dl_of(path);
+  DL *d = dl_of(ui, path);
   long long size = 0;
   if (d) {
     long long got = 0, total = 0;
-    ctui_wm_fetch_progress(ctui_wm_feeds_rd_fetcher(), d->id, &got, &total);
+    ctui_wm_fetch_progress(ctui_wm_feeds_rd_fetcher(ui), d->id, &got, &total);
     char g[32], t[32];
     mb(got, g, sizeof g);
     mb(total, t, sizeof t);
@@ -272,10 +274,10 @@ void ctui_wm_feeds_rd_media_text(const CTUI_WM_FEEDS_ITEM *it, char *out,
   }
 }
 
-int ctui_wm_feeds_rd_media_busy(void) { return g_ndls; }
+int ctui_wm_feeds_rd_media_busy(FEEDS_UI *ui) { return ui->media.n; }
 
-void ctui_wm_feeds_rd_media_free(void) {
-  free(g_dls);
-  g_dls = NULL;
-  g_ndls = g_capdls = 0;
+void ctui_wm_feeds_rd_media_free(FEEDS_UI *ui) {
+  free(ui->media.dls);
+  ui->media.dls = NULL;
+  ui->media.n = ui->media.cap = 0;
 }

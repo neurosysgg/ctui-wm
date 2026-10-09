@@ -22,8 +22,6 @@
 #include <string.h>
 #include <time.h>
 
-CTUI_WM_APPSHELL g_sh; /* the reader's too */
-
 static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
                                     .header = ctui_wm_http_reply_header,
                                     .http_stream = ctui_wm_net_http_stream};
@@ -330,8 +328,9 @@ static int lists(void) {
 }
 
 /* service's kind of list for account, fetched into j: 0, or -1 (said) */
-static int fetch_list(CTUI_WM_FETCH *fx, const char *service, const char *kind,
-                      const char *account, CTUI_WM_FEEDS_SVC_JOB *j) {
+static int fetch_list(CTUI_WM_FEEDS *s, CTUI_WM_FETCH *fx, const char *service,
+                      const char *kind, const char *account,
+                      CTUI_WM_FEEDS_SVC_JOB *j) {
   const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_find(service);
   if (!svc) {
     fprintf(stderr,
@@ -340,7 +339,7 @@ static int fetch_list(CTUI_WM_FETCH *fx, const char *service, const char *kind,
             service);
     return -1;
   }
-  if (ctui_wm_feeds_svc_begin(j, svc, kind, account) != 0 ||
+  if (ctui_wm_feeds_svc_begin(j, svc, kind, account, &s->memo) != 0 ||
       ctui_wm_feeds_svc_run(j, fx) != CTUI_WM_FEEDS_SVC_DONE) {
     fprintf(stderr, "ctui-feeds: %s\n", j->err);
     ctui_wm_feeds_svc_job_free(j);
@@ -357,7 +356,7 @@ static int follow(const char *service, const char *kind, const char *account,
   }
   CTUI_WM_FETCH *fx = fetcher();
   CTUI_WM_FEEDS_SVC_JOB j;
-  if (!fx || fetch_list(fx, service, kind, account, &j) != 0) {
+  if (!fx || fetch_list(&s, fx, service, kind, account, &j) != 0) {
     ctui_wm_fetch_free(fx);
     ctui_wm_feeds_free(&s);
     return 1;
@@ -417,9 +416,10 @@ static int sync_all(void) {
     snprintf(account, sizeof account, "%s", l->account);
     const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_find(service);
     CTUI_WM_FEEDS_SVC_JOB j = {0};
-    int rc = svc && ctui_wm_feeds_svc_begin(&j, svc, kind, account) == 0
-                 ? ctui_wm_feeds_svc_run(&j, fx)
-                 : CTUI_WM_FEEDS_SVC_FAIL;
+    int rc =
+        svc && ctui_wm_feeds_svc_begin(&j, svc, kind, account, &s.memo) == 0
+            ? ctui_wm_feeds_svc_run(&j, fx)
+            : CTUI_WM_FEEDS_SVC_FAIL;
     if (!svc) {
       snprintf(j.err, sizeof j.err, "no service \"%s\" here", service);
     }
@@ -453,7 +453,8 @@ static int sync_all(void) {
 }
 
 int main(int argc, char **argv) {
-  if (ctui_wm_appshell_init(&g_sh, "feeds", &argc, argv) != 0) {
+  CTUI_WM_APPSHELL sh;
+  if (ctui_wm_appshell_init(&sh, "feeds", &argc, argv) != 0) {
     return 2;
   }
   const char *words[4] = {NULL, NULL, NULL, NULL}, *folder = NULL, *feed = NULL;
@@ -480,10 +481,10 @@ int main(int argc, char **argv) {
   }
   const char *cmd = words[0], *arg = words[1];
   if (!cmd) {
-    return ctui_wm_feeds_ui_reader(folder, feed);
+    return ctui_wm_feeds_ui_reader(&sh, folder, feed);
   }
   if (!strcmp(cmd, "watch") && nw == 1) {
-    return ctui_wm_feeds_ui_watch();
+    return ctui_wm_feeds_ui_watch(&sh);
   }
   if (!strcmp(cmd, "list") && nw == 1) {
     return list();

@@ -142,7 +142,7 @@ static int page_failed(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r,
 /* --- the following list --- */
 
 static int ask_followings(CTUI_WM_FEEDS_SVC_JOB *j, const char *next) {
-  const char *id = ctui_wm_feeds_svc_memo(MEMO);
+  const char *id = ctui_wm_feeds_svc_memo(j->memo, MEMO);
   if (next) {
     snprintf(j->url, sizeof j->url, "%s%sclient_id=%s", next,
              strchr(next, '?') ? "&" : "?", id);
@@ -202,7 +202,7 @@ static void assets(CTUI_WM_FEEDS_SVC_JOB *j, const char *body, size_t len) {
 }
 
 /* a script's client id (`client_id:"..."`) kept: 1, or 0 */
-static int client_id(const char *body, size_t len) {
+static int client_id(CTUI_WM_FEEDS_MEMO *memo, const char *body, size_t len) {
   static const char key[] = "client_id:\"";
   for (const char *p = body, *end = body + len; p < end;) {
     const char *k = memchr(p, 'c', (size_t)(end - p));
@@ -223,7 +223,7 @@ static int client_id(const char *body, size_t len) {
       char id[64];
       memcpy(id, v, n);
       id[n] = '\0';
-      ctui_wm_feeds_svc_memo_set(MEMO, id);
+      ctui_wm_feeds_svc_memo_set(memo, MEMO, id);
       return 1;
     }
   }
@@ -235,7 +235,7 @@ static int client_id(const char *body, size_t len) {
 static int followings(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
   if ((r->status == 401 || r->status == 403) && !(j->stage & RETRIED)) {
     /* the client id's gone stale: the profile's scripts again */
-    ctui_wm_feeds_svc_memo_set(MEMO, NULL);
+    ctui_wm_feeds_svc_memo_set(j->memo, MEMO, NULL);
     j->stage = RETRIED | PROFILE;
     snprintf(j->url, sizeof j->url, "https://soundcloud.com/%s", j->account);
     return CTUI_WM_FEEDS_SVC_FETCH;
@@ -299,14 +299,14 @@ static int list_step(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
                j->account);
       return CTUI_WM_FEEDS_SVC_FAIL;
     }
-    if (ctui_wm_feeds_svc_memo(MEMO)) {
+    if (ctui_wm_feeds_svc_memo(j->memo, MEMO)) {
       return ask_followings(j, NULL);
     }
     assets(j, body, r->len);
     return ask_asset(j);
   }
   case ASSET:
-    if (r->status == 200 && r->body && client_id(r->body, r->len)) {
+    if (r->status == 200 && r->body && client_id(j->memo, r->body, r->len)) {
       return ask_followings(j, NULL);
     }
     return ask_asset(j);

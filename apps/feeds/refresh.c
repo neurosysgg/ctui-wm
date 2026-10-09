@@ -138,7 +138,7 @@ int ctui_wm_feeds_add_now(CTUI_WM_FEEDS *s, CTUI_WM_FETCH *fx,
   const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_match(typed);
   if (svc) {
     CTUI_WM_FEEDS_SVC_JOB j;
-    int rc = ctui_wm_feeds_svc_begin(&j, svc, NULL, typed) == 0
+    int rc = ctui_wm_feeds_svc_begin(&j, svc, NULL, typed, &s->memo) == 0
                  ? ctui_wm_feeds_svc_run(&j, fx)
                  : CTUI_WM_FEEDS_SVC_FAIL;
     ctui_wm_feeds_svc_job_free(&j);

@@ -57,9 +57,10 @@ const CTUI_WM_FEEDS_SVC *ctui_wm_feeds_svc_match(const char *typed) {
 
 int ctui_wm_feeds_svc_begin(CTUI_WM_FEEDS_SVC_JOB *j,
                             const CTUI_WM_FEEDS_SVC *svc, const char *kind,
-                            const char *in) {
+                            const char *in, CTUI_WM_FEEDS_MEMO *memo) {
   memset(j, 0, sizeof *j);
   j->svc = svc;
+  j->memo = memo;
   const CTUI_WM_FEEDS_SVC_KIND *k =
       kind ? ctui_wm_feeds_svc_kind(svc, kind) : NULL;
   for (int i = 0; kind && !k && i < svc->nsingles; i++) {
@@ -228,46 +229,41 @@ int ctui_wm_feeds_svc_tag(const char *html, size_t n, const char *tag,
 
 /* --- the memo --- */
 
-#define MEMOS 16
+#define MEMOS CTUI_WM_FEEDS_MEMOS
 
-static struct {
-  char key[64], val[512];
-} g_memo[MEMOS];
-static char g_memo_path[4096];
-
-static void memo_write(void) {
-  if (!g_memo_path[0]) {
+static void memo_write(const CTUI_WM_FEEDS_MEMO *m) {
+  if (!m->path[0]) {
     return;
   }
   CTUI_BUF b = {0};
   ctui_buf_add(&b, "{", 1);
   for (int i = 0, first = 1; i < MEMOS; i++) {
-    if (g_memo[i].key[0]) {
+    if (m->e[i].key[0]) {
       ctui_buf_printf(&b, "%s\n  ", first ? "" : ",");
-      ctui_json_quote(&b, g_memo[i].key);
+      ctui_json_quote(&b, m->e[i].key);
       ctui_buf_add(&b, ": ", 2);
-      ctui_json_quote(&b, g_memo[i].val);
+      ctui_json_quote(&b, m->e[i].val);
       first = 0;
     }
   }
   ctui_buf_add(&b, "\n}\n", 3);
   char tmp[4200];
-  snprintf(tmp, sizeof tmp, "%s.tmp", g_memo_path);
+  snprintf(tmp, sizeof tmp, "%s.tmp", m->path);
   FILE *f = b.s ? fopen(tmp, "w") : NULL;
   int ok = f && fwrite(b.s, 1, b.len, f) == b.len;
   if (f && fclose(f) != 0) {
     ok = 0;
   }
-  if (!ok || rename(tmp, g_memo_path) != 0) {
+  if (!ok || rename(tmp, m->path) != 0) {
     remove(tmp);
   }
   free(b.s);
 }
 
-void ctui_wm_feeds_svc_memo_at(const char *dir) {
-  memset(g_memo, 0, sizeof g_memo);
-  snprintf(g_memo_path, sizeof g_memo_path, "%s/services.json", dir);
-  FILE *f = fopen(g_memo_path, "rb");
+void ctui_wm_feeds_svc_memo_at(CTUI_WM_FEEDS_MEMO *m, const char *dir) {
+  memset(m, 0, sizeof *m);
+  snprintf(m->path, sizeof m->path, "%s/services.json", dir);
+  FILE *f = fopen(m->path, "rb");
   if (!f) {
     return;
   }
@@ -279,37 +275,45 @@ void ctui_wm_feeds_svc_memo_at(const char *dir) {
   for (int i = 0, k = 0;
        v && v->type == CTUI_JSON_OBJECT && i < v->count && k < MEMOS; i++) {
     const char *val = ctui_json_str(&v->items[i], NULL);
-    if (val && v->keys[i] && strlen(v->keys[i]) < sizeof g_memo[k].key &&
-        strlen(val) < sizeof g_memo[k].val) {
-      snprintf(g_memo[k].key, sizeof g_memo[k].key, "%s", v->keys[i]);
-      snprintf(g_memo[k].val, sizeof g_memo[k].val, "%s", val);
+    if (val && v->keys[i] && strlen(v->keys[i]) < sizeof m->e[k].key &&
+        strlen(val) < sizeof m->e[k].val) {
+      snprintf(m->e[k].key, sizeof m->e[k].key, "%s", v->keys[i]);
+      snprintf(m->e[k].val, sizeof m->e[k].val, "%s", val);
       k++;
     }
   }
   ctui_json_free(v);
 }
 
-const char *ctui_wm_feeds_svc_memo(const char *key) {
+const char *ctui_wm_feeds_svc_memo(const CTUI_WM_FEEDS_MEMO *m,
+                                   const char *key) {
+  if (!m) {
+    return NULL;
+  }
   for (int i = 0; i < MEMOS; i++) {
-    if (g_memo[i].key[0] && !strcmp(g_memo[i].key, key)) {
-      return g_memo[i].val;
+    if (m->e[i].key[0] && !strcmp(m->e[i].key, key)) {
+      return m->e[i].val;
     }
   }
   return NULL;
 }
 
-void ctui_wm_feeds_svc_memo_set(const char *key, const char *val) {
-  if (strlen(key) >= sizeof g_memo[0].key ||
-      (val && strlen(val) >= sizeof g_memo[0].val)) {
+void ctui_wm_feeds_svc_memo_set(CTUI_WM_FEEDS_MEMO *m, const char *key,
+                                const char *val) {
+  if (!m) {
+    return;
+  }
+  if (strlen(key) >= sizeof m->e[0].key ||
+      (val && strlen(val) >= sizeof m->e[0].val)) {
     return;
   }
   int at = -1;
   for (int i = 0; i < MEMOS; i++) {
-    if (g_memo[i].key[0] && !strcmp(g_memo[i].key, key)) {
+    if (m->e[i].key[0] && !strcmp(m->e[i].key, key)) {
       at = i;
       break;
     }
-    if (at < 0 && !g_memo[i].key[0]) {
+    if (at < 0 && !m->e[i].key[0]) {
       at = i;
     }
   }
@@ -317,10 +321,10 @@ void ctui_wm_feeds_svc_memo_set(const char *key, const char *val) {
     return;
   }
   if (val) {
-    snprintf(g_memo[at].key, sizeof g_memo[at].key, "%s", key);
-    snprintf(g_memo[at].val, sizeof g_memo[at].val, "%s", val);
-  } else if (!strcmp(g_memo[at].key, key)) {
-    memset(&g_memo[at], 0, sizeof g_memo[at]);
+    snprintf(m->e[at].key, sizeof m->e[at].key, "%s", key);
+    snprintf(m->e[at].val, sizeof m->e[at].val, "%s", val);
+  } else if (!strcmp(m->e[at].key, key)) {
+    memset(&m->e[at], 0, sizeof m->e[at]);
   }
-  memo_write();
+  memo_write(m);
 }

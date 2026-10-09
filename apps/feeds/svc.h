@@ -53,6 +53,9 @@ typedef struct {
   CTUI_WM_FEEDS_FOLLOW *follows;
   int nfollows, capfollows;
   char err[256]; /* FAIL's why */
+  /* what the services keep between runs (the store's; NULL: nothing
+   * remembered) */
+  CTUI_WM_FEEDS_MEMO *memo;
 } CTUI_WM_FEEDS_SVC_JOB;
 
 struct CTUI_WM_FEEDS_SVC {
@@ -84,11 +87,11 @@ ctui_wm_feeds_svc_kind(const CTUI_WM_FEEDS_SVC *svc, const char *kind);
 const CTUI_WM_FEEDS_SVC *ctui_wm_feeds_svc_match(const char *typed);
 
 /* j set up to resolve in (kind NULL, or one of svc's singles: in is
- * what that one asks for) or to list account in's kind (a kind svc has).
- * 0, or -1 with why in j->err */
+ * what that one asks for) or to list account in's kind (a kind svc has),
+ * with memo (the store's, NULL none). 0, or -1 with why in j->err */
 int ctui_wm_feeds_svc_begin(CTUI_WM_FEEDS_SVC_JOB *j,
                             const CTUI_WM_FEEDS_SVC *svc, const char *kind,
-                            const char *in);
+                            const char *in, CTUI_WM_FEEDS_MEMO *memo);
 /* the next step: r the last fetch's result (NULL the first time). A job
  * past 60 fetches fails. */
 int ctui_wm_feeds_svc_step(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r);
@@ -116,15 +119,18 @@ int ctui_wm_feeds_svc_tag(const char *html, size_t n, const char *tag,
                           const char *key, const char *val, const char *want,
                           char *out, size_t cap);
 
-/* What a service learned and keeps between runs (SoundCloud's client id):
- * services.json in the state folder, once memo_at() named it (the store's
- * load does), else in memory only. The value of key ("soundcloud.id"), or
- * NULL */
-const char *ctui_wm_feeds_svc_memo(const char *key);
+/* What a service learned and keeps between runs (SoundCloud's client id)
+ * in m: services.json in the state folder, once memo_at() named it (the
+ * store's load does), else in memory only. The value of key
+ * ("soundcloud.id"), or NULL (m NULL: always) */
+const char *ctui_wm_feeds_svc_memo(const CTUI_WM_FEEDS_MEMO *m,
+                                   const char *key);
 /* key set to val (NULL: forgotten), written through if there's a file */
-void ctui_wm_feeds_svc_memo_set(const char *key, const char *val);
-/* the state folder dir's services.json read, and written from now on */
-void ctui_wm_feeds_svc_memo_at(const char *dir);
+void ctui_wm_feeds_svc_memo_set(CTUI_WM_FEEDS_MEMO *m, const char *key,
+                                const char *val);
+/* m emptied, the state folder dir's services.json read into it, and
+ * written from now on */
+void ctui_wm_feeds_svc_memo_at(CTUI_WM_FEEDS_MEMO *m, const char *dir);
 
 /* svc_NAME.c */
 extern const CTUI_WM_FEEDS_SVC ctui_wm_feeds_svc_github;

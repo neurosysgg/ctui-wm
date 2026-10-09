@@ -96,8 +96,19 @@ typedef struct {
   int nm, capm;
 } CTUI_WM_FEEDS_LIST;
 
+/* what the services learned and keep between runs (svc.h's memo):
+ * services.json in the state folder once a path is set */
+#define CTUI_WM_FEEDS_MEMOS 16
+typedef struct {
+  struct {
+    char key[64], val[512];
+  } e[CTUI_WM_FEEDS_MEMOS];
+  char path[4096]; /* "" = in memory only */
+} CTUI_WM_FEEDS_MEMO;
+
 typedef struct {
   char dir[4096];
+  CTUI_WM_FEEDS_MEMO memo; /* read with the rest by load() */
   CTUI_WM_FEEDS_FEED *feeds;
   int n, cap;
   unsigned long long subs_ino; /* feeds.json as last read or written */
