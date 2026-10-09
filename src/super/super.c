@@ -472,6 +472,476 @@ static CTUI_JSON *handoff_read(int fd) {
   return h;
 }
 
+/* the main loop's own state */
+typedef struct {
+  int sfd;          /* the signalfd */
+  long watchdog_ms; /* the ping period, 0: no watchdog */
+  long watchdog_at; /* the next ping */
+  int running, failed;
+} LOOP;
+
+/* one round's poll set: where each source's pollfds start in it (-1: not
+ * in this round) and how many it took */
+typedef struct {
+  struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 + 3 +
+                     CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED +
+                     CTUI_WM_PKAGENT_MAX + CTUI_WM_SUPER_PSVC];
+  int n;
+  int zones_at, zones_n, bus_at, sysbus_at, hub_at, hub_n, icons_at, icons_n;
+  int wlclip_at, wlclip_n, pkagent_at, pkagent_n, outputs_at, windows_at;
+  int idle_at, brightness_at, volume_at, volume_n;
+  int psvc_at[CTUI_WM_SUPER_PSVC];
+} ROUND;
+
+#define ROUND_LEFT(r) ((int)(sizeof(r)->pfds / sizeof *(r)->pfds) - (r)->n)
+
+/* timeout lowered to next (ms from now; < 0: nothing due) */
+static void sooner(long *timeout, long next) {
+  if (next >= 0 && (*timeout < 0 || next < *timeout)) {
+    *timeout = next;
+  }
+}
+
+/* timeout lowered to a deadline (overdue: now) */
+static void sooner_at(long *timeout, long at, long now) {
+  sooner(timeout, at > now ? at - now : 0);
+}
+
+/* how long this round's poll may wait: the nearest of every service's
+ * timers, -1 for nothing due */
+static long loop_timeout(SUPER *sv, const LOOP *lp, long now) {
+  long timeout = ctui_wm_super_zones_next_ms(sv, now);
+  sooner(&timeout, ctui_wm_super_wm_next_ms(sv, now));
+  sooner(&timeout, ctui_wm_super_remote_next_ms(sv, now));
+  sooner(&timeout, ctui_wm_super_switcher_next_ms(sv, now));
+  if (sv->notify_on) {
+    sooner(&timeout, ctui_wm_notify_next_ms(&sv->notify, now));
+    /* a popup that's due but held back (launch in flight/failed) */
+    if (ctui_wm_notify_popups(&sv->notify) > 0 && sv->hub &&
+        ctui_wm_hub_count(sv->hub, "popup") == 0) {
+      sooner_at(&timeout, sv->popup_not_before, now);
+    }
+  }
+  if (sv->osd_on && sv->osd.visible) {
+    sooner(&timeout, ctui_wm_osd_next_ms(&sv->osd, now));
+    if (ctui_wm_hub_count(sv->hub, "osd") == 0) {
+      sooner_at(&timeout, sv->osd_not_before, now);
+    }
+  }
+  /* a loaded menu whose popup is held back */
+  if (sv->menu.open && sv->menu.loaded &&
+      ctui_wm_hub_count(sv->hub, "menu") == 0) {
+    sooner_at(&timeout, sv->menu_not_before, now);
+  }
+  if (sv->windows_on) {
+    sooner(&timeout, ctui_wm_windows_next_ms(&sv->windows, now));
+    sooner(&timeout, ctui_wm_super_windows_due(sv, now));
+  }
+  if (sv->volume_on) {
+    sooner(&timeout, ctui_wm_volume_next_ms(&sv->volume, now));
+  }
+  if (sv->battery_on) {
+    sooner(&timeout, ctui_wm_battery_next_ms(&sv->battery, now));
+  }
+  for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
+    if (sv->psvc[i] && sv->psvc[i]->next_ms) {
+      sooner(&timeout, sv->psvc[i]->next_ms(sv->psvc[i], now));
+    }
+  }
+  if (sv->idle_on) {
+    sooner(&timeout, ctui_wm_idle_next_ms(&sv->idle, now));
+  }
+  if (sv->bluetooth_on) {
+    sooner(&timeout, ctui_wm_bluetooth_next_ms(&sv->bluetooth, now));
+  }
+  if (sv->clip_on) {
+    sooner(&timeout, ctui_wm_wlclip_next_ms(&sv->wlclip, now));
+    if (sv->clip_save_at) {
+      sooner_at(&timeout, sv->clip_save_at, now);
+    }
+    if (sv->clip_pop.wanted) {
+      timeout = 0;
+    }
+  }
+  if (sv->launch_pop.wanted) {
+    timeout = 0;
+  }
+  sooner(&timeout, ctui_wm_super_agents_next_ms(sv, now));
+  /* a pending ctrl+Enter placement expiring */
+  for (int i = 0; i < sv->place_count; i++) {
+    sooner_at(&timeout, sv->places[i].until, now);
+  }
+  if (sv->outputs_reload_at) {
+    sooner_at(&timeout, sv->outputs_reload_at, now);
+  }
+  if (lp->watchdog_ms) {
+    sooner_at(&timeout, lp->watchdog_at, now);
+  }
+  sooner(&timeout, ctui_wm_super_network_due(sv, now));
+  return timeout;
+}
+
+/* every running source's pollfds into r (the signalfd first); the buses
+ * may lower the timeout */
+static void loop_prepare(SUPER *sv, const LOOP *lp, ROUND *r, long *timeout) {
+  r->n = 0;
+  r->pfds[r->n++] = (struct pollfd){.fd = lp->sfd, .events = POLLIN};
+  r->zones_at = r->n;
+  r->zones_n =
+      ctui_wm_super_zones_prepare(sv, &r->pfds[r->n], CTUI_WM_MAX_SHARED);
+  r->n += r->zones_n;
+  r->bus_at = r->sysbus_at = r->hub_at = r->icons_at = r->wlclip_at = -1;
+  r->pkagent_at = r->outputs_at = r->windows_at = r->idle_at = -1;
+  r->brightness_at = r->volume_at = -1;
+  r->hub_n = r->icons_n = r->wlclip_n = r->pkagent_n = r->volume_n = 0;
+  if (sv->bus) {
+    r->bus_at = r->n;
+    ctui_wm_bus_prepare(sv->bus, &r->pfds[r->n++], timeout);
+  }
+  if (sv->sysbus) {
+    r->sysbus_at = r->n;
+    ctui_wm_bus_prepare(sv->sysbus, &r->pfds[r->n++], timeout);
+  }
+  if (sv->hub) {
+    r->hub_at = r->n;
+    r->hub_n = ctui_wm_hub_prepare(sv->hub, &r->pfds[r->n], ROUND_LEFT(r));
+    r->n += r->hub_n;
+  }
+  if (sv->icons_on) {
+    r->icons_at = r->n;
+    r->icons_n =
+        ctui_wm_icons_prepare(&sv->icons, &r->pfds[r->n], ROUND_LEFT(r));
+    r->n += r->icons_n;
+  }
+  if (sv->clip_on) {
+    r->wlclip_at = r->n;
+    r->wlclip_n =
+        ctui_wm_wlclip_prepare(&sv->wlclip, &r->pfds[r->n], ROUND_LEFT(r));
+    r->n += r->wlclip_n;
+  }
+  if (sv->pkagent_on) {
+    r->pkagent_at = r->n;
+    r->pkagent_n =
+        ctui_wm_pkagent_prepare(&sv->pkagent, &r->pfds[r->n], ROUND_LEFT(r));
+    r->n += r->pkagent_n;
+  }
+  if (ctui_wm_outputs_watch_prepare(sv->outputs, &r->pfds[r->n])) {
+    r->outputs_at = r->n++;
+  }
+  if (sv->windows_on && ctui_wm_windows_prepare(&sv->windows, &r->pfds[r->n])) {
+    r->windows_at = r->n++;
+  }
+  if (sv->idle_on && ctui_wm_idle_prepare(&sv->idle, &r->pfds[r->n])) {
+    r->idle_at = r->n++;
+  }
+  if (sv->battery_on &&
+      ctui_wm_brightness_prepare(&sv->battery.brightness, &r->pfds[r->n])) {
+    r->brightness_at = r->n++;
+  }
+  for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
+    r->psvc_at[i] = -1;
+    if (sv->psvc[i] && sv->psvc[i]->prepare &&
+        sv->psvc[i]->prepare(sv->psvc[i], &r->pfds[r->n])) {
+      r->psvc_at[i] = r->n++;
+    }
+  }
+  /* last: volume takes the rest */
+  if (sv->volume_on) {
+    r->volume_at = r->n;
+    r->volume_n =
+        ctui_wm_volume_prepare(&sv->volume, &r->pfds[r->n], ROUND_LEFT(r));
+    r->n += r->volume_n;
+  }
+}
+
+/* one signal off the signalfd (one per wakeup keeps the respawn check in
+ * the zones' tick honest; the fd stays readable if more are queued).
+ * Returns 1 if this round's pollfds are stale: the services stopped or
+ * were retuned on the way (a reload, a re-exec that didn't happen) */
+static int loop_signal(SUPER *sv, LOOP *lp) {
+  struct signalfd_siginfo si;
+  if (read(lp->sfd, &si, sizeof si) != sizeof si) {
+    return 0;
+  }
+  if (si.ssi_signo == SIGCHLD) {
+    ctui_wm_super_reap(sv);
+  } else if (si.ssi_signo == SIGUSR2 ||
+             (si.ssi_signo == SIGHUP && ctui_wm_super_binary_changed(sv))) {
+    /* a new build (or asked to): re-exec, zones kept. Also re-reads the
+     * config, like a reload. Still here: it didn't happen */
+    return reexec(sv);
+  } else if (si.ssi_signo == SIGHUP) {
+    ctui_wm_super_layout_forget(sv);
+    ctui_wm_super_reload(sv);
+    apply_all(sv);
+    ctui_wm_super_wm_reload(sv);
+    return 1;
+  } else {
+    ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
+              si.ssi_signo);
+    lp->running = 0;
+  }
+  return 0;
+}
+
+/* what poll found ready, to each source; nothing here reloads, so the
+ * round's pollfds hold throughout */
+static void loop_dispatch(SUPER *sv, const LOOP *lp, ROUND *r) {
+  if (lp->running) {
+    ctui_wm_super_zones_dispatch(sv, &r->pfds[r->zones_at], r->zones_n);
+  }
+  /* before the bus: a call there may end an authentication (its fd is
+   * then closed; the stale pollfd matches no connection) */
+  if (r->pkagent_at >= 0 && sv->pkagent_on) {
+    ctui_wm_pkagent_dispatch(&sv->pkagent, &r->pfds[r->pkagent_at],
+                             r->pkagent_n);
+  }
+  if (r->bus_at >= 0) {
+    ctui_wm_bus_dispatch(sv->bus);
+  }
+  if (r->sysbus_at >= 0) {
+    ctui_wm_bus_dispatch(sv->sysbus);
+  }
+  if (r->hub_at >= 0) {
+    ctui_wm_hub_dispatch(sv->hub, &r->pfds[r->hub_at], r->hub_n);
+  }
+  if (r->icons_at >= 0) {
+    ctui_wm_icons_dispatch(&sv->icons, &r->pfds[r->icons_at], r->icons_n);
+  }
+  if (r->windows_at >= 0 && sv->windows_on) {
+    ctui_wm_windows_dispatch(&sv->windows, &r->pfds[r->windows_at]);
+  }
+  if (r->idle_at >= 0 && sv->idle_on) {
+    ctui_wm_idle_dispatch(&sv->idle, &r->pfds[r->idle_at]);
+  }
+  if (r->brightness_at >= 0 && sv->battery_on) {
+    ctui_wm_brightness_dispatch(&sv->battery.brightness,
+                                &r->pfds[r->brightness_at],
+                                ctui_wm_super_now_ms());
+  }
+  for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
+    if (r->psvc_at[i] >= 0 && sv->psvc[i] && sv->psvc[i]->dispatch) {
+      sv->psvc[i]->dispatch(sv->psvc[i], &r->pfds[r->psvc_at[i]],
+                            ctui_wm_super_now_ms());
+    }
+  }
+  long now = ctui_wm_super_now_ms();
+  if (r->wlclip_at >= 0 && sv->clip_on) {
+    ctui_wm_wlclip_dispatch(&sv->wlclip, &r->pfds[r->wlclip_at], r->wlclip_n,
+                            now);
+  }
+  if (r->volume_at >= 0 && sv->volume_on) {
+    ctui_wm_volume_dispatch(&sv->volume, &r->pfds[r->volume_at], r->volume_n,
+                            now);
+  }
+}
+
+/* the outputs watch, once dispatched: a change settles for a second, then
+ * reloads (or tears down / restores); the layout editor's edit reloads
+ * too. Both after every dispatch: a reload makes the round's pollfds stale */
+static void loop_outputs(SUPER *sv, LOOP *lp, const ROUND *r) {
+  long now = ctui_wm_super_now_ms();
+  int outputs =
+      r->outputs_at >= 0
+          ? ctui_wm_outputs_watch_dispatch(sv->outputs, &r->pfds[r->outputs_at])
+          : 0;
+  if (outputs > 0) {
+    /* a monitor plugged in or out, or resized: the compositor sends that
+     * in bursts, so wait for it to settle */
+    sv->outputs_reload_at = now + 1000;
+  } else if (outputs < 0) {
+    /* no zone can draw or come back without it: stop, as a failure, so
+     * systemd starts us again (a few times) should it return */
+    ctui_log(E_ERR, "[CTUI_WM:SUPER] - the compositor is gone, stopping\n");
+    lp->running = 0;
+    lp->failed = 1;
+  }
+  if (lp->running && sv->outputs_reload_at && now >= sv->outputs_reload_at) {
+    sv->outputs_reload_at = 0;
+    CTUI_WM_OUTPUT any[1];
+    if (ctui_wm_outputs_watch_list(sv->outputs, any, 1) == 0) {
+      /* all gone at once: the VT switched away (river takes every output
+       * back, closing every surface) or all monitors off -- not an
+       * unplug. Nothing can draw now; their return restores */
+      if (!sv->torn_down) {
+        ctui_wm_super_teardown(sv, "no outputs at all (VT switch?)");
+      }
+    } else if (sv->torn_down) {
+      ctui_wm_super_restore(sv);
+    } else {
+      ctui_logf(E_INF, "[CTUI_WM:SUPER] - the outputs changed: reloading\n");
+      /* a monitor plugged in gets its "outputs" settings first */
+      ctui_wm_super_outputs_apply(sv, 1);
+      ctui_wm_super_reload(sv);
+    }
+  }
+  if (lp->running && sv->layout_pending) {
+    /* the layout editor's edit (or its revert): a reload from its text,
+     * the services retuned to the new config like after a SIGHUP */
+    sv->layout_pending = 0;
+    ctui_wm_super_reload(sv);
+    apply_all(sv);
+  }
+}
+
+/* every service's timers, and the popups due to be (re)launched */
+static void loop_tick(SUPER *sv, const LOOP *lp) {
+  long now = ctui_wm_super_now_ms();
+  if (sv->clip_on) {
+    ctui_wm_wlclip_tick(&sv->wlclip, now);
+    if (sv->clip_save_at && now >= sv->clip_save_at) {
+      ctui_wm_super_clip_save_now(sv);
+    }
+    if (sv->clip_pop.wanted) {
+      const CTUI_WM_CLIPBOARD_CFG *cc = &sv->cfg->clipboard;
+      ctui_wm_super_kbd_popup_launch(sv, &sv->clip_pop, "clip-popup",
+                                     cc->screen, cc->width, cc->lines);
+    }
+  }
+  if (sv->volume_on) {
+    ctui_wm_volume_tick(&sv->volume, now);
+  }
+  if (sv->notify_on) {
+    ctui_wm_notify_tick(&sv->notify, now);
+    ctui_wm_super_popup_check(sv);
+  }
+  if (sv->osd_on) {
+    ctui_wm_osd_tick(&sv->osd, now);
+    ctui_wm_super_osd_check(sv);
+  }
+  ctui_wm_super_menu_check(sv);
+  if (sv->launch_pop.wanted) {
+    const CTUI_WM_LAUNCHER_CFG *lc = &sv->cfg->launcher;
+    ctui_wm_super_kbd_popup_launch(sv, &sv->launch_pop, "launcher-popup",
+                                   lc->screen, lc->width, lc->lines);
+  }
+  if (sv->place_count) {
+    ctui_wm_super_place_check(sv);
+  }
+  ctui_wm_super_agents_tick(sv, now);
+  ctui_wm_super_files_tick(sv, now);
+  ctui_wm_super_remote_tick(sv, now);
+  if (ctui_wm_super_network_due(sv, now) == 0) {
+    ctui_wm_super_network_send(sv, -1);
+  }
+  if (sv->bluetooth_on) {
+    ctui_wm_bluetooth_tick(&sv->bluetooth, now);
+  }
+  if (sv->battery_on) {
+    ctui_wm_battery_tick(&sv->battery, now);
+  }
+  for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
+    if (sv->psvc[i] && sv->psvc[i]->tick) {
+      sv->psvc[i]->tick(sv->psvc[i], now);
+    }
+  }
+  if (sv->idle_on) {
+    ctui_wm_idle_tick(&sv->idle, now);
+  }
+  if (sv->windows_on) {
+    ctui_wm_windows_tick(&sv->windows, now);
+    if (ctui_wm_super_windows_due(sv, now) == 0) {
+      ctui_wm_super_windows_send(sv, -1);
+    }
+  }
+  if (lp->running) {
+    ctui_wm_super_wm_tick(sv, ctui_wm_super_now_ms());
+    ctui_wm_super_switcher_tick(sv, ctui_wm_super_now_ms());
+    ctui_wm_super_zones_tick(sv, ctui_wm_super_now_ms());
+  }
+}
+
+/* one round of the main loop: the watchdog's ping, a poll until the next
+ * timer, then a signal, what's ready, the outputs and the timers */
+static void loop_round(SUPER *sv, LOOP *lp) {
+  long now = ctui_wm_super_now_ms();
+  if (lp->watchdog_ms && now >= lp->watchdog_at) {
+    notify_systemd("WATCHDOG=1");
+    lp->watchdog_at = now + lp->watchdog_ms;
+  }
+  long timeout = loop_timeout(sv, lp, now);
+  ROUND r;
+  loop_prepare(sv, lp, &r, &timeout);
+  if (poll(r.pfds, (nfds_t)r.n, (int)timeout) > 0 && r.pfds[0].revents &&
+      loop_signal(sv, lp)) {
+    return;
+  }
+  loop_dispatch(sv, lp, &r);
+  loop_outputs(sv, lp, &r);
+  loop_tick(sv, lp);
+}
+
+/* everything up to the main loop: the dirs, the log, the config, the hub,
+ * the services, then the zones (started, or adopted from a handoff).
+ * Returns 0, or 1 having said why on stderr */
+static int loop_start(SUPER *sv, LOOP *lp, const sigset_t *mask,
+                      int handoff_fd) {
+  /* before anything is started, so nothing inherits them */
+  lp->watchdog_ms = watchdog_take();
+  ctui_wm_super_init_dirs(sv);
+  char err[512];
+  if (ctui_wm_runtime_dir_trusted(err, sizeof err) != 0) {
+    fprintf(stderr, "ctui-wm: %s\n", err);
+    return 1;
+  }
+  ctui_wm_super_write_watcher(sv);
+  if (chdir(sv->state_dir) != 0) {
+    fprintf(stderr, "ctui-wm: can't enter %s\n", sv->state_dir);
+    return 1;
+  }
+  ctui_log_init(sv->verbosity);
+
+  sv->cfg = ctui_wm_config_load(sv->config_path, err, sizeof err);
+  if (!sv->cfg) {
+    fprintf(stderr, "ctui-wm: %s\n", err);
+    ctui_logf(E_ERR, "[CTUI_WM:SUPER] - %s\n", err);
+    ctui_log_shutdown();
+    return 1;
+  }
+
+  sv->hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, sv);
+  CTUI_JSON *handoff = handoff_fd >= 0 ? handoff_read(handoff_fd) : NULL;
+  /* the window manager the old image ran is ours still (same pid) */
+  sv->wm_pid = (pid_t)ctui_json_int(ctui_json_get(handoff, "wm"), 0);
+  apply_all(sv);
+  ctui_wm_super_kitty_warn(sv, sv->cfg);
+
+  lp->sfd = signalfd(-1, mask, SFD_CLOEXEC);
+
+  int zones = handoff ? ctui_wm_super_adopt_all(sv, handoff)
+                      : ctui_wm_super_start_all(sv);
+  if (zones == 0) {
+    fprintf(stderr, "ctui-wm: no zones to run on the connected outputs\n");
+  }
+  /* a fresh start (a login): the terminal zone has the keyboard, the way a
+   * click on it would give it; an upgrade leaves the focus where it is.
+   * Once the other zones are up: river hands the keyboard to each
+   * on-demand surface that maps */
+  const CHILD *term = handoff ? NULL : ctui_wm_super_terminal_zone(sv);
+  if (term) {
+    char name[130];
+    snprintf(name, sizeof name, "%s/%s", term->screen, term->zone);
+    ctui_wm_super_zone_focus_later(sv, name, 1500);
+  }
+  if (handoff) {
+    ctui_json_free(handoff);
+    ctui_wm_super_upgrade_zones(sv);
+    ctui_wm_super_wm_upgrade(sv);
+  }
+  return 0;
+}
+
+/* the main loop's end: everything stopped, the zones too */
+static void loop_stop(SUPER *sv, LOOP *lp) {
+  services_stop(sv);
+  ctui_wm_super_wm_stop(sv);
+  ctui_wm_super_switcher_free(sv);
+  ctui_wm_super_stop_all(sv);
+  ctui_wm_config_free(sv->cfg);
+  close(lp->sfd);
+  ctui_log_shutdown();
+}
+
 int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   /* a second supervisor would take over the sockets and state files the
    * live one's zones use, and remove them on its way out */
@@ -484,8 +954,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   }
   /* blocked from the start: startup (the WM spawn, its 3 s wait) is long
    * enough for a reload or a stop to arrive, and the default action is a
-   * clean exit that systemd doesn't restart. The signalfd below picks up
-   * what came meanwhile (a re-exec'd image inherits mask and pending) */
+   * clean exit that systemd doesn't restart. The signalfd picks up what
+   * came meanwhile (a re-exec'd image inherits mask and pending) */
   sigset_t mask;
   sigemptyset(&mask);
   sigaddset(&mask, SIGCHLD);
@@ -501,474 +971,15 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       .launch_pop = {.role = "launcher", .close_msg = "{\"launcher_close\":1}"},
       .prompt_pop = {.role = "prompt", .close_msg = "{\"prompt\":null}"},
       .launch_icon_client = -1};
-  /* before anything is started, so nothing inherits them */
-  long watchdog_ms = watchdog_take();
-  ctui_wm_super_init_dirs(&sv);
-  char err[512];
-  if (ctui_wm_runtime_dir_trusted(err, sizeof err) != 0) {
-    fprintf(stderr, "ctui-wm: %s\n", err);
+  LOOP lp = {.sfd = -1, .running = 1};
+  if (loop_start(&sv, &lp, &mask, handoff_fd) != 0) {
     return 1;
   }
-  ctui_wm_super_write_watcher(&sv);
-  if (chdir(sv.state_dir) != 0) {
-    fprintf(stderr, "ctui-wm: can't enter %s\n", sv.state_dir);
-    return 1;
+  while (lp.running) {
+    loop_round(&sv, &lp);
   }
-  ctui_log_init(verbosity);
-
-  sv.cfg = ctui_wm_config_load(config_path, err, sizeof err);
-  if (!sv.cfg) {
-    fprintf(stderr, "ctui-wm: %s\n", err);
-    ctui_logf(E_ERR, "[CTUI_WM:SUPER] - %s\n", err);
-    ctui_log_shutdown();
-    return 1;
-  }
-
-  sv.hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, &sv);
-  CTUI_JSON *handoff = handoff_fd >= 0 ? handoff_read(handoff_fd) : NULL;
-  /* the window manager the old image ran is ours still (same pid) */
-  sv.wm_pid = (pid_t)ctui_json_int(ctui_json_get(handoff, "wm"), 0);
-  apply_all(&sv);
-  ctui_wm_super_kitty_warn(&sv, sv.cfg);
-
-  int sfd = signalfd(-1, &mask, SFD_CLOEXEC);
-
-  int zones = handoff ? ctui_wm_super_adopt_all(&sv, handoff)
-                      : ctui_wm_super_start_all(&sv);
-  if (zones == 0) {
-    fprintf(stderr, "ctui-wm: no zones to run on the connected outputs\n");
-  }
-  /* a fresh start (a login): the terminal zone has the keyboard, the way a
-   * click on it would give it; an upgrade leaves the focus where it is.
-   * Once the other zones are up: river hands the keyboard to each
-   * on-demand surface that maps */
-  const CHILD *term = handoff ? NULL : ctui_wm_super_terminal_zone(&sv);
-  if (term) {
-    char name[130];
-    snprintf(name, sizeof name, "%s/%s", term->screen, term->zone);
-    ctui_wm_super_zone_focus_later(&sv, name, 1500);
-  }
-  if (handoff) {
-    ctui_json_free(handoff);
-    ctui_wm_super_upgrade_zones(&sv);
-    ctui_wm_super_wm_upgrade(&sv);
-  }
-
-  int running = 1, failed = 0;
-  long watchdog_at = 0;
-  while (running) {
-    long now = ctui_wm_super_now_ms();
-    if (watchdog_ms && now >= watchdog_at) {
-      notify_systemd("WATCHDOG=1");
-      watchdog_at = now + watchdog_ms;
-    }
-    long timeout = ctui_wm_super_zones_next_ms(&sv, now);
-    {
-      long next = ctui_wm_super_wm_next_ms(&sv, now);
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-      next = ctui_wm_super_remote_next_ms(&sv, now);
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-      next = ctui_wm_super_switcher_next_ms(&sv, now);
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-    }
-    if (sv.notify_on) {
-      long next = ctui_wm_notify_next_ms(&sv.notify, now);
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-      /* a popup that's due but held back (launch in flight/failed) */
-      if (ctui_wm_notify_popups(&sv.notify) > 0 && sv.hub &&
-          ctui_wm_hub_count(sv.hub, "popup") == 0) {
-        long in = sv.popup_not_before > now ? sv.popup_not_before - now : 0;
-        if (timeout < 0 || in < timeout) {
-          timeout = in;
-        }
-      }
-    }
-
-    if (sv.osd_on && sv.osd.visible) {
-      long next = ctui_wm_osd_next_ms(&sv.osd, now);
-      if (ctui_wm_hub_count(sv.hub, "osd") == 0) {
-        long in = sv.osd_not_before > now ? sv.osd_not_before - now : 0;
-        next = next < in ? next : in;
-      }
-      if (timeout < 0 || next < timeout) {
-        timeout = next;
-      }
-    }
-
-    /* a loaded menu whose popup is held back */
-    if (sv.menu.open && sv.menu.loaded &&
-        ctui_wm_hub_count(sv.hub, "menu") == 0) {
-      long in = sv.menu_not_before > now ? sv.menu_not_before - now : 0;
-      if (timeout < 0 || in < timeout) {
-        timeout = in;
-      }
-    }
-
-    if (sv.windows_on) {
-      long next = ctui_wm_windows_next_ms(&sv.windows, now);
-      long due = ctui_wm_super_windows_due(&sv, now);
-      if (due >= 0 && (next < 0 || due < next)) {
-        next = due;
-      }
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-    }
-
-    if (sv.volume_on) {
-      long next = ctui_wm_volume_next_ms(&sv.volume, now);
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-    }
-
-    if (sv.battery_on) {
-      long next = ctui_wm_battery_next_ms(&sv.battery, now);
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-    }
-    for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
-      if (sv.psvc[i] && sv.psvc[i]->next_ms) {
-        long next = sv.psvc[i]->next_ms(sv.psvc[i], now);
-        if (next >= 0 && (timeout < 0 || next < timeout)) {
-          timeout = next;
-        }
-      }
-    }
-    if (sv.idle_on) {
-      long next = ctui_wm_idle_next_ms(&sv.idle, now);
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-    }
-
-    if (sv.bluetooth_on) {
-      long next = ctui_wm_bluetooth_next_ms(&sv.bluetooth, now);
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-    }
-
-    if (sv.clip_on) {
-      long next = ctui_wm_wlclip_next_ms(&sv.wlclip, now);
-      if (sv.clip_save_at) {
-        long in = sv.clip_save_at > now ? sv.clip_save_at - now : 0;
-        next = next < 0 || in < next ? in : next;
-      }
-      if (sv.clip_pop.wanted) {
-        next = 0;
-      }
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-    }
-
-    if (sv.launch_pop.wanted) {
-      timeout = 0;
-    }
-    {
-      long next = ctui_wm_super_agents_next_ms(&sv, now);
-      if (next >= 0 && (timeout < 0 || next < timeout)) {
-        timeout = next;
-      }
-    }
-    /* a pending ctrl+Enter placement expiring */
-    for (int i = 0; i < sv.place_count; i++) {
-      long in = sv.places[i].until > now ? sv.places[i].until - now : 0;
-      if (timeout < 0 || in < timeout) {
-        timeout = in;
-      }
-    }
-
-    if (sv.outputs_reload_at) {
-      long in = sv.outputs_reload_at > now ? sv.outputs_reload_at - now : 0;
-      if (timeout < 0 || in < timeout) {
-        timeout = in;
-      }
-    }
-    if (watchdog_ms) {
-      long in = watchdog_at > now ? watchdog_at - now : 0;
-      if (timeout < 0 || in < timeout) {
-        timeout = in;
-      }
-    }
-
-    long network_next = ctui_wm_super_network_due(&sv, now);
-    if (network_next >= 0 && (timeout < 0 || network_next < timeout)) {
-      timeout = network_next;
-    }
-
-    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 + 3 +
-                       CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED +
-                       CTUI_WM_PKAGENT_MAX + CTUI_WM_SUPER_PSVC];
-    int npfd = 0;
-    pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
-    int zones_at = npfd;
-    int zones_n =
-        ctui_wm_super_zones_prepare(&sv, &pfds[npfd], CTUI_WM_MAX_SHARED);
-    npfd += zones_n;
-    int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
-    int icons_at = -1, icons_n = 0, wlclip_at = -1, wlclip_n = 0;
-    int outputs_at = -1, pkagent_at = -1, pkagent_n = 0, windows_at = -1;
-    int idle_at = -1, brightness_at = -1, psvc_at[CTUI_WM_SUPER_PSVC];
-    if (sv.bus) {
-      bus_at = npfd;
-      ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
-    }
-    if (sv.sysbus) {
-      sysbus_at = npfd;
-      ctui_wm_bus_prepare(sv.sysbus, &pfds[npfd++], &timeout);
-    }
-    if (sv.hub) {
-      hub_at = npfd;
-      hub_n = ctui_wm_hub_prepare(sv.hub, &pfds[npfd],
-                                  (int)(sizeof pfds / sizeof *pfds) - npfd);
-      npfd += hub_n;
-    }
-    if (sv.icons_on) {
-      icons_at = npfd;
-      icons_n = ctui_wm_icons_prepare(&sv.icons, &pfds[npfd],
-                                      (int)(sizeof pfds / sizeof *pfds) - npfd);
-      npfd += icons_n;
-    }
-    if (sv.clip_on) {
-      wlclip_at = npfd;
-      wlclip_n = ctui_wm_wlclip_prepare(
-          &sv.wlclip, &pfds[npfd], (int)(sizeof pfds / sizeof *pfds) - npfd);
-      npfd += wlclip_n;
-    }
-    if (sv.pkagent_on) {
-      pkagent_at = npfd;
-      pkagent_n = ctui_wm_pkagent_prepare(
-          &sv.pkagent, &pfds[npfd], (int)(sizeof pfds / sizeof *pfds) - npfd);
-      npfd += pkagent_n;
-    }
-    if (ctui_wm_outputs_watch_prepare(sv.outputs, &pfds[npfd])) {
-      outputs_at = npfd++;
-    }
-    if (sv.windows_on && ctui_wm_windows_prepare(&sv.windows, &pfds[npfd])) {
-      windows_at = npfd++;
-    }
-    if (sv.idle_on && ctui_wm_idle_prepare(&sv.idle, &pfds[npfd])) {
-      idle_at = npfd++;
-    }
-    if (sv.battery_on &&
-        ctui_wm_brightness_prepare(&sv.battery.brightness, &pfds[npfd])) {
-      brightness_at = npfd++;
-    }
-    for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
-      psvc_at[i] = -1;
-      if (sv.psvc[i] && sv.psvc[i]->prepare &&
-          sv.psvc[i]->prepare(sv.psvc[i], &pfds[npfd])) {
-        psvc_at[i] = npfd++;
-      }
-    }
-    /* last: volume takes the rest */
-    if (sv.volume_on) {
-      volume_at = npfd;
-      npfd += ctui_wm_volume_prepare(&sv.volume, &pfds[npfd],
-                                     (int)(sizeof pfds / sizeof *pfds) - npfd);
-    }
-
-    int stale = 0;
-    if (poll(pfds, (nfds_t)npfd, (int)timeout) > 0 && pfds[0].revents) {
-      struct signalfd_siginfo si;
-      while (read(sfd, &si, sizeof si) == sizeof si) {
-        if (si.ssi_signo == SIGCHLD) {
-          ctui_wm_super_reap(&sv);
-        } else if (si.ssi_signo == SIGUSR2 ||
-                   (si.ssi_signo == SIGHUP &&
-                    ctui_wm_super_binary_changed(&sv))) {
-          /* a new build (or asked to): re-exec, zones kept. Also re-reads
-           * the config, like a reload */
-          /* still here: it didn't happen. If the services restarted on the
-           * way, this round's pollfds are stale */
-          stale = reexec(&sv);
-        } else if (si.ssi_signo == SIGHUP) {
-          ctui_wm_super_layout_forget(&sv);
-          ctui_wm_super_reload(&sv);
-          apply_all(&sv);
-          ctui_wm_super_wm_reload(&sv);
-        } else {
-          ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
-                    si.ssi_signo);
-          running = 0;
-        }
-        /* one signal per wakeup keeps the respawn check below honest;
-         * the fd stays readable if more are queued */
-        break;
-      }
-    }
-    if (stale) {
-      continue;
-    }
-    if (running) {
-      ctui_wm_super_zones_dispatch(&sv, &pfds[zones_at], zones_n);
-    }
-    /* before the bus: a call there may end an authentication (its fd is
-     * then closed; the stale pollfd matches no connection) */
-    if (pkagent_at >= 0 && sv.pkagent_on) {
-      ctui_wm_pkagent_dispatch(&sv.pkagent, &pfds[pkagent_at], pkagent_n);
-    }
-    if (bus_at >= 0) {
-      ctui_wm_bus_dispatch(sv.bus);
-    }
-    if (sysbus_at >= 0) {
-      ctui_wm_bus_dispatch(sv.sysbus);
-    }
-    if (hub_at >= 0) {
-      ctui_wm_hub_dispatch(sv.hub, &pfds[hub_at], hub_n);
-    }
-    if (icons_at >= 0) {
-      ctui_wm_icons_dispatch(&sv.icons, &pfds[icons_at], icons_n);
-    }
-    if (windows_at >= 0 && sv.windows_on) {
-      ctui_wm_windows_dispatch(&sv.windows, &pfds[windows_at]);
-    }
-    if (idle_at >= 0 && sv.idle_on) {
-      ctui_wm_idle_dispatch(&sv.idle, &pfds[idle_at]);
-    }
-    if (brightness_at >= 0 && sv.battery_on) {
-      ctui_wm_brightness_dispatch(&sv.battery.brightness, &pfds[brightness_at],
-                                  ctui_wm_super_now_ms());
-    }
-    for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
-      if (psvc_at[i] >= 0 && sv.psvc[i] && sv.psvc[i]->dispatch) {
-        sv.psvc[i]->dispatch(sv.psvc[i], &pfds[psvc_at[i]],
-                             ctui_wm_super_now_ms());
-      }
-    }
-    now = ctui_wm_super_now_ms();
-    int outputs =
-        outputs_at >= 0
-            ? ctui_wm_outputs_watch_dispatch(sv.outputs, &pfds[outputs_at])
-            : 0;
-    if (outputs > 0) {
-      /* a monitor plugged in or out, or resized: the compositor sends
-       * that in bursts, so wait for it to settle */
-      sv.outputs_reload_at = now + 1000;
-    } else if (outputs < 0) {
-      /* no zone can draw or come back without it: stop, as a failure, so
-       * systemd starts us again (a few times) should it return */
-      ctui_log(E_ERR, "[CTUI_WM:SUPER] - the compositor is gone, stopping\n");
-      running = 0;
-      failed = 1;
-    }
-    if (running && sv.outputs_reload_at && now >= sv.outputs_reload_at) {
-      sv.outputs_reload_at = 0;
-      CTUI_WM_OUTPUT any[1];
-      if (ctui_wm_outputs_watch_list(sv.outputs, any, 1) == 0) {
-        /* all gone at once: the VT switched away (river takes every
-         * output back, closing every surface) or all monitors off --
-         * not an unplug. Nothing can draw now; their return restores */
-        if (!sv.torn_down) {
-          ctui_wm_super_teardown(&sv, "no outputs at all (VT switch?)");
-        }
-      } else if (sv.torn_down) {
-        ctui_wm_super_restore(&sv);
-      } else {
-        ctui_logf(E_INF, "[CTUI_WM:SUPER] - the outputs changed: "
-                         "reloading\n");
-        /* a monitor plugged in gets its "outputs" settings first */
-        ctui_wm_super_outputs_apply(&sv, 1);
-        ctui_wm_super_reload(&sv);
-      }
-    }
-    if (running && sv.layout_pending) {
-      /* the layout editor's edit (or its revert): a reload from its text,
-       * the services retuned to the new config like after a SIGHUP */
-      sv.layout_pending = 0;
-      ctui_wm_super_reload(&sv);
-      apply_all(&sv);
-    }
-    if (wlclip_at >= 0 && sv.clip_on) {
-      ctui_wm_wlclip_dispatch(&sv.wlclip, &pfds[wlclip_at], wlclip_n, now);
-    }
-    if (sv.clip_on) {
-      ctui_wm_wlclip_tick(&sv.wlclip, now);
-      if (sv.clip_save_at && now >= sv.clip_save_at) {
-        ctui_wm_super_clip_save_now(&sv);
-      }
-      if (sv.clip_pop.wanted) {
-        const CTUI_WM_CLIPBOARD_CFG *cc = &sv.cfg->clipboard;
-        ctui_wm_super_kbd_popup_launch(&sv, &sv.clip_pop, "clip-popup",
-                                       cc->screen, cc->width, cc->lines);
-      }
-    }
-    if (volume_at >= 0 && sv.volume_on) {
-      ctui_wm_volume_dispatch(&sv.volume, &pfds[volume_at], npfd - volume_at,
-                              now);
-    }
-    if (sv.volume_on) {
-      ctui_wm_volume_tick(&sv.volume, now);
-    }
-    if (sv.notify_on) {
-      ctui_wm_notify_tick(&sv.notify, now);
-      ctui_wm_super_popup_check(&sv);
-    }
-    if (sv.osd_on) {
-      ctui_wm_osd_tick(&sv.osd, now);
-      ctui_wm_super_osd_check(&sv);
-    }
-    ctui_wm_super_menu_check(&sv);
-    if (sv.launch_pop.wanted) {
-      const CTUI_WM_LAUNCHER_CFG *lc = &sv.cfg->launcher;
-      ctui_wm_super_kbd_popup_launch(&sv, &sv.launch_pop, "launcher-popup",
-                                     lc->screen, lc->width, lc->lines);
-    }
-    if (sv.place_count) {
-      ctui_wm_super_place_check(&sv);
-    }
-    ctui_wm_super_agents_tick(&sv, now);
-    ctui_wm_super_files_tick(&sv, now);
-    ctui_wm_super_remote_tick(&sv, now);
-    if (ctui_wm_super_network_due(&sv, now) == 0) {
-      ctui_wm_super_network_send(&sv, -1);
-    }
-    if (sv.bluetooth_on) {
-      ctui_wm_bluetooth_tick(&sv.bluetooth, now);
-    }
-    if (sv.battery_on) {
-      ctui_wm_battery_tick(&sv.battery, now);
-    }
-    for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
-      if (sv.psvc[i] && sv.psvc[i]->tick) {
-        sv.psvc[i]->tick(sv.psvc[i], now);
-      }
-    }
-    if (sv.idle_on) {
-      ctui_wm_idle_tick(&sv.idle, now);
-    }
-    if (sv.windows_on) {
-      ctui_wm_windows_tick(&sv.windows, now);
-      if (ctui_wm_super_windows_due(&sv, now) == 0) {
-        ctui_wm_super_windows_send(&sv, -1);
-      }
-    }
-    if (running) {
-      ctui_wm_super_wm_tick(&sv, ctui_wm_super_now_ms());
-      ctui_wm_super_switcher_tick(&sv, ctui_wm_super_now_ms());
-      ctui_wm_super_zones_tick(&sv, ctui_wm_super_now_ms());
-    }
-  }
-
-  services_stop(&sv);
-  ctui_wm_super_wm_stop(&sv);
-  ctui_wm_super_switcher_free(&sv);
-  ctui_wm_super_stop_all(&sv);
-  ctui_wm_config_free(sv.cfg);
-  close(sfd);
-  ctui_log_shutdown();
-  return failed ? 1 : 0;
+  loop_stop(&sv, &lp);
+  return lp.failed ? 1 : 0;
 }
 
 int ctui_wm_super_check(const char *config_path) {
