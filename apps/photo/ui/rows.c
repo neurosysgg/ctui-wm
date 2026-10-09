@@ -35,66 +35,70 @@ static double value_at(const CTUI_WM_PHOTO_PARAM *p, double t) {
 }
 
 /* the slider's pixels inside its cells: a thumb's half kept in on each end */
-static void slider_px(int col, const PHOTO_ROWFMT *f, int *x0, int *x1) {
-  int a = (col + f->label) * g_cw, b = (col + f->label + f->slider) * g_cw;
-  int half = g_ch / 3;
+static void slider_px(PHOTO_UI *ui, int col, const PHOTO_ROWFMT *f, int *x0,
+                      int *x1) {
+  int a = (col + f->label) * ui->cw, b = (col + f->label + f->slider) * ui->cw;
+  int half = ui->ch / 3;
   *x0 = a + half;
-  *x1 = b - half - g_cw / 2;
+  *x1 = b - half - ui->cw / 2;
   if (*x1 <= *x0) {
     *x1 = *x0 + 1;
   }
 }
 
-void ctui_wm_photo_row_paint(const CTUI_WM_PHOTO_PARAM *p, int row, int col,
-                             const PHOTO_ROWFMT *f, int focused) {
-  int y = row * g_ch, h = g_ch;
+void ctui_wm_photo_row_paint(PHOTO_UI *ui, const CTUI_WM_PHOTO_PARAM *p,
+                             int row, int col, const PHOTO_ROWFMT *f,
+                             int focused) {
+  int y = row * ui->ch, h = ui->ch;
   if (p->kind == CTUI_WM_PHOTO_BOOL) {
     int s = h * 2 / 3;
     CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_CHECK,
                            .flags =
                                (p->value != 0 ? CTUI_LOOK_CTL_CHECKED : 0) |
                                (focused ? CTUI_LOOK_CTL_FOCUSED : 0)};
-    ctui_wm_photo_ctl(&c, col * g_cw + 1, y + (h - s) / 2, s, s);
+    ctui_wm_photo_ctl(ui, &c, col * ui->cw + 1, y + (h - s) / 2, s, s);
     return;
   }
   if (p->kind == CTUI_WM_PHOTO_CHOICE) {
     CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_FIELD,
                            .glyph = CTUI_LOOK_GLYPH_DOWN,
                            .flags = focused ? CTUI_LOOK_CTL_FOCUSED : 0};
-    ctui_wm_photo_ctl(&c, (col + f->label) * g_cw, y + 1,
-                      (f->slider + f->value) * g_cw - g_cw / 2, h - 2);
+    ctui_wm_photo_ctl(ui, &c, (col + f->label) * ui->cw, y + 1,
+                      (f->slider + f->value) * ui->cw - ui->cw / 2, h - 2);
     return;
   }
   if (f->slider > 0) {
     int x0, x1;
-    slider_px(col, f, &x0, &x1);
+    slider_px(ui, col, f, &x0, &x1);
     CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_SLIDER,
                            .value = (int)lround(pos_of(p) * 1000),
                            .max = 1000,
                            .flags = focused ? CTUI_LOOK_CTL_FOCUSED : 0};
-    int half = g_ch / 3;
-    ctui_wm_photo_ctl(&c, x0 - half, y + h / 6, x1 - x0 + 2 * half, h - h / 3);
+    int half = ui->ch / 3;
+    ctui_wm_photo_ctl(ui, &c, x0 - half, y + h / 6, x1 - x0 + 2 * half,
+                      h - h / 3);
   }
   if (f->value > 0) {
     CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_FIELD};
-    ctui_wm_photo_ctl(&c, (col + f->label + f->slider) * g_cw, y + 1,
-                      f->value * g_cw - g_cw / 2, h - 2);
+    ctui_wm_photo_ctl(ui, &c, (col + f->label + f->slider) * ui->cw, y + 1,
+                      f->value * ui->cw - ui->cw / 2, h - 2);
   }
 }
 
-void ctui_wm_photo_row_text(CTUI_COMPOSITOR *comp, const CTUI_WM_PHOTO_PARAM *p,
-                            int row, int col, const PHOTO_ROWFMT *f,
-                            int focused, const char *editing) {
+void ctui_wm_photo_row_text(PHOTO_UI *ui, CTUI_COMPOSITOR *comp,
+                            const CTUI_WM_PHOTO_PARAM *p, int row, int col,
+                            const PHOTO_ROWFMT *f, int focused,
+                            const char *editing) {
   (void)focused;
   if (p->kind == CTUI_WM_PHOTO_BOOL) {
-    ctui_wm_photo_text(comp, row, col + 2, p->label,
+    ctui_wm_photo_text(ui, comp, row, col + 2, p->label,
                        ctui_wm_photo_row_cols(f) - 2, CTUI_LOOK_TEXT, 0);
     return;
   }
   char lab[64];
   snprintf(lab, sizeof lab, "%s:", p->label);
   if (f->label > 0) {
-    ctui_wm_photo_text(comp, row, col, lab, f->label - 1, CTUI_LOOK_TEXT,
+    ctui_wm_photo_text(ui, comp, row, col, lab, f->label - 1, CTUI_LOOK_TEXT,
                        focused ? CTUI_ATTR_BOLD | CTUI_ATTR_UNDERLINE : 0);
   }
   char v[64];
@@ -108,22 +112,22 @@ void ctui_wm_photo_row_text(CTUI_COMPOSITOR *comp, const CTUI_WM_PHOTO_PARAM *p,
     }
   }
   if (p->kind == CTUI_WM_PHOTO_CHOICE) {
-    ctui_wm_photo_text(comp, row, col + f->label + 1, v,
+    ctui_wm_photo_text(ui, comp, row, col + f->label + 1, v,
                        f->slider + f->value - 4, CTUI_LOOK_TEXT, 0);
     return;
   }
   if (f->value > 0) {
     int w = (int)strlen(v), room = f->value - 2;
     int at = col + f->label + f->slider + 1 + (w < room ? room - w : 0);
-    ctui_wm_photo_text(comp, row, at, v, room, CTUI_LOOK_TEXT, 0);
+    ctui_wm_photo_text(ui, comp, row, at, v, room, CTUI_LOOK_TEXT, 0);
   }
 }
 
-int ctui_wm_photo_row_mouse(CTUI_WM_PHOTO_PARAM *p, int row, int col,
-                            const PHOTO_ROWFMT *f, int px, int press,
+int ctui_wm_photo_row_mouse(PHOTO_UI *ui, CTUI_WM_PHOTO_PARAM *p, int row,
+                            int col, const PHOTO_ROWFMT *f, int px, int press,
                             int *part) {
   (void)row;
-  int c = px / (g_cw > 0 ? g_cw : 1) - col;
+  int c = px / (ui->cw > 0 ? ui->cw : 1) - col;
   *part = c < f->label ? 0 : c < f->label + f->slider ? 1 : 2;
   double old = p->value;
   if (p->kind == CTUI_WM_PHOTO_BOOL) {
@@ -140,7 +144,7 @@ int ctui_wm_photo_row_mouse(CTUI_WM_PHOTO_PARAM *p, int row, int col,
   }
   if (*part == 1 || !press) {
     int x0, x1;
-    slider_px(col, f, &x0, &x1);
+    slider_px(ui, col, f, &x0, &x1);
     p->value = value_at(p, (double)(px - x0) / (x1 - x0));
   }
   return p->value != old;

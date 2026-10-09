@@ -11,107 +11,93 @@
 #include <stdlib.h>
 #include <string.h>
 
-PHOTO_OVER g_over;
-double g_ox0, g_oy0, g_ox1, g_oy1;
-double *g_path;
-int g_npath, g_cappath;
-int g_brush_x = -1, g_brush_y = -1;
-int g_crop;
-
-/* the view's raster, kept while nothing it shows changed: the brush's
- * outline moving over it is then a copy, not a render */
-static unsigned char *g_base;
-static int g_base_w, g_base_h, g_base_gen = -1;
-static CTUI_WM_PHOTO_VIEW g_base_view;
-static const unsigned char *g_base_px, *g_base_proxy;
-static int g_gen; /* the picture's changes */
-
-void ctui_wm_photo_canvas_resize(void) {
-  int vw = g_lay.canvas.cols * g_cw, vh = g_lay.canvas.rows * g_ch;
-  if (vw == g_view.vw && vh == g_view.vh) {
+void ctui_wm_photo_canvas_resize(PHOTO_UI *ui) {
+  int vw = ui->lay.canvas.cols * ui->cw, vh = ui->lay.canvas.rows * ui->ch;
+  if (vw == ui->view.vw && vh == ui->view.vh) {
     return;
   }
-  g_view.vw = vw;
-  g_view.vh = vh;
-  if (g_have_doc) {
-    if (g_fitted) {
-      ctui_wm_photo_view_fit(&g_view, g_doc.w, g_doc.h);
+  ui->view.vw = vw;
+  ui->view.vh = vh;
+  if (ui->have_doc) {
+    if (ui->fitted) {
+      ctui_wm_photo_view_fit(&ui->view, ui->doc.w, ui->doc.h);
     } else {
-      ctui_wm_photo_view_clamp(&g_view, g_doc.w, g_doc.h);
+      ctui_wm_photo_view_clamp(&ui->view, ui->doc.w, ui->doc.h);
     }
   }
-  g_pic_dirty = 1;
+  ui->pic_dirty = 1;
 }
 
-void ctui_wm_photo_reset_view(void) {
-  g_gen++;
-  ctui_wm_photo_pyramid_build(&g_pyr, g_doc.px, g_doc.w, g_doc.h);
-  g_view.vw = g_lay.canvas.cols * g_cw;
-  g_view.vh = g_lay.canvas.rows * g_ch;
-  ctui_wm_photo_view_fit(&g_view, g_doc.w, g_doc.h);
-  g_fitted = 1;
-  g_pic_dirty = g_chrome_dirty = 1;
+void ctui_wm_photo_reset_view(PHOTO_UI *ui) {
+  ui->canvas.gen++;
+  ctui_wm_photo_pyramid_build(&ui->pyr, ui->doc.px, ui->doc.w, ui->doc.h);
+  ui->view.vw = ui->lay.canvas.cols * ui->cw;
+  ui->view.vh = ui->lay.canvas.rows * ui->ch;
+  ctui_wm_photo_view_fit(&ui->view, ui->doc.w, ui->doc.h);
+  ui->fitted = 1;
+  ui->pic_dirty = ui->chrome_dirty = 1;
 }
 
-void ctui_wm_photo_changed(CTUI_WM_PHOTO_RECT r) {
-  g_gen++;
-  if (g_pyr.w[0] != g_doc.w || g_pyr.h[0] != g_doc.h ||
-      g_pyr.px[0] != g_doc.px || r.w <= 0) {
-    ctui_wm_photo_pyramid_build(&g_pyr, g_doc.px, g_doc.w, g_doc.h);
+void ctui_wm_photo_changed(PHOTO_UI *ui, CTUI_WM_PHOTO_RECT r) {
+  ui->canvas.gen++;
+  if (ui->pyr.w[0] != ui->doc.w || ui->pyr.h[0] != ui->doc.h ||
+      ui->pyr.px[0] != ui->doc.px || r.w <= 0) {
+    ctui_wm_photo_pyramid_build(&ui->pyr, ui->doc.px, ui->doc.w, ui->doc.h);
   } else {
-    ctui_wm_photo_pyramid_update(&g_pyr, g_doc.px, r);
+    ctui_wm_photo_pyramid_update(&ui->pyr, ui->doc.px, r);
   }
-  g_pic_dirty = g_chrome_dirty = 1;
+  ui->pic_dirty = ui->chrome_dirty = 1;
 }
 
-void ctui_wm_photo_to_pic(int px, int py, double *ix, double *iy) {
-  ctui_wm_photo_view_to_pic(&g_view, px - g_lay.canvas.col * g_cw,
-                            py - g_lay.canvas.row * g_ch, ix, iy);
+void ctui_wm_photo_to_pic(PHOTO_UI *ui, int px, int py, double *ix,
+                          double *iy) {
+  ctui_wm_photo_view_to_pic(&ui->view, px - ui->lay.canvas.col * ui->cw,
+                            py - ui->lay.canvas.row * ui->ch, ix, iy);
 }
 
 /* --- drawing over the view --- */
 
-static unsigned char *g_px;
-static int g_w, g_h;
-
 /* a dashed pixel: black or white by its place along the line */
-static void dot(int x, int y, int k) {
-  if (x < 0 || y < 0 || x >= g_w || y >= g_h) {
+static void dot(PHOTO_UI *ui, int x, int y, int k) {
+  if (x < 0 || y < 0 || x >= ui->canvas.w || y >= ui->canvas.h) {
     return;
   }
-  unsigned char c = ((k + g_ants) >> 2) & 1 ? 0 : 255;
-  unsigned char *p = g_px + ((size_t)y * (size_t)g_w + (size_t)x) * 4;
+  unsigned char c = ((k + ui->ants) >> 2) & 1 ? 0 : 255;
+  unsigned char *p =
+      ui->canvas.px + ((size_t)y * (size_t)ui->canvas.w + (size_t)x) * 4;
   p[0] = p[1] = p[2] = c;
 }
 
-static void line(double x0, double y0, double x1, double y1) {
+static void line(PHOTO_UI *ui, double x0, double y0, double x1, double y1) {
   double dx = x1 - x0, dy = y1 - y0;
   int n = (int)ceil(fmax(fabs(dx), fabs(dy)));
   for (int i = 0; i <= n; i++) {
     double t = n ? (double)i / n : 0;
-    dot((int)lround(x0 + dx * t), (int)lround(y0 + dy * t), i);
+    dot(ui, (int)lround(x0 + dx * t), (int)lround(y0 + dy * t), i);
   }
 }
 
 /* picture -> image px */
-static void scr(double ix, double iy, double *sx, double *sy) {
-  ctui_wm_photo_view_to_screen(&g_view, ix, iy, sx, sy);
+static void scr(PHOTO_UI *ui, double ix, double iy, double *sx, double *sy) {
+  ctui_wm_photo_view_to_screen(&ui->view, ix, iy, sx, sy);
 }
 
-static void box_outline(double ax, double ay, double bx, double by) {
+static void box_outline(PHOTO_UI *ui, double ax, double ay, double bx,
+                        double by) {
   double x0, y0, x1, y1;
-  scr(fmin(ax, bx), fmin(ay, by), &x0, &y0);
-  scr(fmax(ax, bx), fmax(ay, by), &x1, &y1);
-  line(x0, y0, x1, y0);
-  line(x1, y0, x1, y1);
-  line(x1, y1, x0, y1);
-  line(x0, y1, x0, y0);
+  scr(ui, fmin(ax, bx), fmin(ay, by), &x0, &y0);
+  scr(ui, fmax(ax, bx), fmax(ay, by), &x1, &y1);
+  line(ui, x0, y0, x1, y0);
+  line(ui, x1, y0, x1, y1);
+  line(ui, x1, y1, x0, y1);
+  line(ui, x0, y1, x0, y0);
 }
 
-static void ellipse_outline(double ax, double ay, double bx, double by) {
+static void ellipse_outline(PHOTO_UI *ui, double ax, double ay, double bx,
+                            double by) {
   double x0, y0, x1, y1;
-  scr(fmin(ax, bx), fmin(ay, by), &x0, &y0);
-  scr(fmax(ax, bx), fmax(ay, by), &x1, &y1);
+  scr(ui, fmin(ax, bx), fmin(ay, by), &x0, &y0);
+  scr(ui, fmax(ax, bx), fmax(ay, by), &x1, &y1);
   double cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2,
          ry = (y1 - y0) / 2;
   int n = (int)(M_PI * (rx + ry)) + 8;
@@ -119,113 +105,117 @@ static void ellipse_outline(double ax, double ay, double bx, double by) {
   for (int i = 1; i <= n; i++) {
     double a = 2 * M_PI * i / n;
     double qx = cx + rx * cos(a), qy = cy + ry * sin(a);
-    line(px, py, qx, qy);
+    line(ui, px, py, qx, qy);
     px = qx;
     py = qy;
   }
 }
 
-static void circle(double cx, double cy, double r) {
+static void circle(PHOTO_UI *ui, double cx, double cy, double r) {
   int n = (int)(2 * M_PI * r) + 8;
   for (int i = 0; i < n; i++) {
     double a = 2 * M_PI * i / n;
-    dot((int)lround(cx + r * cos(a)), (int)lround(cy + r * sin(a)), i);
+    dot(ui, (int)lround(cx + r * cos(a)), (int)lround(cy + r * sin(a)), i);
   }
 }
 
 /* the crop box: the rest of the picture dimmed, its outline */
-static void crop_shade(void) {
+static void crop_shade(PHOTO_UI *ui) {
   double x0, y0, x1, y1;
-  scr(fmin(g_ox0, g_ox1), fmin(g_oy0, g_oy1), &x0, &y0);
-  scr(fmax(g_ox0, g_ox1), fmax(g_oy0, g_oy1), &x1, &y1);
-  for (int y = 0; y < g_h; y++) {
-    for (int x = 0; x < g_w; x++) {
+  scr(ui, fmin(ui->ox0, ui->ox1), fmin(ui->oy0, ui->oy1), &x0, &y0);
+  scr(ui, fmax(ui->ox0, ui->ox1), fmax(ui->oy0, ui->oy1), &x1, &y1);
+  for (int y = 0; y < ui->canvas.h; y++) {
+    for (int x = 0; x < ui->canvas.w; x++) {
       if (x >= x0 && x < x1 && y >= y0 && y < y1) {
         continue;
       }
-      unsigned char *p = g_px + ((size_t)y * (size_t)g_w + (size_t)x) * 4;
+      unsigned char *p =
+          ui->canvas.px + ((size_t)y * (size_t)ui->canvas.w + (size_t)x) * 4;
       p[0] = (unsigned char)(p[0] / 2);
       p[1] = (unsigned char)(p[1] / 2);
       p[2] = (unsigned char)(p[2] / 2);
     }
   }
-  box_outline(g_ox0, g_oy0, g_ox1, g_oy1);
+  box_outline(ui, ui->ox0, ui->oy0, ui->ox1, ui->oy1);
 }
 
-void ctui_wm_photo_canvas_paint(unsigned char *px, int w, int h) {
-  CTUI_WM_PHOTO_VIEW v = g_view;
+void ctui_wm_photo_canvas_paint(PHOTO_UI *ui, unsigned char *px, int w, int h) {
+  CTUI_WM_PHOTO_VIEW v = ui->view;
   v.vw = w;
   v.vh = h;
   size_t bytes = (size_t)w * (size_t)h * 4;
-  int same = g_base && g_base_w == w && g_base_h == h && g_base_gen == g_gen &&
-             g_base_px == g_doc.px && g_base_proxy == g_proxy &&
-             !memcmp(&g_base_view, &v, sizeof v);
+  int same = ui->canvas.base && ui->canvas.base_w == w &&
+             ui->canvas.base_h == h && ui->canvas.base_gen == ui->canvas.gen &&
+             ui->canvas.base_px == ui->doc.px &&
+             ui->canvas.base_proxy == ui->proxy &&
+             !memcmp(&ui->canvas.base_view, &v, sizeof v);
   if (!same) {
-    if (g_base_w != w || g_base_h != h) {
-      free(g_base);
-      g_base = malloc(bytes);
+    if (ui->canvas.base_w != w || ui->canvas.base_h != h) {
+      free(ui->canvas.base);
+      ui->canvas.base = malloc(bytes);
     }
-    if (!g_base) {
-      g_base_w = g_base_h = 0;
-      ctui_wm_photo_view_render(&v, &g_pyr, px, w * 4,
-                                ctui_wm_photo_role(CTUI_LOOK_SHADOW));
+    if (!ui->canvas.base) {
+      ui->canvas.base_w = ui->canvas.base_h = 0;
+      ctui_wm_photo_view_render(&v, &ui->pyr, px, w * 4,
+                                ctui_wm_photo_role(ui, CTUI_LOOK_SHADOW));
     } else {
-      if (g_proxy && g_proxy_w == w && g_proxy_h == h) {
+      if (ui->proxy && ui->proxy_w == w && ui->proxy_h == h) {
         /* an adjustment's preview: the view's pixels adjusted */
-        memcpy(g_base, g_proxy, bytes);
+        memcpy(ui->canvas.base, ui->proxy, bytes);
       } else {
-        ctui_wm_photo_view_render(&v, &g_pyr, g_base, w * 4,
-                                  ctui_wm_photo_role(CTUI_LOOK_SHADOW));
+        ctui_wm_photo_view_render(&v, &ui->pyr, ui->canvas.base, w * 4,
+                                  ctui_wm_photo_role(ui, CTUI_LOOK_SHADOW));
       }
-      g_base_w = w;
-      g_base_h = h;
-      g_base_gen = g_gen;
-      g_base_px = g_doc.px;
-      g_base_proxy = g_proxy;
-      g_base_view = v;
+      ui->canvas.base_w = w;
+      ui->canvas.base_h = h;
+      ui->canvas.base_gen = ui->canvas.gen;
+      ui->canvas.base_px = ui->doc.px;
+      ui->canvas.base_proxy = ui->proxy;
+      ui->canvas.base_view = v;
     }
   }
-  if (g_base && g_base_w == w && g_base_h == h) {
-    memcpy(px, g_base, bytes);
+  if (ui->canvas.base && ui->canvas.base_w == w && ui->canvas.base_h == h) {
+    memcpy(px, ui->canvas.base, bytes);
   }
-  if (g_edges && g_doc.mask) {
-    ctui_wm_photo_view_ants(&v, g_doc.mask, g_doc.w, g_doc.h, px, w * 4,
-                            g_ants);
+  if (ui->edges && ui->doc.mask) {
+    ctui_wm_photo_view_ants(&v, ui->doc.mask, ui->doc.w, ui->doc.h, px, w * 4,
+                            ui->ants);
   }
-  g_px = px;
-  g_w = w;
-  g_h = h;
-  switch (g_over) {
+  ui->canvas.px = px;
+  ui->canvas.w = w;
+  ui->canvas.h = h;
+  switch (ui->over) {
   case PHOTO_OVER_RECT:
-    if (g_crop) {
-      crop_shade();
+    if (ui->crop) {
+      crop_shade(ui);
     } else {
-      box_outline(g_ox0, g_oy0, g_ox1, g_oy1);
+      box_outline(ui, ui->ox0, ui->oy0, ui->ox1, ui->oy1);
     }
     break;
   case PHOTO_OVER_ELLIPSE:
-    ellipse_outline(g_ox0, g_oy0, g_ox1, g_oy1);
+    ellipse_outline(ui, ui->ox0, ui->oy0, ui->ox1, ui->oy1);
     break;
   case PHOTO_OVER_PATH:
-    for (int i = 1; i < g_npath; i++) {
+    for (int i = 1; i < ui->npath; i++) {
       double ax, ay, bx, by;
-      scr(g_path[2 * (i - 1)], g_path[2 * (i - 1) + 1], &ax, &ay);
-      scr(g_path[2 * i], g_path[2 * i + 1], &bx, &by);
-      line(ax, ay, bx, by);
+      scr(ui, ui->path[2 * (i - 1)], ui->path[2 * (i - 1) + 1], &ax, &ay);
+      scr(ui, ui->path[2 * i], ui->path[2 * i + 1], &bx, &by);
+      line(ui, ax, ay, bx, by);
     }
-    if (g_npath > 0) {
+    if (ui->npath > 0) {
       /* the polygon's next side, to the pointer */
       double ax, ay, bx, by;
-      scr(g_path[2 * (g_npath - 1)], g_path[2 * (g_npath - 1) + 1], &ax, &ay);
-      scr(g_ox1, g_oy1, &bx, &by);
-      line(ax, ay, bx, by);
+      scr(ui, ui->path[2 * (ui->npath - 1)], ui->path[2 * (ui->npath - 1) + 1],
+          &ax, &ay);
+      scr(ui, ui->ox1, ui->oy1, &bx, &by);
+      line(ui, ax, ay, bx, by);
     }
     break;
   case PHOTO_OVER_LINE: {
     double ax, ay, bx, by;
-    scr(g_ox0, g_oy0, &ax, &ay);
-    scr(g_ox1, g_oy1, &bx, &by);
-    line(ax, ay, bx, by);
+    scr(ui, ui->ox0, ui->oy0, &ax, &ay);
+    scr(ui, ui->ox1, ui->oy1, &bx, &by);
+    line(ui, ax, ay, bx, by);
     break;
   }
   default:
@@ -233,20 +223,20 @@ void ctui_wm_photo_canvas_paint(unsigned char *px, int w, int h) {
   }
   /* the brush's size where the pointer is */
   /* the clone's source, following the brush: a small cross */
-  if (g_brush_x >= 0 && g_tool == PHOTO_TOOL_CLONE && g_clone_set) {
-    double sx = g_brush_x + g_clone_dx * g_view.zoom;
-    double sy = g_brush_y + g_clone_dy * g_view.zoom;
-    line(sx - 6, sy, sx + 6, sy);
-    line(sx, sy - 6, sx, sy + 6);
+  if (ui->brush_x >= 0 && ui->tool == PHOTO_TOOL_CLONE && ui->clone_set) {
+    double sx = ui->brush_x + ui->clone_dx * ui->view.zoom;
+    double sy = ui->brush_y + ui->clone_dy * ui->view.zoom;
+    line(ui, sx - 6, sy, sx + 6, sy);
+    line(ui, sx, sy - 6, sx, sy + 6);
   }
-  if (g_brush_x >= 0 &&
-      (g_tool == PHOTO_TOOL_BRUSH || g_tool == PHOTO_TOOL_PENCIL ||
-       g_tool == PHOTO_TOOL_ERASER || g_tool == PHOTO_TOOL_HEAL ||
-       g_tool == PHOTO_TOOL_CLONE || g_tool == PHOTO_TOOL_TONE)) {
-    double r = ctui_wm_photo_opt(g_tool, "size", 20) / 2 * g_view.zoom;
+  if (ui->brush_x >= 0 &&
+      (ui->tool == PHOTO_TOOL_BRUSH || ui->tool == PHOTO_TOOL_PENCIL ||
+       ui->tool == PHOTO_TOOL_ERASER || ui->tool == PHOTO_TOOL_HEAL ||
+       ui->tool == PHOTO_TOOL_CLONE || ui->tool == PHOTO_TOOL_TONE)) {
+    double r = ctui_wm_photo_opt(ui, ui->tool, "size", 20) / 2 * ui->view.zoom;
     if (r >= 2) {
-      circle(g_brush_x, g_brush_y, r);
+      circle(ui, ui->brush_x, ui->brush_y, r);
     }
   }
-  g_px = NULL;
+  ui->canvas.px = NULL;
 }

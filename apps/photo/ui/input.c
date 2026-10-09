@@ -14,99 +14,83 @@
 #include <string.h>
 #include <unistd.h>
 
-/* what a press started and the drag carries on */
-typedef enum {
-  DRAG_NONE,
-  DRAG_OPTION,  /* an options bar row: g_drag_i */
-  DRAG_RGB,     /* a Color palette row */
-  DRAG_NAV,     /* the Navigator's box */
-  DRAG_NAVZOOM, /* its zoom slider */
-  DRAG_VSCROLL,
-  DRAG_HSCROLL,
-  DRAG_TOOL, /* the tool on the picture */
-  DRAG_PAN,  /* the hand, or the middle button */
-} DRAG;
-
-static DRAG g_drag;
-static int g_drag_i;
-static double g_pan_cx, g_pan_cy; /* the view's centre at the press */
-static int g_pan_px, g_pan_py;
-int g_undo_toggled; /* Ctrl+Z just undid: again redoes */
-
 /* --- small helpers --- */
 
-void ctui_wm_photo_dirty_all(void) { g_chrome_dirty = g_pic_dirty = 1; }
+void ctui_wm_photo_dirty_all(PHOTO_UI *ui) {
+  ui->chrome_dirty = ui->pic_dirty = 1;
+}
 
-CTUI_WM_PHOTO_RECT ctui_wm_photo_full_rect(void) {
-  return (CTUI_WM_PHOTO_RECT){0, 0, g_doc.w, g_doc.h};
+CTUI_WM_PHOTO_RECT ctui_wm_photo_full_rect(PHOTO_UI *ui) {
+  return (CTUI_WM_PHOTO_RECT){0, 0, ui->doc.w, ui->doc.h};
 }
 
 /* where a change inside the selection lands: its box, else everything */
-CTUI_WM_PHOTO_RECT ctui_wm_photo_work_rect(void) {
+CTUI_WM_PHOTO_RECT ctui_wm_photo_work_rect(PHOTO_UI *ui) {
   CTUI_WM_PHOTO_RECT r;
-  if (ctui_wm_photo_doc_sel_box(&g_doc, &r) == 0) {
+  if (ctui_wm_photo_doc_sel_box(&ui->doc, &r) == 0) {
     return r;
   }
-  return ctui_wm_photo_full_rect();
+  return ctui_wm_photo_full_rect(ui);
 }
 
-void ctui_wm_photo_path_add(double x, double y) {
-  if (g_npath == g_cappath) {
-    int cap = g_cappath ? g_cappath * 2 : 256;
-    double *np = realloc(g_path, (size_t)cap * 2 * sizeof *np);
+void ctui_wm_photo_path_add(PHOTO_UI *ui, double x, double y) {
+  if (ui->npath == ui->cappath) {
+    int cap = ui->cappath ? ui->cappath * 2 : 256;
+    double *np = realloc(ui->path, (size_t)cap * 2 * sizeof *np);
     if (!np) {
       return;
     }
-    g_path = np;
-    g_cappath = cap;
+    ui->path = np;
+    ui->cappath = cap;
   }
-  g_path[2 * g_npath] = x;
-  g_path[2 * g_npath + 1] = y;
-  g_npath++;
+  ui->path[2 * ui->npath] = x;
+  ui->path[2 * ui->npath + 1] = y;
+  ui->npath++;
 }
 
 /* a new selection step from mask (taken over; NULL clears) met with the
  * current one by mode, feathered by the tool's option */
-void ctui_wm_photo_select_with(const char *label, unsigned char *mask,
+void ctui_wm_photo_select_with(PHOTO_UI *ui, const char *label,
+                               unsigned char *mask,
                                CTUI_WM_PHOTO_SEL_MODE mode) {
-  unsigned char *m =
-      mask ? ctui_wm_photo_sel_combine(g_doc.mask, mask, g_doc.w, g_doc.h, mode)
-           : NULL;
+  unsigned char *m = mask ? ctui_wm_photo_sel_combine(
+                                ui->doc.mask, mask, ui->doc.w, ui->doc.h, mode)
+                          : NULL;
   free(mask);
-  double feather = ctui_wm_photo_opt(g_tool, "feather", 0);
+  double feather = ctui_wm_photo_opt(ui, ui->tool, "feather", 0);
   if (m && feather > 0) {
-    g_ops->modify(m, g_doc.w, g_doc.h, "feather", feather, NULL, 0);
+    ui->ops->modify(m, ui->doc.w, ui->doc.h, "feather", feather, NULL, 0);
   }
-  ctui_wm_photo_doc_select(&g_doc, label, m);
-  g_undo_toggled = 0;
-  ctui_wm_photo_dirty_all();
+  ctui_wm_photo_doc_select(&ui->doc, label, m);
+  ui->undo_toggled = 0;
+  ctui_wm_photo_dirty_all(ui);
 }
 
-void ctui_wm_photo_set_tool(PHOTO_TOOL t) {
-  if (g_crop && t != PHOTO_TOOL_CROP) {
-    g_crop = 0;
-    g_over = PHOTO_OVER_NONE;
+void ctui_wm_photo_set_tool(PHOTO_UI *ui, PHOTO_TOOL t) {
+  if (ui->crop && t != PHOTO_TOOL_CROP) {
+    ui->crop = 0;
+    ui->over = PHOTO_OVER_NONE;
   }
-  g_tool = t;
-  g_npath = 0;
-  g_over = g_crop ? g_over : PHOTO_OVER_NONE;
-  g_status[0] = '\0';
-  ctui_wm_photo_dirty_all();
+  ui->tool = t;
+  ui->npath = 0;
+  ui->over = ui->crop ? ui->over : PHOTO_OVER_NONE;
+  ui->status[0] = '\0';
+  ctui_wm_photo_dirty_all(ui);
 }
 
-void ctui_wm_photo_zoom_to(double z, double sx, double sy) {
-  if (!g_have_doc) {
+void ctui_wm_photo_zoom_to(PHOTO_UI *ui, double z, double sx, double sy) {
+  if (!ui->have_doc) {
     return;
   }
-  ctui_wm_photo_view_zoom_at(&g_view, z, sx, sy);
-  ctui_wm_photo_view_clamp(&g_view, g_doc.w, g_doc.h);
-  g_fitted = 0;
-  ctui_wm_photo_dirty_all();
+  ctui_wm_photo_view_zoom_at(&ui->view, z, sx, sy);
+  ctui_wm_photo_view_clamp(&ui->view, ui->doc.w, ui->doc.h);
+  ui->fitted = 0;
+  ctui_wm_photo_dirty_all(ui);
 }
 
-void ctui_wm_photo_zoom_step(int dir) {
-  ctui_wm_photo_zoom_to(ctui_wm_photo_view_step(g_view.zoom, dir),
-                        g_view.vw / 2.0, g_view.vh / 2.0);
+void ctui_wm_photo_zoom_step(PHOTO_UI *ui, int dir) {
+  ctui_wm_photo_zoom_to(ui, ctui_wm_photo_view_step(ui->view.zoom, dir),
+                        ui->view.vw / 2.0, ui->view.vh / 2.0);
 }
 
 /* --- keys --- */
@@ -158,7 +142,7 @@ static const struct {
 };
 
 /* Photoshop's adjustment shortcuts: Ctrl+L Levels, ... */
-static int adjust_key(int letter, int shift, int alt) {
+static int adjust_key(PHOTO_UI *ui, int letter, int shift, int alt) {
   static const struct {
     int key, shift, alt;
     const char *id;
@@ -168,9 +152,9 @@ static int adjust_key(int letter, int shift, int alt) {
            {'b', 1, 1, "blackWhite"}, {'i', 0, 0, "invert"}};
   for (size_t i = 0; i < sizeof A / sizeof *A; i++) {
     if (A[i].key == letter && A[i].shift == shift && A[i].alt == alt) {
-      for (int k = 0; k < g_menus.nitems; k++) {
-        if (!strcmp(g_menus.items[k]->id, A[i].id)) {
-          ctui_wm_photo_act(CTUI_WM_PHOTO_ACT_ITEM, k);
+      for (int k = 0; k < ui->menus.nitems; k++) {
+        if (!strcmp(ui->menus.items[k]->id, A[i].id)) {
+          ctui_wm_photo_act(ui, CTUI_WM_PHOTO_ACT_ITEM, k);
           return 1;
         }
       }
@@ -179,7 +163,7 @@ static int adjust_key(int letter, int shift, int alt) {
   return 0;
 }
 
-static int tool_key(uint32_t ch) {
+static int tool_key(PHOTO_UI *ui, uint32_t ch) {
   static const struct {
     char key;
     PHOTO_TOOL a, b; /* the second on a second press (Shift in Photoshop) */
@@ -199,18 +183,18 @@ static int tool_key(uint32_t ch) {
            {'s', PHOTO_TOOL_CLONE, PHOTO_TOOL_CLONE}};
   int c = ch < 128 ? tolower((int)ch) : 0;
   if (c == 'o') { /* Dodge, Burn, Sponge + and - in turn */
-    if (g_tool == PHOTO_TOOL_TONE) {
-      CTUI_WM_PHOTO_PARAM *k = &g_tools[PHOTO_TOOL_TONE].opt[0];
+    if (ui->tool == PHOTO_TOOL_TONE) {
+      CTUI_WM_PHOTO_PARAM *k = &ui->tools[PHOTO_TOOL_TONE].opt[0];
       k->value = ((int)k->value + 1) % (k->nchoices ? k->nchoices : 1);
-      ctui_wm_photo_dirty_all();
+      ctui_wm_photo_dirty_all(ui);
     } else {
-      ctui_wm_photo_set_tool(PHOTO_TOOL_TONE);
+      ctui_wm_photo_set_tool(ui, PHOTO_TOOL_TONE);
     }
     return 1;
   }
   for (size_t i = 0; i < sizeof K / sizeof *K; i++) {
     if (K[i].key == c) {
-      ctui_wm_photo_set_tool(g_tool == K[i].a ? K[i].b : K[i].a);
+      ctui_wm_photo_set_tool(ui, ui->tool == K[i].a ? K[i].b : K[i].a);
       return 1;
     }
   }
@@ -218,42 +202,42 @@ static int tool_key(uint32_t ch) {
 }
 
 /* [ and ]: the brush's size by Photoshop's steps */
-static void brush_size(int dir) {
-  for (int i = 0; i < g_tools[g_tool].nopt; i++) {
-    CTUI_WM_PHOTO_PARAM *p = &g_tools[g_tool].opt[i];
+static void brush_size(PHOTO_UI *ui, int dir) {
+  for (int i = 0; i < ui->tools[ui->tool].nopt; i++) {
+    CTUI_WM_PHOTO_PARAM *p = &ui->tools[ui->tool].opt[i];
     if (!strcmp(p->key, "size")) {
       double v = p->value;
       double step = v < 10 ? 1 : v < 100 ? 10 : v < 200 ? 25 : 50;
       p->value = ctui_wm_photo_param_snap(p, v + dir * step);
-      ctui_wm_photo_dirty_all();
+      ctui_wm_photo_dirty_all(ui);
     }
   }
 }
 
 int ctui_wm_photo_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)self;
+  PHOTO_UI *ui = self->widget_data;
   const CTUI_KEYPRESS_EVENT_DATA *kp = ev->event_data;
-  if (ctui_wm_photo_raw_open()) {
-    return ctui_wm_photo_raw_key(kp);
+  if (ctui_wm_photo_raw_open(ui)) {
+    return ctui_wm_photo_raw_key(ui, kp);
   }
-  if (ctui_wm_photo_dlg_open()) {
-    return ctui_wm_photo_dlg_key(kp);
+  if (ctui_wm_photo_dlg_open(ui)) {
+    return ctui_wm_photo_dlg_key(ui, kp);
   }
-  if (ctui_wm_photo_busy()) {
+  if (ctui_wm_photo_busy(ui)) {
     if (kp->type == CTUI_KEY_ESC) {
-      ctui_wm_photo_job_cancel();
+      ctui_wm_photo_job_cancel(ui);
     }
     return 1;
   }
   int act = 0, arg = 0;
-  int r = ctui_wm_photo_menus_key(&g_menus, kp, &act, &arg);
+  int r = ctui_wm_photo_menus_key(&ui->menus, kp, &act, &arg);
   if (r == CTUI_WM_PHOTO_MENU_CHOSEN) {
-    ctui_wm_photo_dirty_all();
-    ctui_wm_photo_act(act, arg);
+    ctui_wm_photo_dirty_all(ui);
+    ctui_wm_photo_act(ui, act, arg);
     return 1;
   }
   if (r != CTUI_WM_PHOTO_MENU_NONE) {
-    ctui_wm_photo_dirty_all();
+    ctui_wm_photo_dirty_all(ui);
     return 1;
   }
   int shift = (kp->mods & CTUI_MOD_SHIFT) != 0,
@@ -263,13 +247,13 @@ int ctui_wm_photo_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     if (letter >= 'a' && letter <= 'z' && (kp->ch >= 1 && kp->ch <= 26) == 0) {
       /* a kitty report: shift came as a mod */
     }
-    if (adjust_key(letter, shift, alt)) {
+    if (adjust_key(ui, letter, shift, alt)) {
       return 1;
     }
     for (size_t i = 0; i < sizeof SHORTCUTS / sizeof *SHORTCUTS; i++) {
       if (SHORTCUTS[i].key == letter && SHORTCUTS[i].shift == shift &&
           SHORTCUTS[i].alt == alt) {
-        ctui_wm_photo_act(SHORTCUTS[i].act, SHORTCUTS[i].arg);
+        ctui_wm_photo_act(ui, SHORTCUTS[i].act, SHORTCUTS[i].arg);
         return 1;
       }
     }
@@ -277,83 +261,83 @@ int ctui_wm_photo_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   switch (kp->type) {
   case CTUI_KEY_ESC:
-    if (g_over != PHOTO_OVER_NONE || g_crop || g_npath) {
-      g_crop = 0;
-      g_npath = 0;
-      g_over = PHOTO_OVER_NONE;
-      ctui_wm_photo_dirty_all();
+    if (ui->over != PHOTO_OVER_NONE || ui->crop || ui->npath) {
+      ui->crop = 0;
+      ui->npath = 0;
+      ui->over = PHOTO_OVER_NONE;
+      ctui_wm_photo_dirty_all(ui);
     }
     return 1;
   case CTUI_KEY_ENTER:
-    if (g_crop) {
-      ctui_wm_photo_crop_box();
-    } else if (g_tool == PHOTO_TOOL_POLYGON && g_npath >= 3) {
-      ctui_wm_photo_polygon_close();
+    if (ui->crop) {
+      ctui_wm_photo_crop_box(ui);
+    } else if (ui->tool == PHOTO_TOOL_POLYGON && ui->npath >= 3) {
+      ctui_wm_photo_polygon_close(ui);
     }
-    ctui_wm_photo_dirty_all();
+    ctui_wm_photo_dirty_all(ui);
     return 1;
   case CTUI_KEY_DELETE:
-    if (g_have_doc) {
+    if (ui->have_doc) {
       if (alt) {
-        ctui_wm_photo_fill("Fill", g_fg, 1);
+        ctui_wm_photo_fill(ui, "Fill", ui->fg, 1);
       } else {
-        ctui_wm_photo_act(CTUI_WM_PHOTO_ACT_CLEAR, 0);
+        ctui_wm_photo_act(ui, CTUI_WM_PHOTO_ACT_CLEAR, 0);
       }
     }
     return 1;
   case CTUI_KEY_TAB:
   case CTUI_KEY_BACKTAB:
     if (kp->type == CTUI_KEY_BACKTAB || shift) {
-      g_hide_pals = !g_hide_pals;
+      ui->hide_pals = !ui->hide_pals;
     } else {
-      g_hide_all = !g_hide_all;
+      ui->hide_all = !ui->hide_all;
     }
-    ctui_wm_photo_layout(g_rows, g_cols);
-    ctui_wm_photo_canvas_resize();
-    ctui_wm_photo_dirty_all();
+    ctui_wm_photo_layout(ui, ui->rows, ui->cols);
+    ctui_wm_photo_canvas_resize(ui);
+    ctui_wm_photo_dirty_all(ui);
     return 1;
   case CTUI_KEY_F1:
-    ctui_wm_photo_act(CTUI_WM_PHOTO_ACT_KEYS, 0);
+    ctui_wm_photo_act(ui, CTUI_WM_PHOTO_ACT_KEYS, 0);
     return 1;
   case CTUI_KEY_F5:
     if (shift) {
-      ctui_wm_photo_act(CTUI_WM_PHOTO_ACT_FILL, 0);
+      ctui_wm_photo_act(ui, CTUI_WM_PHOTO_ACT_FILL, 0);
     }
     return 1;
   case CTUI_KEY_F6:
     if (shift) {
-      ctui_wm_photo_act(CTUI_WM_PHOTO_ACT_MODIFY, 4);
+      ctui_wm_photo_act(ui, CTUI_WM_PHOTO_ACT_MODIFY, 4);
     } else {
-      ctui_wm_photo_act(CTUI_WM_PHOTO_ACT_PALETTE, CTUI_WM_PHOTO_PAL_COLOR);
+      ctui_wm_photo_act(ui, CTUI_WM_PHOTO_ACT_PALETTE, CTUI_WM_PHOTO_PAL_COLOR);
     }
     return 1;
   case CTUI_KEY_F8:
-    ctui_wm_photo_act(CTUI_WM_PHOTO_ACT_PALETTE, CTUI_WM_PHOTO_PAL_INFO);
+    ctui_wm_photo_act(ui, CTUI_WM_PHOTO_ACT_PALETTE, CTUI_WM_PHOTO_PAL_INFO);
     return 1;
   case CTUI_KEY_F12:
-    ctui_wm_photo_act(CTUI_WM_PHOTO_ACT_REVERT, 0);
+    ctui_wm_photo_act(ui, CTUI_WM_PHOTO_ACT_REVERT, 0);
     return 1;
   case CTUI_KEY_LEFT:
   case CTUI_KEY_RIGHT:
   case CTUI_KEY_UP:
   case CTUI_KEY_DOWN:
-    if (g_have_doc) { /* the arrows scroll */
+    if (ui->have_doc) { /* the arrows scroll */
       double step = (kp->type == CTUI_KEY_LEFT || kp->type == CTUI_KEY_RIGHT
-                         ? g_view.vw
-                         : g_view.vh) /
-                    (shift ? 2.0 : 10.0) / g_view.zoom;
+                         ? ui->view.vw
+                         : ui->view.vh) /
+                    (shift ? 2.0 : 10.0) / ui->view.zoom;
       if (kp->type == CTUI_KEY_LEFT) {
-        g_view.cx -= step;
+        ui->view.cx -= step;
       } else if (kp->type == CTUI_KEY_RIGHT) {
-        g_view.cx += step;
+        ui->view.cx += step;
       } else if (kp->type == CTUI_KEY_UP) {
-        g_view.cy -= step;
+        ui->view.cy -= step;
       } else {
-        g_view.cy += step;
+        ui->view.cy += step;
       }
-      ctui_wm_photo_view_clamp(&g_view, g_doc.w, g_doc.h);
-      g_fitted = 0;
-      ctui_wm_photo_dirty_all();
+      ctui_wm_photo_view_clamp(&ui->view, ui->doc.w, ui->doc.h);
+      ui->fitted = 0;
+      ctui_wm_photo_dirty_all(ui);
     }
     return 1;
   case CTUI_KEY_CHAR:
@@ -369,36 +353,36 @@ int ctui_wm_photo_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   case 127: { /* Backspace: as Delete */
     CTUI_KEYPRESS_EVENT_DATA del = {.type = CTUI_KEY_DELETE, .mods = kp->mods};
     CTUI_EVENT e = {.event_data = &del};
-    return ctui_wm_photo_on_key(&g_root, &e);
+    return ctui_wm_photo_on_key(&ui->root, &e);
   }
   case '[':
-    brush_size(-1);
+    brush_size(ui, -1);
     return 1;
   case ']':
-    brush_size(1);
+    brush_size(ui, 1);
     return 1;
   case 'd':
   case 'D':
-    memset(g_fg, 0, 3);
-    memset(g_bg, 255, 3);
-    ctui_wm_photo_rgb_sync();
-    ctui_wm_photo_dirty_all();
+    memset(ui->fg, 0, 3);
+    memset(ui->bg, 255, 3);
+    ctui_wm_photo_rgb_sync(ui);
+    ctui_wm_photo_dirty_all(ui);
     return 1;
   case 'x':
   case 'X': {
     unsigned char t[3];
-    memcpy(t, g_fg, 3);
-    memcpy(g_fg, g_bg, 3);
-    memcpy(g_bg, t, 3);
-    ctui_wm_photo_rgb_sync();
-    ctui_wm_photo_dirty_all();
+    memcpy(t, ui->fg, 3);
+    memcpy(ui->fg, ui->bg, 3);
+    memcpy(ui->bg, t, 3);
+    ctui_wm_photo_rgb_sync(ui);
+    ctui_wm_photo_dirty_all(ui);
     return 1;
   }
   case '?':
-    ctui_wm_photo_act(CTUI_WM_PHOTO_ACT_KEYS, 0);
+    ctui_wm_photo_act(ui, CTUI_WM_PHOTO_ACT_KEYS, 0);
     return 1;
   default:
-    return tool_key(kp->ch);
+    return tool_key(ui, kp->ch);
   }
 }
 
@@ -406,20 +390,19 @@ int ctui_wm_photo_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 /* the pointer's shape (kitty's OSC 22, CSS names): the tool's over the
  * picture, the arrow elsewhere; sent only when it changes */
-static void pointer(const char *shape) {
-  static const char *now;
-  if (now == shape) {
+static void pointer(PHOTO_UI *ui, const char *shape) {
+  if (ui->in.pointer == shape) {
     return;
   }
-  now = shape;
+  ui->in.pointer = shape;
   printf("\x1b]22;=%s\x1b\\", shape);
   fflush(stdout);
 }
 
-static const char *tool_pointer(int mods) {
-  switch (g_tool) {
+static const char *tool_pointer(PHOTO_UI *ui, int mods) {
+  switch (ui->tool) {
   case PHOTO_TOOL_HAND:
-    return g_drag == DRAG_PAN ? "grabbing" : "grab";
+    return ui->in.drag == DRAG_PAN ? "grabbing" : "grab";
   case PHOTO_TOOL_ZOOM:
     return mods & CTUI_MOD_ALT ? "zoom-out" : "zoom-in";
   default:
@@ -427,46 +410,50 @@ static const char *tool_pointer(int mods) {
   }
 }
 
-static int menus_mouse_now(const CTUI_MOUSE_EVENT_DATA *m, int px, int py);
+static int menus_mouse_now(PHOTO_UI *ui, const CTUI_MOUSE_EVENT_DATA *m, int px,
+                           int py);
 
 /* the menus' part of the mouse: 1 when it was theirs (-1: and nothing to
  * draw: a motion over the same item), 0 not theirs; the chrome repainted
  * only when what's open or highlighted changed */
-static int menus_mouse(const CTUI_MOUSE_EVENT_DATA *m, int px, int py) {
-  int open = g_menus.open, depth = g_menus.depth;
+static int menus_mouse(PHOTO_UI *ui, const CTUI_MOUSE_EVENT_DATA *m, int px,
+                       int py) {
+  int open = ui->menus.open, depth = ui->menus.depth;
   int cur[CTUI_WM_PHOTO_DEPTH];
-  memcpy(cur, g_menus.cur, sizeof cur);
-  int dirty = g_chrome_dirty;
-  int r = menus_mouse_now(m, px, py);
-  if (!dirty && m->action == CTUI_MOUSE_MOTION && open == g_menus.open &&
-      depth == g_menus.depth && !memcmp(cur, g_menus.cur, sizeof cur)) {
-    g_chrome_dirty = 0;
+  memcpy(cur, ui->menus.cur, sizeof cur);
+  int dirty = ui->chrome_dirty;
+  int r = menus_mouse_now(ui, m, px, py);
+  if (!dirty && m->action == CTUI_MOUSE_MOTION && open == ui->menus.open &&
+      depth == ui->menus.depth && !memcmp(cur, ui->menus.cur, sizeof cur)) {
+    ui->chrome_dirty = 0;
     return r ? -1 : 0;
   }
   return r;
 }
 
-static int menus_mouse_now(const CTUI_MOUSE_EVENT_DATA *m, int px, int py) {
-  int col = px / g_cw, row = py / g_ch;
+static int menus_mouse_now(PHOTO_UI *ui, const CTUI_MOUSE_EVENT_DATA *m, int px,
+                           int py) {
+  int col = px / ui->cw, row = py / ui->ch;
   /* the drop-downs, deepest first */
-  for (int k = g_menus.depth - 1; k >= 0; k--) {
+  for (int k = ui->menus.depth - 1; k >= 0; k--) {
     PHOTO_BOX b;
-    if (!ctui_wm_photo_menu_box(k, &b) || !ctui_wm_photo_in(&b, px, py)) {
+    if (!ctui_wm_photo_menu_box(ui, k, &b) ||
+        !ctui_wm_photo_in(ui, &b, px, py)) {
       continue;
     }
     int i = row - b.row - 1;
     if (m->action == CTUI_MOUSE_MOTION) {
-      ctui_wm_photo_menus_hover(&g_menus, k, i);
+      ctui_wm_photo_menus_hover(&ui->menus, k, i);
     } else if (m->action == CTUI_MOUSE_RELEASE ||
                m->action == CTUI_MOUSE_PRESS) {
       int act = 0, arg = 0;
-      if (ctui_wm_photo_menus_pick(&g_menus, k, i, &act, &arg) ==
+      if (ctui_wm_photo_menus_pick(&ui->menus, k, i, &act, &arg) ==
           CTUI_WM_PHOTO_MENU_CHOSEN) {
-        ctui_wm_photo_dirty_all();
-        ctui_wm_photo_act(act, arg);
+        ctui_wm_photo_dirty_all(ui);
+        ctui_wm_photo_act(ui, act, arg);
       }
     }
-    g_chrome_dirty = 1;
+    ui->chrome_dirty = 1;
     return 1;
   }
   if (row == 0) {
@@ -474,141 +461,143 @@ static int menus_mouse_now(const CTUI_MOUSE_EVENT_DATA *m, int px, int py) {
       int w, c = ctui_wm_photo_title_col(i, &w);
       if (col >= c && col < c + w) {
         if (m->action == CTUI_MOUSE_PRESS) {
-          if (g_menus.open == i) {
-            ctui_wm_photo_menus_close(&g_menus);
+          if (ui->menus.open == i) {
+            ctui_wm_photo_menus_close(&ui->menus);
           } else {
-            ctui_wm_photo_menus_open(&g_menus, i);
+            ctui_wm_photo_menus_open(&ui->menus, i);
           }
-        } else if (m->action == CTUI_MOUSE_MOTION && g_menus.open >= 0 &&
-                   g_menus.open != i) {
-          ctui_wm_photo_menus_open(&g_menus, i);
+        } else if (m->action == CTUI_MOUSE_MOTION && ui->menus.open >= 0 &&
+                   ui->menus.open != i) {
+          ctui_wm_photo_menus_open(&ui->menus, i);
         }
-        g_chrome_dirty = 1;
+        ui->chrome_dirty = 1;
         return 1;
       }
     }
   }
-  if (g_menus.open >= 0) {
+  if (ui->menus.open >= 0) {
     if (m->action == CTUI_MOUSE_PRESS) {
-      ctui_wm_photo_menus_close(&g_menus);
-      g_chrome_dirty = 1;
+      ctui_wm_photo_menus_close(&ui->menus);
+      ui->chrome_dirty = 1;
     }
     return 1;
   }
   return 0;
 }
 
-static void pan_to(int px, int py) {
-  g_view.cx = g_pan_cx - (px - g_pan_px) / g_view.zoom;
-  g_view.cy = g_pan_cy - (py - g_pan_py) / g_view.zoom;
-  ctui_wm_photo_view_clamp(&g_view, g_doc.w, g_doc.h);
-  g_fitted = 0;
-  ctui_wm_photo_dirty_all();
+static void pan_to(PHOTO_UI *ui, int px, int py) {
+  ui->view.cx = ui->in.pan_cx - (px - ui->in.pan_px) / ui->view.zoom;
+  ui->view.cy = ui->in.pan_cy - (py - ui->in.pan_py) / ui->view.zoom;
+  ctui_wm_photo_view_clamp(&ui->view, ui->doc.w, ui->doc.h);
+  ui->fitted = 0;
+  ctui_wm_photo_dirty_all(ui);
 }
 
 /* a scroll bar's press / drag: the view centred where it points */
-static void scroll_to(int vertical, int px, int py) {
-  const PHOTO_BOX *b = vertical ? &g_lay.vscroll : &g_lay.hscroll;
-  double t = vertical ? (double)(py - b->row * g_ch) / (b->rows * g_ch)
-                      : (double)(px - b->col * g_cw) / (b->cols * g_cw);
+static void scroll_to(PHOTO_UI *ui, int vertical, int px, int py) {
+  const PHOTO_BOX *b = vertical ? &ui->lay.vscroll : &ui->lay.hscroll;
+  double t = vertical ? (double)(py - b->row * ui->ch) / (b->rows * ui->ch)
+                      : (double)(px - b->col * ui->cw) / (b->cols * ui->cw);
   t = t < 0 ? 0 : t > 1 ? 1 : t;
   if (vertical) {
-    g_view.cy = t * g_doc.h;
+    ui->view.cy = t * ui->doc.h;
   } else {
-    g_view.cx = t * g_doc.w;
+    ui->view.cx = t * ui->doc.w;
   }
-  ctui_wm_photo_view_clamp(&g_view, g_doc.w, g_doc.h);
-  g_fitted = 0;
-  ctui_wm_photo_dirty_all();
+  ctui_wm_photo_view_clamp(&ui->view, ui->doc.w, ui->doc.h);
+  ui->fitted = 0;
+  ctui_wm_photo_dirty_all(ui);
 }
 
 /* a press anywhere outside the picture: 1 when something took it */
-static int chrome_press(const CTUI_MOUSE_EVENT_DATA *m, int px, int py) {
+static int chrome_press(PHOTO_UI *ui, const CTUI_MOUSE_EVENT_DATA *m, int px,
+                        int py) {
   /* the options bar */
-  if (ctui_wm_photo_in(&g_lay.options, px, py)) {
-    for (int i = 0; i < g_tools[g_tool].nopt; i++) {
+  if (ctui_wm_photo_in(ui, &ui->lay.options, px, py)) {
+    for (int i = 0; i < ui->tools[ui->tool].nopt; i++) {
       int col, part;
       PHOTO_ROWFMT f;
-      if (ctui_wm_photo_options_row(i, &col, &f) && px >= col * g_cw &&
-          px < (col + ctui_wm_photo_row_cols(&f)) * g_cw) {
-        ctui_wm_photo_row_mouse(&g_tools[g_tool].opt[i], g_lay.options.row, col,
-                                &f, px, 1, &part);
-        g_drag = DRAG_OPTION;
-        g_drag_i = i;
-        g_chrome_dirty = 1;
+      if (ctui_wm_photo_options_row(ui, i, &col, &f) && px >= col * ui->cw &&
+          px < (col + ctui_wm_photo_row_cols(&f)) * ui->cw) {
+        ctui_wm_photo_row_mouse(ui, &ui->tools[ui->tool].opt[i],
+                                ui->lay.options.row, col, &f, px, 1, &part);
+        ui->in.drag = DRAG_OPTION;
+        ui->in.drag_i = i;
+        ui->chrome_dirty = 1;
         return 1;
       }
     }
     return 1;
   }
   /* the toolbox */
-  if (ctui_wm_photo_in(&g_lay.tools, px, py)) {
+  if (ctui_wm_photo_in(ui, &ui->lay.tools, px, py)) {
     for (int i = 0; i < PHOTO_TOOLS; i++) {
-      PHOTO_BOX b = ctui_wm_photo_tool_box(i);
-      if (ctui_wm_photo_in(&b, px, py)) {
-        ctui_wm_photo_set_tool((PHOTO_TOOL)i);
+      PHOTO_BOX b = ctui_wm_photo_tool_box(ui, i);
+      if (ctui_wm_photo_in(ui, &b, px, py)) {
+        ctui_wm_photo_set_tool(ui, (PHOTO_TOOL)i);
         return 1;
       }
     }
-    int s = ctui_wm_photo_swatch_at(px, py);
+    int s = ctui_wm_photo_swatch_at(ui, px, py);
     if (s == 2 || s == 3) {
       CTUI_KEYPRESS_EVENT_DATA kp = {.type = CTUI_KEY_CHAR,
                                      .ch = s == 2 ? 'x' : 'd'};
       CTUI_EVENT ev = {.event_data = &kp};
-      ctui_wm_photo_on_key(&g_root, &ev);
+      ctui_wm_photo_on_key(&ui->root, &ev);
     }
     return 1;
   }
   /* the palettes */
-  if (ctui_wm_photo_in(&g_lay.palettes, px, py)) {
-    if (ctui_wm_photo_in(&g_lay.pal[CTUI_WM_PHOTO_PAL_NAVIGATOR], px, py)) {
-      if (ctui_wm_photo_nav_zoom_at(px, py, 1)) {
-        g_drag = DRAG_NAVZOOM;
-        ctui_wm_photo_dirty_all();
-      } else if (ctui_wm_photo_nav_at(px, py)) {
-        g_drag = DRAG_NAV;
-        ctui_wm_photo_dirty_all();
+  if (ctui_wm_photo_in(ui, &ui->lay.palettes, px, py)) {
+    if (ctui_wm_photo_in(ui, &ui->lay.pal[CTUI_WM_PHOTO_PAL_NAVIGATOR], px,
+                         py)) {
+      if (ctui_wm_photo_nav_zoom_at(ui, px, py, 1)) {
+        ui->in.drag = DRAG_NAVZOOM;
+        ctui_wm_photo_dirty_all(ui);
+      } else if (ctui_wm_photo_nav_at(ui, px, py)) {
+        ui->in.drag = DRAG_NAV;
+        ctui_wm_photo_dirty_all(ui);
       }
       return 1;
     }
     for (int k = 0; k < 3; k++) {
       int row, col, part;
       PHOTO_ROWFMT f;
-      if (ctui_wm_photo_rgb_row(k, &row, &col, &f) && py / g_ch == row) {
-        ctui_wm_photo_row_mouse(&g_rgb[k], row, col, &f, px, 1, &part);
-        g_fg[k] = (unsigned char)g_rgb[k].value;
-        g_drag = DRAG_RGB;
-        g_drag_i = k;
-        g_chrome_dirty = 1;
+      if (ctui_wm_photo_rgb_row(ui, k, &row, &col, &f) && py / ui->ch == row) {
+        ctui_wm_photo_row_mouse(ui, &ui->rgb[k], row, col, &f, px, 1, &part);
+        ui->fg[k] = (unsigned char)ui->rgb[k].value;
+        ui->in.drag = DRAG_RGB;
+        ui->in.drag_i = k;
+        ui->chrome_dirty = 1;
         return 1;
       }
     }
-    const PHOTO_BOX *h = &g_lay.pal[CTUI_WM_PHOTO_PAL_HISTORY];
-    if (g_have_doc && ctui_wm_photo_in(h, px, py)) {
+    const PHOTO_BOX *h = &ui->lay.pal[CTUI_WM_PHOTO_PAL_HISTORY];
+    if (ui->have_doc && ctui_wm_photo_in(ui, h, px, py)) {
       int first;
-      ctui_wm_photo_history_rows(&first);
-      int s = first + py / g_ch - h->row - 1;
-      if (s >= 0 && s <= g_doc.n) {
-        int w = g_doc.w, hh = g_doc.h;
-        ctui_wm_photo_doc_goto(&g_doc, s);
-        if (w != g_doc.w || hh != g_doc.h) {
-          ctui_wm_photo_reset_view();
+      ctui_wm_photo_history_rows(ui, &first);
+      int s = first + py / ui->ch - h->row - 1;
+      if (s >= 0 && s <= ui->doc.n) {
+        int w = ui->doc.w, hh = ui->doc.h;
+        ctui_wm_photo_doc_goto(&ui->doc, s);
+        if (w != ui->doc.w || hh != ui->doc.h) {
+          ctui_wm_photo_reset_view(ui);
         } else {
-          ctui_wm_photo_changed((CTUI_WM_PHOTO_RECT){0, 0, 0, 0});
+          ctui_wm_photo_changed(ui, (CTUI_WM_PHOTO_RECT){0, 0, 0, 0});
         }
-        ctui_wm_photo_title_set();
+        ctui_wm_photo_title_set(ui);
       }
     }
     return 1;
   }
-  if (g_have_doc && ctui_wm_photo_in(&g_lay.vscroll, px, py)) {
-    g_drag = DRAG_VSCROLL;
-    scroll_to(1, px, py);
+  if (ui->have_doc && ctui_wm_photo_in(ui, &ui->lay.vscroll, px, py)) {
+    ui->in.drag = DRAG_VSCROLL;
+    scroll_to(ui, 1, px, py);
     return 1;
   }
-  if (g_have_doc && ctui_wm_photo_in(&g_lay.hscroll, px, py)) {
-    g_drag = DRAG_HSCROLL;
-    scroll_to(0, px, py);
+  if (ui->have_doc && ctui_wm_photo_in(ui, &ui->lay.hscroll, px, py)) {
+    ui->in.drag = DRAG_HSCROLL;
+    scroll_to(ui, 0, px, py);
     return 1;
   }
   (void)m;
@@ -616,59 +605,60 @@ static int chrome_press(const CTUI_MOUSE_EVENT_DATA *m, int px, int py) {
 }
 
 int ctui_wm_photo_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)self;
+  PHOTO_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
-  int px = m->px >= 0 ? m->px : m->col * g_cw + g_cw / 2;
-  int py = m->py >= 0 ? m->py : m->row * g_ch + g_ch / 2;
-  if (ctui_wm_photo_raw_open() || ctui_wm_photo_dlg_open() ||
-      g_menus.open >= 0) {
-    pointer("default");
+  int px = m->px >= 0 ? m->px : m->col * ui->cw + ui->cw / 2;
+  int py = m->py >= 0 ? m->py : m->row * ui->ch + ui->ch / 2;
+  if (ctui_wm_photo_raw_open(ui) || ctui_wm_photo_dlg_open(ui) ||
+      ui->menus.open >= 0) {
+    pointer(ui, "default");
   }
-  if (ctui_wm_photo_raw_open()) {
-    return ctui_wm_photo_raw_mouse(m, px, py);
+  if (ctui_wm_photo_raw_open(ui)) {
+    return ctui_wm_photo_raw_mouse(ui, m, px, py);
   }
-  if (ctui_wm_photo_dlg_open()) {
-    return ctui_wm_photo_dlg_mouse(m, px, py);
+  if (ctui_wm_photo_dlg_open(ui)) {
+    return ctui_wm_photo_dlg_mouse(ui, m, px, py);
   }
-  if (ctui_wm_photo_busy()) {
+  if (ctui_wm_photo_busy(ui)) {
     return 0;
   }
-  if ((g_menus.open >= 0 || py < g_ch) && g_drag == DRAG_NONE) {
-    int r = menus_mouse(m, px, py);
+  if ((ui->menus.open >= 0 || py < ui->ch) && ui->in.drag == DRAG_NONE) {
+    int r = menus_mouse(ui, m, px, py);
     if (r) {
       return r > 0;
     }
   }
-  int over_pic = g_have_doc && ctui_wm_photo_in(&g_lay.canvas, px, py);
-  pointer(g_drag == DRAG_PAN                ? "grabbing"
-          : over_pic || g_drag == DRAG_TOOL ? tool_pointer((int)m->mods)
-                                            : "default");
+  int over_pic = ui->have_doc && ctui_wm_photo_in(ui, &ui->lay.canvas, px, py);
+  pointer(ui, ui->in.drag == DRAG_PAN ? "grabbing"
+              : over_pic || ui->in.drag == DRAG_TOOL
+                  ? tool_pointer(ui, (int)m->mods)
+                  : "default");
   /* the Info palette (text: no repaint) and the brush's outline follow
    * the pointer */
   int moved = 0;
   if (m->action == CTUI_MOUSE_MOTION || m->action == CTUI_MOUSE_PRESS) {
     int x = -1, y = -1;
     if (over_pic) {
-      ctui_wm_photo_pic_xy(px, py, &x, &y);
+      ctui_wm_photo_pic_xy(ui, px, py, &x, &y);
     }
-    if (x != g_info_x || y != g_info_y) {
-      g_info_x = x;
-      g_info_y = y;
-      moved = g_lay.pal[CTUI_WM_PHOTO_PAL_INFO].rows > 0;
+    if (x != ui->info_x || y != ui->info_y) {
+      ui->info_x = x;
+      ui->info_y = y;
+      moved = ui->lay.pal[CTUI_WM_PHOTO_PAL_INFO].rows > 0;
     }
-    int bx = over_pic ? px - g_lay.canvas.col * g_cw : -1;
-    int by = over_pic ? py - g_lay.canvas.row * g_ch : -1;
-    if (bx != g_brush_x || by != g_brush_y) {
-      g_brush_x = bx;
-      g_brush_y = by;
-      g_pic_dirty = 1;
+    int bx = over_pic ? px - ui->lay.canvas.col * ui->cw : -1;
+    int by = over_pic ? py - ui->lay.canvas.row * ui->ch : -1;
+    if (bx != ui->brush_x || by != ui->brush_y) {
+      ui->brush_x = bx;
+      ui->brush_y = by;
+      ui->pic_dirty = 1;
     }
-    if (g_tool == PHOTO_TOOL_POLYGON && g_npath > 0 && over_pic) {
+    if (ui->tool == PHOTO_TOOL_POLYGON && ui->npath > 0 && over_pic) {
       double ix, iy;
-      ctui_wm_photo_to_pic(px, py, &ix, &iy);
-      g_ox1 = ix;
-      g_oy1 = iy;
-      g_pic_dirty = 1;
+      ctui_wm_photo_to_pic(ui, px, py, &ix, &iy);
+      ui->ox1 = ix;
+      ui->oy1 = iy;
+      ui->pic_dirty = 1;
     }
   }
   switch (m->action) {
@@ -679,110 +669,111 @@ int ctui_wm_photo_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     int dir = m->action == CTUI_MOUSE_SCROLL_UP ? 1 : -1;
     if (m->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT)) {
-      ctui_wm_photo_zoom_to(ctui_wm_photo_view_step(g_view.zoom, dir),
-                            px - g_lay.canvas.col * g_cw,
-                            py - g_lay.canvas.row * g_ch);
+      ctui_wm_photo_zoom_to(ui, ctui_wm_photo_view_step(ui->view.zoom, dir),
+                            px - ui->lay.canvas.col * ui->cw,
+                            py - ui->lay.canvas.row * ui->ch);
     } else {
-      double step = 3.0 * g_ch / g_view.zoom * dir;
+      double step = 3.0 * ui->ch / ui->view.zoom * dir;
       if (m->mods & CTUI_MOD_SHIFT) {
-        g_view.cx -= step;
+        ui->view.cx -= step;
       } else {
-        g_view.cy -= step;
+        ui->view.cy -= step;
       }
-      ctui_wm_photo_view_clamp(&g_view, g_doc.w, g_doc.h);
-      g_fitted = 0;
-      ctui_wm_photo_dirty_all();
+      ctui_wm_photo_view_clamp(&ui->view, ui->doc.w, ui->doc.h);
+      ui->fitted = 0;
+      ctui_wm_photo_dirty_all(ui);
     }
     return 1;
   }
   case CTUI_MOUSE_PRESS:
     if (m->button == 1 && over_pic) { /* the middle button pans, any tool */
-      g_drag = DRAG_PAN;
-      g_pan_cx = g_view.cx;
-      g_pan_cy = g_view.cy;
-      g_pan_px = px;
-      g_pan_py = py;
+      ui->in.drag = DRAG_PAN;
+      ui->in.pan_cx = ui->view.cx;
+      ui->in.pan_cy = ui->view.cy;
+      ui->in.pan_px = px;
+      ui->in.pan_py = py;
       return 1;
     }
-    if (m->button != 0 && !(m->button == 2 && g_tool == PHOTO_TOOL_ZOOM)) {
+    if (m->button != 0 && !(m->button == 2 && ui->tool == PHOTO_TOOL_ZOOM)) {
       return 0;
     }
-    if (chrome_press(m, px, py)) {
+    if (chrome_press(ui, m, px, py)) {
       return 1;
     }
     if (over_pic) {
-      if (g_tool == PHOTO_TOOL_HAND) {
-        g_drag = DRAG_PAN;
-        g_pan_cx = g_view.cx;
-        g_pan_cy = g_view.cy;
-        g_pan_px = px;
-        g_pan_py = py;
+      if (ui->tool == PHOTO_TOOL_HAND) {
+        ui->in.drag = DRAG_PAN;
+        ui->in.pan_cx = ui->view.cx;
+        ui->in.pan_cy = ui->view.cy;
+        ui->in.pan_px = px;
+        ui->in.pan_py = py;
         return 1;
       }
-      g_drag = DRAG_TOOL;
-      ctui_wm_photo_tool_press(px, py, m->mods, m->button);
-      if (g_tool == PHOTO_TOOL_POLYGON || g_tool == PHOTO_TOOL_WAND ||
-          g_tool == PHOTO_TOOL_BUCKET || g_tool == PHOTO_TOOL_EYEDROPPER ||
-          g_tool == PHOTO_TOOL_ZOOM) {
-        g_drag = DRAG_NONE; /* a click, nothing dragged */
+      ui->in.drag = DRAG_TOOL;
+      ctui_wm_photo_tool_press(ui, px, py, m->mods, m->button);
+      if (ui->tool == PHOTO_TOOL_POLYGON || ui->tool == PHOTO_TOOL_WAND ||
+          ui->tool == PHOTO_TOOL_BUCKET || ui->tool == PHOTO_TOOL_EYEDROPPER ||
+          ui->tool == PHOTO_TOOL_ZOOM) {
+        ui->in.drag = DRAG_NONE; /* a click, nothing dragged */
       }
       return 1;
     }
     return 0;
   case CTUI_MOUSE_MOTION:
-    switch (g_drag) {
+    switch (ui->in.drag) {
     case DRAG_OPTION: {
       int col, part;
       PHOTO_ROWFMT f;
-      if (ctui_wm_photo_options_row(g_drag_i, &col, &f)) {
-        ctui_wm_photo_row_mouse(&g_tools[g_tool].opt[g_drag_i],
-                                g_lay.options.row, col, &f, px, 0, &part);
-        g_chrome_dirty = 1;
+      if (ctui_wm_photo_options_row(ui, ui->in.drag_i, &col, &f)) {
+        ctui_wm_photo_row_mouse(ui, &ui->tools[ui->tool].opt[ui->in.drag_i],
+                                ui->lay.options.row, col, &f, px, 0, &part);
+        ui->chrome_dirty = 1;
       }
       return 1;
     }
     case DRAG_RGB: {
       int row, col, part;
       PHOTO_ROWFMT f;
-      if (ctui_wm_photo_rgb_row(g_drag_i, &row, &col, &f)) {
-        ctui_wm_photo_row_mouse(&g_rgb[g_drag_i], row, col, &f, px, 0, &part);
-        g_fg[g_drag_i] = (unsigned char)g_rgb[g_drag_i].value;
-        g_chrome_dirty = 1;
+      if (ctui_wm_photo_rgb_row(ui, ui->in.drag_i, &row, &col, &f)) {
+        ctui_wm_photo_row_mouse(ui, &ui->rgb[ui->in.drag_i], row, col, &f, px,
+                                0, &part);
+        ui->fg[ui->in.drag_i] = (unsigned char)ui->rgb[ui->in.drag_i].value;
+        ui->chrome_dirty = 1;
       }
       return 1;
     }
     case DRAG_NAV:
-      ctui_wm_photo_nav_at(px, py);
-      ctui_wm_photo_dirty_all();
+      ctui_wm_photo_nav_at(ui, px, py);
+      ctui_wm_photo_dirty_all(ui);
       return 1;
     case DRAG_NAVZOOM:
-      ctui_wm_photo_nav_zoom_at(px, py, 0);
-      ctui_wm_photo_dirty_all();
+      ctui_wm_photo_nav_zoom_at(ui, px, py, 0);
+      ctui_wm_photo_dirty_all(ui);
       return 1;
     case DRAG_VSCROLL:
     case DRAG_HSCROLL:
-      scroll_to(g_drag == DRAG_VSCROLL, px, py);
+      scroll_to(ui, ui->in.drag == DRAG_VSCROLL, px, py);
       return 1;
     case DRAG_PAN:
-      pan_to(px, py);
+      pan_to(ui, px, py);
       return 1;
     case DRAG_TOOL:
       if (m->button >= 0) {
-        ctui_wm_photo_tool_drag(px, py);
+        ctui_wm_photo_tool_drag(ui, px, py);
         return 1;
       }
       /* a release we never heard: finish it here */
-      g_drag = DRAG_NONE;
-      ctui_wm_photo_tool_release(px, py);
+      ui->in.drag = DRAG_NONE;
+      ctui_wm_photo_tool_release(ui, px, py);
       return 1;
     default:
-      return moved || g_pic_dirty || g_chrome_dirty;
+      return moved || ui->pic_dirty || ui->chrome_dirty;
     }
   case CTUI_MOUSE_RELEASE: {
-    DRAG d = g_drag;
-    g_drag = DRAG_NONE;
+    DRAG d = ui->in.drag;
+    ui->in.drag = DRAG_NONE;
     if (d == DRAG_TOOL) {
-      ctui_wm_photo_tool_release(px, py);
+      ctui_wm_photo_tool_release(ui, px, py);
       return 1;
     }
     return d != DRAG_NONE;
@@ -794,14 +785,15 @@ int ctui_wm_photo_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 /* the tick: the ants march, a frame kitty wasn't ready for is retried */
 int ctui_wm_photo_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)self;
+  PHOTO_UI *ui = self->widget_data;
   (void)ev;
   int changed = 0;
-  if (g_have_doc && g_doc.mask && g_edges && !ctui_wm_photo_raw_open()) {
-    g_ants = (g_ants + 1) & 7;
-    g_pic_dirty = 1;
+  if (ui->have_doc && ui->doc.mask && ui->edges &&
+      !ctui_wm_photo_raw_open(ui)) {
+    ui->ants = (ui->ants + 1) & 7;
+    ui->pic_dirty = 1;
     changed = 1;
   }
   /* the status bar's "Working... 40%" */
-  return changed || g_pic_dirty || g_chrome_dirty || ctui_wm_photo_busy();
+  return changed || ui->pic_dirty || ui->chrome_dirty || ctui_wm_photo_busy(ui);
 }

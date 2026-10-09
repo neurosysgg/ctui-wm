@@ -12,102 +12,95 @@
 #include <unistd.h>
 
 struct PHOTO_JOB {
-  void (*fn)(void *arg, const int *cancel);
-  void (*done)(void *arg);
+  void (*fn)(PHOTO_UI *ui, void *arg, const int *cancel);
+  void (*done)(PHOTO_UI *ui, void *arg);
   void *arg;
   int heavy;
   PHOTO_JOB *next;
 };
 
-static pthread_t g_thread;
-static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t g_wake = PTHREAD_COND_INITIALIZER;
-static PHOTO_JOB *g_queue, *g_finished; /* waiting / done, in order */
-static PHOTO_JOB *g_running;
-static int g_cancel, g_stop, g_started;
-static int g_pipe[2] = {-1, -1};
-static int g_heavy; /* heavy jobs queued or running (the UI's thread only) */
-static CTUI_IO_WATCH *g_watch;
-
-static void *worker(void *unused) {
-  (void)unused;
-  pthread_mutex_lock(&g_lock);
+static void *worker(void *arg) {
+  PHOTO_UI *ui = arg;
+  pthread_mutex_lock(&ui->jobs.lock);
   for (;;) {
-    while (!g_queue && !g_stop) {
-      pthread_cond_wait(&g_wake, &g_lock);
+    while (!ui->jobs.queue && !ui->jobs.stop) {
+      pthread_cond_wait(&ui->jobs.wake, &ui->jobs.lock);
     }
-    if (g_stop) {
+    if (ui->jobs.stop) {
       break;
     }
-    PHOTO_JOB *j = g_queue;
-    g_queue = j->next;
-    g_running = j;
-    g_cancel = 0;
-    pthread_mutex_unlock(&g_lock);
-    j->fn(j->arg, &g_cancel);
-    pthread_mutex_lock(&g_lock);
-    g_running = NULL;
+    PHOTO_JOB *j = ui->jobs.queue;
+    ui->jobs.queue = j->next;
+    ui->jobs.running = j;
+    ui->jobs.cancel = 0;
+    pthread_mutex_unlock(&ui->jobs.lock);
+    j->fn(ui, j->arg, &ui->jobs.cancel);
+    pthread_mutex_lock(&ui->jobs.lock);
+    ui->jobs.running = NULL;
     j->next = NULL;
-    PHOTO_JOB **tail = &g_finished;
+    PHOTO_JOB **tail = &ui->jobs.finished;
     while (*tail) {
       tail = &(*tail)->next;
     }
     *tail = j;
     char c = 1;
-    (void)!write(g_pipe[1], &c, 1);
+    (void)!write(ui->jobs.pipe[1], &c, 1);
   }
-  pthread_mutex_unlock(&g_lock);
+  pthread_mutex_unlock(&ui->jobs.lock);
   return NULL;
 }
 
 /* the pipe woke the loop: every finished job's done() */
 static int on_ready(CTUI_WIDGET *self, CTUI_EVENT *ev) {
-  (void)self;
+  PHOTO_UI *ui = self->widget_data;
   (void)ev;
   char buf[64];
-  while (read(g_pipe[0], buf, sizeof buf) > 0) {
+  while (read(ui->jobs.pipe[0], buf, sizeof buf) > 0) {
   }
-  pthread_mutex_lock(&g_lock);
-  PHOTO_JOB *done = g_finished;
-  g_finished = NULL;
-  pthread_mutex_unlock(&g_lock);
+  pthread_mutex_lock(&ui->jobs.lock);
+  PHOTO_JOB *done = ui->jobs.finished;
+  ui->jobs.finished = NULL;
+  pthread_mutex_unlock(&ui->jobs.lock);
   while (done) {
     PHOTO_JOB *next = done->next;
     if (done->heavy) {
-      g_heavy--;
+      ui->jobs.heavy--;
     }
     if (done->done) {
-      done->done(done->arg);
+      done->done(ui, done->arg);
     }
     free(done);
     done = next;
   }
-  g_chrome_dirty = 1;
+  ui->chrome_dirty = 1;
   return 1;
 }
 
-void ctui_wm_photo_jobs_init(void) {
-  if (g_started || pipe2(g_pipe, O_CLOEXEC | O_NONBLOCK) != 0) {
+void ctui_wm_photo_jobs_init(PHOTO_UI *ui) {
+  if (ui->jobs.started || pipe2(ui->jobs.pipe, O_CLOEXEC | O_NONBLOCK) != 0) {
     return;
   }
-  if (pthread_create(&g_thread, NULL, worker, NULL) != 0) {
-    close(g_pipe[0]);
-    close(g_pipe[1]);
-    g_pipe[0] = g_pipe[1] = -1;
+  if (pthread_create(&ui->jobs.thread, NULL, worker, ui) != 0) {
+    close(ui->jobs.pipe[0]);
+    close(ui->jobs.pipe[1]);
+    ui->jobs.pipe[0] = ui->jobs.pipe[1] = -1;
     return;
   }
-  g_started = 1;
-  g_watch = ctui_io_watch(g_pipe[0], CTUI_IO_READ, &g_root, on_ready);
+  ui->jobs.started = 1;
+  ui->jobs.watch =
+      ctui_io_watch(ui->jobs.pipe[0], CTUI_IO_READ, &ui->root, on_ready);
 }
 
-int ctui_wm_photo_job(void (*fn)(void *arg, const int *cancel),
-                      void (*done)(void *arg), void *arg, int heavy) {
-  if (!g_started) {
+int ctui_wm_photo_job(PHOTO_UI *ui,
+                      void (*fn)(PHOTO_UI *ui, void *arg, const int *cancel),
+                      void (*done)(PHOTO_UI *ui, void *arg), void *arg,
+                      int heavy) {
+  if (!ui->jobs.started) {
     /* no thread: done here and now */
     int never = 0;
-    fn(arg, &never);
+    fn(ui, arg, &never);
     if (done) {
-      done(arg);
+      done(ui, arg);
     }
     return 0;
   }
@@ -120,53 +113,54 @@ int ctui_wm_photo_job(void (*fn)(void *arg, const int *cancel),
   j->arg = arg;
   j->heavy = heavy;
   if (heavy) {
-    g_heavy++;
+    ui->jobs.heavy++;
   }
-  pthread_mutex_lock(&g_lock);
-  PHOTO_JOB **tail = &g_queue;
+  pthread_mutex_lock(&ui->jobs.lock);
+  PHOTO_JOB **tail = &ui->jobs.queue;
   while (*tail) {
     tail = &(*tail)->next;
   }
   *tail = j;
-  pthread_cond_signal(&g_wake);
-  pthread_mutex_unlock(&g_lock);
+  pthread_cond_signal(&ui->jobs.wake);
+  pthread_mutex_unlock(&ui->jobs.lock);
   return 0;
 }
 
-void ctui_wm_photo_job_cancel(void) {
-  pthread_mutex_lock(&g_lock);
-  if (g_running && g_running->heavy) {
-    __atomic_store_n(&g_cancel, 1, __ATOMIC_RELAXED);
+void ctui_wm_photo_job_cancel(PHOTO_UI *ui) {
+  pthread_mutex_lock(&ui->jobs.lock);
+  if (ui->jobs.running && ui->jobs.running->heavy) {
+    __atomic_store_n(&ui->jobs.cancel, 1, __ATOMIC_RELAXED);
   }
-  pthread_mutex_unlock(&g_lock);
+  pthread_mutex_unlock(&ui->jobs.lock);
 }
 
-int ctui_wm_photo_busy(void) { return g_heavy > 0; }
+int ctui_wm_photo_busy(PHOTO_UI *ui) { return ui->jobs.heavy > 0; }
 
-void ctui_wm_photo_jobs_stop(void) {
-  if (!g_started) {
+void ctui_wm_photo_jobs_stop(PHOTO_UI *ui) {
+  if (!ui->jobs.started) {
     return;
   }
-  pthread_mutex_lock(&g_lock);
-  g_stop = 1;
-  g_cancel = 1;
-  pthread_cond_signal(&g_wake);
-  pthread_mutex_unlock(&g_lock);
-  pthread_join(g_thread, NULL);
-  if (g_watch) {
-    ctui_io_unwatch(g_watch);
-    g_watch = NULL;
+  pthread_mutex_lock(&ui->jobs.lock);
+  ui->jobs.stop = 1;
+  ui->jobs.cancel = 1;
+  pthread_cond_signal(&ui->jobs.wake);
+  pthread_mutex_unlock(&ui->jobs.lock);
+  pthread_join(ui->jobs.thread, NULL);
+  if (ui->jobs.watch) {
+    ctui_io_unwatch(ui->jobs.watch);
+    ui->jobs.watch = NULL;
   }
   /* what never ran or finished: freed without its done() */
-  for (PHOTO_JOB *l[2] = {g_queue, g_finished}, **p = l; p < l + 2; p++) {
+  for (PHOTO_JOB *l[2] = {ui->jobs.queue, ui->jobs.finished}, **p = l;
+       p < l + 2; p++) {
     while (*p) {
       PHOTO_JOB *n = (*p)->next;
       free(*p);
       *p = n;
     }
   }
-  g_queue = g_finished = NULL;
-  close(g_pipe[0]);
-  close(g_pipe[1]);
-  g_started = 0;
+  ui->jobs.queue = ui->jobs.finished = NULL;
+  close(ui->jobs.pipe[0]);
+  close(ui->jobs.pipe[1]);
+  ui->jobs.started = 0;
 }
