@@ -1,4 +1,4 @@
-# kitty with ctui-wm's fix on top (../kitty, branch local-0.49.1): the I/O
+# kitty with ctui-wm's fix on top (../kitty, branch local-0.49.2): the I/O
 # thread's poll timeout rounded up instead of truncated, so it no longer
 # spins through the last partial millisecond of input_delay (HISTORY.md
 # session 80: kitty 4.7 -> 1.8 % of a core with a visualizer playing).
@@ -21,7 +21,7 @@
 
 pkgbase=kitty
 pkgname=(kitty kitty-terminfo kitty-shell-integration kitty-fork-watch)
-pkgver=0.49.1
+pkgver=0.49.2
 pkgrel=1.1
 pkgdesc="A modern, hackable, featureful, OpenGL-based terminal emulator"
 arch=('x86_64')
@@ -63,9 +63,9 @@ source=("https://github.com/kovidgoyal/${pkgbase}/releases/download/v${pkgver}/$
         0001-io_loop-poll-timeout-round-up.patch
         kitty-fork.hook
         kitty-fork-check)
-sha256sums=('c134b6268e06871accf787ef8f6c0d0b8a1c327f78e03fa93c9360db2270b532'
+sha256sums=('aee888a42f6086f9cc5ee009c73f8191d2a3ea119dcaf737fdb37d7f176a54fc'
             'SKIP'
-            '8d3758a4129237ed6dd1b90a81123c2e18b62371a4e7e6d6946a6c3a218a7aef'
+            'f39b0478a163d2eafcce6b943720842f4e753cc1d2b4a34078361801432a6477'
             '3ea4f6f724881b2c67e115c8b4f06540f4163b49b6dcbeebc43781cd332d99e6'
             '9715153899c726787b525a6deca07cddcb155878690e5d706e285d470b4c8d3c')
 validpgpkeys=('3CE1780F78DD88DF45194FD706BC317B515ACE7C') # Kovid Goyal

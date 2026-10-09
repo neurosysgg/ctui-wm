@@ -1697,10 +1697,10 @@ lines; a live slot's two files written in turn).
 ## kitty fork (session 80)
 
 kitty is ours to patch now: `../kitty` (blob-less clone of
-kovidgoyal/kitty, branch `local-0.49.1` = v0.49.1 + our commits; profile
+kovidgoyal/kitty, branch `local-0.49.2` = v0.49.2 + our commit; profile
 build and gperftools recipe in HISTORY.md session 80), packaged by
 `contrib/kitty/PKGBUILD` (Arch's, the fix as
-`0001-io_loop-poll-timeout-round-up.patch`, pkgrel 1.1) plus
+`0001-io_loop-poll-timeout-round-up.patch`, pkgrel 1.1, rebased onto 0.49.2 on 2026-10-09) plus
 `kitty-fork-watch`: a pacman hook (yay goes through pacman too) that runs
 after every kitty install/upgrade and warns loudly when the repos' kitty
 replaced the fork. It stays installed across that replacement, so the
@@ -1716,37 +1716,52 @@ UNICODE_VERSION to the one kitty's char-props-data.h names),
 `tools/check_kitty_rc.py --live`, `tools/check_kitty_watcher.py`, and
 `ctui-wm check` on the live config.
 
+**Upstream, as of 2026-10-09** (master c726b75d1). The io_loop fix
+landed upstream: rudolf-blue's 3a294df4d "Round up poll timeout in the
+I/O loop" (PR #10632, 2026-10-08, `monotonic_t_to_ms_ceil()`, the same
+rounding as ours), on master but in no release yet (0.49.2 hasn't it).
+So the fork (now `local-0.49.2`, pkgrel 0.49.2-1.1) stays until the
+next release; on the hook's warning, `git -C ../kitty fetch --tags &&
+git -C ../kitty tag --contains 3a294df4d`: the new tag listed -> `pacman
+-R kitty-fork-watch`, done (its changelog may not mention it). Nothing
+to report there any more.
+
 **Report upstream** (the user's account, their call when; nothing sent
-yet). Still unfixed on master (4136c93c3, 2026-09-27). Draft, as an
-issue or a PR with the patch:
+yet). Both still on master c726b75d1, no existing issue for either
+(searched 2026-10-09); one issue each:
 
-> **io_loop: truncated poll timeout makes the I/O thread spin for up to
-> 1 ms per deferred wakeup**
+> **graphics: a transmission refused as "Image too large" gets no reply,
+> or one with the previous image's id**
 >
-> In `io_loop()` (kitty/child-monitor.c), while `has_pending_wakeups`
-> the poll timeout is `monotonic_t_to_ms(time_delta)`, which truncates.
-> Whenever less than a millisecond of `input_delay` remains, that is
-> `poll(..., 0)`, so the thread busy-loops (poll + monotonic() per
-> round) until `input_delay` has passed. Any client writing at a steady
-> rate hits it every write. Measured with a 216x20 px image redrawn at
-> 30 fps (t=s): KittyChildMon 2.28 % of a core, 0.07 % with the timeout
-> rounded up (`(time_delta + MONOTONIC_T_1e6 - 1) / MONOTONIC_T_1e6`);
-> kitty in total 4.7 -> 1.8 %. gperftools profile: half of kitty's
-> samples in the poll syscall, 12 % in clock_gettime. (Rounding up
-> delays that wakeup by < 1 ms at most; `ppoll()` with the exact
-> timespec, as glfw's backend_utils.c does, would avoid even that.)
+> `handle_add_command()` (kitty/graphics.c) checks `data_width` /
+> `data_height` against `MAX_IMAGE_DIMENSION` and ABRTs before
+> `initialize_load_data()` has copied the command into
+> `currently_loading.start_command`. `grman_handle_command()` then
+> answers with `finish_command_response(lg, ...)`, `lg` being whatever
+> `start_command` holds: zeroed on a fresh screen, so no reply at all
+> (a client waiting for the EINVAL waits forever); after an earlier
+> transmission, that one's id, so the error is reported for the wrong
+> image. With kitty_tests' `send_command()` (0.49.2, code unchanged on
+> master):
+>
+>     a=t,f=24,s=10001,v=1,i=7   (fresh screen)  -> nothing
+>     a=t,f=24,s=1,v=1,i=5       -> i=5;OK
+>     a=t,f=24,s=10001,v=1,i=7   -> i=5;EINVAL:Image too large, ...
+>
+> Same for a=T, no action, and I= numbers; a=q is fine (answered with
+> its own id). Answering with `g`'s id/number when the ABRT comes before
+> `initialize_load_data()` would fix both.
 
-Two smaller kitty bugs found in session 81 (0.49.1, worth a line each
-in the same report or their own):
-- graphics.c: a transmission refused as "Image too large" (a side past
-  10000) never gets its error reply -- handle_add_command() fails before
-  initialize_load_data() records start_command, and the reply is keyed
-  to that (id 0), so finish_command_response() sends nothing.
-- Grapheme segmentation: after a zero-width Control-class character
-  (U+200B, U+00AD) two regional indicators don't pair (the Control
-  branch doesn't turn the RI into Private_Expecting_RI), so a flag after
-  a ZWSP is drawn as two cells of one letter each; UAX #29 GB12/13 pair
-  them.
+> **Grapheme segmentation: regional indicators after a Control character
+> don't pair**
+>
+> After a zero-width Control-class character (U+200B, U+00AD) a flag
+> is split in two cells: `split_into_graphemes("\u200b\U0001F1E9\U0001F1EA")`
+> gives `['\u200b', '🇩', '🇪']` (`"a🇩🇪"` pairs fine). The GB4/GB5
+> branch breaks but leaves the RI's state as `Regional_Indicator`, so
+> the next RI doesn't see `Private_Expecting_RI` (gen/wcwidth.py
+> `add_to_current_cell()`, the same in the C); UAX #29 GB12/13 pair
+> them, the RI after the break starting a new odd run.
 
 ### Docked windows: the strip as a tab-dock (noted session 121)
 

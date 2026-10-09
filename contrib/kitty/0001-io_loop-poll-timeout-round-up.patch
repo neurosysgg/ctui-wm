@@ -1,4 +1,4 @@
-From 29e0c71ad44abd7e564cf9babb8bf1fee8bc7699 Mon Sep 17 00:00:00 2001
+From 859326c197843607d5f1161a9a0b71e63fddd748 Mon Sep 17 00:00:00 2001
 From: neurosysgg <neuro.sys@neurosys.gg>
 Date: Sun, 27 Sep 2026 23:44:48 +0200
 Subject: [PATCH] io_loop: round the input_delay poll timeout up, not down
@@ -13,10 +13,10 @@ this way; rounded up it's 0.07 % and kitty as a whole 4.7 -> 1.8 %.
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/kitty/child-monitor.c b/kitty/child-monitor.c
-index cc2fdc963..b33b3ad88 100644
+index 959c005ee..3ab20b6d8 100644
 --- a/kitty/child-monitor.c
 +++ b/kitty/child-monitor.c
-@@ -1836,7 +1836,8 @@ io_loop(void *data) {
+@@ -1837,7 +1837,8 @@ io_loop(void *data) {
          if (has_pending_wakeups) {
              now = monotonic();
              monotonic_t time_delta = OPT(input_delay) - (now - last_main_loop_wakeup_at);
@@ -27,5 +27,5 @@ index cc2fdc963..b33b3ad88 100644
          } else {
              ret = poll(children_fds, self->count + EXTRA_FDS, -1);
 -- 
-2.55.0
+2.56.0
 
