@@ -29,7 +29,7 @@ CTUI_WM_TOP_RING *g_core_hist;
 int g_core_hist_n;
 CTUI_WM_TOP_RATES g_rx, g_tx;
 CTUI_TIMER *g_tick;
-CTUI_WIDGET g_boxes_w, g_table_w, g_status_w, g_dlg_w;
+CTUI_WIDGET g_boxes_w, g_table_w, g_status_w, g_props_w, g_menu_w, g_dlg_w;
 
 static long long mono_ms(void) {
   struct timespec ts;
@@ -132,6 +132,7 @@ void ctui_wm_top_tick_now(void) {
   push_history();
   ctui_wm_top_plist_build(&g_pl, &g_t);
   ctui_wm_top_table_sync();
+  ctui_wm_top_props_tick();
 }
 
 static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
@@ -388,13 +389,19 @@ int main(int argc, char **argv) {
                                ctui_wm_top_table_layout);
   g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_top_status_render,
                                 status_layout);
+  g_props_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_top_props_render,
+                               full_layout);
+  g_menu_w = ctui_widget_make(0, 0, 0, 0, &g_menu, ctui_wm_top_menu_render,
+                              full_layout);
   g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, ctui_wm_top_dlg_render,
                              full_layout);
   ctui_wm_top_table_setup();
   ctui_wm_top_tick_now();
   /* the boxes first: their layout places the table */
-  CTUI_WIDGET *widgets[] = {&g_boxes_w, &g_table_w, &g_status_w, &g_dlg_w};
-  if (ctui_app_init(&g_app, widgets, 4, rows, cols) != 0) {
+  /* the window, then the menu, then a question over both */
+  CTUI_WIDGET *widgets[] = {&g_boxes_w, &g_table_w, &g_status_w,
+                            &g_props_w, &g_menu_w,  &g_dlg_w};
+  if (ctui_app_init(&g_app, widgets, 6, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-top: can't set up the app\n");
     return 1;
@@ -409,6 +416,7 @@ int main(int argc, char **argv) {
 
   ctui_app_run(&g_app, screen, 0);
 
+  ctui_wm_top_props_close();
   ctui_wm_top_boxes_free();
   ctui_app_free(&g_app);
   ctui_screen_free(screen);

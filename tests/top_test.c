@@ -4,7 +4,9 @@
  * going backwards), then the real machine once. */
 #define _GNU_SOURCE
 
+#include "top/act.h"
 #include "top/arrange.h"
+#include "top/procinfo.h"
 #include "top/collect.h"
 #include "top/hist.h"
 #include "top/plist.h"
@@ -13,10 +15,14 @@
 #include "ctui_test.h"
 
 #include <errno.h>
+#include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <dirent.h>
 #include <unistd.h>
 
 static char g_root[] = "/tmp/ctui-wm-top-XXXXXX";
@@ -169,7 +175,8 @@ static void first_tick(void) {
                    "cpu0 500 0 250 4000 50 0 0 0 0 0\n"
                    "cpu1 500 0 250 4000 50 0 0 0 0 0\n"
                    "intr 12345 1 2 3\n"
-                   "ctxt 999\n");
+                   "ctxt 999\n"
+                   "btime 1700000000\n");
   put("proc/meminfo", "MemTotal:        1000 kB\n"
                       "MemFree:          200 kB\n"
                       "MemAvailable:     600 kB\n"
@@ -231,7 +238,9 @@ static void first_tick(void) {
   put_stat(1, "init", 'S', 0, 0x400100, 50, 25, 0, 1, 10);
   put("proc/1/statm", "100 25 10 1 0 5 0\n");
   put("proc/1/status", "Name:\tinit\nUmask:\t0022\nState:\tS\n"
-                       "Uid:\t1000\t1000\t1000\t1000\n");
+                       "Uid:\t1000\t1000\t1000\t1000\n"
+                       "VmPeak:\t    2000 kB\nVmSize:\t    1500 kB\n"
+                       "VmHWM:\t     300 kB\nVmSwap:\t       4 kB\n");
   put_n("proc/1/cmdline", "/sbin/init\0splash\0", 18);
   put("proc/1/io", "rchar: 1\nwchar: 2\nsyscr: 3\nsyscw: 4\n"
                    "read_bytes: 4096\nwrite_bytes: 0\n"
@@ -249,6 +258,20 @@ static void first_tick(void) {
   put("proc/400/status", "Name:\tsh\nUid:\t1000\t1000\t1000\t1000\n");
   put_n("proc/400/cmdline", "sh\0-c\0x\0", 8);
   put("proc/500/.keep", ""); /* a pid whose files are gone already */
+  /* pid 1's details */
+  put("proc/1/cgroup", "0::/init.scope\n");
+  put("proc/1/fd/0", "");
+  put("proc/1/fd/1", "");
+  put("proc/1/fd/2", "");
+  char lnk[1024];
+  snprintf(lnk, sizeof lnk, "%s/proc/1/exe", g_root);
+  if (symlink("/sbin/init (deleted)", lnk) != 0) {
+    fprintf(stderr, "symlink: %s\n", strerror(errno));
+  }
+  snprintf(lnk, sizeof lnk, "%s/proc/1/cwd", g_root);
+  if (symlink("/", lnk) != 0) {
+    fprintf(stderr, "symlink: %s\n", strerror(errno));
+  }
 }
 
 static void second_tick(void) {
@@ -357,6 +380,33 @@ static void fixture(void) {
                    "a comm with parens and a space");
   CTUI_TEST_ASSERT(!ctui_wm_top_proc(&t, 500) && !ctui_wm_top_proc(&t, 3),
                    "no such pids");
+
+  CTUI_WM_TOP_DETAILS d;
+  p = ctui_wm_top_proc(&t, 1);
+  CTUI_TEST_ASSERT(p && ctui_wm_top_details(&t, p, &d) == 0 &&
+                       !strcmp(d.exe, "/sbin/init (deleted)") &&
+                       !strcmp(d.cwd, "/") && !strcmp(d.unit, "init.scope") &&
+                       d.started == 1700000000 + 10 / 100 && d.fds == 3 &&
+                       d.vm_peak == 2000 * 1024 && d.vm_hwm == 300 * 1024 &&
+                       d.vm_swap == 4 * 1024 && d.rchar == 1 && d.syscw == 4,
+                   "details: exe and folder, its unit, started (boot time + "
+                   "start), open files, memory peaks, I/O counts");
+  CTUI_WM_TOP_PROC ghost = *p;
+  ghost.start = 999;
+  CTUI_TEST_ASSERT(ctui_wm_top_details(&t, &ghost, &d) == -1,
+                   "details of a process that's another now: none");
+  p = ctui_wm_top_proc(&t, 2);
+  CTUI_TEST_ASSERT(p && ctui_wm_top_details(&t, p, &d) == 0 && !d.exe[0] &&
+                       d.fds == -1 && d.rchar == -1 && d.vm_peak == -1,
+                   "unreadable ones stay unknown");
+  char unit[64];
+  ctui_wm_top_cgroup_unit("12:pids:/x\n0::/user.slice/user-1000.slice/"
+                          "user@1000.service/app.slice/kitty-1-2.scope\n",
+                          unit, sizeof unit);
+  CTUI_TEST_ASSERT(!strcmp(unit, "kitty-1-2.scope"),
+                   "the cgroup v2 line's last part: %s", unit);
+  ctui_wm_top_cgroup_unit("0::/\n", unit, sizeof unit);
+  CTUI_TEST_ASSERT(!unit[0], "the root cgroup: none");
 
   second_tick();
   ctui_wm_top_sample(&t, 11000);
@@ -601,6 +651,197 @@ static void process_rows(void) {
   ctui_wm_top_plist_free(&pl);
 }
 
+static void tree_rows(void) {
+  CTUI_WM_TOP t;
+  memset(&t, 0, sizeof t);
+  /* sorted by pid, as the collector keeps them */
+  CTUI_WM_TOP_PROC procs[] = {
+      {.pid = 1, .ppid = 0, .cpu = 1, .rss = 10, .comm = "init", .cmdline = "init"},
+      {.pid = 2, .ppid = 0, .cpu = 0, .rss = 0, .comm = "kthreadd", .cmdline = ""},
+      {.pid = 10, .ppid = 1, .cpu = 2, .rss = 100, .comm = "shell", .cmdline = "zsh"},
+      {.pid = 11, .ppid = 1, .cpu = 3, .rss = 200, .comm = "daemon", .cmdline = "d"},
+      {.pid = 20, .ppid = 10, .cpu = 40, .rss = 1000, .comm = "make", .cmdline = "make"},
+      {.pid = 30, .ppid = 2, .cpu = 0, .rss = 0, .comm = "kworker", .cmdline = ""},
+      {.pid = 99, .ppid = 77, .cpu = 0, .rss = 5, .comm = "orphan", .cmdline = "o"},
+  };
+  for (int i = 0; i < 7; i++) {
+    procs[i].start = (unsigned long long)procs[i].pid * 10;
+  }
+  t.procs = procs;
+  t.nprocs = 7;
+  CTUI_WM_TOP_PLIST pl;
+  ctui_wm_top_plist_init(&pl, 1000, NULL, NULL);
+  pl.sort = CTUI_WM_TOP_SORT_PID;
+  pl.desc = 0;
+  pl.tree = 1;
+  ctui_wm_top_plist_build(&pl, &t);
+  int want[] = {1, 10, 20, 11, 2, 30, 99}, depth[] = {0, 1, 2, 1, 0, 1, 0};
+  int ok = pl.count == 7;
+  for (int r = 0; ok && r < 7; r++) {
+    ok = procs[pl.rows[r]].pid == want[r] && pl.info[r].depth == depth[r];
+  }
+  CTUI_TEST_ASSERT(ok, "the tree: children under parents, depth first, "
+                       "an orphan its own root");
+  char g[64];
+  ctui_wm_top_plist_guides(&pl, 2, g, sizeof g);
+  CTUI_TEST_ASSERT(!strcmp(g, "\xe2\x94\x82 \xe2\x94\x94\xe2\x94\x80\xe2\x94\x80 "),
+                   "guides: the parent's line goes on below, its own └─ (%s)", g);
+  ctui_wm_top_plist_guides(&pl, 3, g, sizeof g);
+  CTUI_TEST_ASSERT(!strcmp(g, "\xe2\x94\x94\xe2\x94\x80\xe2\x94\x80 "),
+                   "the last child: └─ (%s)", g);
+  ctui_wm_top_plist_guides(&pl, 0, g, sizeof g);
+  CTUI_TEST_ASSERT(!strcmp(g, "\xe2\x96\xbe "), "a root with children: ▾ (%s)", g);
+  ctui_wm_top_plist_guides(&pl, 6, g, sizeof g);
+  CTUI_TEST_ASSERT(!g[0], "a root without: nothing");
+  CTUI_TEST_ASSERT(ctui_wm_top_plist_parent(&pl, 2) == 1 &&
+                       ctui_wm_top_plist_parent(&pl, 3) == 0 &&
+                       ctui_wm_top_plist_parent(&pl, 4) == -1,
+                   "a row's parent row");
+
+  ctui_wm_top_plist_select(&pl, &t, 3); /* daemon */
+  CTUI_TEST_ASSERT(ctui_wm_top_plist_fold(&pl, &t, 1, 1) && pl.count == 6 &&
+                       pl.info[1].folded && pl.info[1].cpu == 42 &&
+                       pl.info[1].rss == 1100 && procs[pl.rows[2]].pid == 11 &&
+                       pl.selected == 2,
+                   "folded: its branch summed, the cursor kept on its process");
+  ctui_wm_top_plist_guides(&pl, 1, g, sizeof g);
+  CTUI_TEST_ASSERT(!strcmp(g, "\xe2\x94\x9c\xe2\x94\x80\xe2\x96\xb8 "),
+                   "a folded branch: ▸ (%s)", g);
+  CTUI_TEST_ASSERT(!ctui_wm_top_plist_fold(&pl, &t, 2, 1),
+                   "a leaf doesn't fold");
+  procs[2].cpu = 9; /* a tick later: still folded */
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.count == 6 && pl.info[1].folded && pl.info[1].cpu == 49,
+                   "a fold kept across ticks, by pid and start");
+  procs[2].start = 5; /* pid 10 is another process now */
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.count == 7 && pl.nfolds == 0,
+                   "a reused pid isn't folded: the fold is dropped");
+  procs[2].start = 100;
+  ctui_wm_top_plist_fold(&pl, &t, 1, 1);
+  CTUI_TEST_ASSERT(ctui_wm_top_plist_fold(&pl, &t, 1, 0) && pl.count == 7,
+                   "unfolded");
+
+  snprintf(pl.filter, sizeof pl.filter, "make");
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(pl.count == 3 && procs[pl.rows[2]].pid == 20 &&
+                       pl.info[2].match && !pl.info[0].match &&
+                       !pl.info[1].match,
+                   "a filter in the tree: the match and the branch above it");
+  pl.filter[0] = '\0';
+  pl.sort = CTUI_WM_TOP_SORT_CPU;
+  pl.desc = 1;
+  ctui_wm_top_plist_build(&pl, &t);
+  CTUI_TEST_ASSERT(procs[pl.rows[0]].pid == 1 && procs[pl.rows[1]].pid == 10 &&
+                       procs[pl.rows[3]].pid == 11,
+                   "siblings in the sort's order (zsh 9 %% before d 3 %%)");
+  pl.tree = 0;
+  ctui_wm_top_plist_build(&pl, &t);
+  ctui_wm_top_plist_guides(&pl, 0, g, sizeof g);
+  CTUI_TEST_ASSERT(pl.count == 7 && procs[pl.rows[0]].pid == 20 && !g[0],
+                   "flat again: no guides");
+  ctui_wm_top_plist_free(&pl);
+}
+
+static void *idle_thread(void *arg) {
+  (void)arg;
+  pause();
+  return NULL;
+}
+
+/* a child of two threads, waiting */
+static pid_t child(void) {
+  int fds[2];
+  if (pipe(fds) != 0) {
+    return -1;
+  }
+  pid_t pid = fork();
+  if (pid == 0) {
+    pthread_t th;
+    pthread_create(&th, NULL, idle_thread, NULL);
+    if (write(fds[1], "x", 1) != 1) {
+      _exit(1);
+    }
+    pause();
+    _exit(0);
+  }
+  char c;
+  if (read(fds[0], &c, 1) != 1) {
+    pid = -1;
+  }
+  close(fds[0]);
+  close(fds[1]);
+  return pid;
+}
+
+static int nice_of(pid_t pid, const char *tid) {
+  char path[128], buf[1024];
+  snprintf(path, sizeof path, "/proc/%d/task/%s/stat", pid, tid);
+  FILE *f = fopen(path, "r");
+  size_t n = f ? fread(buf, 1, sizeof buf - 1, f) : 0;
+  if (f) {
+    fclose(f);
+  }
+  buf[n] = '\0';
+  CTUI_WM_TOP_PROC p = {0};
+  return ctui_wm_top_parse_pid_stat(buf, &p) == 0 ? p.nice : -99;
+}
+
+static void actions(void) {
+  pid_t pid = child();
+  CTUI_TEST_ASSERT(pid > 0, "a child to act on");
+  CTUI_WM_TOP t;
+  ctui_wm_top_init(&t, NULL);
+  ctui_wm_top_sample(&t, 0);
+  const CTUI_WM_TOP_PROC *p = ctui_wm_top_proc(&t, pid);
+  CTUI_TEST_ASSERT(p && p->threads == 2, "found, two threads");
+  unsigned long long start = p ? p->start : 0;
+
+  CTUI_TEST_ASSERT(ctui_wm_top_signal(NULL, pid, start + 1, SIGTERM) == ESRCH &&
+                       kill(pid, 0) == 0,
+                   "another start time: not that process, nothing sent");
+  CTUI_TEST_ASSERT(ctui_wm_top_signal(NULL, 1, 0, SIGTERM) == EINVAL,
+                   "never init");
+  CTUI_TEST_ASSERT(ctui_wm_top_renice(NULL, pid, start, 7) == 0,
+                   "a lower priority");
+  char task[64], tids[2][16] = {"", ""};
+  snprintf(task, sizeof task, "/proc/%d/task", pid);
+  DIR *d = opendir(task);
+  int n = 0;
+  const struct dirent *e;
+  while (d && (e = readdir(d))) {
+    if (e->d_name[0] != '.' && n < 2) {
+      snprintf(tids[n++], sizeof tids[0], "%s", e->d_name);
+    }
+  }
+  if (d) {
+    closedir(d);
+  }
+  CTUI_TEST_ASSERT(n == 2 && nice_of(pid, tids[0]) == 7 &&
+                       nice_of(pid, tids[1]) == 7,
+                   "on every thread, not just the main one");
+  int floor = ctui_wm_top_nice_floor();
+  int r = ctui_wm_top_renice(NULL, pid, start, -5);
+  CTUI_TEST_ASSERT(floor <= -5 ? r == 0 : r == EACCES,
+                   "a higher one only within RLIMIT_NICE (floor %d: %s)",
+                   floor, ctui_wm_top_act_error(r));
+  CTUI_TEST_ASSERT(ctui_wm_top_signal(NULL, pid, start, SIGTERM) == 0,
+                   "TERM to the right process");
+  int status = 0;
+  CTUI_TEST_ASSERT(waitpid(pid, &status, 0) == pid && WIFSIGNALED(status) &&
+                       WTERMSIG(status) == SIGTERM,
+                   "it ended by it");
+  CTUI_TEST_ASSERT(ctui_wm_top_signal(NULL, pid, start, SIGTERM) == ESRCH &&
+                       ctui_wm_top_renice(NULL, pid, start, 5) == ESRCH,
+                   "gone: said so");
+  CTUI_TEST_ASSERT(!strcmp(ctui_wm_top_prio_name(5), "Below Normal") &&
+                       !strcmp(ctui_wm_top_prio_name(-10), "High") &&
+                       !strcmp(ctui_wm_top_prio_name(19), "Low") &&
+                       !strcmp(ctui_wm_top_prio_name(0), "Normal"),
+                   "Task Manager's names");
+  ctui_wm_top_free(&t);
+}
+
 static void real_machine(void) {
   CTUI_WM_TOP t;
   ctui_wm_top_init(&t, NULL);
@@ -623,6 +864,8 @@ int main(void) {
   history();
   arrangement();
   process_rows();
+  tree_rows();
+  actions();
   fixture();
   real_machine();
   return ctui_test_summary();

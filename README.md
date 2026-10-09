@@ -227,8 +227,9 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   status and cmdline once per pid + start time), all under a root the
   tests point at a scratch tree; `hist.c` the histories and the
   network's scale, `arrange.c` the boxes' places, `plist.c` the process
-  rows (filter, sort, the cursor on its pid); `ui/` the screen
-  (docs/top.md)
+  rows (filter, sort, the tree and its folds, the cursor on its pid),
+  `act.c` signals and priorities (pid + start time through a pidfd),
+  `procinfo.c` the Properties' details; `ui/` the screen (docs/top.md)
 - `src/services/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/services/devices.c`: the UDisks2 client (drives, filesystems, mount,
   unmount, safely remove, the plug-in note's text); `src/widgets/devview.c`

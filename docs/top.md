@@ -20,7 +20,7 @@ about 360 processes takes a few milliseconds.
 | CPU | the usage meter, the total's history (green) with the kernel's time (red), each core's history with its load and clock; on the title: the package temperature, the load average, the uptime |
 | Memory | the used share as a meter and a history; used, available, cache (htop's: cached + reclaimable slab - shared), free, swap, zram |
 | Disks | each mounted filesystem with a device under it (btrfs subvolumes once): used as a bar, used / size, read and write per second |
-| Network | one interface (←/→ for the next): received in green, sent in red, on one scale (1-2-5 steps from 1 KiB/s, from the last minute or so's peak); the rates and totals under it |
+| Network | one interface (`i` for the next): received in green, sent in red, on one scale (1-2-5 steps from 1 KiB/s, from the last minute or so's peak); the rates and totals under it |
 | Processes | the table below |
 
 ## The processes
@@ -41,17 +41,61 @@ processes stuck in I/O (`D`) red. The cursor stays on its process while
 the list reorders every tick; when that process ends, it stays on the
 row it was on.
 
+## The tree
+
+`t` shows the processes as a tree: each under its parent, siblings in
+the current order, with guides (`│ ├─ └─`). ← folds a branch (or goes up
+to the parent), → unfolds it (or goes down to the first child). A folded
+branch shows its whole subtree's CPU and memory summed; folds are kept
+while their process runs. With a filter, the matches show with the
+branch above them (dimmed).
+
+## Ending a process, its priority
+
+As in Task Manager: Del ends the process under the cursor (TERM: it may
+save and clean up first), Shift+Del kills it (KILL: at once; asks first,
+Cancel focused). `m` or a right click opens its menu: End Process, Kill,
+Stop, Continue, Hang Up, Interrupt, Set Priority ▸ (High, Above Normal,
+Normal, Below Normal, Low: nice -10, -5, 0, 5, 19), Properties. The
+status line says what happened.
+
+- Only your own processes: another user's are greyed (that needs root).
+- A higher priority than a process has needs root too, unless your
+  `RLIMIT_NICE` allows it (`ulimit -e`); those are greyed.
+- A priority is set on every thread of the process, not only its first.
+- The signal goes to the process the row showed: its pid and start time
+  are checked again right before (through a pidfd), so a process that
+  ended and whose pid was taken by another meanwhile isn't hit.
+
+## Properties
+
+Enter (or a double click) opens a process's Properties window:
+
+| Tab | Shows |
+|---|---|
+| General | its command, program (marked `(deleted)` when the file was replaced, e.g. by an upgrade), folder, user, parent, when it started, state, threads, priority, systemd unit, open files |
+| Performance | its own CPU (on a scale of whole cores) and memory as Task Manager graphs, from the moment the window opened; peak, virtual and swapped memory |
+| I/O | disk bytes read and written, now per second; all bytes and calls (pipes and sockets too) |
+
+←/→ or a click switches tabs, Del or the End Process button ends it,
+Esc / Enter / OK close. When the process ends meanwhile, the window says
+so.
+
 ## Keys
 
 | Key | Does |
 |---|---|
 | ↑ ↓ (j k), PgUp PgDn, Home End | move in the processes |
+| Enter | the process's Properties |
+| Del / Shift+Del | End Process / Kill (asks) |
+| `m`, right click | the process's menu |
+| `t` | the tree on or off; ← → fold and unfold in it |
 | `/` or `f` | filter: part of the name or the command, any case, or a pid; Enter keeps it, Esc clears it |
 | `s` / `S` | sort by the next / previous column |
 | `r` | reverse the order |
 | `u` | your processes only, or everyone's |
 | `1` `2` `3` `4` | the CPU, memory + disks, network, processes boxes on or off |
-| ← → | the network box's interface |
+| `i` / `I` | the network box's next / previous interface |
 | `+` / `-` | a slower / faster tick (for this run) |
 | `?`, F1 | the keys |
 | `q` | quit |

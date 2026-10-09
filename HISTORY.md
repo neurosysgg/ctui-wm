@@ -1914,6 +1914,46 @@ Estimate: a session each.
 
 ## Session log
 
+Session 177, part 3: **ctop c2 built: the tree, Properties, signals
+and priority; user-confirmed ("confirmed working") and committed** (notes/ctop.md "c2
+plan"; the user's calls all as recommended: a 95 Properties window, Task
+Manager's actions, the network's interface on i / I).
+- `plist.c`: the tree (children under parents from ppid, siblings in
+  the sort's order, depth first; an orphan its own root); guides and a
+  ▾/▸ mark into the command cell; folds kept by pid + start (a reused
+  pid isn't folded), a folded branch's CPU and memory summed; a filter
+  keeps its matches' branches (dimmed); ← fold / go to the parent, →
+  unfold / go to the first child.
+- `act.c`: a signal goes by `pidfd_open`, the start time checked through
+  `/proc` while the pidfd pins the pid, then `pidfd_send_signal` (else
+  the check and `kill()`); never pid 1. Priority: `setpriority` on every
+  `/proc/PID/task/*` (on the pid alone it moves only the main thread);
+  Task Manager's names (High -10 ... Low 19); `RLIMIT_NICE` decides what
+  may be raised (the user's is 0: only lowering). EPERM "not yours",
+  EACCES "needs root", ESRCH "already gone".
+- `procinfo.c` (was `details.c`: plugins/vms has a details.h, the
+  shadowing check caught it): exe / cwd links, btime + start, VmPeak /
+  VmHWM / VmSwap, /proc/PID/io's counts, the cgroup's unit, open files.
+- `ui/props.c`: the Properties window (95 dialog frame, sheet tabs,
+  buttons): General, Performance (its own CPU on a whole-cores scale and
+  memory graphs from when it opened), I/O; End Process, OK; follows its
+  process, "This process has ended." when it does. `ui/input.c`: Del /
+  Shift+Del (asks, Cancel focused), `m` / right click: ctui's popmenu
+  with Set Priority ▸ (current one radio-checked, the unreachable
+  greyed), a status-line message for each outcome.
+- Checked: top_test 103/0 (31 new: the tree, folds, guides; signals and
+  renice against a forked child of two threads -- the wrong start time
+  sends nothing, renice reaches both threads, raising is refused without
+  RLIMIT_NICE, TERM ends it, then "gone"; details over the fixture), SAN
+  103/0, full suite 5153/0, deps 0 findings. Live in headless sway +
+  kitty (nt-dark): the menu and its submenu, Low set (nice 19 checked
+  with ps), High refused, Properties' tabs and graphs, End Process from
+  the window ended a test sleep, Shift+Del: Cancel kept it, Kill ended
+  it (a filter on the word also matched my test's own shell, which then
+  got the KILL: the dialog named it; harmless, a lesson for the tests).
+  Seen: nt-dark draws the style's dim colour (greyed menu items, dimmed
+  rows) nearly as the text's -- a look-wide matter, raised with the user.
+
 Session 177, part 2: **ctop c1 built: the screen, user-confirmed
 ("confirmed working") and committed** with ctui 32a28f1 pushed
 (notes/ctop.md "c1 plan"). The user's calls: a process's

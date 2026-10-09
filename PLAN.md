@@ -8,6 +8,18 @@ leaves this file.
 
 ## State (2026-10-09, session 177)
 
+Session 177, part 3 (HISTORY.md): **ctop c2 user-confirmed and
+committed**: the process tree (t, ← → fold), a 95 Properties window
+(General / Performance / I/O), Task Manager's End Process / Kill / menu
+with Set Priority ▸ (pid + start time through a pidfd, every thread
+reniced). **Next: c4, the GPU** (NVML dlopen'd, amdgpu sysfs; c3, the
+look, came with c1), plan first. **Afterwards (the user's ask): the
+look's dim colour in nt-dark** -- greyed menu items (ctui-top's
+unreachable priorities) and dimmed rows (others' processes) render
+nearly as the text does; the style's DIM slot through the look's colour
+filter. Show the user a quick before/after (screenshots, nt-dark and
+win95) when it's done.
+
 Session 177, part 2 (HISTORY.md): **ctop c1 user-confirmed and
 committed** (ctui 32a28f1 pushed): ctui-top's screen in the look (NT
 Task Manager graphs and meters, 95 group boxes, btop's arrangement),

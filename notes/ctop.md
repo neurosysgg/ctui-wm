@@ -163,7 +163,7 @@ AUR), so a bare `ctop` binary could clash if ever packaged.
 |---|---|---|
 | c0 (**built**, session 177) | collectors: cpu (per core, freq, temps), mem/swap, disks (usage + rates), net, processes (cached cmdline/status, pid reuse); fixture tests | M, ~1200 lines |
 | c1 (**built**, session 177) | the screen: boxes, text meters + braille graphs, process table (sort, filter, cursor follows its pid), `?` help, config (interval, boxes) | M, ~1500 lines |
-| c2 | process tree (fold, sums), details pane (one process's graph, memory, I/O, cmdline, cwd/exe), signals + renice with the pid + start-time check | S-M, ~800 lines |
+| c2 (**built**, session 177) | process tree (fold, sums), details pane (one process's graph, memory, I/O, cmdline, cwd/exe), signals + renice with the pid + start-time check | S-M, ~800 lines |
 | c3 | in the look: GRAPH / LEVEL / METER, live images; text stays the fallback | S, ~400 lines, **after v3 step 4** |
 | c4 | GPU: NVML (utilisation, VRAM, temp, power, clocks, per-process VRAM) + amdgpu sysfs | S, ~500 lines |
 | c5 | later, each small: PSI line, a panel `sysmon` widget on the shared collectors, root actions through polkit, cgroup / systemd-unit grouping, mouse on the graphs | S each |
@@ -253,3 +253,35 @@ Testing: hist, braille and plist as plain data; `pty_harness.py` dumps
 of `ctui-top --root=FIXTURE` (a fixture root makes a dump repeatable)
 for the layout at a few sizes, sort, filter and box toggles; live
 against btop side by side.
+
+## c2 plan (session 177; built, see HISTORY.md)
+
+The user's calls, all as recommended: a process's details as a **95
+Properties window**, signals and priority **Task Manager's way**, the
+network's interface on **i / I** (←/→ fold the tree).
+
+- **The tree** (`t`), in plist.c (tested): children under their parent,
+  siblings in the current sort; guides (`│ ├─ └─`) and a fold mark
+  before the command; ← folds (or goes to the parent), → unfolds (or
+  goes to the first child); a folded branch shows its subtree's CPU and
+  memory summed. Folds are kept by pid + start time across ticks. A
+  filter shows the matches with the branch above them.
+- **Actions** (`act.c`, tested against a `sleep` the test starts): a
+  signal goes through `pidfd_open` + `pidfd_send_signal`, after the
+  start time read through the pidfd's pid matches what the row showed
+  (no reused pid hit); a kernel without pidfd: the same check, then
+  `kill()`. Priority is a nice value set on **every thread**
+  (`/proc/PID/task/*`; `setpriority` on the pid alone moves only the
+  main thread, htop's long-standing gap). Task Manager's names: High
+  -10, Above Normal -5, Normal 0, Below Normal 5, Low 19; raising one
+  past RLIMIT_NICE needs root and is greyed. Only your own processes
+  (others' greyed, EPERM said plainly).
+- **Keys**: Del End Process (TERM, no question), Shift+Del Kill (KILL,
+  asks: Cancel focused), `m` / right click the menu: End Process, Kill,
+  Stop, Continue, Hang up, Interrupt, Set Priority ▸, Properties.
+- **Properties** (Enter, `details.c` tested over the fixture tree):
+  General (command, exe, folder, user, parent, started at, state,
+  threads, priority, systemd unit from the cgroup), Performance (its own
+  CPU and memory as Task Manager graphs from the moment it's opened,
+  RSS / swap / peak), I/O (read / written, the syscall counts, rates);
+  End Process and OK buttons; ←/→ or a click switch tabs, Esc closes.

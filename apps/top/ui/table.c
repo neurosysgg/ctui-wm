@@ -63,14 +63,18 @@ static const char *cell(void *ctx, int row, int col, char *s, size_t cap) {
     return s;
   case COL_USER:
     return ctui_wm_top_user(p->uid, NULL);
-  case COL_CPU:
-    if (p->cpu < 0) {
+  case COL_CPU: {
+    /* a folded branch: its sum */
+    double cpu = g_pl.tree && row < g_pl.count ? g_pl.info[row].cpu : p->cpu;
+    if (cpu < 0) {
       return "";
     }
-    snprintf(s, cap, p->cpu >= 10 ? "%.0f" : "%.1f", p->cpu);
+    snprintf(s, cap, cpu >= 10 ? "%.0f" : "%.1f", cpu);
     return s;
+  }
   case COL_MEM:
-    ctui_wm_top_bytes((double)p->rss, s, cap);
+    ctui_wm_top_bytes(g_pl.tree ? (double)g_pl.info[row].rss : (double)p->rss,
+                      s, cap);
     return s;
   case COL_THR:
     snprintf(s, cap, "%d", p->threads);
@@ -87,12 +91,18 @@ static const char *cell(void *ctx, int row, int col, char *s, size_t cap) {
   case COL_STATE:
     snprintf(s, cap, "%c", p->state);
     return s;
-  case COL_CMD:
+  case COL_CMD: {
+    char guides[192];
+    ctui_wm_top_plist_guides(&g_pl, row, guides, sizeof guides);
     if (!p->cmdline[0]) {
-      snprintf(s, cap, "[%s]", p->comm);
-      return s;
+      snprintf(s, cap, "%s[%s]", guides, p->comm);
+    } else if (guides[0]) {
+      snprintf(s, cap, "%s%s", guides, p->cmdline);
+    } else {
+      return p->cmdline;
     }
-    return p->cmdline;
+    return s;
+  }
   default:
     return "";
   }
@@ -108,7 +118,8 @@ static unsigned char row_fg(void *ctx, int row) {
   if (p->state == 'Z' || p->state == 'D') {
     return CTUI_COLOR_RED;
   }
-  if (p->kthread || p->uid != g_pl.uid) {
+  if (p->kthread || p->uid != g_pl.uid ||
+      (g_pl.tree && !g_pl.info[row].match)) {
     return g_sh.style.dim_fg;
   }
   return 0;
