@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 180: **Cider c0: its API checked live** (notes/cider.md "c0";
+nothing built, no command sent to Cider).
+- The user approved a token (playback queue library audio), kept in
+  `~/.local/state/ctui-mus/cider.token`; every read-only v2 GET,
+  run-v3/turbo, the v2 amapi routes and 2 min of socket.io events (the
+  user driving Cider) recorded to `~/.cache/ctui-mus/cider-c0/` (the
+  user's library: outside the repo).
+- Differs from session 178's bundle read: Cider binds 127.0.0.1 (not
+  0.0.0.0); a scoped `/api/v2/amapi` (search, catalog, raw) replaces
+  run-v3 for us; `/api/v2/playlists` writes Apple playlists after all
+  (snapshotted, rate-limited); a `lyrics` scope; library pages cap at
+  100; a bad token's error is a bare string; `nowPlayingItemDidChange`
+  lacks the shuffle/repeat/flavor the catalogue lists; time events
+  carry an `anchor` for local interpolation; a volume drag sends ~200
+  events.
+- engine.io polling from plain HTTP confirmed (handshake, `40`, pings
+  every 25 s, 1-2 packets per poll).
+
 Session 179: **ctui-top's last GUI pass: the boxes sunk into the face**
 (the user: the panels more visibly separate, the look's sunken edge).
 - Before: 95 group boxes (an etched groove); in nt-dark the groove is

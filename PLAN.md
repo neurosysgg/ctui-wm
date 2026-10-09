@@ -6,7 +6,12 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-09, session 179)
+## State (2026-10-09, session 180)
+
+Session 180 (HISTORY.md): **Cider c0 done**: the API checked live with
+a token the user approved, replies and events recorded
+(notes/cider.md "c0"). Next for Cider: c1, the client in ctui-mus
+(the user's go). **Next: the user's pick.**
 
 Session 179 (HISTORY.md): **ctui-top's boxes sunk into the face**,
 user-confirmed and committed: each panel a well with 95's 2 px client
@@ -2835,6 +2840,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   ctui-mus as a second player behind a front (not a MUS_SOURCE): c0
   (the user, live) .. c4, ~3-4 sessions. Open: build it or not, c4's
   visualizer capture, a firewall rule for 10767.
+  Session 180: c0 done (live; 127.0.0.1 only, v2 amapi + playlist
+  writes found). Next c1; open: lyrics scope, c4.
 - Streaming mode (the user, notes/streaming-mode.md): know when the
   screen is being captured and react (quiet notifications/OSD, hide
   sensitive widgets): portal ScreenCast sessions or an idle-inhibit

@@ -10,11 +10,87 @@ of that section's facts were wrong (below).
 Source: the installed bundle (`/usr/lib/cider/resources/app.asar`,
 `.vite/build/main-*.js`: the Fastify server, its route table and
 handlers; `spa/assets/`: the renderer side), read in session 178.
-Cider wasn't running, so nothing here is checked live yet (c0 below).
+Cider wasn't running then; **c0 checked it live in session 180** (next
+section; where it disagrees with the rest of this note, c0 wins).
 Cider ships its own reference for the v2 API inside the bundle and
 serves it at `GET /api/v2/events/catalog`: scopes, the token request,
 every socket event and its payload. Of everything here, that's the part
 most likely to stay current.
+
+## c0: checked live (session 180, Cider 4.0.9.1)
+
+The user approved a token (`auth/request`, scopes playback queue
+library audio; kept in `~/.local/state/ctui-mus/cider.token`, 0600).
+Every read-only v2 GET, run-v3 / run-v3turbo, the new v2 amapi routes
+and a 2-minute socket.io session (the user playing, skipping, seeking,
+dragging the volume, toggling shuffle) were recorded into
+`~/.cache/ctui-mus/cider-c0/` (outside the repo: it's the user's
+library; c1 trims fixtures from it; `eio_record.py` there is the
+polling recorder). No command was sent. What's different from the
+study:
+
+- **Bound to `127.0.0.1:10767`**, not 0.0.0.0 (`ss -ltnp`). The LAN
+  can't reach it; the firewall question below is moot as configured.
+- **More API than the bundle read showed** (the catalogue's own list;
+  `client/info` says API `version 2.0.0`):
+  - **`/api/v2/amapi/*`** (scope `library`): `search?term=&types=
+    &limit=1-25`, `catalog/:type/:id`, `raw/v1/...` (any v1 GET,
+    `$STOREFRONT` substituted). Replies `{"data": <Apple's JSON>}`;
+    Apple's errors as `AMAPI_ERROR` with Apple's status, ours as 400
+    `INVALID_REQUEST`. **Use this instead of run-v3**: scoped, real
+    HTTP statuses, no storefront lookup. run-v3 still works
+    (storefront `de`; an Apple error comes back as HTTP 200 with
+    `{"data": {"errors": [...]}}`, no inner `data` array); run-v3turbo
+    returns **`{"data": [...]}`, a bare merged array**.
+  - **`/api/v2/playlists/*`** (scope `library`): library **writes**
+    after all -- create, rename, append / remove / replace / move
+    tracks, each write snapshotted first ("Playlist Time Machine",
+    `GET .../history`, `POST .../history/restore`), 10 writes / 60 s per
+    token, no DELETE of a playlist, catalogue songs need
+    `allowLibraryImport: true`. Event `libraryStatus.playlistChanged`.
+    So ctui-mus's playlist editing *can* reach Apple playlists (c3).
+  - **`lyrics`** scope (`/api/v2/lyrics/*`: current track, per song,
+    translations); not in our token (403 `INSUFFICIENT_SCOPE`), a new
+    token request adds it. v1 `/api/v1/lyrics/:id` wants a Cider-account
+    bearer (401): not for us.
+  - `audio/capture` (Windows host only: `supported: false` here),
+    `audio/normalization` (`enabled`, `targetLufs` -14),
+    listening-mode `cozy`.
+- **Error shapes vary**: v2 is `{"error": {"code", "message"}}`, but a
+  bad token is **`{"error": "UNAUTHORIZED_APP_TOKEN"}` (a string)**
+  with 403; an unknown v2 path is the plain text `File not found`. The
+  client takes the status first, the body second.
+- Library pages cap at **100** (`limit` 1-100; 400 above), not 200.
+  `queue` is `{data: {items, position}, meta}`, each item `{track:
+  {id, type, href, attributes}, source, containerContext}`;
+  `containerContext.artwork.url` still has `{w}x{h}` in it (everything
+  else comes sized). Library ids are `i.` / `l.` / `p.` / `r.`.
+- `GET /playback` said `state: "stopped"` while `/playback/state` said
+  `paused` (the same moment, nothing playing yet): trust
+  `/playback/state` and the events.
+- Times: GETs ~1 ms, amapi / run-v3 0.2-0.4 s, run-v3turbo of a library
+  0.85 s.
+- **socket.io over polling works as planned**: handshake
+  `0{"sid","upgrades":["websocket"],"pingInterval":25000,
+  "pingTimeout":20000,"maxPayload":1000000}`, POST `40` answers `ok`,
+  the first poll brings `40{"sid":...}` and `42["message","Hello from
+  server"]` (skip it). Then 1-2 packets per poll, at most 3.7 KB, a
+  ping (`2`) every 25 s. No token needed, as read.
+- Events seen: `playbackTimeDidChange` at **1 Hz** while playing (it
+  stops when paused) with a new **`anchor`** (`startEpochMs`,
+  `endEpochMs`, `currentTime`, `duration`, `timestamp`): enough to
+  interpolate the position locally between events.
+  `playerStatus.volumeDidChange` is a bare number, **~200 events for
+  one slider drag** (coalesce: keep the last). `shuffleModeDidChange`
+  a bare 0/1. `nowPlayingItemDidChange` carries the whole song's
+  attributes plus `artistUrl` -- but **not** the `shuffleMode`,
+  `repeatMode`, `flavor`, `inLibrary` the catalogue promises (read
+  those from their own events / GETs). `playbackStateDidChange` comes
+  with the track's attributes and repeats `playing` several times
+  around a skip. `queueChanged` `{position, total}`, `smartQueueChanged`
+  with a status `message` while Cider analyses tracks.
+  `nowPlayingStatusDidChange` `{inLibrary, inFavorites}` (16 in 2 min).
+  Not seen (nobody did them): repeat, transitions, quality.
 
 ## How it works inside
 
@@ -271,10 +347,10 @@ struct and one command queue (DESIGN.md's boundary). So:
 
 | Step | What | Size |
 |---|---|---|
-| c0 | **The user, live**: Cider running, a token approved through `auth/request` (a curl), then `events/catalog`, `playback`, `queue`, one library page, one run-v3 search, and a polling session's events recorded. Settles the shapes and the lyrics question. | ~0.25 |
-| c1 | `src/remote/cider.c` (v2 + run-v3 + auth request, JSON -> structs) + the engine.io poller + `tools/cider_fake.py`; tests against recorded replies; fuzz the packet parser | ~1 (~700 lines + tests) |
+| c0 | **Done (session 180)**. The user, live: Cider running, a token approved through `auth/request` (a curl), then `events/catalog`, `playback`, `queue`, one library page, one run-v3 search, and a polling session's events recorded. Settles the shapes and the lyrics question. | ~0.25 |
+| c1 | `src/remote/cider.c` (v2 + v2 amapi + auth request, JSON -> structs) + the engine.io poller + `tools/cider_fake.py`; tests against recorded replies; fuzz the packet parser | ~1 (~700 lines + tests) |
 | c2 | The front (player-core / Cider behind one face), now playing + transport + seek + volume + cover from Cider; the "not running" / token states | ~1 |
-| c3 | Panels: library tree, search, Cider queue, love/add | ~1-1.5 |
+| c3 | Panels: library tree, search, Cider queue, love/add; Apple playlist edits through `/api/v2/playlists` (optional) | ~1-1.5 |
 | c4 | (optional) PipeWire capture of Cider's node for the visualizers | ~0.5-1 |
 
 **About 3-4 sessions in all** (c4 extra). That's more than
@@ -301,4 +377,7 @@ Risks:
 - Whether to build it, and when (mus_overhaul.md m8 parks providers
   "until the need arises").
 - The visualizer capture (c4): wanted or not.
-- A firewall rule for port 10767: the user's machine, the user's call.
+- A firewall rule for port 10767: moot while Cider binds 127.0.0.1
+  (c0); only if that changes.
+- Lyrics: a new token with the `lyrics` scope if ctui-mus is to show
+  them (c0 found the route).
