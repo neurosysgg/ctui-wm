@@ -290,8 +290,12 @@ static void button(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
   char t[64];
   snprintf(t, sizeof t, drawn ? "%s" : "[ %s ]", label);
   int tw = ctui_utf8_width(t);
-  ctui_widget_puts_cut(self, comp, row, col + (cols - tw) / 2, t, cols,
-                       off ? st()->dim_fg : st()->fg, st()->bg);
+  /* off: faint, as ctui marks what can't be chosen (the look greys it) */
+  CTUI_CELL pen = {.fg = off ? st()->dim_fg : st()->fg,
+                   .bg = st()->bg,
+                   .attr = off ? CTUI_ATTR_DIM : 0};
+  ctui_widget_puts_cut_cell(self, comp, row, col + (cols - tw) / 2, t, cols,
+                            &pen);
 }
 
 void ctui_wm_top_props_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {

@@ -8,11 +8,11 @@ leaves this file.
 
 ## State (2026-10-09, session 177)
 
-Session 177, part 4 (HISTORY.md): **ctop c4 user-confirmed and
-committed**: the GPU box beside the CPU (NVML dlopen'd, amdgpu sysfs), a
-GPU column, `g` / 5. **Next: the look's dim colour** (below, with a
-before/after), then ctop's c5 pile (the panel `sysmon` widget, PSI line,
-polkit, ...) or the user's pick.
+Session 177, part 5 (HISTORY.md): **greyed items in the look fixed,
+user-confirmed and committed** (ctui ea26cc3 pushed; faint = off: ctui's popmenu / form mark it, the look's re-inking greys
+it; before/after shown). Part 4: **ctop c4 user-confirmed and
+committed** (the GPU box, a GPU column). **Next: ctop's c5 pile** (the
+panel `sysmon` widget, PSI line, polkit, ...) or the user's pick.
 
 Session 177, part 3 (HISTORY.md): **ctop c2 user-confirmed and
 committed**: the process tree (t, ← → fold), a 95 Properties window

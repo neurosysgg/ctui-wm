@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 177, part 5: **greyed items in the look, user-confirmed and
+committed** with ctui ea26cc3 pushed (the user's ask after c2:
+ctui-top's unreachable priorities looked like the rest). Cause:
+`under_recolour()` (src/app/appshell_look.c) re-inks the text over a
+control drawn under it (a menu's frame, a dialog, a button) in the
+look's text colour, the style's dim colour included -- its comment
+promised the disabled colour, the code never had it, and dim means
+"secondary" as often as "off" (a menu's keys, Properties' labels), so
+mapping all dim to grey would have greyed those too. Fix: ctui
+(ea26cc3) draws an OFF popmenu item and a form's disabled row label
+faint too (`CTUI_ATTR_DIM`, SGR 2: greyed in any terminal); the
+re-inking gives faint cells the look's DISABLED colour (nt-dark
+#5a5a5a on #3a3a3a, win95 #808080 on silver) and drops the faint;
+ctui-top's disabled End Process button the same pen. Before/after
+screenshots (nt-dark and win95) shown to the user. Tests: ctui 939/0
+(2 new), appshell_test 1 new, full suite 5165/0; ctui-mus 1228/0, dumps
+identical.
+
 Session 177, part 4: **ctop c4 built: the GPU; user-confirmed
 ("confirmed working") and committed** (notes/ctop.md "c4 plan"; the user's calls as
 recommended: the box beside the CPU, a GPU column).

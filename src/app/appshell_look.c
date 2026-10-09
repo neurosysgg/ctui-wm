@@ -116,7 +116,8 @@ static int under_kept(const CTUI_COMPOSITOR *comp, const CTUI_DRAWN_PUT *p,
 /* the text over a button, a field or a panel in the look's ink: the
  * terminal's own would be on the look's face (a dark terminal's light text
  * on 95's silver). The style's plain and dim text become the note's role
- * (the look's text; its disabled marks on something off); other colours
+ * (the look's text), faint text (ctui's mark of something off: a menu
+ * item that can't be chosen) the look's disabled colour; other colours
  * (an error's) and cells with a background of their own (an entry's
  * cursor) stay, and so do cells inked already: the innermost control's
  * ink wins (under_end goes from the last put). */
@@ -139,10 +140,17 @@ static void under_recolour(CTUI_COMPOSITOR *comp, const CTUI_DRAWN_PUT *p,
            !(k->title && cell->fg == g_under.title))) {
         continue;
       }
+      /* something off (drawn faint: a menu item that can't be chosen)
+       * in the look's disabled colour, which greys it already */
+      const unsigned char *rgb = ink;
+      if ((cell->attr & CTUI_ATTR_DIM) && k->ink == CTUI_LOOK_TEXT) {
+        rgb = l->color[CTUI_LOOK_DISABLED];
+        cell->attr &= (unsigned char)~CTUI_ATTR_DIM;
+      }
       cell->color_mode = CTUI_COLOR_MODE_RGB_FG;
-      cell->fg_r = ink[0];
-      cell->fg_g = ink[1];
-      cell->fg_b = ink[2];
+      cell->fg_r = rgb[0];
+      cell->fg_g = rgb[1];
+      cell->fg_b = rgb[2];
     }
   }
 }

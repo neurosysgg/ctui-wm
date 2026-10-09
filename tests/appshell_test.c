@@ -204,6 +204,10 @@ static void chrome_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (ctui_wm_appshell_control(g_csh, self, comp, 5, 6, 6, &off, st->bg)) {
     ctui_widget_puts(self, comp, 5, 6, " Undo ", st->fg, st->bg);
   }
+  /* in the window: an item that's off (faint), a dim hint beside it */
+  CTUI_CELL faint = {.fg = st->dim_fg, .bg = st->bg, .attr = CTUI_ATTR_DIM};
+  ctui_widget_puts_cell(self, comp, 4, 6, "Remove", (size_t)-1, &faint);
+  ctui_widget_puts(self, comp, 4, 20, "Del", st->dim_fg, st->bg);
   g_drawn[5] = ctui_wm_appshell_groove(self, 9, 0, self->w);
   g_picto[0] = ctui_wm_appshell_picto(self, comp, 6, 1, 4, CTUI_LOOK_PICTO_DOT,
                                       1, 1, 0, 0xd02020L, "\xe2\x97\x8f",
@@ -254,6 +258,11 @@ static void test_chrome(CTUI_WM_APPSHELL *sh) {
   CTUI_TEST_ASSERT(role_ink(&cell[0 * cols + 2], l, CTUI_LOOK_TEXT) &&
                        role_ink(&cell[0 * cols + 8], l, CTUI_LOOK_TEXT),
                    "the tabs' labels in the look's text");
+  CTUI_TEST_ASSERT(role_ink(&cell[4 * cols + 6], l, CTUI_LOOK_DISABLED) &&
+                       !(cell[4 * cols + 6].attr & CTUI_ATTR_DIM) &&
+                       role_ink(&cell[4 * cols + 20], l, CTUI_LOOK_TEXT),
+                   "something off (faint) in the look's disabled colour, no "
+                   "longer faint; a dim hint in its text");
   CTUI_TEST_ASSERT(g_picto[0] == 2 && g_picto[1] == 2 &&
                        ctui_test_cell(screen, 6, 1) == 0x10EEEE &&
                        ctui_test_cell(screen, 6, 2) == 0x10EEEE &&
