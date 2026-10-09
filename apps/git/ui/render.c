@@ -201,10 +201,9 @@ int ctui_wm_git_repo_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
   if (col != 0 || !r->kids || !ctui_drawn_on() || w < in + 2) {
     return 0;
   }
-  ctui_wm_appshell_picto(self, comp, line, x + in, 2, CTUI_LOOK_PICTO_EXPANDER,
-                         r->open, 1, 0, -1,
-                         r->open ? "\xe2\x96\xbe" : "\xe2\x96\xb8",
-                         pen->fg, pen->bg);
+  ctui_wm_appshell_picto(
+      self, comp, line, x + in, 2, CTUI_LOOK_PICTO_EXPANDER, r->open, 1, 0, -1,
+      r->open ? "\xe2\x96\xbe" : "\xe2\x96\xb8", pen->fg, pen->bg);
   return in + 2;
 }
 

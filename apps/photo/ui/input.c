@@ -29,7 +29,6 @@ typedef enum {
 
 static DRAG g_drag;
 static int g_drag_i;
-static int g_last_px, g_last_py;  /* the pointer's last pixel */
 static double g_pan_cx, g_pan_cy; /* the view's centre at the press */
 static int g_pan_px, g_pan_py;
 int g_undo_toggled; /* Ctrl+Z just undid: again redoes */
@@ -621,8 +620,6 @@ int ctui_wm_photo_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
   int px = m->px >= 0 ? m->px : m->col * g_cw + g_cw / 2;
   int py = m->py >= 0 ? m->py : m->row * g_ch + g_ch / 2;
-  g_last_px = px;
-  g_last_py = py;
   if (ctui_wm_photo_raw_open() || ctui_wm_photo_dlg_open() ||
       g_menus.open >= 0) {
     pointer("default");

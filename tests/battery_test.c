@@ -225,9 +225,8 @@ int main(void) {
 
   /* --- one row --- */
   screen = render(&bv, 1, 40);
-  CTUI_TEST_ASSERT(
-      ctui_test_row_contains(screen, 0, "🔋 80%⚡  ⌨ high  🖱 55%"),
-      "one row: every battery, ⚡ while charging");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "🔋 80%⚡  ⌨ high  🖱 55%"),
+                   "one row: every battery, ⚡ while charging");
   ctui_screen_free(screen);
   drawn_begin();
   screen = render(&bv, 1, 40);

@@ -284,10 +284,10 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       ctui_widget_puts_cell(&row, comp, r, indent + 1, label, (size_t)-1, &c);
     }
     if (sr->kind == SRC_STAR || sr->kind == SRC_FOLDER) {
-      ctui_wm_appshell_picto(
-          &row, comp, r, indent + 1, room,
-          sr->kind == SRC_STAR ? CTUI_LOOK_PICTO_STAR : CTUI_LOOK_PICTO_EXPANDER,
-          !folded, 1, 0, -1, NULL, fg, bg);
+      ctui_wm_appshell_picto(&row, comp, r, indent + 1, room,
+                             sr->kind == SRC_STAR ? CTUI_LOOK_PICTO_STAR
+                                                  : CTUI_LOOK_PICTO_EXPANDER,
+                             !folded, 1, 0, -1, NULL, fg, bg);
     }
     if (cw && w - cw - 1 > indent) {
       int x = w - cw - 1;

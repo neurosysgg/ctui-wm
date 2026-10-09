@@ -31,7 +31,6 @@ static void unreg(void *d, struct wl_registry *r, uint32_t n) {
   (void)n;
 }
 static const struct wl_registry_listener RL = {reg, unreg};
-static uint32_t t0;
 static uint32_t now(void) {
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -65,7 +64,6 @@ int main(int argc, char **argv) {
   }
   struct zwlr_virtual_pointer_v1 *p =
       zwlr_virtual_pointer_manager_v1_create_virtual_pointer(mgr, seat);
-  t0 = now();
 #define MOVE(x, y)                                                             \
   do {                                                                         \
     zwlr_virtual_pointer_v1_motion_absolute(p, now(), (x), (y), W, H);         \

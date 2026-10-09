@@ -209,12 +209,12 @@ static void chrome_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   ctui_widget_puts_cell(self, comp, 4, 6, "Remove", (size_t)-1, &faint);
   ctui_widget_puts(self, comp, 4, 20, "Del", st->dim_fg, st->bg);
   g_drawn[5] = ctui_wm_appshell_groove(self, 9, 0, self->w);
-  g_picto[0] = ctui_wm_appshell_picto(self, comp, 6, 1, 4, CTUI_LOOK_PICTO_DOT,
-                                      1, 1, 0, 0xd02020L, "\xe2\x97\x8f",
-                                      st->fg, st->bg);
-  g_picto[1] = ctui_wm_appshell_picto(self, comp, 6, 34, 4,
-                                      CTUI_LOOK_PICTO_EXPANDER, 0, 1, 0, -1,
-                                      NULL, st->fg, st->bg);
+  g_picto[0] =
+      ctui_wm_appshell_picto(self, comp, 6, 1, 4, CTUI_LOOK_PICTO_DOT, 1, 1, 0,
+                             0xd02020L, "\xe2\x97\x8f", st->fg, st->bg);
+  g_picto[1] =
+      ctui_wm_appshell_picto(self, comp, 6, 34, 4, CTUI_LOOK_PICTO_EXPANDER, 0,
+                             1, 0, -1, NULL, st->fg, st->bg);
 }
 
 static void test_chrome(CTUI_WM_APPSHELL *sh) {

@@ -218,11 +218,9 @@ void ctui_wm_mail_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         .fg = fg, .bg = bg, .attr = f->unseen > 0 || open ? CTUI_ATTR_BOLD : 0};
     int room = w - indent - (cw ? cw + 2 : 1);
     if (ctui_drawn_on() && room > 3 + 4 &&
-        ctui_wm_appshell_picto(&row, comp, r, indent, room, folder_picto(f),
-                               open, 1, 0,
-                               f->special == CTUI_WM_MAIL_F_JUNK ? JUNK_RED
-                                                                 : -1,
-                               NULL, fg, bg)) {
+        ctui_wm_appshell_picto(
+            &row, comp, r, indent, room, folder_picto(f), open, 1, 0,
+            f->special == CTUI_WM_MAIL_F_JUNK ? JUNK_RED : -1, NULL, fg, bg)) {
       indent += 3; /* and a space */
       room -= 3;
     }
@@ -261,7 +259,8 @@ static const char *mark(const CTUI_WM_MAIL_SUMMARY *m, CTUI_LOOK_PICTO *p) {
     CTUI_LOOK_PICTO picto;
     const char *glyph;
   } MARKS[] = {
-      {CTUI_WM_MAIL_SEEN, CTUI_LOOK_PICTO_ENVELOPE, "\xe2\x97\x8f"}, /* unless */
+      {CTUI_WM_MAIL_SEEN, CTUI_LOOK_PICTO_ENVELOPE,
+       "\xe2\x97\x8f"}, /* unless */
       {CTUI_WM_MAIL_FLAGGED, CTUI_LOOK_PICTO_STAR, "\xe2\x98\x85"},
       {CTUI_WM_MAIL_ANSWERED, CTUI_LOOK_PICTO_REPLY, "\xe2\x86\xa9"},
       {CTUI_WM_MAIL_FORWARDED, CTUI_LOOK_PICTO_FORWARDED, "\xe2\x86\x92"},

@@ -17,7 +17,6 @@ static CTUI_STYLE g_blur;
 static int g_iw, g_ih;
 static CTUI_BORDER g_frame;
 static int g_table_x, g_table_w, g_pv_x;
-static int g_buttons_w;
 
 static void dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_dlg.open) {
@@ -336,7 +335,6 @@ static void chooser_footer(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   snprintf(accept, sizeof accept, "[ %s ]", ctui_wm_files_ui_accept_label());
   const char *cancel = "[ Cancel ]";
   int aw = ctui_utf8_width(accept), cw = ctui_utf8_width(cancel);
-  g_buttons_w = aw + cw + 3;
   g_cancel_x = self->w - cw - 1;
   g_accept_x = g_cancel_x - aw - 2;
   /* in the look raised buttons over the same cells, the label alone */

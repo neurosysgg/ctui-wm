@@ -841,8 +841,8 @@ char *ctui_wm_config_read(const char *path) { return read_file(path); }
 /* ctui-top's "top" (apps/top/plist.h has the sort names too) */
 static int check_top(const CTUI_JSON *top, char *why, size_t cap) {
   static const char *const boxes[] = {"cpu", "mem", "net", "procs", "gpu"};
-  static const char *const sorts[] = {"pid",  "user", "cpu", "mem", "threads",
-                                      "io",   "name", "gpu"};
+  static const char *const sorts[] = {"pid",     "user", "cpu",  "mem",
+                                      "threads", "io",   "name", "gpu"};
   if (!top) {
     return 0;
   }

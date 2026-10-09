@@ -642,10 +642,9 @@ static void tree_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     int x = g_find[0] ? 1 : 1 + 2 * e->depth;
     if (e->type == CTUI_WM_GH_DIR) {
-      ctui_wm_appshell_picto(self, comp, r, x, 2, CTUI_LOOK_PICTO_EXPANDER,
-                             e->open, 1, 0, -1,
-                             e->open ? "\xe2\x96\xbe" : "\xe2\x96\xb8",
-                             sel ? fg : st->dim_fg, bg);
+      ctui_wm_appshell_picto(
+          self, comp, r, x, 2, CTUI_LOOK_PICTO_EXPANDER, e->open, 1, 0, -1,
+          e->open ? "\xe2\x96\xbe" : "\xe2\x96\xb8", sel ? fg : st->dim_fg, bg);
     }
     x += 2;
     char size[32] = "";

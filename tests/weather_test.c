@@ -260,15 +260,14 @@ int main(void) {
           ctui_test_row_contains(screen, 1, "☁ 17°C  Overcast") &&
           ctui_test_row_contains(screen, 2, "feels 15°  💧50%  4 km/h SW"),
       "header, conditions and details");
-  CTUI_TEST_ASSERT(
-      !ctui_test_row_contains(screen, 3, "Today") &&
-          ctui_test_row_contains(screen, 4, "Today ☁   6°  20°") &&
-          !ctui_test_row_contains(screen, 4, "%") &&
-          ctui_test_row_contains(screen, 5, "Thu   🌦  13°  16°") &&
-          ctui_test_row_contains(screen, 5, "83%") &&
-          ctui_test_row_contains(screen, 7, "Sat   🌧   0°  20°") &&
-          ctui_test_row_contains(screen, 8, "Sun   🌩  10°  24°"),
-      "a gap, then the days with weekdays and probabilities");
+  CTUI_TEST_ASSERT(!ctui_test_row_contains(screen, 3, "Today") &&
+                       ctui_test_row_contains(screen, 4, "Today ☁   6°  20°") &&
+                       !ctui_test_row_contains(screen, 4, "%") &&
+                       ctui_test_row_contains(screen, 5, "Thu   🌦  13°  16°") &&
+                       ctui_test_row_contains(screen, 5, "83%") &&
+                       ctui_test_row_contains(screen, 7, "Sat   🌧   0°  20°") &&
+                       ctui_test_row_contains(screen, 8, "Sun   🌩  10°  24°"),
+                   "a gap, then the days with weekdays and probabilities");
   /* 34 cols: the graph fills cols 19-28, 10 cells of 2-3 hours each */
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 4, "20°  ") &&
                        ctui_test_row_contains(screen, 4, " ▁▁█") &&

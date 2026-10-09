@@ -16,13 +16,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int g_changes;
-static void count_change(CTUI_WM_TRAY *t, void *userdata) {
-  (void)t;
-  (void)userdata;
-  g_changes++;
-}
-
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->w = comp->cols;
   self->h = comp->rows;
@@ -81,7 +74,6 @@ int main(void) {
   /* --- the store --- */
   CTUI_WM_TRAY t;
   ctui_wm_tray_init(&t);
-  t.changed = count_change;
   CTUI_WM_TRAY_ITEM *fw = ctui_wm_tray_add(&t, ":1.85/StatusNotifierItem");
   ctui_wm_tray_set(fw, "Title", "Firewall \"public\"");
   ctui_wm_tray_set(fw, "Id", "firewall-applet");
@@ -200,7 +192,6 @@ int main(void) {
   ctui_screen_free(screen);
 
   /* --- removal --- */
-  g_changes = 0;
   CTUI_TEST_ASSERT(ctui_wm_tray_remove(&t, ":1.100/org/ayatana/"
                                            "NotificationItem/steam") == 0 &&
                        t.count == 3 && ctui_wm_tray_remove(&t, "nope") == -1,

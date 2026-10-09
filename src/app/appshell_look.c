@@ -474,14 +474,13 @@ int ctui_wm_appshell_picto(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                            int col, int max_w, CTUI_LOOK_PICTO p, int value,
                            int max, int off, long tint, const char *text,
                            unsigned char fg, unsigned char bg) {
-  CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_PICTO,
-                         .picto = p,
-                         .value = value,
-                         .max = max,
-                         .flags = (off ? CTUI_LOOK_CTL_OFF : 0) |
-                                  CTUI_LOOK_CTL_BARE,
-                         .tint = tint < 0 ? 0
-                                          : (uint32_t)tint | CTUI_LOOK_CTL_TINT};
+  CTUI_LOOK_CONTROL c = {
+      .kind = CTUI_LOOK_CTL_PICTO,
+      .picto = p,
+      .value = value,
+      .max = max,
+      .flags = (off ? CTUI_LOOK_CTL_OFF : 0) | CTUI_LOOK_CTL_BARE,
+      .tint = tint < 0 ? 0 : (uint32_t)tint | CTUI_LOOK_CTL_TINT};
   return ctui_drawn_or_text(self, comp, row, col, ctui_drawn_on() ? &c : NULL,
                             CTUI_DRAWN_PICTO_COLS, text, max_w, fg, bg);
 }

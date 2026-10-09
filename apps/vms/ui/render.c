@@ -575,8 +575,7 @@ void ctui_wm_vms_pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     snprintf(buf, sizeof buf, "%3.0f%%", vm->rates.cpu);
     line(self, comp, &row, "CPU", buf, 0);
     int gw = self->w - 16;
-    if (gw > 4 && !drawn_graph(self, comp, &row, gw, vm) &&
-        row - 1 < self->h) {
+    if (gw > 4 && !drawn_graph(self, comp, &row, gw, vm) && row - 1 < self->h) {
       graph(self, comp, row - 1, 16, gw, vm);
     }
     ctui_wm_vms_human((double)vm->mem_kib * 1024, 1, a, sizeof a);
@@ -752,8 +751,8 @@ int ctui_wm_vms_snap_cell_icon(void *ctx, int row, int col, CTUI_WIDGET *self,
   if (col != 0 || !sn->current || !ctui_drawn_on() || w < in + 2) {
     return 0;
   }
-  ctui_wm_appshell_picto(self, comp, line, x + in, 2, CTUI_LOOK_PICTO_DOT, 0,
-                         0, 0, -1, "\xe2\x97\x8f", pen->fg, pen->bg);
+  ctui_wm_appshell_picto(self, comp, line, x + in, 2, CTUI_LOOK_PICTO_DOT, 0, 0,
+                         0, -1, "\xe2\x97\x8f", pen->fg, pen->bg);
   return in + 2; /* the text's indent drawn here */
 }
 
@@ -765,8 +764,7 @@ const char *ctui_wm_vms_snap_cell(void *ctx, int row, int col, char *scratch,
   case 0: {
     int indent = sn->depth > 8 ? 8 : sn->depth;
     snprintf(scratch, cap, "%*s%s%s", indent * 2, "",
-             sn->current && !ctui_drawn_on() ? "\xe2\x97\x8f " : "",
-             sn->name);
+             sn->current && !ctui_drawn_on() ? "\xe2\x97\x8f " : "", sn->name);
     return scratch;
   }
   case 1:
