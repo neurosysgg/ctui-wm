@@ -3,8 +3,8 @@
 What it would take for the river WM's frames (`plugins/river/frame.c`,
 `titlebar.c`) to be drawn in the config's `"look"` (nt-dark for the
 user): NT's window frame, caption and caption buttons, the way round 3
-(gui_overhaul.md) did the bars, tray, popups and tab strip. Nothing
-built.
+(gui_overhaul.md) did the bars, tray, popups and tab strip. Step 1
+built (session 181).
 
 **The user's calls (session 171): opt-in (`"wm": {"frames": "look"}`),
 solid captions (NT4's, no gradient).** Today's macOS lights stay the
@@ -61,7 +61,8 @@ change).
 
 ## What it takes
 
-**1. ctui: three glyphs** (ctui work: `../ctui`, tests, PROGRESS.md,
+**1. ctui: three glyphs** -- done (session 181, ctui c6d103a). (ctui
+work: `../ctui`, tests, PROGRESS.md,
 push, bump, ctui-mus check). `CTUI_LOOK_GLYPH_MINIMIZE` (_),
 `_MAXIMIZE` (□), `_RESTORE` (two □), appended to `CTUI_LOOK_GLYPH`;
 `CLOSE` (✕) exists. Then a caption button is a plain

@@ -1914,6 +1914,25 @@ Estimate: a session each.
 
 ## Session log
 
+Session 181 (2026-10-09): **housekeeping, then window frames step 1.**
+- The docs swept for what's open (PLAN.md, the studies' "Open"); the
+  user picked housekeeping first, then window frames.
+- The uncommitted tree sorted into four commits: the kitty fork rebased
+  onto 0.49.2 with the upstream state (09b6848), md5 moved to
+  `src/base` (34e29a5), sessions 163-164's ctui-mus docs that never got
+  committed here (324ef3e), ctui-qobuz committed as parked, the user's
+  call (0c4b350). Build, 105 suites, lint 0 new before.
+- PLAN.md trimmed from 2935 to ~1700 lines: State's per-session entries
+  (sessions 86-180, every one already here) and the stale Next replaced
+  by a short State / Next; the ten open items only they held (an agent's
+  sweep, spot-checked) moved into their sections (Open, Waiting on the
+  user, ctui-audio's spool, the Apex's step 3, the Qobuz bullet).
+- **Window frames step 1** (notes/decorations.md): ctui c6d103a, pushed:
+  `CTUI_LOOK_GLYPH_MINIMIZE` / `_MAXIMIZE` / `_RESTORE` appended, 95's 8
+  px art at its 16 x 14 caption button (look_test 3 new, pixel for
+  pixel; ctui 950/0). ctui-mus against it: warning-free, 1228/0,
+  screens.sh dumps identical. Submodule bumped.
+
 Session 180: **Cider c0: its API checked live** (notes/cider.md "c0";
 nothing built, no command sent to Cider).
 - The user approved a token (playback queue library audio), kept in

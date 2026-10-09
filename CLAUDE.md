@@ -49,7 +49,7 @@ bridge's rules from a measured prototype; r0-r4, nothing built),
 `daw.md` a DAW of our own (`ctui-daw`, its own repo: what exists here,
 in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6,
 nothing built), `decorations.md` the river WM's window frames drawn
-in the look (nt-dark's frame, caption and buttons; steps 1-4, nothing
+in the look (nt-dark's frame, caption and buttons; steps 1-4, step 1
 built), `ctop.md` a btop-like resource monitor of our own
 (`ctui-top`: /proc + /sys collectors, NVML for the GPU, the look's
 GRAPH; c0-c5, nothing built), `cider.md` Cider 4's local API (v2,
