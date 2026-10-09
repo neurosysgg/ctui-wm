@@ -25,14 +25,14 @@ HEAD's binary, screens diffed (photo and audio's lanes by screenshots
 in a headless sway). Session 184: src/'s the same way (133 -> 41: the
 web views a program object, ctui-web's filter lists / user styles /
 script decisions / localStorage the app's, the zone process one object,
-select.c's match context, ...; HISTORY.md says what stays and why).
+select.c's match context, ...; HISTORY.md says what stays and why), the
+plugins too (29 -> 24; listen_free's use-after-free fixed on the way).
 
 ## Next
 
-**Next (the user, session 182): globals reduced to a minimum,
-throughout** -- the apps done (session 183), src/ (session 184); the
-plugins left ("Globals to a minimum" in "Code quality" below). Then the user's
-pick: the big files' splits
+Globals reduced to a minimum, throughout (the user, session 182): done
+(sessions 183-184: apps, src/, plugins). **Next: the user's pick** --
+the big files' splits
 ("Code quality"), Cider c1 (notes/cider.md), the pile's ctui-web items
 in their order, ctui-parts p0.
 
@@ -1590,15 +1590,6 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## Code quality
 
-- **Globals to a minimum, throughout** (the user, session 182). Counted
-  by objdump (.data/.bss, not .data.rel.ro; function-local statics
-  too). **The apps: done** (session 183, 1067 -> 23), **src/: done**
-  (session 184, 133 -> 41; HISTORY.md says what stays). **Left: the
-  plugins (29)**: net 11 (tls.c 6, net.c 4, listen.c), moz 7 (pass.c 5,
-  keydb.c 2), river 3 (rwm.c), lock 3, viz 2, shot 2, vms 1. Same method
-  (tools/globals/: the tool, then the users checked -- the supervisor
-  headless, ctui-web's pages, ctui-mail against mail_fake); what a
-  callback without userdata forces stays, said why next to it.
 - **Files past ~1000 lines** (session 182's count; tests not counted):
   src/markup/layout.c 1934, apps/mail/ui/reader.c 1663,
   src/webview/scripts.c 1601, src/markup/cascade.c 1578,

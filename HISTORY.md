@@ -1975,7 +1975,21 @@ one said why where it's defined.
   dock) identical; the headless bench's zones and 64-widget zone came
   up. 5217/0 plain and
   SAN=1; lint 0 new (one baseline entry gone), deps 0, clang-format
-  clean. Plugins (29) not started.
+  clean. Committed in four parts by area (c549f39..582f38d, each one
+  builds alone).
+- **The plugins (29 -> 24)**: moz's open store one object (the password
+  slot's calls take no handle; NSS under it is process-wide); shot's
+  status path in the caller's buffer. The rest stay, said where they're
+  defined: what a plugin's `init(cfg)` keeps for the widget slot that
+  gets no config (shot, vms), net's TLS CA store and keep-alive pool (the
+  `http` slot has no handle), viz's one PipeWire capture a process (its
+  fd watch and timer find it), signal flags (river), the lock's mlock()ed
+  state and password page, kitty image ids.
+- **A bug on the way**: `ctui_wm_listen_free()` freed a listener whose
+  connections' threads still counted themselves out of it afterwards
+  (ctui-remote frees its listeners, then waits for the connections):
+  it now waits up to a second for them, else leaves them the struct.
+  net / remote / mailsend tests under SAN=1 clean.
 
 Session 183 (2026-10-09): **globals to a minimum, the apps.** The ctui-vms
 pilot's way carried to the other nine apps' screens, then their tested
