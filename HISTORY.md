@@ -1914,6 +1914,41 @@ Estimate: a session each.
 
 ## Session log
 
+Session 177, part 9: **ctop c5 D built: the mouse on ctui-top's
+graphs; user-confirmed ("very nice work") and committed** (notes/ctop.md
+"c5 plan"). c5 done (E parked, C not now).
+- ctui (two commits, pushed, submodule bumped): `ctui_look_graph_at(c,
+  w, h, x)` (ae59759, then taking the control in 53ca0bf): the sample
+  whose point is nearest a pixel column, on graph_line()'s own spacing,
+  so ctui-wm never copies it; a GRAPH's `span` > 0 puts that many
+  points across the well instead of one every tenth of the height (a
+  window-tall graph held ~20; snapped to the most points the same step
+  fits, keys alike). look_test 5 new, 944/0; ctui-mus against it:
+  warning-free, 1228/0, pty dumps identical (it uses no GRAPH).
+- `apps/top/graphs.c`: each frame the boxes register where they drew
+  which graph (`ctui_wm_top_graph()` in boxes.c: kind, core, cells,
+  samples, drawn or text); the pointer's cell and pixel name the graph
+  and the sample (the look's spacing by pixel, SGR-Pixels on; a column
+  a sample as text); "now" / "18 s ago" / "2:04 ago". ctui-top asks for
+  every motion (`CTUI_MOUSE_TRACK_ANY`).
+- The status line: `CPU 3: 42 % · 18 s ago`, `CPU: 20 % (kernel 2 %) ·
+  now`, `GPU: 19 % (memory controller 6 %)`, the network's own rates
+  (not the scaled graph's); computed again each frame (a tick moves the
+  samples under a still pointer), so the status widget now renders after
+  the windows.
+- A click on a graph: `apps/top/ui/big.c`, a 95 window (up to 120 x 30)
+  with that graph's whole history across it (span 240: 8 minutes at
+  2 s), the scale at the left (per cent, or bytes/s for the network),
+  how far back under it; hover works inside; Esc / Enter / q / a click
+  outside close.
+- Checked headless (sway + kitty, ctui-top in the user's look): SGR
+  pixel motion over the CPU, a core, the network, the GPU read back from
+  the status line; a click opened CPU 0's window (screenshot), hover
+  inside, left of the oldest sample nothing, Esc closed it.
+- Tests: top_test 9 new (123); full 5191/0; SAN top; lint 0 new,
+  clang-format clean. docs/top.md "The graphs and the mouse". ctui-top
+  reinstalled to ~/.local/bin.
+
 Session 177, part 8: **ctop c5 B built: the `sysmon` widget**
 (notes/ctop.md "c5 plan").
 - The collectors (collect / cpu / disk / procs / gpu / hist) moved from

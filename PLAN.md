@@ -8,6 +8,12 @@ leaves this file.
 
 ## State (2026-10-09, session 177)
 
+Session 177, part 9 (HISTORY.md): **ctop c5 D user-confirmed and
+committed** (ctui ae59759 + 53ca0bf pushed): a graph's value under the
+pointer on the status line, a click opens it big in a 95 window (8
+minutes across). **c5 is done** but for E (root actions, parked) and C
+(units, not now). **Next: the user's pick.**
+
 Session 177, parts 7-8 (HISTORY.md): **ctop c5 A and B user-confirmed
 and committed**: PSI on the CPU box's title while it fits,
 `memprobe bench top` (ctui-top 0.52 % CPU / 36 MB RSS vs btop 4.21 % /

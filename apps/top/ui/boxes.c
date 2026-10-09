@@ -99,26 +99,51 @@ static void text_graph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   }
 }
 
-/* a Task Manager graph over cols x rows cells: v green, v2 (or NULL) red */
-static void graph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, CTUI_DRAWN_LIVE *lv,
-                  int row, int col, int cols, int rows, const unsigned char *v,
-                  const unsigned char *v2, int count) {
+CTUI_WM_TOP_GRAPH_SET g_graphs;
+
+void ctui_wm_top_graph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                       CTUI_DRAWN_LIVE *lv, const CTUI_WM_TOP_GRAPH *what,
+                       int row, int col, int cols, int rows,
+                       const unsigned char *v, const unsigned char *v2,
+                       int count) {
   if (cols < 2 || rows < 1) {
     return;
   }
+  /* where the pointer can find it */
+  CTUI_WM_TOP_GRAPH g = *what;
+  g.row = self->y + row;
+  g.col = self->x + col;
+  g.cols = cols;
+  g.rows = rows;
+  g.count = count;
+  g.drawn = 0;
   if (ctui_drawn_on()) {
     CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_GRAPH,
                            .flags = CTUI_LOOK_CTL_BARE,
+                           .span = what->span,
                            .samples = v,
                            .samples2 = v2,
                            .count = count};
     unsigned id = ctui_drawn_live_id(lv, &c, ctui_drawn_look(), cols, rows);
     if (id) {
       ctui_drawn_put(self, comp, row, col, id, cols, rows, st()->bg);
-      return;
+      g.drawn = 1;
     }
   }
-  text_graph(self, comp, row, col, cols, rows, v, count, CTUI_COLOR_GREEN);
+  if (!g.drawn) {
+    text_graph(self, comp, row, col, cols, rows, v, count, CTUI_COLOR_GREEN);
+  }
+  ctui_wm_top_graphs_add(&g_graphs, &g);
+}
+
+/* a Task Manager graph of kind (a core's: index) over cols x rows cells:
+ * v green, v2 (or NULL) red */
+static void graph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, CTUI_DRAWN_LIVE *lv,
+                  CTUI_WM_TOP_G_KIND kind, int index, int row, int col,
+                  int cols, int rows, const unsigned char *v,
+                  const unsigned char *v2, int count) {
+  CTUI_WM_TOP_GRAPH what = {.kind = kind, .index = index};
+  ctui_wm_top_graph(self, comp, lv, &what, row, col, cols, rows, v, v2, count);
 }
 
 /* Task Manager's usage meter, upright, over cols x rows cells */
@@ -208,8 +233,8 @@ static void cores(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     }
     text(self, comp, row, col, cw - 1, label, st()->fg);
     if (i < g_core_hist_n) {
-      graph(self, comp, &g_lv_core[i], row + 1, col, cw - 1, ch - 1,
-            g_core_hist[i].v, NULL, g_core_hist[i].count);
+      graph(self, comp, &g_lv_core[i], CTUI_WM_TOP_G_CORE, i, row + 1, col,
+            cw - 1, ch - 1, g_core_hist[i].v, NULL, g_core_hist[i].count);
     }
   }
 }
@@ -268,7 +293,8 @@ static void cpu_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
            c->total.user_pct < 0 ? 0 : c->total.user_pct,
            c->total.system_pct < 0 ? 0 : c->total.system_pct);
   text(self, comp, in.row, gx, gw, head, st()->dim_fg);
-  graph(self, comp, &g_lv_cpu, in.row + 1, gx, gw, in.rows - 1, g_cpu_hist.v,
+  graph(self, comp, &g_lv_cpu, CTUI_WM_TOP_G_CPU, 0, in.row + 1, gx, gw,
+        in.rows - 1, g_cpu_hist.v,
         g_cpu_kern.count == g_cpu_hist.count ? g_cpu_kern.v : NULL,
         g_cpu_hist.count);
   if (c->ncores > 1) {
@@ -314,7 +340,8 @@ static void gpu_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     snprintf(head, sizeof head, "History \xc2\xb7 memory controller %.0f %%",
              g->mem_load < 0 ? 0 : g->mem_load);
     text(self, comp, in.row, gx, gw, head, st()->dim_fg);
-    graph(self, comp, &g_lv_gpu, in.row + 1, gx, gw, in.rows - 1, g_gpu_hist.v,
+    graph(self, comp, &g_lv_gpu, CTUI_WM_TOP_G_GPU, 0, in.row + 1, gx, gw,
+          in.rows - 1, g_gpu_hist.v,
           g_gpu_mem_hist.count == g_gpu_hist.count ? g_gpu_mem_hist.v : NULL,
           g_gpu_hist.count);
   }
@@ -412,8 +439,8 @@ static void mem_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   text(self, comp, in.row + in.rows - 1, in.col, mw + 2,
        pct_text(pct, p, sizeof p), st()->fg);
   if (room - mw - 2 >= 4) {
-    graph(self, comp, &g_lv_mem, in.row, in.col + mw + 2, room - mw - 2,
-          in.rows, g_mem_hist.v, NULL, g_mem_hist.count);
+    graph(self, comp, &g_lv_mem, CTUI_WM_TOP_G_MEM, 0, in.row, in.col + mw + 2,
+          room - mw - 2, in.rows, g_mem_hist.v, NULL, g_mem_hist.count);
   }
 }
 
@@ -481,8 +508,8 @@ static void net_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                                    g_tx_pct, &shown);
   int gh = in.rows - lines;
   if (gh >= 1) {
-    graph(self, comp, &g_lv_net, in.row, in.col, in.cols, gh, g_rx_pct,
-          g_tx_pct, shown);
+    graph(self, comp, &g_lv_net, CTUI_WM_TOP_G_NET, 0, in.row, in.col, in.cols,
+          gh, g_rx_pct, g_tx_pct, shown);
   }
   ctui_wm_top_bytes(n->rx_rate > 0 ? n->rx_rate : 0, a, sizeof a);
   ctui_wm_top_bytes((double)n->rx, b, sizeof b);
@@ -533,6 +560,7 @@ static void procs_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 }
 
 void ctui_wm_top_boxes_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  g_graphs.n = 0;
   for (int y = 0; y < self->h; y++) {
     for (int x = 0; x < self->w; x++) {
       ctui_widget_putc(self, comp, y, x, ' ', st()->fg, st()->bg);

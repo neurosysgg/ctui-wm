@@ -7,6 +7,7 @@
  * process's Properties window). */
 
 #include "arrange.h"
+#include "graphs.h"
 #include "plist.h"
 #include "procinfo.h"
 #include "sys/collect.h"
@@ -39,6 +40,7 @@ extern CTUI_POPMENU g_menu;
 extern char g_msg[256]; /* the status line's news, until the next key */
 extern int g_msg_err;
 extern int g_props_open;
+extern int g_big_open;
 extern CTUI_TIMER *g_tick;
 
 /* the histories, one sample a tick */
@@ -50,8 +52,8 @@ extern int g_gpu;                    /* the card the GPU box shows */
 extern CTUI_WM_TOP_RING g_gpu_hist, g_gpu_mem_hist; /* its load, its memory
                                                      * controller's */
 
-extern CTUI_WIDGET g_boxes_w, g_table_w, g_status_w, g_props_w, g_menu_w,
-    g_dlg_w;
+extern CTUI_WIDGET g_boxes_w, g_table_w, g_status_w, g_props_w, g_big_w,
+    g_menu_w, g_dlg_w;
 
 /* main.c */
 void ctui_wm_top_tick_now(void);
@@ -66,6 +68,16 @@ const CTUI_WM_TOP_NET *ctui_wm_top_net_shown(void);
 /* boxes.c */
 void ctui_wm_top_boxes_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_top_boxes_free(void);
+/* the graphs drawn this frame (the boxes', then the big one's) */
+extern CTUI_WM_TOP_GRAPH_SET g_graphs;
+/* a Task Manager graph over cols x rows cells of self, what's kind,
+ * index, span and big as given: v green, v2 (or NULL) red, remembered
+ * in g_graphs */
+void ctui_wm_top_graph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                       CTUI_DRAWN_LIVE *lv, const CTUI_WM_TOP_GRAPH *what,
+                       int row, int col, int cols, int rows,
+                       const unsigned char *v, const unsigned char *v2,
+                       int count);
 
 /* table.c */
 void ctui_wm_top_table_setup(void);
@@ -87,6 +99,14 @@ void ctui_wm_top_msg(int err, const char *fmt, ...);
  * said on the status line */
 void ctui_wm_top_send(int pid, unsigned long long start, const char *comm,
                       int sig);
+
+/* big.c: a graph in a window of its own, its whole history */
+void ctui_wm_top_big_open(const CTUI_WM_TOP_GRAPH *g);
+void ctui_wm_top_big_close(void);
+int ctui_wm_top_big_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+/* a press outside the window closes it: 1 then */
+int ctui_wm_top_big_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+void ctui_wm_top_big_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* props.c: the Properties window over the rest while open */
 void ctui_wm_top_props_open(const CTUI_WM_TOP_PROC *p);

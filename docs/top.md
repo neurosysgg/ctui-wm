@@ -89,6 +89,18 @@ Enter (or a double click) opens a process's Properties window:
 Esc / Enter / OK close. When the process ends meanwhile, the window says
 so.
 
+## The graphs and the mouse
+
+Point at any graph (the CPU's, a core's, memory, the network, the GPU)
+and the status line says what it showed there and when: `CPU 3: 42 % ·
+18 s ago`, `CPU: 20 % (kernel 2 %) · now`, `wlan0: ▼ 6.6M/s received ·
+▲ 86K/s sent · 4 s ago` (the rates themselves, not the graph's scale).
+A click on a graph opens it big in a window of its own: its whole
+history across it (8 minutes at the 2 s tick), the scale at the left
+(per cent, or the network's bytes per second), how far back it reaches
+under it; pointing works there too. Esc, Enter or a click outside
+closes it.
+
 ## Keys
 
 | Key | Does |

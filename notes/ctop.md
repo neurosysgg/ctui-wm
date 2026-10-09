@@ -326,7 +326,7 @@ Each small and on its own; the user picks which and the order.
 | D | **The mouse on the graphs**: hovering a graph says its value at that point and how long ago on the status line; a click on a core's graph opens a bigger one | S |
 | E | **Actions as root** through polkit: a small helper run by pkexec (a policy file installed system-wide: root's step), our polkit agent asks; signals / priority on others' processes then. The one with a security edge: last, or not at all | M |
 
-### c5 plan: the user's calls (session 177; A and B built, see HISTORY.md)
+### c5 plan: the user's calls (session 177; A, B and D done, see HISTORY.md)
 
 **A, B and D, in that order; E (root actions) parked.** C (units) not
 now either.

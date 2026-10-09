@@ -352,6 +352,9 @@ int ctui_wm_top_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (g_props_open) {
     return ctui_wm_top_props_key(kp);
   }
+  if (g_big_open) {
+    return ctui_wm_top_big_key(kp);
+  }
   g_msg[0] = '\0';
   if (g_filtering) {
     if (kp->type == CTUI_KEY_ENTER) {
@@ -471,9 +474,103 @@ int ctui_wm_top_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
 }
 
+/* where the pointer was last (a graph's value under it) */
+static struct {
+  int on, row, col, px;
+} g_ptr;
+static char g_hover[160];
+
+/* the value under the pointer, "CPU 3: 42 % · 18 s ago", into out ("" off
+ * a graph) */
+static void hover_text(char *out, size_t cap) {
+  out[0] = '\0';
+  if (!g_ptr.on || g_props_open || g_dlg.open ||
+      ctui_popmenu_is_open(&g_menu)) {
+    return;
+  }
+  const CTUI_WM_TOP_GRAPH *g =
+      ctui_wm_top_graphs_at(&g_graphs, g_ptr.row, g_ptr.col, g_big_open);
+  int cw = 0, ch = 0;
+  if (ctui_drawn_cell_px(&cw, &ch) != 0) {
+    cw = ch = 0;
+  }
+  int i = g ? ctui_wm_top_graph_sample(g, g_ptr.col, g_ptr.px, cw, ch) : -1;
+  if (i < 0) {
+    return;
+  }
+  char ago[32];
+  ctui_wm_top_ago(g->count - 1 - i, g_every_ms, ago, sizeof ago);
+  /* the histories as the graph was handed them: a tick since then moved
+   * them on by one at most, which shows on the next frame */
+  const CTUI_WM_TOP_RING *a = NULL, *b = NULL;
+  const char *name = "CPU", *second = "kernel";
+  char core[16];
+  switch (g->kind) {
+  case CTUI_WM_TOP_G_CPU:
+    a = &g_cpu_hist;
+    b = &g_cpu_kern;
+    break;
+  case CTUI_WM_TOP_G_CORE:
+    a = g->index < g_core_hist_n ? &g_core_hist[g->index] : NULL;
+    snprintf(core, sizeof core, "CPU %d", g->index);
+    name = core;
+    break;
+  case CTUI_WM_TOP_G_MEM:
+    a = &g_mem_hist;
+    name = "Memory";
+    break;
+  case CTUI_WM_TOP_G_GPU:
+    a = &g_gpu_hist;
+    b = &g_gpu_mem_hist;
+    name = "GPU";
+    second = "memory controller";
+    break;
+  case CTUI_WM_TOP_G_NET: {
+    /* the rates themselves: the graph's were scaled */
+    int r = g_rx.count - g->count + i, t = g_tx.count - g->count + i;
+    if (r < 0 || r >= g_rx.count || t < 0 || t >= g_tx.count) {
+      return;
+    }
+    char rx[16], tx[16];
+    ctui_wm_top_bytes(g_rx.v[r], rx, sizeof rx);
+    ctui_wm_top_bytes(g_tx.v[t], tx, sizeof tx);
+    snprintf(out, cap,
+             "%s: \xe2\x96\xbc %s/s received \xc2\xb7 \xe2\x96\xb2 %s/s "
+             "sent \xc2\xb7 %s",
+             g_net, rx, tx, ago);
+    return;
+  }
+  }
+  if (!a || i >= a->count) {
+    return;
+  }
+  if (b && b->count == a->count) {
+    snprintf(out, cap, "%s: %d %% (%s %d %%) \xc2\xb7 %s", name, a->v[i],
+             second, b->v[i], ago);
+  } else {
+    snprintf(out, cap, "%s: %d %% \xc2\xb7 %s", name, a->v[i], ago);
+  }
+}
+
+/* the pointer at m: 1 when what it reads changed */
+static int hover(const CTUI_MOUSE_EVENT_DATA *m) {
+  g_ptr.on = 1;
+  g_ptr.row = m->row;
+  g_ptr.col = m->col;
+  g_ptr.px = m->px;
+  char t[sizeof g_hover];
+  hover_text(t, sizeof t);
+  if (!strcmp(t, g_hover)) {
+    return 0;
+  }
+  snprintf(g_hover, sizeof g_hover, "%s", t);
+  return 1;
+}
+
 int ctui_wm_top_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  int moved = hover(m);
   if (ctui_popmenu_is_open(&g_menu)) {
     if (ctui_popmenu_mouse(&g_menu, m) == CTUI_POPMENU_CHOSEN) {
       menu_chosen(g_menu.chosen);
@@ -486,6 +583,19 @@ int ctui_wm_top_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (g_props_open) {
     return ctui_wm_top_props_mouse(m);
+  }
+  if (g_big_open) {
+    return ctui_wm_top_big_mouse(m) || moved;
+  }
+  if (m->action == CTUI_MOUSE_MOTION && m->button < 0) {
+    return moved;
+  }
+  /* a click on a graph: it big, in a window of its own */
+  const CTUI_WM_TOP_GRAPH *g =
+      ctui_wm_top_graphs_at(&g_graphs, m->row, m->col, 0);
+  if (g && m->action == CTUI_MOUSE_PRESS && m->button == 0) {
+    ctui_wm_top_big_open(g);
+    return 1;
   }
   int held = ctui_scrollbar_held(m);
   if (!held && !ctui_widget_contains(&g_table_w, m->row, m->col)) {
@@ -513,8 +623,15 @@ void ctui_wm_top_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     ctui_widget_putc(self, comp, 0, x, ' ', st->fg, st->bg);
   }
   char line[300];
+  /* (again each frame: a tick moves the samples under the pointer) */
+  hover_text(g_hover, sizeof g_hover);
   if (g_msg[0]) {
     snprintf(line, sizeof line, " %s", g_msg);
+  } else if (g_hover[0]) {
+    snprintf(line, sizeof line, " %s", g_hover);
+  } else if (g_big_open) {
+    snprintf(line, sizeof line,
+             " point at the graph for its values \xc2\xb7 Esc close");
   } else if (g_props_open) {
     snprintf(line, sizeof line,
              " \xe2\x86\x90\xe2\x86\x92 tabs \xc2\xb7 Del End Process \xc2\xb7 "

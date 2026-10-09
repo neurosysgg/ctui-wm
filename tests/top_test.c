@@ -8,6 +8,7 @@
 #include "sys/hist.h"
 #include "top/act.h"
 #include "top/arrange.h"
+#include "top/graphs.h"
 #include "top/plist.h"
 #include "top/procinfo.h"
 
@@ -1094,6 +1095,66 @@ static void real_machine(void) {
   ctui_wm_top_free(&t);
 }
 
+/* the graphs under the pointer (graphs.c) */
+static void test_graphs(void) {
+  CTUI_WM_TOP_GRAPH_SET s = {0};
+  CTUI_WM_TOP_GRAPH a = {.kind = CTUI_WM_TOP_G_CPU,
+                         .row = 2,
+                         .col = 10,
+                         .cols = 10,
+                         .rows = 3,
+                         .count = 4};
+  CTUI_WM_TOP_GRAPH b = {.kind = CTUI_WM_TOP_G_CORE,
+                         .index = 3,
+                         .row = 0,
+                         .col = 0,
+                         .cols = 40,
+                         .rows = 10,
+                         .count = 100,
+                         .big = 1};
+  ctui_wm_top_graphs_add(&s, &a);
+  CTUI_TEST_ASSERT(ctui_wm_top_graphs_at(&s, 2, 10, 0) == &s.g[0] &&
+                       ctui_wm_top_graphs_at(&s, 4, 19, 0) == &s.g[0] &&
+                       !ctui_wm_top_graphs_at(&s, 5, 10, 0) &&
+                       !ctui_wm_top_graphs_at(&s, 2, 20, 0) &&
+                       !ctui_wm_top_graphs_at(&s, 2, 10, 1),
+                   "a graph found by its cells; not past them, nor as a big "
+                   "one");
+  ctui_wm_top_graphs_add(&s, &b);
+  CTUI_TEST_ASSERT(ctui_wm_top_graphs_at(&s, 2, 12, 0) == &s.g[1] &&
+                       ctui_wm_top_graphs_at(&s, 2, 12, 1) == &s.g[1],
+                   "the one drawn last wins (the big window over the boxes)");
+
+  CTUI_TEST_ASSERT(ctui_wm_top_graph_sample(&a, 19, -1, 0, 0) == 3 &&
+                       ctui_wm_top_graph_sample(&a, 16, -1, 0, 0) == 0 &&
+                       ctui_wm_top_graph_sample(&a, 15, -1, 0, 0) == -1,
+                   "as text: a column a sample, the newest at the right");
+  a.drawn = 1;
+  /* 10 x 3 cells of 10 x 20 px: 100 x 60, a point every 6 px from x 98 */
+  CTUI_TEST_ASSERT(ctui_wm_top_graph_sample(&a, 19, 100 + 98, 10, 20) == 3 &&
+                       ctui_wm_top_graph_sample(&a, 19, 100 + 92, 10, 20) ==
+                           2 &&
+                       ctui_wm_top_graph_sample(&a, 19, -1, 10, 20) == 2 &&
+                       ctui_wm_top_graph_sample(&a, 18, -1, 10, 20) == 1 &&
+                       ctui_wm_top_graph_sample(&a, 10, 100, 10, 20) == -1,
+                   "drawn: by the pixel (without one the cell's middle: "
+                   "x 95, halfway, the older), on the look's spacing; the "
+                   "frame none");
+  a.span = 49; /* 98 / 49: every 2 px */
+  CTUI_TEST_ASSERT(ctui_wm_top_graph_sample(&a, 19, 100 + 96, 10, 20) == 2,
+                   "a big graph's span spaces them");
+  CTUI_TEST_ASSERT(ctui_wm_top_graph_sample(&a, 19, -1, 0, 0) == 3,
+                   "the cell size unknown: as text");
+
+  char t[32];
+  ctui_wm_top_ago(0, 2000, t, sizeof t);
+  CTUI_TEST_ASSERT(!strcmp(t, "now"), "the newest: now");
+  ctui_wm_top_ago(9, 2000, t, sizeof t);
+  CTUI_TEST_ASSERT(!strcmp(t, "18 s ago"), "9 back at 2 s: %s", t);
+  ctui_wm_top_ago(62, 2000, t, sizeof t);
+  CTUI_TEST_ASSERT(!strcmp(t, "2:04 ago"), "62 back: %s", t);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
   parsers();
@@ -1101,6 +1162,7 @@ int main(void) {
   arrangement();
   process_rows();
   tree_rows();
+  test_graphs();
   actions();
   gpus();
   fixture();

@@ -31,7 +31,8 @@ CTUI_WM_TOP_RATES g_rx, g_tx;
 int g_gpu;
 CTUI_WM_TOP_RING g_gpu_hist, g_gpu_mem_hist;
 CTUI_TIMER *g_tick;
-CTUI_WIDGET g_boxes_w, g_table_w, g_status_w, g_props_w, g_menu_w, g_dlg_w;
+CTUI_WIDGET g_boxes_w, g_table_w, g_status_w, g_props_w, g_big_w, g_menu_w,
+    g_dlg_w;
 
 static long long mono_ms(void) {
   struct timespec ts;
@@ -412,6 +413,8 @@ int main(int argc, char **argv) {
                                ctui_wm_top_table_layout);
   g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_top_status_render,
                                 status_layout);
+  g_big_w =
+      ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_top_big_render, full_layout);
   g_props_w =
       ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_top_props_render, full_layout);
   g_menu_w = ctui_widget_make(0, 0, 0, 0, &g_menu, ctui_wm_top_menu_render,
@@ -421,10 +424,11 @@ int main(int argc, char **argv) {
   ctui_wm_top_table_setup();
   ctui_wm_top_tick_now();
   /* the boxes first: their layout places the table */
-  /* the window, then the menu, then a question over both */
-  CTUI_WIDGET *widgets[] = {&g_boxes_w, &g_table_w, &g_status_w,
-                            &g_props_w, &g_menu_w,  &g_dlg_w};
-  if (ctui_app_init(&g_app, widgets, 6, rows, cols) != 0) {
+  /* the windows, the status line (after the big graph: it reads what the
+   * pointer is over), then the menu, then a question over all */
+  CTUI_WIDGET *widgets[] = {&g_boxes_w,  &g_table_w, &g_props_w, &g_big_w,
+                            &g_status_w, &g_menu_w,  &g_dlg_w};
+  if (ctui_app_init(&g_app, widgets, 7, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-top: can't set up the app\n");
     return 1;
@@ -436,10 +440,14 @@ int main(int argc, char **argv) {
   ctui_event_register("input", CTUI_MOUSE_EVENT, &g_boxes_w,
                       ctui_wm_top_on_mouse);
   g_tick = ctui_timer_register(g_every_ms, &g_boxes_w, on_tick);
+  /* a graph's value under the pointer: every motion, in pixels */
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY);
+  ctui_mouse_pixels_enable();
 
   ctui_app_run(&g_app, screen, 0);
 
   ctui_wm_top_props_close();
+  ctui_wm_top_big_close();
   ctui_wm_top_boxes_free();
   ctui_app_free(&g_app);
   ctui_screen_free(screen);
