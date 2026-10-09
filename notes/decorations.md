@@ -3,8 +3,8 @@
 What it would take for the river WM's frames (`plugins/river/frame.c`,
 `titlebar.c`) to be drawn in the config's `"look"` (nt-dark for the
 user): NT's window frame, caption and caption buttons, the way round 3
-(gui_overhaul.md) did the bars, tray, popups and tab strip. Step 1
-built (session 181).
+(gui_overhaul.md) did the bars, tray, popups and tab strip. Steps 1
+and 2 built (session 181).
 
 **The user's calls (session 171): opt-in (`"wm": {"frames": "look"}`),
 solid captions (NT4's, no gradient).** Today's macOS lights stay the
@@ -70,7 +70,9 @@ push, bump, ctui-mus check). `CTUI_LOOK_GLYPH_MINIMIZE` (_),
 for a button the window lacks (95 greys it rather than dropping it).
 Small.
 
-**2. The caption, drawn** (`plugins/river/`). A pure layout function
+**2. The caption, drawn** -- built (session 181, HISTORY.md: hover
+draws nothing, the inactive text the lighter of face and text; the
+buttons at the left in macOS's order, the user's call). (`plugins/river/`). A pure layout function
 next to `titlebar.c` -- bar width / height / scale and the buttons in,
 the rectangles of icon, title, minimize, maximize, close out -- that
 both drawing and hit testing use (px, not cells; unit-tested like

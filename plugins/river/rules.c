@@ -3,6 +3,8 @@
 
 #include "rules.h"
 
+#include "look/lookconf.h"
+
 #include <fnmatch.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -303,7 +305,26 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
   }
   out->border = ctui_json_int(ctui_json_get(wm, "border"), 2);
   out->padding = ctui_json_int(ctui_json_get(wm, "padding"), 0);
-  out->frames = ctui_json_bool(ctui_json_get(wm, "frames"), 1);
+  const CTUI_JSON *frames = ctui_json_get(wm, "frames");
+  const char *style = ctui_json_str(frames, NULL);
+  if (style && strcmp(style, "look") == 0) {
+    /* the config's look; without one (or a broken one) the lights */
+    char why[128] = "";
+    int got =
+        cfg->look ? ctui_look_parse(cfg->look, &out->look, why, sizeof why) : 0;
+    out->frames = got == 1 ? CTUI_WM_RWM_FRAMES_LOOK : 1;
+    if (got != 1) {
+      ctui_logf(E_WRN,
+                "[CTUI_WM:RIVER] - \"frames\": \"look\" without a look%s%s: "
+                "the lights instead\n",
+                *why ? ": " : "", why);
+    }
+  } else if (style) {
+    snprintf(err, err_cap, "\"wm\" \"frames\" is true, false or \"look\"");
+    return -1;
+  } else {
+    out->frames = ctui_json_bool(frames, 1);
+  }
   const CTUI_JSON *sweep = ctui_json_get(wm, "sweep");
   if (sweep) {
     const char *cmd = ctui_json_str(sweep, NULL);

@@ -17,13 +17,15 @@ uncommitted tree sorted into commits (the kitty fork on 0.49.2, md5 into
 `src/base`, sessions 163-164's ctui-mus docs, ctui-qobuz committed as
 parked), this file trimmed to what's open (every session's write-up is
 in HISTORY.md); then window frames step 1 (ctui c6d103a: the caption
-glyphs).
+glyphs) and step 2 (the caption in the look, user-confirmed).
 
 ## Next
 
 **Window frames in the look** (the user, session 181; notes/decorations.md,
-its section below): step 1 done (session 181); next step 2, the caption
-laid out in px and drawn with the look's controls (`plugins/river/`).
+its section below): steps 1 and 2 done (session 181, user-confirmed:
+`"wm": {"frames": "look"}`, the caption in the look's colours and
+buttons, macOS's order at the left; live in the user's config). Next:
+step 3, the bevel as decoration strips.
 
 After it, the user's pick. Ready to build: Cider c1 (notes/cider.md),
 the pile's ctui-web items in their order, ctui-parts p0. Small: the
@@ -33,7 +35,8 @@ the pile's ctui-web items in their order, ctui-parts p0. Small: the
 
 `notes/decorations.md`: the user's calls in (opt-in `"frames": "look"`,
 solid captions). Steps: 1 ctui's minimize / maximize / restore glyphs
-(done, session 181: ctui c6d103a, ctui-mus check identical); 2 the caption laid out in
+(done, session 181: ctui c6d103a, ctui-mus check identical); 2 (done,
+session 181) the caption laid out in
 px and drawn with the look's controls (`plugins/river/`); 3 the bevel
 as decoration strips, resize from them, `set_borders` off; 4 config,
 reload, docs, ctui-settings, the optional app icon. Tested in a nested

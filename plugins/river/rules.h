@@ -4,6 +4,8 @@
 #include "base/config.h"
 #include "input.h"
 
+#include "look/look.h"
+
 #include <stdint.h>
 
 /* The river window manager's pieces that need no compositor: the "wm"
@@ -67,6 +69,8 @@ typedef struct {
   const char *output; /* opens on this output */
 } CTUI_WM_RWM_RULE;
 
+#define CTUI_WM_RWM_FRAMES_LOOK 2
+
 typedef struct {
   CTUI_WM_RWM_KEY *keys;
   int key_count;
@@ -78,7 +82,10 @@ typedef struct {
   int border;                     /* px, 0 = none */
   uint8_t active[4], inactive[4]; /* RGBA */
   int padding;                    /* px around a window filling its area */
-  int frames; /* title bars on windows that leave decorations to the WM */
+  /* title bars on windows that leave decorations to the WM: 0 none, 1
+   * the lights, CTUI_WM_RWM_FRAMES_LOOK the look's caption */
+  int frames;
+  CTUI_LOOK look; /* the config's "look", for frames "look" */
   /* the pointer's xcursor theme and size ("cursor", "cursor_size"); NULL
    * = $XCURSOR_THEME / $XCURSOR_SIZE, else river's own */
   const char *cursor;

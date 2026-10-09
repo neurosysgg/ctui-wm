@@ -1177,7 +1177,7 @@ by itself; elsewhere it's ignored.
 | key | type | default | meaning |
 |---|---|---|---|
 | `keys` | object | see below | key → action; adds to and overrides the defaults, `""` unbinds one |
-| `frames` | bool | `true` | a title bar (macOS-style lights on the left: red close, yellow minimize, green maximize; then the title) on windows that leave their decorations to the window manager |
+| `frames` | bool or `"look"` | `true` | a title bar (macOS-style lights on the left: red close, yellow minimize, green maximize; then the title) on windows that leave their decorations to the window manager. `"look"`: 95's caption in the top-level [`look`](#look) instead -- a solid bar (the accent on the focused window, the look's grey on the others), close / minimize / maximize (restore on a tiled window) as the look's buttons at the left in macOS's order, then the title; a button the window lacks greyed; without a `look`, the lights (said in the log). The frame's bevel is still to come (notes/decorations.md step 3) |
 | `border` | px | `2` | the border around those windows (0: none) |
 | `active`, `inactive` | `"#rrggbb"` | `"#88c0d0"`, `"#3b4252"` | its color, and the title bar's, on the focused window and the others |
 | `padding` | px | `0` | the gap between a window filling its area and the area's edge (its frame included) |

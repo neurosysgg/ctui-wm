@@ -1,0 +1,53 @@
+#ifndef CTUI_WM_RWM_CAPTION_H
+#define CTUI_WM_RWM_CAPTION_H
+
+#include "titlebar.h"
+
+#include "look/look.h"
+
+#include <stdint.h>
+
+/* A title bar in the look ("wm": {"frames": "look"}): 95's caption, laid
+ * out in the bar buffer's own pixels. A solid bar (the accent on the
+ * focused window, the look's disabled grey on the others), the title on
+ * it, close / minimize / maximize (restore on a tiled window) as the
+ * look's raised buttons at the left in macOS's order (the user's call),
+ * a margin apart: as tall as the bar less 2 margins, 2 px wider than
+ * tall; the title after them. A button the window
+ * lacks is drawn greyed and takes no clicks, as 95's. The same layout
+ * draws (frame.c) and hit-tests, so the two never disagree. */
+
+typedef struct {
+  int x, y, w, h;
+} CTUI_WM_RWM_RECT;
+
+/* close, minimize, maximize, left to right */
+#define CTUI_WM_RWM_CAPTION_BUTTONS 3
+
+typedef struct {
+  CTUI_WM_RWM_RECT title; /* where the title's cells go */
+  CTUI_WM_RWM_RECT button[CTUI_WM_RWM_CAPTION_BUTTONS];
+} CTUI_WM_RWM_CAPTION;
+
+/* the caption of a w x h px bar at scale120 (120 = 1.0): the margins
+ * scale with it, whole pixels; a bar too narrow for its buttons gets none
+ * (w 0) and is all title */
+void ctui_wm_rwm_caption_layout(int w, int h, int scale120,
+                                CTUI_WM_RWM_CAPTION *out);
+
+/* button i's part (CTUI_WM_RWM_PART_MINIMIZE, ...) and its flag in a
+ * bar's buttons (CTUI_WM_RWM_BTN_MINIMIZE, ...) */
+CTUI_WM_RWM_PART ctui_wm_rwm_caption_part(int i);
+unsigned ctui_wm_rwm_caption_flag(int i);
+
+/* the part under px (x, y) of a caption: a button the window has (in
+ * buttons), else TITLE anywhere else on the bar, NONE off it or on a
+ * button it lacks */
+CTUI_WM_RWM_PART ctui_wm_rwm_caption_hit(const CTUI_WM_RWM_CAPTION *c, int w,
+                                         int h, unsigned buttons, int x, int y);
+
+/* the bar's colour and its title's in look l */
+void ctui_wm_rwm_caption_colors(const CTUI_LOOK *l, int active, uint8_t bg[3],
+                                uint8_t fg[3]);
+
+#endif

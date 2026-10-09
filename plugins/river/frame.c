@@ -3,6 +3,7 @@
 
 #include "frame.h"
 
+#include "caption.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "raster.h"
@@ -11,6 +12,7 @@
 #include "viewporter-client-protocol.h"
 
 #include "ctui.h"
+#include "look/control.h"
 
 #include <errno.h>
 #include <linux/input-event-codes.h>
@@ -65,6 +67,7 @@ struct CTUI_WM_RWM_FRAME {
   int shown, w, h, border, bar_w, ring_w, ring_h;
   char *title;
   CTUI_WM_RWM_TITLEBAR look; /* its title is the frame's own copy */
+  CTUI_LOOK caption;         /* look.look points here when it has one */
   int drawn;                 /* look/size/scale are what the bar shows */
 };
 
@@ -217,6 +220,68 @@ static void paint_light(uint32_t *px, int stride, int w, int h, double cx,
   }
 }
 
+/* a caption button: the look's BUTTON control painted into r of the bar
+ * (pw px a row), over the caption where it leaves pixels clear */
+static void paint_button(uint32_t *px, int pw, const CTUI_LOOK *l,
+                         const CTUI_WM_RWM_RECT *r, CTUI_LOOK_GLYPH glyph,
+                         unsigned flags) {
+  unsigned char *rgba = malloc((size_t)r->w * (size_t)r->h * 4);
+  if (!rgba) {
+    return;
+  }
+  CTUI_LOOK_CONTROL c = {
+      .kind = CTUI_LOOK_CTL_BUTTON, .flags = flags, .glyph = glyph};
+  ctui_look_control_paint(&c, l, rgba, r->w, r->h);
+  for (int y = 0; y < r->h; y++) {
+    for (int x = 0; x < r->w; x++) {
+      const unsigned char *q = rgba + ((size_t)y * (size_t)r->w + x) * 4;
+      if (q[3]) {
+        uint32_t *p = &px[(r->y + y) * pw + r->x + x];
+        *p = blend(*p, q, q[3] / 255.0);
+      }
+    }
+  }
+  free(rgba);
+}
+
+/* the look's caption buttons, laid out in cap */
+static void paint_buttons(const CTUI_WM_RWM_FRAME *fr, uint32_t *px, int pw,
+                          const CTUI_WM_RWM_CAPTION *cap) {
+  const CTUI_WM_RWM_TITLEBAR *bar = &fr->look;
+  for (int i = 0; i < CTUI_WM_RWM_CAPTION_BUTTONS; i++) {
+    if (cap->button[i].w <= 0) {
+      continue;
+    }
+    CTUI_WM_RWM_PART part = ctui_wm_rwm_caption_part(i);
+    CTUI_LOOK_GLYPH g = part == CTUI_WM_RWM_PART_MINIMIZE
+                            ? CTUI_LOOK_GLYPH_MINIMIZE
+                        : part == CTUI_WM_RWM_PART_CLOSE ? CTUI_LOOK_GLYPH_CLOSE
+                        : bar->maximized ? CTUI_LOOK_GLYPH_RESTORE
+                                         : CTUI_LOOK_GLYPH_MAXIMIZE;
+    unsigned flags = 0;
+    if (!(bar->buttons & ctui_wm_rwm_caption_flag(i))) {
+      flags |= CTUI_LOOK_CTL_OFF;
+    } else if (bar->pressed == part && bar->hover == part) {
+      flags |= CTUI_LOOK_CTL_PRESSED;
+    }
+    paint_button(px, pw, bar->look, &cap->button[i], g, flags);
+  }
+}
+
+/* the lights, each centered on its cells, as big as they allow */
+static void paint_lights(const CTUI_WM_RWM_FRAME *fr, uint32_t *px, int pw,
+                         int ph, int cw, int ch) {
+  double span = CTUI_WM_RWM_LIGHT_CELLS * cw;
+  double r = (span < ch ? span : ch) * 0.4;
+  for (int i = 0; i < CTUI_WM_RWM_LIGHTS; i++) {
+    CTUI_WM_RWM_LIGHT l;
+    ctui_wm_rwm_titlebar_light(&fr->look, i, &l);
+    if ((l.col + CTUI_WM_RWM_LIGHT_CELLS) * cw <= pw) {
+      paint_light(px, pw, pw, ph, l.col * cw + span / 2, ph / 2.0, r, &l);
+    }
+  }
+}
+
 /* draws the bar at its size and scale and commits it (sync: as part of
  * the render sequence under way): 0, or -1 when it couldn't */
 static int bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
@@ -247,7 +312,13 @@ static int bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
   }
   int cw, ch;
   ctui_wm_raster_cell(fr->raster, &cw, &ch);
-  int cols = pw / cw > 0 ? pw / cw : 1;
+  CTUI_WM_RWM_CAPTION cap;
+  int tx = 0, tw = pw;
+  if (fr->look.look) {
+    ctui_wm_rwm_caption_layout(pw, ph, fr->scale120, &cap);
+    tx = cap.title.x, tw = cap.title.w;
+  }
+  int cols = tw / cw > 0 ? tw / cw : 1;
   if (!fr->screen || fr->screen->cols != cols) {
     /* not ctui_screen_resize(): that one clears the terminal */
     if (fr->screen) {
@@ -259,21 +330,19 @@ static int bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
     }
   }
   ctui_wm_rwm_titlebar_render(fr->screen, &fr->look);
-  const uint8_t *bg = fr->look.bg;
+  uint8_t bg[3], fg[3];
+  memcpy(bg, fr->look.bg, 3);
+  if (fr->look.look) {
+    ctui_wm_rwm_caption_colors(fr->look.look, fr->look.active, bg, fg);
+  }
   ctui_wm_raster_fill(b->pixels, pw, pw, ph, 0, 0, pw, ph,
                       (uint32_t)bg[0] << 16 | (uint32_t)bg[1] << 8 | bg[2]);
   ctui_wm_raster_draw(fr->raster, fr->screen, NULL, &f->pal, b->pixels, pw, pw,
-                      ph, 0, (ph - ch) / 2);
-  /* the lights, each centered on its cells, as big as they allow */
-  double span = CTUI_WM_RWM_LIGHT_CELLS * cw;
-  double r = (span < ch ? span : ch) * 0.4;
-  for (int i = 0; i < CTUI_WM_RWM_LIGHTS; i++) {
-    CTUI_WM_RWM_LIGHT l;
-    ctui_wm_rwm_titlebar_light(&fr->look, i, &l);
-    if ((l.col + CTUI_WM_RWM_LIGHT_CELLS) * cw <= pw) {
-      paint_light(b->pixels, pw, pw, ph, l.col * cw + span / 2, ph / 2.0, r,
-                  &l);
-    }
+                      ph, tx, (ph - ch) / 2);
+  if (fr->look.look) {
+    paint_buttons(fr, b->pixels, pw, &cap);
+  } else {
+    paint_lights(fr, b->pixels, pw, ph, cw, ch);
   }
   if (sync) {
     river_decoration_v1_sync_next_commit(fr->bar);
@@ -331,9 +400,16 @@ void ctui_wm_rwm_frame_render(CTUI_WM_RWM_FRAME *fr, int show, int w, int h,
     fr->drawn = 0;
   }
   if (bar->buttons != fr->look.buttons || bar->active != fr->look.active ||
+      bar->maximized != fr->look.maximized || !bar->look != !fr->look.look ||
+      (bar->look && memcmp(bar->look, &fr->caption, sizeof fr->caption)) ||
       memcmp(bar->bg, fr->look.bg, sizeof bar->bg) != 0) {
     fr->drawn = 0;
   }
+  if (bar->look) {
+    fr->caption = *bar->look;
+  }
+  fr->look.look = bar->look ? &fr->caption : NULL;
+  fr->look.maximized = bar->maximized;
   fr->look.title = fr->title;
   fr->look.buttons = bar->buttons;
   fr->look.active = bar->active;
@@ -508,10 +584,21 @@ static int edge_shape(uint32_t e) {
   }
 }
 
-/* the bar's part under the pointer */
-static CTUI_WM_RWM_PART bar_part(const CTUI_WM_RWM_FRAME *fr, double x) {
+/* the bar's part under the pointer at x, y (logical px) */
+static CTUI_WM_RWM_PART bar_part(const CTUI_WM_RWM_FRAME *fr, double x,
+                                 double y) {
   if (!fr->screen || fr->bar_w <= 0) {
     return CTUI_WM_RWM_PART_NONE;
+  }
+  if (fr->look.look) {
+    /* the caption's layout in the buffer's px, as bar_draw drew it */
+    int pw = (fr->bar_w * fr->scale120 + 60) / 120;
+    int ph = (fr->f->title_h * fr->scale120 + 60) / 120;
+    CTUI_WM_RWM_CAPTION cap;
+    ctui_wm_rwm_caption_layout(pw, ph, fr->scale120, &cap);
+    return ctui_wm_rwm_caption_hit(&cap, pw, ph, fr->look.buttons,
+                                   (int)(x * fr->scale120 / 120),
+                                   (int)(y * fr->scale120 / 120));
   }
   /* the cells start at the bar's left edge (bar_draw) */
   int cols = fr->screen->cols;
@@ -532,7 +619,7 @@ static void pointer_update(CTUI_WM_RWM_FRAMES *f) {
   if (tag && tag->ring) {
     shape = edge_shape(ring_edges(tag->frame, f->px, f->py));
   } else if (tag) {
-    hover = bar_part(tag->frame, f->px);
+    hover = bar_part(tag->frame, f->px, f->py);
     if (hover == CTUI_WM_RWM_PART_TITLE) {
       hover = CTUI_WM_RWM_PART_NONE;
     }
@@ -543,10 +630,27 @@ static void pointer_update(CTUI_WM_RWM_FRAMES *f) {
     f->shape_now = shape;
   }
   if (tag && !tag->ring && tag->frame->look.hover != hover) {
-    tag->frame->look.hover = hover;
-    if (tag->frame->shown) {
+    CTUI_WM_RWM_TITLEBAR *bar = &tag->frame->look;
+    /* the lights all light up; a caption only shows a held button's
+     * coming and going under the pointer */
+    int shows =
+        !bar->look || (bar->pressed != CTUI_WM_RWM_PART_NONE &&
+                       (bar->pressed == hover || bar->pressed == bar->hover));
+    bar->hover = hover;
+    if (tag->frame->shown && shows) {
       bar_draw(tag->frame, 0);
     }
+  }
+}
+
+/* fr's held button (NONE: let go), redrawn when a caption shows it */
+static void bar_press(CTUI_WM_RWM_FRAME *fr, CTUI_WM_RWM_PART part) {
+  if (fr->look.pressed == part) {
+    return;
+  }
+  fr->look.pressed = part;
+  if (fr->look.look && fr->shown) {
+    bar_draw(fr, 0);
   }
 }
 
@@ -554,6 +658,9 @@ static void leave_frame(CTUI_WM_RWM_FRAMES *f) {
   SURF_TAG *tag = f->over;
   f->over = NULL;
   f->pressed = CTUI_WM_RWM_PART_NONE;
+  if (f->pressed_on) {
+    f->pressed_on->look.pressed = CTUI_WM_RWM_PART_NONE;
+  }
   f->pressed_on = NULL;
   if (tag && !tag->ring && tag->frame->look.hover != CTUI_WM_RWM_PART_NONE) {
     tag->frame->look.hover = CTUI_WM_RWM_PART_NONE;
@@ -608,7 +715,7 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial,
                   ring_edges(fr, f->px, f->py), 0);
       return;
     }
-    CTUI_WM_RWM_PART part = bar_part(fr, f->px);
+    CTUI_WM_RWM_PART part = bar_part(fr, f->px, f->py);
     if (part == CTUI_WM_RWM_PART_TITLE) {
       long now = now_ms();
       int dbl = f->last_title_on == fr && now - f->last_title_ms < DOUBLE_MS;
@@ -618,6 +725,7 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial,
     } else if (part != CTUI_WM_RWM_PART_NONE) {
       f->pressed = part;
       f->pressed_on = fr;
+      bar_press(fr, part);
       /* focus and raise, like a press on the title */
       f->cb.press(f->ctx, fr->user, part, 0, 0);
     }
@@ -627,8 +735,11 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial,
   CTUI_WM_RWM_FRAME *on = f->pressed_on;
   f->pressed = CTUI_WM_RWM_PART_NONE;
   f->pressed_on = NULL;
-  if (on == fr && !tag->ring && was != CTUI_WM_RWM_PART_NONE &&
-      bar_part(fr, f->px) == was) {
+  if (on) {
+    bar_press(on, CTUI_WM_RWM_PART_NONE);
+  }
+  if (on && on == fr && !tag->ring && was != CTUI_WM_RWM_PART_NONE &&
+      bar_part(fr, f->px, f->py) == was) {
     f->cb.click(f->ctx, fr->user, was);
   }
 }

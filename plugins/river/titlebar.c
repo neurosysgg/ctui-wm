@@ -1,5 +1,7 @@
 #include "titlebar.h"
 
+#include "caption.h"
+
 #include <string.h>
 
 #define SLOT_W 3 /* cells per light: a space, then the light's 2 */
@@ -81,13 +83,19 @@ void ctui_wm_rwm_titlebar_render(CTUI_SCREEN *s,
                                  const CTUI_WM_RWM_TITLEBAR *bar) {
   const uint8_t *bg = bar->bg;
   const uint8_t *fg = text_fg(bg);
+  uint8_t cbg[3], cfg[3];
+  if (bar->look) {
+    ctui_wm_rwm_caption_colors(bar->look, bar->active, cbg, cfg);
+    bg = cbg, fg = cfg;
+  }
   int cols = s->cols;
   for (int x = 0; x < cols; x++) {
     put(s, x, ' ', fg, bg);
   }
   /* the title after the lights, cut with … at the right edge */
   const char *t = bar->title ? bar->title : "";
-  int x = SLOTS * SLOT_W + 1, room = cols - x - 1;
+  int x = bar->look ? 0 : SLOTS * SLOT_W + 1;
+  int room = cols - x - (bar->look ? 0 : 1);
   int width = ctui_utf8_width(t);
   while (*t && room > 0) {
     uint32_t first, cp;

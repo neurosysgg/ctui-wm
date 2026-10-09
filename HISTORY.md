@@ -1932,6 +1932,36 @@ Session 181 (2026-10-09): **housekeeping, then window frames step 1.**
   px art at its 16 x 14 caption button (look_test 3 new, pixel for
   pixel; ctui 950/0). ctui-mus against it: warning-free, 1228/0,
   screens.sh dumps identical. Submodule bumped.
+- **Window frames step 2** (user-confirmed, committed):
+  `"wm": {"frames": "look"}` (rules.c: the config's `"look"` parsed into
+  the rules; none or a broken one = the lights, logged; another word an
+  error). `plugins/river/caption.{c,h}`: the caption laid out in the bar
+  buffer's px (2 px margins at 1.0, scaled whole; buttons bar-high less
+  the margins, 2 px wider than tall; too narrow = all title), its hit test (a greyed button takes no click), its colours
+  (the accent / accent_text focused; else the look's disabled grey with
+  the lighter of face and text: 95's silver on grey). frame.c: in a look
+  the title's cells start at the caption's title box, the buttons are
+  `CTUI_LOOK_CTL_BUTTON`s with the new glyphs (restore on a tiled
+  window, OFF where the window lacks one, PRESSED while held under the
+  pointer; no hover), hits by the layout in device px; the lights moved
+  into `paint_lights()`. rwm_manage passes the look and `maximized`
+  (MODE_TILE). Tests: rwm_test 13 new (layout at 1.0 / 1.5, too narrow,
+  hits, colours in win95 / nt-dark, the cells, the config); 105 suites
+  5208/0, SAN rwm, lint 0 new. Seen headless: river nested in a headless
+  sway on pixman, kitty on Mesa's llvmpipe (`__EGL_VENDOR_LIBRARY_FILENAMES`
+  = 50_mesa.json, `LIBGL_ALWAYS_SOFTWARE=1`; on the NVIDIA GL path the
+  captures came back black), `"windows": {"backend": "river"}` in the
+  scratch config (without it no WM starts: also black), `wlshot` against
+  river; a click on restore floated the window (vptr), SIGHUP switched
+  nt-dark -> win95 and every frame redrew. river.so links nothing new
+  (the look comes from the binary, -rdynamic). Left for step 4:
+  ctui-settings' "Title bars" is a bool (rewriting it would drop
+  "look"), the title's height is still the font's.
+  The user's look (live, `make install` + reload, `"frames": "look"`
+  added to their config, backup `config.json.bak-2026-10-09-frames`):
+  "very nice, confirmed working"; their one change: **macOS's order and
+  side** kept (close, minimize, maximize at the left, a margin apart, the
+  title after them), the buttons 95's.
 
 Session 180: **Cider c0: its API checked live** (notes/cider.md "c0";
 nothing built, no command sent to Cider).

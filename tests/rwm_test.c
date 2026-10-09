@@ -3,13 +3,15 @@
  * default keys, where windows go (a "windows" zone, the free area, the
  * output), centering and float sizes; plus the config's side ("windows"
  * zones, the "river" backend, "wm"); and the window memory a restarted WM
- * reads (plugins/river/memory.c); the frames' title bar (titlebar.c). The
+ * reads (plugins/river/memory.c); the frames' title bar (titlebar.c) and
+ * the look's caption (caption.c). The
  * Wayland side (rwm*.c) runs against
  * a real river nested in a headless sway (see HISTORY.md). */
 /* mkdtemp() is POSIX, not C11 */
 #define _GNU_SOURCE
 
 #include "base/config.h"
+#include "caption.h"
 #include "memory.h"
 #include "rules.h"
 #include "titlebar.h"
@@ -520,6 +522,117 @@ static void test_titlebar(void) {
   ctui_screen_free(s);
 }
 
+/* "frames": "look": the caption's layout, hits, colours, the config */
+static void test_caption(void) {
+  CTUI_WM_RWM_CAPTION c;
+  ctui_wm_rwm_caption_layout(400, 24, 120, &c);
+  /* 2 px margins: buttons 22 x 20 at the left, macOS's order */
+  CTUI_TEST_ASSERT(c.button[0].x == 2 && c.button[0].y == 2 &&
+                       c.button[0].w == 22 && c.button[0].h == 20 &&
+                       c.button[1].x == 26 && c.button[2].x == 50 &&
+                       ctui_wm_rwm_caption_part(0) == CTUI_WM_RWM_PART_CLOSE &&
+                       ctui_wm_rwm_caption_part(2) == CTUI_WM_RWM_PART_MAXIMIZE,
+                   "close, minimize, maximize at the left, a margin apart");
+  CTUI_TEST_ASSERT(c.title.x == 76 && c.title.w == 322 && c.title.h == 24,
+                   "the title after the buttons to the right edge (%d+%d)",
+                   c.title.x, c.title.w);
+  CTUI_WM_RWM_CAPTION big;
+  ctui_wm_rwm_caption_layout(600, 36, 180, &big);
+  CTUI_TEST_ASSERT(big.button[0].x == 3 && big.button[0].y == 3 &&
+                       big.button[0].h == 30 && big.button[1].x == 38 &&
+                       big.button[2].x == 73,
+                   "at 1.5 the margins 3 px, whole pixels");
+  CTUI_WM_RWM_CAPTION thin;
+  ctui_wm_rwm_caption_layout(60, 24, 120, &thin);
+  CTUI_TEST_ASSERT(thin.button[0].w == 0 && thin.button[2].w == 0 &&
+                       thin.title.w == 52,
+                   "too narrow for its buttons: all title");
+
+  unsigned all = CTUI_WM_RWM_BTN_ALL;
+  CTUI_TEST_ASSERT(ctui_wm_rwm_caption_hit(&c, 400, 24, all, 10, 10) ==
+                           CTUI_WM_RWM_PART_CLOSE &&
+                       ctui_wm_rwm_caption_hit(&c, 400, 24, all, 60, 10) ==
+                           CTUI_WM_RWM_PART_MAXIMIZE &&
+                       ctui_wm_rwm_caption_hit(&c, 400, 24, all, 26, 21) ==
+                           CTUI_WM_RWM_PART_MINIMIZE &&
+                       ctui_wm_rwm_caption_hit(&c, 400, 24, all, 24, 10) ==
+                           CTUI_WM_RWM_PART_TITLE &&
+                       ctui_wm_rwm_caption_hit(&c, 400, 24, all, 10, 1) ==
+                           CTUI_WM_RWM_PART_TITLE &&
+                       ctui_wm_rwm_caption_hit(&c, 400, 24, all, 200, 10) ==
+                           CTUI_WM_RWM_PART_TITLE,
+                   "each button by its pixels; the gaps and margins are title");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_caption_hit(&c, 400, 24, CTUI_WM_RWM_BTN_CLOSE,
+                                           30, 10) == CTUI_WM_RWM_PART_NONE &&
+                       ctui_wm_rwm_caption_hit(&c, 400, 24, all, 400, 10) ==
+                           CTUI_WM_RWM_PART_NONE,
+                   "a greyed button takes no click; off the bar nothing");
+
+  CTUI_LOOK l;
+  ctui_look_builtin("win95", &l);
+  uint8_t bg[3], fg[3];
+  ctui_wm_rwm_caption_colors(&l, 1, bg, fg);
+  CTUI_TEST_ASSERT(bg[0] == 0 && bg[2] == 0x80 && fg[0] == 0xff,
+                   "focused: white on 95's navy (the accent)");
+  ctui_wm_rwm_caption_colors(&l, 0, bg, fg);
+  CTUI_TEST_ASSERT(bg[0] == 0x80 && fg[0] == 0xc0,
+                   "not: silver on grey, as 95's inactive caption");
+  ctui_look_builtin("nt-dark", &l);
+  ctui_wm_rwm_caption_colors(&l, 0, bg, fg);
+  CTUI_TEST_ASSERT(bg[0] == 0x5a && fg[0] == 0xdc,
+                   "nt-dark: its light text on the grey");
+
+  CTUI_SCREEN *s = ctui_screen_create(1, 12);
+  char text[256];
+  CTUI_WM_RWM_TITLEBAR bar = {.title = "Files",
+                              .buttons = CTUI_WM_RWM_BTN_ALL,
+                              .active = 1,
+                              .look = &l};
+  ctui_wm_rwm_titlebar_render(s, &bar);
+  row_text(s, text, sizeof text);
+  CTUI_TEST_ASSERT(strcmp(text, "Files       ") == 0 &&
+                       s->cells[0].bg_r == l.color[CTUI_LOOK_ACCENT][0] &&
+                       s->cells[0].fg_r == l.color[CTUI_LOOK_ACCENT_TEXT][0],
+                   "the cells hold the title alone, in the caption's colours "
+                   "(%s)",
+                   text);
+  bar.title = "a long window title";
+  ctui_wm_rwm_titlebar_render(s, &bar);
+  row_text(s, text, sizeof text);
+  CTUI_TEST_ASSERT(strcmp(text, "a long wind…") == 0,
+                   "cut with … at its last cell (%s)", text);
+  ctui_screen_free(s);
+
+  char err[512] = "";
+  CTUI_WM_RWM_RULES r;
+  CTUI_WM_CONFIG *cfg = load("{\"screens\": {}, \"look\": \"nt-dark\","
+                             " \"wm\": {\"frames\": \"look\"}}",
+                             err, sizeof err);
+  CTUI_TEST_ASSERT(cfg &&
+                       ctui_wm_rwm_rules_load(cfg, &r, err, sizeof err) == 0 &&
+                       r.frames == CTUI_WM_RWM_FRAMES_LOOK &&
+                       r.look.color[CTUI_LOOK_DISABLED][0] == 0x5a,
+                   "\"frames\": \"look\" takes the config's look: %s", err);
+  ctui_wm_rwm_rules_free(&r);
+  ctui_wm_config_free(cfg);
+  cfg = load("{\"screens\": {}, \"wm\": {\"frames\": \"look\"}}", err,
+             sizeof err);
+  CTUI_TEST_ASSERT(cfg &&
+                       ctui_wm_rwm_rules_load(cfg, &r, err, sizeof err) == 0 &&
+                       r.frames == 1,
+                   "without a look: the lights");
+  ctui_wm_rwm_rules_free(&r);
+  ctui_wm_config_free(cfg);
+  cfg = load("{\"screens\": {}, \"wm\": {\"frames\": \"pretty\"}}", err,
+             sizeof err);
+  CTUI_TEST_ASSERT(cfg &&
+                       ctui_wm_rwm_rules_load(cfg, &r, err, sizeof err) == -1 &&
+                       strstr(err, "frames"),
+                   "another word is an error: %s", err);
+  ctui_wm_rwm_rules_free(&r);
+  ctui_wm_config_free(cfg);
+}
+
 /* "wm" "keyboard" / "pointer" / "touchpad" (plugins/river/input.c) */
 static void test_input(void) {
   char err[512] = "";
@@ -640,6 +753,7 @@ int main(void) {
   test_geometry();
   test_memory();
   test_titlebar();
+  test_caption();
   test_input();
   char cmd[160];
   snprintf(cmd, sizeof cmd, "rm -rf %s", g_dir);

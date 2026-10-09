@@ -2,6 +2,7 @@
 #define CTUI_WM_RWM_TITLEBAR_H
 
 #include "ctui.h"
+#include "look/look.h"
 
 #include <stdint.h>
 
@@ -13,7 +14,9 @@
  * a font's "●" came out too small to hit. Under the pointer they show
  * what they do (× − +, all three at once); on a window without the focus
  * they're grey, and a button the window doesn't have is dim and part of
- * the title. No compositor needed. */
+ * the title. No compositor needed. With a look, the bar is the look's
+ * caption instead (caption.h): the title alone in the cells, the buttons
+ * painted by the WM. */
 
 typedef enum {
   CTUI_WM_RWM_PART_NONE,
@@ -35,6 +38,10 @@ typedef struct {
   int active;             /* the focused window: coloured lights */
   uint8_t bg[3];          /* the frame's colour (its border's) */
   CTUI_WM_RWM_PART hover; /* drawn lit */
+  /* the look's caption (caption.h) instead of the lights; NULL = none */
+  const CTUI_LOOK *look;
+  int maximized;            /* a tiled window: restore, not maximize */
+  CTUI_WM_RWM_PART pressed; /* held down, drawn sunk while under hover */
 } CTUI_WM_RWM_TITLEBAR;
 
 /* the part under column col of a cols-wide bar */
@@ -52,7 +59,8 @@ typedef struct {
 void ctui_wm_rwm_titlebar_light(const CTUI_WM_RWM_TITLEBAR *bar, int i,
                                 CTUI_WM_RWM_LIGHT *out);
 
-/* fills row 0 of s (s->cols wide), the lights' cells blank */
+/* fills row 0 of s (s->cols wide), the lights' cells blank; with a look,
+ * only the title, from column 0, in the caption's colours */
 void ctui_wm_rwm_titlebar_render(CTUI_SCREEN *s,
                                  const CTUI_WM_RWM_TITLEBAR *bar);
 
