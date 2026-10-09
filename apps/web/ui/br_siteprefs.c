@@ -119,7 +119,8 @@ static void sites_load(WEB_UI *ui, const char *site) {
   snprintf(keep, sizeof keep, "%s", site ? site : r ? r->site : "");
   char path[4096];
   if (ctui_wm_web_siteprefs_load(
-          &ui->sp.sp, ui->jar,
+          &ui->sp.sp, ui->jar, &ui->sc.sites,
+          ctui_wm_filter_app(&ui->sc.filters),
           ctui_wm_cookies_path("filters", path, sizeof path) == 0 ? path : NULL,
           now_s()) != 0) {
     ctui_wm_web_br_status(ui, 1, "sites: no memory");
@@ -207,7 +208,7 @@ static void scripts_next(WEB_UI *ui) {
              : r->scripts == CTUI_WM_SCRIPT_SITE_NEVER
                  ? CTUI_WM_SCRIPT_SITE_ASK
                  : CTUI_WM_SCRIPT_SITE_ALLOW;
-  if (ctui_wm_scripts_sites_decide(site, next) != 0) {
+  if (ctui_wm_scripts_sites_decide(&ui->sc.sites, site, next) != 0) {
     ctui_wm_web_br_status(ui, 1, "%s: the decision couldn't be written", site);
   } else {
     ctui_wm_web_br_status(ui, 0, "%s's scripts: %s", site,
@@ -236,7 +237,7 @@ static void trust_toggle(WEB_UI *ui) {
     ctui_wm_web_br_status(ui, 1, "%s: the filters file can't be written", path);
     return;
   }
-  ctui_wm_filter_open(path);
+  ctui_wm_filter_open(&ui->sc.filters, path);
   ctui_wm_web_br_status(ui, 0,
                         on ? "%s trusted: the filter lists do nothing on it"
                            : "%s: the filter lists on again",

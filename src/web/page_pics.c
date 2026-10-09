@@ -146,7 +146,7 @@ static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
                        size_t len) {
   char err[256];
   const CTUI_WM_IMAGE_OPS *ops = p->img;
-  if (svg_like(body, len) && !(ops = p->svg ? p->svg() : NULL)) {
+  if (svg_like(body, len) && !(ops = p->svg ? p->svg(p->decoders_ctx) : NULL)) {
     c->failed = 1;
     ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN,
                      "picture %.200s: an SVG, no decoder for it", c->url);
@@ -155,7 +155,7 @@ static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
   /* an animation: its frames, smaller (a still GIF decoded as one) */
   int kind = ops->kind ? ops->kind(body, len) : 0;
   const CTUI_WM_IMAGE_OPS *more;
-  if (!kind && ops->kind && p->more && (more = p->more()) &&
+  if (!kind && ops->kind && p->more && (more = p->more(p->decoders_ctx)) &&
       more->kind(body, len)) {
     ops = more; /* TIFF, PSD, JPEG XL, RAW, ...: no frames */
   }
@@ -281,23 +281,30 @@ static const CTUI_WM_PAGE_PIC *pic_find(const CTUI_WM_PAGE *p,
 
 const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *p, int img) {
   /* a data: URI can be long: the room for one */
-  static char url[1 << 16];
-  if (!p->img || pic_url(p, img, url, sizeof url) != 0) {
+  enum { CAP = 1 << 16 };
+  char *url = p->img ? malloc(CAP) : NULL;
+  if (!url || pic_url(p, img, url, CAP) != 0) {
+    free(url);
     return NULL;
   }
   const CTUI_WM_PAGE_PIC *c = pic_find(p, url);
+  free(url);
   return c && c->rgba ? c : NULL;
 }
 
 /* the shown document's pictures: those kept give it their sizes, the
  * rest are fetched. 1 if a size was given */
 int ctui_wm_page_pics_ask(CTUI_WM_PAGE *p) {
-  static char url[1 << 16];
+  enum { CAP = 1 << 16 };
   const CTUI_WM_MARKUP_IMAGE *im;
   int n = p->img && p->view.doc ? ctui_wm_markup_images(p->view.doc, &im) : 0;
+  char *url = n ? malloc(CAP) : NULL;
+  if (!url) {
+    return 0;
+  }
   int sized = 0;
   for (int i = 0; i < n && i < PICS_ASKED; i++) {
-    if (pic_url(p, i, url, sizeof url) != 0) {
+    if (pic_url(p, i, url, CAP) != 0) {
       continue;
     }
     CTUI_WM_PAGE_PIC *c = pic_get(p, url);
@@ -312,6 +319,7 @@ int ctui_wm_page_pics_ask(CTUI_WM_PAGE *p) {
       sized = 1;
     }
   }
+  free(url);
   return sized;
 }
 

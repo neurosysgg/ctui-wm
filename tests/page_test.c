@@ -320,7 +320,8 @@ static int fake_svg(const void *data, size_t len, int max, unsigned char **rgba,
   return 0;
 }
 static const CTUI_WM_IMAGE_OPS SVG = {.decode = fake_svg};
-static const CTUI_WM_IMAGE_OPS *svg_ops(void) {
+static const CTUI_WM_IMAGE_OPS *svg_ops(void *ctx) {
+  (void)ctx;
   g_svg_asked++;
   return &SVG;
 }
@@ -411,7 +412,8 @@ static int more_decode(const void *data, size_t len, int max,
 }
 static const CTUI_WM_IMAGE_OPS MORE = {.kind = more_kind,
                                        .decode = more_decode};
-static const CTUI_WM_IMAGE_OPS *more_ops(void) {
+static const CTUI_WM_IMAGE_OPS *more_ops(void *ctx) {
+  (void)ctx;
   g_more_asked++;
   return &MORE;
 }

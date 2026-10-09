@@ -590,16 +590,17 @@ static int h_request(void *ctx, const char *method, const char *url,
   char why[160];
   /* blocked, but a stand-in answers it (noop.txt, noop.json): the script
    * hears "200, empty" rather than a failure it may not expect */
-  const char *standin =
-      ctui_wm_filter_redirect(ctui_wm_filter_app(), abs, s->p->cur.url,
-                              CTUI_WM_FILTER_XHR, why, sizeof why);
+  const char *standin = ctui_wm_filter_redirect(
+      ctui_wm_filter_app(s->p->filters), abs, s->p->cur.url, CTUI_WM_FILTER_XHR,
+      why, sizeof why);
   const char *sbody, *stype;
   size_t slen;
   if (standin && ctui_wm_filter_resource(standin, &sbody, &slen, &stype) != 0) {
     standin = NULL;
   }
-  if (!standin && ctui_wm_filter_match(ctui_wm_filter_app(), abs, s->p->cur.url,
-                                       CTUI_WM_FILTER_XHR, why, sizeof why)) {
+  if (!standin && ctui_wm_filter_match(ctui_wm_filter_app(s->p->filters), abs,
+                                       s->p->cur.url, CTUI_WM_FILTER_XHR, why,
+                                       sizeof why)) {
     ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
                      "request %.200s: refused (filter %s)", abs, why);
     ctui_wm_page_blocked_req(s->p, 'x', abs, why);
@@ -954,37 +955,42 @@ static int answer(CTUI_WM_SCRIPTS *s) {
   return n;
 }
 
-/* --- localStorage: the session's, by origin --- */
+/* --- localStorage: the session's, by origin (the app's store) --- */
 
-typedef struct {
+struct CTUI_WM_SCRIPT_ITEM {
   char *origin, *key, *value;
-} ITEM;
+};
+typedef struct CTUI_WM_SCRIPT_ITEM ITEM;
 
-static ITEM *g_items;
-static int g_nitems, g_capitems;
-
-static ITEM *item(const char *origin, const char *key) {
-  for (int i = 0; i < g_nitems; i++) {
-    if (!strcmp(g_items[i].origin, origin) && !strcmp(g_items[i].key, key)) {
-      return &g_items[i];
+static ITEM *item(CTUI_WM_SCRIPT_STORAGE *st, const char *origin,
+                  const char *key) {
+  for (int i = 0; i < st->n; i++) {
+    if (!strcmp(st->items[i].origin, origin) &&
+        !strcmp(st->items[i].key, key)) {
+      return &st->items[i];
     }
   }
   return NULL;
 }
 
 static char *h_store_get(void *ctx, const char *key) {
-  ITEM *it = item(S->origin, key);
+  CTUI_WM_SCRIPT_STORAGE *st = S->ui.storage;
+  ITEM *it = st ? item(st, S->origin, key) : NULL;
   return it ? strdup(it->value) : NULL;
 }
 
 static void h_store_set(void *ctx, const char *key, const char *value) {
-  ITEM *it = item(S->origin, key);
+  CTUI_WM_SCRIPT_STORAGE *st = S->ui.storage;
+  if (!st) {
+    return;
+  }
+  ITEM *it = item(st, S->origin, key);
   if (!value) {
     if (it) {
       free(it->origin);
       free(it->key);
       free(it->value);
-      *it = g_items[--g_nitems];
+      *it = st->items[--st->n];
     }
     return;
   }
@@ -997,17 +1003,17 @@ static void h_store_set(void *ctx, const char *key, const char *value) {
     it->value = v;
     return;
   }
-  if (g_nitems == g_capitems) {
-    int cap = g_capitems ? g_capitems * 2 : 16;
-    ITEM *x = realloc(g_items, sizeof *x * (size_t)cap);
+  if (st->n == st->cap) {
+    int cap = st->cap ? st->cap * 2 : 16;
+    ITEM *x = realloc(st->items, sizeof *x * (size_t)cap);
     if (!x) {
       free(v);
       return;
     }
-    g_items = x;
-    g_capitems = cap;
+    st->items = x;
+    st->cap = cap;
   }
-  ITEM *n = &g_items[g_nitems];
+  ITEM *n = &st->items[st->n];
   n->value = v;
   n->origin = strdup(S->origin);
   n->key = strdup(key);
@@ -1017,18 +1023,17 @@ static void h_store_set(void *ctx, const char *key, const char *value) {
     free(n->value);
     return;
   }
-  g_nitems++;
+  st->n++;
 }
 
-void ctui_wm_scripts_storage_clear(void) {
-  for (int i = 0; i < g_nitems; i++) {
-    free(g_items[i].origin);
-    free(g_items[i].key);
-    free(g_items[i].value);
+void ctui_wm_scripts_storage_clear(CTUI_WM_SCRIPT_STORAGE *st) {
+  for (int i = 0; i < st->n; i++) {
+    free(st->items[i].origin);
+    free(st->items[i].key);
+    free(st->items[i].value);
   }
-  free(g_items);
-  g_items = NULL;
-  g_nitems = g_capitems = 0;
+  free(st->items);
+  memset(st, 0, sizeof *st);
 }
 
 #undef S
@@ -1187,17 +1192,18 @@ static int judge_linked(CTUI_WM_SCRIPTS *s, const char *src, char *abs,
 /* a linked script the filter lists refuse (counted, logged): 1 */
 static int filtered(CTUI_WM_SCRIPTS *s, const char *src, const char *abs) {
   char why[160];
-  const char *standin =
-      ctui_wm_filter_redirect(ctui_wm_filter_app(), abs, s->p->cur.url,
-                              CTUI_WM_FILTER_SCRIPT, why, sizeof why);
+  const char *standin = ctui_wm_filter_redirect(
+      ctui_wm_filter_app(s->p->filters), abs, s->p->cur.url,
+      CTUI_WM_FILTER_SCRIPT, why, sizeof why);
   const char *b, *t;
   size_t n;
   if (standin && ctui_wm_filter_resource(standin, &b, &n, &t) == 0 &&
       strstr(t, "javascript")) {
     return 0; /* its stand-in runs (ctui_wm_page_script() serves it) */
   }
-  if (!ctui_wm_filter_match(ctui_wm_filter_app(), abs, s->p->cur.url,
-                            CTUI_WM_FILTER_SCRIPT, why, sizeof why)) {
+  if (!ctui_wm_filter_match(ctui_wm_filter_app(s->p->filters), abs,
+                            s->p->cur.url, CTUI_WM_FILTER_SCRIPT, why,
+                            sizeof why)) {
     return 0;
   }
   s->refused++;

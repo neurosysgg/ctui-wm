@@ -41,7 +41,7 @@ static CTUI_WM_WEB_STATE menu_state(WEB_UI *ui) {
                              .tree = ctui_wm_inspector_shape(&ui->ins) & 1,
                              .logins = ctui_wm_web_br_logins_count(ui),
                              .trusted = ctui_wm_web_br_filters_off(ui),
-                             .styles = ctui_wm_userstyles_on(),
+                             .styles = ctui_wm_userstyles_on(&ui->styles),
                              .pages = pages,
                              .npages = ui->wv->page.cur.url ? n : 0,
                              .here = here,

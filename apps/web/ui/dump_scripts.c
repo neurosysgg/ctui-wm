@@ -82,14 +82,19 @@ int ctui_wm_web_dump_scripts(const CTUI_WM_NET_OPS *net, const char *url,
   /* the site's cookies and scripts let in for this run only */
   ctui_wm_cookies_decide(jar, site, CTUI_WM_COOKIES_ALLOW);
   ctui_wm_fetch_cookies(fx, jar);
-  ctui_wm_scripts_sites_open(NULL);
-  ctui_wm_scripts_sites_decide(site, CTUI_WM_SCRIPT_SITE_SESSION);
+  CTUI_WM_SCRIPT_SITES sites = {0};
+  CTUI_WM_SCRIPT_STORAGE storage = {0};
+  CTUI_WM_FILTER_APP filters = {0};
+  ctui_wm_scripts_sites_open(&sites, NULL);
+  ctui_wm_scripts_sites_decide(&sites, site, CTUI_WM_SCRIPT_SITE_SESSION);
   char fpath[4096];
   ctui_wm_filter_open(
+      &filters,
       ctui_wm_cookies_path("filters", fpath, sizeof fpath) == 0 ? fpath : NULL);
   ctui_wm_markup_set_viewport(width, 25, 0);
   CTUI_WM_PAGE p;
   ctui_wm_page_init(&p, fx);
+  p.filters = &filters;
   ctui_wm_page_open(&p, url);
   for (long long t0 = now_ms(); p.job && now_ms() - t0 < 30000;) {
     take(&p, 100);
@@ -98,8 +103,9 @@ int ctui_wm_web_dump_scripts(const CTUI_WM_NET_OPS *net, const char *url,
   CTUI_WM_SCRIPT_UI ui = {.alert = ui_alert,
                           .confirm = ui_confirm,
                           .prompt = ui_prompt,
-                          .go = ui_go};
-  ctui_wm_scripts_slot_judge(&slot, &p, NULL);
+                          .go = ui_go,
+                          .storage = &storage};
+  ctui_wm_scripts_slot_judge(&slot, &p, NULL, &sites);
   if (!ctui_wm_scripts_slot_allowed(&slot)) {
     printf("--- no scripts run (%s)\n",
            p.app ? "an app" : "none of its own, or not a page");
@@ -164,8 +170,8 @@ int ctui_wm_web_dump_scripts(const CTUI_WM_NET_OPS *net, const char *url,
   ctui_wm_scripts_slot_drop(&slot);
   ctui_wm_page_free(&p);
   ctui_wm_fetch_free(fx);
-  ctui_wm_scripts_sites_close();
-  ctui_wm_filter_close();
-  ctui_wm_scripts_storage_clear();
+  ctui_wm_scripts_sites_close(&sites);
+  ctui_wm_filter_close(&filters);
+  ctui_wm_scripts_storage_clear(&storage);
   return 0;
 }

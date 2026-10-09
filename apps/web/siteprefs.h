@@ -9,6 +9,7 @@
  * narrowed to those holding what's typed. */
 
 #include "web/cookies.h"
+#include "webview/scripts.h"
 
 #include <stddef.h>
 
@@ -39,10 +40,13 @@ typedef struct {
 } CTUI_WM_WEB_SITEPREFS;
 
 /* the rows read (the old ones freed; the filter kept) from jar (NULL:
- * none), the scripts' decisions (scripts.h, as opened) and the user's
+ * none), the scripts' decisions sc (scripts.h; NULL: none) and the user's
  * filters file at filters_path (NULL: none; a subscribed list's trust
- * asked of the app's filters), at now: 0, or -1 without memory (empty) */
+ * asked of lists, the app's filters, NULL none), at now: 0, or -1 without
+ * memory (empty) */
 int ctui_wm_web_siteprefs_load(CTUI_WM_WEB_SITEPREFS *s, CTUI_WM_COOKIES *jar,
+                               const CTUI_WM_SCRIPT_SITES *sc,
+                               const CTUI_WM_FILTER *lists,
                                const char *filters_path, long long now);
 void ctui_wm_web_siteprefs_free(CTUI_WM_WEB_SITEPREFS *s);
 /* the rows shown: those whose site holds text (no case; "" all) */

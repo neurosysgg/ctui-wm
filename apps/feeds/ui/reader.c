@@ -933,7 +933,8 @@ int ctui_wm_feeds_ui_reader(CTUI_WM_APPSHELL *sh, const char *folder,
     return 1;
   }
   dirty_fit(ui);
-  ctui_wm_webview_init(&ui->wv, ui->sh, ui->fx, CTUI_WM_WEBVIEW_FRAMES);
+  ctui_wm_webview_init(&ui->wv, &ui->views, ui->sh, ui->fx,
+                       CTUI_WM_WEBVIEW_FRAMES);
   ctui_wm_page_init(&ui->item, ui->fx);
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;

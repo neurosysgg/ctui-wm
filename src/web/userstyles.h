@@ -16,21 +16,31 @@
 /* $XDG_CONFIG_HOME/ctui-web/styles (~/.config/... without it) into out: 0,
  * or -1 (it doesn't fit, no home) */
 int ctui_wm_userstyles_path(char *out, size_t cap);
-/* dir's sheets read (missing: none yet), the old ones forgotten: 0, or
- * -1 without memory */
-int ctui_wm_userstyles_open(const char *dir);
-void ctui_wm_userstyles_close(void);
+
+/* the app's sheets (zeroed to start; its pages point to it) */
+typedef struct {
+  char *dir;
+  struct CTUI_WM_USERSHEET *v;
+  int n;
+  int off;
+} CTUI_WM_USERSTYLES;
+
+/* dir's sheets read into us (missing: none yet), the old ones forgotten:
+ * 0, or -1 without memory */
+int ctui_wm_userstyles_open(CTUI_WM_USERSTYLES *us, const char *dir);
+void ctui_wm_userstyles_close(CTUI_WM_USERSTYLES *us);
 /* the folder looked at again: changed, new and removed files taken in.
  * 1 if any did, 0 none (or none opened) */
-int ctui_wm_userstyles_refresh(void);
+int ctui_wm_userstyles_refresh(CTUI_WM_USERSTYLES *us);
 /* sheet i (from 0, in name order): its text (len bytes; until the next
  * refresh), its file name in *name; NULL past the last, or while they're
  * off */
-const char *ctui_wm_userstyles_get(int i, size_t *len, const char **name);
+const char *ctui_wm_userstyles_get(const CTUI_WM_USERSTYLES *us, int i,
+                                   size_t *len, const char **name);
 /* the sheets on (1, as opened) or off for the session (comparing) */
-void ctui_wm_userstyles_set_on(int on);
-int ctui_wm_userstyles_on(void);
+void ctui_wm_userstyles_set_on(CTUI_WM_USERSTYLES *us, int on);
+int ctui_wm_userstyles_on(const CTUI_WM_USERSTYLES *us);
 /* how many sheets are read (on or off) */
-int ctui_wm_userstyles_count(void);
+int ctui_wm_userstyles_count(const CTUI_WM_USERSTYLES *us);
 
 #endif

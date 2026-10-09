@@ -3,6 +3,8 @@
 
 #include "markup/view.h"
 #include "web/fetch.h"
+#include "web/filter.h"
+#include "web/userstyles.h"
 #include "web/visited.h"
 
 #include <stddef.h>
@@ -176,11 +178,17 @@ typedef struct {
   const CTUI_WM_IMAGE_OPS *img;
   /* the SVG decoder, asked for the first time a picture is an SVG (the
    * app's: it loads it then; NULL, or returning NULL = SVGs fail) */
-  const CTUI_WM_IMAGE_OPS *(*svg)(void);
+  const CTUI_WM_IMAGE_OPS *(*svg)(void *ctx);
   /* the decoder for what img's kind() doesn't know (TIFF, PSD, JPEG XL,
    * camera RAW: plugins/pix), asked the first time one comes (the app's:
    * it loads it then; NULL, or returning NULL = those fail) */
-  const CTUI_WM_IMAGE_OPS *(*more)(void);
+  const CTUI_WM_IMAGE_OPS *(*more)(void *ctx);
+  /* the app's ad and tracker lists (filter.h; NULL, or none opened:
+   * nothing blocked) */
+  const CTUI_WM_FILTER_APP *filters;
+  /* the user's own style sheets (userstyles.h; NULL: none) */
+  CTUI_WM_USERSTYLES *styles;
+  void *decoders_ctx; /* given to svg() and more() */
   CTUI_WM_PAGE_PIC *pics;
   int npics, cappics;
   /* the document's requests and messages (a new one asked for starts

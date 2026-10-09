@@ -88,6 +88,8 @@ static const CTUI_WM_NET_OPS NET = {.http = net_http, .header = net_header};
 
 static CTUI_COMPOSITOR *g_comp;
 static CTUI_WIDGET g_w;
+/* the program's web views: their iframes */
+static CTUI_WM_WEBVIEWS g_views;
 
 /* what's fetched taken (the page's, the frames'), then a draw as the web
  * view does it: the frames synced, the page settled and drawn, the
@@ -97,23 +99,24 @@ static void draw(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
   for (int i = 0; i < 100; i++) {
     CTUI_WM_FETCHED r;
     if (ctui_wm_fetch_take(fx, &r)) {
-      if (!ctui_wm_page_take(p, &r) && !ctui_wm_iframes_take(&r)) {
+      if (!ctui_wm_page_take(p, &r) &&
+          !ctui_wm_iframes_take(&g_views.iframes, &r)) {
         ctui_wm_fetched_free(&r);
       }
       continue;
     }
     long long got = 0, total = 0;
-    if (!p->job && !ctui_wm_iframes_loading(&got, &total)) {
+    if (!p->job && !ctui_wm_iframes_loading(&g_views.iframes, &got, &total)) {
       break;
     }
     poll(&pf, 1, 20);
   }
   for (int k = 0; k < 3; k++) {
-    ctui_wm_iframes_sync(p);
+    ctui_wm_iframes_sync(&g_views.iframes, p);
     ctui_wm_page_settle(p);
     ctui_compositor_clear(g_comp);
     ctui_wm_markup_view_draw(&p->view, &g_w, g_comp);
-    ctui_wm_iframes_draw(p, &g_w, g_comp, 0xffffff, 0);
+    ctui_wm_iframes_draw(&g_views.iframes, p, &g_w, g_comp, 0xffffff, 0);
   }
 }
 
@@ -148,7 +151,8 @@ int main(void) {
   g_w = ctui_widget_make(0, 0, 80, 20, NULL, NULL, NULL);
   ctui_widget_init(&g_w, g_comp);
   CTUI_WM_FETCH *fx = ctui_wm_fetch_new(&NET, 2, NULL);
-  ctui_wm_iframes_init(&(CTUI_WM_PANES_OPS){.fx = fx});
+  ctui_wm_iframes_init(&g_views.iframes, &(CTUI_WM_PANES_OPS){.fx = fx});
+  g_views.framed = 1;
 
   CTUI_WM_PAGE p;
   ctui_wm_page_init(&p, fx);
@@ -169,7 +173,7 @@ int main(void) {
   CTUI_WM_PAGE *fp = NULL;
   for (int r = 0; b0 && r < g_w.h && !fp; r++) {
     for (int c = 0; c < g_w.w && !fp; c++) {
-      fp = ctui_wm_iframes_at(r, c, &fw, 0);
+      fp = ctui_wm_iframes_at(&g_views.iframes, r, c, &fw, 0);
     }
   }
   CTUI_TEST_ASSERT(fp && fp->cur.url && !strcmp(fp->cur.url, BLOCK),
@@ -194,7 +198,8 @@ int main(void) {
   b0 = box(&p, 0);
   int row = b0 ? b0->first + li - p.view.top : -1;
   int col = b0 ? b0->col + 2 : 0;
-  CTUI_WM_PAGE *hit = ctui_wm_iframes_at(g_w.y + row, g_w.x + col, &fw, 0);
+  CTUI_WM_PAGE *hit =
+      ctui_wm_iframes_at(&g_views.iframes, g_w.y + row, g_w.x + col, &fw, 0);
   int got = hit ? ctui_wm_markup_view_link_at(&hit->view, fw, g_w.y + row,
                                               g_w.x + col)
                 : -2;
@@ -222,7 +227,7 @@ int main(void) {
   fp = NULL;
   for (int r = b0 ? b0->first - p.view.top : g_w.h; r < g_w.h && !fp; r++) {
     for (int c = 0; c < g_w.w && !fp; c++) {
-      fp = ctui_wm_iframes_at(g_w.y + r, g_w.x + c, &fw, 0);
+      fp = ctui_wm_iframes_at(&g_views.iframes, g_w.y + r, g_w.x + c, &fw, 0);
     }
   }
   CTUI_TEST_ASSERT(b0 && !box(&p, 1) && fp && fp->cur.url &&
@@ -230,12 +235,12 @@ int main(void) {
                    "narrow: one box, showing the block (%s)",
                    fp && fp->cur.url ? fp->cur.url : "none");
   ctui_wm_markup_set_viewport(0, 0, 0);
-  ctui_wm_iframes_free();
+  ctui_wm_iframes_free(&g_views.iframes);
   ctui_wm_page_free(&p);
 
   /* the wheel over a frame: the page's when the frame can't follow it */
-  CTUI_WM_WEBVIEW wv = {.flags = CTUI_WM_WEBVIEW_FRAMES};
-  ctui_wm_webview_show(&wv); /* the iframes are the view shown's */
+  CTUI_WM_WEBVIEW wv = {.flags = CTUI_WM_WEBVIEW_FRAMES, .all = &g_views};
+  ctui_wm_webview_show(&g_views, &wv); /* the iframes are the view shown's */
   ctui_wm_page_init(&wv.page, fx);
   wv.page.iframes = 1;
   wv.page.view.controls = 1;
@@ -251,7 +256,7 @@ int main(void) {
   }
   CTUI_MOUSE_EVENT_DATA m = {
       .action = CTUI_MOUSE_SCROLL_DOWN, .row = at[0][0], .col = at[0][1] + 1};
-  CTUI_WM_PAGE *wp = ctui_wm_iframes_at(m.row, m.col, &fw, 0);
+  CTUI_WM_PAGE *wp = ctui_wm_iframes_at(&g_views.iframes, m.row, m.col, &fw, 0);
   CTUI_WM_PAGE *tiny = wp;
   int what = wp ? ctui_wm_webview_mouse(&wv, &g_w, &wp, fw, &m) : -1;
   CTUI_TEST_ASSERT(tiny && tiny != &wv.page && wp == &wv.page &&
@@ -263,7 +268,7 @@ int main(void) {
   b1 = box(&wv.page, 1);
   m.row = b1 ? g_w.y + b1->first - wv.page.view.top : -1;
   m.col = b1 ? g_w.x + b1->col + 1 : -1;
-  wp = ctui_wm_iframes_at(m.row, m.col, &fw, 0);
+  wp = ctui_wm_iframes_at(&g_views.iframes, m.row, m.col, &fw, 0);
   CTUI_WM_PAGE *plain = wp;
   ctui_wm_webview_mouse(&wv, &g_w, &wp, fw, &m);
   CTUI_TEST_ASSERT(plain && wp == plain && plain->view.top == 3 &&
@@ -284,13 +289,14 @@ int main(void) {
   int before = ctui_test_row_contains(s, at[1][0], "keys here");
   b1 = box(&wv.page, 1);
   int r1 = b1 ? g_w.y + b1->first - wv.page.view.top : -1;
-  ctui_wm_iframes_at(r1, b1 ? g_w.x + b1->col + 1 : -1, NULL, 1);
+  ctui_wm_iframes_at(&g_views.iframes, r1, b1 ? g_w.x + b1->col + 1 : -1, NULL,
+                     1);
   draw(&wv.page, fx);
   ctui_compositor_blit(g_comp, s);
   CTUI_TEST_ASSERT(!before && r1 >= 0 &&
                        ctui_test_row_contains(s, r1, "◆ keys here · w"),
                    "a click gives a frame the keys: its tag shows");
-  ctui_wm_iframes_at(0, 0, NULL, 1);
+  ctui_wm_iframes_at(&g_views.iframes, 0, 0, NULL, 1);
   draw(&wv.page, fx);
   ctui_compositor_blit(g_comp, s);
   CTUI_TEST_ASSERT(!ctui_test_row_contains(s, r1, "keys here"),
@@ -300,28 +306,30 @@ int main(void) {
   /* a second view shown (a browser's other tab): the first one's iframes
    * dropped, its own page the one the keys and a click find; shown again,
    * they're made again from its page */
-  CTUI_WM_WEBVIEW other = {.flags = CTUI_WM_WEBVIEW_FRAMES};
+  CTUI_WM_WEBVIEW other = {.flags = CTUI_WM_WEBVIEW_FRAMES, .all = &g_views};
   ctui_wm_page_init(&other.page, fx);
-  ctui_wm_webview_show(&other);
+  ctui_wm_webview_show(&g_views, &other);
   CTUI_WIDGET *ow = NULL;
   CTUI_TEST_ASSERT(
       !ctui_wm_webview_shown(&wv) && ctui_wm_webview_shown(&other) &&
-          !ctui_wm_iframes_at(r1, b1 ? g_w.x + b1->col + 1 : -1, NULL, 0) &&
+          !ctui_wm_iframes_at(&g_views.iframes, r1,
+                              b1 ? g_w.x + b1->col + 1 : -1, NULL, 0) &&
           ctui_wm_webview_at(&wv, &g_w, r1, b1 ? g_w.x + b1->col + 1 : -1, &ow,
                              0) == &wv.page &&
           ctui_wm_webview_focus(&wv, NULL) == &wv.page,
       "another view shown: the first's iframes gone, its page "
       "alone");
-  ctui_wm_webview_show(&wv);
+  ctui_wm_webview_show(&g_views, &wv);
   draw(&wv.page, fx);
   CTUI_TEST_ASSERT(ctui_wm_webview_shown(&wv) &&
-                       ctui_wm_iframes_at(r1, b1 ? g_w.x + b1->col + 1 : -1,
-                                          NULL, 0) != NULL,
+                       ctui_wm_iframes_at(&g_views.iframes, r1,
+                                          b1 ? g_w.x + b1->col + 1 : -1, NULL,
+                                          0) != NULL,
                    "shown again: its iframes made again");
   ctui_wm_page_free(&other.page);
 
-  ctui_wm_webview_show(NULL);
-  ctui_wm_iframes_free();
+  ctui_wm_webview_show(&g_views, NULL);
+  ctui_wm_iframes_free(&g_views.iframes);
   ctui_wm_page_free(&wv.page);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);

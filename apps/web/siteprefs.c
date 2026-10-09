@@ -4,7 +4,6 @@
 #include "siteprefs.h"
 
 #include "web/filter.h"
-#include "webview/scripts.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -52,6 +51,8 @@ static int scripts_word(const char *w, size_t n) {
 }
 
 int ctui_wm_web_siteprefs_load(CTUI_WM_WEB_SITEPREFS *s, CTUI_WM_COOKIES *jar,
+                               const CTUI_WM_SCRIPT_SITES *sc,
+                               const CTUI_WM_FILTER *lists,
                                const char *filters_path, long long now) {
   char filter[sizeof s->filter];
   snprintf(filter, sizeof filter, "%s", s->filter);
@@ -60,7 +61,7 @@ int ctui_wm_web_siteprefs_load(CTUI_WM_WEB_SITEPREFS *s, CTUI_WM_COOKIES *jar,
   int ncs = jar ? ctui_wm_cookies_sites(jar, now, &cs) : 0;
   int nsc = 0, ntr = 0;
   char line[320];
-  while (ctui_wm_scripts_sites_list(nsc, line, sizeof line)) {
+  while (sc && ctui_wm_scripts_sites_list(sc, nsc, line, sizeof line)) {
     nsc++;
   }
   while (filters_path &&
@@ -86,8 +87,8 @@ int ctui_wm_web_siteprefs_load(CTUI_WM_WEB_SITEPREFS *s, CTUI_WM_COOKIES *jar,
     }
   }
   free(cs);
-  for (int i = 0; i < nsc && ctui_wm_scripts_sites_list(i, line, sizeof line);
-       i++) {
+  for (int i = 0;
+       i < nsc && ctui_wm_scripts_sites_list(sc, i, line, sizeof line); i++) {
     const char *sp = strchr(line, ' ');
     CTUI_WM_WEB_SITEPREF *r = sp ? row_of(all, &n, cap, sp + 1) : NULL;
     if (r) {
@@ -103,7 +104,7 @@ int ctui_wm_web_siteprefs_load(CTUI_WM_WEB_SITEPREFS *s, CTUI_WM_COOKIES *jar,
     }
   }
   /* trusted by a subscribed list rather than the user */
-  const CTUI_WM_FILTER *f = ctui_wm_filter_app();
+  const CTUI_WM_FILTER *f = lists;
   for (int i = 0; f && i < n; i++) {
     char url[300];
     snprintf(url, sizeof url, "https://%s/", all[i].site);

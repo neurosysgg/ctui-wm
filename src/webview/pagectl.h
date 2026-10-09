@@ -42,29 +42,48 @@ CTUI_LOOK_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground);
 CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
                                         uint32_t paper, uint32_t ink,
                                         uint32_t fill);
+/* the picture files a program made ($XDG_RUNTIME_DIR/ctui-wm/pic-*.png,
+ * oldest first, the oldest dropped past CTUI_WM_PAGECTL_PICS_KEPT or 64
+ * MB) and those that couldn't be (not tried again); zeroed to start,
+ * ctui_wm_pagectl_pictures_clear() at the end */
+#define CTUI_WM_PAGECTL_PICS_KEPT 256
+#define CTUI_WM_PAGECTL_FAILS_KEPT 64
+typedef struct {
+  char *files[CTUI_WM_PAGECTL_PICS_KEPT];
+  long bytes[CTUI_WM_PAGECTL_PICS_KEPT];
+  int n;
+  long total;
+  char *fails[CTUI_WM_PAGECTL_FAILS_KEPT];
+  int nfails;
+  /* the one the last ctui_wm_pagectl_animation() failed on first */
+  char failed[4096];
+} CTUI_WM_PAGECTL_PICS;
+
 /* a page's picture (rgba, w x h) as kitty's image id for a box cols x
  * rows cells big (a markup view's picture), drawn the way a 90s browser
  * showed it (look/filter.h: the web colours, dithered) at the cells'
  * pixels into a PNG named by key (the picture's: its URL's hash) and the
- * size, which kitty loads ($XDG_RUNTIME_DIR/ctui-wm/pic-*.png, made again
- * when gone); 0 when controls aren't drawn or the cell size isn't known */
-unsigned ctui_wm_pagectl_picture(const unsigned char *rgba, int w, int h,
+ * size, which kitty loads (made again when gone; kept in pf); 0 when
+ * controls aren't drawn or the cell size isn't known */
+unsigned ctui_wm_pagectl_picture(CTUI_WM_PAGECTL_PICS *pf,
+                                 const unsigned char *rgba, int w, int h,
                                  uint64_t key, int cols, int rows);
 /* the same for an animation: rgba its first frame (shown gap0 ms), more
  * the nmore after it (w x h each); when it's placed, each frame's file
  * too (pic-KEY-WxH-N.png) as kitty's frames of it, which kitty plays.
  * fit: CSS's object-fit (CTUI_WM_CSS_FIT_*; FILL stretches) */
-unsigned ctui_wm_pagectl_animation(const unsigned char *rgba, int w, int h,
+unsigned ctui_wm_pagectl_animation(CTUI_WM_PAGECTL_PICS *pf,
+                                   const unsigned char *rgba, int w, int h,
                                    int gap0, const CTUI_WM_IMAGE_FRAME *more,
                                    int nmore, int fit, uint64_t key, int cols,
                                    int rows);
 /* the file the last ctui_wm_pagectl_animation() couldn't make, the
  * first time it couldn't (later calls skip it: 0 without trying), else
  * NULL: what a caller says once */
-const char *ctui_wm_pagectl_failed(void);
-/* the picture files this process made removed (at exit), the failed
- * ones forgotten */
-void ctui_wm_pagectl_pictures_clear(void);
+const char *ctui_wm_pagectl_failed(const CTUI_WM_PAGECTL_PICS *pf);
+/* the picture files pf made removed (at exit), the failed ones
+ * forgotten */
+void ctui_wm_pagectl_pictures_clear(CTUI_WM_PAGECTL_PICS *pf);
 
 /* the colours a page's backgrounds are painted in, on paper, by their
  * CTUI_WM_CSS_PANEL_* (out: CTUI_WM_CSS_PANELS of them, CTUI_LOOK_CTL_TINT

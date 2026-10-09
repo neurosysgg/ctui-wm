@@ -96,6 +96,7 @@ typedef struct {
   int view_page; /* the page view is shown instead of the text */
   /* the item's linked page and the pages its links lead to, drawn as
    * ctui-web draws them (webview/webview.h) */
+  CTUI_WM_WEBVIEWS views; /* the program's part of wv */
   CTUI_WM_WEBVIEW wv;
   /* the item's own text: a page of the web view's, at the item's link */
   CTUI_WM_PAGE item;

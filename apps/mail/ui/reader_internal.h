@@ -250,6 +250,7 @@ typedef struct {
     char path[4200];
   } att_op;
   /* the body: a page drawn as ctui-web draws one (rd_web.c) */
+  CTUI_WM_WEBVIEWS views; /* the program's part of wv */
   CTUI_WM_WEBVIEW wv;
   struct {
     CTUI_WM_FETCH *fx;

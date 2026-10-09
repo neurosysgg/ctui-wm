@@ -17,6 +17,8 @@
 #include <unistd.h>
 
 static char g_dir[64];
+/* the app's sheets */
+static CTUI_WM_USERSTYLES g_us;
 
 static void put(const char *name, const char *text, long mtime) {
   char path[256];
@@ -35,7 +37,7 @@ static const char *names(void) {
   got[0] = '\0';
   size_t len;
   const char *name;
-  for (int i = 0; ctui_wm_userstyles_get(i, &len, &name); i++) {
+  for (int i = 0; ctui_wm_userstyles_get(&g_us, i, &len, &name); i++) {
     size_t l = strlen(got);
     snprintf(got + l, sizeof got - l, "%s%s", i ? "|" : "", name);
   }
@@ -53,31 +55,31 @@ static void test_folder(void) {
   put(".hidden.css", "x{}", 1000);
   put("notes.txt", "x{}", 1000);
   put("css", "x{}", 1000);
-  CTUI_TEST_ASSERT(ctui_wm_userstyles_open(g_dir) == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_userstyles_open(&g_us, g_dir) == 0 &&
                        !strcmp(names(), "a.css|b.css") &&
-                       ctui_wm_userstyles_count() == 2,
+                       ctui_wm_userstyles_count(&g_us) == 2,
                    "the folder's *.css in name order, no hidden or other "
                    "files (%s)",
                    names());
   size_t len = 0;
   const char *name = NULL;
-  const char *t = ctui_wm_userstyles_get(1, &len, &name);
+  const char *t = ctui_wm_userstyles_get(&g_us, 1, &len, &name);
   CTUI_TEST_ASSERT(t && len == 12 && !strcmp(t, "p{color:red}") &&
-                       !ctui_wm_userstyles_get(2, &len, &name) &&
-                       !ctui_wm_userstyles_get(-1, &len, &name),
+                       !ctui_wm_userstyles_get(&g_us, 2, &len, &name) &&
+                       !ctui_wm_userstyles_get(&g_us, -1, &len, &name),
                    "a sheet's text and length; none past the last");
-  CTUI_TEST_ASSERT(ctui_wm_userstyles_refresh() == 0,
+  CTUI_TEST_ASSERT(ctui_wm_userstyles_refresh(&g_us) == 0,
                    "nothing changed: nothing taken in");
   put("b.css", "p{color:green}", 2000);
-  CTUI_TEST_ASSERT(ctui_wm_userstyles_refresh() == 1 &&
-                       (t = ctui_wm_userstyles_get(1, &len, &name)) &&
+  CTUI_TEST_ASSERT(ctui_wm_userstyles_refresh(&g_us) == 1 &&
+                       (t = ctui_wm_userstyles_get(&g_us, 1, &len, &name)) &&
                        !strcmp(t, "p{color:green}"),
                    "a changed file read again");
   char path[256];
   snprintf(path, sizeof path, "%s/a.css", g_dir);
   unlink(path);
   put("c.css", "q{}", 1000);
-  CTUI_TEST_ASSERT(ctui_wm_userstyles_refresh() == 1 &&
+  CTUI_TEST_ASSERT(ctui_wm_userstyles_refresh(&g_us) == 1 &&
                        !strcmp(names(), "b.css|c.css"),
                    "a removed one gone, a new one in (%s)", names());
   snprintf(path, sizeof path, "%s/big.css", g_dir);
@@ -87,25 +89,26 @@ static void test_folder(void) {
     fputc('x', f);
     fclose(f);
   }
-  ctui_wm_userstyles_refresh();
+  ctui_wm_userstyles_refresh(&g_us);
   CTUI_TEST_ASSERT(!strcmp(names(), "b.css|c.css"),
                    "a sheet over 1 MB left out");
   unlink(path);
-  ctui_wm_userstyles_set_on(0);
-  CTUI_TEST_ASSERT(!ctui_wm_userstyles_on() &&
-                       !ctui_wm_userstyles_get(0, &len, &name) &&
-                       ctui_wm_userstyles_count() == 2,
+  ctui_wm_userstyles_set_on(&g_us, 0);
+  CTUI_TEST_ASSERT(!ctui_wm_userstyles_on(&g_us) &&
+                       !ctui_wm_userstyles_get(&g_us, 0, &len, &name) &&
+                       ctui_wm_userstyles_count(&g_us) == 2,
                    "off: none given, still read");
-  ctui_wm_userstyles_set_on(1);
-  CTUI_TEST_ASSERT(ctui_wm_userstyles_get(0, &len, &name) != NULL, "on again");
-  ctui_wm_userstyles_close();
-  CTUI_TEST_ASSERT(!ctui_wm_userstyles_get(0, &len, &name) &&
-                       ctui_wm_userstyles_refresh() == 0,
+  ctui_wm_userstyles_set_on(&g_us, 1);
+  CTUI_TEST_ASSERT(ctui_wm_userstyles_get(&g_us, 0, &len, &name) != NULL,
+                   "on again");
+  ctui_wm_userstyles_close(&g_us);
+  CTUI_TEST_ASSERT(!ctui_wm_userstyles_get(&g_us, 0, &len, &name) &&
+                       ctui_wm_userstyles_refresh(&g_us) == 0,
                    "closed: none");
-  CTUI_TEST_ASSERT(ctui_wm_userstyles_open("/nonexistent/styles") == 0 &&
-                       ctui_wm_userstyles_count() == 0,
+  CTUI_TEST_ASSERT(ctui_wm_userstyles_open(&g_us, "/nonexistent/styles") == 0 &&
+                       ctui_wm_userstyles_count(&g_us) == 0,
                    "a missing folder: none yet");
-  ctui_wm_userstyles_close();
+  ctui_wm_userstyles_close(&g_us);
   const char *names_left[] = {"b.css", "c.css", ".hidden.css", "notes.txt",
                               "css"};
   for (size_t i = 0; i < sizeof names_left / sizeof *names_left; i++) {

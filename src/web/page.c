@@ -657,7 +657,7 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
    * them */
   char clean[4096], gone[256] = "";
   if (!body &&
-      ctui_wm_filter_clean(ctui_wm_filter_app(), doc, doc,
+      ctui_wm_filter_clean(ctui_wm_filter_app(p->filters), doc, doc,
                            p->party[0] ? CTUI_WM_FILTER_SUBDOCUMENT
                                        : CTUI_WM_FILTER_DOCUMENT,
                            clean, sizeof clean, gone, sizeof gone) > 0) {
@@ -679,7 +679,7 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
   free(p->pass);
   p->pass = NULL;
   if (!p->party[0] && !passed &&
-      ctui_wm_filter_match(ctui_wm_filter_app(), doc, doc,
+      ctui_wm_filter_match(ctui_wm_filter_app(p->filters), doc, doc,
                            CTUI_WM_FILTER_DOCUMENT, why, sizeof why)) {
     int r = show_blocked(p, want, why, push_cur);
     free(want);

@@ -29,10 +29,12 @@
  * (the user's call, session 152: asked on the API's page, then the
  * article's own page, which runs them) */
 static int source_resolve(void *ctx, const char *url, char *out, size_t cap) {
+  WEB_UI *ui = WEB_UI_OF(ctx, sites);
   char site[128];
-  if (ctui_wm_results_article(ctx, url) && ctui_wm_scripts_sites_on() &&
+  if (ctui_wm_results_article(ctx, url) &&
+      ctui_wm_scripts_sites_on(&ui->sc.sites) &&
       ctui_wm_cookies_url_site(url, site, sizeof site) == 0) {
-    int pol = ctui_wm_scripts_sites_policy(site);
+    int pol = ctui_wm_scripts_sites_policy(&ui->sc.sites, site);
     if (pol == CTUI_WM_SCRIPT_SITE_ALLOW ||
         pol == CTUI_WM_SCRIPT_SITE_SESSION) {
       return 0;
@@ -172,20 +174,22 @@ CTUI_WIDGET *ctui_wm_web_br_pg_w(WEB_UI *ui) {
  * the page's scripts pushed (back only: popstate), then the page's */
 int ctui_wm_web_br_can_back(WEB_UI *ui) {
   return ui->wv->page.nback > 0 || ui->wv->page.job ||
-         ctui_wm_panes_can_back() || ctui_wm_web_br_scripts_can_back(ui);
+         ctui_wm_panes_can_back(&ui->views.panes) ||
+         ctui_wm_web_br_scripts_can_back(ui);
 }
 
 int ctui_wm_web_br_can_forward(WEB_UI *ui) {
-  return ui->wv->page.nfwd > 0 || ctui_wm_panes_can_forward();
+  return ui->wv->page.nfwd > 0 || ctui_wm_panes_can_forward(&ui->views.panes);
 }
 
 int ctui_wm_web_br_page_back(WEB_UI *ui) {
-  return ctui_wm_panes_back() || ctui_wm_web_br_scripts_back(ui) ||
-         ctui_wm_page_back(&ui->wv->page);
+  return ctui_wm_panes_back(&ui->views.panes) ||
+         ctui_wm_web_br_scripts_back(ui) || ctui_wm_page_back(&ui->wv->page);
 }
 
 int ctui_wm_web_br_page_forward(WEB_UI *ui) {
-  return ctui_wm_panes_forward() || ctui_wm_page_forward(&ui->wv->page);
+  return ctui_wm_panes_forward(&ui->views.panes) ||
+         ctui_wm_page_forward(&ui->wv->page);
 }
 
 /* every fetch stopped: the page's and its frames' */
@@ -355,7 +359,10 @@ static void blank_tab(void *ctx, const char *url) {
 }
 
 void ctui_wm_web_br_tab_setup(WEB_UI *ui, CTUI_WM_WEB_TAB *t) {
-  ctui_wm_webview_init(&t->wv, ui->sh, ui->fx, CTUI_WM_WEBVIEW_FRAMES);
+  ctui_wm_webview_init(&t->wv, &ui->views, ui->sh, ui->fx,
+                       CTUI_WM_WEBVIEW_FRAMES);
+  t->wv.page.filters = &ui->sc.filters;
+  t->wv.page.styles = &ui->styles;
   if (ui->visited_ok) {
     t->wv.page.visited = &ui->visited;
   }
@@ -541,6 +548,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   ctui_wm_web_br_scripts_init(ui, ui->fx);
   char styles[4096];
   ctui_wm_userstyles_open(
+      &ui->styles,
       ctui_wm_userstyles_path(styles, sizeof styles) == 0 ? styles : NULL);
   char vpath[4096];
   ui->visited_ok =
@@ -648,7 +656,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   ctui_wm_inspector_free(&ui->ins);
   ctui_wm_web_br_tabs_free(ui);
   ctui_wm_web_br_scripts_free(ui);
-  ctui_wm_userstyles_close();
+  ctui_wm_userstyles_close(&ui->styles);
   ctui_wm_web_br_logins_free(ui);
   free(ui->bar_under.put);
   free(ui->bar_under.next);

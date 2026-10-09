@@ -599,16 +599,17 @@ static void age(long long s, char *out, size_t cap) {
 
 /* `ctui-web filters lists`: the subscribed ones, kept or not, due when */
 static int filter_lists(const char *path, const char *dir) {
+  CTUI_WM_FILTER_APP fa = {0};
   CTUI_WM_FILTER_LIST *l;
   int n = ctui_wm_filter_lists_read(dir, &l);
-  if (n < 0 || ctui_wm_filter_open(path) != 0) {
+  if (n < 0 || ctui_wm_filter_open(&fa, path) != 0) {
     fprintf(stderr, "ctui-web: out of memory\n");
     return 1;
   }
   long long now = (long long)time(NULL);
   for (int i = 0; i < n; i++) {
     CTUI_WM_FILTER_COUNTS c = {0};
-    ctui_wm_filter_app_list(i, &c);
+    ctui_wm_filter_app_list(&fa, i, &c);
     char a[32], e[32];
     age(now - l[i].fetched, a, sizeof a);
     age(l[i].expires, e, sizeof e);
@@ -627,7 +628,7 @@ static int filter_lists(const char *path, const char *dir) {
     printf("no lists subscribed (`ctui-web filters subscribe URL`)\n");
   }
   ctui_wm_filter_lists_free(l, n);
-  ctui_wm_filter_close();
+  ctui_wm_filter_close(&fa);
   return 0;
 }
 
@@ -668,6 +669,7 @@ static int filter_update(const char *dir, int all) {
 /* `ctui-web filters ...`: the filter lists said, tested, the built-in
  * one turned on / off, the subscribed ones */
 static int filters(int argc, char **argv) {
+  CTUI_WM_FILTER_APP fa = {0};
   char path[4096], dir[4096];
   if (ctui_wm_cookies_path("filters", path, sizeof path) != 0) {
     fprintf(stderr, "ctui-web: no state folder (HOME unset)\n");
@@ -726,31 +728,31 @@ static int filters(int argc, char **argv) {
   int type = CTUI_WM_FILTER_SCRIPT;
   if (argc >= 2 && argc <= 4 && !strcmp(argv[0], "test") &&
       (argc < 4 || (type = ctui_wm_filter_type(argv[3])) != 0)) {
-    if (ctui_wm_filter_open(path) != 0) {
+    if (ctui_wm_filter_open(&fa, path) != 0) {
       fprintf(stderr, "ctui-web: out of memory\n");
       return 1;
     }
     char why[256];
-    int hit = ctui_wm_filter_match(ctui_wm_filter_app(), argv[1],
+    int hit = ctui_wm_filter_match(ctui_wm_filter_app(&fa), argv[1],
                                    argc > 2 ? argv[2] : argv[1], type, why,
                                    sizeof why);
     printf("%s: %s%s\n", argv[1], hit ? "blocked by " : "not blocked",
            hit ? why : "");
-    ctui_wm_filter_close();
+    ctui_wm_filter_close(&fa);
     return hit ? 0 : 1;
   }
   if (argc != 0) {
     usage(stderr);
     return 2;
   }
-  if (ctui_wm_filter_open(path) != 0) {
+  if (ctui_wm_filter_open(&fa, path) != 0) {
     fprintf(stderr, "ctui-web: out of memory\n");
     return 1;
   }
   CTUI_WM_FILTER_COUNTS d, u;
-  ctui_wm_filter_app_counts(&d, &u);
-  printf("built-in list: %s", ctui_wm_filter_app_default() ? "on" : "off");
-  if (ctui_wm_filter_app_default()) {
+  ctui_wm_filter_app_counts(&fa, &d, &u);
+  printf("built-in list: %s", ctui_wm_filter_app_default(&fa) ? "on" : "off");
+  if (ctui_wm_filter_app_default(&fa)) {
     printf(", %d rules (`ctui-web filters builtin`)", d.rules);
   }
   CTUI_WM_FILTER_LIST *l;
@@ -758,7 +760,7 @@ static int filters(int argc, char **argv) {
   int kept = 0, rules = 0;
   for (int i = 0; i < nl; i++) {
     CTUI_WM_FILTER_COUNTS c = {0};
-    ctui_wm_filter_app_list(i, &c);
+    ctui_wm_filter_app_list(&fa, i, &c);
     kept += l[i].fetched != 0;
     rules += c.rules;
   }
@@ -773,7 +775,7 @@ static int filters(int argc, char **argv) {
   }
   printf("\nthey apply to all a page fetches (the page itself, its "
          "pictures, sheets, frames, scripts and their requests)\n");
-  ctui_wm_filter_close();
+  ctui_wm_filter_close(&fa);
   return 0;
 }
 
@@ -781,25 +783,27 @@ static int filters(int argc, char **argv) {
  * store that opens) */
 /* `ctui-web scripts ...`: the sites' script decisions shown or changed */
 static int scripts(int argc, char **argv) {
+  CTUI_WM_SCRIPT_SITES st = {0};
   char path[4096];
   if (ctui_wm_cookies_path("script-sites", path, sizeof path) != 0 ||
-      ctui_wm_scripts_sites_open(path) != 0) {
+      ctui_wm_scripts_sites_open(&st, path) != 0) {
     fprintf(stderr, "ctui-web: no state folder (HOME unset)\n");
     return 1;
   }
   int rc = 0;
   char site[128];
   if (argc == 0) {
-    printf("scripts: %s\n", ctui_wm_scripts_sites_off()
+    printf("scripts: %s\n", ctui_wm_scripts_sites_off(&st)
                                 ? "off (no page asked about, none run)"
                                 : "asked once per site");
     char line[256];
-    for (int i = 0; ctui_wm_scripts_sites_list(i, line, sizeof line); i++) {
+    for (int i = 0; ctui_wm_scripts_sites_list(&st, i, line, sizeof line);
+         i++) {
       printf("%s\n", line);
     }
   } else if (argc == 1 &&
              (!strcmp(argv[0], "ask") || !strcmp(argv[0], "off"))) {
-    rc = ctui_wm_scripts_sites_set_off(argv[0][0] == 'o');
+    rc = ctui_wm_scripts_sites_set_off(&st, argv[0][0] == 'o');
   } else if (argc == 2 &&
              (!strcmp(argv[0], "allow") || !strcmp(argv[0], "never") ||
               !strcmp(argv[0], "forget")) &&
@@ -807,9 +811,10 @@ static int scripts(int argc, char **argv) {
                   ? ctui_wm_cookies_url_site(argv[1], site, sizeof site)
                   : ctui_wm_cookies_site(argv[1], site, sizeof site)) == 0) {
     rc = ctui_wm_scripts_sites_decide(
-        site, argv[0][0] == 'a'   ? CTUI_WM_SCRIPT_SITE_ALLOW
-              : argv[0][0] == 'n' ? CTUI_WM_SCRIPT_SITE_NEVER
-                                  : CTUI_WM_SCRIPT_SITE_ASK);
+        &st, site,
+        argv[0][0] == 'a'   ? CTUI_WM_SCRIPT_SITE_ALLOW
+        : argv[0][0] == 'n' ? CTUI_WM_SCRIPT_SITE_NEVER
+                            : CTUI_WM_SCRIPT_SITE_ASK);
     if (rc == 0) {
       printf("%s: %s\n", site,
              argv[0][0] == 'a'   ? "scripts run"
@@ -817,14 +822,14 @@ static int scripts(int argc, char **argv) {
                                  : "asked again");
     }
   } else {
-    ctui_wm_scripts_sites_close();
+    ctui_wm_scripts_sites_close(&st);
     usage(stderr);
     return 2;
   }
   if (rc != 0) {
     fprintf(stderr, "ctui-web: %s: can't be written\n", path);
   }
-  ctui_wm_scripts_sites_close();
+  ctui_wm_scripts_sites_close(&st);
   return rc != 0;
 }
 

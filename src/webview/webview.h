@@ -5,6 +5,9 @@
 #include "look/drawn.h"
 #include "web/fetch.h"
 #include "web/page.h"
+#include "webview/iframes.h"
+#include "webview/pagectl.h"
+#include "webview/panes.h"
 
 #include "ctui.h"
 
@@ -24,8 +27,9 @@
  * (webview/iframes.h). Elsewhere the page is its text, as before.
  *
  * Several web views a program (a browser's tabs), one of them shown: the
- * panes and iframes are the program's, the shown view's alone (made again
- * from its page when it's shown again). The first one made is shown. */
+ * panes and iframes are the program's (CTUI_WM_WEBVIEWS), the shown
+ * view's alone (made again from its page when it's shown again). The
+ * first one made is shown. */
 
 enum {
   /* framesets as panes, iframes drawn in their boxes (the browser's, a
@@ -33,9 +37,27 @@ enum {
   CTUI_WM_WEBVIEW_FRAMES = 1,
 };
 
+/* a program's web views: the one shown and what's its alone -- a
+ * frameset's panes, the iframes -- and what all of them share: the
+ * picture files made (gone with the last view), the decoders loaded the
+ * first time a page needs one. Zeroed to start, the app's (one a
+ * program); the views point to it */
 typedef struct {
-  CTUI_WM_PAGE page; /* the page shown; its hooks (src, local, may,
-                      * bytes, visited, reader) are the app's to set */
+  struct CTUI_WM_WEBVIEW *shown;
+  int framed; /* panes and iframes set up (a FRAMES view started) */
+  CTUI_WM_PANES panes;
+  CTUI_WM_IFRAMES iframes;
+  CTUI_WM_PAGECTL_PICS pics;
+  /* plugins/svg's and plugins/pix's decoders, NULL when they can't be
+   * loaded; each tried once */
+  const CTUI_WM_IMAGE_OPS *svg, *more;
+  int svg_tried, more_tried;
+} CTUI_WM_WEBVIEWS;
+
+typedef struct CTUI_WM_WEBVIEW {
+  CTUI_WM_WEBVIEWS *all; /* the program's */
+  CTUI_WM_PAGE page;     /* the page shown; its hooks (src, local, may,
+                          * bytes, visited, reader) are the app's to set */
   const CTUI_WM_APPSHELL *sh;
   int flags;
   int look; /* colours from the look */
@@ -52,6 +74,7 @@ typedef struct {
   int vp_want_cols, vp_want_rows;
   long long vp_changed; /* when it last changed (ms) */
   CTUI_TIMER *vp_timer;
+  CTUI_WIDGET vp_w; /* the timer's widget: its data is the view */
   /* the link under the pointer (-1 none) and whose page it is (NULL: the
    * top page's); hand: kitty's pointer is its hand */
   int hover;
@@ -63,10 +86,12 @@ typedef struct {
   void *blank_ctx;
 } CTUI_WM_WEBVIEW;
 
-/* w set up on sh's look and style, fetching through fx (the app's), its
- * page empty; flags CTUI_WM_WEBVIEW_*. No terminal needed yet. */
-void ctui_wm_webview_init(CTUI_WM_WEBVIEW *w, const CTUI_WM_APPSHELL *sh,
-                          CTUI_WM_FETCH *fx, int flags);
+/* w set up on sh's look and style, one of all's views, fetching through
+ * fx (the app's), its page empty; flags CTUI_WM_WEBVIEW_*. No terminal
+ * needed yet. */
+void ctui_wm_webview_init(CTUI_WM_WEBVIEW *w, CTUI_WM_WEBVIEWS *all,
+                          const CTUI_WM_APPSHELL *sh, CTUI_WM_FETCH *fx,
+                          int flags);
 /* once the terminal is (after ctui_wm_appshell_setup(): whether controls
  * are drawn is known then): @media told the terminal's cols x rows and
  * whether the paper is dark, the picture decoders loaded where controls
@@ -76,10 +101,10 @@ void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows);
  * freed: show another first when closing one of several) */
 void ctui_wm_webview_free(CTUI_WM_WEBVIEW *w);
 
-/* w the view shown from now on: the one before hidden (its pictures
- * taken away, its frames dropped), w laid out for the terminal as it is
- * now. Its frames are made at its next draw. NULL: none shown */
-void ctui_wm_webview_show(CTUI_WM_WEBVIEW *w);
+/* w the view shown from now on (of all's): the one before hidden (its
+ * pictures taken away, its frames dropped), w laid out for the terminal
+ * as it is now. Its frames are made at its next draw. NULL: none shown */
+void ctui_wm_webview_show(CTUI_WM_WEBVIEWS *all, CTUI_WM_WEBVIEW *w);
 /* 1 if w is the view shown */
 int ctui_wm_webview_shown(const CTUI_WM_WEBVIEW *w);
 

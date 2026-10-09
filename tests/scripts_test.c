@@ -174,8 +174,12 @@ static char *ui_prompt(void *ctx, const char *msg, const char *def) {
   (void)def;
   return g_answer ? strdup(g_answer) : NULL;
 }
-static const CTUI_WM_SCRIPT_UI UI = {
-    .alert = ui_alert, .confirm = ui_confirm, .prompt = ui_prompt};
+/* localStorage, the app's */
+static CTUI_WM_SCRIPT_STORAGE g_store;
+static const CTUI_WM_SCRIPT_UI UI = {.alert = ui_alert,
+                                     .confirm = ui_confirm,
+                                     .prompt = ui_prompt,
+                                     .storage = &g_store};
 
 /* p opened on html, its scripts opened and run */
 static CTUI_WM_SCRIPTS *page(CTUI_WM_PAGE *p, const char *html) {
@@ -530,7 +534,7 @@ static void test_storage(CTUI_WM_PAGE *p) {
   CTUI_TEST_ASSERT(s && has_line(p, "seen 1 n 5 of 2"),
                    "localStorage kept for the session, by origin");
   ctui_wm_scripts_close(s);
-  ctui_wm_scripts_storage_clear();
+  ctui_wm_scripts_storage_clear(&g_store);
   s = page(p, "<p id=a>-</p><script>document.getElementById('a').textContent"
               " = 'now ' + localStorage.getItem('seen');</script>");
   CTUI_TEST_ASSERT(s && has_line(p, "now null"), "... gone when cleared");
@@ -779,7 +783,7 @@ int main(void) {
   test_blocks();
   ctui_wm_page_free(&p);
   ctui_wm_fetch_free(fx);
-  ctui_wm_scripts_storage_clear();
+  ctui_wm_scripts_storage_clear(&g_store);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();
 }

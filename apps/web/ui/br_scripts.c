@@ -73,7 +73,7 @@ static void clock_at(WEB_UI *ui, long ms) {
 static void clock_set(WEB_UI *ui) {
   long long now = now_ms();
   long a = ctui_wm_scripts_slot_next_ms(&ui->tab->scripts, now);
-  long b = ctui_wm_iframes_scripts_next_ms(now);
+  long b = ctui_wm_iframes_scripts_next_ms(&ui->views.iframes, now);
   long next = a < 0 ? b : b < 0 || a < b ? a : b;
   if (next >= 0) {
     clock_at(ui, next);
@@ -82,7 +82,7 @@ static void clock_set(WEB_UI *ui) {
 
 void ctui_wm_web_br_scripts_fetched(WEB_UI *ui) {
   if (ctui_wm_scripts_slot_running(&ui->tab->scripts) ||
-      ctui_wm_iframes_scripts_running()) {
+      ctui_wm_iframes_scripts_running(&ui->views.iframes)) {
     clock_at(ui, 0);
   }
 }
@@ -184,7 +184,8 @@ void ctui_wm_web_br_scripts_ui(WEB_UI *ui) {
                                   .copy = ui_copy,
                                   .post = ui_post,
                                   .open = ui_open,
-                                  .ctx = ui};
+                                  .ctx = ui,
+                                  .storage = &ui->sc.storage};
 }
 
 /* the top page shown as the source's (a wiki's article from its API)
@@ -213,7 +214,8 @@ static void decide(WEB_UI *ui, const char *site, int yes) {
       real_page(ui);
     }
   }
-  ctui_wm_iframes_scripts_decide(site[0] ? site : NULL, yes, ops, &ui->sc.ui);
+  ctui_wm_iframes_scripts_decide(&ui->views.iframes, site[0] ? site : NULL, yes,
+                                 ops, &ui->sc.ui);
 }
 
 /* the question's buttons about a site */
@@ -237,7 +239,8 @@ int ctui_wm_web_br_scripts_dlg_done(WEB_UI *ui, int button) {
                                  CTUI_WM_SCRIPT_SITE_SESSION,
                                  CTUI_WM_SCRIPT_SITE_NEVER};
     if (button >= ASK_ALWAYS && button <= ASK_NEVER &&
-        ctui_wm_scripts_sites_decide(ui->sc.ask_site, POLICY[button]) != 0) {
+        ctui_wm_scripts_sites_decide(&ui->sc.sites, ui->sc.ask_site,
+                                     POLICY[button]) != 0) {
       ctui_wm_web_br_status(ui, 1, "scripts: the decision couldn't be written");
     }
     int yes = button == ASK_ALWAYS || button == ASK_THIS_TIME;
@@ -321,11 +324,12 @@ int ctui_wm_web_br_scripts_tick(WEB_UI *ui) {
       return 1;
     }
   }
-  int n = ctui_wm_iframes_scripts_waiting() +
-          ctui_wm_scripts_slot_judge(&ui->tab->scripts, &ui->wv->page, NULL);
+  int n = ctui_wm_iframes_scripts_waiting(&ui->views.iframes, &ui->sc.sites) +
+          ctui_wm_scripts_slot_judge(&ui->tab->scripts, &ui->wv->page, NULL,
+                                     &ui->sc.sites);
   int changed = 0;
   if (ctui_wm_scripts_slot_allowed(&ui->tab->scripts) ||
-      ctui_wm_iframes_scripts_allowed()) {
+      ctui_wm_iframes_scripts_allowed(&ui->views.iframes)) {
     /* their site's decided already: run without a word (the top page's
      * first, which shows it whole: its frames are made again) */
     const CTUI_WM_SCRIPT_OPS *ops = engine(ui);
@@ -337,12 +341,12 @@ int ctui_wm_web_br_scripts_tick(WEB_UI *ui) {
         real_page(ui);
       }
     }
-    ctui_wm_iframes_scripts_start(ops, &ui->sc.ui);
+    ctui_wm_iframes_scripts_start(&ui->views.iframes, ops, &ui->sc.ui);
     changed = 1;
   }
   if (n && !ui->dlg.open && !ui->editing) {
     const char *site = ctui_wm_scripts_slot_asks(&ui->tab->scripts);
-    site = site ? site : ctui_wm_iframes_scripts_asks();
+    site = site ? site : ctui_wm_iframes_scripts_asks(&ui->views.iframes);
     ask(ui, site ? site : "", n);
     return 1;
   }
@@ -353,13 +357,13 @@ int ctui_wm_web_br_scripts_tick(WEB_UI *ui) {
     ui->sc.vp_rows = ui->wv->vp_rows;
     if (was) {
       ctui_wm_scripts_slot_resized(&ui->tab->scripts);
-      ctui_wm_iframes_scripts_resized();
+      ctui_wm_iframes_scripts_resized(&ui->views.iframes);
     }
   }
   int fired = 0, ran, refused;
   long long now = now_ms();
   ctui_wm_scripts_slot_tick(&ui->tab->scripts, &ui->wv->page, now, &fired);
-  ctui_wm_iframes_scripts_tick(now, &fired);
+  ctui_wm_iframes_scripts_tick(&ui->views.iframes, now, &fired);
   if (ctui_wm_scripts_slot_done(&ui->tab->scripts, &ran, &refused)) {
     ctui_wm_web_br_status(ui, 0, "scripts: %d run, %d refused%s", ran, refused,
                           refused ? " (F12: which)" : "");
@@ -392,13 +396,14 @@ void ctui_wm_web_br_reader(WEB_UI *ui, CTUI_WM_PAGE *p) {
 void ctui_wm_web_br_scripts_init(WEB_UI *ui, CTUI_WM_FETCH *fx) {
   char path[4096];
   ctui_wm_scripts_sites_open(
+      &ui->sc.sites,
       ctui_wm_cookies_path("script-sites", path, sizeof path) == 0 ? path
                                                                    : NULL);
   if (ctui_wm_cookies_path("filters", path, sizeof path) != 0) {
-    ctui_wm_filter_open(NULL);
+    ctui_wm_filter_open(&ui->sc.filters, NULL);
     return;
   }
-  ctui_wm_filter_open(path);
+  ctui_wm_filter_open(&ui->sc.filters, path);
   *strrchr(path, '/') = '\0';
   ui->sc.lists =
       ctui_wm_filter_update_start(fx, path, 0, (long long)time(NULL));
@@ -407,7 +412,7 @@ void ctui_wm_web_br_scripts_init(WEB_UI *ui, CTUI_WM_FETCH *fx) {
 int ctui_wm_web_br_filters_off(WEB_UI *ui) {
   const char *u = ui->wv->page.cur.url;
   return u && !ui->wv->page.shows_blocked &&
-         ctui_wm_filter_trusted(ctui_wm_filter_app(), u);
+         ctui_wm_filter_trusted(ctui_wm_filter_app(&ui->sc.filters), u);
 }
 
 /* url's site trusted (on) or not in the user's file, the filters read
@@ -423,8 +428,8 @@ static int trust(WEB_UI *ui, const char *url, int on) {
     ctui_wm_web_br_status(ui, 1, "%s: the filters file can't be written", path);
     return -1;
   }
-  ctui_wm_filter_open(path);
-  if (!on && ctui_wm_filter_trusted(ctui_wm_filter_app(), url)) {
+  ctui_wm_filter_open(&ui->sc.filters, path);
+  if (!on && ctui_wm_filter_trusted(ctui_wm_filter_app(&ui->sc.filters), url)) {
     ctui_wm_web_br_status(ui, 1,
                           "%s: a subscribed list trusts it (not yours to "
                           "undo here)",
@@ -466,7 +471,7 @@ int ctui_wm_web_br_filters_take(WEB_UI *ui, CTUI_WM_FETCHED *r) {
     char path[4096];
     if (kept && ctui_wm_cookies_path("filters", path, sizeof path) == 0) {
       /* what comes next is judged by them; what's shown stays */
-      ctui_wm_filter_open(path);
+      ctui_wm_filter_open(&ui->sc.filters, path);
     }
   }
   return 1;
@@ -491,10 +496,10 @@ void ctui_wm_web_br_scripts_free(WEB_UI *ui) {
   ctui_wm_filter_update_free(ui->sc.lists);
   ui->sc.lists = NULL;
   ui->sc.post = NULL;
-  ctui_wm_scripts_sites_close();
-  ctui_wm_filter_close();
+  ctui_wm_scripts_sites_close(&ui->sc.sites);
+  ctui_wm_filter_close(&ui->sc.filters);
   clock_stop(ui);
   free(ui->sc.go);
   ui->sc.go = NULL;
-  ctui_wm_scripts_storage_clear();
+  ctui_wm_scripts_storage_clear(&ui->sc.storage);
 }

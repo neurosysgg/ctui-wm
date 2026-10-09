@@ -96,18 +96,29 @@ int ctui_wm_filter_type(const char *word);
  * built-in list off), read for the app with the built-in list and the
  * subscribed lists kept in the same folder (below): path NULL keeps only
  * the built-in list. Again: read anew. 0, or -1 without memory */
-int ctui_wm_filter_open(const char *path);
-void ctui_wm_filter_close(void);
-/* the app's filters (NULL: none opened: nothing is blocked) */
-const CTUI_WM_FILTER *ctui_wm_filter_app(void);
+#define CTUI_WM_FILTER_LISTS_MAX 64 /* the subscribed lists' counts kept */
+typedef struct {
+  CTUI_WM_FILTER *f;
+  int def; /* the built-in list on */
+  CTUI_WM_FILTER_COUNTS cdef, cuser;
+  CTUI_WM_FILTER_COUNTS clists[CTUI_WM_FILTER_LISTS_MAX];
+  int nlists;
+} CTUI_WM_FILTER_APP;
+/* into a (zeroed to start; the app's, its pages point to it) */
+int ctui_wm_filter_open(CTUI_WM_FILTER_APP *a, const char *path);
+void ctui_wm_filter_close(CTUI_WM_FILTER_APP *a);
+/* a's filters (a NULL or none opened: NULL, nothing is blocked) */
+const CTUI_WM_FILTER *ctui_wm_filter_app(const CTUI_WM_FILTER_APP *a);
 /* the built-in list on (1) or off by the user's file */
-int ctui_wm_filter_app_default(void);
+int ctui_wm_filter_app_default(const CTUI_WM_FILTER_APP *a);
 /* the counts: the built-in list's, the user's file's */
-void ctui_wm_filter_app_counts(CTUI_WM_FILTER_COUNTS *def,
+void ctui_wm_filter_app_counts(const CTUI_WM_FILTER_APP *a,
+                               CTUI_WM_FILTER_COUNTS *def,
                                CTUI_WM_FILTER_COUNTS *user);
 /* the counts of subscribed list i (as ctui_wm_filter_lists_read()
  * orders them; none kept yet: zeros): 0, or -1 past the last */
-int ctui_wm_filter_app_list(int i, CTUI_WM_FILTER_COUNTS *c);
+int ctui_wm_filter_app_list(const CTUI_WM_FILTER_APP *a, int i,
+                            CTUI_WM_FILTER_COUNTS *c);
 /* page (its address) trusted: an exception for it as a document
  * (@@||site^$document, uBlock Origin's way) -- the lists do nothing on
  * it: nothing blocked, hidden, cleaned or stood in for */

@@ -307,10 +307,10 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   char url[4096];
   CTUI_WM_PAGE *p = ctui_wm_web_br_pg(ui);
   if (is_char(kp, 'w') || is_char(kp, 'W')) {
-    if (ctui_wm_panes_count()) {
-      ctui_wm_panes_cycle(kp->ch == 'W' ? -1 : 1);
+    if (ctui_wm_panes_count(&ui->views.panes)) {
+      ctui_wm_panes_cycle(&ui->views.panes, kp->ch == 'W' ? -1 : 1);
     } else {
-      ctui_wm_iframes_cycle(kp->ch == 'W' ? -1 : 1);
+      ctui_wm_iframes_cycle(&ui->views.iframes, kp->ch == 'W' ? -1 : 1);
     }
     ctui_wm_web_br_status(ui, 0, "");
     return 1;
@@ -440,7 +440,7 @@ int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (ctui_wm_web_br_siteprefs_mouse(ui, m)) {
     return 1;
   }
-  ctui_wm_panes_sync(&ui->wv->page);
+  ctui_wm_panes_sync(&ui->views.panes, &ui->wv->page);
   /* the mouse's own back / forward, anywhere in the window */
   if (m->button == CTUI_MOUSE_BUTTON_BACK ||
       m->button == CTUI_MOUSE_BUTTON_FORWARD) {

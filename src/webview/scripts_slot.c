@@ -40,39 +40,34 @@ static int url_host(const char *url, char *host, size_t cap,
 
 /* --- the sites' decisions (j1a) --- */
 
-typedef struct {
+struct CTUI_WM_SCRIPT_DECISION {
   char site[128];
   int policy; /* CTUI_WM_SCRIPT_SITE_* */
-} DECISION;
-
-static struct {
-  int on, off;
-  char *path; /* NULL: none written */
-  DECISION *d;
-  int n, cap;
-} g_sites;
+};
+typedef struct CTUI_WM_SCRIPT_DECISION DECISION;
 
 static const char *const WORDS[] = {"ask", "allow", "never", "this-time"};
 
-static DECISION *decision(const char *site, int make) {
-  for (int i = 0; i < g_sites.n; i++) {
-    if (!strcmp(g_sites.d[i].site, site)) {
-      return &g_sites.d[i];
+static DECISION *decision(CTUI_WM_SCRIPT_SITES *st, const char *site,
+                          int make) {
+  for (int i = 0; i < st->n; i++) {
+    if (!strcmp(st->d[i].site, site)) {
+      return &st->d[i];
     }
   }
-  if (!make || strlen(site) >= sizeof g_sites.d->site) {
+  if (!make || strlen(site) >= sizeof st->d->site) {
     return NULL;
   }
-  if (g_sites.n == g_sites.cap) {
-    int cap = g_sites.cap ? g_sites.cap * 2 : 16;
-    DECISION *x = realloc(g_sites.d, sizeof *x * (size_t)cap);
+  if (st->n == st->cap) {
+    int cap = st->cap ? st->cap * 2 : 16;
+    DECISION *x = realloc(st->d, sizeof *x * (size_t)cap);
     if (!x) {
       return NULL;
     }
-    g_sites.d = x;
-    g_sites.cap = cap;
+    st->d = x;
+    st->cap = cap;
   }
-  DECISION *d = &g_sites.d[g_sites.n++];
+  DECISION *d = &st->d[st->n++];
   snprintf(d->site, sizeof d->site, "%s", site);
   d->policy = CTUI_WM_SCRIPT_SITE_ASK;
   return d;
@@ -92,13 +87,13 @@ static void folders(const char *path) {
 }
 
 /* the decisions written (a temp file renamed in): 0, or -1 */
-static int sites_write(void) {
-  if (!g_sites.path) {
+static int sites_write(const CTUI_WM_SCRIPT_SITES *st) {
+  if (!st->path) {
     return 0;
   }
   char tmp[4096 + 16];
-  snprintf(tmp, sizeof tmp, "%s.tmp-%d", g_sites.path, (int)getpid());
-  folders(g_sites.path);
+  snprintf(tmp, sizeof tmp, "%s.tmp-%d", st->path, (int)getpid());
+  folders(st->path);
   FILE *f = fopen(tmp, "w");
   if (!f) {
     return -1;
@@ -106,28 +101,28 @@ static int sites_write(void) {
   int ok = fputs("# ctui-web's script decisions: \"allow SITE\", \"never "
                  "SITE\";\n# \"off\": no page asked about, none run.\n",
                  f) >= 0;
-  if (ok && g_sites.off) {
+  if (ok && st->off) {
     ok = fputs("off\n", f) >= 0;
   }
-  for (int i = 0; ok && i < g_sites.n; i++) {
-    int p = g_sites.d[i].policy;
+  for (int i = 0; ok && i < st->n; i++) {
+    int p = st->d[i].policy;
     if (p == CTUI_WM_SCRIPT_SITE_ALLOW || p == CTUI_WM_SCRIPT_SITE_NEVER) {
-      ok = fprintf(f, "%s %s\n", WORDS[p], g_sites.d[i].site) > 0;
+      ok = fprintf(f, "%s %s\n", WORDS[p], st->d[i].site) > 0;
     }
   }
-  if (fclose(f) != 0 || !ok || rename(tmp, g_sites.path) != 0) {
+  if (fclose(f) != 0 || !ok || rename(tmp, st->path) != 0) {
     unlink(tmp);
     return -1;
   }
   return 0;
 }
 
-int ctui_wm_scripts_sites_open(const char *path) {
-  ctui_wm_scripts_sites_close();
-  if (path && !(g_sites.path = strdup(path))) {
+int ctui_wm_scripts_sites_open(CTUI_WM_SCRIPT_SITES *st, const char *path) {
+  ctui_wm_scripts_sites_close(st);
+  if (path && !(st->path = strdup(path))) {
     return -1;
   }
-  g_sites.on = 1;
+  st->on = 1;
   FILE *f = path ? fopen(path, "r") : NULL;
   char line[512];
   while (f && fgets(line, sizeof line, f)) {
@@ -137,13 +132,13 @@ int ctui_wm_scripts_sites_open(const char *path) {
       continue;
     }
     if (k == 1 && !strcasecmp(word, "off")) {
-      g_sites.off = 1;
+      st->off = 1;
       continue;
     }
     DECISION *d;
     if (k == 2 && ctui_wm_cookies_site(site, norm, sizeof norm) == 0 &&
         (!strcasecmp(word, "allow") || !strcasecmp(word, "never")) &&
-        (d = decision(norm, 1))) {
+        (d = decision(st, norm, 1))) {
       d->policy = (word[0] | 32) == 'a' ? CTUI_WM_SCRIPT_SITE_ALLOW
                                         : CTUI_WM_SCRIPT_SITE_NEVER;
     }
@@ -154,24 +149,27 @@ int ctui_wm_scripts_sites_open(const char *path) {
   return 0;
 }
 
-void ctui_wm_scripts_sites_close(void) {
-  free(g_sites.path);
-  free(g_sites.d);
-  memset(&g_sites, 0, sizeof g_sites);
+void ctui_wm_scripts_sites_close(CTUI_WM_SCRIPT_SITES *st) {
+  free(st->path);
+  free(st->d);
+  memset(st, 0, sizeof *st);
 }
 
-int ctui_wm_scripts_sites_on(void) { return g_sites.on; }
+int ctui_wm_scripts_sites_on(const CTUI_WM_SCRIPT_SITES *st) {
+  return st && st->on;
+}
 
-int ctui_wm_scripts_sites_policy(const char *site) {
-  if (g_sites.off) {
+int ctui_wm_scripts_sites_policy(CTUI_WM_SCRIPT_SITES *st, const char *site) {
+  if (st->off) {
     return CTUI_WM_SCRIPT_SITE_NEVER;
   }
-  const DECISION *d = site ? decision(site, 0) : NULL;
+  const DECISION *d = site ? decision(st, site, 0) : NULL;
   return d ? d->policy : CTUI_WM_SCRIPT_SITE_ASK;
 }
 
-int ctui_wm_scripts_sites_decide(const char *site, int policy) {
-  DECISION *d = decision(site, 1);
+int ctui_wm_scripts_sites_decide(CTUI_WM_SCRIPT_SITES *st, const char *site,
+                                 int policy) {
+  DECISION *d = decision(st, site, 1);
   if (!d) {
     return -1;
   }
@@ -181,22 +179,25 @@ int ctui_wm_scripts_sites_decide(const char *site, int policy) {
   /* a session's answer over a written one leaves the file alone */
   return disk || was == CTUI_WM_SCRIPT_SITE_ALLOW ||
                  was == CTUI_WM_SCRIPT_SITE_NEVER
-             ? sites_write()
+             ? sites_write(st)
              : 0;
 }
 
-int ctui_wm_scripts_sites_off(void) { return g_sites.off; }
-
-int ctui_wm_scripts_sites_set_off(int off) {
-  g_sites.off = off != 0;
-  return sites_write();
+int ctui_wm_scripts_sites_off(const CTUI_WM_SCRIPT_SITES *st) {
+  return st->off;
 }
 
-int ctui_wm_scripts_sites_list(int i, char *out, size_t cap) {
-  for (int k = 0; k < g_sites.n; k++) {
-    int p = g_sites.d[k].policy;
+int ctui_wm_scripts_sites_set_off(CTUI_WM_SCRIPT_SITES *st, int off) {
+  st->off = off != 0;
+  return sites_write(st);
+}
+
+int ctui_wm_scripts_sites_list(const CTUI_WM_SCRIPT_SITES *st, int i, char *out,
+                               size_t cap) {
+  for (int k = 0; k < st->n; k++) {
+    int p = st->d[k].policy;
     if (p != CTUI_WM_SCRIPT_SITE_ASK && i-- == 0) {
-      snprintf(out, cap, "%s %s", WORDS[p], g_sites.d[k].site);
+      snprintf(out, cap, "%s %s", WORDS[p], st->d[k].site);
       return 1;
     }
   }
@@ -375,7 +376,7 @@ void ctui_wm_scripts_slot_drop(CTUI_WM_SCRIPTS_SLOT *slot) {
 }
 
 int ctui_wm_scripts_slot_judge(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
-                               const char *top) {
+                               const char *top, CTUI_WM_SCRIPT_SITES *sites) {
   if (slot->body != p->cur.body) {
     /* another document shown: judged anew (and asked anew) */
     ctui_wm_scripts_slot_drop(slot);
@@ -391,13 +392,13 @@ int ctui_wm_scripts_slot_judge(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
     if (p->app || has_scripts(p)) {
       slot->are = CTUI_WM_SCRIPTS_WAITING;
     }
-  } else if (ctui_wm_scripts_sites_on() && !p->app && web(p->cur.url) &&
+  } else if (ctui_wm_scripts_sites_on(sites) && !p->app && web(p->cur.url) &&
              ctui_wm_cookies_url_site(p->cur.url, site, sizeof site) == 0 &&
              (!top ||
               (ctui_wm_cookies_url_site(top, top_site, sizeof top_site) == 0 &&
                !strcmp(site, top_site))) &&
              (has_scripts(p) || (slot->real = src_real(p)))) {
-    int pol = ctui_wm_scripts_sites_policy(site);
+    int pol = ctui_wm_scripts_sites_policy(sites, site);
     snprintf(slot->site, sizeof slot->site, "%s", site);
     slot->are = pol == CTUI_WM_SCRIPT_SITE_ASK     ? CTUI_WM_SCRIPTS_WAITING
                 : pol == CTUI_WM_SCRIPT_SITE_NEVER ? CTUI_WM_SCRIPTS_NONE

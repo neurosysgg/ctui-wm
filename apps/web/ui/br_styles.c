@@ -13,10 +13,10 @@
 /* the shown page, its panes and iframes restyled with the sheets as they
  * are now */
 static void restyle_all(WEB_UI *ui) {
-  ctui_wm_userstyles_refresh();
+  ctui_wm_userstyles_refresh(&ui->styles);
   ctui_wm_page_restyle(&ui->wv->page);
-  ctui_wm_panes_restyle();
-  ctui_wm_iframes_restyle();
+  ctui_wm_panes_restyle(&ui->views.panes);
+  ctui_wm_iframes_restyle(&ui->views.iframes);
 }
 
 void ctui_wm_web_br_style_edit(WEB_UI *ui) {
@@ -34,7 +34,7 @@ void ctui_wm_web_br_style_edit(WEB_UI *ui) {
   char *const argv[] = {"/bin/sh", "-c", "exec ${VISUAL:-${EDITOR:-vi}} \"$1\"",
                         "sh",      path, NULL};
   int rc = ctui_wm_appshell_run_here(dir, argv);
-  ctui_wm_userstyles_set_on(1);
+  ctui_wm_userstyles_set_on(&ui->styles, 1);
   restyle_all(ui);
   if (rc != 0) {
     ctui_wm_web_br_status(ui, 1, "the editor ended with %d (%s)", rc, path);
@@ -44,10 +44,10 @@ void ctui_wm_web_br_style_edit(WEB_UI *ui) {
 }
 
 void ctui_wm_web_br_styles_toggle(WEB_UI *ui) {
-  int on = !ctui_wm_userstyles_on();
-  ctui_wm_userstyles_set_on(on);
+  int on = !ctui_wm_userstyles_on(&ui->styles);
+  ctui_wm_userstyles_set_on(&ui->styles, on);
   restyle_all(ui);
-  int n = ctui_wm_userstyles_count();
+  int n = ctui_wm_userstyles_count(&ui->styles);
   ctui_wm_web_br_status(ui, 0,
                         on ? "your styles on (%d sheet%s)"
                            : "your styles off for now (u turns them on)",

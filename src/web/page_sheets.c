@@ -179,7 +179,7 @@ const char *ctui_wm_page_hide_css(void *ctx, const CTUI_WM_DOM *d,
                                   size_t *len) {
   LINKED *l = ctx;
   CTUI_WM_PAGE *p = l->p;
-  const CTUI_WM_FILTER *f = ctui_wm_filter_app();
+  const CTUI_WM_FILTER *f = ctui_wm_filter_app(p->filters);
   free(p->hide_css.s);
   p->hide_css = (CTUI_BUF){0};
   p->hidden = 0;
@@ -227,14 +227,15 @@ const char *ctui_wm_page_user_css(void *ctx, int i, size_t *len,
                                   const char **name, const char **page) {
   LINKED *l = ctx;
   const char *url = l->p->cur.url;
-  if (!url) {
+  CTUI_WM_USERSTYLES *us = l->p->styles;
+  if (!url || !us) {
     return NULL;
   }
   if (i == 0) {
-    ctui_wm_userstyles_refresh();
+    ctui_wm_userstyles_refresh(us);
   }
   *page = url;
-  return ctui_wm_userstyles_get(i, len, name);
+  return ctui_wm_userstyles_get(us, i, len, name);
 }
 
 /* --- the scripts' linked scripts --- */
@@ -248,7 +249,7 @@ int ctui_wm_page_script(CTUI_WM_PAGE *p, const char *url, const char **body,
    * own code makes find something) */
   char why[256];
   const char *standin =
-      ctui_wm_filter_redirect(ctui_wm_filter_app(), u, p->cur.url,
+      ctui_wm_filter_redirect(ctui_wm_filter_app(p->filters), u, p->cur.url,
                               CTUI_WM_FILTER_SCRIPT, why, sizeof why);
   const char *type;
   if (standin && ctui_wm_filter_resource(standin, body, len, &type) == 0 &&

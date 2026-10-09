@@ -30,6 +30,8 @@ enum {
 static const char *PG = "https://www.example.test/";
 static int g_differ; /* the index and all the rules disagreed */
 static char g_why[256];
+/* the app's filters (ctui_wm_filter_open()) */
+static CTUI_WM_FILTER_APP g_fa;
 
 static CTUI_WM_FILTER *list(const char *text, CTUI_WM_FILTER_COUNTS *c) {
   CTUI_WM_FILTER *f = ctui_wm_filter_new();
@@ -475,7 +477,7 @@ static void test_lists(void) {
   snprintf(path, sizeof path, "%s/filters", state);
   CTUI_WM_FILTER_COUNTS c;
   const CTUI_WM_FILTER *f =
-      ctui_wm_filter_open(path) == 0 ? ctui_wm_filter_app() : NULL;
+      ctui_wm_filter_open(&g_fa, path) == 0 ? ctui_wm_filter_app(&g_fa) : NULL;
   char why[160] = "";
   CTUI_TEST_ASSERT(
       f &&
@@ -487,11 +489,11 @@ static void test_lists(void) {
           ctui_wm_filter_match(f, "https://h.test/", PG, S, NULL, 0) &&
           !ctui_wm_filter_match(f, "https://mob.test/", PG, S, NULL, 0) &&
           !ctui_wm_filter_match(f, "https://evil.test/", PG, S, NULL, 0) &&
-          ctui_wm_filter_app_list(0, &c) == 0 && c.rules == 3 &&
-          ctui_wm_filter_app_list(2, &c) == 0 && c.rules == 0 &&
-          ctui_wm_filter_app_list(4, &c) != 0,
+          ctui_wm_filter_app_list(&g_fa, 0, &c) == 0 && c.rules == 3 &&
+          ctui_wm_filter_app_list(&g_fa, 2, &c) == 0 && c.rules == 0 &&
+          ctui_wm_filter_app_list(&g_fa, 4, &c) != 0,
       "read with the app's filters: the includes in, named by the list");
-  ctui_wm_filter_close();
+  ctui_wm_filter_close(&g_fa);
   /* subscribing and not */
   char url[256];
   snprintf(url, sizeof url, "file://%s/hosts.txt", site);
@@ -714,15 +716,15 @@ static void test_trust(void) {
   put_file(dir, "filters", "||ads.test^\n");
   int ok = ctui_wm_filter_trust(path, "trust.test", 1) == 0 &&
            ctui_wm_filter_trust(path, "trust.test", 1) == 0 &&
-           ctui_wm_filter_open(path) == 0 &&
-           ctui_wm_filter_trusted(ctui_wm_filter_app(), tp) &&
-           ctui_wm_filter_match(ctui_wm_filter_app(), "https://ads.test/", PG,
-                                S, NULL, 0);
+           ctui_wm_filter_open(&g_fa, path) == 0 &&
+           ctui_wm_filter_trusted(ctui_wm_filter_app(&g_fa), tp) &&
+           ctui_wm_filter_match(ctui_wm_filter_app(&g_fa), "https://ads.test/",
+                                PG, S, NULL, 0);
   ok = ok && ctui_wm_filter_trust(path, "trust.test", 0) == 0 &&
-       ctui_wm_filter_open(path) == 0 &&
-       !ctui_wm_filter_trusted(ctui_wm_filter_app(), tp) &&
-       ctui_wm_filter_match(ctui_wm_filter_app(), "https://ads.test/", PG, S,
-                            NULL, 0);
+       ctui_wm_filter_open(&g_fa, path) == 0 &&
+       !ctui_wm_filter_trusted(ctui_wm_filter_app(&g_fa), tp) &&
+       ctui_wm_filter_match(ctui_wm_filter_app(&g_fa), "https://ads.test/", PG,
+                            S, NULL, 0);
   CTUI_TEST_ASSERT(ok, "trusted in the user's file (once), and not again, "
                        "their rules kept");
   put_file(dir, "filters",
@@ -740,7 +742,7 @@ static void test_trust(void) {
           !ctui_wm_filter_trust_list("/nonexistent/f", 0, one, sizeof one),
       "the trusted sites listed (a CRLF line too; another "
       "$document rule not); one too long left out; no file, none");
-  ctui_wm_filter_close();
+  ctui_wm_filter_close(&g_fa);
   unlink(path);
   rmdir(dir);
 }

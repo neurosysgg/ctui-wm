@@ -15,20 +15,13 @@
 #define FILES_MAX 256
 #define FILE_MAX (1 << 20)
 
-typedef struct {
+typedef struct CTUI_WM_USERSHEET {
   char *name;
   char *text;
   size_t len;
   long long mtime_ns;
   long long size;
 } SHEET;
-
-static struct {
-  char *dir;
-  SHEET *v;
-  int n;
-  int off;
-} g_us;
 
 int ctui_wm_userstyles_path(char *out, size_t cap) {
   const char *xdg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
@@ -44,21 +37,21 @@ static void sheet_free(SHEET *s) {
   free(s->text);
 }
 
-void ctui_wm_userstyles_close(void) {
-  for (int i = 0; i < g_us.n; i++) {
-    sheet_free(&g_us.v[i]);
+void ctui_wm_userstyles_close(CTUI_WM_USERSTYLES *us) {
+  for (int i = 0; i < us->n; i++) {
+    sheet_free(&us->v[i]);
   }
-  free(g_us.v);
-  free(g_us.dir);
-  memset(&g_us, 0, sizeof g_us);
+  free(us->v);
+  free(us->dir);
+  memset(us, 0, sizeof *us);
 }
 
-int ctui_wm_userstyles_open(const char *dir) {
-  ctui_wm_userstyles_close();
-  if (!dir || !(g_us.dir = strdup(dir))) {
+int ctui_wm_userstyles_open(CTUI_WM_USERSTYLES *us, const char *dir) {
+  ctui_wm_userstyles_close(us);
+  if (!dir || !(us->dir = strdup(dir))) {
     return dir ? -1 : 0;
   }
-  ctui_wm_userstyles_refresh();
+  ctui_wm_userstyles_refresh(us);
   return 0;
 }
 
@@ -89,13 +82,13 @@ static char *slurp(const char *path, size_t *len) {
   return t;
 }
 
-int ctui_wm_userstyles_refresh(void) {
-  if (!g_us.dir) {
+int ctui_wm_userstyles_refresh(CTUI_WM_USERSTYLES *us) {
+  if (!us->dir) {
     return 0;
   }
   char *names[FILES_MAX];
   int nn = 0;
-  DIR *d = opendir(g_us.dir);
+  DIR *d = opendir(us->dir);
   for (struct dirent *e; d && (e = readdir(d)) && nn < FILES_MAX;) {
     if (css_name(e->d_name) && (names[nn] = strdup(e->d_name))) {
       nn++;
@@ -118,7 +111,7 @@ int ctui_wm_userstyles_refresh(void) {
   for (int i = 0; i < nn; i++) {
     char path[4096];
     struct stat st;
-    snprintf(path, sizeof path, "%s/%s", g_us.dir, names[i]);
+    snprintf(path, sizeof path, "%s/%s", us->dir, names[i]);
     int ok = stat(path, &st) == 0 && S_ISREG(st.st_mode);
     if (!ok || st.st_size > FILE_MAX) {
       if (ok) {
@@ -131,9 +124,9 @@ int ctui_wm_userstyles_refresh(void) {
     long long mt =
         (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec;
     SHEET *old = NULL;
-    for (int k = 0; k < g_us.n && !old; k++) {
-      old = g_us.v[k].name && !strcmp(g_us.v[k].name, names[i]) ? &g_us.v[k]
-                                                                : NULL;
+    for (int k = 0; k < us->n && !old; k++) {
+      old =
+          us->v[k].name && !strcmp(us->v[k].name, names[i]) ? &us->v[k] : NULL;
     }
     SHEET *s = &v[n];
     if (old && old->mtime_ns == mt && old->size == (long long)st.st_size) {
@@ -160,27 +153,30 @@ int ctui_wm_userstyles_refresh(void) {
     n++;
   }
   /* those left over are gone */
-  for (int k = 0; k < g_us.n; k++) {
-    changed |= g_us.v[k].name != NULL;
-    sheet_free(&g_us.v[k]);
+  for (int k = 0; k < us->n; k++) {
+    changed |= us->v[k].name != NULL;
+    sheet_free(&us->v[k]);
   }
-  free(g_us.v);
-  g_us.v = v;
-  g_us.n = n;
+  free(us->v);
+  us->v = v;
+  us->n = n;
   return changed;
 }
 
-const char *ctui_wm_userstyles_get(int i, size_t *len, const char **name) {
-  if (g_us.off || i < 0 || i >= g_us.n) {
+const char *ctui_wm_userstyles_get(const CTUI_WM_USERSTYLES *us, int i,
+                                   size_t *len, const char **name) {
+  if (us->off || i < 0 || i >= us->n) {
     return NULL;
   }
-  *len = g_us.v[i].len;
-  *name = g_us.v[i].name;
-  return g_us.v[i].text;
+  *len = us->v[i].len;
+  *name = us->v[i].name;
+  return us->v[i].text;
 }
 
-void ctui_wm_userstyles_set_on(int on) { g_us.off = !on; }
+void ctui_wm_userstyles_set_on(CTUI_WM_USERSTYLES *us, int on) {
+  us->off = !on;
+}
 
-int ctui_wm_userstyles_on(void) { return !g_us.off; }
+int ctui_wm_userstyles_on(const CTUI_WM_USERSTYLES *us) { return !us->off; }
 
-int ctui_wm_userstyles_count(void) { return g_us.n; }
+int ctui_wm_userstyles_count(const CTUI_WM_USERSTYLES *us) { return us->n; }

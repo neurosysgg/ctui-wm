@@ -37,7 +37,7 @@ int ctui_wm_git_web_init(GIT_UI *ui) {
   if (!ui->web.fx) {
     return -1;
   }
-  ctui_wm_webview_init(&ui->web.wv, &ui->sh, ui->web.fx, 0);
+  ctui_wm_webview_init(&ui->web.wv, &ui->web.views, &ui->sh, ui->web.fx, 0);
   ui->web.wv.page.reader = 0;
   ctui_wm_page_init(&ui->web.card, ui->web.fx);
   return 0;

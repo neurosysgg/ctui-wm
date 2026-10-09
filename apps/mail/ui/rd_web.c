@@ -92,7 +92,7 @@ int ctui_wm_mail_web_init(MAIL_UI *ui) {
   ctui_wm_mail_remote_load(
       &ui->web.senders,
       ctui_wm_mail_remote_path(path, sizeof path) == 0 ? path : NULL);
-  ctui_wm_webview_init(&ui->wv, ui->sh, ui->web.fx, 0);
+  ctui_wm_webview_init(&ui->wv, &ui->views, ui->sh, ui->web.fx, 0);
   /* a mail is shown whole, its remote content only when allowed */
   ui->wv.page.reader = 0;
   ui->wv.page.may = remote_ok;

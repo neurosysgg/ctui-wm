@@ -19,6 +19,14 @@
  * the page's scripts again on the new tree if it wants). */
 
 /* the user, answering before the call returns (a modal box) */
+/* localStorage: the origins' items for the session (the app's, one for
+ * all its pages; zeroed to start, ctui_wm_scripts_storage_clear() at
+ * its end) */
+typedef struct {
+  struct CTUI_WM_SCRIPT_ITEM *items;
+  int n, cap;
+} CTUI_WM_SCRIPT_STORAGE;
+
 typedef struct {
   void (*alert)(void *ctx, const char *msg);
   int (*confirm)(void *ctx, const char *msg);
@@ -38,6 +46,8 @@ typedef struct {
    * made absolute; NULL: go's */
   void (*open)(void *ctx, const char *url);
   void *ctx;
+  /* where localStorage is kept; NULL: nowhere (each read finds nothing) */
+  CTUI_WM_SCRIPT_STORAGE *storage;
 } CTUI_WM_SCRIPT_UI;
 
 typedef struct CTUI_WM_SCRIPTS CTUI_WM_SCRIPTS;
@@ -92,8 +102,8 @@ int ctui_wm_scripts_stale(const CTUI_WM_SCRIPTS *s);
  * returns, when it's running (a dialog waits inside it): s is the
  * caller's no more either way */
 void ctui_wm_scripts_close(CTUI_WM_SCRIPTS *s);
-/* every origin's localStorage forgotten (the session's end) */
-void ctui_wm_scripts_storage_clear(void);
+/* every origin's localStorage in st forgotten (the session's end) */
+void ctui_wm_scripts_storage_clear(CTUI_WM_SCRIPT_STORAGE *st);
 
 /* the bytes of linked scripts a page runs at most, the ones its scripts
  * put in too (the light documents' are 3-200 KB, MediaWiki's ~1 MB, an
@@ -126,25 +136,33 @@ enum {
   CTUI_WM_SCRIPT_SITE_NEVER,   /* not run, not asked, written */
   CTUI_WM_SCRIPT_SITE_SESSION, /* run until the app quits */
 };
-/* the decisions read from path (missing: none yet; NULL: none kept, a
+typedef struct {
+  int on, off;
+  char *path; /* NULL: none written */
+  struct CTUI_WM_SCRIPT_DECISION *d;
+  int n, cap;
+} CTUI_WM_SCRIPT_SITES;
+/* st's decisions read from path (missing: none yet; NULL: none kept, a
  * session's only): 0, or -1 (no memory). Opened again: the old ones
- * forgotten */
-int ctui_wm_scripts_sites_open(const char *path);
-void ctui_wm_scripts_sites_close(void);
-/* 1 while opened */
-int ctui_wm_scripts_sites_on(void);
+ * forgotten. st starts zeroed */
+int ctui_wm_scripts_sites_open(CTUI_WM_SCRIPT_SITES *st, const char *path);
+void ctui_wm_scripts_sites_close(CTUI_WM_SCRIPT_SITES *st);
+/* 1 while opened (NULL: no decisions, 0) */
+int ctui_wm_scripts_sites_on(const CTUI_WM_SCRIPT_SITES *st);
 /* site's decision (CTUI_WM_SCRIPT_SITE_*; NEVER when "off") */
-int ctui_wm_scripts_sites_policy(const char *site);
+int ctui_wm_scripts_sites_policy(CTUI_WM_SCRIPT_SITES *st, const char *site);
 /* site decided (ASK forgets it): ALLOW / NEVER / ASK written to the
  * file, SESSION kept in memory. 0, or -1 (no memory, not written) */
-int ctui_wm_scripts_sites_decide(const char *site, int policy);
+int ctui_wm_scripts_sites_decide(CTUI_WM_SCRIPT_SITES *st, const char *site,
+                                 int policy);
 /* "off" (1) or not, written */
-int ctui_wm_scripts_sites_off(void);
-int ctui_wm_scripts_sites_set_off(int off);
+int ctui_wm_scripts_sites_off(const CTUI_WM_SCRIPT_SITES *st);
+int ctui_wm_scripts_sites_set_off(CTUI_WM_SCRIPT_SITES *st, int off);
 /* the decisions written ("allow SITE" / "never SITE" lines, the
  * session's "this-time SITE" too), i from 0: 1 with it in out, 0 past
  * the last */
-int ctui_wm_scripts_sites_list(int i, char *out, size_t cap);
+int ctui_wm_scripts_sites_list(const CTUI_WM_SCRIPT_SITES *st, int i, char *out,
+                               size_t cap);
 /* what an ordinary page's linked script is (CTUI_WM_SCRIPTS_*): its own
  * site's (http(s), the page's site: its other hosts too) and a known
  * library's from a CDN fetched, the rest refused (third party off: the
@@ -201,9 +219,10 @@ int ctui_wm_scripts_wikidot_block(const char *url);
 int ctui_wm_scripts_wikidot_linked(const char *page, const char *src);
 /* p judged (again once it shows another document, which drops the old
  * one's scripts); top: the address of the page p is a frame of (NULL: p
- * is the top page). 1 if it waits for the user's word */
+ * is the top page); by sites' decisions (NULL: only Wikidot's blocks).
+ * 1 if it waits for the user's word */
 int ctui_wm_scripts_slot_judge(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
-                               const char *top);
+                               const char *top, CTUI_WM_SCRIPT_SITES *sites);
 /* the site a waiting one asks about (NULL: none, or a block's question) */
 const char *ctui_wm_scripts_slot_asks(const CTUI_WM_SCRIPTS_SLOT *slot);
 /* 1 if its site's decision lets it run: the owner decides yes */

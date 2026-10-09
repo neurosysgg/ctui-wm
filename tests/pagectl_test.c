@@ -31,6 +31,8 @@ static CTUI_COMPOSITOR *g_comp;
 static CTUI_WM_MARKUP_VIEW g_v;
 static CTUI_WIDGET g_w;
 static CTUI_DRAWN_UNDER g_u;
+/* the picture files made */
+static CTUI_WM_PAGECTL_PICS g_pics;
 static CTUI_CELL g_roles[CTUI_WM_MARKUP_ROLES];
 
 static void draw(void) {
@@ -405,9 +407,9 @@ static unsigned pic(void *ctx, int img, int cols, int rows) {
     unsigned char *o = rgba + i * 4;
     o[0] = 250, o[1] = 10, o[2] = 10, o[3] = i % 4 < 2 ? 40 : 255;
   }
-  return img == 0
-             ? (g_pic_id = ctui_wm_pagectl_picture(rgba, 4, 4, 42, cols, rows))
-             : 0;
+  return img == 0 ? (g_pic_id = ctui_wm_pagectl_picture(&g_pics, rgba, 4, 4, 42,
+                                                        cols, rows))
+                  : 0;
 }
 
 static void test_pictures(void) {
@@ -475,7 +477,7 @@ static void test_pictures(void) {
                    "a picture not there: its box and its icon under the "
                    "alt text (%d %d, %d put)",
                    box, icon, g_u.nput);
-  ctui_wm_pagectl_pictures_clear();
+  ctui_wm_pagectl_pictures_clear(&g_pics);
   CTUI_TEST_ASSERT(access(path, F_OK) != 0, "its files removed at exit");
   g_v.picture = NULL;
   ctui_drawn_under_clear(&g_u);
@@ -494,7 +496,7 @@ static void test_animation(void) {
     b[i] = c[i] = 255;
   }
   CTUI_WM_IMAGE_FRAME more[2] = {{b, 50}, {c, 70}};
-  unsigned id = ctui_wm_pagectl_animation(a, 2, 2, 30, more, 2,
+  unsigned id = ctui_wm_pagectl_animation(&g_pics, a, 2, 2, 30, more, 2,
                                           CTUI_WM_CSS_FIT_FILL, 0x77, 2, 1);
   char p0[512], p1[512], p2[512];
   snprintf(p0, sizeof p0, "%s/ctui-wm/pic-%016x-18x20.png", g_drawn_root, 0x77);
@@ -509,11 +511,11 @@ static void test_animation(void) {
                    id);
   unlink(p1);
   CTUI_TEST_ASSERT(
-      ctui_wm_pagectl_animation(a, 2, 2, 30, more, 2, CTUI_WM_CSS_FIT_FILL,
-                                0x77, 2, 1) == id &&
+      ctui_wm_pagectl_animation(&g_pics, a, 2, 2, 30, more, 2,
+                                CTUI_WM_CSS_FIT_FILL, 0x77, 2, 1) == id &&
           access(p1, F_OK) != 0,
       "asked again: the same id, the frames not sent (or written) again");
-  ctui_wm_pagectl_pictures_clear();
+  ctui_wm_pagectl_pictures_clear(&g_pics);
   drawn_end();
 }
 
@@ -529,27 +531,27 @@ static void test_big_and_failed(void) {
   char path[512];
   snprintf(path, sizeof path, "%s/ctui-wm/pic-%016x-450x400.png", g_drawn_root,
            0x55);
-  unsigned id = ctui_wm_pagectl_animation(px, 8, 8, 0, NULL, 0,
+  unsigned id = ctui_wm_pagectl_animation(&g_pics, px, 8, 8, 0, NULL, 0,
                                           CTUI_WM_CSS_FIT_FILL, 0x55, 50, 20);
   int w = 0, h = 0;
   CTUI_TEST_ASSERT(
-      id && !ctui_wm_pagectl_failed() && ctui_wm_png_size(path, &w, &h) == 0 &&
-          w == 450 && h == 400,
+      id && !ctui_wm_pagectl_failed(&g_pics) &&
+          ctui_wm_png_size(path, &w, &h) == 0 && w == 450 && h == 400,
       "50 x 20 cells (450 x 400 px): its file made, drawn (%dx%d)", w, h);
   char dir[512];
   snprintf(dir, sizeof dir, "%s/ctui-wm", g_drawn_root);
   chmod(dir, 0500);
-  int first = ctui_wm_pagectl_animation(px, 8, 8, 0, NULL, 0,
+  int first = ctui_wm_pagectl_animation(&g_pics, px, 8, 8, 0, NULL, 0,
                                         CTUI_WM_CSS_FIT_FILL, 0x56, 3, 1) == 0;
-  const char *f = ctui_wm_pagectl_failed();
+  const char *f = ctui_wm_pagectl_failed(&g_pics);
   int said = f && strstr(f, "pic-0000000000000056-27x20.png");
-  int again = ctui_wm_pagectl_animation(px, 8, 8, 0, NULL, 0,
+  int again = ctui_wm_pagectl_animation(&g_pics, px, 8, 8, 0, NULL, 0,
                                         CTUI_WM_CSS_FIT_FILL, 0x56, 3, 1) == 0;
   chmod(dir, 0700);
-  CTUI_TEST_ASSERT(first && said && again && !ctui_wm_pagectl_failed(),
+  CTUI_TEST_ASSERT(first && said && again && !ctui_wm_pagectl_failed(&g_pics),
                    "can't be written: 0, its path said the first time, not "
                    "the next");
-  ctui_wm_pagectl_pictures_clear();
+  ctui_wm_pagectl_pictures_clear(&g_pics);
   drawn_end();
 }
 
@@ -561,8 +563,9 @@ static void test_pics_bytes(void) {
   memset(px, 200, sizeof px);
   int n = 120;
   for (int i = 0; i < n; i++) {
-    ctui_wm_pagectl_animation(px, 8, 8, 0, NULL, 0, CTUI_WM_CSS_FIT_FILL,
-                              0x1000 + (uint64_t)i, 50, 20);
+    ctui_wm_pagectl_animation(&g_pics, px, 8, 8, 0, NULL, 0,
+                              CTUI_WM_CSS_FIT_FILL, 0x1000 + (uint64_t)i, 50,
+                              20);
   }
   long total = 0;
   int kept = 0;
@@ -586,7 +589,7 @@ static void test_pics_bytes(void) {
                    "%d big pictures: %d files kept, %ld KB (64 MB at most), "
                    "the oldest gone",
                    n, kept, total >> 10);
-  ctui_wm_pagectl_pictures_clear();
+  ctui_wm_pagectl_pictures_clear(&g_pics);
   drawn_end();
 }
 
@@ -600,7 +603,8 @@ static int fit_px(int fit, uint64_t key, int x, int y, unsigned char px[4]) {
     int left = i % 4 < 2;
     o[0] = left ? 255 : 0, o[1] = 0, o[2] = left ? 0 : 255, o[3] = 255;
   }
-  if (!ctui_wm_pagectl_animation(rgba, 4, 2, 0, NULL, 0, fit, key, 2, 1)) {
+  if (!ctui_wm_pagectl_animation(&g_pics, rgba, 4, 2, 0, NULL, 0, fit, key, 2,
+                                 1)) {
     return -1;
   }
   char path[512];
@@ -633,7 +637,7 @@ static void test_fit(void) {
   ok = fit_px(CTUI_WM_CSS_FIT_FILL, 0x9b, 17, 0, right) == 0;
   CTUI_TEST_ASSERT(ok && right[2] > 200 && right[0] < 50,
                    "fill: stretched, blue at the right");
-  ctui_wm_pagectl_pictures_clear();
+  ctui_wm_pagectl_pictures_clear(&g_pics);
   drawn_end();
 }
 

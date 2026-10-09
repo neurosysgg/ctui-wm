@@ -99,9 +99,11 @@ struct WEB_UI {
   int ntabs;
   CTUI_WM_WEB_TAB *tab;
   CTUI_WM_WEBVIEW *wv;
-  CTUI_WIDGET tabs_w;      /* the tabs' row, under the toolbar while two+ */
-  CTUI_WM_VISITED visited; /* the pages followed (n3) */
-  int visited_ok;          /* opened: the tabs' pages mark links followed */
+  CTUI_WM_WEBVIEWS views;    /* what the tabs' views share */
+  CTUI_WM_USERSTYLES styles; /* the user's own sheets (the pages') */
+  CTUI_WIDGET tabs_w;        /* the tabs' row, under the toolbar while two+ */
+  CTUI_WM_VISITED visited;   /* the pages followed (n3) */
+  int visited_ok;            /* opened: the tabs' pages mark links followed */
   /* the menu bar (n6): its state, the drop-down's widget and placements,
    * the user's bookmarks */
   CTUI_WM_WEB_MENUBAR menus;
@@ -213,8 +215,11 @@ struct WEB_UI {
     char ask_site[128]; /* the site the question's about ("": the blocks) */
     char entry_text[1024];
     CTUI_ENTRY entry;
-    CTUI_WM_SCRIPT_UI ui; /* the boxes and acts scripts ask for */
-    char *go;             /* a page a script opened, shown once it returned */
+    CTUI_WM_SCRIPT_UI ui;           /* the boxes and acts scripts ask for */
+    CTUI_WM_SCRIPT_SITES sites;     /* the sites' decisions */
+    CTUI_WM_SCRIPT_STORAGE storage; /* localStorage, the session's */
+    CTUI_WM_FILTER_APP filters;     /* the ad and tracker lists */
+    char *go; /* a page a script opened, shown once it returned */
     /* the page a script's form waits in to be sent (PAGE_POST), asked
      * about once it returned */
     CTUI_WM_PAGE *post;

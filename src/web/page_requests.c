@@ -41,7 +41,8 @@ unsigned ctui_wm_page_request(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req) {
 
 unsigned ctui_wm_page_request_standin(CTUI_WM_PAGE *p, const char *url,
                                       const char *why, const char *standin) {
-  /* its ids from the top down: the fetcher's count up from 1 */
+  /* its ids from the top down: the fetcher's count up from 1 (process-wide:
+   * the pages share fetchers) */
   static unsigned next = 0xfffffff0u;
   const char *body, *type;
   size_t len;

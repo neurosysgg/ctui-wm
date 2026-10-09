@@ -90,8 +90,8 @@ int ctui_wm_page_filtered(CTUI_WM_PAGE *p, char kind, const char *url,
                           int type) {
   char why[256];
   const char *page = p->cur.url ? p->cur.url : p->want;
-  if (!type || !ctui_wm_filter_match(ctui_wm_filter_app(), url, page, type, why,
-                                     sizeof why)) {
+  if (!type || !ctui_wm_filter_match(ctui_wm_filter_app(p->filters), url, page,
+                                     type, why, sizeof why)) {
     return 0;
   }
   if (ctui_wm_page_blocked_req(p, kind, url, why)) {

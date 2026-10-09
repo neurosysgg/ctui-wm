@@ -99,7 +99,7 @@ void ctui_wm_web_br_tab_show(WEB_UI *ui, int i) {
   }
   ui->tab = ui->tabs[i];
   ui->wv = &ui->tab->wv;
-  ctui_wm_webview_show(ui->wv);
+  ctui_wm_webview_show(&ui->views, ui->wv);
   ctui_wm_inspector_page(&ui->ins, &ui->wv->page);
   ctui_wm_web_br_status(ui, 0, "");
   ctui_wm_web_br_addr_follow(ui);

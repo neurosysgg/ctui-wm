@@ -404,8 +404,16 @@ static void ui_open(void *ctx, const char *url) {
   (void)ctx;
   snprintf(g_opened, sizeof g_opened, "%s", url);
 }
-static const CTUI_WM_SCRIPT_UI UI = {
-    .go = ui_go, .copy = ui_copy, .post = ui_post, .open = ui_open};
+/* the sites' decisions and localStorage, the app's */
+static CTUI_WM_SCRIPT_SITES g_sites;
+static CTUI_WM_SCRIPT_STORAGE g_store;
+/* the app's filter lists, the pages' */
+static CTUI_WM_FILTER_APP g_fa;
+static const CTUI_WM_SCRIPT_UI UI = {.go = ui_go,
+                                     .copy = ui_copy,
+                                     .post = ui_post,
+                                     .open = ui_open,
+                                     .storage = &g_store};
 
 static CTUI_COMPOSITOR *g_comp;
 static CTUI_WIDGET g_w;
@@ -485,7 +493,7 @@ static int open_judged(CTUI_WM_PAGE *p, CTUI_WM_SCRIPTS_SLOT *slot,
   while (p->job && take_one(p)) {
   }
   show(p);
-  return ctui_wm_scripts_slot_judge(slot, p, NULL);
+  return ctui_wm_scripts_slot_judge(slot, p, NULL, &g_sites);
 }
 
 static char g_dir[64];
@@ -494,33 +502,37 @@ static char g_path[128];
 /* the decisions kept in a file, read back; a session's not written;
  * "off"; what a page's linked script is */
 static void test_sites(void) {
-  CTUI_TEST_ASSERT(ctui_wm_scripts_sites_open(g_path) == 0 &&
-                       ctui_wm_scripts_sites_on() &&
-                       ctui_wm_scripts_sites_policy("example.test") ==
+  CTUI_TEST_ASSERT(ctui_wm_scripts_sites_open(&g_sites, g_path) == 0 &&
+                       ctui_wm_scripts_sites_on(&g_sites) &&
+                       ctui_wm_scripts_sites_policy(&g_sites, "example.test") ==
                            CTUI_WM_SCRIPT_SITE_ASK,
                    "no file yet: every site asked about");
-  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_ALLOW);
-  ctui_wm_scripts_sites_decide("tracker.test", CTUI_WM_SCRIPT_SITE_NEVER);
-  ctui_wm_scripts_sites_decide("once.test", CTUI_WM_SCRIPT_SITE_SESSION);
-  ctui_wm_scripts_sites_close();
-  CTUI_TEST_ASSERT(!ctui_wm_scripts_sites_on(), "closed: off");
-  ctui_wm_scripts_sites_open(g_path);
+  ctui_wm_scripts_sites_decide(&g_sites, "example.test",
+                               CTUI_WM_SCRIPT_SITE_ALLOW);
+  ctui_wm_scripts_sites_decide(&g_sites, "tracker.test",
+                               CTUI_WM_SCRIPT_SITE_NEVER);
+  ctui_wm_scripts_sites_decide(&g_sites, "once.test",
+                               CTUI_WM_SCRIPT_SITE_SESSION);
+  ctui_wm_scripts_sites_close(&g_sites);
+  CTUI_TEST_ASSERT(!ctui_wm_scripts_sites_on(&g_sites), "closed: off");
+  ctui_wm_scripts_sites_open(&g_sites, g_path);
   char l0[64] = "", l1[64] = "", l2[64] = "";
-  ctui_wm_scripts_sites_list(0, l0, sizeof l0);
-  ctui_wm_scripts_sites_list(1, l1, sizeof l1);
-  CTUI_TEST_ASSERT(ctui_wm_scripts_sites_policy("example.test") ==
+  ctui_wm_scripts_sites_list(&g_sites, 0, l0, sizeof l0);
+  ctui_wm_scripts_sites_list(&g_sites, 1, l1, sizeof l1);
+  CTUI_TEST_ASSERT(ctui_wm_scripts_sites_policy(&g_sites, "example.test") ==
                            CTUI_WM_SCRIPT_SITE_ALLOW &&
-                       ctui_wm_scripts_sites_policy("tracker.test") ==
+                       ctui_wm_scripts_sites_policy(&g_sites, "tracker.test") ==
                            CTUI_WM_SCRIPT_SITE_NEVER &&
-                       ctui_wm_scripts_sites_policy("once.test") ==
+                       ctui_wm_scripts_sites_policy(&g_sites, "once.test") ==
                            CTUI_WM_SCRIPT_SITE_ASK &&
                        !strcmp(l0, "allow example.test") &&
                        !strcmp(l1, "never tracker.test") &&
-                       !ctui_wm_scripts_sites_list(2, l2, sizeof l2),
+                       !ctui_wm_scripts_sites_list(&g_sites, 2, l2, sizeof l2),
                    "read back: allow and never kept, this-time gone");
-  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_SESSION);
-  ctui_wm_scripts_sites_set_off(1);
-  ctui_wm_scripts_sites_close();
+  ctui_wm_scripts_sites_decide(&g_sites, "example.test",
+                               CTUI_WM_SCRIPT_SITE_SESSION);
+  ctui_wm_scripts_sites_set_off(&g_sites, 1);
+  ctui_wm_scripts_sites_close(&g_sites);
   FILE *f = fopen(g_path, "r");
   char text[512] = "";
   size_t n = f ? fread(text, 1, sizeof text - 1, f) : 0;
@@ -531,12 +543,12 @@ static void test_sites(void) {
   CTUI_TEST_ASSERT(strstr(text, "\noff\n") && strstr(text, "never tracker") &&
                        !strstr(text, "example.test"),
                    "this-time over an allow: off the disk; off written");
-  ctui_wm_scripts_sites_open(g_path);
-  CTUI_TEST_ASSERT(ctui_wm_scripts_sites_off() &&
-                       ctui_wm_scripts_sites_policy("other.test") ==
+  ctui_wm_scripts_sites_open(&g_sites, g_path);
+  CTUI_TEST_ASSERT(ctui_wm_scripts_sites_off(&g_sites) &&
+                       ctui_wm_scripts_sites_policy(&g_sites, "other.test") ==
                            CTUI_WM_SCRIPT_SITE_NEVER,
                    "off: no site runs");
-  ctui_wm_scripts_sites_set_off(0);
+  ctui_wm_scripts_sites_set_off(&g_sites, 0);
 
   CTUI_TEST_ASSERT(
       ctui_wm_scripts_site_linked(SITE "/a", STATIC "/x.js") ==
@@ -560,7 +572,8 @@ static void test_sites(void) {
 /* which pages wait for a word, which run without one */
 static void test_judged(CTUI_WM_PAGE *p) {
   CTUI_WM_SCRIPTS_SLOT slot = {0};
-  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_ASK);
+  ctui_wm_scripts_sites_decide(&g_sites, "example.test",
+                               CTUI_WM_SCRIPT_SITE_ASK);
   CTUI_TEST_ASSERT(
       open_judged(p, &slot, SITE "/order") &&
           !strcmp(ctui_wm_scripts_slot_asks(&slot), "example.test"),
@@ -571,26 +584,28 @@ static void test_judged(CTUI_WM_PAGE *p) {
   CTUI_TEST_ASSERT(!open_judged(p, &slot, SITE "/plain") &&
                        slot.are == CTUI_WM_SCRIPTS_NONE,
                    "a page without scripts: not asked about");
-  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_NEVER);
+  ctui_wm_scripts_sites_decide(&g_sites, "example.test",
+                               CTUI_WM_SCRIPT_SITE_NEVER);
   CTUI_TEST_ASSERT(!open_judged(p, &slot, SITE "/order") &&
                        slot.are == CTUI_WM_SCRIPTS_NONE,
                    "a site said never to: not asked");
-  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_SESSION);
+  ctui_wm_scripts_sites_decide(&g_sites, "example.test",
+                               CTUI_WM_SCRIPT_SITE_SESSION);
   CTUI_TEST_ASSERT(!open_judged(p, &slot, SITE "/order") &&
                        ctui_wm_scripts_slot_allowed(&slot),
                    "a site let run: no word wanted, the owner starts them");
   slot.are = CTUI_WM_SCRIPTS_UNJUDGED;
-  CTUI_TEST_ASSERT(
-      !ctui_wm_scripts_slot_judge(&slot, p, "https://other.test/page") &&
-          slot.are == CTUI_WM_SCRIPTS_NONE,
-      "a frame of another site's page: nothing runs");
-  ctui_wm_scripts_sites_close();
+  CTUI_TEST_ASSERT(!ctui_wm_scripts_slot_judge(
+                       &slot, p, "https://other.test/page", &g_sites) &&
+                       slot.are == CTUI_WM_SCRIPTS_NONE,
+                   "a frame of another site's page: nothing runs");
+  ctui_wm_scripts_sites_close(&g_sites);
   slot.are = CTUI_WM_SCRIPTS_UNJUDGED;
-  CTUI_TEST_ASSERT(!ctui_wm_scripts_slot_judge(&slot, p, NULL) &&
+  CTUI_TEST_ASSERT(!ctui_wm_scripts_slot_judge(&slot, p, NULL, &g_sites) &&
                        slot.are == CTUI_WM_SCRIPTS_NONE,
                    "no decisions opened (the other apps): only Wikidot's "
                    "blocks run");
-  ctui_wm_scripts_sites_open(g_path);
+  ctui_wm_scripts_sites_open(&g_sites, g_path);
   ctui_wm_scripts_slot_drop(&slot);
 }
 
@@ -612,7 +627,8 @@ static void test_real(CTUI_WM_PAGE *p) {
                                           .real = real_of};
   CTUI_WM_SCRIPTS_SLOT slot = {0};
   p->src = &src;
-  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_ASK);
+  ctui_wm_scripts_sites_decide(&g_sites, "example.test",
+                               CTUI_WM_SCRIPT_SITE_ASK);
   CTUI_TEST_ASSERT(
       open_judged(p, &slot, SITE "/plain") && slot.real &&
           !strcmp(ctui_wm_scripts_slot_asks(&slot), "example.test"),
@@ -620,7 +636,8 @@ static void test_real(CTUI_WM_PAGE *p) {
   ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
   CTUI_TEST_ASSERT(slot.are == CTUI_WM_SCRIPTS_DECLINED && !p->scripted,
                    "let run: nothing runs on the source's page");
-  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_ALLOW);
+  ctui_wm_scripts_sites_decide(&g_sites, "example.test",
+                               CTUI_WM_SCRIPT_SITE_ALLOW);
   CTUI_TEST_ASSERT(!open_judged(p, &slot, SITE "/order") && !slot.real &&
                        ctui_wm_scripts_slot_allowed(&slot),
                    "a page with scripts of its own: not the source's");
@@ -629,7 +646,8 @@ static void test_real(CTUI_WM_PAGE *p) {
   CTUI_TEST_ASSERT(!open_judged(p, &slot, SITE "/plain") &&
                        slot.are == CTUI_WM_SCRIPTS_NONE,
                    "no source: a page without scripts isn't asked about");
-  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_ASK);
+  ctui_wm_scripts_sites_decide(&g_sites, "example.test",
+                               CTUI_WM_SCRIPT_SITE_ASK);
   ctui_wm_scripts_slot_drop(&slot);
 }
 
@@ -637,7 +655,8 @@ static void test_real(CTUI_WM_PAGE *p) {
  * what ran said once */
 static void test_order(CTUI_WM_PAGE *p) {
   CTUI_WM_SCRIPTS_SLOT slot = {0};
-  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_ALLOW);
+  ctui_wm_scripts_sites_decide(&g_sites, "example.test",
+                               CTUI_WM_SCRIPT_SITE_ALLOW);
   open_judged(p, &slot, SITE "/order");
   ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
   pump(p, &slot);
@@ -1090,19 +1109,21 @@ static void test_filter_rules(void) {
   char path[160];
   snprintf(path, sizeof path, "%s/state/filters", g_dir);
   CTUI_TEST_ASSERT(
-      ctui_wm_filter_open(path) == 0 && ctui_wm_filter_app_default() &&
-          ctui_wm_filter_match(ctui_wm_filter_app(),
+      ctui_wm_filter_open(&g_fa, path) == 0 &&
+          ctui_wm_filter_app_default(&g_fa) &&
+          ctui_wm_filter_match(ctui_wm_filter_app(&g_fa),
                                "https://analytics.python.org/js/script.js",
                                "https://docs.python.org/3/", S, NULL, 0) &&
-          ctui_wm_filter_match(ctui_wm_filter_app(),
+          ctui_wm_filter_match(ctui_wm_filter_app(&g_fa),
                                "https://plausible.io/api/event",
                                "https://docs.python.org/3/", X, NULL, 0),
       "no file of the user's: the built-in list (a site's own "
       "analytics, Plausible's event)");
   CTUI_TEST_ASSERT(
       ctui_wm_filter_set_default(path, 0) == 0 &&
-          ctui_wm_filter_open(path) == 0 && !ctui_wm_filter_app_default() &&
-          !ctui_wm_filter_match(ctui_wm_filter_app(),
+          ctui_wm_filter_open(&g_fa, path) == 0 &&
+          !ctui_wm_filter_app_default(&g_fa) &&
+          !ctui_wm_filter_match(ctui_wm_filter_app(&g_fa),
                                 "https://analytics.python.org/js/script.js",
                                 "https://docs.python.org/3/", S, NULL, 0),
       "\"! default: off\" written: the built-in list off");
@@ -1114,8 +1135,8 @@ static void test_filter_rules(void) {
     fclose(fp);
   }
   CTUI_TEST_ASSERT(ctui_wm_filter_set_default(path, 1) == 0 &&
-                       ctui_wm_filter_open(path) == 0 &&
-                       ctui_wm_filter_app_default(),
+                       ctui_wm_filter_open(&g_fa, path) == 0 &&
+                       ctui_wm_filter_app_default(&g_fa),
                    "... on again, the user's rules kept");
 }
 
@@ -1128,7 +1149,7 @@ static int trust_hook(void *ctx, const char *url) {
       ctui_wm_filter_trust(g_trust_path, site, 1) != 0) {
     return -1;
   }
-  return ctui_wm_filter_open(g_trust_path);
+  return ctui_wm_filter_open(&g_fa, g_trust_path);
 }
 
 /* the filters on all a page fetches (privacy-v1 pv2): its sheets and
@@ -1142,7 +1163,7 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
     fputs("||ads.example.test^\n||blocked.example.test^\n##.ad-box\n", fp);
     fclose(fp);
   }
-  ctui_wm_filter_open(path);
+  ctui_wm_filter_open(&g_fa, path);
   g_ads_asked = 0;
   /* pictures asked for (none is decoded: those asked are blocked) */
   static const CTUI_WM_IMAGE_OPS NO_DECODER = {0};
@@ -1223,7 +1244,7 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
   pump(p, NULL);
   CTUI_TEST_ASSERT(offered && g_ads_asked == 2 && !p->shows_blocked &&
                        has_line(p, "the blocked site's page itself") &&
-                       ctui_wm_filter_trusted(ctui_wm_filter_app(),
+                       ctui_wm_filter_trusted(ctui_wm_filter_app(&g_fa),
                                               "https://blocked.example."
                                               "test/"),
                    "Trust this site: the app's hook trusts it, the page "
@@ -1231,7 +1252,7 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
   p->trust = NULL;
 
   unlink(path);
-  ctui_wm_filter_close();
+  ctui_wm_filter_close(&g_fa);
 }
 
 /* privacy-v1 pv5: stand-ins for a blocked script and request (the page's
@@ -1247,7 +1268,7 @@ static void test_standins(CTUI_WM_PAGE *p) {
           fp);
     fclose(fp);
   }
-  ctui_wm_filter_open(path);
+  ctui_wm_filter_open(&g_fa, path);
   CTUI_WM_SCRIPTS_SLOT slot = {0};
   open_judged(p, &slot, SITE "/standin");
   ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
@@ -1272,7 +1293,7 @@ static void test_standins(CTUI_WM_PAGE *p) {
                    "before it's fetched (%s)",
                    p->cur.url ? p->cur.url : "-");
   unlink(path);
-  ctui_wm_filter_close();
+  ctui_wm_filter_close(&g_fa);
 }
 
 /* the app's filters on a page: its linked scripts and its requests */
@@ -1296,7 +1317,7 @@ static void test_filtered(CTUI_WM_PAGE *p) {
                        said(p, "/api/event: refused (filter /api/event^"),
                    "a request the built-in list names: refused, said");
   ctui_wm_scripts_slot_drop(&slot);
-  ctui_wm_filter_close();
+  ctui_wm_filter_close(&g_fa);
 }
 
 /* document.cookie: the site's own, without its HttpOnly ones; written
@@ -1761,6 +1782,7 @@ int main(void) {
   ctui_wm_fetch_cookies(fx, jar);
   CTUI_WM_PAGE p;
   ctui_wm_page_init(&p, fx);
+  p.filters = &g_fa;
   p.reader = 1;
   test_sites();
   test_judged(&p);
@@ -1785,8 +1807,8 @@ int main(void) {
   test_libraries(&p);
   ctui_wm_page_free(&p);
   ctui_wm_fetch_free(fx);
-  ctui_wm_scripts_sites_close();
-  ctui_wm_scripts_storage_clear();
+  ctui_wm_scripts_sites_close(&g_sites);
+  ctui_wm_scripts_storage_clear(&g_store);
   ctui_compositor_free(g_comp);
   unlink(g_path);
   char fpath[160];

@@ -17,6 +17,9 @@
 
 #define NOW 1800000000LL
 
+/* the scripts' decisions, the app's */
+static CTUI_WM_SCRIPT_SITES g_sites;
+
 static void put(const char *path, const char *text) {
   FILE *fp = fopen(path, "w");
   if (fp) {
@@ -36,17 +39,19 @@ static void test_rows(void) {
   snprintf(filters, sizeof filters, "%s/filters", dir);
   put(scripts, "allow b.example\nnever c.example\n");
   put(filters, "@@||c.example^$document\n@@||d.example^$document\n");
-  ctui_wm_scripts_sites_open(scripts);
-  ctui_wm_scripts_sites_decide("b.example", CTUI_WM_SCRIPT_SITE_SESSION);
+  ctui_wm_scripts_sites_open(&g_sites, scripts);
+  ctui_wm_scripts_sites_decide(&g_sites, "b.example",
+                               CTUI_WM_SCRIPT_SITE_SESSION);
   CTUI_WM_COOKIES *jar = ctui_wm_cookies_new(NULL, NULL);
   ctui_wm_cookies_decide(jar, "b.example", CTUI_WM_COOKIES_KEEP);
   ctui_wm_cookies_set(jar, "https://b.example/", NULL, "a=1; Max-Age=60", NOW);
   ctui_wm_cookies_set(jar, "https://www.a.example/", NULL, "w=1", NOW);
 
   CTUI_WM_WEB_SITEPREFS s = {0};
-  CTUI_TEST_ASSERT(ctui_wm_web_siteprefs_load(&s, jar, filters, NOW) == 0 &&
-                       s.nall == 4 && s.nshown == 4,
-                   "four sites from three stores, one row each");
+  CTUI_TEST_ASSERT(
+      ctui_wm_web_siteprefs_load(&s, jar, &g_sites, NULL, filters, NOW) == 0 &&
+          s.nall == 4 && s.nshown == 4,
+      "four sites from three stores, one row each");
   const CTUI_WM_WEB_SITEPREF *a = ctui_wm_web_siteprefs_row(&s, 0),
                              *b = ctui_wm_web_siteprefs_row(&s, 1),
                              *c = ctui_wm_web_siteprefs_row(&s, 2),
@@ -74,19 +79,19 @@ static void test_rows(void) {
           ctui_wm_web_siteprefs_find(&s, "c.example") == -1,
       "narrowed by what's typed, no case");
   ctui_wm_cookies_decide(jar, "e.example", CTUI_WM_COOKIES_NEVER);
-  CTUI_TEST_ASSERT(ctui_wm_web_siteprefs_load(&s, jar, filters, NOW) == 0 &&
-                       s.nall == 5 && s.nshown == 1 &&
-                       !strcmp(s.filter, "B.EX"),
-                   "read again: the new site in, the filter kept");
+  CTUI_TEST_ASSERT(
+      ctui_wm_web_siteprefs_load(&s, jar, &g_sites, NULL, filters, NOW) == 0 &&
+          s.nall == 5 && s.nshown == 1 && !strcmp(s.filter, "B.EX"),
+      "read again: the new site in, the filter kept");
   ctui_wm_web_siteprefs_filter(&s, "");
   CTUI_TEST_ASSERT(s.nshown == 5, "the filter emptied: all of them");
   ctui_wm_web_siteprefs_free(&s);
   ctui_wm_cookies_free(jar);
-  ctui_wm_scripts_sites_close();
-  CTUI_TEST_ASSERT(ctui_wm_web_siteprefs_load(&s, NULL, NULL, NOW) == 0 &&
-                       s.nall == 0 && s.nshown == 0 &&
-                       !ctui_wm_web_siteprefs_row(&s, 0),
-                   "nothing known: no rows");
+  ctui_wm_scripts_sites_close(&g_sites);
+  CTUI_TEST_ASSERT(
+      ctui_wm_web_siteprefs_load(&s, NULL, &g_sites, NULL, NULL, NOW) == 0 &&
+          s.nall == 0 && s.nshown == 0 && !ctui_wm_web_siteprefs_row(&s, 0),
+      "nothing known: no rows");
   ctui_wm_web_siteprefs_free(&s);
   unlink(scripts);
   unlink(filters);

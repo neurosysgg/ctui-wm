@@ -1002,16 +1002,7 @@ int ctui_wm_filter_add(CTUI_WM_FILTER *f, const char *text, size_t n,
 
 /* --- the app's --- */
 
-/* the subscribed lists' counts kept for this many */
-#define LISTS_MAX 64
-
-static struct {
-  CTUI_WM_FILTER *f;
-  int def; /* the built-in list on */
-  CTUI_WM_FILTER_COUNTS cdef, cuser;
-  CTUI_WM_FILTER_COUNTS clists[LISTS_MAX]; /* the subscribed lists' */
-  int nlists;
-} g_app;
+#define LISTS_MAX CTUI_WM_FILTER_LISTS_MAX
 
 /* path's bytes (malloc'd, NUL-terminated), NULL: none */
 static char *slurp(const char *path, size_t *n) {
@@ -1076,20 +1067,20 @@ static int default_on(const char *text, size_t n) {
   return on;
 }
 
-int ctui_wm_filter_open(const char *path) {
-  ctui_wm_filter_close();
-  g_app.f = ctui_wm_filter_new();
-  if (!g_app.f) {
+int ctui_wm_filter_open(CTUI_WM_FILTER_APP *a, const char *path) {
+  ctui_wm_filter_close(a);
+  a->f = ctui_wm_filter_new();
+  if (!a->f) {
     return -1;
   }
   size_t n = 0;
   char *text = slurp(path, &n);
-  g_app.def = text ? default_on(text, n) : 1;
+  a->def = text ? default_on(text, n) : 1;
   int rc = 0;
-  if (g_app.def) {
-    rc |= ctui_wm_filter_add(g_app.f, CTUI_WM_FILTER_DEFAULT,
+  if (a->def) {
+    rc |= ctui_wm_filter_add(a->f, CTUI_WM_FILTER_DEFAULT,
                              sizeof CTUI_WM_FILTER_DEFAULT - 1, "default",
-                             &g_app.cdef);
+                             &a->cdef);
   }
   /* the subscribed lists' kept copies, from the file's folder */
   char dir[4096];
@@ -1106,41 +1097,47 @@ int ctui_wm_filter_open(const char *path) {
     char *k = l[i].fetched ? slurp(kept, &kn) : NULL;
     CTUI_WM_FILTER_COUNTS c = {0};
     if (k) {
-      rc |= ctui_wm_filter_add(g_app.f, k, kn, l[i].title, &c);
+      rc |= ctui_wm_filter_add(a->f, k, kn, l[i].title, &c);
     }
-    if (g_app.nlists < LISTS_MAX) {
-      g_app.clists[g_app.nlists++] = c;
+    if (a->nlists < LISTS_MAX) {
+      a->clists[a->nlists++] = c;
     }
     free(k);
   }
   ctui_wm_filter_lists_free(l, nl);
   if (text) {
-    rc |= ctui_wm_filter_add(g_app.f, text, n, "filters", &g_app.cuser);
+    rc |= ctui_wm_filter_add(a->f, text, n, "filters", &a->cuser);
   }
   free(text);
   return rc;
 }
 
-void ctui_wm_filter_close(void) {
-  ctui_wm_filter_free(g_app.f);
-  memset(&g_app, 0, sizeof g_app);
+void ctui_wm_filter_close(CTUI_WM_FILTER_APP *a) {
+  ctui_wm_filter_free(a->f);
+  memset(a, 0, sizeof *a);
 }
 
-const CTUI_WM_FILTER *ctui_wm_filter_app(void) { return g_app.f; }
+const CTUI_WM_FILTER *ctui_wm_filter_app(const CTUI_WM_FILTER_APP *a) {
+  return a ? a->f : NULL;
+}
 
-int ctui_wm_filter_app_default(void) { return g_app.f && g_app.def; }
+int ctui_wm_filter_app_default(const CTUI_WM_FILTER_APP *a) {
+  return a->f && a->def;
+}
 
-void ctui_wm_filter_app_counts(CTUI_WM_FILTER_COUNTS *def,
+void ctui_wm_filter_app_counts(const CTUI_WM_FILTER_APP *a,
+                               CTUI_WM_FILTER_COUNTS *def,
                                CTUI_WM_FILTER_COUNTS *user) {
-  *def = g_app.cdef;
-  *user = g_app.cuser;
+  *def = a->cdef;
+  *user = a->cuser;
 }
 
-int ctui_wm_filter_app_list(int i, CTUI_WM_FILTER_COUNTS *c) {
-  if (i < 0 || i >= g_app.nlists) {
+int ctui_wm_filter_app_list(const CTUI_WM_FILTER_APP *a, int i,
+                            CTUI_WM_FILTER_COUNTS *c) {
+  if (i < 0 || i >= a->nlists) {
     return -1;
   }
-  *c = g_app.clists[i];
+  *c = a->clists[i];
   return 0;
 }
 

@@ -207,7 +207,8 @@ typedef struct {
   /* the README and the card as web pages (ghweb.c) */
   struct {
     CTUI_WM_FETCH *fx;
-    CTUI_WM_WEBVIEW wv; /* its page: the README */
+    CTUI_WM_WEBVIEWS views; /* the program's part of wv */
+    CTUI_WM_WEBVIEW wv;     /* its page: the README */
     CTUI_WM_PAGE card;
     CTUI_DRAWN_UNDER card_under;
   } web;
