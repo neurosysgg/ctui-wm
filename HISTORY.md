@@ -2951,6 +2951,142 @@ object went, gone with SIGTERM). Committed with r5 (session 166).
 **Next: r5** (phpanta, the `desktop` service, the pages); php-cgi is the
 user's to install.
 
+Session 164 (2026-10-07): **m8 planned; part 1 built and committed:
+internet radio plays** (`mus_overhaul.md` "m8", the
+user's calls all as recommended: radio / HTTP first, a radio-browser.info
+directory as part 2, stations in playlists). ctui-mus only (no ctui or
+c-µdsp change): `src/net/` headless -- ctui-wm's plugins/net client
+copied (`mus_` names; client only, no cookies / gzip / pool; Shoutcast's
+"ICY 200"; `MUS_HTTP_REQ.cancel`, checked every 100 ms by every wait),
+`radio.c` (ICY metadata out of the audio, StreamTitle with Latin-1 to
+UTF-8, `.pls` / `.m3u` with HLS told apart, Content-Type to MP3 / link /
+refused by name), `netstream.c` (a detached thread per stream into a
+512 KB lock-free ring; links followed, a live stream that drops
+reconnected 3 times, 1 / 2 / 4 s apart); mbedtls 4 linked. mp3.c's
+stream mode (a 64 KB window the pull refills, `MUS_DECODER.stalled`, no
+prescan / seek); player.c: a URL opens without waiting
+(`MUS_TRACK_BUFFERING`, ~2 s prebuffered at its icy-br, again after it
+runs dry), `status.error` / `error_serial` and `station`. GUI: `U` /
+`open_url` (the shown list, else "Radio"; one already there is played,
+not added), "Open a stream URL..." on a tab's menu, BUFFERING in the
+toolbar / now playing ("buffering..."; no "/ 0:00" for a stream) /
+`{state}`, the error flashed, URL rows never fetched for tags (the
+playing one shows the live title). Tests: net 58, radio 27, netstream
+11, mp3 stream mode (sample for sample a file's decode across a stall),
+player's loopback station (BUFFERING, PLAYING, the title, 404, AAC);
+`radio` fuzz target new, mp3's with the stream mode (4 min each, ~7.8M /
+~520k runs, clean). Checked: lint 0 new, make test 39, SAN 39, CMake 39,
+screens.sh unchanged; driven: SomaFM over http, https and a `.pls`
+(live artist / title, real-time position), an AAC station refused, a bad
+host, a restart keeping the Radio list. Not seen: in kitty with sound.
+User-confirmed ("nice work"): committed, ctui-mus 3e76ef2 (local, nothing
+pushed).
+Then **part 2 built: the station directory** (uncommitted, for the
+user's look; the plan's calls, plus mine stated: `src/sources/` GUI-side
+as src/config is, since a source reads ctui's JSON -- its fetching
+src/net's; stations in playlists as `#EXTINF` entries). ctui-mus only:
+`sources/source.h` (MUS_SOURCE: search, played; MUS_SOURCE_ITEM),
+`radiobrowser.c` (a mirror from all.api.radio-browser.info; MP3, not HLS,
+not broken, the most voted first; `tag:` / `country:` / `lang:` and
+words for the name; the play counted, as the directory asks),
+`worker.c` (a thread: the newest search wins, a running one cancelled; a
+failed one keeps the last results; logos fetched once, 32 kept),
+`gui/stations_view.c` (the `stations` panel: name, country, kbps, tags;
+"searching..." in its title; Enter plays, `i` adds -- not twice -- `/`
+searches, a right-click menu: Play, Add, Send to, Search), playlist
+entries' `title` / `logo` (read from and written to `#EXTINF` /
+`tvg-logo`, kept through the edits and Send to; URL rows show the
+title), `playing_cover()` (a stream's logo as its cover), the default
+layout's library tabs [albums, folders, stations], a Stations help
+section and hint. Tests: sources_test 23 (the URL, the reply, the worker
+and the panel against a loopback directory), playlist / playlists /
+plstore's #EXTINF, ctxmenu's; fuzz: `stations` new, `radio` with
+#EXTINF (4 min each, ~7.9M / ~9.2M runs, clean). Checked: lint 0 new,
+make test 40, SAN 40, CMake 40, screens.sh unchanged; driven against the
+real directory (the first search, `tag:jazz country:fr` 99, Jazz Radio
+played with its name and logo saved; the menu; the help), the ASan app
+through search / play / add / a bad search clean. Not seen: the logo in
+kitty.
+User-confirmed ("nice work"): committed, ctui-mus f23d404 (local,
+nothing pushed). The other remotes deferred until one is needed.
+
+Session 163 (2026-10-07): **m6 part 5b committed: ReplayGain
+scanned** (user-confirmed: "ive confirmed last sessions work, lets
+commit it"; ctui-mus 4058378, c-µdsp bf7daf5, both local, nothing
+pushed; `mus_overhaul.md` "m6"). c-µdsp's `UDSP_R128`: integrated
+loudness (BS.1770-4: the K-weighting per rate, 400 ms blocks every
+100 ms, both gates, a fixed 0.1 LU histogram, two summed for an album),
+sample peak; Tech 3341's cases, within 0.01 LU of ffmpeg's ebur128 on
+real tracks. ctui-mus: `library/rgscan.c` (a file decoded whole into
+it, RG 2.0's -18 LUFS), `rgscanner.c` (a SCHED_IDLE thread, jobs by
+album or track, an immutable refcounted `rgtable`), `replaygain.json`
+beside `library.json` (path, mtime, size), `MUS_SEQ_ENTRY.rg` merged
+under the tags (`mus_replaygain_merge()`), `MUS_CMD_LIST_RG`, `G`
+(`rg_scan`), `{rgscan}`. Checked: c-µdsp test + test-variants (10
+builds), ctui-mus lint 0 new, SAN 33 suites. **m6 done; next m7.**
+Then **m7 planned** (`mus_overhaul.md` "m7", the user's calls all as
+recommended) and **part 1 built: right-click menus** (uncommitted, for
+the user's look). ctui (uncommitted in ctui-mus's vendor/ctui, on
+2e3f3f7): `widgets/popmenu` (popmenu_test 56), the table's header and
+the tabs' right clicks (`CTUI_TABLE_HEADER_MENU` / `menu_col`,
+`CTUI_TABS_MENU` / `menu_item`, the sort and the selection left alone
+so callers acting on MOVED only -- ctui-files' sidebar, ctui-mus's tab
+stacks -- aren't handed a selection they didn't show). ctui-mus:
+`gui/ctxmenu.{c,h}` (the menus' items; ctxmenu_test 32), main.c's
+overlay (`overlay_open()`, the menu's handlers last; `esc_sync()` on
+open and after it, a prompt it opens not `fresh`), the playlist view's
+`mus_playlist_view_action()` / `_sort_by()`. Checked: ctui test (24) +
+make all, ctui-mus lint 0 new, SAN 34, CMake 34, screens.sh; driven
+headless (pty_harness, SGR right clicks): a track's menu, Send to > New
+playlist... (the file written), a header's (d: sorted descending), a
+tab's (r: Rename to: [Library]), an albums node's (f: the filter
+prompt), Esc closing without quitting. Not seen: the look's frame in
+kitty. User-confirmed ("very nice and confirmed"): committed, ctui
+af287b9 (in ctui-mus's vendor/ctui, local), ctui-mus 4f0ff36. Then **part 2
+built: the layout-edit mode** (uncommitted, for the user's look). ctui
+(vendor/ctui, uncommitted): `json/jsonedit` promoted from ctui-wm's
+`base/jsonedit` (renamed `ctui_json_edit_*`, its test 40; ctui-wm keeps
+its copy until it moves over). ctui-mus: `config/layout_edit.{c,h}`
+(path-addressed edits: add left / right / above / below / as a tab,
+replace, move, remove with collapsing, convert, rename; each on a copy
+written as JSON and parsed back by the layout parser before it replaces
+the tree, so the parser is the one validator; layout_edit_test 24), the
+layout menu in ctxmenu (MUS_CTX_LAYOUT; the submenus from a pool;
+ctxmenu_test 45, one a regression test: the labels ran out with many
+panels to add), `mus_layout_view_node_at()`, `L` / `layout_edit`, the
+mode in main.c (Esc / L / Done editing leave it and splice `"layout"`
+into config.json, `.bak` kept; made when there's none), a `layout` fuzz
+target (4 min, ~300k runs, clean). Checked: ctui test 25 + make all,
+ctui-mus lint 0 new, SAN 35, CMake 35, screens.sh; driven headless: L,
+Add right > FOLDERS, Turn into > Tabs, Name... "my_list" (framed MY
+LIST), Esc: config.json's comment kept, only "layout" rewritten, .bak
+beside it. User-confirmed ("confirmed"): committed, ctui 5629b30,
+ctui-mus 8113a63. Then **part 3 planned and built: the preferences
+page** (uncommitted, for the user's look; `mus_overhaul.md` "m7", the
+user's calls all as recommended). ctui-mus only (no ctui change):
+`config/prefs.{c,h}` (MUS_PREFS read from the config's text, lists and
+paths as written; Apply writes only the members that changed, leaves
+where there are some, via ctui's jsonedit, then the config's own parse
+checks it; prefs_test 17), `gui/prefs_view.{c,h}` (a full-window overlay:
+ctui's tabs as the sidebar, ctui's form, Playback / Library / Display /
+Columns / Keys, OK / Cancel / Apply; its own look hook at MUS_MENU_Z, the
+frame at MUS_PREFS_FRAME_Z), `,` / `preferences`, "Preferences..." in
+the panels' menu, a `prefs` fuzz target (4 min, ~760k runs, clean: what
+Apply wrote reads back and applying it again changes nothing). Found
+driving it: the page's Enter reached the playlist (the tracks panel's
+block knew only the prompt and the menu: now every overlay). Checked:
+lint 0 new, SAN 36, CMake 36, screens.sh; driven headless (Output ->
+pipewire applied in place; a bad key refused on the page; a column
+removed with OK, the live reload showing it). Not seen: in kitty with
+the look. User-confirmed ("nice work"): committed, ctui-mus 761133f.
+**m7 done.** Left for next session: m8 (remote sources) starts with the
+user's pick of the first provider (radio / HTTP, Subsonic / Jellyfin,
+Qobuz, Cider as a controller); nothing of ctui-mus's is pushed (ctui's
+af287b9 and 5629b30 live in ctui-mus's vendor/ctui: pushed to ../ctui
+first when the user asks); ctui-wm's own menus and jsonedit can move to
+ctui's popmenu / json/jsonedit; the look hook (ctui-wm's appshell and
+ctui-mus's prefs page) goes to ctui with a third user.
+
 Session 162 (2026-10-07, overnight: the user asleep, "do as much of the
 photo editor as you'd like"): **ctui-photo built** (notes/rust-bridge.md
 "Built (session 162)", docs/photo.md). Asked first, the user's calls all
@@ -3049,6 +3185,11 @@ pass, SAN too, lint 0 new; pty_harness: the help in two columns at
 110x30, End, a hover hint each, ESC on the help / a prompt / a search,
 then a quit. README's keys updated. Next: m6 part 5 (ReplayGain, plan
 first).
+
+Session 160, part 4 (2026-10-06): the user picked **the photo editor
+for next session**: "more or less a late 90s photoshop UI wise, but with
+whatever modern effects / formats etc we get. And all in TUI" (PLAN.md's
+pile item, notes/rust-bridge.md's steps).
 
 Session 160, part 3 (2026-10-06): **the deep-dive** (notes/rust-bridge.md
 "The deep-dive"; three read-only agents). A TUI RAW developer: lightcraft
@@ -3186,11 +3327,6 @@ playlists** (user-confirmed: "confirmed working"; ctui-mus ee608a4;
   edits. Marks drawn with the look's shadow behind, its highlight text.
 - Found on the way: the rename looped forever (`mus_plstore_file_for()`
   wrote into the renamed list's own `file`, which then always counted as
-Session 160, part 4 (2026-10-06): the user picked **the photo editor
-for next session**: "more or less a late 90s photoshop UI wise, but with
-whatever modern effects / formats etc we get. And all in TUI" (PLAN.md's
-pile item, notes/rust-bridge.md's steps).
-
   taken) -- fixed, regression case; the `set_blocked()` call had landed
   in the close branch (the view took the prompt's keys: a `t` sorted,
   Enter played) -- moved to startup; an old use-after-free: a folder

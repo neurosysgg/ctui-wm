@@ -255,11 +255,6 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   vendor/bin/phpunit` (`composer install` once); live, curl with `-c/-b`
   a cookie jar and the page's `_csrf`. Never press volume (the real
   PipeWire) or lock / suspend (this machine) live.
-- Against kitty itself (dev-time, the installed kitty; session 81):
-  `tools/check_kitty_rc.py [--live]` (remote-control payloads vs its
-  protocol_spec; live = a kitten panel in a headless sway),
-  `tools/check_kitty_watcher.py` (the watchers' kitty internals); in
-  ../ctui `tools/check_widths.py` (widths + grapheme clusters vs kitty's
 - ctui-photo headless (needs kitty's graphics): a headless sway running
   kitty with `--listen-on`, ctui-photo inside it (scratch XDG_* dirs,
   `CTUI_WM_PLUGIN_PATH=$PWD/plugins`), `grim` for screenshots; drive it
@@ -268,6 +263,11 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `\e[<0;X;YM` press, `\e[<32;X;YM` drag, `...m` release). CC0 camera
   RAWs from raw.pixls.us (lightcraft's xtask lists them) into a scratch
   dir of their own.
+- Against kitty itself (dev-time, the installed kitty; session 81):
+  `tools/check_kitty_rc.py [--live]` (remote-control payloads vs its
+  protocol_spec; live = a kitten panel in a headless sway),
+  `tools/check_kitty_watcher.py` (the watchers' kitty internals); in
+  ../ctui `tools/check_widths.py` (widths + grapheme clusters vs kitty's
   own Screen) and `tools/check_kitty_protocol.py` (the graphics builder
   vs kitty's parser). Run them after a width/cluster, builder, RC or
   watcher change, and with every kitty update (PLAN.md "kitty fork").

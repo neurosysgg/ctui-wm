@@ -709,7 +709,8 @@ in `src/config/`. Five parts, each shown before it's committed:
       re-resolved at an order change; `MUS_CMD_REPLAYGAIN` on reload.
       The status carries the applied gain; `{replaygain}` shows it
       (`album -6.52 dB`).
-    - **5b, the scanner.** EBU R128 in c-µdsp (the meter's loudness is
+    - **5b, the scanner** (user-confirmed, ctui-mus 4058378, c-µdsp
+      bf7daf5; m6 done). EBU R128 in c-µdsp (the meter's loudness is
       momentary only, the 48 kHz filter at every rate, no gating): the
       K-weighting derived per rate, 400 ms blocks with 75 % overlap, the
       absolute (-70 LUFS) and relative (-10 LU) gates, channel weights,
@@ -736,7 +737,43 @@ in `src/config/`. Five parts, each shown before it's committed:
 - ReplayGain applied (track/album from tags), and a scanner (EBU R128
   via c-µdsp's loudness).
 
-**m7: editing it all in place** (~2 sessions).
+**m7: editing it all in place** (~2 sessions) -- **done** (session 163:
+part 1 right-click menus, ctui af287b9 + ctui-mus 4f0ff36; part 2 the
+layout-edit mode, ctui 5629b30 + ctui-mus 8113a63; part 3 the
+preferences page, ctui-mus 761133f). Next: m8, the user's pick of the
+first remote source.
+**Planned in session 163** (the user's calls, all as recommended): the
+editors **rewrite `config.json`** (pretty-printed, the known key order,
+the old one kept as `config.json.bak`), not overlay files; layout editing
+is **foobar2000's edit mode** (a toggle; panels outlined; a panel's
+right-click: Replace with..., Split h / v, Add tab, Remove, Move; the
+splitters drag as now; saved on leaving it); **the tag editor stays
+Later**, not m7 (scanned ReplayGain written to tags with it). Three
+parts, in order: **1, context menus** (right-click on rows, column
+headers, panels, playlist tabs, albums nodes) over the core commands;
+**2, the layout-edit mode** on them (built, session 163, ctui 5629b30, ctui-mus
+8113a63); **3, the preferences page** (keys,
+replaygain, columns, the look) in ctui's form.
+Part 3's calls (session 163, as recommended): **a full-window overlay**
+(a sidebar of sections, the section's form; `,` / `preferences`, and the
+right-click menu off the lists), **Apply / OK / Cancel** (only the changed
+keys rewritten in place, then the live reload), **all sections** (Playback:
+output, ReplayGain; Library: folders, facets, the old playlist path;
+Display: look, window title, status panels; Columns; Keys), **the look a
+choice** (ctui-wm's, nt-dark, win95, flat, none; a custom one shown as
+"custom", left alone).
+Part 1 **built** (session 163, user-confirmed, ctui af287b9, ctui-mus
+4f0ff36). Its calls (as recommended): the popup menu becomes
+**a ctui widget** (`widgets/popmenu`: items with an `&` letter, a key
+hint, act / arg, separator / off / check / radio, cascading submenus;
+opened at a point, kept on screen; keys and mouse; drawn in the look),
+ctui-wm's three app-local ones (photo, web, the tray's menuview) moved
+to it later. The menus: track rows (Play, Queue, Stop after, Send to >,
+Remove, Crop, Move up / down, Scan ReplayGain), a column header (Sort
+up / down, Clear sort, Group), playlist tabs (New, New autoplaylist...,
+Rename, Close), an albums node (Play, Add to playlist, Send to >, Scan
+ReplayGain, Filter...), elsewhere the panels' show / hide; hiding
+columns waits for part 3's config writer.
 - Layout-edit mode: add, split, remove and move panels; drag the
   splitters; the result is written back to config.
 - Menus in the look (main and context): the table, columns, the
@@ -750,6 +787,44 @@ in `src/config/`. Five parts, each shown before it's committed:
 - Providers in the order the user picks (open): radio / HTTP, Subsonic /
   Jellyfin, Qobuz (apps/qobuz moved over, its tests and fake with it),
   Cider as a controller.
+**Planned in session 164** (the user's calls, all as recommended):
+**radio / HTTP first**; a **station directory** (radio-browser.info) as
+the provider interface's first provider; **stations live in playlists**
+(a URL is a playlist entry; no stations panel of its own). Standing
+without a question: the HTTP client is **copied into ctui-mus's
+headless `src/net/`** (`mus_` names, its tests with it; mbedtls a new
+dependency) -- player-core fetches, and the hard boundary keeps it off
+anything under vendor/ctui, so promoting it to ctui can't serve it;
+**MP3 streams only** (decided 4: no new decoders; FLAC if libFLAC's read
+callbacks make it cheap), AAC / Opus / Vorbis refused by name, the
+directory filtered to MP3. Two parts, in order: **1, a stream plays**
+(a reader thread per stream into a preallocated byte ring, ~10 s; the
+decode thread never blocks on the network; mp3.c's streaming mode: no
+whole-file read, no prescan, no seek; player-core's BUFFERING state,
+~2 s prebuffered at the start and after an underrun, the pacing
+re-based; ICY metadata stripped, `StreamTitle` the live artist / title,
+`icy-name` the station; "Open URL...", `.pls` / `.m3u` links resolved,
+URLs as playlist entries, never fetched by the meta loader); **2, the
+provider interface and radio-browser.info** (list / search / resolve /
+metadata / art; search by name, tag, country; logos as art; Add / Send
+to a playlist).
+Part 1 **built** (session 164, user-confirmed, ctui-mus 3e76ef2):
+ctui-mus's `src/net/` (http / conn / tls / net copied and trimmed: no
+server side, cookies, gzip or pool; "ICY 200" replies; a cancel flag;
+`radio.c`'s parsers; `netstream.c`'s thread and ring), mp3.c's stream
+mode, player-core's BUFFERING / `stream_wait()` / `status.error` and
+`station`, the GUI's `U` / `open_url` (the shown list, else "Radio";
+not added twice) and "Open a stream URL..." on a tab's menu.
+Part 2 **built** (session 164, user-confirmed, ctui-mus f23d404): the
+`stations` panel (a tab beside albums in the default layout) over
+radio-browser.info, `src/sources/` GUI-side (ctui's JSON; `source.h`
+the interface, `radiobrowser.c`, `worker.c` the thread), a station
+played via the shown list / "Radio" with `#EXTINF` title and `tvg-logo`
+(`MUS_PLAYLIST_ENTRY.title` / `.logo`), the logo as the stream's cover.
+**m8's radio done** with it. **The other providers deferred** (the
+user, session 164: "defer a new remote until the need arises"):
+Subsonic / Jellyfin, Qobuz, Cider stay planned, built when one is
+needed, on `src/sources/`' interface.
 
 **Later / pile**: an Opus / Vorbis decoder plugin, remote control
 (remote a: MPRIS, which the top bar's media widget would show at once;
@@ -762,7 +837,7 @@ first point where the user sees the new player.
 
 ## Open (user)
 
-- Which remote sources first (m8): radio / HTTP streams, Subsonic /
-  Jellyfin, Qobuz, Cider as a controller. Cider studied in
+- m8's next provider (deferred until one is needed): Subsonic /
+  Jellyfin, Qobuz, or Cider as a controller. Cider studied in
   `notes/cider.md` (session 178): a second player behind a front, not
   a `MUS_SOURCE`; c0-c4, ~3-4 sessions.
