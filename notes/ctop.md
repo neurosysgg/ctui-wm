@@ -1,7 +1,8 @@
 # A resource monitor of our own (`ctop`): study
 
 Session 176 (2026-10-09), the user's question: how much work is a
-btop-like resource monitor of our own? Nothing built.
+btop-like resource monitor of our own? c0 built in session 177
+(`apps/top/`, HISTORY.md), the rest not yet.
 
 ## Short answer
 
@@ -160,7 +161,7 @@ AUR), so a bare `ctop` binary could clash if ever packaged.
 
 | step | what | size |
 |---|---|---|
-| c0 | collectors: cpu (per core, freq, temps), mem/swap, disks (usage + rates), net, processes (cached cmdline/status, pid reuse); fixture tests | M, ~1200 lines |
+| c0 (**built**, session 177) | collectors: cpu (per core, freq, temps), mem/swap, disks (usage + rates), net, processes (cached cmdline/status, pid reuse); fixture tests | M, ~1200 lines |
 | c1 | the screen: boxes, text meters + braille graphs, process table (sort, filter, cursor follows its pid), `?` help, config (interval, boxes) | M, ~1500 lines |
 | c2 | process tree (fold, sums), details pane (one process's graph, memory, I/O, cmdline, cwd/exe), signals + renice with the pid + start-time check | S-M, ~800 lines |
 | c3 | in the look: GRAPH / LEVEL / METER, live images; text stays the fallback | S, ~400 lines, **after v3 step 4** |

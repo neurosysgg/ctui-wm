@@ -1914,6 +1914,40 @@ Estimate: a session each.
 
 ## Session log
 
+Session 177: **ctop c0 built: the collectors** (`apps/top/`, user-confirmed
+and committed; notes/ctop.md). `collect.h`: one `CTUI_WM_TOP`
+sampled each tick, rates against the tick before, everything read under
+`root` ("" = the machine). CPU: `/proc/stat` per core (the total from
+each field's own difference, clamped: iowait does go backwards on its
+own, and a shrunken total read 44 % for 50 %), guest not counted twice,
+a gap in the core numbers = offline, a core back waits a tick;
+`scaling_cur_freq`; the hwmon chip found by name once (k10temp, zenpower,
+coretemp, ...), its sensors' labels read once and only the inputs each
+tick, Tdie over Tctl over the first, coretemp's "Core K" mapped to cores
+by `topology/core_id` (k10temp has only per-CCD: cores show the
+package's); load, uptime, PSI some avg10. Memory: used = total -
+available (procps' `free`), cache = Cached + SReclaimable - Shmem
+(htop's), zram's mm_stat. Disks: `/proc/self/mounts` (real filesystems,
+a device once: btrfs subvolumes; octal escapes decoded), `statvfs`
+(pluggable for the tests), `/proc/diskstats` through the device's
+realpath (`/dev/mapper/x` -> dm-0), read/write rates, busy % from
+io_ms. Network: `/proc/net/dev` + operstate. Processes: the pid list
+sorted, merged with the last one; stat/statm/io each tick; status (the
+real uid) and cmdline once per pid + start time, cmdline again when comm
+changes (an exec); a reused pid is a new process (no rate); kernel
+threads by PF_KTHREAD; CPU as % of one core (ticks / dt / CLK_TCK);
+another user's io = -1. `ctui-top dump [--root=] [--every=] [--procs=]`
+prints one tick (the screen is c1). top_test 40/0 (a scratch /proc +
+/sys written by the test, changed between ticks: rates, a reused pid,
+an exec, a vanished pid, counters backwards, cores going and coming),
+SAN 40/0, cppcheck clean; `make lint`'s clang half and clang-format still
+don't run (clang 22 / llvm-libs 23). Live: memory exact against `free -b`,
+RSS against `ps`, `/` and `/boot/efi` against `df`; a tick of 360
+processes reads in 6 ms. **Found by it**: a `ctui-wm prompt-popup`
+(pid 182974, parent 1236) spinning at ~99 % of a core for 32 hours, its
+pty deleted (the terminal gone): it loops instead of exiting on a dead
+tty (PLAN.md; the user killed it).
+
 Session 176: **a btop-like resource monitor, studied**
 (`notes/ctop.md`, the user's question: how much work is our own btop?).
 Checked read-only: the sensors (k10temp for the CPU; jc42 / nvme limits

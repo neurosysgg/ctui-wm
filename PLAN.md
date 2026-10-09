@@ -6,7 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-09, session 176)
+## State (2026-10-09, session 177)
+
+Session 177 (HISTORY.md): **ctop c0 built, user-confirmed and
+committed**: `apps/top/` (`ctui-top`), the collectors over /proc and /sys
+(CPU per core with clocks and the hwmon chip's temperatures, memory +
+zram, disks with space and rates, the network, processes with pid +
+start time), under a root the tests point at a scratch tree; `ctui-top
+dump` prints a tick. top_test 40/0, SAN; matches `free`, `ps`, `df`
+live; 6 ms a tick. **Next: c1** (the screen: boxes, text meters +
+braille graphs, the process table with the cursor on its pid, filter,
+`?`, config), plan first. **Open**: a `ctui-wm prompt-popup` spun at
+~99 % of a core for 32 h after its terminal went away (pty deleted;
+pid 182974, killed by the user): find why it doesn't exit
+on a dead tty (EIO/HUP in ctui's input loop, or prompt-popup's own).
 
 Session 176 (HISTORY.md): **a btop-like resource monitor studied**
 (`notes/ctop.md`; nothing built): collectors over /proc and /sys
