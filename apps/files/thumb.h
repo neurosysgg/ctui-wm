@@ -16,9 +16,6 @@
 /* the size ctui-files makes (x-large: 512 px) */
 #define CTUI_WM_FILES_THUMB_PX 512
 
-/* md5 of len bytes as 32 lowercase hex digits */
-void ctui_wm_files_md5_hex(const void *data, size_t len, char out[33]);
-
 /* a PNG's tEXt value for key (Thumb::MTime, ...): 0, or -1 */
 int ctui_wm_files_png_text(const char *png, const char *key, char *out,
                            size_t cap);

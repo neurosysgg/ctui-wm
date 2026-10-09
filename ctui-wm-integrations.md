@@ -198,8 +198,8 @@ below; what stays an app is the part a result list can't show.)
     4 minutes, whichever comes first). Calls are form POSTs signed with an
     `api_sig` (an MD5 over the sorted parameters plus the app's secret),
     which means an API account of our own (a key + secret). The MD5
-    is `ctui_wm_files_md5_hex` (apps/files); Qobuz's request signature
-    needs it too, so whichever comes first moves it to `src/base`.
+    is `ctui_wm_md5_hex` (`src/base/md5.c`, moved there from apps/files
+    for Qobuz's request signatures, session 133).
   - *Login*: the desktop flow, `auth.getToken` -> the user approves in the
     browser -> `auth.getSession`: a session key that doesn't expire, kept
     in the secret store (the password-manager work), not in a file.

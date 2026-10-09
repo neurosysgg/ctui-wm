@@ -5,6 +5,8 @@
 #include "files/ops.h"
 #include "files/thumb.h"
 
+#include "base/md5.h"
+
 #include "ctui.h"
 #include "ctui_test.h"
 
@@ -22,7 +24,7 @@ static char g_root[] = "/tmp/ctui-wm-files-thumb-XXXXXX";
 
 static int md5_is(const char *s, const char *want) {
   char out[33];
-  ctui_wm_files_md5_hex(s, strlen(s), out);
+  ctui_wm_md5_hex(s, strlen(s), out);
   return !strcmp(out, want);
 }
 
@@ -191,7 +193,7 @@ int main(void) {
       "a target, its folder made");
   char uri[PATH_MAX * 3], md5[33], want[PATH_MAX + 64];
   ctui_wm_files_uri(src, uri, sizeof uri);
-  ctui_wm_files_md5_hex(uri, strlen(uri), md5);
+  ctui_wm_md5_hex(uri, strlen(uri), md5);
   snprintf(want, sizeof want, "%s/x-large/%s.png", cache, md5);
   CTUI_TEST_ASSERT(!strcmp(target, want), "named md5(URI).png: %s", target);
 
