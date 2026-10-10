@@ -167,7 +167,10 @@ int ctui_wm_wiz_reply(CTUI_WM_WIZ *w, const char *host, const char *text) {
   const CTUI_JSON *res = ctui_json_get(msg, "result");
   const char *method = ctui_json_str(ctui_json_get(msg, "method"), "");
   const char *mac = ctui_json_str(ctui_json_get(res, "mac"), "");
-  if (strcmp(method, "getPilot") != 0 || !*mac || strlen(mac) >= 16) {
+  /* a MAC is 12 hex digits: anything else (anyone on the network can
+   * answer) would go into the hub's JSON as it came */
+  if (strcmp(method, "getPilot") != 0 || strlen(mac) != 12 ||
+      strspn(mac, "0123456789abcdefABCDEF") != 12) {
     ctui_json_free(msg);
     return 0;
   }
@@ -214,7 +217,8 @@ int ctui_wm_wiz_reply(CTUI_WM_WIZ *w, const char *host, const char *text) {
 
 /* Tanner Helland's fit of blackbody colours, good enough for a dot */
 static void kelvin_rgb(int k, int *r, int *g, int *b) {
-  double t = k / 100.0;
+  /* the fit's range (a light saying -60 would make log() a NaN) */
+  double t = clamp(k, 1000, 40000) / 100.0;
   double rr, gg, bb;
   if (t <= 66) {
     rr = 255;

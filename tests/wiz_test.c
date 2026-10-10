@@ -88,6 +88,24 @@ static void test_store(void) {
                        ctui_wm_wiz_reply(&w, "192.168.3.20", "garbage") == 0 &&
                        w.count == 3,
                    "setPilot replies and garbage are ignored");
+  CTUI_TEST_ASSERT(
+      ctui_wm_wiz_reply(&w, "192.168.3.30",
+                        "{\"method\":\"getPilot\",\"result\":{\"mac\":"
+                        "\"a\\\",\\\"on\\\":1\",\"state\":true}}") == 0 &&
+          ctui_wm_wiz_reply(&w, "192.168.3.30",
+                            "{\"method\":\"getPilot\",\"result\":{\"mac\":"
+                            "\"a8bb50\\u00e9bcc\",\"state\":true}}") == 0 &&
+          w.count == 3,
+      "a MAC that isn't 12 hex digits is refused (it'd go into the hub's "
+      "JSON as it came)");
+  unsigned char lo[3], cold[3], hot[3], top[3];
+  ctui_wm_wiz_kelvin_rgb(-60, lo);
+  ctui_wm_wiz_kelvin_rgb(1000, cold);
+  ctui_wm_wiz_kelvin_rgb(2000000000, hot);
+  ctui_wm_wiz_kelvin_rgb(40000, top);
+  CTUI_TEST_ASSERT(!memcmp(lo, cold, 3) && !memcmp(hot, top, 3),
+                   "a temperature out of range is the range's end (no NaN "
+                   "from log())");
 
   CTUI_BUF b = {0};
   int n = 0;
