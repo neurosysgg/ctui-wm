@@ -135,7 +135,8 @@ mkdir -p $S/gset/home/Projects
 rm -rf $S/mset
 python3 $R/tools/mail_fake.py profile $S/mset/profile --port 19931 \
   --smtp-port 25261 --smtp-tls none >/dev/null
-(cd $R && make -s tools/mailsink)
+# only if missing: a make of another flavour (COV=1's) would relink the binaries
+[ -x $R/tools/mailsink ] || (cd $R && make -s tools/mailsink)
 
 # photo: a 480x320 PNG
 mkdir -p $S/ph

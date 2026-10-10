@@ -14,8 +14,9 @@ the checkout's (built first). A refactor that should change nothing shows
 of pixels (PPM: tools/screens/ppm2png.py to look).
 
 APP: audio, audio-kitty, feeds, feeds-watcher, files, git, mail,
-photo-kitty, settings, top, web (default all; --no-kitty leaves out the
-ones needing sway, kitty and grim). --only "a b" runs only those cases
+photo-kitty, settings, top, web, wm-kitty (the window manager in a
+headless river) (default all; --no-kitty leaves out the ones needing
+sway or river, kitty and grim). --only "a b" runs only those cases
 of each app (the names in its script's C[...] table).
 
 The fixtures (tools/screens/fixtures.sh: feeds and web sites on
@@ -148,8 +149,8 @@ def compare(old, new):
                     if os.path.isfile(p)})
     out = []
     for f in files:
-        if f == "sway.log":
-            continue
+        if f in ("sway.log", "river.log", "wm.log"):
+            continue  # a compositor's or the WM's log: to read, not compare
         a = b = None
         try:
             a = open(os.path.join(old, f), "rb").read()
@@ -196,7 +197,11 @@ def main():
         if a not in apps:
             sys.exit(f"no tools/screens/{a}.sh (apps: {' '.join(apps)})")
     if any(a.endswith("-kitty") for a in todo):
-        for tool in ("sway", "kitty", "grim"):
+        need = ["kitty", "grim"]
+        need += ["sway"] if any(a.endswith("-kitty") and a != "wm-kitty"
+                                for a in todo) else []
+        need += ["river", "wlr-randr"] if "wm-kitty" in todo else []
+        for tool in need:
             if not shutil.which(tool):
                 sys.exit(f"{tool} not installed: --no-kitty")
 

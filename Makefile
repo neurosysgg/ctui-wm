@@ -682,7 +682,7 @@ check:
 # SCREENS=1 also plays the apps' screen scripts (tools/screens.py --just,
 # minutes: the apps' ui/ only they reach), SCREENS=--no-kitty without the
 # ones needing sway
-coverage: all $(TEST_RUN)
+coverage: all $(TEST_RUN) $(if $(SCREENS),tools/vptr tools/mailsink)
 	@[ -n "$(COV)" ] || { echo "coverage builds with COV=1"; exit 1; }
 	rm -rf build/cov/raw
 	-@tools/run_tests.sh $(TEST_JOBS) $(TEST_RUN) | tail -n 1
