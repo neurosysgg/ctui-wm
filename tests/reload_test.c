@@ -81,6 +81,23 @@ int main(void) {
   free(a);
   free(b);
 
+  /* the zone command's box: a resize is a move too (the zone hears of its
+   * new box from ctui_wm_super_box_write()) */
+  a = ctui_wm_super_geo_free(sig("kitten\x1fpanel\x1f--lines=30px\x1f/bin/"
+                                 "ctui-wm\x1fzone\x1f--box=1920x30@1\x1f",
+                                 "{}"));
+  b = ctui_wm_super_geo_free(sig("kitten\x1fpanel\x1f--lines=36px\x1f/bin/"
+                                 "ctui-wm\x1fzone\x1f--box=1920x36@1\x1f",
+                                 "{}"));
+  CTUI_TEST_ASSERT(strcmp(a, b) == 0, "a resized bar: equal, --box too");
+  free(b);
+  b = ctui_wm_super_geo_free(sig("kitten\x1fpanel\x1f--lines=30px\x1f/bin/"
+                                 "ctui-wm\x1fzone\x1f--boxes=2\x1f",
+                                 "{}"));
+  CTUI_TEST_ASSERT(strcmp(a, b) != 0, "only box= itself");
+  free(a);
+  free(b);
+
   a = ctui_wm_super_geo_free("no separators");
   CTUI_TEST_ASSERT(strcmp(a, "no separators") == 0, "garbage comes back as is");
   free(a);

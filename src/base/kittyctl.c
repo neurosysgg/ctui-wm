@@ -290,6 +290,8 @@ const char *const ctui_wm_kitty_rc_specs[] = {
     "data+/str match/str "
     "layout/choices.tiled.scaled.mirror-tiled.clamped.centered.cscaled."
     "configured",
+    "signal-child",
+    "signals+/list.str match/str",
     NULL,
 };
 
@@ -362,6 +364,7 @@ int ctui_wm_kitty_payload(const char *cmd, const CTUI_WM_KITTY_FIELD *f, int n,
   for (int i = 0; i < n; i++) {
     const char *why = NULL;
     if (spec_type(cmd, f[i].name, type, sizeof type) != 0) {
+      snprintf(type, sizeof type, "-");
       why = "no such field";
     } else if (f[i].type == 's' && !strncmp(type, "choices.", 8)) {
       why =

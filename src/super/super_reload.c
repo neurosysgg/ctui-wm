@@ -116,8 +116,11 @@ char *ctui_wm_super_sig_without_maps(const char *sig) {
 }
 
 char *ctui_wm_super_geo_free(const char *sig) {
-  static const char *keys[] = {"margin-left=",   "margin-top=", "margin-right=",
-                               "margin-bottom=", "columns=",    "lines="};
+  /* box=: the zone command's --box, which a move tells the zone through
+   * ctui_wm_super_box_write() */
+  static const char *keys[] = {
+      "margin-left=", "margin-top=", "margin-right=", "margin-bottom=",
+      "columns=",     "lines=",      "box="};
   size_t len = strlen(sig);
   char *out = malloc(len + 1);
   size_t o = 0;
@@ -186,13 +189,35 @@ static int panel_call(const SUPER *sv, const CHILD *c, const ARGV *set,
   return rc;
 }
 
+/* a SIGWINCH to c's zone process, so it reads its new box: kitty sends
+ * one only when the cell grid changes, and a bar a few px taller keeps
+ * its one row. A shared zone's process is c->pid; a zone of its own is
+ * its kitty's one window, kitty's active one */
+static void box_nudge(const SUPER *sv, const CHILD *c) {
+  if (c->host >= 0) {
+    kill(c->pid, SIGWINCH);
+    return;
+  }
+  const char *sigs[] = {"SIGWINCH", NULL};
+  CTUI_WM_KITTY_FIELD f[] = {CTUI_WM_KF_LIST("signals", sigs)};
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s", ctui_wm_super_child_socket(sv, c));
+  ctui_wm_kitty_send(&k, "signal-child", f, 1, NULL);
+}
+
 /* moves a running zone's surface to c's rect in place (the full panel
  * settings), so its shells and tabs live on. 0, or -1 if kitty refused
  * (logged). */
 static int move_zone(const SUPER *sv, const CHILD *c) {
   ARGV set;
   ctui_wm_super_panel_settings(c, &set);
+  ctui_wm_super_box_write(c);
   int rc = panel_call(sv, c, &set, 0);
+  if (rc == 0 &&
+      strcmp(ctui_json_str(ctui_json_get(c->cfg->content, "widget"), ""),
+             "terminal") != 0) {
+    box_nudge(sv, c);
+  }
   ctui_logf(rc == 0 ? E_INF : E_WRN,
             "[CTUI_WM:SUPER] - %s/%s moved to %dx%d @ %d,%d: %s\n", c->screen,
             c->zone, c->rect.w, c->rect.h, c->rect.x, c->rect.y,

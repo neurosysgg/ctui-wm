@@ -37,8 +37,9 @@ new fuzz targets devices + archive (a WiZ reply's unquoted MAC in the
 hub's JSON fixed), ruff/shellcheck/phpstan in lint. Session 187: the
 code-quality round's step 1 begun -- tests/lifecycle_test.c runs the
 supervisor's zones against a fake kitty (tests/kitty_fake.h): src/super
-7.7 -> 29.3 % of lines; a resized zone found to restart rather than
-move.
+7.7 -> 29.3 % of lines; a resized zone now moves in place (its box
+from a file, the bar redrawn); ctui's input loop no longer spins on a
+hung-up tty (ctui 93d8daa).
 
 ## Next
 
@@ -1632,14 +1633,9 @@ The round after session 186 (agreed, user), in this order:
    crashes reported, the corpora growing on their own.
 
 Also:
-- **A resized zone restarts instead of moving** (found session 187):
-  the zone command's `--box=WxH@SCALE` (the bars in the look, d41d4a0)
-  is in the signature and ctui_wm_super_geo_free() keeps it, so only a
-  pure move keeps a zone running -- resizing the terminal zone in the
-  layout editor ends its shells. **The user's call**: leave it; or blank
-  `--box` in geo_free and tell a moved zone its new box (a hub message
-  or a kitty user var the zone reads, so a bar redraws its strip image);
-  lifecycle_test's reload/layout cases then get a resize kept.
+- The suites log into the repo root's ctui.log and nothing ever clears
+  it (2.7 GB by session 187, truncated by hand): tools/run_tests.sh could
+  empty it per run, or give each suite its own in build/test/.
 - remote: Asset::address() without a '/' in the path builds
   `//v-HASHname` (no such asset today).
 - ruff and shellcheck installed (session 186, after the commit): `make

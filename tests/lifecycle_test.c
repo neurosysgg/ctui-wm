@@ -275,14 +275,13 @@ static const char CONFIG_A[] =
     "    \"content\": { \"widget\": \"clock\" } }\n"
     "} } } }\n";
 
-/* A edited: clock moved (the same size: a resize changes its --box, a
- * restart), other's content changed, doomed dropped, fresh
- * added; term and panel as they were */
+/* A edited: clock moved and resized, other's content changed, doomed dropped,
+ * fresh added; term and panel as they were */
 static const char CONFIG_B[] =
     "{ \"screens\": { \"T-1\": { \"size\": \"1920x1080\", \"zones\": {\n"
     "  \"term\": { \"rect\": { \"x\": \"0%\", \"y\": \"0%\", \"w\": \"50%\","
     "    \"h\": \"100%\" }, \"content\": { \"widget\": \"terminal\" } },\n"
-    "  \"clock\": { \"rect\": { \"x\": \"50%\", \"y\": \"5%\", \"w\": \"25%\","
+    "  \"clock\": { \"rect\": { \"x\": \"50%\", \"y\": \"5%\", \"w\": \"30%\","
     "    \"h\": \"50%\" }, \"shared\": false,"
     "    \"content\": { \"widget\": \"clock\" } },\n"
     "  \"other\": { \"rect\": { \"x\": \"75%\", \"y\": \"0%\", \"w\": \"25%\","
@@ -557,13 +556,25 @@ static void test_reload(SUPER *sv) {
   CTUI_TEST_ASSERT(child(sv, "term")->pid == term,
                    "an unchanged zone keeps running (its shells live on)");
   CTUI_TEST_ASSERT(child(sv, "clock")->pid == clock &&
-                       child(sv, "clock")->rect.y == 54,
-                   "a moved one too, in its new rect");
+                       child(sv, "clock")->rect.y == 54 &&
+                       child(sv, "clock")->rect.w == 576,
+                   "a moved and resized one too, in its new rect");
   char *r = requests_in(zone_dir(sv, "clock"));
   CTUI_TEST_ASSERT(
       asked(r, (const char *[]){"resize-os-window", "\"margin-top=54\"",
-                                "\"lines=540px\"", "\"all\":true", NULL}),
+                                "\"columns=576px\"", "\"all\":true", NULL}),
       "moved by kitty, all its panel settings anew");
+  CTUI_TEST_ASSERT(asked(r, (const char *[]){"\"cmd\":\"signal-child\"",
+                                             "\"SIGWINCH\"", NULL}),
+                   "then nudged, so it reads its new box");
+  free(r);
+  r = read_text(ctui_wm_zone_box_path("T-1", "clock"));
+  CTUI_TEST_ASSERT(r && strcmp(r, "576x540@1\n") == 0,
+                   "its box written where it reads it (%s)", r ? r : "");
+  free(r);
+  r = requests_in(zone_dir(sv, "term"));
+  CTUI_TEST_ASSERT(!strstr(r, "signal-child"),
+                   "a terminal zone (no bar to redraw) isn't nudged");
   free(r);
   CTUI_TEST_ASSERT(child(sv, "other")->pid > 0 &&
                        child(sv, "other")->pid != other && gone(other),
@@ -736,7 +747,7 @@ static void test_layout(SUPER *sv) {
   CTUI_TEST_ASSERT(strstr(t, "\"screen\":\"T-1\",\"w\":1920,\"h\":1080") &&
                        strstr(t, "\"unsaved\":false") &&
                        strstr(t, "{\"name\":\"clock\",\"edge\":\"none\","
-                                 "\"x\":960,\"y\":54,\"w\":480,\"h\":540}"),
+                                 "\"x\":960,\"y\":54,\"w\":576,\"h\":540}"),
                    "hello: the running layout, in px");
   free(t);
 
@@ -760,6 +771,23 @@ static void test_layout(SUPER *sv) {
                        strstr(t, "\"name\":\"clock\",\"edge\":\"none\","
                                  "\"x\":960,\"y\":108"),
                    "the editor hears the new layout, unsaved");
+  free(t);
+
+  /* the terminal zone made narrower: moved in place too, its shells live
+   * on (a resize used to restart it: --box was in its signature) */
+  pid_t term = child(sv, "term")->pid;
+  hub_say(sv, ed,
+          "{\"cmd\":\"layout\",\"action\":\"set\",\"screen\":\"T-1\","
+          "\"zones\":[{\"name\":\"term\",\"w\":900}]}");
+  sv->layout_pending = 0;
+  ctui_wm_super_reload(sv);
+  t = read_text(ctui_wm_zone_box_path("T-1", "term"));
+  CTUI_TEST_ASSERT(child(sv, "term")->pid == term &&
+                       child(sv, "term")->rect.w == 900 && t &&
+                       strcmp(t, "900x1080@1\n") == 0,
+                   "the terminal zone resized in place, its box rewritten");
+  free(t);
+  t = hub_heard(ed);
   free(t);
 
   /* saved through a symlink to a private config: the link stays, the

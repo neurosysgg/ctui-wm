@@ -101,6 +101,13 @@ const char *ctui_wm_zone_socket(const char *screen, const char *zone) {
   return path;
 }
 
+const char *ctui_wm_zone_box_path(const char *screen, const char *zone) {
+  static char path[4096 + 256];
+  snprintf(path, sizeof path, "%s/%s.%s.box", ctui_wm_runtime_dir(), screen,
+           zone);
+  return path;
+}
+
 const char *ctui_wm_hub_socket(void) {
   static char path[4096 + 16];
   snprintf(path, sizeof path, "%s/hub.sock", ctui_wm_runtime_dir());

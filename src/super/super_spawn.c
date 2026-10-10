@@ -233,6 +233,8 @@ void ctui_wm_super_spawn(SUPER *sv, CHILD *c) {
            c->zone);
   /* each zone logs to its own ctui.log (ctui writes it to the cwd) */
   ctui_wm_super_mkdir_p(logdir);
+  /* a box an earlier run was moved to mustn't outlive it */
+  ctui_wm_super_box_write(c);
   if (c->host >= 0) {
     shared_spawn(sv, c, logdir);
     return;

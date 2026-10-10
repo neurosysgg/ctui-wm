@@ -39,7 +39,8 @@ typedef struct {
   /* zone.c: what the root's layout was (a split's: it runs after the
    * root fills the panel); the box's and the window's size (logical px,
    * 0 = unknown / from the cells; scale 0 = none given); the face drawn
-   * under the root (its own render, its bar's sides) */
+   * under the root (its own render, its bar's sides), or as the window's
+   * background image (background: redrawn when the box changes) */
   void (*root_layout)(CTUI_WIDGET *, CTUI_COMPOSITOR *);
   struct {
     int w, h;
@@ -49,6 +50,7 @@ typedef struct {
     void (*render)(CTUI_WIDGET *, CTUI_COMPOSITOR *);
     CTUI_DRAWN_UNDER under;
     int sides; /* CTUI_LOOK_CTL_BAR's */
+    int background;
   } face;
 } CTUI_WM_ZONE_HERE;
 extern CTUI_WM_ZONE_HERE ctui_wm_zone_here;

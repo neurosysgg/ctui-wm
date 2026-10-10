@@ -288,10 +288,47 @@ static void face_set(const CTUI_WM_ZONE *z, CTUI_WIDGET *root) {
   }
   ctui_wm_zone_here.face.sides = face_sides(z->edge);
   if (face_background(l, ctui_wm_zone_here.face.sides) == 0) {
+    ctui_wm_zone_here.face.background = 1;
     return;
   }
   ctui_wm_zone_here.face.render = root->render;
   root->render = face_render;
+}
+
+/* the box the supervisor wrote when it moved this zone in place (a resize
+ * too), over the argv's, which a move leaves as it was. 1 if it changed */
+static int box_reread(void) {
+  if (!ctui_wm_zone_here.screen || !ctui_wm_zone_here.zone) {
+    return 0;
+  }
+  char *t = ctui_wm_config_read(
+      ctui_wm_zone_box_path(ctui_wm_zone_here.screen, ctui_wm_zone_here.zone));
+  if (!t) {
+    return 0;
+  }
+  int w = ctui_wm_zone_here.box.w, h = ctui_wm_zone_here.box.h;
+  double scale = ctui_wm_zone_here.box.scale;
+  t[strcspn(t, "\n")] = '\0';
+  int ok = ctui_wm_zone_parse_box(t) == 0;
+  free(t);
+  return ok && (w != ctui_wm_zone_here.box.w || h != ctui_wm_zone_here.box.h ||
+                fabs(scale - ctui_wm_zone_here.box.scale) > 1e-9);
+}
+
+/* a resize (kitty's, or the supervisor's SIGWINCH after a move that kept
+ * the cell grid): a new box gets the bar's image redrawn to it */
+static int handle_resize(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  (void)ev;
+  if (box_reread() && ctui_wm_zone_here.face.background) {
+    int rc = face_background(ctui_drawn_look(), ctui_wm_zone_here.face.sides);
+    ctui_logf(rc == 0 ? E_INF : E_WRN,
+              "[CTUI_WM:ZONE] - box now %dx%d@%g: the bar %s @ tick %d\n",
+              ctui_wm_zone_here.box.w, ctui_wm_zone_here.box.h,
+              ctui_wm_zone_here.box.scale, rc == 0 ? "redrawn" : "not redrawn",
+              ctui_tick_advance());
+  }
+  return 0;
 }
 
 /* runs root as the whole app until quit/EOF */
@@ -313,6 +350,7 @@ int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, root, handle_ctrl_c);
   if (g_reexec.on) {
     reexec_listen(root);
+    ctui_event_register("terminal", CTUI_RESIZE_EVENT, root, handle_resize);
   }
   stop_listen(root);
   ctui_wm_widget_setups_run();
@@ -366,6 +404,7 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
     ctui_wm_widget_setups_drop();
     root = ctui_wm_zone_make_text(err, CTUI_COLOR_RED, CTUI_COLOR_DEFAULT, 0);
   }
+  box_reread();
   if (z && !z->backdrop) {
     face_set(z, root);
   } else if (z) {

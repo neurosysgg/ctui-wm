@@ -1952,12 +1952,42 @@ a scratch XDG_RUNTIME_DIR/XDG_STATE_HOME (never the live sockets):
   layout 90 %, zones 57 %); all our code 49.1 -> 50.2 %. ASan/UBSan and
   valgrind clean (valgrind slows the suite, not the fake kitty: the
   start's assertions take either order).
-- **Found: a resized zone restarts, it isn't moved in place.** The
-  zone command carries `--box=WxH@SCALE` (since the bars in the look,
-  d41d4a0), which ctui_wm_super_geo_free() keeps, so only a pure move
-  keeps a zone running: resizing the terminal zone in the layout editor
-  (or the config) ends its shells. PLAN.md "Code quality" has it as a
-  decision for the user.
+- **Found and fixed: a resized zone restarted instead of moving in
+  place** (committed first as 45bdc51, the fix after on the user's
+  "may as well fix"). The zone command carries `--box=WxH@SCALE` (since
+  the bars in the look, d41d4a0), which ctui_wm_super_geo_free() kept,
+  so only a pure move kept a zone running: resizing the terminal zone in
+  the layout editor ended its shells. Now geo_free blanks `box=` too, and
+  the zone learns its box from a file instead of only its argv: the
+  supervisor writes `$XDG_RUNTIME_DIR/ctui-wm/SCREEN.ZONE.box`
+  (ctui_wm_zone_box_path(), tmp + rename) at every spawn and before
+  every move; the zone reads it at start (a SIGUSR2 re-exec keeps the
+  old argv) and on every resize event, and redraws its bar image when
+  the box changed. kitty only signals a resize when the cell grid
+  changes, so after a move a widget zone is nudged: a shared one's
+  process gets SIGWINCH, one in a kitty of its own `signal-child
+  SIGWINCH` (new in kittyctl's spec table, tools/check_kitty_rc.py
+  [--live] clean; the "no such field" log printed an uninitialised type,
+  fixed). The zone argv is unchanged: deploying it restarts nothing.
+  Checked end to end in a headless sway: a top bar 30 -> 36 px (shared)
+  and a free zone with a face 60 -> 64 px (its own kitty, its cell grid
+  unchanged) moved with their pids, both logged "box now ...: the bar
+  redrawn", grim showed both filled. lifecycle_test: the reload resizes
+  clock (kept, box file, signal-child; the terminal not nudged), the
+  layout editor narrows the terminal zone (kept); reload_test: --box in
+  geo_free.
+- **A ctui bug found on the way** (ctui 93d8daa, pushed, the submodule
+  bumped): the first headless run left a zone process behind at 80 %
+  CPU writing 1.7 GB of "waiting" lines into its (deleted) log in
+  tmpfs within a minute. ctui_input_loop() tested errno for EINTR after
+  any read that gave no byte -- but at EOF (a hung-up tty reads as EOF
+  once its kitty is gone) errno is whatever came before, here an EINTR
+  from the hangup's interrupted select(), so it looped forever. errno
+  counts only after a failed read now; input_test has the case in a
+  child under an alarm. None was stuck in the live session (checked).
+  compat_mus: identical. Three more headless runs left nothing behind.
+- The repo root's ctui.log (the suites log there, appending forever)
+  was 2.7 GB: truncated.
 
 Session 186 (2026-10-09): **the toolchain, looked over again** (the
 first round since session 72's). Measured first: `make test` 30 s one

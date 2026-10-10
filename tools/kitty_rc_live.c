@@ -122,6 +122,12 @@ int main(int argc, char **argv) {
       CTUI_WM_KF_BOOL("incremental", 1), CTUI_WM_KF_BOOL("all", 1)};
   result("resize-os-window (all)", send0(&k, "resize-os-window", all, 4) == 0);
 
+  /* a sleep takes SIGWINCH as nothing (move_zone's nudge) */
+  const char *winch[] = {"SIGWINCH", NULL};
+  CTUI_WM_KITTY_FIELD sig[] = {CTUI_WM_KF_LIST("signals", winch),
+                               CTUI_WM_KF_STR("match", match)};
+  result("signal-child", send0(&k, "signal-child", sig, 2) == 0);
+
   result("close-window",
          ctui_wm_kitty_match(&k, "close-window", "id", w3, 1) == 0);
   result("close-tab",

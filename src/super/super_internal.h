@@ -513,6 +513,9 @@ int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_BUF *report);
 void ctui_wm_super_kitty_warn(SUPER *sv, const CTUI_WM_CONFIG *cfg);
 /* what runs in c's window: `ctui-wm zone ... <screen>/<zone>` */
 void ctui_wm_super_zone_cmd(const SUPER *sv, const CHILD *c, ARGV *a);
+/* c's box (zone_cmd's --box) into ctui_wm_zone_box_path(): at each start,
+ * and before a move in place, which the argv doesn't follow */
+void ctui_wm_super_box_write(const CHILD *c);
 /* the path of the __atexit__ watcher (ATEXIT_PY), into out: out */
 #define CTUI_WM_SUPER_PATH_CAP (4096 + 16)
 const char *ctui_wm_super_atexit_watcher(char *out, size_t cap);

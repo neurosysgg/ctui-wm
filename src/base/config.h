@@ -334,6 +334,11 @@ int ctui_wm_runtime_dir_trusted(char *err, size_t err_cap);
 /* where screen/zone's kitty listens for remote control:
  * $XDG_RUNTIME_DIR/ctui-wm/<screen>.<zone>.sock. Returns a static buffer. */
 const char *ctui_wm_zone_socket(const char *screen, const char *zone);
+/* where the supervisor writes screen/zone's box ("WxH@SCALE", as its
+ * `--box`) when it moves the zone in place, a resize too: the zone reads
+ * it at start and on every resize. $XDG_RUNTIME_DIR/ctui-wm/
+ * <screen>.<zone>.box, a static buffer. */
+const char *ctui_wm_zone_box_path(const char *screen, const char *zone);
 
 /* the supervisor's hub (hub.h): $XDG_RUNTIME_DIR/ctui-wm/hub.sock.
  * Returns a static buffer. */

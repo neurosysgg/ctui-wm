@@ -646,6 +646,21 @@ void ctui_wm_super_zone_cmd(const SUPER *sv, const CHILD *c, ARGV *a) {
   ctui_wm_super_arg(a, "%s/%s", c->screen, c->zone);
 }
 
+void ctui_wm_super_box_write(const CHILD *c) {
+  char tmp[4096 + 272];
+  const char *path = ctui_wm_zone_box_path(c->screen, c->zone);
+  snprintf(tmp, sizeof tmp, "%s.tmp", path);
+  FILE *f = fopen(tmp, "w");
+  int ok =
+      f && fprintf(f, "%dx%d@%g\n", c->rect.w, c->rect.h, c->out_scale) > 0;
+  ok = f && fclose(f) == 0 && ok;
+  if (!ok || rename(tmp, path) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - %s/%s: can't write %s\n", c->screen,
+              c->zone, path);
+    unlink(tmp);
+  }
+}
+
 /* the socket of the host kitty for these options: named by their hash, so
  * it stays the same across reloads */
 static void host_socket(const SUPER *sv, const ARGV *opts, char *out,
