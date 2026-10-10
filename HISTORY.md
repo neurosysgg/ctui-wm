@@ -1981,8 +1981,9 @@ set of scripts in tools/globals/compare/.
 - **include-what-you-use**, once, as a report: 514 removals proposed,
   325 of them ctui.h / base/bus.h (the umbrella and the basu switch, by
   design), the system headers left (IWYU judges glibc; musl builds
-  too). Of the 27 own headers 13 really were unused (all in .c files);
-  the headers' own suggestions break their includers.
+  too). Of the proposals for our own headers, 16 includes in 12 .c
+  files really were unused; the headers' own suggestions break their
+  includers.
 - **tools/compat_mus.sh**: CLAUDE.md's ctui-mus recipe as one command:
   two shared clones of ctui-mus (pinned ctui / ../ctui), the second
   warning-free with its suites passing, its own tools/screens.sh dumps

@@ -40,8 +40,11 @@ hub's JSON fixed), ruff/shellcheck/phpstan in lint.
 
 The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
-**Next: the user's pick** -- Cider c1 (notes/cider.md), the pile's
-ctui-web items in their order, ctui-parts p0.
+**Next: the code-quality round** ("Code quality", agreed with the user
+in session 186, in its order: tests for the coverage holes, a musl
+build, the lint baseline, then clang-tidy and idle fuzzing as one-off
+trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
+pile's ctui-web items in their order, ctui-parts p0.
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
 
@@ -1597,15 +1600,36 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## Code quality
 
-- **Coverage** (session 186, `make COV=1 coverage`): 49 % of our lines.
-  The lowest -- src/super 8 %, apps/photo 11 %, src/zone 13 %,
-  plugins/river 19 %, apps/top 22 % -- are where tests would buy the
-  most (the supervisor's phases, the zone's builders); not scheduled.
-- ruff and shellcheck: in `make lint` but not installed here (`sudo
-  pacman -S ruff shellcheck`, the user's call); both clean today.
+The round after session 186 (agreed, user), in this order:
+
+1. **Tests for the coverage holes** (`make COV=1 coverage`: 49 % of our
+   lines). The lowest -- src/super 8 % (the live supervisor: zone
+   restarts, reload, the hub), src/zone 13 %, plugins/river 19 %,
+   apps/photo 11 %, apps/top 22 % -- src/super first; `make COV=1
+   coverage T=NAME` and `tools/coverage.py --files --under src/super`
+   show which functions nothing runs.
+2. **A musl build** that runs now and then: musl is supported but
+   nothing builds on it (no musl-gcc here), so a glibc-only call slips
+   in unseen. Alpine -- tools/vmhost builds its images already, or a
+   container -- as `make musl-check`: built warning-free, ideally the
+   suites too.
+3. **The lint baseline** (tools/lint-baseline.txt, 255 lines): what's
+   fixable now fixed and taken out, what stays re-justified under its
+   comment.
+4. **clang-tidy, once** (installed, unused): bugprone-* and cert-*
+   triaged like session 186's IWYU pass; the checks that pay go into
+   `make lint`.
+5. **Idle fuzzing** (only if the user wants the background CPU): a
+   systemd user timer running tools/fuzz.py ~30 min when idle, new
+   crashes reported, the corpora growing on their own.
+
+Also:
 - remote: Asset::address() without a '/' in the path builds
   `//v-HASHname` (no such asset today).
-
+- ruff and shellcheck installed (session 186, after the commit): `make
+  lint` runs them, clean. Stricter levels looked at and left out:
+  shellcheck's info/style notes are deliberate word splitting, ruff's
+  UP/SIM/PL/RUF sets ~330 style findings in dev tools.
 - **Files past ~1000 lines** (session 185's count; tests not counted):
   27, the biggest src/webview/scripts.c 1607, src/markup/cascade.c
   1574, box.c 1471, css.c 1430. Judged in session 185 (HISTORY.md) as
