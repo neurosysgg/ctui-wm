@@ -855,7 +855,12 @@ static void actions(void) {
   ctui_wm_top_init(&t, NULL);
   ctui_wm_top_sample(&t, 0);
   const CTUI_WM_TOP_PROC *p = ctui_wm_top_proc(&t, pid);
-  CTUI_TEST_ASSERT(p && p->threads == 2, "found, two threads");
+#ifdef __SANITIZE_THREAD__
+  int ok = p && p->threads >= 2; /* ThreadSanitizer adds threads of its own */
+#else
+  int ok = p && p->threads == 2;
+#endif
+  CTUI_TEST_ASSERT(ok, "found, two threads (%d)", p ? p->threads : -1);
   unsigned long long start = p ? p->start : 0;
 
   CTUI_TEST_ASSERT(ctui_wm_top_signal(NULL, pid, start + 1, SIGTERM) == ESRCH &&

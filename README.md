@@ -49,6 +49,7 @@ make                                     # needs the ctui/ and c-udsp/ submodule
 make test                                # headless tests (ctui's ctui_test.h), side by side
 make test T=zone                         # only the tests named like that
 make SAN=1 test                          # the same under ASan+UBSan
+make TSAN=1 test                         # the same under ThreadSanitizer
 make test-valgrind                       # the same under valgrind's memcheck
 make lint                                # clang's warnings + analyzer, clang-tidy, cppcheck, ruff, shellcheck, phpstan
 make check                               # SAN tests, the -O2 build and tests, lint: before a commit

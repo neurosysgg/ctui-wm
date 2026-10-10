@@ -5,6 +5,10 @@
 # output, then the totals. Exits 1 when any suite failed or crashed.
 #
 #   tools/run_tests.sh JOBS BINARY...
+#
+# TEST_WRAP, when set, goes before each binary (`make TSAN=1`: stdbuf -oL,
+# since TSan's _exit() flushes stdio -- a forked child's exit would write
+# its parent's buffered lines a second time, after the totals)
 jobs=$1
 shift
 out=build/test
@@ -16,7 +20,7 @@ mkdir -p "$out"
 : > ctui.log
 for t in "$@"; do echo "$t"; done |
 	xargs -P"$jobs" -I{} sh -c \
-		'n=$(basename {}); s=$(date +%s%N); {} > '"$out"'/$n.out 2>&1
+		'n=$(basename {}); s=$(date +%s%N); $TEST_WRAP {} > '"$out"'/$n.out 2>&1
 		echo $? $((($(date +%s%N) - s) / 1000000)) > '"$out"'/$n.rc'
 pass=0 fail=0 bad=
 for t in "$@"; do

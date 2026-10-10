@@ -1,0 +1,9 @@
+# `make TSAN=1 test`'s ThreadSanitizer suppressions (Makefile:
+# TSAN_OPTIONS). Only races that aren't ours; each says why.
+
+# glib, pango and fontconfig aren't built with TSan: pango's fontconfig
+# loader thread (librsvg drawing an SVG's text, plugins/svg) and the
+# main thread synchronise in ways TSan doesn't see
+race:libglib-2.0.so
+race:libpango
+race:libfontconfig.so

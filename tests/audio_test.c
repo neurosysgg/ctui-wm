@@ -1260,7 +1260,7 @@ static void test_take(void) {
  * thread prepares: every frame kept is in order, kept + dropped = sent */
 typedef struct {
   CTUI_WM_AUDIO_TAKE *t;
-  size_t sent;
+  atomic_size_t sent;
   atomic_int stop;
 } PRODUCER;
 

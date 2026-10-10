@@ -17,6 +17,7 @@
 #include "ctui_test.h"
 
 #include <poll.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -188,8 +189,8 @@ static const char MOVED[] =
     "it, more than a hundred characters of it, yes.</p></main>"
     "<footer>foot</footer></body></html>";
 
-static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
-                    char *err, size_t err_cap) {
+static int net_http_one(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+                        char *err, size_t err_cap) {
   memset(rep, 0, sizeof *rep);
   __atomic_add_fetch(&g_asked, 1, __ATOMIC_SEQ_CST);
   snprintf(g_last, sizeof g_last, "%s", req->url);
@@ -234,6 +235,18 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
     rep->url = b + bl + hl + 2;
   }
   return 0;
+}
+
+/* the fake server answers one request at a time: the fetch workers call
+ * it in parallel, and its globals (the last request, what was posted)
+ * aren't theirs to race on */
+static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+                    char *err, size_t err_cap) {
+  static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;
+  pthread_mutex_lock(&one);
+  int rc = net_http_one(req, rep, err, err_cap);
+  pthread_mutex_unlock(&one);
+  return rc;
 }
 
 static int net_header(const CTUI_WM_HTTP_REPLY *rep, const char *name,

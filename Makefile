@@ -83,6 +83,22 @@ export UBSAN_OPTIONS = print_stacktrace=1:halt_on_error=1
 export LSAN_OPTIONS = suppressions=$(CURDIR)/tools/lsan.supp:print_suppressions=0
 endif
 
+# `make TSAN=1 test`: ThreadSanitizer (data races, lock order between the
+# threads: ctui-web's fetch workers, the services, ...), objects of their
+# own (build/BUS-OPT-tsan/); can't be combined with SAN. tools/tsan.supp:
+# the races that are libraries', each said why
+TSAN ?=
+ifneq ($(TSAN),)
+ifneq ($(SAN),)
+$(error SAN and TSAN can't be combined)
+endif
+CFLAGS += -fsanitize=thread -fno-omit-frame-pointer
+export TSAN_OPTIONS = halt_on_error=1:second_deadlock_stack=1:suppressions=$(CURDIR)/tools/tsan.supp
+# its _exit() flushes stdio: a suite's forked child would repeat the
+# suite's buffered lines (tools/run_tests.sh)
+export TEST_WRAP = stdbuf -oL
+endif
+
 # the tests' and fuzzers' binaries: out of the top level, beside the objects
 BIN = build/bin
 
@@ -261,7 +277,7 @@ endif
 # link. -fPIC: the plugins' objects are linked into the tests too (and
 # the binaries are PIE anyway). Each directory compiles with its target's
 # flags (OBJ_CFLAGS below).
-B = build/$(BUS)$(OPT)$(if $(ARCH),-$(ARCH))$(if $(SAN),-san)$(if $(FUZZ),-fuzz)$(if $(COV),-cov)
+B = build/$(BUS)$(OPT)$(if $(ARCH),-$(ARCH))$(if $(SAN),-san)$(if $(TSAN),-tsan)$(if $(FUZZ),-fuzz)$(if $(COV),-cov)
 obj = $(patsubst %.c,$(B)/%.o,$(1))
 ctui_obj = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(1))
 udsp_obj = $(patsubst $(UDSP_DIR)/src/%.c,$(B)/udsp/%.o,$(1))
@@ -680,13 +696,15 @@ SH_SRC = $(call shebang,\/bin\/(ba)?sh)
 .PHONY: lint format
 
 # what a commit of C changes needs (CLAUDE.md "Build / test"): the suites
-# under ASan+UBSan, then the plain -O2 build (gcc's -O2-only warnings),
-# its suites and lint -- the plain build last, so ./ctui-wm and the
-# plugins aren't left sanitized. T=NAME narrows both test runs
+# under ASan+UBSan, then under ThreadSanitizer, then the plain -O2 build
+# (gcc's -O2-only warnings), its suites and lint -- the plain build last,
+# so ./ctui-wm and the plugins aren't left sanitized. T=NAME narrows the
+# test runs
 check:
-	$(MAKE) --no-print-directory -j$(shell nproc) SAN=1 test
-	$(MAKE) --no-print-directory -j$(shell nproc) SAN= all test
-	$(MAKE) --no-print-directory SAN= lint
+	$(MAKE) --no-print-directory -j$(shell nproc) SAN=1 TSAN= test
+	$(MAKE) --no-print-directory -j$(shell nproc) SAN= TSAN=1 test
+	$(MAKE) --no-print-directory -j$(shell nproc) SAN= TSAN= all test
+	$(MAKE) --no-print-directory SAN= TSAN= lint
 
 .PHONY: check
 

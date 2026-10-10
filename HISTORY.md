@@ -1946,6 +1946,33 @@ findings in 30 checks, triaged by check, the small ones line by line.
 - Step 5, idle fuzzing: skipped for now (the user), kept in PLAN.md
   "Code quality" for later.
 
+Session 189, then: **step 6, ThreadSanitizer** (a second round agreed
+with the user: TSan, stricter warnings, the analyzer across files).
+`make TSAN=1 test` is a flavour like SAN (build/BUS-OPT-tsan/,
+tools/tsan.supp); `make check` runs it between SAN and the plain build:
+11 s for the suites. SAN and TSAN can't be combined.
+- **No races in our code.** Threads are started in fetch.c, audio's
+  decode/export, net's listener, the mail UI (four) and photo's jobs.
+  The first three run in the suites. The mail and photo UIs only run in
+  their screen scripts, so those were run once against TSan builds
+  (mail, web, audio, feeds, files; photo in kitty in a headless sway):
+  no reports.
+- **What it did find was the tests'**:
+  - audio_test's producer counter, read by the main loop: now atomic;
+  - page_test's and pagescripts_test's fake servers, whose globals the
+    fetch workers wrote in parallel: one request at a time now (a
+    mutex around the fake);
+  - glib / pango / fontconfig's threads, which TSan can't see
+    synchronise (not instrumented): suppressed.
+- **TSan's own behaviour**:
+  - Its `_exit()` flushes stdio, so a suite's child forked without exec
+    wrote its parent's buffered lines into its pipe (spawn, vms) or
+    after the totals (web_test, whose count went missing). The suites
+    now run under `stdbuf -oL` (run_tests.sh's TEST_WRAP, which the
+    flavour sets).
+  - TSan adds threads of its own: top_test's "two threads" child is
+    checked as at least two under `__SANITIZE_THREAD__`.
+
 Session 188, last (2026-10-10): **step 3, the lint baseline** (130
 entries -> 29), the study of notes/DISTROS.md, three "Also" items.
 - **Lint**: fixed rather than baselined:

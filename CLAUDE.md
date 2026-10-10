@@ -128,12 +128,13 @@ make test                              # tests/*.c via ctui/tools/ctui_test.h, a
                                        # a line per suite, a failed one's output; all in build/test/; TEST_JOBS=1)
 make test T=zone                       # only the tests whose name has "zone" in it
 make SAN=1 test                        # the same under ASan+UBSan (own objects; tools/lsan.supp)
+make TSAN=1 test                       # the same under ThreadSanitizer (own objects; tools/tsan.supp)
 make test-valgrind                     # the tests under memcheck (uninitialised reads; build/valgrind/)
 make lint                              # clang warnings + analyzer + clang-tidy + cppcheck vs tools/lint-baseline.txt
                                        # (the fuzzers too), the include layering (tools/deps.py),
                                        # clang-format --dry-run; ruff (ruff.toml), shellcheck -S warning,
                                        # phpstan (remote/) -- each skipped when not installed
-make check                             # SAN=1 test, then the -O2 build + test, then lint (~2.5 min)
+make check                             # SAN=1 test, TSAN=1 test, then the -O2 build + test, then lint (~3 min)
 make musl-check                        # the tree on musl (Alpine edge, BUS=basu) in a rootless Alpine root:
                                        # warning-free build, suites as uid 1000 (tools/musl-check; first run
                                        # ~3 min, then incremental; MUSL_UDSP=../c-µdsp for a c-µdsp checkout)
@@ -159,9 +160,10 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   tools/fuzz/, its seeds in fuzz.py). A refactor meant to change nothing
   on screen: `tools/screens.py` against HEAD (or the revision before).
   A fuzz crash that was a real bug gets a regression test (under SAN=1
-  for UB). Objects don't track compiler flags: after changing SAN/FUZZ/
-  COV flags, `rm -rf build/*-san` (or `-fuzz`, `-cov`). The SAN, COV and
-  plain flavours share ./ctui-wm and build/bin/: switching relinks them
+  for UB). Objects don't track compiler flags: after changing SAN/TSAN/
+  FUZZ/COV flags, `rm -rf build/*-san` (or `-tsan`, `-fuzz`, `-cov`). The
+  SAN, TSAN, COV and plain flavours share ./ctui-wm and build/bin/:
+  switching relinks them
   (`make check` ends on the plain build). gcc's
   -O2-only warnings (-Wrestrict, -Wmaybe-uninitialized, ...) only show
   at -O2: the default build, so a plain `make` sees them.

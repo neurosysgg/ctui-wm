@@ -1641,6 +1641,18 @@ The round after session 186 (agreed, user), in this order:
    systemd user timer running tools/fuzz.py ~30 min when idle, new
    crashes reported, the corpora growing on their own.
 
+A second round (agreed, user, session 189), in this order:
+
+6. **ThreadSanitizer**: done (session 189, `make TSAN=1 test`, in `make
+   check`; HISTORY.md).
+7. **Stricter warnings, once**: -Wshadow, -Wformat=2, -Wvla,
+   -Wcast-qual, -Wstrict-prototypes, -Wnull-dereference (-Wconversion
+   as a count) triaged like clang-tidy; the quiet ones join the build.
+8. **The analyzer across files (CTU), once, as a report**: whether the
+   baseline's "the checker loses that ..." entries go, and what's new.
+   With it, `alpha.security.ArrayBoundV2` /
+   `alpha.unix.cstring.OutOfBounds` over the parsers.
+
 Also:
 - ruff and shellcheck installed (session 186, after the commit): `make
   lint` runs them, clean. Stricter levels looked at and left out:
