@@ -71,7 +71,7 @@ static void volume_of(CTUI_WM_AUDIO *a, const CTUI_JSON *vol) {
     a->vol[a->channels++] = x;
     max = x > max ? x : max;
   }
-  a->percent = (int)(((double)max * 100 + CTUI_WM_VOLUME_NORM / 2) /
+  a->percent = (int)(((double)max * 100 + CTUI_WM_VOLUME_NORM / 2.0) /
                      CTUI_WM_VOLUME_NORM);
 }
 

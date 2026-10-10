@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-10, session 188)
+## State (2026-10-10, session 189)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -55,7 +55,8 @@ musl-check` (musl's iconv, unstable qsort, busybox awk and
 fortify-headers each found something), step 3 (the lint baseline 130 ->
 29: one file reader for eight fread loops, test fd/FILE guards, ...),
 "Safely remove" during an automount fixed, and notes/DISTROS.md: musl vs
-glibc vs the distro, idle and browsing, in VMs.
+glibc vs the distro, idle and browsing, in VMs. Session 189: step 4,
+clang-tidy's bugprone-* and cert-* triaged and kept in `make lint`.
 
 ## Next
 
@@ -63,9 +64,10 @@ The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
 **Next: the code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl
-build, the lint baseline -- done (sessions 187-188) -- then clang-tidy
-and idle fuzzing as one-off trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
-pile's ctui-web items in their order, ctui-parts p0.
+build, the lint baseline, clang-tidy -- done (sessions 187-189); idle
+fuzzing left for later, the user's call in session 189). Next, the
+user's pick -- Cider c1 (notes/cider.md), the pile's ctui-web items in
+their order, ctui-parts p0.
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
 
@@ -1634,10 +1636,8 @@ The round after session 186 (agreed, user), in this order:
 2. **A musl build**: done (session 188, `make musl-check`, HISTORY.md).
 3. **The lint baseline**: done (session 188, 130 entries -> 29, each
    under a comment that holds; HISTORY.md).
-4. **clang-tidy, once** (installed, unused): bugprone-* and cert-*
-   triaged like session 186's IWYU pass; the checks that pay go into
-   `make lint`.
-5. **Idle fuzzing** (only if the user wants the background CPU): a
+4. **clang-tidy**: done (session 189, in `make lint`; HISTORY.md).
+5. **Idle fuzzing**: later (the user, session 189: skipped for now). A
    systemd user timer running tools/fuzz.py ~30 min when idle, new
    crashes reported, the corpora growing on their own.
 

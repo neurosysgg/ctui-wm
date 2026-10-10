@@ -253,14 +253,14 @@ int main(void) {
   CTUI_WM_FILES_JOB *j = run(CTUI_WM_FILES_JOB_COPY, "dst", "", 1, "src");
   struct stat st;
   char link[64] = "";
-  readlink(at("dst/src/ln"), link, sizeof link - 1);
+  ssize_t ln = readlink(at("dst/src/ln"), link, sizeof link - 1);
   stat(at("dst/src/one.txt"), &st);
-  CTUI_TEST_ASSERT(j->done && !j->errors && !strcmp(j->first, "src") &&
-                       !strcmp(text_of("dst/src/one.txt"), "one") &&
-                       !strcmp(text_of("dst/src/sub/two.txt"), "two") &&
-                       !strcmp(link, "one.txt") && (st.st_mode & 0777) == 0640,
-                   "a tree copied: files, a folder, a link, modes (%s)",
-                   j->error);
+  CTUI_TEST_ASSERT(
+      j->done && !j->errors && !strcmp(j->first, "src") &&
+          !strcmp(text_of("dst/src/one.txt"), "one") &&
+          !strcmp(text_of("dst/src/sub/two.txt"), "two") && ln == 7 &&
+          !strcmp(link, "one.txt") && (st.st_mode & 0777) == 0640,
+      "a tree copied: files, a folder, a link, modes (%s)", j->error);
   CTUI_TEST_ASSERT(j->bytes_total == 6 && j->bytes_done == 6 &&
                        j->items_total == 5 &&
                        ctui_wm_files_job_permille(j) == 1000,

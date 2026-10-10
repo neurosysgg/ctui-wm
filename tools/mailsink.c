@@ -330,7 +330,7 @@ static int do_data(SESSION *s) {
       line++;
       n--;
     }
-    if (big || (long long)(m.len + (size_t)n + 2) > G.max_size) {
+    if (big || (long long)m.len + n + 2 > G.max_size) {
       big = 1;
       continue;
     }

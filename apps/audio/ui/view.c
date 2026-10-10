@@ -189,8 +189,12 @@ void ctui_wm_audio_ruler_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   double cell_s = ui->fpp * ui->cell_w / ui->rate; /* seconds per cell */
   double step = tick_step(cell_s * 12);
   double from_s = ui->from / ui->rate;
-  double t = ceil(from_s / step - 1e-9) * step;
-  for (; t * ui->rate <= (double)ctui_wm_audio_frames(ui) + 0.5; t += step) {
+  /* the ticks counted, not summed: 0.1 added up drifts */
+  for (long long k = llround(ceil(from_s / step - 1e-9));; k++) {
+    double t = (double)k * step;
+    if (t * ui->rate > (double)ctui_wm_audio_frames(ui) + 0.5) {
+      break;
+    }
     int col = (int)floor((t * ui->rate - ui->from) / ui->fpp / ui->cell_w);
     if (col >= self->w) {
       break;

@@ -129,7 +129,7 @@ make test                              # tests/*.c via ctui/tools/ctui_test.h, a
 make test T=zone                       # only the tests whose name has "zone" in it
 make SAN=1 test                        # the same under ASan+UBSan (own objects; tools/lsan.supp)
 make test-valgrind                     # the tests under memcheck (uninitialised reads; build/valgrind/)
-make lint                              # clang warnings + analyzer + cppcheck vs tools/lint-baseline.txt
+make lint                              # clang warnings + analyzer + clang-tidy + cppcheck vs tools/lint-baseline.txt
                                        # (the fuzzers too), the include layering (tools/deps.py),
                                        # clang-format --dry-run; ruff (ruff.toml), shellcheck -S warning,
                                        # phpstan (remote/) -- each skipped when not installed

@@ -119,12 +119,11 @@ void ctui_wm_web_br_menu_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     const CTUI_WIDGET *up = menu_w(ui, level - 1);
     x = up->x + up->w + w <= comp->cols ? up->x + up->w : up->x - w;
     y = up->y + ui->menus.sub[level - 1].row;
-    int top = text ? 1 : MENU_ROWS;
     y = y + h > comp->rows - 1 ? comp->rows - 1 - h : y;
-    y = y < top ? top : y;
+    y = y < MENU_ROWS ? MENU_ROWS : y;
   } else {
     x = page ? ui->pm_col : ctui_wm_web_menu_col(ui->menus.open);
-    y = page ? ui->pm_row : text ? 1 : MENU_ROWS;
+    y = page ? ui->pm_row : MENU_ROWS;
     if (page && y + h > comp->rows - 1 && ui->pm_row - 1 - h >= MENU_ROWS) {
       y = ui->pm_row - 1 - h; /* no room under the link: above it */
     }

@@ -1914,6 +1914,38 @@ Estimate: a session each.
 
 ## Session log
 
+Session 189 (2026-10-10): **step 4, clang-tidy** (the code-quality
+round). One run of bugprone-* and cert-* over our 606 sources: ~10000
+findings in 30 checks, triaged by check, the small ones line by line.
+- **One real finding**: ctui-web's menus placed a menu at `text ? 1 :
+  MENU_ROWS`, but MENU_ROWS is 1, so both arms were the same. Now plain
+  MENU_ROWS.
+- **Fixed rather than kept**: casts widening after the sum
+  (`(size_t)(a + b)` -> `(size_t)a + b`: feeds, super_spawn, winlist,
+  mailsink); volume's rounding `NORM / 2` as a double; river's static
+  `bind()` renamed `bind_key()` (it shadowed POSIX bind, which is why
+  its unused result was flagged); a test's unchecked readlink; and
+  ctui-audio's ruler counts ticks instead of summing `t += step` (0.1
+  added up drifts: tools/screens.py shows its .8 and .9 ticks one column
+  later, where they belong; web's screens unchanged).
+- **Looked at and fine**:
+  - the shell commands (shot's select/capture, gsettings, timedatectl)
+    are config or constants;
+  - picture sizes are bounded by MAX_AREA before any `w * h`;
+  - the memcpys without a NUL write length-counted buffers;
+  - memcmp on cells / looks / views costs at most one redraw from a
+    padding byte;
+  - rand() is only getentropy's fallback.
+- **In `make lint` now** (tools/lint.py `tidy()`): bugprone-* and cert-*
+  minus TIDY_QUIET, the 30-odd policy checks, each group said why. Its
+  findings are keyed and baselined like clang's and cppcheck's: 13 new
+  entries (strings continued inside arrays, the memcmps, a fixed test
+  seed), 42 in all. Checks a newer clang-tidy adds show up as new
+  findings to triage. It costs ~4 s of lint's ~2.5 min (the analyzer is
+  1.5). quickjs/ joined FOREIGN.
+- Step 5, idle fuzzing: skipped for now (the user), kept in PLAN.md
+  "Code quality" for later.
+
 Session 188, last (2026-10-10): **step 3, the lint baseline** (130
 entries -> 29), the study of notes/DISTROS.md, three "Also" items.
 - **Lint**: fixed rather than baselined:

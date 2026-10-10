@@ -140,7 +140,7 @@ static void order_pinned(CTUI_WM_WINLIST *wl, const CTUI_JSON *pinned) {
   if (!np) {
     return;
   }
-  CTUI_WM_WINLIST_ITEM *out = calloc((size_t)(wl->count + np), sizeof *out);
+  CTUI_WM_WINLIST_ITEM *out = calloc((size_t)wl->count + np, sizeof *out);
   char *taken = calloc((size_t)(wl->count ? wl->count : 1), 1);
   int n = 0;
   for (int p = 0; p < np; p++) {

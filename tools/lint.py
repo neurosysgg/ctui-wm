@@ -12,8 +12,9 @@ The default run (`make lint`) compiles every source of ours (not ctui/ or
 c-udsp/: those are their own repos, linted there) with clang twice: its
 warnings (a second compiler's view of the build's -Wall -Wextra;
 --analyze leaves most of them out) and its static analyzer, then
+clang-tidy (bugprone-* and cert-*, minus TIDY_QUIET's policy checks) and
 cppcheck (--enable=warning,portability, minus CPPCHECK_QUIET's policy
-kinds; skipped with a note when it isn't installed). A finding is keyed by file, message and
+kinds); either is skipped with a note when it isn't installed. A finding is keyed by file, message and
 checker, not by line, so edits elsewhere don't move it; the keys already
 triaged sit in tools/lint-baseline.txt, each under a comment saying why
 it stays. Only findings beyond the baseline fail the run; baseline keys
@@ -43,7 +44,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = os.path.join(ROOT, "tools", "lint-baseline.txt")
-FOREIGN = ("ctui/", "c-udsp/")
+FOREIGN = ("ctui/", "c-udsp/", "quickjs/")
 # flags a compile line keeps for the database (the rest: -o, -MMD, ...)
 KEEP = re.compile(r"-(I|D|U|W(?!l,)|std=|O|g|f|m|pthread|include)")
 # clang/gcc: path:line:col: warning|error: message [checker or -Wflag]
@@ -86,18 +87,69 @@ def ours(path):
 
 def run(argv):
     p = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True)
-    return p.stderr
+    return p.stdout + p.stderr  # clang-tidy's findings come on stdout
 
 
 def findings(entries, compiler, extra):
     """{key: count}, key = "file: message [checker]", each (file, line,
     key) once: a header's finding comes back from every source that
     includes it."""
-    jobs = []
-    for e in entries:
-        argv = [compiler] + e["arguments"][1:-1] + extra + \
-            ["-o", "/dev/null", e["file"]]
-        jobs.append(argv)
+    return diags([[compiler] + e["arguments"][1:-1] + extra +
+                  ["-o", "/dev/null", e["file"]] for e in entries])
+
+
+# clang-tidy's checks that only restate a policy here, or flag an idiom
+# the code uses on purpose (session 189 triaged all of bugprone-* and
+# cert-*: ~10000 findings, one real -- a conditional with equal arms):
+TIDY_QUIET = (
+    # return values left unchecked where nothing can be done (fclose of
+    # a read, snprintf into a sized buffer, ...); 5000 of them
+    "cert-err33-c",
+    # flags as bit sets in ints; parameters of one type side by side;
+    # `if ((x = f()))` and `!strcmp`; `_NAME` include guards and
+    # feature macros; free((void *)p)
+    "bugprone-signed-bitwise", "bugprone-easily-swappable-parameters",
+    "bugprone-assignment-in-if-condition",
+    "bugprone-assignment-in-selection-statement", "cert-exp45-c",
+    "bugprone-suspicious-string-compare",
+    "bugprone-reserved-identifier", "cert-dcl37-c", "cert-dcl51-cpp",
+    "bugprone-multi-level-implicit-pointer-conversion",
+    # allocations aren't checked for NULL (cppcheck's memleakOnRealloc
+    # likewise); atoi/strtol where a bad number reads as 0 on purpose
+    "bugprone-suspicious-realloc-usage",
+    "bugprone-unchecked-string-to-number-conversion", "cert-err34-c",
+    # int * int for sizes of things already bounded (pictures by their
+    # MAX_AREA); int -> float/char narrowing in drawing maths
+    "bugprone-implicit-widening-of-multiplication-result",
+    "bugprone-narrowing-conversions",
+    # the configured shell commands (shot's select/capture, gsettings,
+    # timedatectl) run through the shell by design
+    "bugprone-command-processor", "cert-env33-c",
+    # memcpy into length-counted byte buffers, not strings
+    "bugprone-not-null-terminated-result",
+    # style: switches without default, enums partly numbered, `1ll`,
+    # else-if chains with equal bodies kept apart for reading, macros
+    # that paste a field name, `--n` in a condition, signed char as a
+    # small number, rand() as a getentropy fallback
+    "bugprone-switch-missing-default-case", "bugprone-unhandled-code-paths",
+    "cert-int09-c", "cert-dcl16-c", "bugprone-branch-clone",
+    "bugprone-macro-parentheses", "bugprone-inc-dec-in-conditions",
+    "bugprone-signed-char-misuse", "cert-str34-c",
+    "cert-msc30-c", "cert-msc50-cpp",
+)
+
+
+def tidy(entries):
+    """clang-tidy over entries: {key: count}, {key: [lines]}"""
+    checks = ",".join(["-*", "bugprone-*", "cert-*"] +
+                      ["-" + c for c in TIDY_QUIET])
+    return diags([["clang-tidy", "-p", ROOT, "--quiet",
+                   f"--checks={checks}", e["file"]] for e in entries])
+
+
+def diags(jobs):
+    """the compiler-style diagnostics of jobs (argv lists, run in
+    parallel), keyed as findings() says"""
     seen = set()
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
         for err in pool.map(run, jobs):
@@ -210,6 +262,13 @@ def lint(args):
     counts += more
     for key, lns in more_where.items():
         where[key] += lns
+    if shutil.which("clang-tidy"):
+        more, more_where = tidy(entries)
+        counts += more
+        for key, lns in more_where.items():
+            where[key] += lns
+    else:
+        print("clang-tidy isn't installed: its findings left out")
     if shutil.which("cppcheck"):
         more, more_where = cppcheck(entries)
         counts += more
@@ -234,7 +293,7 @@ def lint(args):
     if not args.paths:
         for key in sorted(base - counts):
             print(f"gone (drop from the baseline): {key}")
-    print(f"clang + cppcheck: {len(entries)} sources, "
+    print(f"clang + clang-tidy + cppcheck: {len(entries)} sources, "
           f"{sum(counts.values())} findings, {sum(new.values())} new")
     if args.update:
         write_baseline(counts, old)

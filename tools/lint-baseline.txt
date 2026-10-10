@@ -69,3 +69,26 @@ tests/settings_test.c: Array 'r.texts[64][256]' accessed at index -1, which is o
 # waits, under the lock, is what keeps a worker's byte for a result
 # pushed later from being eaten
 src/web/fetch.c: Call to blocking function 'read' inside of critical section [unix.BlockInCriticalSection]
+
+# clang-tidy: string literals continued on the next line inside an
+# argv / URL / spec array (each element one string, read in place)
+apps/git/ui/branches.c: suspicious string literal, probably missing a comma [bugprone-suspicious-missing-comma]
+apps/git/ui/status.c: suspicious string literal, probably missing a comma [bugprone-suspicious-missing-comma]
+src/base/kittyctl.c: suspicious string literal, probably missing a comma [bugprone-suspicious-missing-comma]
+src/web/filter_lists.c: suspicious string literal, probably missing a comma [bugprone-suspicious-missing-comma]
+tests/git_test.c: suspicious string literal, probably missing a comma [bugprone-suspicious-missing-comma]
+tests/start_test.c: suspicious string literal, probably missing a comma [bugprone-suspicious-missing-comma]
+
+# clang-tidy: memcmp as "changed since last time?" -- the compared copies
+# are made by assignment from the same object, and a padding byte that
+# still differed would only cost one redraw; the photo view has no
+# padding (3 doubles, 2 ints), viz_test's floats are whole numbers
+apps/photo/ui/canvas.c: comparing object representation of type 'CTUI_WM_PHOTO_VIEW' which does not have a unique object representation; consider comparing the members of the object manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
+plugins/lock/raster.c: comparing object representation of type 'CTUI_CELL' which does not have a unique object representation; consider comparing the members of the object manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
+plugins/river/frame.c: comparing object representation of type 'CTUI_LOOK' which does not have a unique object representation; consider comparing the members of the object manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
+src/app/appshell_look.c: comparing object representation of type 'CTUI_CELL' which does not have a unique object representation; consider comparing the members of the object manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
+tests/lock_test.c: comparing object representation of type 'CTUI_CELL' which does not have a unique object representation; consider comparing the members of the object manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
+tests/viz_test.c: comparing object representation of type 'float' which does not have a unique object representation; consider comparing the values manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
+
+# clang-tidy: a fixed seed, so the test's noise is the same every run
+tests/imgdec_test.c: random number generator seeded with a constant value will generate a predictable sequence of values [bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp]

@@ -444,7 +444,7 @@ void ctui_wm_super_stop_running(CHILD *children, int n, HOST *hosts, int nh) {
     pid_t *pid;
     int *pidfd; /* NULL: our child, waited for */
   } PROC;
-  PROC *procs = calloc((size_t)(n + nh + 1), sizeof(*procs));
+  PROC *procs = calloc((size_t)n + nh + 1, sizeof(*procs));
   int count = 0;
   for (int i = 0; i < n; i++) {
     if (children[i].pid > 0) {

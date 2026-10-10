@@ -636,9 +636,10 @@ compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ apps/*/ui/ plugins
 	$(MAKE) --no-print-directory -nB all test $(TOOLS) $(FUZZ_BIN) | \
 		tools/lint.py compdb --cc '$(CC)' > $@.tmp && mv $@.tmp $@
 
-# clang's static analyzer over our sources, against tools/lint-baseline.txt
-# (only new findings fail; tools/lint.py --help); then the include graph
-# against the layering (tools/deps.py --help)
+# clang's static analyzer, clang-tidy and cppcheck over our sources,
+# against tools/lint-baseline.txt (only new findings fail; tools/lint.py
+# --help); then the include graph against the layering (tools/deps.py
+# --help)
 lint: compile_commands.json
 	tools/lint.py
 	tools/deps.py

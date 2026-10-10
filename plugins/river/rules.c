@@ -241,8 +241,8 @@ int ctui_wm_rwm_key_same(const CTUI_WM_RWM_KEY *a, const CTUI_WM_RWM_KEY *b) {
 
 /* key bound to action (NULL/"" = unbound) in r, replacing a binding of the
  * same key */
-static int bind(CTUI_WM_RWM_RULES *r, const char *spec, const char *action,
-                char *err, size_t err_cap) {
+static int bind_key(CTUI_WM_RWM_RULES *r, const char *spec, const char *action,
+                    char *err, size_t err_cap) {
   CTUI_WM_RWM_KEY k = {0};
   if (ctui_wm_rwm_key_parse(spec, &k) != 0) {
     snprintf(err, err_cap, "\"wm\" \"keys\": no such key \"%s\"", spec);
@@ -294,7 +294,7 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
   parse_rgb("#88c0d0", out->active);
   parse_rgb("#3b4252", out->inactive);
   for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
-    bind(out, DEFAULT_KEYS[i].key, DEFAULT_KEYS[i].action, err, err_cap);
+    bind_key(out, DEFAULT_KEYS[i].key, DEFAULT_KEYS[i].action, err, err_cap);
   }
   const CTUI_JSON *wm = cfg ? cfg->wm : NULL;
   if (ctui_wm_rwm_input_load(wm, &out->input, err, err_cap) != 0) {
@@ -376,7 +376,7 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
                keys->keys[i]);
       return -1;
     }
-    if (bind(out, keys->keys[i], action, err, err_cap) != 0) {
+    if (bind_key(out, keys->keys[i], action, err, err_cap) != 0) {
       return -1;
     }
   }

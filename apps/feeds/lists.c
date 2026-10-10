@@ -415,7 +415,7 @@ static void schedule(CTUI_WM_FEEDS_LIST *l, int failed, long long now) {
  * missing ones gone (dismissed ones stay so) */
 static int apply(CTUI_WM_FEEDS_LIST *l, const CTUI_WM_FEEDS_FOLLOW *f, int n,
                  const unsigned char *pick) {
-  unsigned char *seen = calloc((size_t)(l->nm + n + 1), 1);
+  unsigned char *seen = calloc((size_t)l->nm + n + 1, 1);
   if (!seen) {
     return -1;
   }
@@ -514,7 +514,7 @@ static int edit_sync(LISTS *a, void *ctx, char *err, size_t err_cap) {
   l->synced = y->now;
   schedule(l, 0, y->now);
   snprintf(y->out_folder, sizeof y->out_folder, "%s", l->folder);
-  y->want = calloc((size_t)(l->nm + 1), sizeof *y->want);
+  y->want = calloc((size_t)l->nm + 1, sizeof *y->want);
   if (!y->want) {
     snprintf(err, err_cap, "out of memory");
     return -1;

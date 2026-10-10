@@ -50,7 +50,7 @@ make test                                # headless tests (ctui's ctui_test.h), 
 make test T=zone                         # only the tests named like that
 make SAN=1 test                          # the same under ASan+UBSan
 make test-valgrind                       # the same under valgrind's memcheck
-make lint                                # clang's warnings + analyzer, cppcheck, ruff, shellcheck, phpstan
+make lint                                # clang's warnings + analyzer, clang-tidy, cppcheck, ruff, shellcheck, phpstan
 make check                               # SAN tests, the -O2 build and tests, lint: before a commit
 make COV=1 coverage                      # what the tests run, per module (clang)
 tools/fuzz.py --time 60                  # libFuzzer on the parsers (clang)
