@@ -618,7 +618,7 @@ endif
 # clangd's (and clang-tidy's) compile database: every source with its
 # target's flags, from a dry run of the whole build (tools/lint.py); the
 # directories as prerequisites: a source added or removed changes theirs
-TOOLS = tools/wlclip_tool tools/vptr tools/wavebench tools/vizbench tools/wlshot \
+TOOLS = tools/wlclip_tool tools/vptr tools/vkbd tools/wavebench tools/vizbench tools/wlshot \
 	tools/kitty_rc_live tools/mailsink
 compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ apps/*/ui/ plugins/*/) tests tools tools/fuzz
 	$(MAKE) --no-print-directory -nB all test $(TOOLS) $(FUZZ_BIN) | \
@@ -682,7 +682,7 @@ check:
 # SCREENS=1 also plays the apps' screen scripts (tools/screens.py --just,
 # minutes: the apps' ui/ only they reach), SCREENS=--no-kitty without the
 # ones needing sway
-coverage: all $(TEST_RUN) $(if $(SCREENS),tools/vptr tools/mailsink)
+coverage: all $(TEST_RUN) $(if $(SCREENS),tools/vptr tools/vkbd tools/mailsink)
 	@[ -n "$(COV)" ] || { echo "coverage builds with COV=1"; exit 1; }
 	rm -rf build/cov/raw
 	-@tools/run_tests.sh $(TEST_JOBS) $(TEST_RUN) | tail -n 1
@@ -778,6 +778,13 @@ tools/vptr: tools/vptr.c gen/wlr-virtual-pointer-unstable-v1-client-protocol.h \
 		gen/wlr-virtual-pointer-unstable-v1-protocol.c
 	$(CC) $(CFLAGS) -o $@ $< gen/wlr-virtual-pointer-unstable-v1-protocol.c \
 		-lwayland-client
+
+# keys, chords and held modifiers in a headless/nested compositor
+# (tools/vkbd.c)
+tools/vkbd: tools/vkbd.c gen/virtual-keyboard-unstable-v1-client-protocol.h \
+		gen/virtual-keyboard-unstable-v1-protocol.c
+	$(CC) $(CFLAGS) -o $@ $< gen/virtual-keyboard-unstable-v1-protocol.c \
+		$(shell pkg-config --cflags --libs xkbcommon) -lwayland-client
 
 # every remote-control command against a real kitty
 # (tools/check_kitty_rc.py runs it)

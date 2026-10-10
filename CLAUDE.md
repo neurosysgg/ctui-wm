@@ -203,7 +203,11 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   socket is gone (`ss -xl`), and kill only those.
 - Pointer input headless (drag and drop, a click at a spot): `make
   tools/vptr`, then `vptr W H x1 y1 x2 y2` drags through the
-  compositor's virtual pointer (sway, river). For the user's setup nest
+  compositor's virtual pointer (sway, river). Keys: `make tools/vkbd`,
+  `vkbd super+f alt+F3 hold:alt Tab sleep:900 -- CMD` (chords, held
+  modifiers, CMD run while they're held; a popup it opened closes when
+  vkbd exits -- its keyboard going is a focus loss).
+  tools/screens/wm-kitty.sh drives the WM in a headless river with both. For the user's setup nest
   river in the headless sway (`WLR_BACKENDS=wayland river -c "ctui-wm -c
   nest.json"`, a `"WL-1"` screen, its own short runtime dir). Never
   `send-text` a command into a terminal without checking its foreground

@@ -149,7 +149,7 @@ def compare(old, new):
                     if os.path.isfile(p)})
     out = []
     for f in files:
-        if f in ("sway.log", "river.log", "wm.log"):
+        if f in ("sway.log", "river.log", "wm.log", "super.log"):
             continue  # a compositor's or the WM's log: to read, not compare
         a = b = None
         try:

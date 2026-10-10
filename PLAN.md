@@ -40,7 +40,9 @@ supervisor's zones against a fake kitty (tests/kitty_fake.h): src/super
 7.7 -> 34 % of lines; a resized zone now moves in place (its box
 from a file, the bar redrawn); ctui's input loop no longer spins on a
 hung-up tty (ctui 93d8daa); src/zone 16 -> 80 % (tests/zonerun_test.c:
-zones and overlays on a pty, a builders table in zone_test).
+zones and overlays on a pty, a builders table in zone_test); the
+screens counted in coverage, the WM scripted in a headless river
+(tools/screens/wm-kitty.sh, tools/vkbd): all code 49 -> 66 %.
 
 ## Next
 
@@ -48,8 +50,8 @@ The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
 **Next: the code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes -- src/super
-and src/zone done (session 187), plugins/river, apps/photo, apps/top
-next -- then a musl build, the lint baseline, then clang-tidy and idle fuzzing
+and src/zone done, the screens and the WM counted (session 187); the
+DBus services, the lock and vms what's left -- then a musl build, the lint baseline, then clang-tidy and idle fuzzing
 as one-off trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
 pile's ctui-web items in their order, ctui-parts p0.
 
@@ -1615,9 +1617,13 @@ The round after session 186 (agreed, user), in this order:
    services -- super_services/notify/devices/agents/clip: a private bus
    in a suite, or left to the live checks -- and super.c's main loop),
    src/zone 16 -> 80 % (tests/zonerun_test.c: a child on a pty per zone
-   or overlay). Next the rest, lowest first -- apps/photo 11 %,
-   plugins/river 19 %, apps/top 22 %, src/compositor 23 %, src/agents
-   23 %; `make COV=1 coverage T=NAME` and `tools/coverage.py --files
+   or overlay); the screens counted (`make COV=1 coverage SCREENS=1`,
+   continuous profiles): apps/photo 55 %, apps/top 65 %; the WM scripted
+   in a headless river (tools/screens/wm-kitty.sh, tools/vkbd):
+   plugins/river 64 %. All code 49 -> 66 %. Left lowest: src/agents 23 %,
+   plugins/vms 27 %, src/compositor 32 %, apps/vms 34 %, src/services
+   36 %, plugins/lock 40 % (DBus services: tools/*_fake.py exist; PAM;
+   libvirt); `make COV=1 coverage T=NAME` and `tools/coverage.py --files
    --under PATH` show which functions nothing runs. A suite's forked
    child that _exit()s writes its counts first (zonerun_test's
    child_exit()).

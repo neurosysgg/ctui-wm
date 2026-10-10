@@ -6,6 +6,7 @@ tools/wlclip_tool
 plugins/*.so
 tools/wlshot
 tools/vptr
+tools/vkbd
 /ctui-*
 !/ctui-wm-integrations.md
 build/

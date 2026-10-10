@@ -2007,6 +2007,35 @@ a scratch XDG_RUNTIME_DIR/XDG_STATE_HOME (never the live sockets):
   one connection (a background image is a stream of them).
   zone_test: every builder once with its options and each refused option
   with its message (48 cases; art from a PNG and a text file).
+- **The apps' screens count in coverage** (8932171): `make COV=1
+  coverage SCREENS=1` also plays tools/screens/*.sh once (screens.py
+  --just: no worktree, no diff; ~9 min), and the profiles are
+  continuous (-fprofile-continuous, `%c`): pty_harness SIGTERMs every
+  app at the end, which used to lose its counts. The "holes" in
+  apps/photo (11 %) and apps/top (22 %) were the ui/ only the screens
+  reach: 55 % and 65 % measured. The scripts build their tools only when
+  missing -- any make of another flavour drops the linked binaries
+  (fixtures.sh's mailsink build had been deleting COV=1's ctui-wm).
+- **The WM under a script** (98bccbc, then the keys):
+  tools/screens/wm-kitty.sh runs the supervisor (private bus, its own
+  runtime dir) in a headless river 0.4.8, kitty windows framed by a
+  rule: tiling, `ctui-wm window` actions (fullscreen, maximize,
+  minimize, move, window-menu, close), the pointer (tools/vptr: a click
+  in the window menu, the tasks row, caption buttons, a title-bar
+  double-click and drag, a border resize from the 6 px ring) and keys
+  through a new tools/vkbd (zwp_virtual_keyboard_v1 with an xkbcommon
+  "us" keymap; protocols/virtual-keyboard-unstable-v1.xml from kitty's
+  glfw, MIT): Super+F/M, Alt+F3 + Esc, Alt+Tab held (the switcher shot
+  while Alt is down), Super+drag, Super+Q, Super tapped (the launcher,
+  shot while vkbd's keyboard lives). 32 screenshots, the same run to run
+  (kitty's cursor not blinking; river/wm/super logs kept, not compared).
+  plugins/river 19 -> 64 %; input.c (libinput device config) stays low:
+  a headless river has no devices.
+- **All our code: 49.1 % (session start) -> 65.9 % of lines, 75.8 % of
+  functions.** Left lowest: src/agents 23 %, plugins/vms 27 %,
+  src/compositor 32 %, apps/vms 34 %, src/services 36 %, plugins/lock
+  40 % -- DBus services (fakes exist: tools/*_fake.py), the lock (PAM),
+  libvirt.
 
 Session 186 (2026-10-09): **the toolchain, looked over again** (the
 first round since session 72's). Measured first: `make test` 30 s one

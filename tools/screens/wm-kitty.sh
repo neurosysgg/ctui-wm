@@ -6,7 +6,7 @@
 # a screenshot (ppm) after each step
 S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h}; OUT=${1:a}; BIN=${2:a}; rm -rf $OUT; mkdir -p $OUT
 # only if missing: a make of another flavour (COV=1's) would relink the binaries
-[ -x $R/tools/vptr ] || make -s -C $R tools/vptr >/dev/null || exit 1
+[ -x $R/tools/vptr ] && [ -x $R/tools/vkbd ] || make -s -C $R tools/vptr tools/vkbd >/dev/null || exit 1
 # the river + supervisor run in a short dir of their own (socket paths)
 K=${KRUN:-/tmp/ctui-screens-wm-$$}; rm -rf $K; mkdir -p $K/state $K/cfg $K/home; chmod 700 $K
 cat > $K/config.json <<EOC
@@ -20,6 +20,7 @@ cat > $K/config.json <<EOC
               "content": { "widget": "text", "text": " " } }
   } } },
   "windows": {},
+  "launcher": {},
   "wm": { "rules": [ { "app_id": "wm-*", "frame": true } ] }
 }
 EOC
@@ -38,6 +39,7 @@ W(){ env XDG_RUNTIME_DIR=$K WAYLAND_DISPLAY=$WL "$@"; }
 shot(){ sleep ${2:-0.8}; W grim -t ppm $OUT/$1.ppm; }
 act(){ W $BIN window "$@"; }
 ptr(){ W $R/tools/vptr 1280 720 "$@"; }
+keys(){ W $R/tools/vkbd "$@"; }
 win(){ W kitty --class wm-$1 -T "Window $1" -o font_size=11 -o confirm_os_window_close=0 -o enable_audio_bell=no -o cursor_blink_interval=0 sh -c 'sleep 600' > /dev/null 2>&1 & }
 shot 01-empty 0.5
 win a; shot 02-one 2.5
@@ -60,7 +62,23 @@ ptr 400 50 400 50; ptr 400 50 400 50; shot 18-title-double-click 1.2
 ptr 400 50 700 300 12 20; shot 19-title-drag 1.2
 ptr 297 500 200 500 10 20; shot 20-border-resize 1.2
 ptr 16 50 16 50; shot 21-button-close 1.5
+# the WM's keys
+win d; shot 22-keys-window 2.5
+keys super+f; shot 23-key-fullscreen
+keys super+f super+m; shot 24-key-maximize
+keys super+m alt+F3; shot 25-key-window-menu 1.5
+keys Escape; shot 26-menu-escape
+# held long enough, the switcher's popup; letting go switches
+keys hold:alt Tab sleep:1200 -- grim -t ppm $OUT/27-switcher-held.ppm
+shot 28-switched
+keys hold:super -- $R/tools/vptr 1280 720 640 400 900 500 12 20; shot 29-super-drag
+keys super+q; shot 30-key-close 1.5
+# (shot while this keyboard is there: its going is a focus loss, which
+# closes the popup)
+keys Super_L sleep:2000 -- grim -t ppm $OUT/31-launcher.ppm
+shot 32-launcher-gone
 kill $RV; wait $RV 2>/dev/null
 cp $K/river.log $OUT/
 cp $K/state/ctui-wm/wm/ctui.log $OUT/wm.log 2>/dev/null
+cp $K/state/ctui-wm/ctui.log $OUT/super.log 2>/dev/null
 rm -rf $K
