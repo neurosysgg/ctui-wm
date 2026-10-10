@@ -249,8 +249,10 @@ APP_LIBS_remote = $(NET_LIBS) -lpthread
 COV ?=
 ifneq ($(COV),)
 CC = clang
-CFLAGS += -fprofile-instr-generate -fcoverage-mapping
-export LLVM_PROFILE_FILE = $(CURDIR)/build/cov/raw/%p-%m.profraw
+# continuous (%c): the counters live in the file from the start, so a
+# process killed at the end (pty_harness SIGTERMs every app it ran) counts
+CFLAGS += -fprofile-instr-generate -fcoverage-mapping -fprofile-continuous
+export LLVM_PROFILE_FILE = $(CURDIR)/build/cov/raw/%c%p-%m.profraw
 endif
 
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
@@ -676,11 +678,15 @@ check:
 .PHONY: check
 
 # the suites' coverage (COV=1 above): T=NAME narrows the run (the report
-# then shows what those suites reach); `tools/coverage.py --help` for more
+# then shows what those suites reach); `tools/coverage.py --help` for more.
+# SCREENS=1 also plays the apps' screen scripts (tools/screens.py --just,
+# minutes: the apps' ui/ only they reach), SCREENS=--no-kitty without the
+# ones needing sway
 coverage: all $(TEST_RUN)
 	@[ -n "$(COV)" ] || { echo "coverage builds with COV=1"; exit 1; }
 	rm -rf build/cov/raw
 	-@tools/run_tests.sh $(TEST_JOBS) $(TEST_RUN) | tail -n 1
+	$(if $(SCREENS),-tools/screens.py --just $(filter-out 1,$(SCREENS)))
 	tools/coverage.py --html $(TEST_RUN) ctui-wm $(APP_BINS) plugins/*.so
 
 .PHONY: coverage

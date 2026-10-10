@@ -2,6 +2,7 @@
 """The apps' screens before and after a change, side by side.
 
   tools/screens.py [--rev REV] [--only CASES] [--no-kitty] [--keep] [APP...]
+  tools/screens.py --just [--no-kitty] [APP...]
 
 Runs tools/screens/APP.sh (scripted keys and mouse under
 ctui/tools/pty_harness.py; the -kitty ones in a headless sway with kitty,
@@ -23,6 +24,10 @@ under /tmp (RAM here), removed afterwards unless --keep. Both sides run
 the checkout's scripts and fixtures; each side's plugins are its own
 (CTUI_WM_PLUGIN_PATH beside the binary). Clocks (HH:MM[:SS]) and
 mkdtemp() suffixes (ctui-choose.XXXXXX) are masked before comparing; the outputs stay in build/screens/out/{old,new}/.
+
+--just runs the scripts once on the checkout's binaries as they are (no
+build, no worktree, nothing compared): `make COV=1 coverage SCREENS=1`
+counts what the screens reach that way.
 """
 import argparse
 import difflib
@@ -183,6 +188,7 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--no-kitty", action="store_true")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--just", action="store_true")
     args = ap.parse_args()
     todo = args.apps or [a for a in apps
                          if not (args.no_kitty and a.endswith("-kitty"))]
@@ -194,10 +200,11 @@ def main():
             if not shutil.which(tool):
                 sys.exit(f"{tool} not installed: --no-kitty")
 
-    sha = worktree(args.rev)
-    print(f"old: {args.rev} ({sha[:9]}) in {os.path.relpath(WT, ROOT)}/")
-    build(WT, "old")
-    build(ROOT, "new")
+    if not args.just:
+        sha = worktree(args.rev)
+        print(f"old: {args.rev} ({sha[:9]}) in {os.path.relpath(WT, ROOT)}/")
+        build(WT, "old")
+        build(ROOT, "new")
 
     scratch = tempfile.mkdtemp(prefix="ctui-screens-", dir="/tmp")
     env = dict(os.environ, SCRATCH=scratch)
@@ -212,6 +219,12 @@ def main():
         for app in todo:
             old = os.path.join(WORK, "out", "old", app)
             new = os.path.join(WORK, "out", "new", app)
+            if args.just:
+                t = run_side(app, ROOT, new, env)
+                err = os.path.exists(os.path.join(new, "script.err"))
+                print(f"{app}: ran ({t:.0f} s{', script.err' if err else ''})",
+                      flush=True)
+                continue
             t = run_side(app, WT, old, env) + run_side(app, ROOT, new, env)
             diffs = compare(old, new)
             n = len(glob.glob(os.path.join(new, "*")))
