@@ -55,8 +55,10 @@ musl-check` (musl's iconv, unstable qsort, busybox awk and
 fortify-headers each found something), step 3 (the lint baseline 130 ->
 29: one file reader for eight fread loops, test fd/FILE guards, ...),
 "Safely remove" during an automount fixed, and notes/DISTROS.md: musl vs
-glibc vs the distro, idle and browsing, in VMs. Session 189: step 4,
-clang-tidy's bugprone-* and cert-* triaged and kept in `make lint`.
+glibc vs the distro, idle and browsing, in VMs. Session 189: steps 4 and
+6-8 -- clang-tidy and stricter warnings in `make lint` and the build,
+`make TSAN=1 test` in `make check`, the analyzer across files (`lint.py
+--ctu`), which found a heap overflow in ctui-web's layout (fixed).
 
 ## Next
 
@@ -1647,10 +1649,15 @@ A second round (agreed, user, session 189), in this order:
    check`; HISTORY.md).
 7. **Stricter warnings**: done (session 189: eight in the build, -Wshadow
    and -Wmissing-prototypes in `make lint`; HISTORY.md).
-8. **The analyzer across files (CTU), once, as a report**: whether the
-   baseline's "the checker loses that ..." entries go, and what's new.
-   With it, `alpha.security.ArrayBoundV2` /
-   `alpha.unix.cstring.OutOfBounds` over the parsers.
+8. **The analyzer across files (CTU)**: done (session 189, `tools/lint.py
+   --ctu`, report only; a heap overflow found and fixed; HISTORY.md).
+   Not done: the alpha checkers (`alpha.security.ArrayBoundV2`,
+   `alpha.unix.cstring.OutOfBounds`) over the parsers, a report if
+   wanted.
+- ctui, small (found by step 8's triage): after a failed
+  `ctui_app_init()`, `app->comp` and `app->handlers` are left dangling,
+  so a caller that frees on error would free them twice. NULL them in
+  ctui_app_free (ctui work: the checkout, its tests, a bump here).
 
 Also:
 - ruff and shellcheck installed (session 186, after the commit): `make

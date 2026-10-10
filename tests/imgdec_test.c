@@ -50,7 +50,7 @@ int main(void) {
   ctui_log_init(E_ALL);
   char err[256];
   unsigned char *rgba;
-  int w, h, nw, nh;
+  int w = 0, h = 0, nw = 0, nh = 0;
   size_t len;
 
   unsigned char *png = slurp("a.png", &len);

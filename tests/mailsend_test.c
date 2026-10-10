@@ -646,7 +646,7 @@ static void test_drafts(void) {
                            .saved = 1790000000};
   snprintf(u.account, sizeof u.account, "account1");
   snprintf(u.orig_box, sizeof u.orig_box, "INBOX");
-  CTUI_WM_MAIL_UNSENT r;
+  CTUI_WM_MAIL_UNSENT r = {0};
   CTUI_TEST_ASSERT(ctui_wm_mail_draft_save(path, &u) == 0 &&
                        ctui_wm_mail_draft_load(path, &r) == 0 &&
                        !strcmp(r.subject, u.subject) &&

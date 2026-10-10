@@ -2002,10 +2002,48 @@ flow-based ones fire too), counted per flag.
     247, -Wfloat-equal 160, -Wcast-qual 134, -Wsign-conversion 110,
     -Wconversion, -Wdouble-promotion, -Wjump-misses-init,
     -Wbad-function-cast.
+- (compile_commands.json leaves gcc's -Wduplicated-* out: its users are
+  clang's tools, which call them unknown.)
 - A fresh SAN build showed a gcc -Warray-bounds in markup_test, hidden
   until then by incremental builds: line() returned "(none)" as a
   literal, which tests read at offset 10 (guarded by an `&&` that gcc
   can't follow). It now returns its buffer.
+
+Session 189, last: **step 8, the analyzer across files** (clang's
+cross-TU inlining, sources parsed on demand), now `tools/lint.py
+--ctu`: report only, ~4 min, lists what it finds beyond the one-file
+run.
+- **Setup**:
+  - clang-extdef-mapping's definitions (ctui's too; a USR defined twice
+    is left out) plus an invocation list.
+  - The list must name clang by its full path, or the on-demand parses
+    miss clang's own headers (stddef.h) and most imports fail
+    silently. The first run did that.
+- **Result**: 91 findings beyond the one-file run; one of the old
+  baseline's goes (pkagent's use after free). Four read-only agents
+  triaged them by area.
+- **A real heap overflow** (not one of the 91: an agent found it
+  following layout.c's): layout_wrap.c's `scratch_to`, which moves a
+  line's runs up beside a risen inline picture (an 88x31 button), grew
+  the runs array only when the moved line had no runs. With the array
+  exactly full (64, 128, ...) and a run of blanks to add, it wrote one
+  run past the end.
+  - Now it grows by what it adds.
+  - markup_test sweeps 0-149 runs before an 88x31: under SAN=1 the old
+    code fails it with ASan's heap-buffer-overflow.
+  - The fuzzers had never hit the exact count.
+- **The rest**:
+  - false positives: paths a caller rules out (an index >= 0 that
+    implies a non-empty array, a struct a callee memsets, strcmp /
+    strncmp / iconv not modelled);
+  - OOM-only, by policy;
+  - test paths only after a failed assertion. Eight of those crashed
+    the suite instead of printing FAIL and got a line each (freed
+    pointers NULLed, structs `= {0}`, `n > 0 ?`).
+  - zone.c's screen is now freed when app init fails (it exited right
+    after anyway).
+- **For ctui (PLAN.md)**: ctui_app_free after a failed init leaves comp
+  and handlers dangling.
 
 Session 188, last (2026-10-10): **step 3, the lint baseline** (130
 entries -> 29), the study of notes/DISTROS.md, three "Also" items.

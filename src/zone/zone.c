@@ -342,6 +342,7 @@ int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
   CTUI_WIDGET *widgets[] = {root};
   CTUI_APP app;
   if (ctui_app_init(&app, widgets, 1, rows, cols) != 0) {
+    ctui_screen_free(scr);
     ctui_shutdown();
     fprintf(stderr, "ctui-wm: failed to init app\n");
     return 1;

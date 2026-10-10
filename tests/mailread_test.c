@@ -236,7 +236,7 @@ static int parts_of(const char *bs, CTUI_WM_MAIL_PARTS *ps) {
 }
 
 static void test_parts(void) {
-  CTUI_WM_MAIL_PARTS ps;
+  CTUI_WM_MAIL_PARTS ps = {0};
   int rc =
       parts_of("(\"TEXT\" \"PLAIN\" (\"CHARSET\" \"utf-8\" \"FORMAT\" "
                "\"flowed\" \"DelSp\" \"Yes\") NIL NIL \"QUOTED-PRINTABLE\" "

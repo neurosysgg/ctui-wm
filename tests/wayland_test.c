@@ -132,8 +132,8 @@ static void test_outman(void) {
   CTUI_WM_OUTPUT outs[2];
   n = ctui_wm_outputs_query(outs, 2);
   CTUI_TEST_ASSERT(n == 1 && outs[0].width == 640 && outs[0].height == 360,
-                   "the logical size halved (%dx%d)", n ? outs[0].width : 0,
-                   n ? outs[0].height : 0);
+                   "the logical size halved (%dx%d)", n > 0 ? outs[0].width : 0,
+                   n > 0 ? outs[0].height : 0);
   ctui_wm_outman_refresh(m);
   n = ctui_wm_outman_heads(m, &heads);
   CTUI_TEST_ASSERT(n == 1 && heads[0].scale == 2.0 &&

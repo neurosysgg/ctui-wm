@@ -171,6 +171,7 @@ static void test_imports(void) {
   char err[256];
   int got = ctui_wm_siteimport_firefox(json, &s, &skipped, err, sizeof err);
   free(json);
+  json = NULL;
   const CTUI_WM_SITE *m = ctui_wm_sites_find(&s, "m", 1);
   CTUI_TEST_ASSERT(
       got == 2 && skipped == 1 && m && strcmp(m->key, "mine") == 0 &&

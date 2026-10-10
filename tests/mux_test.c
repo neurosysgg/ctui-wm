@@ -403,7 +403,7 @@ static void test_groups(void) {
       "", "1,0,A", "1,0,A", "1,0,A/2,0,B", "1,0,A/2,0,B", "1,0,A/3,0,C",
       "", "5,0,D"};
   groups_model(&mux, mv, 8, 0);
-  int a0, a1, b1;
+  int a0 = -1, a1 = -1, b1 = -1;
   CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 1, -1, &a0, &a1, &b1) ==
                            0 &&
                        a0 == 0 && a1 == 1 && b1 == 6,

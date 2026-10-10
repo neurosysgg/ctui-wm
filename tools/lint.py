@@ -2,7 +2,7 @@
 """Static checks beyond the build's own warnings, and clangd's database.
 
   tools/lint.py compdb --cc CC < make-dry-run  > compile_commands.json
-  tools/lint.py [--update] [--gcc] [--all] [PATH...]
+  tools/lint.py [--update] [--gcc] [--ctu] [--all] [PATH...]
 
 compdb turns `make -nB`'s compile lines into compile_commands.json
 (`make compile_commands.json` runs it): every source with the exact flags
@@ -30,6 +30,14 @@ through the baseline).
 --gcc also runs gcc -O2 -fanalyzer and prints its findings grouped by
 kind, report only: it mostly flags unchecked malloc/realloc (a policy
 here, not a bug) and doesn't gate anything.
+
+--ctu also runs the analyzer across files (clang's cross-TU inlining,
+the sources parsed on demand; ctui's in the map too, so calls into it
+are followed) and lists what it finds beyond the one-file run, with
+lines; report only, ~3 min. Session 189's run: 91 more, one real (a
+heap overflow in layout_wrap.c's scratch_to), the rest paths a caller
+rules out. `clang --analyze -Xclang -analyzer-output=text` with the same
+-analyzer-config (printed) shows a finding's path.
 """
 import argparse
 import collections
@@ -47,6 +55,9 @@ BASELINE = os.path.join(ROOT, "tools", "lint-baseline.txt")
 FOREIGN = ("ctui/", "c-udsp/", "quickjs/")
 # flags a compile line keeps for the database (the rest: -o, -MMD, ...)
 KEEP = re.compile(r"-(I|D|U|W(?!l,)|std=|O|g|f|m|pthread|include)")
+# gcc's own warnings (Makefile WARN): the database is for clang's tools
+# (clangd, lint, clang-tidy), which call them unknown options
+GCC_ONLY = ("-Wduplicated-cond", "-Wduplicated-branches")
 # clang/gcc: path:line:col: warning|error: message [checker or -Wflag]
 # (an error counts too: a source that no longer builds, e.g. a fuzzer)
 DIAG = re.compile(r"^(.+?):(\d+):(\d+): (?:warning|error): (.*?)(?: \[([^\]]+)\])?$")
@@ -69,7 +80,7 @@ def compdb(cc, lines):
                 skip = True
             elif a.endswith(".c"):
                 srcs.append(a)
-            elif KEEP.match(a):
+            elif KEEP.match(a) and a not in GCC_ONLY:
                 flags.append(a)
         for src in srcs:
             if src in seen:
@@ -173,6 +184,50 @@ def diags(jobs):
     return counts, lines
 
 
+def ctu(entries, plain):
+    """the analyzer with cross-TU inlining over entries; prints the
+    findings plain (the one-file run's {key: count}) doesn't have"""
+    work = os.path.join(ROOT, "build", "lint", "ctu")
+    os.makedirs(work, exist_ok=True)
+    with open(os.path.join(ROOT, "compile_commands.json")) as f:
+        db = json.load(f)
+    # where each external function is defined; one defined twice (each
+    # app's main, a test's stub) is left out: CTU can't pick
+    defs = collections.defaultdict(set)
+    jobs = [["clang-extdef-mapping", "-p", ROOT, e["file"]] for e in db]
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        for out in pool.map(run, jobs):
+            for line in out.splitlines():
+                usr, _, path = line.rpartition(" ")
+                if re.match(r"\d+:c:", usr):  # "LEN:USR PATH"; not a warning
+                    defs[usr].add(path)
+    with open(os.path.join(work, "externalDefMap.txt"), "w") as f:
+        for usr, paths in sorted(defs.items()):
+            if len(paths) == 1:
+                f.write(f"{usr} {next(iter(paths))}\n")
+    # how to parse each on demand: clang by its full path (its own
+    # headers are found from there)
+    clang = shutil.which("clang")
+    with open(os.path.join(work, "invocations.yaml"), "w") as f:
+        for e in db:
+            src = os.path.join(ROOT, e["file"])
+            argv = [clang] + e["arguments"][1:-2] + ["-c", src]
+            f.write(json.dumps(src) + ": [" +
+                    ", ".join(json.dumps(a) for a in argv) + "]\n")
+    cfg = ("experimental-enable-naive-ctu-analysis=true,ctu-dir=" + work +
+           ",ctu-index-name=externalDefMap.txt,ctu-invocation-list=" +
+           os.path.join(work, "invocations.yaml"))
+    counts, where = findings(entries, "clang", ["--analyze", "-Xclang",
+                             "-analyzer-config", "-Xclang", cfg])
+    more = counts - plain
+    for key in sorted(more):
+        path, rest = key.split(": ", 1)
+        lns = ",".join(map(str, sorted(where[key])))
+        print(f"ctu: {path}:{lns}: {rest}")
+    print(f"ctu: {sum(more.values())} beyond the one-file run "
+          f"(-analyzer-config {cfg})")
+
+
 def load_baseline():
     """[(comments, key)] in file order; a key may repeat (one line per
     occurrence)."""
@@ -265,6 +320,7 @@ def lint(args):
                           for p in args.paths)]
     counts, where = findings(entries, "clang", ["-fsyntax-only"] + STRICT)
     more, more_where = findings(entries, "clang", ["--analyze"])
+    analyzed = more
     counts += more
     for key, lns in more_where.items():
         where[key] += lns
@@ -304,6 +360,8 @@ def lint(args):
     if args.update:
         write_baseline(counts, old)
         print(f"baseline rewritten: {os.path.relpath(BASELINE)}")
+    if args.ctu:
+        ctu(entries, analyzed)
     if args.gcc:
         g, _ = findings(entries, "gcc",
                         ["-O2", "-fanalyzer", "-Wno-format-truncation"])
@@ -326,6 +384,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--update", action="store_true")
     ap.add_argument("--gcc", action="store_true")
+    ap.add_argument("--ctu", action="store_true")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("paths", nargs="*")
     return lint(ap.parse_args())
