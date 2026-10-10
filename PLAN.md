@@ -58,7 +58,7 @@ The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
 **Next: the code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes -- done
-(sessions 187-188) -- then a musl build, the lint baseline, then clang-tidy and idle fuzzing
+(sessions 187-188), a musl build -- done (188) -- then the lint baseline, then clang-tidy and idle fuzzing
 as one-off trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
 pile's ctui-web items in their order, ctui-parts p0.
 
@@ -1626,11 +1626,10 @@ The round after session 186 (agreed, user), in this order:
    --files --under PATH` show which functions nothing runs. A suite's
    forked child that _exit()s writes its counts first (zonerun_test's
    child_exit()).
-2. **A musl build** that runs now and then: musl is supported but
-   nothing builds on it (no musl-gcc here), so a glibc-only call slips
-   in unseen. Alpine -- tools/vmhost builds its images already, or a
-   container -- as `make musl-check`: built warning-free, ideally the
-   suites too.
+2. **A musl build**: done (session 188, `make musl-check`, HISTORY.md).
+   Open: the c-µdsp spectrogram change awaits the user's OK to commit
+   and push (then `git -C c-udsp pull`); until then
+   `MUSL_UDSP=../c-µdsp make musl-check`.
 3. **The lint baseline** (tools/lint-baseline.txt, 255 lines): what's
    fixable now fixed and taken out, what stays re-justified under its
    comment.

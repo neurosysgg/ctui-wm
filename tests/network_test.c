@@ -269,7 +269,7 @@ static void test_bus(void) {
           ctui_wm_network_command(&n, "forget", "", NULL, 0) == -1,
       "an unknown device or action: refused");
 
-  kill(bus_fake_pid(&f, "nm"), SIGTERM);
+  bus_fake_signal(&f, "nm", SIGTERM);
   CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"loaded\":false", 3000) &&
                        strstr(g_json, "\"wired\":[],\"networks\":[]"),
                    "NM gone: everything forgotten (%s)", g_json);

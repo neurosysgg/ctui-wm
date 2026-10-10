@@ -37,7 +37,9 @@ void ctui_wm_files_preview_free(CTUI_WM_FILES_PREVIEW *p) {
 }
 
 static int by_name(const void *a, const void *b) {
-  return ctui_wm_files_natcmp(*(char *const *)a, *(char *const *)b);
+  const char *x = *(char *const *)a, *y = *(char *const *)b;
+  int c = ctui_wm_files_natcmp(x, y);
+  return c ? c : strcmp(x, y); /* a1 / a01, README / readme */
 }
 
 /* a directory's names (no dotfiles; directories with a '/'), sorted; the

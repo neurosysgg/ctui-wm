@@ -286,6 +286,10 @@ static void test_windows(void) {
                   "sleep 60",
                   NULL};
   pid_t kitty = spawn(argv, log);
+  if (kitty <= 0) {
+    ctui_wm_windows_free(&ws);
+    return;
+  }
   const CTUI_WM_WINDOW *win = NULL;
   for (long end = now_ms() + 8000; !win && now_ms() < end;) {
     win_pump(&ws, 50);
@@ -350,6 +354,9 @@ int main(void) {
   snprintf(log, sizeof log, "%s/sway.log", root);
   char *argv[] = {"sway", "--unsupported-gpu", "-c", conf, NULL};
   pid_t sway = spawn(argv, log);
+  if (sway <= 0) {
+    return 1;
+  }
   /* its sockets: wayland-N and sway-ipc.*.sock */
   char wl[64] = "", ipc[256] = "";
   for (long end = now_ms() + 5000; (!wl[0] || !ipc[0]) && now_ms() < end;) {

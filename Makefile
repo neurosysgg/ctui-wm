@@ -433,10 +433,11 @@ plugins/img.so: $(call obj,$(IMG_SRC)) $(call ctui_obj,$(CTUI_DIR)/src/look/resa
 QJS_SRC = $(wildcard plugins/qjs/*.c)
 $(B)/plugins/qjs/%.o: OBJ_CFLAGS = $(QJS_CFLAGS)
 # prelude.js (the page as scripts see it), web.js (its network and
-# addresses) ahead of it, built in as a C string
-gen/qjs_prelude.h: plugins/qjs/web.js plugins/qjs/prelude.js
+# addresses) ahead of it, built in as a C string (sed, not awk: gsub's
+# backslashes differ between awks, busybox's on Alpine)
+gen/qjs_prelude.h: plugins/qjs/web.js plugins/qjs/prelude.js Makefile
 	@mkdir -p gen
-	awk '{ gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); print "\"" $$0 "\\n\"" }' $^ > $@
+	sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/"/' -e 's/$$/\\n"/' $(filter %.js,$^) > $@
 $(B)/plugins/qjs/jsdom.o: gen/qjs_prelude.h
 plugins/qjs.so: $(call obj,$(QJS_SRC)) $(QJS_ENGINE_OBJ)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -lm
@@ -586,6 +587,16 @@ test: $(TEST_RUN)
 # build/valgrind/TEST.log; the plain build (no SAN). Arch's glibc is
 # stripped: valgrind needs its symbols from debuginfod (/etc/debuginfod)
 VALGRIND = valgrind -q --error-exitcode=99 --leak-check=no --track-origins=yes
+# the whole tree on musl (Alpine edge, BUS=basu) in a root of its own,
+# warning-free, its suites run there (tools/musl-check; no root, no VM)
+musl-check:
+	tools/musl-check
+.PHONY: musl-check
+
+# the suites built, not run (tools/musl-check)
+tests: $(TEST_BIN)
+.PHONY: tests
+
 test-valgrind: $(TEST_BIN)
 	@mkdir -p build/valgrind
 	@export CTUI_WM_TEST_VALGRIND=1 DEBUGINFOD_URLS="$${DEBUGINFOD_URLS:-$$(cat \

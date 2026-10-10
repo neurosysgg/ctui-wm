@@ -508,7 +508,7 @@ static void test_submodules(void) {
   snprintf(cmd, sizeof cmd,
            "mkdir -p %s/lib/one/.git %s/'two words'/.git %s/deep/x/.git && "
            "printf '[submodule \"one\"]\\n\\tpath = lib/one\\n"
-           "[submodule \"two\"]\\n  Path=\\\"two words\\\"  \\n"
+           "[submodule \"two\"]\\n  Path=\"two words\"  \\n"
            "[submodule \"gone\"]\\n\\tpath = not/there\\n"
            "[submodule \"out\"]\\n\\tpath = ../outside\\n"
            "\\tpathx = deep/x\\n' > %s/.gitmodules",

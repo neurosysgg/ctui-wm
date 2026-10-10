@@ -98,7 +98,10 @@ static int by_use(const void *x, const void *y) {
   if (a->count != b->count) {
     return b->count - a->count;
   }
-  return (b->last > a->last) - (b->last < a->last);
+  if (a->last != b->last) {
+    return (b->last > a->last) - (b->last < a->last);
+  }
+  return strcmp(a->key, b->key); /* a total order: qsort isn't stable */
 }
 
 static void frequent(BUILD *b, CTUI_WM_MENU_NODE *root) {

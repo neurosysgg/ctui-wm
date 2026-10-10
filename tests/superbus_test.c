@@ -431,6 +431,10 @@ int main(void) {
   ctui_wm_config_free(cfg);
 
   pid_t sup = start_supervisor();
+  if (sup <= 0) { /* never kill(-1) below */
+    bus_fake_close(&f);
+    return ctui_test_summary();
+  }
   int up = 0;
   for (long end = bus_fake_now_ms() + 5000; !up && bus_fake_now_ms() < end;) {
     up = ctui_wm_hub_alive(ctui_wm_hub_socket());

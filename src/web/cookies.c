@@ -787,7 +787,7 @@ static size_t header_of(CTUI_WM_COOKIES *c, const char *url, const char *party,
     return 0;
   }
   drop_expired(c, now);
-  const COOKIE **m = c->n ? malloc((size_t)c->n * sizeof *m) : NULL;
+  const COOKIE **m = c->n > 0 ? malloc((size_t)c->n * sizeof *m) : NULL;
   int nm = 0;
   for (int i = 0; m && i < c->n; i++) {
     const COOKIE *k = &c->v[i];

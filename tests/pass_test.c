@@ -123,7 +123,7 @@ static void test_match(void) {
 
 /* s encrypted with the open database's SDR key, base64 without line
  * breaks, into a new string */
-static char *encrypt(const char *s) {
+static char *sdr_encrypt(const char *s) {
   SECItem keyid = {siBuffer, NULL, 0};
   SECItem in = {siBuffer, (unsigned char *)s, (unsigned)strlen(s)};
   SECItem out = {siBuffer, NULL, 0};
@@ -176,7 +176,7 @@ static int write_logins(const char *dir, size_t n) {
   int rc = 0;
   for (size_t i = 0; i < n; i++) {
     const SAVED *s = &LOGINS[i];
-    char *u = encrypt(s->user), *p = encrypt(s->pass);
+    char *u = sdr_encrypt(s->user), *p = sdr_encrypt(s->pass);
     char action[128];
     snprintf(action, sizeof action, "\"%s\"", s->action ? s->action : "");
     if (!u || !p) {

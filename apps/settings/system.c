@@ -146,7 +146,8 @@ static void user_dir(char *out, size_t cap) {
 
 static int by_name(const void *pa, const void *pb) {
   const CTUI_WM_AUTOSTART *a = pa, *b = pb;
-  return strcasecmp(a->name, b->name);
+  int c = strcasecmp(a->name, b->name);
+  return c ? c : strcmp(a->file, b->file); /* one Name, two files */
 }
 
 /* dir's .desktop files into the list: user ones first, a system one only

@@ -199,7 +199,10 @@ static int busier(const void *a, const void *b) {
   if (x->cpu != y->cpu) {
     return x->cpu < y->cpu ? 1 : -1;
   }
-  return (x->rss < y->rss) - (x->rss > y->rss);
+  if (x->rss != y->rss) {
+    return (x->rss < y->rss) - (x->rss > y->rss);
+  }
+  return (x->pid > y->pid) - (x->pid < y->pid);
 }
 
 static void dump(TOP_UI *ui, const CTUI_WM_TOP *t, int nprocs) {

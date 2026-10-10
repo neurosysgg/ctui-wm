@@ -142,28 +142,30 @@ int ctui_wm_charset_from_utf8(const char *charset, const char *s, size_t n,
     ctui_buf_add(out, s, n);
     return name[0] ? -1 : 0;
   }
-  char buf[4096];
-  char *in = (char *)s;
-  size_t left = n;
-  while (left > 0) {
-    char *o = buf;
-    size_t room = sizeof buf;
-    size_t r = iconv(cd, &in, &left, &o, &room);
-    int e = errno;
-    ctui_buf_add(out, buf, (size_t)(o - buf));
-    if (r != (size_t)-1 || e == E2BIG) {
-      continue;
+  /* a character at a time: one the charset lacks fails with EILSEQ in
+   * glibc, but musl writes '*' for it and counts an irreversible
+   * conversion -- either way it becomes '?' (as does bad UTF-8) */
+  char buf[64];
+  for (size_t i = 0; i < n;) {
+    unsigned char c = (unsigned char)s[i];
+    size_t len = c < 0x80       ? 1
+                 : c >> 5 == 6  ? 2
+                 : c >> 4 == 14 ? 3
+                 : c >> 3 == 30 ? 4
+                                : 1;
+    size_t k = 1;
+    while (k < len && i + k < n && ((unsigned char)s[i + k] & 0xc0) == 0x80) {
+      k++;
     }
-    /* EILSEQ: a character it can't write (or bad UTF-8); EINVAL: a
-     * sequence cut off at the end. Either way one character is skipped. */
-    ctui_buf_add(out, "?", 1);
-    if (e != EILSEQ) {
-      break;
+    char *in = (char *)s + i, *o = buf;
+    size_t left = k, room = sizeof buf;
+    size_t r = k == len ? iconv(cd, &in, &left, &o, &room) : (size_t)-1;
+    if (r == 0 && left == 0) {
+      ctui_buf_add(out, buf, (size_t)(o - buf));
+    } else {
+      ctui_buf_add(out, "?", 1);
     }
-    do {
-      in++;
-      left--;
-    } while (left > 0 && ((unsigned char)*in & 0xc0) == 0x80);
+    i += k;
   }
   char *o = buf;
   size_t room = sizeof buf;

@@ -55,7 +55,9 @@ static int wanted(CTUI_WM_LOOK_KIND kind, const char *dir) {
 }
 
 static int cmp(const void *a, const void *b) {
-  return strcasecmp(*(char *const *)a, *(char *const *)b);
+  const char *x = *(char *const *)a, *y = *(char *const *)b;
+  int c = strcasecmp(x, y);
+  return c ? c : strcmp(x, y);
 }
 
 char **ctui_wm_look_themes(CTUI_WM_LOOK_KIND kind) {

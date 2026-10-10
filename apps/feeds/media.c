@@ -123,7 +123,8 @@ typedef struct {
 
 static int by_use(const void *a, const void *b) {
   const ENTRY *x = a, *y = b;
-  return (x->used > y->used) - (x->used < y->used);
+  return x->used != y->used ? (x->used > y->used) - (x->used < y->used)
+                            : strcmp(x->name, y->name);
 }
 
 /* a download's file name: 16 hex digits, then '-' */

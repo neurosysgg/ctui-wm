@@ -319,9 +319,11 @@ static void test_logind(void) {
   CTUI_TEST_ASSERT(bus_fake_logged(&f, "logind", "0 delay(s) still held", 6000),
                    "and sleep went on");
   pid = w.lock_pid;
-  kill(pid, SIGTERM);
-  waitpid(pid, &status, 0);
-  ctui_wm_idle_reaped(&w, pid, status);
+  if (pid > 0) { /* never kill(0): the whole process group */
+    kill(pid, SIGTERM);
+    waitpid(pid, &status, 0);
+    ctui_wm_idle_reaped(&w, pid, status);
+  }
 
   /* the session's Lock signal, when we're in a session at all */
   bus_fake_settle(&f, 100);
@@ -330,9 +332,11 @@ static void test_logind(void) {
     CTUI_TEST_ASSERT(bus_fake_until(&f, locker_up, &w, 3000),
                      "`loginctl lock-session`: the locker runs");
     pid = w.lock_pid;
-    kill(pid, SIGTERM);
-    waitpid(pid, &status, 0);
-    ctui_wm_idle_reaped(&w, pid, status);
+    if (pid > 0) {
+      kill(pid, SIGTERM);
+      waitpid(pid, &status, 0);
+      ctui_wm_idle_reaped(&w, pid, status);
+    }
   }
   ctui_wm_idle_close(&w);
   CTUI_TEST_ASSERT(w.delay_fd < 0 && !w.bus, "closed: nothing held");

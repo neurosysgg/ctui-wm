@@ -203,7 +203,7 @@ static void test_bus(void) {
   /* UPower and powerdevil gone: nothing to show, the block is logind's */
   ctui_wm_battery_set_block(&b, 1);
   bus_fake_logged(&f, "upower", "AddInhibition 5", 3000);
-  kill(bus_fake_pid(&f, "upower"), SIGTERM);
+  bus_fake_signal(&f, "upower", SIGTERM);
   CTUI_TEST_ASSERT(bus_fake_until(&f, no_daemon, &b, 3000),
                    "the daemons gone: their state dropped, logind next");
   CTUI_TEST_ASSERT(bus_fake_run(&f, "logind", "org.freedesktop.login1", NULL) ==

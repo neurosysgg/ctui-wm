@@ -231,7 +231,13 @@ static int by_fit(const void *a, const void *b) {
   if (x->how != y->how) {
     return y->how - x->how;
   }
-  return (x->l.used < y->l.used) - (x->l.used > y->l.used);
+  if (x->l.used != y->l.used) {
+    return (x->l.used < y->l.used) - (x->l.used > y->l.used);
+  }
+  /* never used (imported ones): by name, then the store's id (qsort
+   * isn't stable) */
+  int c = strcmp(x->l.user ? x->l.user : "", y->l.user ? y->l.user : "");
+  return c ? c : strcmp(x->l.id ? x->l.id : "", y->l.id ? y->l.id : "");
 }
 
 int ctui_wm_moz_pass_find(const char *origin, const char *action,

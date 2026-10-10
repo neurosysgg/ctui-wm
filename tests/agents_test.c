@@ -660,9 +660,15 @@ static void test_pk_bus(void) {
   CTUI_WM_PKAGENT agent = {0};
   g_pk = &agent;
   g_pk_prompts = &prompts;
-  CTUI_TEST_ASSERT(ctui_wm_pkagent_start(&agent, f.bus, &prompts) == 0,
-                   "the agent exported");
-  if (!bus_fake_until(&f, pk_registered, NULL, 3000)) {
+  /* polkit's subject is our login session: none in a container or a
+   * chroot (musl-check), and then the agent doesn't start */
+  char *session = NULL;
+  int in_session = ctui_wm_bus_login_session(f.bus, &session) >= 0;
+  free(session);
+  CTUI_TEST_ASSERT((ctui_wm_pkagent_start(&agent, f.bus, &prompts) == 0) ==
+                       in_session,
+                   "the agent exported (in a login session: %d)", in_session);
+  if (!in_session || !bus_fake_until(&f, pk_registered, NULL, 3000)) {
     /* polkit's subject is our login session: none here (a container) */
     printf("  -- no login session: polkit's agent not registered, "
            "skipped\n");
@@ -714,7 +720,7 @@ static void test_pk_bus(void) {
                        bus_fake_until(&f, pk_gone, NULL, 3000),
                    "polkitd cancelled: the prompt gone");
 
-  kill(bus_fake_pid(&f, "polkit"), SIGTERM);
+  bus_fake_signal(&f, "polkit", SIGTERM);
   bus_fake_settle(&f, 100);
   CTUI_TEST_ASSERT(!agent.owner && !agent.registered,
                    "polkitd gone: the agent waits for it");

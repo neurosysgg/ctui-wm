@@ -117,7 +117,9 @@ static void test_stdio(void) {
   ctui_wm_spawn(&s, &p);
   CTUI_TEST_ASSERT(read(p.out, buf, 1) < 0 && errno == EAGAIN,
                    "NONBLOCK: our reading end doesn't block");
-  kill(p.pid, SIGTERM);
+  if (p.pid > 0) {
+    kill(p.pid, SIGTERM);
+  }
   CTUI_TEST_ASSERT(ctui_wm_spawn_wait(&p, -1) == 128 + SIGTERM,
                    "a signal's end is 128 + it");
 }

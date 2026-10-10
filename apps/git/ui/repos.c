@@ -56,8 +56,13 @@ void ctui_wm_git_tilde(const char *in, char *out, size_t cap) {
   }
 }
 
+/* by name, any case; one name under two roots by path (qsort isn't
+ * stable) */
 static int repo_cmp(const void *a, const void *b) {
-  return strcasecmp(((const REPO *)a)->name, ((const REPO *)b)->name);
+  const REPO *x = a, *y = b;
+  int c = strcasecmp(x->name, y->name);
+  c = c ? c : strcmp(x->name, y->name);
+  return c ? c : strcmp(x->path ? x->path : "", y->path ? y->path : "");
 }
 
 static void loader_next(GIT_UI *ui, int slot);

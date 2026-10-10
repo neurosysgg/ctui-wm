@@ -225,6 +225,14 @@ static ZONE child_start(const char *dir, RUNNER run, const char *arg, int cols,
   return z;
 }
 
+/* a signal to the zone's child; nothing if it never started (never
+ * kill(-1): every process of ours) */
+static void zone_kill(const ZONE *z, int sig) {
+  if (z->pid > 0) {
+    kill(z->pid, sig);
+  }
+}
+
 static ZONE zone_start(const char *zone, int cols, int rows) {
   return child_start(zone, run_zone, zone, cols, rows);
 }
@@ -232,6 +240,9 @@ static ZONE zone_start(const char *zone, int cols, int rows) {
 /* the zone's exit status within 5 s (drawing meanwhile), -1 if it's
  * still running then (killed) */
 static int zone_wait(ZONE *z) {
+  if (z->pid <= 0) {
+    return -1;
+  }
   for (int i = 0; i < 250; i++) {
     int status;
     if (waitpid(z->pid, &status, WNOHANG) == z->pid) {
@@ -239,7 +250,7 @@ static int zone_wait(ZONE *z) {
     }
     drain(z, 20);
   }
-  kill(z->pid, SIGKILL);
+  zone_kill(z, SIGKILL);
   waitpid(z->pid, NULL, 0);
   return -1;
 }
@@ -272,14 +283,14 @@ static void test_bar(void) {
   /* moved and resized by the supervisor: the file first, then a
    * SIGWINCH (kitty's, or the supervisor's nudge) */
   write_text(ctui_wm_zone_box_path("T-1", "bar"), "1280x36@1\n");
-  kill(z.pid, SIGWINCH);
+  zone_kill(&z, SIGWINCH);
   CTUI_TEST_ASSERT(await_asked(&z, bg, 2) == 0,
                    "a new box: the bar's image drawn again");
-  kill(z.pid, SIGWINCH);
+  zone_kill(&z, SIGWINCH);
   drain(&z, 300);
   CTUI_TEST_ASSERT(asked(bg) == 2, "a resize with the same box: not again");
 
-  kill(z.pid, SIGTERM);
+  zone_kill(&z, SIGTERM);
   CTUI_TEST_ASSERT(zone_wait(&z) == 0, "SIGTERM: it ends, cleanly");
   zone_close(&z);
 }
@@ -292,11 +303,11 @@ static void test_reexec(void) {
                             NULL};
   int before = asked(bg);
   CTUI_TEST_ASSERT(await_asked(&z, bg, before + 1) == 0, "the bar again");
-  kill(z.pid, SIGWINCH);
+  zone_kill(&z, SIGWINCH);
   drain(&z, 300);
   CTUI_TEST_ASSERT(asked(bg) == before + 1,
                    "the file's box from the start: a resize changes nothing");
-  kill(z.pid, SIGUSR2);
+  zone_kill(&z, SIGUSR2);
   CTUI_TEST_ASSERT(zone_wait(&z) == 42, "SIGUSR2: it ends wanting a re-exec");
   zone_close(&z);
 }
@@ -350,7 +361,7 @@ static void test_widget_popup(void) {
   z = child_start("wpopup", run_wpopup, "nope", 60, 6);
   CTUI_TEST_ASSERT(await_text(&z, "no widget T-1/nope/0", 1) == 0,
                    "a widget that isn't there: the popup says so");
-  kill(z.pid, SIGTERM);
+  zone_kill(&z, SIGTERM);
   zone_wait(&z);
   zone_close(&z);
 }
@@ -450,13 +461,13 @@ static void test_vms(void) {
                            0 &&
                        heard("\"argv\":[\"ctui-vms\"]"),
                    "a click: ctui-vms in a tab, asked of the supervisor");
-  kill(z.pid, SIGTERM);
+  zone_kill(&z, SIGTERM);
   zone_wait(&z);
   zone_close(&z);
   z = zone_start("novms", 60, 1);
   CTUI_TEST_ASSERT(await_text(&z, "no libvirt", 1) == 0,
                    "a uri libvirt can't open: said");
-  kill(z.pid, SIGTERM);
+  zone_kill(&z, SIGTERM);
   zone_wait(&z);
   zone_close(&z);
 }

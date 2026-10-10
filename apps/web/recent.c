@@ -187,22 +187,33 @@ int ctui_wm_web_recent_add(CTUI_WM_WEB_RECENT *r, const char *url,
   return save(r);
 }
 
+/* a page and where it came from: the jar's before the imported ones */
+typedef struct {
+  CTUI_WM_WEB_RECENT_PAGE p;
+  int at;
+} SLOT;
+
+/* newest first; a tie (an import has many pages a second) in arrival
+ * order, so the jar's title wins the dedup (qsort isn't stable) */
 static int newest_first(const void *a, const void *b) {
-  const CTUI_WM_WEB_RECENT_PAGE *x = a, *y = b;
-  return (x->when < y->when) - (x->when > y->when);
+  const SLOT *x = a, *y = b;
+  if (x->p.when != y->p.when) {
+    return (x->p.when < y->p.when) - (x->p.when > y->p.when);
+  }
+  return (x->at > y->at) - (x->at < y->at);
 }
 
 int ctui_wm_web_recent_merge(CTUI_WM_WEB_RECENT *r,
                              const CTUI_WM_WEB_RECENT_PAGE *in, int n) {
   load(r);
-  CTUI_WM_WEB_RECENT_PAGE *all =
-      malloc(sizeof *all * (size_t)(r->n + (n > 0 ? n : 0) + 1));
+  SLOT *all = malloc(sizeof *all * (size_t)(r->n + (n > 0 ? n : 0) + 1));
   if (!all) {
     return -1;
   }
   int k = 0, bad = 0;
   for (int i = 0; i < r->n; i++) {
-    all[k++] = r->p[i]; /* taken over */
+    all[k] = (SLOT){r->p[i], k}; /* taken over */
+    k++;
   }
   r->n = 0;
   for (int i = 0; i < n; i++) {
@@ -215,15 +226,16 @@ int ctui_wm_web_recent_merge(CTUI_WM_WEB_RECENT *r,
       bad |= !u || !tt;
       continue;
     }
-    all[k++] = (CTUI_WM_WEB_RECENT_PAGE){in[i].when, u, tt};
+    all[k] = (SLOT){{in[i].when, u, tt}, k};
+    k++;
   }
   qsort(all, (size_t)k, sizeof *all, newest_first);
   for (int i = 0; i < k; i++) {
-    if (r->n < CTUI_WM_WEB_RECENT_MAX && find(r, all[i].url) < 0) {
-      r->p[r->n++] = all[i];
+    if (r->n < CTUI_WM_WEB_RECENT_MAX && find(r, all[i].p.url) < 0) {
+      r->p[r->n++] = all[i].p;
     } else {
-      free(all[i].url);
-      free(all[i].title);
+      free(all[i].p.url);
+      free(all[i].p.title);
     }
   }
   free(all);

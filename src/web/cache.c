@@ -186,8 +186,9 @@ typedef struct {
 } ENTRY;
 
 static int by_use(const void *a, const void *b) {
-  long long x = ((const ENTRY *)a)->used, y = ((const ENTRY *)b)->used;
-  return x < y ? -1 : x > y;
+  const ENTRY *p = a, *q = b;
+  long long x = p->used, y = q->used;
+  return x != y ? (x < y ? -1 : 1) : strcmp(p->name, q->name);
 }
 
 int ctui_wm_cache_trim(const char *dir, long long cap) {

@@ -25,7 +25,9 @@ typedef struct {
 
 static int iso_newer(const void *a, const void *b) {
   const ISO *x = a, *y = b;
-  return x->mtime < y->mtime ? 1 : x->mtime > y->mtime ? -1 : 0;
+  return x->mtime < y->mtime   ? 1
+         : x->mtime > y->mtime ? -1
+                               : strcmp(x->path, y->path); /* copies */
 }
 
 /* the *.iso files in dir, into isos (up to cap) */

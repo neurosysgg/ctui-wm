@@ -1,0 +1,99 @@
+#!/bin/sh
+# make musl-check: the whole tree built on musl (Alpine edge, BUS=basu:
+# no libsystemd there) and its suites run, without root and without a VM.
+# An Alpine root of its own (apk.static in a user namespace, kept in
+# $XDG_CACHE_HOME/ctui-wm-vmhost/musl-root, so only what changed
+# recompiles) gets the working tree copied in; the build fails on any
+# compiler warning (the suites' sources too), the suites run as an ordinary uid (a nested user
+# namespace: as root the permission tests would pass for the wrong
+# reason).
+#
+#   tools/musl-check [--no-tests] [T=NAME] [MAKE ARGS...]
+#
+# MUSL_ROOT=DIR another root; MUSL_FRESH=1 makes it anew; MUSL_UDSP=DIR
+# c-µdsp from a checkout (`make UDSP_DIR=` there).
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/.." && pwd)
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/ctui-wm-vmhost
+
+if [ "$(id -u)" != 0 ]; then
+  exec unshare -rm "$0" "$@"
+fi
+# shellcheck source=tools/vmhost/alpine.sh
+. "$here/vmhost/alpine.sh"
+
+tests=1
+if [ "${1:-}" = --no-tests ]; then
+  tests=0
+  shift
+fi
+root=${MUSL_ROOT:-$cache/musl-root}
+
+# the build's libraries; then what the suites call (dbus-daemon and the
+# python fakes, git, zsh for the launcher's completion, libvirt's test
+# driver)
+pkgs="alpine-base build-base pkgconf linux-headers bash
+  wayland-dev wayland-protocols basu-dev freetype-dev fontconfig-dev
+  libxkbcommon-dev linux-pam-dev pipewire-dev libsndfile-dev libvirt-dev
+  libxml2-dev libarchive-dev mbedtls-dev zlib-dev nss-dev sqlite-dev
+  libpng-dev libjpeg-turbo-dev libwebp-dev giflib-dev librsvg-dev
+  dbus python3 py3-dbus py3-gobject3 git zsh libvirt-client font-dejavu
+  util-linux-misc setpriv"
+if [ "${MUSL_FRESH:-}" = 1 ] || [ ! -e "$root/usr/bin/cc" ]; then
+  log "a musl root in $root"
+  rm -rf "$root"
+  mkdir -p "$root"
+fi
+# shellcheck disable=SC2086 # a list of packages
+apk_add "$root" $pkgs
+log "copying the working tree"
+copy_tree "$repo" "$root/src"
+if [ -n "${MUSL_UDSP:-}" ]; then
+  rm -rf "$root/udsp"
+  copy_tree "$(cd "$MUSL_UDSP" && pwd)" "$root/udsp"
+  set -- UDSP_DIR=/udsp "$@"
+fi
+musl=$(in_root "$root" sh -c 'ldd --version 2>&1 | head -1' || true)
+log "building ($musl)"
+# shellcheck disable=SC2016 # expanded inside
+in_root "$root" sh -c 'cd /src && make -j"$(nproc)" BUS=basu all tests "$@" \
+  > /tmp/musl-build.log 2>&1' sh "$@" || true
+grep -E "warning:|error:" "$root/tmp/musl-build.log" >&2 || true
+warnings=$(grep -c "warning:" "$root/tmp/musl-build.log" || true)
+errors=$(grep -c "error:" "$root/tmp/musl-build.log" || true)
+if [ ! -x "$root/src/ctui-wm" ] || [ "$errors" != 0 ]; then
+  unmount_root "$root"
+  log "the build failed ($errors errors): $root/tmp/musl-build.log"
+  exit 1
+fi
+if [ "$warnings" != 0 ]; then
+  unmount_root "$root"
+  log "$warnings warnings: $root/tmp/musl-build.log"
+  exit 1
+fi
+log "built warning-free"
+rc=0
+if [ "$tests" = 1 ]; then
+  log "the suites, as uid 1000"
+  # A nested user namespace whose uid 1000 is ours outside (it owns the
+  # tree); made before the chroot (the kernel refuses one from inside),
+  # its capabilities kept for the chroot, then all dropped
+  # a name for uid 1000 (dbus-daemon's EXTERNAL auth looks it up)
+  grep -q '^build:' "$root/etc/passwd" ||
+    echo 'build:x:1000:1000:build:/tmp:/bin/sh' >> "$root/etc/passwd"
+  grep -q '^build:' "$root/etc/group" || echo 'build:x:1000:' >> "$root/etc/group"
+  mount_root "$root"
+  # ... and a pid namespace of their own: whatever a suite signals stays
+  # in there
+  unshare -U --map-user=1000 --map-group=1000 --keep-caps \
+    -m --pid --fork --mount-proc="$root/proc" \
+    chroot "$root" /bin/setpriv --inh-caps=-all --ambient-caps=-all \
+    --bounding-set=-all \
+    /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/tmp \
+    sh -c 'set -o pipefail; cd /src && make BUS=basu test "$@" 2>&1 | grep -v "^cc "' sh "$@" ||
+    rc=$?
+fi
+unmount_root "$root"
+exit $rc

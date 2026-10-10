@@ -133,6 +133,9 @@ make lint                              # clang warnings + analyzer + cppcheck vs
                                        # clang-format --dry-run; ruff (ruff.toml), shellcheck -S warning,
                                        # phpstan (remote/) -- each skipped when not installed
 make check                             # SAN=1 test, then the -O2 build + test, then lint (~2.5 min)
+make musl-check                        # the tree on musl (Alpine edge, BUS=basu) in a rootless Alpine root:
+                                       # warning-free build, suites as uid 1000 (tools/musl-check; first run
+                                       # ~3 min, then incremental; MUSL_UDSP=../c-µdsp for a c-µdsp checkout)
 make COV=1 coverage [T=NAME]           # clang coverage of the suites per module (tools/coverage.py
                                        # --files/--under; HTML in build/cov/html/)
 make format                            # clang-format -i our sources (.clang-format: ctui's + whole string literals)

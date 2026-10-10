@@ -274,7 +274,7 @@ static void test_bus(void) {
   snprintf(path, sizeof path, "%s/intel_backlight/brightness", dir);
   put(path, "300\n");
   setenv("CTUI_WM_DDCUTIL", "/bin/true", 1);
-  kill(bus_fake_pid(&f, "upower"), SIGTERM);
+  bus_fake_signal(&f, "upower", SIGTERM);
   CTUI_TEST_ASSERT(bus_fake_until(&f, has_not, "DELL", 3000) && !br.owner,
                    "powerdevil gone: its displays dropped");
   long now = now_ms();

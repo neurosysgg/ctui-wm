@@ -157,7 +157,7 @@ static void test_bus(void) {
           g_menu.open && strstr(g_menu.title, "Steam"),
       "an item without Activate (libayatana): its menu instead");
 
-  kill(bus_fake_pid(&f, "sni_item"), SIGTERM);
+  bus_fake_signal(&f, "sni_item", SIGTERM);
   CTUI_TEST_ASSERT(bus_fake_until(&f, has_not, "Fake #1", 3000) &&
                        strstr(g_json, "Steam"),
                    "an item gone: dropped, the other stays");

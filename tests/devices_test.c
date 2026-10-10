@@ -178,7 +178,7 @@ static void test_bus(void) {
           ctui_wm_devices_command(&dv, "format", UD_BLOCK "sdc1") == -1,
       "an unknown volume or action: refused");
 
-  kill(bus_fake_pid(&f, "udisks"), SIGTERM);
+  bus_fake_signal(&f, "udisks", SIGTERM);
   CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"loaded\":false", 3000) &&
                        strstr(g_json, "\"volumes\":[]"),
                    "udisks gone: nothing listed (%s)", g_json);

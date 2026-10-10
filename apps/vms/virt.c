@@ -225,7 +225,8 @@ int ctui_wm_vms_refresh(CTUI_WM_VMS *v) {
 
 static int net_by_name(const void *a, const void *b) {
   const CTUI_WM_VMS_NET *x = a, *y = b;
-  return strcasecmp(x->info.name, y->info.name);
+  int c = strcasecmp(x->info.name, y->info.name);
+  return c ? c : strcmp(x->info.name, y->info.name);
 }
 
 int ctui_wm_vms_refresh_nets(CTUI_WM_VMS *v) {
@@ -270,7 +271,8 @@ int ctui_wm_vms_refresh_nets(CTUI_WM_VMS *v) {
 
 static int pool_by_name(const void *a, const void *b) {
   const CTUI_WM_VMS_POOL *x = a, *y = b;
-  return strcasecmp(x->name, y->name);
+  int c = strcasecmp(x->name, y->name);
+  return c ? c : strcmp(x->name, y->name);
 }
 
 int ctui_wm_vms_refresh_pools(CTUI_WM_VMS *v) {

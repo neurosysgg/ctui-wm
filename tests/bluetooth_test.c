@@ -261,7 +261,7 @@ static void test_bus(void) {
           !strstr(g_json, "\"connected\""),
       "switched off: nothing connected (%s)", g_json);
 
-  kill(bus_fake_pid(&f, "bluez"), SIGTERM);
+  bus_fake_signal(&f, "bluez", SIGTERM);
   CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"adapter\":null", 3000) &&
                        !bt.loaded,
                    "bluez gone: no adapter (%s)", g_json);

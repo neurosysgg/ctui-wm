@@ -386,7 +386,11 @@ static int by_score(const void *pa, const void *pb) {
     return b->score - a->score;
   }
   int c = strcasecmp(a->label, b->label);
-  return c ? c : strcmp(a->label, b->label);
+  c = c ? c : strcmp(a->label, b->label);
+  /* two apps of one name: a total order (qsort isn't stable) */
+  c = c ? c : (a->kind > b->kind) - (a->kind < b->kind);
+  c = c ? c : strcmp(a->insert ? a->insert : "", b->insert ? b->insert : "");
+  return c ? c : (a->app > b->app) - (a->app < b->app);
 }
 
 static int has_prefix_ci(const char *s, const char *prefix) {

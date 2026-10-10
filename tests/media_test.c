@@ -137,7 +137,7 @@ static void test_bus(void) {
           ctui_wm_media_action(&m, "org.mpris.MediaPlayer2.nope", "play") == -1,
       "stopped; an unknown action or player refused");
 
-  kill(bus_fake_pid(&f, "mpris_player"), SIGTERM);
+  bus_fake_signal(&f, "mpris_player", SIGTERM);
   CTUI_TEST_ASSERT(bus_fake_until(&f, has_not, "Fake Player", 3000) &&
                        strstr(g_json, "\"identity\":\"Other\""),
                    "a player gone: dropped, the other stays");

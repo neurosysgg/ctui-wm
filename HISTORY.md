@@ -1914,6 +1914,46 @@ Estimate: a session each.
 
 ## Session log
 
+Session 188, then (2026-10-10): **step 2, a musl build** (`make
+musl-check`, tools/musl-check): the whole tree in an Alpine edge root of
+its own (apk.static in a user namespace, tools/vmhost/alpine.sh shared
+with tools/vmhost/build; kept in ~/.cache/ctui-wm-vmhost/musl-root, so
+only what changed recompiles: ~3 min the first time), BUS=basu, failing
+on any warning (a new `make tests`: the suites' sources too), then the
+suites as uid 1000 (a nested user namespace made before the chroot, its
+capabilities dropped with setpriv, a pid namespace of its own). 107
+suites (the Rust-backed ones need cargo), 5547 assertions, all pass;
+skipped there: the polkit agent (no login session), wayland_test (no
+sway). What musl found:
+- **iconv**: musl writes '*' for a character the target charset lacks
+  and counts an irreversible conversion; glibc fails with EILSEQ. A
+  search URL in a site's charset had '*' where '?' was meant
+  (ctui_wm_charset_from_utf8() now converts a character at a time and
+  takes either as "lacks it").
+- **qsort**: musl's is smoothsort, not stable; glibc's merge sort keeps
+  ties in order. The markup frames' comparator had ties (a table row's
+  cells), so musl drew the rows' frames in another order; it's a total
+  order now. A subagent audited every other comparator: nine visible
+  sorts got tie-breaks (start menu's Frequent, launcher candidates, git
+  repos, autostart entries, ISOs, ctui-files' preview, ctui-top's dump,
+  the password picker, recent pages -- the jar's before an import's on a
+  tie) and five minor ones (cache trims, libvirt names, look names).
+  tools/screens.py: only the preview's B.txt/b.txt and settings' two
+  "User folders update" entries changed order (now as the file list's).
+- **busybox awk**: gsub's backslashes differ from gawk's, so
+  gen/qjs_prelude.h came out broken (sed now; the header depends on the
+  Makefile too).
+- **fortify-headers** (Alpine): cookies.c's malloc of an int count
+  (`> 0` now); c-udsp's spectrogram scroll through a row pointer (a
+  change in ../c-µdsp, uncommitted, for the user to OK:
+  `MUSL_UDSP=../c-µdsp make musl-check` until then).
+- **names**: musl's unistd.h declares encrypt(); two suites had a helper
+  of that name (sdr_encrypt now).
+- Test robustness: dbus-daemon needs a passwd entry for its uid; a failed
+  fake made a suite `kill(-1)` / `kill(0)` -- bus_fake_signal() and
+  guards everywhere now (pid <= 0 never signalled), the suites' own pid
+  namespace in musl-check.
+
 Session 188, later (2026-10-10): **step 1's rest** (after 64a53dd).
 - **tests/superbus_test.c**: the supervisor whole -- ctui_wm_super_run()
   in a child, its main loop and the services' glue -- against every

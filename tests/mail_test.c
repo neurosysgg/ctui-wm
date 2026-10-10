@@ -315,7 +315,7 @@ static void test_profile(void) {
 
 /* s encrypted with the open database's SDR key, base64 without line
  * breaks, into a new string */
-static char *encrypt(const char *s) {
+static char *sdr_encrypt(const char *s) {
   SECItem keyid = {siBuffer, NULL, 0};
   SECItem in = {siBuffer, (unsigned char *)s, (unsigned)strlen(s)};
   SECItem out = {siBuffer, NULL, 0};
@@ -373,7 +373,7 @@ static int make_profile(const char *dir, const char *pw) {
                                 "{\"nextId\":6,\"version\":3,\"logins\":[");
     rc = 0;
     for (size_t i = 0; i < sizeof l / sizeof *l; i++) {
-      char *u = encrypt(l[i][2]), *p = encrypt(l[i][3]);
+      char *u = sdr_encrypt(l[i][2]), *p = sdr_encrypt(l[i][3]);
       if (!u || !p) {
         rc = -1;
       } else {

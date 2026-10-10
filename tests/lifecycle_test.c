@@ -896,7 +896,9 @@ static void test_crashes(SUPER *sv) {
   pid_t was = t->pid;
   t->started_ms -= 6000;
   t->crashes = 2;
-  kill(t->pid, SIGTERM);
+  if (t->pid > 0) { /* never kill(0) or kill(-1) */
+    kill(t->pid, SIGTERM);
+  }
   CTUI_TEST_ASSERT(await_exit(sv, &t->pid) == 0, "term's exit reaped");
   now = ctui_wm_super_now_ms();
   CTUI_TEST_ASSERT(t->crashes == 0 && t->respawn_at_ms - now <= 200 &&
