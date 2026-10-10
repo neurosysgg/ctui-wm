@@ -1914,6 +1914,44 @@ Estimate: a session each.
 
 ## Session log
 
+Session 188, later (2026-10-10): **step 1's rest** (after 64a53dd).
+- **tests/superbus_test.c**: the supervisor whole -- ctui_wm_super_run()
+  in a child, its main loop and the services' glue -- against every
+  bus fake at once (CTUI_WM_SYSTEM_BUS=session, pactl_fake as pactl, a
+  `kitten` stub, a scratch runtime dir, no Wayland), driven as the zones
+  do over its hub: each widget's snapshot and commands (battery profile,
+  brightness, the block; a WPA network's password through the prompt
+  popup's role; bluetooth, devices with automount and the plug-in note's
+  Safely remove, media, volume, notifications, klipper, the tray,
+  FileManager1, the chooser ending with no zone to show it), then a
+  reload without the services and a clean SIGTERM. src/super 34 -> 54 %.
+- **tests/wayland_test.c**: src/compositor's Wayland clients against a
+  headless sway of the suite's own (skipped without sway): outputs and
+  the hotplug watch (create_output, unplug), wlr-output-management
+  (scale 2 tested and applied, read back, a test-only change), the
+  clipboard both ways (wlsel serving, wlclip reading it, wlclip's own
+  pasted by a wlsel_get), the wlroots window list with a kitty window.
+  src/compositor 23 -> 69 %. Pumping these needs dispatch() after every
+  prepare() (prepare holds libwayland's read): the first draft hung.
+- **Screens**: tools/screens/lock-kitty.sh (the lock in a headless sway:
+  the preview with a PAM service that doesn't exist, so nothing is
+  checked, and the real ext-session-lock typed into but never submitted
+  -- no attempt can reach faillock; clock and date fixed strings),
+  tools/screens/vms.sh (ctui-vms on libvirt's test:///default: pages,
+  menus, dialogs, the new-machine form). plugins/lock 38 -> 76 %,
+  apps/vms 33 -> 63 % with them. zonerun_test runs the vms bar plugin
+  on test:///default (a click asks for ctui-vms in a tab; a bad uri says
+  "no libvirt"): plugins/vms 27 -> 91 %.
+- tests/bus_fake.h: the daemon and the fakes are the suite's children
+  with PR_SET_PDEATHSIG (a crashed suite left a dbus-daemon behind).
+- **Found and fixed**: outman.c leaked a configuration-head proxy per
+  enabled output on every apply (ASan, wayland_test; the protocol has no
+  destroy request, the proxies are freed after the configuration now).
+  **Found, noted in PLAN.md**: "Safely remove" while automount's Mount
+  is in flight skips that volume, so PowerOff is refused once.
+- All our code (suites only) 55.2 -> 57.1 %; 110 suites, 5675
+  assertions; `make check` clean.
+
 Session 188 (2026-10-10): **the code-quality round, step 1 continued:
 the DBus services and agents on a private bus inside the suites.**
 - **tests/bus_fake.h** (header-only): a dbus-daemon of the suite's own

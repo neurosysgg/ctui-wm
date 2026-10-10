@@ -31,11 +31,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
-#define BUS_FAKE_MAX 4
+#define BUS_FAKE_MAX 10
 
 typedef struct {
   char dir[64];
@@ -74,6 +75,7 @@ static inline void bus_fake_close(BUS_FAKE *f) {
   f->count = 0;
   if (f->daemon > 0) {
     kill(f->daemon, SIGTERM);
+    waitpid(f->daemon, NULL, 0);
     f->daemon = 0;
   }
   if (f->dir[0]) {
@@ -122,22 +124,39 @@ static inline int bus_fake_open(BUS_FAKE *f) {
           "<allow own=\"*\"/></policy></busconfig>\n",
           f->dir);
   fclose(c);
-  char cmd[256];
-  snprintf(cmd, sizeof cmd,
-           "dbus-daemon --config-file=%s --fork --print-address=1 "
-           "--print-pid=1",
-           conf);
-  FILE *p = popen(cmd, "r");
-  char addr[512] = "", pid[32] = "";
-  int ok = p && fgets(addr, sizeof addr, p) && fgets(pid, sizeof pid, p);
-  if (p) {
-    pclose(p);
+  /* our child, not a daemon of its own (--fork): a suite that crashes
+   * takes it along (PR_SET_PDEATHSIG), like its fakes */
+  int pipefd[2];
+  if (pipe(pipefd) != 0) {
+    bus_fake_close(f);
+    return -1;
   }
+  fflush(NULL);
+  pid_t pid = fork();
+  if (pid == 0) {
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
+    close(pipefd[0]);
+    char conf_arg[160], fd_arg[48];
+    snprintf(conf_arg, sizeof conf_arg, "--config-file=%s", conf);
+    snprintf(fd_arg, sizeof fd_arg, "--print-address=%d", pipefd[1]);
+    execlp("dbus-daemon", "dbus-daemon", conf_arg, "--nofork", fd_arg,
+           (char *)NULL);
+    _exit(127);
+  }
+  close(pipefd[1]);
+  char addr[512] = "";
+  FILE *p = pid > 0 ? fdopen(pipefd[0], "r") : NULL;
+  int ok = p && fgets(addr, sizeof addr, p);
+  if (p) {
+    fclose(p);
+  } else {
+    close(pipefd[0]);
+  }
+  f->daemon = pid;
   if (!ok) {
     bus_fake_close(f);
     return -1;
   }
-  f->daemon = (pid_t)atol(pid);
   addr[strcspn(addr, "\n")] = '\0';
   setenv("DBUS_SESSION_BUS_ADDRESS", addr, 1);
   if (sd_bus_open_user(&f->bus) < 0) {
@@ -251,6 +270,7 @@ static inline int bus_fake_run(BUS_FAKE *f, const char *name, const char *owned,
   fflush(NULL);
   pid_t pid = fork();
   if (pid == 0) {
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
     if (!freopen(log, "w", stdout) || dup2(1, 2) < 0) {
       _exit(127);
     }

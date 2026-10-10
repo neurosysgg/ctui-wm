@@ -436,6 +436,31 @@ static void test_overlays(void) {
   }
 }
 
+/* the vms plugin's bar (libvirt's test driver: a running guest "test"):
+ * a row per machine and the host's, a click asking the supervisor for
+ * ctui-vms in a tab; without libvirt it says so */
+static void test_vms(void) {
+  ZONE z = zone_start("vms", 60, 3);
+  CTUI_TEST_ASSERT(await_text(&z, "host", 1) == 0 &&
+                       await_text(&z, "test", 1) == 0,
+                   "the vms bar: the guest's row and the host's");
+  const char *click = "\x1b[<0;3;1M\x1b[<0;3;1m";
+  (void)!write(z.master, click, strlen(click));
+  CTUI_TEST_ASSERT(await_text(&z, "\"cmd\":\"app\",\"action\":\"tab\"", 0) ==
+                           0 &&
+                       heard("\"argv\":[\"ctui-vms\"]"),
+                   "a click: ctui-vms in a tab, asked of the supervisor");
+  kill(z.pid, SIGTERM);
+  zone_wait(&z);
+  zone_close(&z);
+  z = zone_start("novms", 60, 1);
+  CTUI_TEST_ASSERT(await_text(&z, "no libvirt", 1) == 0,
+                   "a uri libvirt can't open: said");
+  kill(z.pid, SIGTERM);
+  zone_wait(&z);
+  zone_close(&z);
+}
+
 int main(int argc, char **argv) {
   if (argc > 1 && strcmp(argv[1], "fake-kitty") == 0) {
     return kitty_fake_main(argc - 2, argv + 2);
@@ -456,6 +481,13 @@ int main(int argc, char **argv) {
   setenv("HOME", root, 1);
   unsetenv("WAYLAND_DISPLAY");
   mkdir(ctui_wm_runtime_dir(), 0700);
+  /* the plugins (vms.so) from the checkout: the zones run in dirs of
+   * their own */
+  char cwd[4096], plugins[4200];
+  if (getcwd(cwd, sizeof cwd)) {
+    snprintf(plugins, sizeof plugins, "%s/plugins", cwd);
+    setenv("CTUI_WM_PLUGIN_PATH", plugins, 1);
+  }
 
   /* the zones' kitty */
   snprintf(kitty_dir, sizeof kitty_dir, "%s/kitty", root);
@@ -488,7 +520,13 @@ int main(int argc, char **argv) {
              "    \"content\": { \"widget\": \"clock\" } },\n"
              "  \"free\": { \"rect\": { \"x\": \"0%\", \"y\": \"10%\", \"w\": "
              "\"20%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
-             "\"text\", \"text\": \"hi\" } }\n"
+             "\"text\", \"text\": \"hi\" } },\n"
+             "  \"vms\": { \"rect\": { \"x\": \"0%\", \"y\": \"30%\", \"w\": "
+             "\"40%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
+             "\"vms\", \"uri\": \"test:///default\", \"every\": 0.5 } },\n"
+             "  \"novms\": { \"rect\": { \"x\": \"0%\", \"y\": \"50%\", \"w\": "
+             "\"40%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
+             "\"vms\", \"uri\": \"nosuchdriver:///\" } }\n"
              "} } } }\n");
 
   g_hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, NULL);
@@ -498,6 +536,7 @@ int main(int argc, char **argv) {
   test_widget_popup();
   test_menu();
   test_overlays();
+  test_vms();
   ctui_wm_hub_close(g_hub);
   free(g_heard.s);
   free(g_drawn.s);

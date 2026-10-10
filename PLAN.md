@@ -47,16 +47,18 @@ Session 188: the DBus services and agents on a private bus inside the
 suites (tests/bus_fake.h, the tools/*_fake.py fakes, new kde_fake and
 pactl_fake): src/services 35 -> 86 %, src/agents 23 -> 80 %; a SaveFiles
 answer's out-of-bounds read in the chooser found by it and fixed.
+Later in 188: step 1 finished -- the supervisor whole against the fakes
+(tests/superbus_test.c), src/compositor in a headless sway
+(tests/wayland_test.c, an outman proxy leak fixed), the lock and ctui-vms
+as screen scripts, the vms bar in zonerun_test.
 
 ## Next
 
 The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
 **Next: the code-quality round** ("Code quality", agreed with the user
-in session 186, in its order: tests for the coverage holes -- src/super
-and src/zone done, the screens and the WM counted (session 187), the
-DBus services and agents (session 188); the lock, vms and src/compositor
-what's left, if wanted -- then a musl build, the lint baseline, then clang-tidy and idle fuzzing
+in session 186, in its order: tests for the coverage holes -- done
+(sessions 187-188) -- then a musl build, the lint baseline, then clang-tidy and idle fuzzing
 as one-off trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
 pile's ctui-web items in their order, ctui-parts p0.
 
@@ -1616,23 +1618,11 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 The round after session 186 (agreed, user), in this order:
 
-1. **Tests for the coverage holes** (`make COV=1 coverage`: 51 % of our
-   lines). Session 187: src/super 8 -> 34 % (tests/lifecycle_test.c,
-   kitty faked by tests/kitty_fake.h; what's left is mostly the DBus
-   services -- super_services/notify/devices/agents/clip: a private bus
-   in a suite, or left to the live checks -- and super.c's main loop),
-   src/zone 16 -> 80 % (tests/zonerun_test.c: a child on a pty per zone
-   or overlay); the screens counted (`make COV=1 coverage SCREENS=1`,
-   continuous profiles): apps/photo 55 %, apps/top 65 %; the WM scripted
-   in a headless river (tools/screens/wm-kitty.sh, tools/vkbd):
-   plugins/river 64 %. All code 49 -> 66 %. Session 188: the DBus
-   services and agents in their suites on a private bus
-   (tests/bus_fake.h): src/services 35 -> 86 % (idle's Wayland half the
-   rest), src/agents 23 -> 80 %. Left lowest: plugins/vms 27 %,
-   src/compositor 32 % (kwin/sway/outman/wlclip: a headless compositor),
-   apps/vms 34 %, plugins/lock 40 % (PAM; libvirt), src/super's DBus
-   glue (super_services/notify/devices/agents/clip: now cheap with
-   bus_fake.h); `make COV=1 coverage T=NAME` and `tools/coverage.py
+1. **Tests for the coverage holes**: done (sessions 187-188, HISTORY.md).
+   Suites only: all code 51 -> 57 %; with `SCREENS=1` 66 % (session 187,
+   before 188's additions). What's still low is what only a live session
+   reaches (KWin's bridge, PAM, real hardware) or screens that need
+   kitty's graphics; `make COV=1 coverage T=NAME` and `tools/coverage.py
    --files --under PATH` show which functions nothing runs. A suite's
    forked child that _exit()s writes its counts first (zonerun_test's
    child_exit()).
@@ -1655,6 +1645,11 @@ Also:
 - The suites log into the repo root's ctui.log and nothing ever clears
   it (2.7 GB by session 187, truncated by hand): tools/run_tests.sh could
   empty it per run, or give each suite its own in build/test/.
+- devices: "Safely remove" while a mount of the same drive is in flight
+  (automount right after a plug-in) skips that volume, so PowerOff is
+  refused (DeviceBusy, the error shown; a second click works). Seen in
+  tests/superbus_test.c (session 188). A remove could wait for the
+  drive's pending mounts first.
 - remote: Asset::address() without a '/' in the path builds
   `//v-HASHname` (no such asset today).
 - ruff and shellcheck installed (session 186, after the commit): `make

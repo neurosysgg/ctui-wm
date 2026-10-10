@@ -13,10 +13,11 @@ the checkout's (built first). A refactor that should change nothing shows
 "same" for every app; what differs is printed as a diff (text) or a count
 of pixels (PPM: tools/screens/ppm2png.py to look).
 
-APP: audio, audio-kitty, feeds, feeds-watcher, files, git, mail,
-photo-kitty, settings, top, web, wm-kitty (the window manager in a
-headless river) (default all; --no-kitty leaves out the ones needing
-sway or river, kitty and grim). --only "a b" runs only those cases
+APP: audio, audio-kitty, feeds, feeds-watcher, files, git, lock-kitty
+(the lock screen in a headless sway, PAM never asked), mail,
+photo-kitty, settings, top, vms (libvirt's test driver), web, wm-kitty
+(the window manager in a headless river) (default all; --no-kitty
+leaves out the ones needing sway or river, kitty and grim). --only "a b" runs only those cases
 of each app (the names in its script's C[...] table).
 
 The fixtures (tools/screens/fixtures.sh: feeds and web sites on
@@ -113,7 +114,9 @@ def servers_in(scratch):
 
 
 def app_binary(root, app):
-    return os.path.join(root, "ctui-" + app.split("-")[0])
+    name = app.split("-")[0]
+    # the lock screen is ctui-wm's (`ctui-wm lock`)
+    return os.path.join(root, "ctui-" + ("wm" if name == "lock" else name))
 
 
 def run_side(app, root, out, env):

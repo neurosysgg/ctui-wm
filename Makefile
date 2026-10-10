@@ -570,6 +570,7 @@ fuzz: $(FUZZ_BIN)
 # the loader and the zones against the real plugins
 $(BIN)/test-plugin_test $(BIN)/test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \
 		plugins/wiz.so
+$(BIN)/test-zonerun_test: plugins/vms.so
 $(BIN)/test-pix_plugin_test: plugins/pix.so
 $(BIN)/test-photo_plugin_test: plugins/photo.so
 

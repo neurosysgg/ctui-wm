@@ -529,6 +529,11 @@ int ctui_wm_outman_apply(CTUI_WM_OUTMAN *m, const CTUI_WM_OUTPUT_CFG *sets,
   struct zwlr_output_configuration_v1 *cfg =
       zwlr_output_manager_v1_create_configuration(m->manager, m->serial);
   zwlr_output_configuration_v1_add_listener(cfg, &CONFIG_LISTENER, m);
+  /* the configuration's heads: the protocol has no request to destroy
+   * them (they go with it), but their proxies are ours to free */
+  struct zwlr_output_configuration_head_v1 **chs =
+      calloc((size_t)m->view_count + 1, sizeof *chs);
+  int nch = 0;
   int vi = m->view_count;
   for (HEAD *hd = m->heads; hd; hd = hd->next) {
     const CTUI_WM_OUTHEAD *view = &m->view[--vi];
@@ -545,6 +550,7 @@ int ctui_wm_outman_apply(CTUI_WM_OUTMAN *m, const CTUI_WM_OUTPUT_CFG *sets,
     }
     struct zwlr_output_configuration_head_v1 *ch =
         zwlr_output_configuration_v1_enable_head(cfg, hd->obj);
+    chs[nch++] = ch;
     if (!c) {
       continue; /* as it is */
     }
@@ -591,6 +597,10 @@ int ctui_wm_outman_apply(CTUI_WM_OUTMAN *m, const CTUI_WM_OUTPUT_CFG *sets,
   }
   int answered = wait_for(m, &m->result) == 0;
   zwlr_output_configuration_v1_destroy(cfg);
+  for (int i = 0; i < nch; i++) {
+    wl_proxy_destroy((struct wl_proxy *)chs[i]);
+  }
+  free(chs);
   if (!answered) {
     snprintf(err, err_cap, "the compositor didn't answer");
     return -1;
