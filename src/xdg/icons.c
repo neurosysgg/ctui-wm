@@ -307,9 +307,8 @@ static const char *lookup(CTUI_WM_ICONS *ic, const char *kind, const char *a,
   ctui_buf_printf(&key, "%s\t%s\t%s", kind, a, b ? b : "");
   CTUI_WM_ICON *icon = find(ic, key.s);
   if (!icon) {
-    add(ic, key.s, NULL);
-    start_next(ic);
-    icon = find(ic, key.s);
+    icon = add(ic, key.s, NULL);
+    start_next(ic); /* sets paths, never moves the array */
   }
   free(key.s);
   return icon->path && icon->path[0] ? icon->path : NULL;

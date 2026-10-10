@@ -271,16 +271,16 @@ static void dump(TOP_UI *ui, const CTUI_WM_TOP *t, int nprocs) {
               sizeof e));
   }
   for (int i = 0; i < t->gpus.n; i++) {
-    const CTUI_WM_TOP_GPU *g = &t->gpus.gpu[i];
+    const CTUI_WM_TOP_GPU *gpu = &t->gpus.gpu[i];
     printf("gpu %s (%s): load %.0f%% memctl %.0f%% vram %s/%s %.0f°C "
            "%.1f/%.0f W %d/%d MHz fan %d%%\n",
-           g->name, g->kind, g->load, g->mem_load,
-           human(g->vram_used > 0 ? (unsigned long long)g->vram_used : 0, a,
+           gpu->name, gpu->kind, gpu->load, gpu->mem_load,
+           human(gpu->vram_used > 0 ? (unsigned long long)gpu->vram_used : 0, a,
                  sizeof a),
-           human(g->vram_total > 0 ? (unsigned long long)g->vram_total : 0, b,
-                 sizeof b),
-           g->temp_c, g->power_w, g->power_limit_w, g->clock_mhz,
-           g->mem_clock_mhz, g->fan_pct);
+           human(gpu->vram_total > 0 ? (unsigned long long)gpu->vram_total : 0,
+                 b, sizeof b),
+           gpu->temp_c, gpu->power_w, gpu->power_limit_w, gpu->clock_mhz,
+           gpu->mem_clock_mhz, gpu->fan_pct);
   }
   if (t->gpus.n) {
     printf("on a gpu:");

@@ -10,8 +10,8 @@ its target builds it with, the first line naming a source wins.
 
 The default run (`make lint`) compiles every source of ours (not ctui/ or
 c-udsp/: those are their own repos, linted there) with clang twice: its
-warnings (a second compiler's view of the build's -Wall -Wextra;
---analyze leaves most of them out) and its static analyzer, then
+warnings (a second compiler's view of the build's -Wall -Wextra, plus
+STRICT's; --analyze leaves most of them out) and its static analyzer, then
 clang-tidy (bugprone-* and cert-*, minus TIDY_QUIET's policy checks) and
 cppcheck (--enable=warning,portability, minus CPPCHECK_QUIET's policy
 kinds); either is skipped with a note when it isn't installed. A finding is keyed by file, message and
@@ -88,6 +88,12 @@ def ours(path):
 def run(argv):
     p = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True)
     return p.stdout + p.stderr  # clang-tidy's findings come on stdout
+
+
+# warnings for our sources only, beside the build's (ctui has some of
+# each, its own business): a local hiding another, a function that's
+# neither static nor declared in a header
+STRICT = ["-Wshadow", "-Wmissing-prototypes"]
 
 
 def findings(entries, compiler, extra):
@@ -257,7 +263,7 @@ def lint(args):
         entries = [e for e in entries
                    if any(e["file"].startswith(p.rstrip("/"))
                           for p in args.paths)]
-    counts, where = findings(entries, "clang", ["-fsyntax-only"])
+    counts, where = findings(entries, "clang", ["-fsyntax-only"] + STRICT)
     more, more_where = findings(entries, "clang", ["--analyze"])
     counts += more
     for key, lns in more_where.items():

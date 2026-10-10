@@ -277,9 +277,9 @@ int ctui_wm_clipboard_load(CTUI_WM_CLIPBOARD *c) {
   c->current = 0;
   /* oldest first, so the newest ends up on top */
   for (int i = items->count - 1; i >= 0; i--) {
-    const char *text = ctui_json_str(&items->items[i], "");
-    if (*text) {
-      push(c, text, strlen(text));
+    const char *str = ctui_json_str(&items->items[i], "");
+    if (*str) {
+      push(c, str, strlen(str));
     }
   }
   trim(c);

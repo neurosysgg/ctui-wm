@@ -110,8 +110,8 @@ void ctui_wm_photo_curves_paint(PHOTO_UI *ui, const PHOTO_BOX *b, int c) {
                         k * 255.0 / (w - 1));
     v = v < 0 ? 0 : v > 255 ? 255 : v;
     int yy = y + h - 1 - (int)lround(v * (h - 1) / 255);
-    int a = prev < 0 ? yy : prev, b = yy;
-    for (int r = a < b ? a : b; r <= (a < b ? b : a); r++) {
+    int from = prev < 0 ? yy : prev, to = yy;
+    for (int r = from < to ? from : to; r <= (from < to ? to : from); r++) {
       ctui_look_paint_px(ui->cv, x + k, r, INK[c]);
     }
     prev = yy;

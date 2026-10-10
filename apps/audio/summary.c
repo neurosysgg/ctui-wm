@@ -138,11 +138,11 @@ void ctui_wm_audio_summarize(CTUI_WM_AUDIO_ANALYSER *an, const float *x,
       int i = an->s0[k];
       v[k] = p[i] + (p[i + 1] - p[i]) * an->t[k];
     } else {
-      float m = p[an->s0[k]];
+      float peak = p[an->s0[k]];
       for (int i = an->s0[k] + 1; i < an->s1[k]; i++) {
-        m = p[i] > m ? p[i] : m;
+        peak = p[i] > peak ? p[i] : peak;
       }
-      v[k] = m;
+      v[k] = peak;
     }
   }
   spec_levels(v, spec);

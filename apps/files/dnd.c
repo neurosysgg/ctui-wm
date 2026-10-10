@@ -51,13 +51,13 @@ static void send_data(CTUI_WM_FILES_DND *d, CTUI_KITTY_DND c, const char *data,
   c.m = 1;
   for (size_t at = 0; at < len; at += DND_CHUNK / 4 * 3) {
     size_t n = len - at < DND_CHUNK / 4 * 3 ? len - at : DND_CHUNK / 4 * 3;
-    size_t len = ctui_util_base64_encode((const unsigned char *)data + at, n,
+    size_t enc = ctui_util_base64_encode((const unsigned char *)data + at, n,
                                          b64, sizeof b64);
     /* no '=' padding: the empty m=0 chunk comes last, and kitty only takes
      * padding at the very end (it's optional; chunks split on whole
      * 3-byte groups, so nothing else needs it) */
-    while (len && b64[len - 1] == '=') {
-      b64[--len] = '\0';
+    while (enc && b64[enc - 1] == '=') {
+      b64[--enc] = '\0';
     }
     send(d, c, b64);
   }

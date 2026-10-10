@@ -1084,8 +1084,8 @@ static void read_jar(CTUI_WM_COOKIES *c, long long now) {
     ck.value = strdup(f7[6]);
     ck.domain = strdup(dom);
     ck.path = strdup(f7[2]);
-    for (char *p = ck.domain; p && *p; p++) {
-      *p = (char)tolower((unsigned char)*p);
+    for (char *q = ck.domain; q && *q; q++) {
+      *q = (char)tolower((unsigned char)*q);
     }
     if (!ck.name || !ck.value || !ck.domain || !ck.path) {
       cookie_free(&ck);

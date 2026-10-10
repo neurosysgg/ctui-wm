@@ -228,19 +228,19 @@ int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now) {
     if (!date) {
       break;
     }
-    CTUI_WM_WEATHER_DAY *d = &w->day[w->day_count];
-    if (sscanf(date, "%d-%d-%d", &d->year, &d->month, &d->mday) != 3 ||
-        d->year < 1 || d->year > 9999 || d->month < 1 || d->month > 12 ||
-        d->mday < 1 || d->mday > 31) {
+    CTUI_WM_WEATHER_DAY *day = &w->day[w->day_count];
+    if (sscanf(date, "%d-%d-%d", &day->year, &day->month, &day->mday) != 3 ||
+        day->year < 1 || day->year > 9999 || day->month < 1 ||
+        day->month > 12 || day->mday < 1 || day->mday > 31) {
       continue;
     }
-    d->code = round_num(at(code, i), -1);
-    d->tmax = round_num(at(tmax, i), 0);
-    d->tmin = round_num(at(tmin, i), 0);
-    d->precip = round_num(at(rain, i), -1);
-    memset(d->rain, -1, sizeof d->rain);
-    for (int h = 0; h < 24; h++) {
-      d->mm[h] = d->temp[h] = NAN;
+    day->code = round_num(at(code, i), -1);
+    day->tmax = round_num(at(tmax, i), 0);
+    day->tmin = round_num(at(tmin, i), 0);
+    day->precip = round_num(at(rain, i), -1);
+    memset(day->rain, -1, sizeof day->rain);
+    for (int hr = 0; hr < 24; hr++) {
+      day->mm[hr] = day->temp[hr] = NAN;
     }
     w->day_count++;
   }
@@ -271,12 +271,12 @@ int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now) {
     if (p >= 0) {
       w->day[k].rain[hh] = (signed char)(p > 100 ? 100 : p);
     }
-    const CTUI_JSON *mm = at(amount, i), *temp = at(temps, i);
+    const CTUI_JSON *mm = at(amount, i), *deg = at(temps, i);
     if (mm && mm->type == CTUI_JSON_NUMBER) {
       w->day[k].mm[hh] = (float)mm->number;
     }
-    if (temp && temp->type == CTUI_JSON_NUMBER) {
-      w->day[k].temp[hh] = (float)temp->number;
+    if (deg && deg->type == CTUI_JSON_NUMBER) {
+      w->day[k].temp[hh] = (float)deg->number;
     }
   }
   ctui_json_free(doc);
@@ -744,12 +744,12 @@ void ctui_wm_weather_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         ctui_buf_printf(&tail, " %s", compass(w->wind_dir));
       }
     }
-    int col = ctui_widget_puts_cut(self, comp, row, 0, head.s, self->w,
-                                   w->dim_fg, w->bg);
-    col = drop ? drop + CTUI_DRAWN_PICTO_COLS : col;
-    if (tail.s && col < self->w) {
-      ctui_widget_puts_cut(self, comp, row, col, tail.s, self->w - col,
-                           w->dim_fg, w->bg);
+    int cx = ctui_widget_puts_cut(self, comp, row, 0, head.s, self->w,
+                                  w->dim_fg, w->bg);
+    cx = drop ? drop + CTUI_DRAWN_PICTO_COLS : cx;
+    if (tail.s && cx < self->w) {
+      ctui_widget_puts_cut(self, comp, row, cx, tail.s, self->w - cx, w->dim_fg,
+                           w->bg);
     }
     row++;
     free(head.s);

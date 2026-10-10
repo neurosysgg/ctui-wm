@@ -297,11 +297,11 @@ static int ink(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
   int c = col;
   for (const char *p = str; p < str + n;) {
     uint32_t ch;
-    int w;
-    p += ctui_utf8_cluster(p, (size_t)(str + n - p), &ch, &w);
+    int cw;
+    p += ctui_utf8_cluster(p, (size_t)(str + n - p), &ch, &cw);
     ctui_widget_putc_rgb_fg(self, comp, row, c, ch, rgb[0], rgb[1], rgb[2],
                             CTUI_COLOR_DEFAULT);
-    c += w;
+    c += cw;
   }
   if (cut) {
     ctui_widget_putc_rgb_fg(self, comp, row, c++, 0x2026, rgb[0], rgb[1],

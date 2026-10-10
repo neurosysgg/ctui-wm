@@ -15,7 +15,7 @@ OPT ?= -O2
 ARCH ?=
 # -ffunction-sections -fdata-sections: a section per function and object,
 # so the apps' link (--gc-sections, below) drops what they never call
-CFLAGS = -Wall -Wextra -Wno-format-truncation -std=c11 -I$(CTUI_DIR)/src -Isrc \
+CFLAGS = -Wall -Wextra -Wno-format-truncation $(WARN) -std=c11 -I$(CTUI_DIR)/src -Isrc \
 	-Igen -g $(OPT) $(if $(ARCH),-march=$(ARCH)) -ffunction-sections -fdata-sections
 # -rdynamic: plugins (src/base/plugin.h) use ctui and ctui-wm from the binary
 LDLIBS = -lm -lwayland-client -rdynamic
@@ -317,6 +317,15 @@ $(B)/qjs/%.o: $(QJS_DIR)/%.c
 	@mkdir -p $(@D)
 	$(CC) $(filter-out -Wall -Wextra -Wno-format-truncation -std=c11,$(CFLAGS)) \
 		-std=gnu11 -D_GNU_SOURCE -w -fPIC -MMD -MP -c -o $@ $<
+
+# warnings past -Wall -Wextra that cost nothing here (session 189: none
+# of them fired in ours or ctui's sources); gcc's duplicated-* only when
+# CC is gcc. -Wshadow and -Wmissing-prototypes run in `make lint`, over
+# our sources only (ctui has some of each)
+CC_IS_GCC := $(shell $(CC) --version 2>/dev/null | grep -q 'Free Software' && echo 1)
+WARN = -Wstrict-prototypes -Wold-style-definition -Wpointer-arith -Wundef \
+	-Walloca -Wnested-externs \
+	$(if $(CC_IS_GCC),-Wduplicated-cond -Wduplicated-branches)
 
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \

@@ -510,17 +510,17 @@ static int dump(int argc, char **argv) {
   for (int i = 0; i < l.nlines; i++) {
     const CTUI_WM_MARKUP_LINE *x = &l.lines[i];
     for (uint32_t r = x->run; r < x->run + x->nrun; r++) {
-      const CTUI_WM_MARKUP_RUN *run = &l.runs[r];
+      const CTUI_WM_MARKUP_RUN *span = &l.runs[r];
       /* as the view draws them: on text and code */
       static const char *const sgr[] = {"",   "2",  "31", "33",
                                         "32", "36", "34", "35"};
-      int on = color && run->hue && run->hue < sizeof sgr / sizeof *sgr &&
-               (run->role == CTUI_WM_MARKUP_TEXT ||
-                run->role == CTUI_WM_MARKUP_CODE);
+      int on = color && span->hue && span->hue < sizeof sgr / sizeof *sgr &&
+               (span->role == CTUI_WM_MARKUP_TEXT ||
+                span->role == CTUI_WM_MARKUP_CODE);
       if (on) {
-        printf("\x1b[%sm", sgr[run->hue]);
+        printf("\x1b[%sm", sgr[span->hue]);
       }
-      fwrite(l.text + run->off, 1, run->len, stdout);
+      fwrite(l.text + span->off, 1, span->len, stdout);
       if (on) {
         fputs("\x1b[m", stdout);
       }

@@ -1645,9 +1645,8 @@ A second round (agreed, user, session 189), in this order:
 
 6. **ThreadSanitizer**: done (session 189, `make TSAN=1 test`, in `make
    check`; HISTORY.md).
-7. **Stricter warnings, once**: -Wshadow, -Wformat=2, -Wvla,
-   -Wcast-qual, -Wstrict-prototypes, -Wnull-dereference (-Wconversion
-   as a count) triaged like clang-tidy; the quiet ones join the build.
+7. **Stricter warnings**: done (session 189: eight in the build, -Wshadow
+   and -Wmissing-prototypes in `make lint`; HISTORY.md).
 8. **The analyzer across files (CTU), once, as a report**: whether the
    baseline's "the checker loses that ..." entries go, and what's new.
    With it, `alpha.security.ArrayBoundV2` /

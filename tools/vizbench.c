@@ -26,6 +26,7 @@
 #define _DEFAULT_SOURCE
 
 #include "vizview.h"
+#include "widgets/runtime.h"
 
 #include <math.h>
 #include <stdio.h>

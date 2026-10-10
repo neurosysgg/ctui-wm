@@ -731,8 +731,8 @@ char *ctui_wm_settings_write(const char *text, const CTUI_WM_SETTING *s,
       if (s[i].kind == CTUI_WM_SET_SECTION) {
         /* on: kept as it is when it's there already */
         CTUI_JSON *doc = ctui_json_parse(cur, NULL, 0);
-        int there = doc && lookup(doc, &s[i]) &&
-                    lookup(doc, &s[i])->type == CTUI_JSON_OBJECT;
+        const CTUI_JSON *had = doc ? lookup(doc, &s[i]) : NULL;
+        int there = had && had->type == CTUI_JSON_OBJECT;
         ctui_json_free(doc);
         if (there) {
           continue;

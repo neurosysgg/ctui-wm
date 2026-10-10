@@ -39,13 +39,13 @@ static void check(const CTUI_WM_FILTER *f, const char *url) {
              "a stand-in for %s, not blocked", url);
   for (size_t p = 0; p < sizeof PAGES / sizeof *PAGES; p++) {
     for (int t = 1; t <= CTUI_WM_FILTER_POPUP; t <<= 1) {
-      char why[160] = "", all[160] = "";
-      int a = ctui_wm_filter_match(f, url, PAGES[p], t, why, sizeof why);
+      char one[160] = "", all[160] = "";
+      int a = ctui_wm_filter_match(f, url, PAGES[p], t, one, sizeof one);
       int b = ctui_wm_filter_match_all(f, url, PAGES[p], t, all, sizeof all);
-      FUZZ_CHECK(a == b && !strcmp(why, all),
-                 "the index: %d (%s), every rule: %d (%s)", a, why, b, all);
+      FUZZ_CHECK(a == b && !strcmp(one, all),
+                 "the index: %d (%s), every rule: %d (%s)", a, one, b, all);
       if (a) {
-        FUZZ_CHECK(why[0] && strlen(why) < sizeof why,
+        FUZZ_CHECK(one[0] && strlen(one) < sizeof one,
                    "a match without its rule");
       }
     }

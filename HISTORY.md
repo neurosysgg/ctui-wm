@@ -1973,6 +1973,40 @@ tools/tsan.supp); `make check` runs it between SAN and the plain build:
   - TSan adds threads of its own: top_test's "two threads" child is
     checked as at least two under `__SANITIZE_THREAD__`.
 
+Session 189, then: **step 7, stricter warnings**. 28 of gcc's warnings
+past -Wall -Wextra compiled over everything once (at -O2, so the
+flow-based ones fire too), counted per flag.
+- **In the build now** (Makefile WARN, ctui's sources too): the eight
+  that fired nowhere -- -Wstrict-prototypes, -Wold-style-definition,
+  -Wpointer-arith, -Wundef, -Walloca, -Wnested-externs, and gcc's
+  -Wduplicated-cond / -Wduplicated-branches (only when CC is gcc: clang,
+  as in FUZZ/COV and lint, doesn't know them).
+- **In `make lint`** (tools/lint.py STRICT, our sources only -- ctui
+  has 4 shadows and 11 functions without prototypes, its own business):
+  - -Wshadow: 17 inner variables renamed (none hid a bug). One was
+    mine, from earlier this session: a `v` in settings.c inside a
+    function that already had one.
+  - -Wmissing-prototypes: the fuzzers' entry declared in fuzz.h,
+    vizbench's stub gets runtime.h.
+- **-Wnull-dereference**: 9 guesses. Two settled by clearer code:
+  icons.c takes add()'s entry instead of a second find(), and
+  settings.c looks a section up once. The rest are helpers whose NULL
+  case the callers rule out; too fickle (-O2 flow) to gate on.
+- **Left out**:
+  - -Wvla: 15 small bounded arrays.
+  - -Wformat-nonliteral: formats from fixed tables.
+  - -Wredundant-decls: 3, the `extern char **environ` POSIX asks
+    programs to declare themselves, and a test's forward declaration.
+  - -Wlogical-op: `EAGAIN || EWOULDBLOCK`, on purpose.
+  - The hundreds, which are style: -Wswitch-enum 649, -Wwrite-strings
+    247, -Wfloat-equal 160, -Wcast-qual 134, -Wsign-conversion 110,
+    -Wconversion, -Wdouble-promotion, -Wjump-misses-init,
+    -Wbad-function-cast.
+- A fresh SAN build showed a gcc -Warray-bounds in markup_test, hidden
+  until then by incremental builds: line() returned "(none)" as a
+  literal, which tests read at offset 10 (guarded by an `&&` that gcc
+  can't follow). It now returns its buffer.
+
 Session 188, last (2026-10-10): **step 3, the lint baseline** (130
 entries -> 29), the study of notes/DISTROS.md, three "Also" items.
 - **Lint**: fixed rather than baselined:
