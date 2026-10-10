@@ -1,6 +1,6 @@
 #!/bin/zsh
-# mcmp.sh OUTDIR BIN: ctui-mail's cases against the fake IMAP server and mailsink (fresh per case)
-S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h:h}; OUT=$1; BIN=$2; mkdir -p $OUT
+# mail.sh OUTDIR BIN: ctui-mail's cases against the fake IMAP server and mailsink (fresh per case)
+S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h}; OUT=${1:a}; BIN=${2:a}; mkdir -p $OUT
 H=$R/ctui/tools/pty_harness.py
 R=$R
 E=$'\e'
@@ -25,7 +25,7 @@ for k in ${=ONLY:-${(k)C}}; do
   cat > $S/mrun/go.sh <<EOS
 #!/bin/sh
 cd $S/mrun
-export CTUI_WM_PLUGIN_PATH=$R/plugins XDG_STATE_HOME=$S/mrun/state XDG_RUNTIME_DIR=$S/mrun/run HOME=$S/mrun/home XDG_CACHE_HOME=$S/mrun/home/.cache TERM=xterm-256color COLORTERM=truecolor TZ=UTC
+export CTUI_WM_PLUGIN_PATH=${BIN:a:h}/plugins XDG_STATE_HOME=$S/mrun/state XDG_RUNTIME_DIR=$S/mrun/run HOME=$S/mrun/home XDG_CACHE_HOME=$S/mrun/home/.cache TERM=xterm-256color COLORTERM=truecolor TZ=UTC
 unset WAYLAND_DISPLAY DISPLAY KITTY_WINDOW_ID DBUS_SESSION_BUS_ADDRESS
 exec $BIN --profile=$S/mrun/profile
 EOS

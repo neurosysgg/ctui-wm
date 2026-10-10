@@ -1,6 +1,6 @@
 #!/bin/zsh
-# wcmp2.sh OUTDIR BIN: ctui-web's cases against a local site on 127.0.0.1:8792
-S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h:h}; OUT=$1; BIN=$2; mkdir -p $OUT
+# web.sh OUTDIR BIN: ctui-web's cases against a local site on 127.0.0.1:8792
+S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h}; OUT=${1:a}; BIN=${2:a}; mkdir -p $OUT
 H=$R/ctui/tools/pty_harness.py
 E=$'\e'
 U=http://127.0.0.1:8792
@@ -22,7 +22,7 @@ for k in ${=ONLY:-${(k)C}}; do
   cat > $S/wrun2/go.sh <<EOS
 #!/bin/sh
 cd $S/wrun2
-export CTUI_WM_PLUGIN_PATH=$R/plugins XDG_STATE_HOME=$S/wrun2/state XDG_RUNTIME_DIR=$S/wrun2/run XDG_CACHE_HOME=$S/wrun2/cache XDG_CONFIG_HOME=$S/wrun2/home/.config HOME=$S/wrun2/home TERM=xterm-256color COLORTERM=truecolor TZ=UTC
+export CTUI_WM_PLUGIN_PATH=${BIN:a:h}/plugins XDG_STATE_HOME=$S/wrun2/state XDG_RUNTIME_DIR=$S/wrun2/run XDG_CACHE_HOME=$S/wrun2/cache XDG_CONFIG_HOME=$S/wrun2/home/.config HOME=$S/wrun2/home TERM=xterm-256color COLORTERM=truecolor TZ=UTC
 unset WAYLAND_DISPLAY DISPLAY KITTY_WINDOW_ID DBUS_SESSION_BUS_ADDRESS
 exec $BIN ${A[$k]}
 EOS

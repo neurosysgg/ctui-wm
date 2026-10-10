@@ -4,15 +4,26 @@
   tools/fuzz.py [NAME|all] [--time SECONDS] [--jobs N] [--reseed]
   tools/fuzz.py NAME --repro FILE      one input, its report (a crash's)
   tools/fuzz.py [NAME|all] --triage    the crashes so far, grouped
+  tools/fuzz.py [NAME|all] --replay    every corpus input once, no fuzzing
+  tools/fuzz.py [NAME|all] --merge     the corpus shrunk to what adds edges
 
 Builds `make FUZZ=1 build/bin/fuzz-NAME` (clang, ASan+UBSan, objects in
 build/BUS-OPT-fuzz/), then fuzzes for --time seconds (default 60 each)
 with --jobs processes (default half the cores), carrying on past a
-crash. The corpus grows in build/fuzz/corpus/NAME/ (seeded the first
+crash. The fuzz state lives outside build/ (`make clean` would take
+weeks of corpus with it): $CTUI_WM_FUZZ_DIR, else
+${XDG_CACHE_HOME:-~/.cache}/ctui-wm/fuzz (an old build/fuzz/ is moved
+there the first time). The corpus grows in corpus/NAME/ (seeded the first
 time from real inputs: this repo's git output, the installed .desktop
 files, libvirt's test driver, config.example.json, ...), crashes land in
-build/fuzz/crash/NAME/ -- reproduce one with --repro, fix, add it to a
-test. Runs in build/fuzz/run/ (ctui apps write ctui.log into their cwd).
+crash/NAME/ -- reproduce one with --repro, fix, add it to a test. Runs in
+run/ (ctui apps write ctui.log into their cwd).
+
+--replay runs each corpus input once through the current build (a
+regression check after a parser change: an old crash back, a new hang;
+fails on the first; --jobs targets at a time). --merge keeps only the inputs that add coverage
+(libFuzzer's -merge=1 into a fresh directory, swapped in): the corpus
+only ever grows otherwise.
 
 The harnesses: json (+ the config on top), jsonedit, desktop (.desktop
 entries, Exec argv, INI), git (log/status/refs/show, gh's search pages
@@ -47,9 +58,13 @@ hearing events and changing it as they hear, then the page made again
 from it and laid out, each cell's element asked), scripts (a page's
 scripts on quickjs-ng through the host's table: the page's HTML and a
 script, run, timers fired, the result laid out; the page's text read as
-an integrity= value too).
+an integrity= value too), devices (a WiZ light's UDP replies, a HID++
+mouse's reports, DPI lists and uevents, the Apex keyboard's reports and
+uevents), archive (an archive listed, its paths tidied, its members
+taken out: nothing may land beside the folder).
 """
 import argparse
+import concurrent.futures
 import glob
 import gzip
 import hashlib
@@ -57,10 +72,14 @@ import os
 import re
 import subprocess
 import sys
+import time
 import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "build", "fuzz")
+OUT = os.environ.get("CTUI_WM_FUZZ_DIR") or os.path.join(
+    os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
+    "ctui-wm", "fuzz")
+OLD = os.path.join(ROOT, "build", "fuzz")
 US, RS = "\x1f", "\x1e"
 
 
@@ -414,6 +433,58 @@ def seeds(name):
                 b"\x02http://localhost/?state=1&code=ab%2Fc#x",
                 b"\x02http://localhost/?code_autorisation=q%3D&x=1",
                 b"\x02..AC/DC: \x01Live.. ", b"\x02" + "é".encode() * 70]
+    if name == "devices":
+        pilot = (b'{"method":"getPilot","env":"pro","result":{"mac":'
+                 b'"a8bb50aabbcc","rssi":-60,"state":true,"sceneId":0,'
+                 b'"temp":2700,"dimming":80}}')
+        rgb = (b'{"method":"syncPilot","params":{"mac":"a8bb50aabbcd",'
+               b'"src":"udp","state":true,"r":255,"g":64,"b":0,'
+               b'"dimming":40}}')
+        dpi = bytes([0x00, 0x64, 0xe0, 0x32, 0x07, 0xd0, 0x0b, 0xb8, 0xe0,
+                     0x64, 0x7d, 0x00, 0x00, 0x00])
+        short = bytes([0x10, 0x01, 0x00, 0x1d, 0x00, 0x00, 0x00])
+        long_ = bytes([0x11, 0x01, 0x03, 0x2d, 0x0b, 0xb8] + [0] * 14)
+        return [b"\x00" + b"192.168.3.21\0" + pilot,
+                b"\x00" + b"192.168.3.20\0" + rgb,
+                b"\x01" + short + long_ + long_,
+                b"\x02" + dpi,
+                b"\x02DRIVER=logitech-hidpp-device\nHID_ID=0003:0000046D:"
+                b"0000C094\nHID_NAME=Logitech PRO X 2\nHID_UNIQ=54-71-1b-10"
+                b"\nHID_PHYS=usb-0000:0d:00.3-2/input2:1\n",
+                b"\x02DRIVER=hid-generic\nHID_ID=0003:00001038:00001610\n"
+                b"HID_PHYS=usb-0000:0d:00.3-3/input1\n",
+                b"\x03\x01" + b"4.16.6".ljust(64, b"\0")
+                + b"\x04" + bytes(range(64))]
+    if name == "archive":
+        import io
+        import tarfile
+        import zipfile
+        out = []
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as f:
+            f.writestr("inner/a.txt", "hello\n")
+            f.writestr("top.md", "# Title\n")
+            f.writestr("../escape.txt", "out\n")
+        out.append(z.getvalue())
+        for mode in ("w", "w:gz", "w:xz"):
+            t = io.BytesIO()
+            with tarfile.open(fileobj=t, mode=mode) as f:
+                for nm, data in (("./a//b/c.txt", b"c\n"), ("/abs.txt", b"a"),
+                                 ("d/../../up.txt", b"u")):
+                    ti = tarfile.TarInfo(nm)
+                    ti.size = len(data)
+                    f.addfile(ti, io.BytesIO(data))
+                ti = tarfile.TarInfo("link")
+                ti.type, ti.linkname = tarfile.SYMTYPE, "../../etc"
+                f.addfile(ti)
+                ti = tarfile.TarInfo("link/passwd")
+                ti.size = 1
+                f.addfile(ti, io.BytesIO(b"x"))
+                ti = tarfile.TarInfo("locked")
+                ti.type, ti.mode = tarfile.DIRTYPE, 0
+                f.addfile(ti)
+            out.append(t.getvalue())
+        return out
     if name == "png":
         cases = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "png",
                                               "*.png")))
@@ -709,7 +780,7 @@ def run(name, args):
     print(f"{name}: {len(os.listdir(corpus))} in the corpus, "
           f"{stats[-1].split('cov:', 1)[1].split()[0] if stats else '?'} "
           f"edges, {len(new)} new crash(es)"
-          + (f" in {os.path.relpath(crash)}/ (--triage groups them)"
+          + (f" in {crash}/ (--triage groups them)"
              if new else ""))
     return len(new)
 
@@ -747,8 +818,68 @@ def triage(name):
     for (kind, frame), paths in sorted(groups.items(),
                                        key=lambda g: -len(g[1])):
         print(f"{name}: {len(paths)}x {kind}\n    at {frame}\n"
-              f"    e.g. {os.path.relpath(paths[0])}")
+              f"    e.g. {paths[0]}")
     return len(groups)
+
+
+def replay(name):
+    corpus = os.path.join(OUT, "corpus", name)
+    if not os.path.isdir(corpus) or not os.listdir(corpus):
+        print(f"{name}: no corpus yet")
+        return 0
+    os.makedirs(os.path.join(OUT, "run"), exist_ok=True)
+    env = dict(os.environ,
+               UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1",
+               ASAN_OPTIONS="detect_leaks=1")
+    t0 = time.monotonic()
+    p = subprocess.run([fuzz_bin(name), "-runs=0", "-timeout=10",
+                        "-rss_limit_mb=4096", "-max_len=65536",
+                        "-artifact_prefix=" + os.path.join(OUT, "run") + "/",
+                        corpus],
+                       cwd=os.path.join(OUT, "run"), env=env,
+                       capture_output=True, text=True, errors="replace")
+    n = len(os.listdir(corpus))
+    took = f"{time.monotonic() - t0:.0f} s"
+    if p.returncode == 0:
+        print(f"{name}: {n} inputs, clean ({took})", flush=True)
+        return 0
+    print(f"{name}: FAILED over its {n} inputs ({took})\n"
+          + "\n".join(p.stderr.splitlines()[-30:]))
+    return 1
+
+
+def corpus_bytes(name):
+    corpus = os.path.join(OUT, "corpus", name)
+    return sum(e.stat().st_size for e in os.scandir(corpus)) \
+        if os.path.isdir(corpus) else 0
+
+
+def merge(name):
+    corpus = os.path.join(OUT, "corpus", name)
+    if not os.path.isdir(corpus) or not os.listdir(corpus):
+        print(f"{name}: no corpus yet")
+        return 0
+    fresh, old = corpus + ".merge", corpus + ".old"
+    for d in (fresh, old):
+        subprocess.run(["rm", "-rf", d])
+    os.makedirs(fresh)
+    os.makedirs(os.path.join(OUT, "run"), exist_ok=True)
+    before = len(os.listdir(corpus))
+    p = subprocess.run([fuzz_bin(name), "-merge=1", "-timeout=10",
+                        "-rss_limit_mb=4096", "-max_len=65536", fresh,
+                        corpus],
+                       cwd=os.path.join(OUT, "run"), capture_output=True,
+                       text=True, errors="replace")
+    if p.returncode != 0 or not os.listdir(fresh):
+        subprocess.run(["rm", "-rf", fresh])
+        print(f"{name}: merge failed, corpus left as it was\n"
+              + "\n".join(p.stderr.splitlines()[-10:]))
+        return 1
+    os.rename(corpus, old)
+    os.rename(fresh, corpus)
+    subprocess.run(["rm", "-rf", old])
+    print(f"{name}: {before} -> {len(os.listdir(corpus))} inputs")
+    return 0
 
 
 def repro(name, path):
@@ -772,7 +903,13 @@ def main():
     ap.add_argument("--triage", action="store_true",
                     help="group the crashes found so far (fixed ones: "
                     "'no longer reproduces', then delete them)")
+    ap.add_argument("--replay", action="store_true")
+    ap.add_argument("--merge", action="store_true")
     args = ap.parse_args()
+    if os.path.isdir(OLD) and not os.path.exists(OUT):
+        os.makedirs(os.path.dirname(OUT), exist_ok=True)
+        subprocess.run(["mv", OLD, OUT], check=True)
+        print(f"moved {os.path.relpath(OLD)} to {OUT}")
     todo = names if args.name == "all" else [args.name]
     for n in todo:
         build(n)
@@ -782,6 +919,12 @@ def main():
         for n in todo:
             triage(n)
         return 0
+    if args.replay or args.merge:
+        # a process per target, --jobs side by side; the slow ones first
+        todo.sort(key=lambda n: -corpus_bytes(n))
+        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+            rcs = pool.map(replay if args.replay else merge, todo)
+        return 1 if sum(rcs) else 0
     crashes = sum(run(n, args) for n in todo)
     return 1 if crashes else 0
 

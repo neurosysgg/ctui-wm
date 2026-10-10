@@ -1212,7 +1212,7 @@ def main():
             print(row(step, roles, notes), flush=True)
             if a.log:
                 with open(a.log, 'a') as f:
-                    line = dict(time=stamp, rev=rev, scenario=name, step=step,
+                    line = dict(time=stamp, rev=rev, scenario=name, step=step,  # noqa: B023 (emit runs in this pass)
                                 roles=roles, notes=notes, extra=extra or {})
                     if compositor:
                         line['compositor'] = compositor

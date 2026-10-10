@@ -114,40 +114,51 @@ Differences specific to this repo:
 - Commit when asked; stage files explicitly. ctui-mus
   (`~/Projects/ctui-mus`) vendors ctui as a submodule pinned to an
   older commit -- after any ctui API change, re-run the compatibility
-  check before calling it done: build a scratch copy of ctui-mus against
-  `../ctui` (warning-free, its test suites pass) and diff
-  `pty_harness.py` dumps against its pinned ctui with the same key script
-  (navigation, menu, search, ESC); `TERM=xterm-256color
-  COLORTERM=truecolor`, `KITTY_WINDOW_ID` unset, cwd `/tmp`
-  (HISTORY.md "Still open / parked" has the first run's recipe).
+  check before calling it done: `tools/compat_mus.sh` (a scratch copy of
+  ctui-mus built against `../ctui`: warning-free, its suites pass, its
+  tools/screens.sh dumps identical to its pinned ctui's; ~30 s).
 
 ## Build / test
 
 ```sh
 make -j$(nproc)                        # everything, -O2; objects in build/BUS-OPT/, only what changed recompiles
 make OPT=-O0                           # unoptimized (own objects), e.g. for gdb stepping
-make test                              # tests/*.c via ctui/tools/ctui_test.h (binaries in build/bin/)
+make test                              # tests/*.c via ctui/tools/ctui_test.h, all cores (tools/run_tests.sh:
+                                       # a line per suite, a failed one's output; all in build/test/; TEST_JOBS=1)
 make test T=zone                       # only the tests whose name has "zone" in it
 make SAN=1 test                        # the same under ASan+UBSan (own objects; tools/lsan.supp)
 make test-valgrind                     # the tests under memcheck (uninitialised reads; build/valgrind/)
-make lint                              # clang warnings + analyzer + cppcheck vs tools/lint-baseline.txt,
-                                       # the include layering (tools/deps.py), clang-format --dry-run
+make lint                              # clang warnings + analyzer + cppcheck vs tools/lint-baseline.txt
+                                       # (the fuzzers too), the include layering (tools/deps.py),
+                                       # clang-format --dry-run; ruff (ruff.toml), shellcheck -S warning,
+                                       # phpstan (remote/) -- each skipped when not installed
+make check                             # SAN=1 test, then the -O2 build + test, then lint (~2.5 min)
+make COV=1 coverage [T=NAME]           # clang coverage of the suites per module (tools/coverage.py
+                                       # --files/--under; HTML in build/cov/html/)
 make format                            # clang-format -i our sources (.clang-format: ctui's + whole string literals)
-tools/fuzz.py [NAME] --time S          # libFuzzer on the parsers (tools/fuzz/NAME.c); --triage groups crashes
+tools/fuzz.py [NAME] --time S          # libFuzzer on the parsers (tools/fuzz/NAME.c); --triage groups crashes;
+                                       # --replay every corpus input once, --merge shrinks the corpora
+                                       # (state in ~/.cache/ctui-wm/fuzz/, outside build/)
+tools/screens.py [--rev REV] [APP...]  # the apps' screens scripted (tools/screens/*.sh), REV's build
+                                       # (a worktree in build/screens/wt/) vs the checkout's, diffed
+tools/compat_mus.sh                    # ctui-mus vs ../ctui: builds clean, suites, screens diffed
 make compile_commands.json             # clangd's database (gitignored; lint makes it too)
 make BUS=basu                          # sd-bus from basu, no libsystemd (HISTORY.md "Phase 8: basu")
 ./ctui-wm check -c config.example.json # validate config, print panel argv
 ```
 
-- Before committing C changes: `make lint` passes (only new findings
-  fail; fix them, or add them to `tools/lint-baseline.txt` under a
-  comment saying why they stay -- never `--update` alone), and
-  `make SAN=1 test` for anything touching memory handling; a parser
-  change gets a few minutes of `tools/fuzz.py NAME` (a new parser of
-  outside input: a case in tools/fuzz/, its seeds in fuzz.py). A fuzz
-  crash that was a real bug gets a regression test (under SAN=1 for UB).
-  Objects don't track compiler flags: after changing SAN/FUZZ flags,
-  `rm -rf build/*-san` (or `-fuzz`). gcc's
+- Before committing C changes: `make check` passes -- lint's only new
+  findings fail (fix them, or add them to `tools/lint-baseline.txt`
+  under a comment saying why they stay -- never `--update` alone). A
+  parser change gets a few minutes of `tools/fuzz.py NAME` and a
+  `tools/fuzz.py all --replay` (a new parser of outside input: a case in
+  tools/fuzz/, its seeds in fuzz.py). A refactor meant to change nothing
+  on screen: `tools/screens.py` against HEAD (or the revision before).
+  A fuzz crash that was a real bug gets a regression test (under SAN=1
+  for UB). Objects don't track compiler flags: after changing SAN/FUZZ/
+  COV flags, `rm -rf build/*-san` (or `-fuzz`, `-cov`). The SAN, COV and
+  plain flavours share ./ctui-wm and build/bin/: switching relinks them
+  (`make check` ends on the plain build). gcc's
   -O2-only warnings (-Wrestrict, -Wmaybe-uninitialized, ...) only show
   at -O2: the default build, so a plain `make` sees them.
 

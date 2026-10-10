@@ -71,7 +71,7 @@ final readonly class StateJson implements JsonSerializable
     {
         $windows = [];
 
-        foreach ($this->state?->windows ?? [] as $window) {
+        foreach ($this->state->windows ?? [] as $window) {
             $windows[] = [
                 'id'        => $window->id,
                 'caption'   => $window->caption,

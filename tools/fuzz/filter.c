@@ -7,15 +7,15 @@
 
 #include "web/filter_internal.h"
 
-static const char *const URLS[] = {"https://analytics.example.com/js/script.js",
-                                   "https://www.example.com/p?utm_source=a&"
-                                   "id=1&fbclid=x&ref=y#frag",
-                                   "https://www.example.com/api/event",
-                                   "http://user:pw@ads.example:8080/a/b?c=d#e",
-                                   "https://x.test/track/1/2/pixel",
-                                   "file:///etc/passwd",
-                                   "not a url at all",
-                                   ""};
+static const char *const URLS[] = {
+    "https://analytics.example.com/js/script.js",
+    "https://www.example.com/p?utm_source=a&id=1&fbclid=x&ref=y#frag",
+    "https://www.example.com/api/event",
+    "http://user:pw@ads.example:8080/a/b?c=d#e",
+    "https://x.test/track/1/2/pixel",
+    "file:///etc/passwd",
+    "not a url at all",
+    ""};
 static const char *const PAGES[] = {"https://www.example.com/", NULL,
                                     "https://sports.news.example/x",
                                     "https://www.google.co.uk/"};

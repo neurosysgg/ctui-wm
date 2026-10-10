@@ -69,8 +69,8 @@ def walk(c, cur_fn, tu_src):
         fn = cur_fn
         if ch.kind == K.FUNCTION_DECL:
             usr = ch.get_usr()
-            d = funcs.setdefault(usr, {"name": ch.spelling, "uses": set(),
-                                       "calls": set()})
+            funcs.setdefault(usr, {"name": ch.spelling, "uses": set(),
+                                   "calls": set()})
             fdecls.setdefault(usr, set()).add((fname, ch.location.offset))
             fparams[usr] = [(a.spelling, a.type.spelling)
                             for a in ch.get_arguments()]

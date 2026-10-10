@@ -46,12 +46,15 @@ make                                     # needs the ctui/ and c-udsp/ submodule
 ./ctui-wm check -c config.example.json  # validate, print each zone's panel command
 ./ctui-wm zone -c config.example.json DP-1/widgets   # one zone, right here
 ./ctui-wm -c config.example.json        # the real thing: panels on your outputs
-make test                                # headless tests (ctui's ctui_test.h)
+make test                                # headless tests (ctui's ctui_test.h), side by side
 make test T=zone                         # only the tests named like that
 make SAN=1 test                          # the same under ASan+UBSan
 make test-valgrind                       # the same under valgrind's memcheck
-make lint                                # clang's warnings + analyzer, cppcheck
+make lint                                # clang's warnings + analyzer, cppcheck, ruff, shellcheck, phpstan
+make check                               # SAN tests, the -O2 build and tests, lint: before a commit
+make COV=1 coverage                      # what the tests run, per module (clang)
 tools/fuzz.py --time 60                  # libFuzzer on the parsers (clang)
+tools/screens.py [--rev REV] [APP...]    # the apps' screens, REV's vs the checkout's
 ```
 
 `sudo make install-pam` installs the lock screen's PAM service

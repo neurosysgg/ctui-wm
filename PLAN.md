@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-09, session 184)
+## State (2026-10-09, session 186)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -29,7 +29,12 @@ select.c's match context, ...; HISTORY.md says what stays and why), the
 plugins too (29 -> 24; listen_free's use-after-free fixed on the way).
 Session 185: the big files' splits worth making ("Code quality"):
 main() as tables, layout.c's wrapping and result, ctui-web's words,
-md_line's phases, ctui-mail's open message.
+md_line's phases, ctui-mail's open message. Session 186: the
+toolchain looked over -- parallel `make test` (8 s), `make check`,
+`make COV=1 coverage`, tools/screens.py (screens vs a revision),
+tools/compat_mus.sh, fuzz state out of build/ with --replay/--merge,
+new fuzz targets devices + archive (a WiZ reply's unquoted MAC in the
+hub's JSON fixed), ruff/shellcheck/phpstan in lint.
 
 ## Next
 
@@ -1591,6 +1596,15 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   widget kitty grows again.
 
 ## Code quality
+
+- **Coverage** (session 186, `make COV=1 coverage`): 49 % of our lines.
+  The lowest -- src/super 8 %, apps/photo 11 %, src/zone 13 %,
+  plugins/river 19 %, apps/top 22 % -- are where tests would buy the
+  most (the supervisor's phases, the zone's builders); not scheduled.
+- ruff and shellcheck: in `make lint` but not installed here (`sudo
+  pacman -S ruff shellcheck`, the user's call); both clean today.
+- remote: Asset::address() without a '/' in the path builds
+  `//v-HASHname` (no such asset today).
 
 - **Files past ~1000 lines** (session 185's count; tests not counted):
   27, the biggest src/webview/scripts.c 1607, src/markup/cascade.c

@@ -29,6 +29,8 @@ TEST_DIR=/etc/greetd/test
 # read as the user who ran sudo: it's their kitty
 palette() {
 	user=${SUDO_USER:-$(id -un)}
+	# the redirect is root's (this script's), the palette the user's
+	# shellcheck disable=SC2024
 	sudo -u "$user" "$here/kitty-palette" > /etc/greetd/palette.new
 	mv /etc/greetd/palette.new /etc/greetd/palette
 	chmod 644 /etc/greetd/palette

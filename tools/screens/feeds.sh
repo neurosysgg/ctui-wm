@@ -1,6 +1,6 @@
 #!/bin/zsh
-# fcmp.sh OUTDIR BIN: every case's dumps of BIN into OUTDIR/CASE.txt
-S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h:h}; OUT=$1; BIN=$2; mkdir -p $OUT
+# feeds.sh OUTDIR BIN: every case's dumps of BIN into OUTDIR/CASE.txt
+S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h}; OUT=${1:a}; BIN=${2:a}; mkdir -p $OUT
 H=$R/ctui/tools/pty_harness.py
 E=$'\e'
 typeset -A C

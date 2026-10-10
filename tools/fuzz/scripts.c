@@ -10,7 +10,6 @@
 #include "fuzz.h"
 
 #include "jsdom.h"
-#include "markup/view.h"
 #include "web/fetch.h"
 #include "web/page.h"
 #include "webview/scripts.h"
@@ -58,8 +57,12 @@ static char *ui_prompt(void *ctx, const char *msg, const char *def) {
   return msg[0] & 1 ? strdup(def) : NULL;
 }
 static void ui_go(void *ctx, const char *url) { (void)ctx, (void)url; }
-static const CTUI_WM_SCRIPT_UI UI = {
-    .alert = ui_alert, .confirm = ui_confirm, .prompt = ui_prompt, .go = ui_go};
+static CTUI_WM_SCRIPT_STORAGE g_store;
+static const CTUI_WM_SCRIPT_UI UI = {.alert = ui_alert,
+                                     .confirm = ui_confirm,
+                                     .prompt = ui_prompt,
+                                     .go = ui_go,
+                                     .storage = &g_store};
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   static CTUI_WM_FETCH *fx;
@@ -102,7 +105,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     ctui_wm_scripts_close(s);
   }
   ctui_wm_page_free(&p);
-  ctui_wm_scripts_storage_clear();
+  ctui_wm_scripts_storage_clear(&g_store);
   fuzz_free(part, 2);
   return 0;
 }

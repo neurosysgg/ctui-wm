@@ -1,6 +1,6 @@
 #!/bin/zsh
-# tcmp.sh OUTDIR BIN: ctui-top's cases over the fixture (never Del / kill: the fixture's pids are real)
-S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h:h}; OUT=$1; BIN=$2; mkdir -p $OUT
+# top.sh OUTDIR BIN: ctui-top's cases over the fixture (never Del / kill: the fixture's pids are real)
+S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h}; OUT=${1:a}; BIN=${2:a}; mkdir -p $OUT
 H=$R/ctui/tools/pty_harness.py
 E=$'\e'
 typeset -A C

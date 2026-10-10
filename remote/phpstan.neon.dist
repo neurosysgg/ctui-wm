@@ -1,0 +1,18 @@
+# `vendor/bin/phpstan` (make lint runs it when vendor/ is installed): the
+# remote's own code at level 6, Phpanta (phpanta/, its own repo) loaded
+# through the remote's autoloader but not analysed
+parameters:
+    level: 6
+    paths:
+        - src
+        - public
+        - tools
+        - test
+    bootstrapFiles:
+        - autoload.php
+    scanDirectories:
+        - phpanta
+    ignoreErrors:
+        # (void) marks a result thrown away on purpose (Hub::tell()), the
+        # remote's way of saying so at the call
+        - identifier: method.inVoidCast

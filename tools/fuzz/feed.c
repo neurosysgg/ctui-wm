@@ -156,7 +156,7 @@ static void svc(const uint8_t *data, size_t size) {
   if (data[0] == 0xff) {
     char *t = fuzz_str(data + 1, size - 1);
     const CTUI_WM_FEEDS_SVC *m = ctui_wm_feeds_svc_match(t);
-    if (m && ctui_wm_feeds_svc_begin(&j, m, NULL, t) == 0 &&
+    if (m && ctui_wm_feeds_svc_begin(&j, m, NULL, t, NULL) == 0 &&
         ctui_wm_feeds_svc_step(&j, NULL) == CTUI_WM_FEEDS_SVC_DONE) {
       FUZZ_CHECK(!strncmp(j.feed, "https://", 8), "resolved to %s", j.feed);
     }
@@ -165,7 +165,7 @@ static void svc(const uint8_t *data, size_t size) {
     return;
   }
   const char *kind = s->kinds[(data[0] / n) % s->nkinds].name;
-  if (ctui_wm_feeds_svc_begin(&j, s, kind, "someone") != 0 ||
+  if (ctui_wm_feeds_svc_begin(&j, s, kind, "someone", NULL) != 0 ||
       ctui_wm_feeds_svc_step(&j, NULL) != CTUI_WM_FEEDS_SVC_FETCH) {
     return;
   }

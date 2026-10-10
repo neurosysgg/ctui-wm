@@ -242,13 +242,24 @@ APP_EXTRA_remote = $(NET_CLIENT_SRC) $(NET_SERVE_SRC)
 APP_CFLAGS_remote = $(NET_CFLAGS)
 APP_LIBS_remote = $(NET_LIBS) -lpthread
 
+# `make COV=1 coverage`: the suites built with clang's source-based
+# coverage, objects of their own (build/BUS-OPT-cov/), run, and what they
+# ran reported per directory (tools/coverage.py; HTML: build/cov/html/).
+# Every process the suites start writes its counts (the apps they spawn too)
+COV ?=
+ifneq ($(COV),)
+CC = clang
+CFLAGS += -fprofile-instr-generate -fcoverage-mapping
+export LLVM_PROFILE_FILE = $(CURDIR)/build/cov/raw/%p-%m.profraw
+endif
+
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
 # ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),
 # with -MMD's header dependencies; the binaries, plugins and tests only
 # link. -fPIC: the plugins' objects are linked into the tests too (and
 # the binaries are PIE anyway). Each directory compiles with its target's
 # flags (OBJ_CFLAGS below).
-B = build/$(BUS)$(OPT)$(if $(ARCH),-$(ARCH))$(if $(SAN),-san)$(if $(FUZZ),-fuzz)
+B = build/$(BUS)$(OPT)$(if $(ARCH),-$(ARCH))$(if $(SAN),-san)$(if $(FUZZ),-fuzz)$(if $(COV),-cov)
 obj = $(patsubst %.c,$(B)/%.o,$(1))
 ctui_obj = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(1))
 udsp_obj = $(patsubst $(UDSP_DIR)/src/%.c,$(B)/udsp/%.o,$(1))
@@ -540,7 +551,8 @@ $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 
 # the fuzzers link like the tests (every parser in reach); FUZZ=1 only
 $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
-	-Iplugins/lock -Iplugins/river -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) \
+	-Iplugins/lock -Iplugins/river -Iplugins/wiz -Iplugins/hidpp -Iplugins/apex \
+	-Iplugins/archive -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) \
 	$(MOZ_CFLAGS) $(IMG_CFLAGS) $(SVG_CFLAGS) $(QJS_CFLAGS)
 $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
@@ -559,8 +571,12 @@ $(BIN)/test-plugin_test $(BIN)/test-zone_test: plugins/lock.so plugins/viz.so pl
 $(BIN)/test-pix_plugin_test: plugins/pix.so
 $(BIN)/test-photo_plugin_test: plugins/photo.so
 
+# the suites side by side (they share nothing: scratch dirs of their own),
+# a line each, a failed one's whole output (tools/run_tests.sh); every
+# suite's output in build/test/. TEST_JOBS=1: one after the other
+TEST_JOBS ?= $(shell nproc)
 test: $(TEST_RUN)
-	@for t in $(TEST_RUN); do echo "-- $${t#$(BIN)/} --"; $$t || exit 1; done
+	@tools/run_tests.sh $(TEST_JOBS) $(TEST_RUN)
 
 # the tests under valgrind's memcheck (reads of uninitialised memory: what
 # ASan doesn't see), four at a time, each one's report in
@@ -602,8 +618,8 @@ endif
 # directories as prerequisites: a source added or removed changes theirs
 TOOLS = tools/wlclip_tool tools/vptr tools/wavebench tools/vizbench tools/wlshot \
 	tools/kitty_rc_live tools/mailsink
-compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ apps/*/ui/ plugins/*/) tests tools
-	$(MAKE) --no-print-directory -nB all test $(TOOLS) | \
+compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ apps/*/ui/ plugins/*/) tests tools tools/fuzz
+	$(MAKE) --no-print-directory -nB all test $(TOOLS) $(FUZZ_BIN) | \
 		tools/lint.py compdb --cc '$(CC)' > $@.tmp && mv $@.tmp $@
 
 # clang's static analyzer over our sources, against tools/lint-baseline.txt
@@ -615,6 +631,16 @@ lint: compile_commands.json
 	@if command -v clang-format >/dev/null; then \
 		clang-format --dry-run -Werror $(FMT_SRC) && echo "clang-format: clean"; \
 	else echo "clang-format: not installed, skipped"; fi
+	@if command -v ruff >/dev/null; then \
+		ruff check --quiet $(PY_SRC) && echo "ruff: clean"; \
+	else echo "ruff: not installed, skipped"; fi
+	@if command -v shellcheck >/dev/null; then \
+		shellcheck -S warning $(SH_SRC) && echo "shellcheck: clean"; \
+	else echo "shellcheck: not installed, skipped"; fi
+	@if [ -x remote/vendor/bin/phpstan ]; then \
+		cd remote && vendor/bin/phpstan analyse -c phpstan.neon.dist --no-progress --error-format=raw \
+			&& echo "phpstan: clean"; \
+	else echo "phpstan: remote/vendor/ missing (composer install there), skipped"; fi
 
 # ctui's style (.clang-format, a copy of ctui's): `make format` rewrites
 # our sources in place (not ctui/, c-udsp/, gen/, contrib/); lint fails
@@ -625,7 +651,39 @@ FMT_SRC = $(wildcard $(filter src/% apps/% plugins/% tests/% tools/%,\
 format:
 	clang-format -i $(FMT_SRC)
 
+# the tools' other languages: Python (ruff, ruff.toml), POSIX sh
+# (shellcheck; the zsh scripts aren't its: tools/screens/), the remote's PHP
+# (phpstan, remote/phpstan.neon.dist); each skipped when not installed
+SCRIPTS = $(filter-out %.c %.h %.md %.txt %.json %.supp %.php %.png %.html,\
+	$(shell git ls-files -co --exclude-standard tools contrib remote/tools 2>/dev/null))
+# a script's language by its first line
+shebang = $(shell awk 'FNR == 1 && /^\#!$(1)/ { print FILENAME } { nextfile }' \
+	$(SCRIPTS) 2>/dev/null)
+PY_SRC = $(sort $(filter %.py,$(SCRIPTS)) $(call shebang,\/usr\/bin\/env python3))
+SH_SRC = $(call shebang,\/bin\/(ba)?sh)
+
 .PHONY: lint format
+
+# what a commit of C changes needs (CLAUDE.md "Build / test"): the suites
+# under ASan+UBSan, then the plain -O2 build (gcc's -O2-only warnings),
+# its suites and lint -- the plain build last, so ./ctui-wm and the
+# plugins aren't left sanitized. T=NAME narrows both test runs
+check:
+	$(MAKE) --no-print-directory -j$(shell nproc) SAN=1 test
+	$(MAKE) --no-print-directory -j$(shell nproc) SAN= all test
+	$(MAKE) --no-print-directory SAN= lint
+
+.PHONY: check
+
+# the suites' coverage (COV=1 above): T=NAME narrows the run (the report
+# then shows what those suites reach); `tools/coverage.py --help` for more
+coverage: all $(TEST_RUN)
+	@[ -n "$(COV)" ] || { echo "coverage builds with COV=1"; exit 1; }
+	rm -rf build/cov/raw
+	-@tools/run_tests.sh $(TEST_JOBS) $(TEST_RUN) | tail -n 1
+	tools/coverage.py --html $(TEST_RUN) ctui-wm $(APP_BINS) plugins/*.so
+
+.PHONY: coverage
 
 -include $(shell find $(B) -name '*.d' 2>/dev/null)
 

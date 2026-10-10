@@ -1,5 +1,5 @@
 #!/bin/zsh
-# fixtures.sh: what compare/*.sh run against, made in $SCRATCH (a scratch
+# fixtures.sh: what tools/screens/*.sh run against, made in $SCRATCH (a scratch
 # dir: /tmp is RAM here, ~300 MB at most). Servers it starts (stop them
 # after: pkill -f '[h]ttp.server 879'):
 #   127.0.0.1:8791  the feeds' site (fsite/)     feeds.sh, feeds-watcher.sh
@@ -8,7 +8,7 @@
 # Needs: the checkout built (ctui-feeds for the feeds' state), git, python3.
 set -e
 S=${SCRATCH:?SCRATCH: a scratch dir}
-R=${0:a:h:h:h:h}
+R=${0:a:h:h:h}
 mkdir -p $S
 
 # feeds: three RSS feeds with linked pages, a state subscribed to them
@@ -122,7 +122,8 @@ mkdir -p $S/gset/home/Projects
     d 2026-09-07T12:00:00 "topic work" && git checkout -q main
   git submodule -q add ../lib lib
   d 2026-09-08T12:00:00 "add lib"
-  echo stashed >>f1.md && git stash -q
+  echo stashed >>f1.md && GIT_AUTHOR_DATE=2026-09-08T13:00:00 \
+    GIT_COMMITTER_DATE=2026-09-08T13:00:00 git stash -q
   echo changed >>file.txt
   echo staged >f2.md && git add f2.md
   echo new >untracked.txt

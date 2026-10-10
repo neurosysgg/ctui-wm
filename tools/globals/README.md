@@ -31,14 +31,9 @@ that a static was zeroed), a widget whose data changes type, a struct
 `memset` that now covers fields you added, `sizeof` of what became a
 pointer.
 
-## Checking (compare/)
+## Checking
 
-Each `compare/APP.sh OUTDIR BINARY` runs one app through scripted keys
-and the mouse under `ctui/tools/pty_harness.py` (the `-kitty` ones in a
-headless sway with kitty, screenshots as PPM: `../ppm2png.py` to look),
-one fresh scratch state per case; run it on HEAD's binary (a worktree)
-and the new one, then `diff -r` the two OUTDIRs. `SCRATCH` names the
-scratch dir; `compare/fixtures.sh` makes what they need there (and starts
-two local HTTP servers). Scratch dirs are in RAM here: remove them after.
-Plugins come from the checkout (`CTUI_WM_PLUGIN_PATH`), so a worktree's
-binary sees the same ones.
+The before/after screen comparison these were checked with moved to
+`tools/screens.py` and `tools/screens/` (session 186): it builds HEAD
+in a worktree, runs every app's scripted cases on both binaries and
+diffs them.

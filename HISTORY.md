@@ -1914,6 +1914,86 @@ Estimate: a session each.
 
 ## Session log
 
+Session 186 (2026-10-09): **the toolchain, looked over again** (the
+first round since session 72's). Measured first: `make test` 30 s one
+suite after another (web_test 7.5 s of it), `make lint` 98 s, the fuzz
+corpus 324 MB / 24 targets under build/ (gone with a `make clean`), no
+coverage numbers at all, the screen comparison of sessions 183-184 a
+set of scripts in tools/globals/compare/.
+- **`make test` side by side** (tools/run_tests.sh, TEST_JOBS=nproc):
+  a line per suite with its seconds, a failed one's whole output, the
+  totals; every output in build/test/. 30 s -> 8 s (web_test's own),
+  three rounds without a flake. **`make check`**: SAN=1 test, then the
+  -O2 build + test (so ./ctui-wm isn't left sanitized), then lint;
+  ~2.5 min, the pre-commit list in one word.
+- **Fuzzing**: the state moved to ~/.cache/ctui-wm/fuzz
+  ($CTUI_WM_FUZZ_DIR; the old build/fuzz moved on the first run).
+  `--replay` (every input once through the current build, --jobs
+  targets at a time: 4 min, markup/scripts/css/dom the slow ones) and
+  `--merge` (libFuzzer's -merge=1: 324 -> 190 MB, scripts 2042 -> 494
+  inputs). All 24 corpora replay clean. Two harnesses no longer built
+  (feed.c: svc_begin's memo argument; scripts.c: localStorage became the
+  app's in session 184) -- nothing compiled them outside a fuzz run, so
+  they now go into lint's compile database, and lint.py counts a
+  compile *error* as a finding (it only matched warnings: a broken
+  source passed). filter.c's string concatenation warning fixed on the
+  way.
+- **New fuzz targets**: `devices` (a WiZ light's UDP replies, HID++
+  reports / DPI lists / uevents, the Apex's reports / uevents) and
+  `archive` (listed, tidied, every member extracted into a box that
+  must stay otherwise empty; seeds with ../, absolute paths, a symlink
+  out, a mode-000 folder). devices found two in two minutes, both in
+  plugins/wiz: **a reply's "mac" went into the hub's JSON unquoted**
+  (`"wiz:%s"`; anyone on the LAN can answer the UDP poll: `"x\",..."`
+  added fields to the brightness rows) -- now exactly 12 hex digits or
+  the reply is dropped; and `"temp": -60` made log() a NaN cast to int
+  (UB) -- kelvin_rgb clamps to 1000-40000. wiz_test +2; 5 min of
+  devices and archive clean after. kittyconf (kitty parses it) and
+  userstyles (css covers them) need none.
+- **Coverage**: `make COV=1 coverage [T=]` (clang source-based,
+  build/BUS-OPT-cov/, every process the suites start counted, the apps
+  too) and tools/coverage.py (per module, `--files`, `--under`, HTML in
+  build/cov/html/). Our code (not ctui/, c-udsp/, quickjs/): **49 % of
+  155k lines, 54 % of functions**. Lowest: src/super 8 %, apps/photo
+  11 %, src/zone 13 %, plugins/river 19 %, apps/top 22 %,
+  src/compositor 23 %, src/agents 23 %; highest src/markup 90 %,
+  src/web 88 %, src/xdg 87 %, src/launcher 87 %, plugins/net 84 %.
+- **tools/screens.py** (from tools/globals/compare/, now tools/screens/):
+  REV (default HEAD) built in a worktree (build/screens/wt/, submodules
+  cloned --shared from the checkout's, kept: rebuilds are incremental),
+  fixtures made once, each app's script on both binaries, diffed with
+  clocks and mkdtemp suffixes masked (PPM: pixels counted). Each side
+  loads its own plugins now (the -kitty scripts' scratch dir had
+  shadowed the repo root: their CTUI_WM_PLUGIN_PATH pointed nowhere).
+  Noise found and removed: the git fixture's stash dated by the clock,
+  the watcher's private-bus chatter. All 11 apps vs HEAD: same; a
+  changed ctui-top label shows as a one-line diff. Full run ~17 min.
+- **Other languages in `make lint`**, each skipped when missing: ruff
+  (ruff.toml: F, E9, B minus B007 -- the user's own ruff config would
+  pull in style rules) -- 3 findings fixed (an unused import / variable,
+  a B023 that runs within its pass: noqa); shellcheck -S warning over
+  the sh scripts by shebang (the zsh ones aren't its) -- the deliberate
+  ones marked where they are (setup's root redirect, vmhost/build's
+  eval'd lists); phpstan level 6 over remote/ (composer dev dependency,
+  phpstan.neon.dist with Phpanta's autoloader; 1 fixed, the (void)
+  discard idiom ignored by identifier). ruff and shellcheck aren't
+  installed (sudo pacman -S ruff shellcheck): previewed through pipx.
+- **include-what-you-use**, once, as a report: 514 removals proposed,
+  325 of them ctui.h / base/bus.h (the umbrella and the basu switch, by
+  design), the system headers left (IWYU judges glibc; musl builds
+  too). Of the 27 own headers 13 really were unused (all in .c files);
+  the headers' own suggestions break their includers.
+- **tools/compat_mus.sh**: CLAUDE.md's ctui-mus recipe as one command:
+  two shared clones of ctui-mus (pinned ctui / ../ctui), the second
+  warning-free with its suites passing, its own tools/screens.sh dumps
+  diffed. 33 s; today: 40 suites, screens identical.
+- Housekeeping: tools/globals/__pycache__ untracked (+ .gitignore).
+- Seen, not changed: remote's Asset::address() builds `//v-HASHname` for
+  a path without a '/' (phpstan level 8; every asset has one today).
+- Checked: make check (105 suites 5219/0 under SAN and -O2, lint 0 new,
+  deps 0, clang-format, phpstan clean), the fuzzers all build, replay
+  clean, screens of the touched apps the same.
+
 Session 185 (2026-10-09): **the big files' splits** (PLAN.md "Code
 quality"): files and functions measured (27 files past ~1000 lines, 16
 functions past 150), the five splits worth making done, each checked

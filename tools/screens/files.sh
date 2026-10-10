@@ -1,6 +1,6 @@
 #!/bin/zsh
-# ficmp.sh OUTDIR BIN: ctui-files' cases on a copy of the playground (never Enter on a file: xdg-open)
-S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h:h}; OUT=$1; BIN=$2; mkdir -p $OUT
+# files.sh OUTDIR BIN: ctui-files' cases on a copy of the playground (never Enter on a file: xdg-open)
+S=${SCRATCH:?SCRATCH: a scratch dir with the fixtures (fixtures.sh)}; R=${0:a:h:h:h}; OUT=${1:a}; BIN=${2:a}; mkdir -p $OUT
 H=$R/ctui/tools/pty_harness.py
 E=$'\e'
 c(){ printf "%b" "$1"; }
@@ -21,7 +21,7 @@ for k in ${=ONLY:-${(k)C}}; do
   cat > $S/firun/go.sh <<EOS
 #!/bin/sh
 cd $S/firun/play
-export CTUI_WM_PLUGIN_PATH=$R/plugins XDG_STATE_HOME=$S/firun/state XDG_RUNTIME_DIR=$S/firun/run XDG_DATA_HOME=$S/firun/data XDG_CACHE_HOME=$S/firun/cache HOME=$S/firun TERM=xterm-256color COLORTERM=truecolor
+export CTUI_WM_PLUGIN_PATH=${BIN:a:h}/plugins XDG_STATE_HOME=$S/firun/state XDG_RUNTIME_DIR=$S/firun/run XDG_DATA_HOME=$S/firun/data XDG_CACHE_HOME=$S/firun/cache HOME=$S/firun TERM=xterm-256color COLORTERM=truecolor
 unset WAYLAND_DISPLAY DISPLAY KITTY_WINDOW_ID DBUS_SESSION_BUS_ADDRESS
 exec $BIN $S/firun/play
 EOS

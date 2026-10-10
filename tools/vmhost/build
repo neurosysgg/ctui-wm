@@ -1,4 +1,6 @@
 #!/bin/sh
+# the package lists are picked by name through an eval (SC2034, SC2154)
+# shellcheck disable=SC2034,SC2154
 # Build a VM image for notes/HOST.md's lean-host study, without root: the
 # packages go into a directory inside a user namespace (unshare -r),
 # which is packed into an ext4 image with mkfs.ext4 -d; the kernel and
@@ -58,6 +60,8 @@ apk_static() {
 apk_add() {
   root=$1; shift
   mkdir -p "$cache/apk"
+  # --initdb is a word or nothing
+  # shellcheck disable=SC2046
   "$(apk_static)" --root "$root" --arch x86_64 --allow-untrusted \
     --cache-dir "$cache/apk" $repos --no-progress --quiet \
     $( [ -e "$root/lib/apk/db/installed" ] || echo --initdb ) add "$@" ||
@@ -141,6 +145,7 @@ build_ctui_wm() {
 }
 
 # --- packages per distro and tier ---
+# (picked by name through the eval below)
 
 alpine_t0="alpine-base linux-virt eudev udev-init-scripts udev-init-scripts-openrc
   openrc util-linux-login agetty e2fsprogs ifupdown-ng dhcpcd
@@ -281,6 +286,8 @@ if [ "$tier" != t0 ]; then
     # initramfs (no disk), its screen on VNC (localhost: remote-viewer
     # 11 rejects vnc+unix:// without a host)
     k=$(ls "$r"/boot/vmlinuz-* | head -1)
+    # the image's own names: no blanks in them
+    # shellcheck disable=SC2010
     i=$(ls "$r"/boot/initramfs-* | grep -v fallback | head -1)
     install -Dm644 "$k" "$r/usr/local/share/vmhost/vmlinuz"
     install -Dm644 "$i" "$r/usr/local/share/vmhost/initramfs"

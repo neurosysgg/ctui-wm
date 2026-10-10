@@ -43,8 +43,9 @@ BASELINE = os.path.join(ROOT, "tools", "lint-baseline.txt")
 FOREIGN = ("ctui/", "c-udsp/")
 # flags a compile line keeps for the database (the rest: -o, -MMD, ...)
 KEEP = re.compile(r"-(I|D|U|W(?!l,)|std=|O|g|f|m|pthread|include)")
-# clang/gcc: path:line:col: warning: message [checker or -Wflag]
-DIAG = re.compile(r"^(.+?):(\d+):(\d+): warning: (.*?)(?: \[([^\]]+)\])?$")
+# clang/gcc: path:line:col: warning|error: message [checker or -Wflag]
+# (an error counts too: a source that no longer builds, e.g. a fuzzer)
+DIAG = re.compile(r"^(.+?):(\d+):(\d+): (?:warning|error): (.*?)(?: \[([^\]]+)\])?$")
 
 
 def compdb(cc, lines):

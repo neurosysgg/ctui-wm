@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """After uithread.py: the mapped globals' externs (headers) and definitions
 (.c files) removed. spec.json as uithread's; prints what went."""
-import json, os, re, sys
+import json, re, sys
 spec = json.load(open(sys.argv[1]))
 M = spec["map"]
 names = set(M)
