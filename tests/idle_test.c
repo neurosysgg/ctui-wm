@@ -50,8 +50,12 @@ static CTUI_WM_CONFIG *load(const char *json, char *err, size_t cap) {
   char path[64];
   snprintf(path, sizeof path, "%s/config.json", g_dir);
   FILE *f = fopen(path, "w");
-  fputs(json, f);
-  fclose(f);
+  if (f) {
+    fputs(json, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   return ctui_wm_config_load(path, err, cap);
 }
 
@@ -100,7 +104,7 @@ static void test_locker(void) {
   pid_t first = w.lock_pid;
   CTUI_TEST_ASSERT(ctui_wm_idle_lock(&w) == 0 && w.lock_pid == first,
                    "not twice while it runs");
-  int status;
+  int status = 0;
   waitpid(first, &status, 0);
   CTUI_TEST_ASSERT(!ctui_wm_idle_reaped(&w, first + 100000, 0) &&
                        ctui_wm_idle_reaped(&w, first, status) &&
@@ -126,15 +130,19 @@ static void test_locker(void) {
  * leaves its args in a file, exits with $2 */
 static void fake_locker(const char *path, const char *args) {
   FILE *f = fopen(path, "w");
-  fprintf(f,
-          "#!/bin/sh\n"
-          "echo \"$@\" > %s\n"
-          "for a; do case $a in --ready-fd=*) fd=${a#--ready-fd=};; esac; "
-          "done\n"
-          "[ \"$LOCKER_MODE\" = never ] || eval \"echo >&$fd\"\n"
-          "exit ${LOCKER_EXIT:-0}\n",
-          args);
-  fclose(f);
+  if (f) {
+    fprintf(f,
+            "#!/bin/sh\n"
+            "echo \"$@\" > %s\n"
+            "for a; do case $a in --ready-fd=*) fd=${a#--ready-fd=};; esac; "
+            "done\n"
+            "[ \"$LOCKER_MODE\" = never ] || eval \"echo >&$fd\"\n"
+            "exit ${LOCKER_EXIT:-0}\n",
+            args);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   chmod(path, 0755);
 }
 
@@ -159,7 +167,7 @@ static void test_own_locker(void) {
                     .config_path = "/my/config.json",
                     .delay_fd = -1,
                     .ready_fd = -1};
-  int status;
+  int status = 0;
   setenv("LOCKER_EXIT", "0", 1);
   pid_t pid = run_fake(&w, &status);
   char line[256] = "";
@@ -288,7 +296,7 @@ static void test_logind(void) {
   bus_fake_signal(&f, "logind", SIGUSR1);
   CTUI_TEST_ASSERT(bus_fake_until(&f, locker_up, &w, 3000),
                    "going to sleep: the locker runs");
-  int status;
+  int status = 0;
   pid_t pid = w.lock_pid;
   waitpid(pid, &status, 0);
   CTUI_TEST_ASSERT(ctui_wm_idle_reaped(&w, pid, status) && w.delay_fd < 0,

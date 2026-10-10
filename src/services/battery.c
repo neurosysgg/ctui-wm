@@ -217,6 +217,7 @@ void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_BUF *out) {
                   b->loaded ? "true" : "false",
                   b->on_battery ? "true" : "false");
   const CTUI_WM_BATTERY_DEV *order[b->count + 1];
+  memset(order, 0, sizeof order);
   int n = 0;
   for (int i = 0; i < b->count; i++) {
     if (shown(&b->devices[i])) {
@@ -864,8 +865,8 @@ static int on_agent_props(sd_bus_message *msg, void *userdata,
       sd_bus_message_enter_container(msg, 'a', "{sv}") < 0) {
     return 0;
   }
-  int r, seen = 0;
-  while ((r = sd_bus_message_enter_container(msg, 'e', "sv")) > 0) {
+  int seen = 0;
+  while (sd_bus_message_enter_container(msg, 'e', "sv") > 0) {
     const char *key;
     if (sd_bus_message_read(msg, "s", &key) < 0) {
       break;

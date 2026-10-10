@@ -126,8 +126,12 @@ static void fake_sway(int lfd) {
       char path[128];
       snprintf(path, sizeof path, "%s/cmd", g_dir);
       FILE *f = fopen(path, "w");
-      fputs(body, f);
-      fclose(f);
+      if (f) {
+        fputs(body, f);
+        fclose(f);
+      } else {
+        CTUI_TEST_ASSERT(0, "can't write %s", path);
+      }
       answer(fd, type,
              strstr(body, "con_id=5]")
                  ? "[{\"success\":false,\"error\":\"nope\"}]"
@@ -150,7 +154,14 @@ static int place(const char *app_id, const char *title, const char *output,
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   strcpy(addr.sun_path, sock);
   int lfd = socket(AF_UNIX, SOCK_STREAM, 0);
-  bind(lfd, (struct sockaddr *)&addr, sizeof addr);
+  if (lfd < 0 || bind(lfd, (struct sockaddr *)&addr, sizeof addr) != 0) {
+    CTUI_TEST_ASSERT(0, "a socket for the fake sway");
+    if (lfd >= 0) {
+      close(lfd);
+    }
+    cmd[0] = '\0';
+    return -1;
+  }
   listen(lfd, 1);
   pid_t pid = fork();
   if (pid == 0) {
@@ -228,8 +239,12 @@ static CTUI_WM_CONFIG *load(const char *json, char *err, size_t cap) {
   char path[128];
   snprintf(path, sizeof path, "%s/config.json", g_dir);
   FILE *f = fopen(path, "w");
-  fputs(json, f);
-  fclose(f);
+  if (f) {
+    fputs(json, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   return ctui_wm_config_load(path, err, cap);
 }
 

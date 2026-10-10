@@ -101,16 +101,24 @@ int main(void) {
   mkdir(apps, 0700);
   snprintf(desktop, sizeof desktop, "%s/zen.desktop", apps);
   FILE *f = fopen(desktop, "w");
-  fputs("[Desktop Entry]\nType=Application\nName=Zen\nExec=zen\n", f);
-  fclose(f);
+  if (f) {
+    fputs("[Desktop Entry]\nType=Application\nName=Zen\nExec=zen\n", f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", desktop);
+  }
   snprintf(cfg_path, sizeof cfg_path, "%s/config.json", dir);
   f = fopen(cfg_path, "w");
-  fputs("{\n  \"screens\": { \"DP-1\": { \"zones\": { \"bar\": {\n"
-        "    \"rect\": { \"edge\": \"top\", \"height\": \"30px\" },\n"
-        "    \"content\": { \"widget\": \"clock\" } } } } },\n"
-        "  \"launcher\": {\n    \"pinned\": [\"zen.desktop\"],\n  },\n}\n",
-        f);
-  fclose(f);
+  if (f) {
+    fputs("{\n  \"screens\": { \"DP-1\": { \"zones\": { \"bar\": {\n"
+          "    \"rect\": { \"edge\": \"top\", \"height\": \"30px\" },\n"
+          "    \"content\": { \"widget\": \"clock\" } } } } },\n"
+          "  \"launcher\": {\n    \"pinned\": [\"zen.desktop\"],\n  },\n}\n",
+          f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", cfg_path);
+  }
   sv.cfg = ctui_wm_config_load(cfg_path, err, sizeof err);
   sv.config_path = cfg_path;
   sv.launcher_on = 1;

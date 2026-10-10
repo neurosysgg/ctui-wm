@@ -3,8 +3,11 @@
 
 #include "base/config.h"
 
+#include "base/fileread.h"
+
 #include "ctui.h"
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -112,25 +115,6 @@ const char *ctui_wm_hub_socket(void) {
   static char path[4096 + 16];
   snprintf(path, sizeof path, "%s/hub.sock", ctui_wm_runtime_dir());
   return path;
-}
-
-static char *read_file(const char *path) {
-  FILE *f = fopen(path, "rb");
-  if (!f) {
-    return NULL;
-  }
-  fseek(f, 0, SEEK_END);
-  long len = ftell(f);
-  fseek(f, 0, SEEK_SET);
-  if (len < 0) {
-    fclose(f);
-    return NULL;
-  }
-  char *buf = malloc((size_t)len + 1);
-  size_t got = fread(buf, 1, (size_t)len, f);
-  buf[got] = '\0';
-  fclose(f);
-  return buf;
 }
 
 int ctui_wm_len_parse(const CTUI_JSON *v, CTUI_WM_LEN *out) {
@@ -847,7 +831,9 @@ static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_JSON *v,
   return 0;
 }
 
-char *ctui_wm_config_read(const char *path) { return read_file(path); }
+char *ctui_wm_config_read(const char *path) {
+  return ctui_wm_file_read(path, NULL);
+}
 
 /* ctui-top's "top" (apps/top/plist.h has the sort names too) */
 static int check_top(const CTUI_JSON *top, char *why, size_t cap) {
@@ -902,7 +888,7 @@ static int check_top(const CTUI_JSON *top, char *why, size_t cap) {
 
 CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
                                     size_t err_cap) {
-  char *text = read_file(path);
+  char *text = ctui_wm_file_read(path, NULL);
   if (!text) {
     snprintf(err, err_cap, "%s: can't read file", path);
     return NULL;

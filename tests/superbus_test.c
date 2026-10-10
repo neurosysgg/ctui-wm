@@ -243,8 +243,6 @@ static void test_services(BUS_FAKE *f) {
                                    "block_devices/sdc2",
                                    3000),
                    "devices: \"automount\" mounted what wasn't");
-  /* (a remove while that mount is in flight skips it: PLAN.md) */
-  heard(f, &dev, "/run/media/fake/sdc2", 3000);
   unsigned dnote = 0;
   const char *at = notes.heard.s ? strstr(notes.heard.s, "{\"id\":") : NULL;
   if (at) {

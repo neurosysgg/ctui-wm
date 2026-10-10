@@ -168,6 +168,25 @@ static void test_bus(void) {
           strcmp(note.keys[2], "remove:" UD_BLOCK "sdc1") == 0,
       "its note: open each, remove (%s, %d)", note.summary, note.action_count);
 
+  /* a remove while a mount on the drive is still on its way (automount
+   * right after a plug-in): it waits for the mount, then unmounts both
+   * and powers the stick off */
+  CTUI_TEST_ASSERT(
+      ctui_wm_devices_command(&dv, "mount", UD_BLOCK "sdc2") == 0 &&
+          ctui_wm_devices_command(&dv, "remove", UD_BLOCK "sdc1") == 0 &&
+          bus_fake_until(&f, json_has, "\"state\":\"removing\"", 1000),
+      "a remove during a mount: taken, waiting");
+  int gone = 0;
+  for (long end = bus_fake_now_ms() + 5000; !gone && bus_fake_now_ms() < end;) {
+    const char *in = strstr(bus_fake_log(&f, "udisks"), "plugged the stick in");
+    gone = in && strstr(in, "unplugged") != NULL;
+    bus_fake_pump(&f, 20);
+  }
+  CTUI_TEST_ASSERT(gone && bus_fake_until(&f, has_not, "sdc", 3000),
+                   "and done once the mount answered: unplugged (%s)", g_json);
+  bus_fake_signal(&f, "udisks", SIGUSR2); /* back for what follows */
+  bus_fake_until(&f, json_has, "\"name\":\"STICK\"", 3000);
+
   CTUI_TEST_ASSERT(ctui_wm_devices_command(&dv, "remove", UD_BLOCK "sr0") ==
                            0 &&
                        bus_fake_logged(&f, "udisks", "disc ejected", 3000) &&

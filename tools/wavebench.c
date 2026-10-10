@@ -368,6 +368,10 @@ int main(int argc, char **argv) {
   unsigned char *rgba = malloc((size_t)w * h * 4);
   if (!s || !blocks || !col || !rgba) {
     fprintf(stderr, "out of memory\n");
+    free(s);
+    free(blocks);
+    free(col);
+    free(rgba);
     return 1;
   }
   double t0 = now_ms();

@@ -73,11 +73,15 @@ int ctui_wm_shot_copy_file(const char *src, const char *dst) {
     return -1;
   }
   char buf[65536];
-  size_t n;
   int rc = 0;
-  while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
-    if (fwrite(buf, 1, n, out) != n) {
+  for (;;) {
+    size_t n = fread(buf, 1, sizeof buf, in);
+    if (n && fwrite(buf, 1, n, out) != n) {
       rc = -1;
+      break;
+    }
+    if (n < sizeof buf) { /* the end, or a read error: no read after */
+      rc = ferror(in) ? -1 : 0;
       break;
     }
   }

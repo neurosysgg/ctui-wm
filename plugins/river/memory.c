@@ -3,6 +3,7 @@
 
 #include "memory.h"
 
+#include "base/fileread.h"
 #include "json/json.h"
 
 #include <stdio.h>
@@ -150,26 +151,7 @@ void ctui_wm_rwm_mem_parse(const char *text, const char *instance,
 
 void ctui_wm_rwm_mem_load(const char *path, const char *instance,
                           CTUI_WM_RWM_MEMORY *out) {
-  char *text = NULL;
-  FILE *f = fopen(path, "r");
-  if (f) {
-    size_t cap = 0, len = 0, n;
-    char chunk[4096];
-    while ((n = fread(chunk, 1, sizeof chunk, f)) > 0) {
-      if (len + n + 1 > cap) {
-        cap = (len + n + 1) * 2;
-        char *t = realloc(text, cap);
-        if (!t) {
-          break;
-        }
-        text = t;
-      }
-      memcpy(text + len, chunk, n);
-      len += n;
-      text[len] = '\0';
-    }
-    fclose(f);
-  }
+  char *text = ctui_wm_file_read(path, NULL);
   ctui_wm_rwm_mem_parse(text, instance, out);
   free(text);
 }

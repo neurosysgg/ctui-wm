@@ -419,7 +419,7 @@ void ctui_wm_network_json(const CTUI_WM_NETWORK *n, CTUI_BUF *out) {
   }
 
   ctui_buf_add(out, "],\"networks\":[", 14);
-  NETWORK nets[CTUI_WM_NET_MAX_NETWORKS];
+  NETWORK nets[CTUI_WM_NET_MAX_NETWORKS] = {0};
   int count = collect(n, nets, CTUI_WM_NET_MAX_NETWORKS);
   for (int i = 0; i < count; i++) {
     ctui_buf_add(out, i ? ",{\"ssid\":" : "{\"ssid\":", i ? 9 : 8);
@@ -800,9 +800,9 @@ static int objects_reply(sd_bus_message *msg, void *userdata,
   } else if (call_live(c)) {
     int r = sd_bus_message_enter_container(msg, 'a', "{oa{sa{sv}}}");
     while (r >= 0 &&
-           (r = sd_bus_message_enter_container(msg, 'e', "oa{sa{sv}}")) > 0) {
+           sd_bus_message_enter_container(msg, 'e', "oa{sa{sv}}") > 0) {
       const char *path;
-      if ((r = sd_bus_message_read(msg, "o", &path)) < 0) {
+      if (sd_bus_message_read(msg, "o", &path) < 0) {
         break;
       }
       read_ifaces(n, path, msg);

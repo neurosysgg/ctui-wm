@@ -18,7 +18,7 @@ enum Asset: string
 
     /**
      * The address, stamped with the first eight hex digits of the file's SHA-256; unstamped if the
-     * file cannot be read.
+     * file cannot be read or isn't in a folder.
      *
      * @return string
      */
@@ -28,7 +28,9 @@ enum Asset: string
         $hash  = is_file($file) ? hash_file('sha256', $file) : false;
         $slash = strrpos($this->value, '/');
 
-        return $hash === false
+        // (ctui-remote strips a stamp only from a file in a folder: one
+        // without stays unstamped)
+        return $hash === false || $slash === false
             ? '/' . $this->value
             : '/' . substr($this->value, 0, $slash) . '/v-' . substr($hash, 0, 8) . substr($this->value, $slash);
     }

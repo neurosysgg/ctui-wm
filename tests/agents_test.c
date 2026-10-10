@@ -96,8 +96,9 @@ static void test_queue(void) {
                        fields && fields->count == 2,
                    "the oldest is the one shown, with its fields");
   CTUI_TEST_ASSERT(
-      strcmp(ctui_json_str(ctui_json_get(&fields->items[0], "value"), ""),
-             "me") == 0 &&
+      fields && fields->count == 2 &&
+          strcmp(ctui_json_str(ctui_json_get(&fields->items[0], "value"), ""),
+                 "me") == 0 &&
           strcmp(ctui_json_str(ctui_json_get(&fields->items[1], "value"), "x"),
                  "") == 0 &&
           ctui_json_bool(ctui_json_get(&fields->items[1], "secret"), 0),

@@ -3,6 +3,7 @@
 
 #include "chooser.h"
 
+#include "base/fileread.h"
 #include "json/json.h"
 
 #include <fnmatch.h>
@@ -55,19 +56,15 @@ static char *read_globs2(void) {
   for (char *d = strtok(dirs, ":"); d; d = strtok(NULL, ":")) {
     char path[4096 + 32];
     snprintf(path, sizeof path, "%s/mime/globs2", d);
-    FILE *fp = fopen(path, "r");
-    if (!fp) {
+    size_t n;
+    char *text = ctui_wm_file_read(path, &n);
+    if (!text) {
       continue;
     }
-    char buf[65536];
-    size_t n;
-    while ((n = fread(buf, 1, sizeof buf, fp)) > 0) {
-      all = realloc(all, len + n + 1);
-      memcpy(all + len, buf, n);
-      len += n;
-    }
-    fclose(fp);
-    all = realloc(all, len + 2);
+    all = realloc(all, len + n + 2);
+    memcpy(all + len, text, n);
+    len += n;
+    free(text);
     all[len++] = '\n';
   }
   if (all) {

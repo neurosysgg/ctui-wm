@@ -352,7 +352,7 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
 /* the same from the file's text (path only names it in messages) */
 CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
                                      char *err, size_t err_cap);
-/* path's contents, malloc'd; NULL if it can't be read */
+/* a config file's contents (ctui_wm_file_read() without the length) */
 char *ctui_wm_config_read(const char *path);
 void ctui_wm_config_free(CTUI_WM_CONFIG *cfg);
 

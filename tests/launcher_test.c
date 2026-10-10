@@ -32,8 +32,12 @@ static void write_file(const char *rel, const char *text, int mode) {
   char path[4096];
   snprintf(path, sizeof path, "%s/%s", g_dir, rel);
   FILE *f = fopen(path, "w");
-  fputs(text, f);
-  fclose(f);
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   chmod(path, (mode_t)mode);
 }
 

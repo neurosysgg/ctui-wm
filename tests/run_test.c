@@ -80,14 +80,18 @@ static int run_sh(const char *name, const char *script, char **notes,
   unlink(notes_path);
   int saved = dup(2);
   int fd = open(err_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-  dup2(fd, 2);
-  close(fd);
+  if (fd >= 0) {
+    dup2(fd, 2);
+    close(fd);
+  }
   char name_arg[256];
   snprintf(name_arg, sizeof name_arg, "--name=%s", name);
   char *argv[] = {name_arg, "--", "sh", "-c", (char *)script, NULL};
   int rc = ctui_wm_run_main(5, argv);
-  dup2(saved, 2);
-  close(saved);
+  if (saved >= 0) {
+    dup2(saved, 2);
+    close(saved);
+  }
   static char n[8192], e[8192];
   snprintf(n, sizeof n, "%s", slurp(notes_path));
   snprintf(e, sizeof e, "%s", slurp(err_path));
@@ -106,8 +110,12 @@ static int fake_notify(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   char path[4200];
   snprintf(path, sizeof path, "%s/notes", g_dir);
   FILE *f = fopen(path, "a");
-  fprintf(f, "%s|%s|%s|%s\n", app, icon, summary, body);
-  fclose(f);
+  if (f) {
+    fprintf(f, "%s|%s|%s|%s\n", app, icon, summary, body);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   return sd_bus_reply_method_return(m, "u", (uint32_t)1);
 }
 

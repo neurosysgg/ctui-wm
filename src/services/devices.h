@@ -28,6 +28,9 @@ typedef struct {
   char *bus;     /* ConnectionBus: "usb", "sdio", "ieee1394", "" */
   int removable; /* Removable or MediaRemovable */
   int ejectable, can_power_off, optical;
+  /* a "remove" asked for while a mount on it was still on its way: done
+   * once the last such mount has answered */
+  int remove_wanted;
 } CTUI_WM_DEV_DRIVE;
 
 typedef struct {

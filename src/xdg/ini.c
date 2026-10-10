@@ -2,6 +2,8 @@
 #define _GNU_SOURCE /* strndup */
 #include "xdg/ini.h"
 
+#include "base/fileread.h"
+
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -160,31 +162,8 @@ char *ctui_wm_ini_set(const char *text, const char *section, const char *key,
 }
 
 char *ctui_wm_ini_load(const char *path) {
-  FILE *f = fopen(path, "r");
-  if (!f) {
-    return errno == ENOENT ? strdup("") : NULL;
-  }
-  size_t cap = 4096, len = 0;
-  char *buf = malloc(cap);
-  size_t got;
-  while (buf && (got = fread(buf + len, 1, cap - len - 1, f)) > 0) {
-    len += got;
-    if (cap - len < 2) {
-      char *more = realloc(buf, cap * 2);
-      if (!more) {
-        free(buf);
-        buf = NULL;
-        break;
-      }
-      buf = more;
-      cap *= 2;
-    }
-  }
-  fclose(f);
-  if (buf) {
-    buf[len] = '\0';
-  }
-  return buf;
+  char *text = ctui_wm_file_read(path, NULL);
+  return text || errno != ENOENT ? text : strdup("");
 }
 
 static void mkdirs(const char *path) {

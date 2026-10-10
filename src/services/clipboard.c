@@ -3,6 +3,7 @@
 
 #include "services/clipboard.h"
 
+#include "base/fileread.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -255,20 +256,13 @@ int ctui_wm_clipboard_load(CTUI_WM_CLIPBOARD *c) {
   if (!c->path) {
     return 0;
   }
-  FILE *f = fopen(c->path, "re");
-  if (!f) {
+  char *text = ctui_wm_file_read(c->path, NULL);
+  if (!text) {
     return errno == ENOENT ? 0 : -1;
   }
-  CTUI_BUF b = {0};
-  char chunk[65536];
-  size_t n;
-  while ((n = fread(chunk, 1, sizeof chunk, f)) > 0) {
-    ctui_buf_add(&b, chunk, n);
-  }
-  fclose(f);
   char err[256];
-  CTUI_JSON *doc = b.s ? ctui_json_parse(b.s, err, sizeof err) : NULL;
-  free(b.s);
+  CTUI_JSON *doc = text[0] ? ctui_json_parse(text, err, sizeof err) : NULL;
+  free(text);
   const CTUI_JSON *items = ctui_json_get(doc, "items");
   if (!items || items->type != CTUI_JSON_ARRAY) {
     ctui_logf(E_WRN, "[CTUI_WM:CLIP] - %s: not a saved history, ignored\n",

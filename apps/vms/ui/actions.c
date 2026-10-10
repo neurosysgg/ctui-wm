@@ -2,6 +2,7 @@
  * the actions, snapshots, the XML in $EDITOR, the menus */
 #define _GNU_SOURCE
 
+#include "base/fileread.h"
 #include "vms_internal.h"
 
 #include "viewer.h"
@@ -519,39 +520,7 @@ void ctui_wm_vms_edit_clear(VMS_UI *ui) {
 }
 
 /* the edited file's text, malloc'd, or NULL */
-static char *slurp(const char *path) {
-  FILE *f = fopen(path, "r");
-  if (!f) {
-    return NULL;
-  }
-  char *buf = NULL;
-  size_t len = 0, cap = 0;
-  for (;;) {
-    if (len + 4096 + 1 > cap) {
-      cap = cap ? cap * 2 : 16384;
-      char *b = realloc(buf, cap);
-      if (!b) {
-        free(buf);
-        fclose(f);
-        return NULL;
-      }
-      buf = b;
-    }
-    size_t n = fread(buf + len, 1, cap - len - 1, f);
-    len += n;
-    if (n == 0) {
-      break;
-    }
-  }
-  int bad = ferror(f);
-  fclose(f);
-  if (bad) {
-    free(buf);
-    return NULL;
-  }
-  buf[len] = '\0';
-  return buf;
-}
+static char *slurp(const char *path) { return ctui_wm_file_read(path, NULL); }
 
 /* the editor on the file, then its text saved (in a child: edit_done) */
 static void edit_run(VMS_UI *ui) {

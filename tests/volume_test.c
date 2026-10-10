@@ -283,6 +283,10 @@ int main(void) {
                        strcmp(zen->detail, "Time – YouTube") == 0 &&
                        zen->percent == 80 && zen->sink == 2990,
                    "a stream: application, media name, its sink");
+  if (!out || !in || !zen) {
+    ctui_wm_volume_free(&v);
+    return ctui_test_summary();
+  }
   CTUI_WM_AUDIO *cat = ctui_wm_volume_find(&v, "stream", "3100");
   CTUI_TEST_ASSERT(cat && strcmp(cat->label, "pw-cat") == 0,
                    "no application.name: the binary");

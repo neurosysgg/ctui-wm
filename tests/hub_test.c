@@ -65,13 +65,14 @@ static void test_many_clients(const char *path) {
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   snprintf(addr.sun_path, sizeof addr.sun_path, "%s", path);
   int fds[N];
-  for (int i = 0, round = 0; round < 400 && ctui_wm_hub_count(hub, "w") < N;
-       round++) {
+  int i = 0;
+  for (int round = 0; round < 400 && ctui_wm_hub_count(hub, "w") < N; round++) {
     /* one at a time, the hub taking each: a blocking connect() past the
      * backlog would wait on the hub forever */
     if (i < N) {
       fds[i] = socket(AF_UNIX, SOCK_STREAM, 0);
-      if (connect(fds[i], (struct sockaddr *)&addr, sizeof addr) == 0) {
+      if (fds[i] >= 0 &&
+          connect(fds[i], (struct sockaddr *)&addr, sizeof addr) == 0) {
         (void)!write(fds[i], "{\"hello\":\"w\"}\n", 14);
       }
       i++;
@@ -85,8 +86,8 @@ static void test_many_clients(const char *path) {
   CTUI_TEST_ASSERT(ctui_wm_hub_count(hub, "w") == N,
                    "%d clients at once are all taken (%d)", N,
                    ctui_wm_hub_count(hub, "w"));
-  for (int i = 0; i < N; i++) {
-    close(fds[i]);
+  for (int k = 0; k < i; k++) {
+    close(fds[k]);
   }
   ctui_wm_hub_close(hub);
 }
@@ -99,7 +100,9 @@ static void test_big_snapshot(const char *path) {
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   snprintf(addr.sun_path, sizeof addr.sun_path, "%s", path);
   int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-  connect(fd, (struct sockaddr *)&addr, sizeof addr);
+  if (fd < 0 || connect(fd, (struct sockaddr *)&addr, sizeof addr) != 0) {
+    CTUI_TEST_ASSERT(0, "a client connects");
+  }
   (void)!write(fd, "{\"hello\":\"w\"}\n", 14);
   struct pollfd pfds[CTUI_WM_HUB_MAX_CLIENTS + 1];
   for (int round = 0; round < 50 && ctui_wm_hub_count(hub, "w") < 1; round++) {
@@ -161,8 +164,10 @@ int main(void) {
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   snprintf(addr.sun_path, sizeof addr.sun_path, "%s", path);
   int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-  int bound = bind(fd, (struct sockaddr *)&addr, sizeof addr) == 0;
-  close(fd);
+  int bound = fd >= 0 && bind(fd, (struct sockaddr *)&addr, sizeof addr) == 0;
+  if (fd >= 0) {
+    close(fd);
+  }
   CTUI_TEST_ASSERT(bound && access(path, F_OK) == 0 && !ctui_wm_hub_alive(path),
                    "a stale socket file: nobody there");
   hub = ctui_wm_hub_open(path, on_msg, NULL);

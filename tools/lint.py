@@ -2,7 +2,7 @@
 """Static checks beyond the build's own warnings, and clangd's database.
 
   tools/lint.py compdb --cc CC < make-dry-run  > compile_commands.json
-  tools/lint.py [--update] [--gcc] [PATH...]
+  tools/lint.py [--update] [--gcc] [--all] [PATH...]
 
 compdb turns `make -nB`'s compile lines into compile_commands.json
 (`make compile_commands.json` runs it): every source with the exact flags
@@ -22,6 +22,9 @@ from this run, keeping the comments of the keys that remain).
 
 PATH... limits the run to sources under those paths (and skips the
 baseline's "gone" list, which would be meaningless).
+
+--all lists every finding with its lines, the baseline's too (working
+through the baseline).
 
 --gcc also runs gcc -O2 -fanalyzer and prints its findings grouped by
 kind, report only: it mostly flags unchecked malloc/realloc (a policy
@@ -217,6 +220,11 @@ def lint(args):
     old = load_baseline()
     base = collections.Counter(k for _, k in old)
     new = counts - base
+    if args.all:
+        for key in sorted(counts):
+            path, rest = key.split(": ", 1)
+            lns = ",".join(map(str, sorted(where[key])))
+            print(f"{path}:{lns}: {rest}")
     for key in sorted(new):
         path, rest = key.split(": ", 1)
         lns = ",".join(map(str, sorted(where[key])))
@@ -253,6 +261,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--update", action="store_true")
     ap.add_argument("--gcc", action="store_true")
+    ap.add_argument("--all", action="store_true")
     ap.add_argument("paths", nargs="*")
     return lint(ap.parse_args())
 

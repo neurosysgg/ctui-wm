@@ -30,8 +30,12 @@ static const char *at(const char *rel) {
 
 static void put(const char *rel, const char *text) {
   FILE *f = fopen(at(rel), "w");
-  fputs(text, f);
-  fclose(f);
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", rel);
+  }
 }
 
 /* a file's text ("" if it's not there) */
@@ -271,18 +275,18 @@ int main(void) {
                    "a copy into its own folder: \"(copy)\" (%s)", j->first);
 
   put("src/one.txt", "ONE");
-  j = run(CTUI_WM_FILES_JOB_COPY, "dst", "k", 1, "src/one.txt");
+  run(CTUI_WM_FILES_JOB_COPY, "dst", "k", 1, "src/one.txt");
   CTUI_TEST_ASSERT(!strcmp(text_of("dst/one.txt"), "ONE"),
                    "no conflict: copied");
   put("src/one.txt", "uno");
-  j = run(CTUI_WM_FILES_JOB_COPY, "dst", "k", 1, "src/one.txt");
+  run(CTUI_WM_FILES_JOB_COPY, "dst", "k", 1, "src/one.txt");
   CTUI_TEST_ASSERT(!strcmp(text_of("dst/one.txt"), "ONE") &&
                        !strcmp(text_of("dst/one (2).txt"), "uno"),
                    "keep both: a free name");
   j = run(CTUI_WM_FILES_JOB_COPY, "dst", "s", 1, "src/one.txt");
   CTUI_TEST_ASSERT(!strcmp(text_of("dst/one.txt"), "ONE") && !j->errors,
                    "skip: left alone");
-  j = run(CTUI_WM_FILES_JOB_COPY, "dst", "r", 1, "src/one.txt");
+  run(CTUI_WM_FILES_JOB_COPY, "dst", "r", 1, "src/one.txt");
   CTUI_TEST_ASSERT(!strcmp(text_of("dst/one.txt"), "uno"), "replace");
 
   /* a folder onto a folder merges; replace-all answers once */

@@ -73,12 +73,16 @@ int main(void) {
   /* the config side: "backdrop" adds a zone covering the screen */
   char path[] = "/tmp/ctui-wm-backdrop-test-XXXXXX";
   int fd = mkstemp(path);
-  FILE *f = fdopen(fd, "w");
-  fputs("{\"screens\": {\"DP-1\": {\"backdrop\": {\"color\": \"#112233\"},"
-        " \"zones\": {\"a\": {\"rect\": {\"x\": 0, \"y\": 0, \"w\": \"50%\","
-        " \"h\": \"100%\"}, \"content\": {\"widget\": \"clock\"}}}}}}",
-        f);
-  fclose(f);
+  FILE *f = fd >= 0 ? fdopen(fd, "w") : NULL;
+  if (f) {
+    fputs("{\"screens\": {\"DP-1\": {\"backdrop\": {\"color\": \"#112233\"},"
+          " \"zones\": {\"a\": {\"rect\": {\"x\": 0, \"y\": 0, \"w\": \"50%\","
+          " \"h\": \"100%\"}, \"content\": {\"widget\": \"clock\"}}}}}}",
+          f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   char err[512] = "";
   CTUI_WM_CONFIG *cfg = ctui_wm_config_load(path, err, sizeof err);
   const CTUI_WM_ZONE *bz =
@@ -93,11 +97,16 @@ int main(void) {
   ctui_wm_config_free(cfg);
 
   f = fopen(path, "w");
-  fputs("{\"screens\": {\"DP-1\": {\"backdrop\": {}, \"zones\": {\"backdrop\":"
+  if (f) {
+    fputs(
+        "{\"screens\": {\"DP-1\": {\"backdrop\": {}, \"zones\": {\"backdrop\":"
         " {\"rect\": {\"x\": 0, \"y\": 0, \"w\": 1, \"h\": 1}, \"content\":"
         " {\"widget\": \"clock\"}}}}}}",
         f);
-  fclose(f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   cfg = ctui_wm_config_load(path, err, sizeof err);
   CTUI_TEST_ASSERT(!cfg && strstr(err, "taken"),
                    "a zone of its own called \"backdrop\" clashes (%s)", err);

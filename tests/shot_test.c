@@ -85,8 +85,12 @@ static void test_popup(void) {
   char tmp[256], json[512];
   snprintf(tmp, sizeof tmp, "%s/shot.png", dir);
   FILE *f = fopen(tmp, "wb");
-  fwrite(PNG, 1, sizeof PNG, f);
-  fclose(f);
+  if (f) {
+    fwrite(PNG, 1, sizeof PNG, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", tmp);
+  }
   int w, h;
   CTUI_TEST_ASSERT(ctui_wm_shot_png_size(tmp, &w, &h) == 0 && w == 1920 &&
                        h == 1080 && ctui_wm_shot_png_size("/nope", &w, &h),

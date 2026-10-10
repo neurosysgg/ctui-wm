@@ -716,11 +716,15 @@ static void test_visited(CTUI_WM_FETCH *fx) {
   ctui_wm_visited_add(&v, "https://x.test/a", now + 2 * 86400);
   ctui_wm_visited_free(&v);
   FILE *f = fopen(path, "a");
-  fprintf(f, "%lld https://x.test/old\n", now - 200 * 86400LL);
-  for (int i = 0; i < 300; i++) {
-    fprintf(f, "%lld https://x.test/a\n", now);
+  if (f) {
+    fprintf(f, "%lld https://x.test/old\n", now - 200 * 86400LL);
+    for (int i = 0; i < 300; i++) {
+      fprintf(f, "%lld https://x.test/a\n", now);
+    }
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
   }
-  fclose(f);
   CTUI_TEST_ASSERT(ctui_wm_visited_open(&v, path) == 0 && v.n == 2 &&
                        ctui_wm_visited_has(&v, "https://x.test/a") &&
                        !ctui_wm_visited_has(&v, "https://x.test/old"),

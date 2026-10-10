@@ -1053,7 +1053,7 @@ static void test_system(void) {
   ctui_wm_defaults_path(list, sizeof list);
   put(list,
       "[Default Applications]\nx-scheme-handler/https=firefox.desktop;\n");
-  const CTUI_WM_APP *c[8];
+  const CTUI_WM_APP *c[8] = {0};
   int n = ctui_wm_defaults_candidates(&apps, &ctui_wm_default_kinds[0], c, 8);
   CTUI_TEST_ASSERT(n == 2 && strcmp(c[0]->id, "firefox.desktop") == 0 &&
                        strcmp(c[1]->id, "zen.desktop") == 0,
@@ -1250,23 +1250,27 @@ static void test_look(void) {
 static void test_xkb(void) {
   char path[] = "/tmp/settings-xkb-XXXXXX";
   int fd = mkstemp(path);
-  FILE *f = fdopen(fd, "w");
-  fputs("! model\n"
-        "  pc105           Generic 105-key PC\n"
-        "\n"
-        "! layout\n"
-        "  us              English (US)\n"
-        "  de              German\n"
-        "\n"
-        "! variant\n"
-        "  nodeadkeys      de: German (no dead keys)\n"
-        "  intl            us: English (US, intl., with dead keys)\n"
-        "\n"
-        "! option\n"
-        "  caps                 Caps Lock behavior\n"
-        "  caps:escape          Make Caps Lock an additional Esc\n",
-        f);
-  fclose(f);
+  FILE *f = fd >= 0 ? fdopen(fd, "w") : NULL;
+  if (f) {
+    fputs("! model\n"
+          "  pc105           Generic 105-key PC\n"
+          "\n"
+          "! layout\n"
+          "  us              English (US)\n"
+          "  de              German\n"
+          "\n"
+          "! variant\n"
+          "  nodeadkeys      de: German (no dead keys)\n"
+          "  intl            us: English (US, intl., with dead keys)\n"
+          "\n"
+          "! option\n"
+          "  caps                 Caps Lock behavior\n"
+          "  caps:escape          Make Caps Lock an additional Esc\n",
+          f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   CTUI_WM_XKB x;
   CTUI_TEST_ASSERT(ctui_wm_xkb_load(&x, path) == 0 && x.n_layouts == 2 &&
                        x.n_variants == 2 && x.n_options == 1,

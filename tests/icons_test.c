@@ -259,7 +259,7 @@ int main(void) {
                    "bytes that aren't a PNG: nothing");
 
   /* an app id is a window's say: never a path to some file */
-  const char *found = ctui_wm_icons_app(&ic, first, "");
+  (void)ctui_wm_icons_app(&ic, first, "");
   for (int round = 0; round < 250 && !ctui_wm_icons_idle(&ic); round++) {
     struct pollfd pfd;
     int n = ctui_wm_icons_prepare(&ic, &pfd, 1);
@@ -267,7 +267,7 @@ int main(void) {
       ctui_wm_icons_dispatch(&ic, &pfd, n);
     }
   }
-  found = ctui_wm_icons_app(&ic, first, "");
+  const char *found = ctui_wm_icons_app(&ic, first, "");
   CTUI_TEST_ASSERT(ctui_wm_icons_idle(&ic) && !found,
                    "an app id that's a path (%s) finds no icon (%s)", first,
                    found ? found : "none");

@@ -58,7 +58,7 @@ static char *role(char *buf, const char *kind, const char *screen) {
 }
 
 void ctui_wm_super_layout_broadcast(SUPER *sv) {
-  const CHILD *screens[16];
+  const CHILD *screens[16] = {0};
   int n = layout_screens(sv, screens, 16);
   CTUI_WM_LAYOUT_STATE *st = &sv->layout_st;
   char r[ROLE_CAP];
@@ -73,7 +73,7 @@ void ctui_wm_super_layout_broadcast(SUPER *sv) {
 }
 
 void ctui_wm_super_layout_hello(SUPER *sv, int client, const char *screen) {
-  const CHILD *screens[16];
+  const CHILD *screens[16] = {0};
   int n = layout_screens(sv, screens, 16);
   CTUI_WM_LAYOUT_STATE *st = &sv->layout_st;
   for (int i = 0; i < n; i++) {

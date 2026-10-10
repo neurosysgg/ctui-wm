@@ -26,8 +26,12 @@ static void put(const char *name, const char *text, size_t len) {
   char path[PATH_MAX];
   snprintf(path, sizeof path, "%s/%s", g_root, name);
   FILE *f = fopen(path, "w");
-  fwrite(text, 1, len, f);
-  fclose(f);
+  if (f) {
+    fwrite(text, 1, len, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
 }
 
 static void age(const char *name, time_t when) {

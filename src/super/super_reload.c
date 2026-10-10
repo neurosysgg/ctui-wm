@@ -538,8 +538,9 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_JSON *handoff) {
           continue;
         }
         char *ngeo = pass ? ctui_wm_super_geo_free(sigs[i]) : NULL;
-        int same = pass ? strcmp(ngeo, geo) == 0 && !parked && !n->parked
-                        : strcmp(sigs[i], sig) == 0;
+        int same = pass
+                       ? ngeo && strcmp(ngeo, geo) == 0 && !parked && !n->parked
+                       : strcmp(sigs[i], sig) == 0;
         free(ngeo);
         /* a shared zone also needs its host taken over; a parked one is
          * kept only while it stays parked (as in a reload) */

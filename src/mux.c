@@ -1101,30 +1101,30 @@ static int plan_apply(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
 }
 
 int ctui_wm_mux_group_left(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux) {
-  CTUI_WM_MUX_REGROUP r;
+  CTUI_WM_MUX_REGROUP r = {0};
   return plan_apply(k, mux, &r, ctui_wm_mux_plan_group_left(mux, &r));
 }
 
 int ctui_wm_mux_ungroup(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux) {
-  CTUI_WM_MUX_REGROUP r;
+  CTUI_WM_MUX_REGROUP r = {0};
   return plan_apply(k, mux, &r, ctui_wm_mux_plan_ungroup(mux, &r));
 }
 
 int ctui_wm_mux_fold(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                      int group_id, int fold) {
-  CTUI_WM_MUX_REGROUP r;
+  CTUI_WM_MUX_REGROUP r = {0};
   return plan_apply(k, mux, &r, ctui_wm_mux_plan_fold(mux, group_id, fold, &r));
 }
 
 int ctui_wm_mux_dissolve(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                          int group_id) {
-  CTUI_WM_MUX_REGROUP r;
+  CTUI_WM_MUX_REGROUP r = {0};
   return plan_apply(k, mux, &r, ctui_wm_mux_plan_dissolve(mux, group_id, &r));
 }
 
 int ctui_wm_mux_rename(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                        int group_id, const char *name) {
-  CTUI_WM_MUX_REGROUP r;
+  CTUI_WM_MUX_REGROUP r = {0};
   return plan_apply(k, mux, &r,
                     ctui_wm_mux_plan_rename(mux, group_id, name, &r));
 }

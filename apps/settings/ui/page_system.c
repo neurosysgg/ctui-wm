@@ -374,7 +374,7 @@ static void def_chosen(SETTINGS_UI *ui, const char *id) {
 
 static void def_pick(SETTINGS_UI *ui, int row) {
   const CTUI_WM_DEFAULT_KIND *k = &ctui_wm_default_kinds[row];
-  const CTUI_WM_APP *c[128];
+  const CTUI_WM_APP *c[128] = {0};
   int n = ctui_wm_defaults_candidates(&ui->sys.apps, k, c, 128);
   if (n == 0) {
     ctui_wm_settings_status(ui, 1, "No installed app says it opens %s.",

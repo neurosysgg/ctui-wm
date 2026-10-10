@@ -118,7 +118,7 @@ static char *read_reply(int fd) {
         scanned = b.len;
       }
     }
-    if (open_at != (size_t)-1) {
+    if (open_at != (size_t)-1 && b.s) {
       size_t from =
           scanned >= sizeof DCS_CLOSE ? scanned - sizeof DCS_CLOSE : 0;
       if (from < open_at + sizeof DCS_OPEN - 1) {

@@ -172,7 +172,7 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 # APP_EXTRA_NAME.
 APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
-APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/webview/*.c src/markup/*.c src/web/*.c) src/base/jsonedit.c src/base/md5.c src/base/sha2.c \
+APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/webview/*.c src/markup/*.c src/web/*.c) src/base/jsonedit.c src/base/fileread.c src/base/md5.c src/base/sha2.c \
 	src/base/charset.c src/base/plugin.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
 	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c \
@@ -413,7 +413,7 @@ MOZ_HDR = $(wildcard plugins/moz/*.h)
 $(B)/plugins/moz/%.o: OBJ_CFLAGS = $(MOZ_CFLAGS)
 plugins/moz.so: $(call obj,plugins/moz/keydb.c plugins/moz/placesdb.c \
 	plugins/moz/profile.c plugins/moz/logins.c plugins/moz/pass.c \
-	plugins/moz/plugin.c src/xdg/ini.c)
+	plugins/moz/plugin.c src/xdg/ini.c src/base/fileread.c)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(MOZ_LIBS)
 
 # a web page's pictures (plugins/img/): libpng, libjpeg-turbo, giflib,
@@ -506,7 +506,7 @@ RIVER_HDR = $(wildcard plugins/river/*.h)
 
 # the frames' fractional scale + viewporter glue comes from the lock's
 RIVER_SHARED = plugins/lock/raster.c gen/fractional-scale-v1-protocol.c \
-	gen/viewporter-protocol.c
+	gen/viewporter-protocol.c src/base/fileread.c
 
 $(B)/plugins/river/%.o: OBJ_CFLAGS = $(RIVER_CFLAGS)
 plugins/river.so: $(call obj,$(RIVER_SRC) $(RIVER_SHARED) $(RIVER_GEN_C))

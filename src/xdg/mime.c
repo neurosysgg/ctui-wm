@@ -3,6 +3,7 @@
 
 #include "xdg/mime.h"
 
+#include "base/fileread.h"
 #include "json/buf.h"
 
 #include "ctui.h"
@@ -74,25 +75,7 @@ static void data_dirs(DIRS *d, const char *sub) {
            "/usr/local/share:/usr/share", sub);
 }
 
-static char *slurp(const char *path) {
-  FILE *f = fopen(path, "r");
-  if (!f) {
-    return NULL;
-  }
-  size_t cap = 4096, n = 0;
-  char *s = malloc(cap);
-  size_t got;
-  while ((got = fread(s + n, 1, cap - n - 1, f)) > 0) {
-    n += got;
-    if (n + 1 == cap) {
-      cap *= 2;
-      s = realloc(s, cap);
-    }
-  }
-  s[n] = '\0';
-  fclose(f);
-  return s;
-}
+static char *slurp(const char *path) { return ctui_wm_file_read(path, NULL); }
 
 /* --- the type --- */
 
@@ -605,5 +588,6 @@ int ctui_wm_mime_main(int argc, char **argv) {
   ctui_wm_apps_free(&apps);
   execvp(cmd[0], cmd);
   fprintf(stderr, "ctui-wm open: can't run %s\n", cmd[0]);
+  ctui_wm_apps_argv_free(cmd);
   return 127;
 }

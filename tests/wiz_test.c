@@ -204,7 +204,7 @@ static void test_socket(void) {
   struct sockaddr_in sa = {.sin_family = AF_INET};
   inet_pton(AF_INET, "127.0.0.1", &sa.sin_addr);
   socklen_t len = sizeof sa;
-  if (bind(bulb, (struct sockaddr *)&sa, sizeof sa) != 0 ||
+  if (bulb < 0 || bind(bulb, (struct sockaddr *)&sa, sizeof sa) != 0 ||
       getsockname(bulb, (struct sockaddr *)&sa, &len) != 0) {
     CTUI_TEST_ASSERT(0, "a loopback socket for the fake bulb");
     return;

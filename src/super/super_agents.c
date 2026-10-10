@@ -103,7 +103,7 @@ void ctui_wm_super_prompt_command(SUPER *sv, int client, const CTUI_JSON *msg) {
     return;
   }
   const CTUI_JSON *list = ctui_json_get(msg, "values");
-  const char *values[CTUI_WM_PROMPT_MAX_FIELDS];
+  const char *values[CTUI_WM_PROMPT_MAX_FIELDS] = {0};
   int n = list && list->type == CTUI_JSON_ARRAY ? list->count : 0;
   if (n > CTUI_WM_PROMPT_MAX_FIELDS) {
     return;

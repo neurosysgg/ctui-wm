@@ -102,8 +102,12 @@ static char *slurp(const char *path) {
 
 static void put(const char *path, const char *text) {
   FILE *f = fopen(path, "w");
-  fputs(text, f);
-  fclose(f);
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
 }
 
 static int g_changes;
@@ -123,18 +127,22 @@ static void test_local(void) {
    * takes a moment, so the wheel's next steps pile up behind it */
   snprintf(path, sizeof path, "%s/ddcutil", g_dir);
   FILE *f = fopen(path, "w");
-  fprintf(f,
-          "#!/bin/sh\n"
-          "echo \"$*\" >> '%s'\n"
-          "case \"$*\" in\n"
-          "detect*) cat '%s' ;;\n"
-          "'--bus 2 getvcp'*) echo 'VCP 10 C 40 100' ;;\n"
-          "'--bus 3 getvcp'*) exit 1 ;;\n"
-          "'--bus 7 getvcp'*) echo 'VCP 10 C 10 50' ;;\n"
-          "*setvcp*) sleep 0.3 ;;\n"
-          "esac\n",
-          log, det);
-  fclose(f);
+  if (f) {
+    fprintf(f,
+            "#!/bin/sh\n"
+            "echo \"$*\" >> '%s'\n"
+            "case \"$*\" in\n"
+            "detect*) cat '%s' ;;\n"
+            "'--bus 2 getvcp'*) echo 'VCP 10 C 40 100' ;;\n"
+            "'--bus 3 getvcp'*) exit 1 ;;\n"
+            "'--bus 7 getvcp'*) echo 'VCP 10 C 10 50' ;;\n"
+            "*setvcp*) sleep 0.3 ;;\n"
+            "esac\n",
+            log, det);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   chmod(path, 0755);
   setenv("CTUI_WM_DDCUTIL", path, 1);
   char bl[4200];

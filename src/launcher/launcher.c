@@ -3,6 +3,7 @@
 
 #include "launcher/launcher.h"
 
+#include "base/fileread.h"
 #include "ctui.h"
 
 #include <dirent.h>
@@ -89,15 +90,16 @@ void ctui_wm_launcher_scan_path(CTUI_WM_LAUNCHER *l, const char *path_env) {
     if (!d) {
       continue;
     }
+    int fd = dirfd(d);
     struct dirent *e;
-    while ((e = readdir(d))) {
+    while (fd >= 0 && (e = readdir(d))) {
       if (e->d_name[0] == '.' || e->d_type == DT_DIR) {
         continue;
       }
       struct stat st;
-      if (faccessat(dirfd(d), e->d_name, X_OK, 0) != 0 ||
-          (e->d_type != DT_REG && (fstatat(dirfd(d), e->d_name, &st, 0) != 0 ||
-                                   !S_ISREG(st.st_mode)))) {
+      if (faccessat(fd, e->d_name, X_OK, 0) != 0 ||
+          (e->d_type != DT_REG &&
+           (fstatat(fd, e->d_name, &st, 0) != 0 || !S_ISREG(st.st_mode)))) {
         continue;
       }
       if (l->exec_count == cap) {
@@ -252,20 +254,13 @@ int ctui_wm_launcher_hist_load(CTUI_WM_LAUNCHER *l, const CTUI_JSON *obj) {
 }
 
 int ctui_wm_launcher_hist_read(CTUI_WM_LAUNCHER *l, const char *path) {
-  FILE *f = fopen(path, "rb");
-  if (!f) {
+  char *text = ctui_wm_file_read(path, NULL);
+  if (!text) {
     return 0;
   }
-  CTUI_BUF b = {0};
-  char chunk[4096];
-  size_t n;
-  while ((n = fread(chunk, 1, sizeof chunk, f)) > 0) {
-    ctui_buf_add(&b, chunk, n);
-  }
-  fclose(f);
   char err[128];
-  CTUI_JSON *doc = b.s ? ctui_json_parse(b.s, err, sizeof err) : NULL;
-  free(b.s);
+  CTUI_JSON *doc = text[0] ? ctui_json_parse(text, err, sizeof err) : NULL;
+  free(text);
   int ok = doc && ctui_wm_launcher_hist_load(l, doc);
   ctui_json_free(doc);
   if (!ok) {
@@ -481,8 +476,9 @@ static void complete_path(CTUI_WM_LAUNCHER *l, const char *line_before,
   }
   int first = l->cand_count, exact_case = 0;
   size_t nlen = strlen(name);
+  int fd = dirfd(d);
   struct dirent *e;
-  while ((e = readdir(d))) {
+  while (fd >= 0 && (e = readdir(d))) {
     const char *n = e->d_name;
     if (strcmp(n, ".") == 0 || strcmp(n, "..") == 0 ||
         (n[0] == '.' && name[0] != '.') || strncasecmp(n, name, nlen) != 0 ||
@@ -490,11 +486,11 @@ static void complete_path(CTUI_WM_LAUNCHER *l, const char *line_before,
       continue;
     }
     struct stat st;
-    if (fstatat(dirfd(d), n, &st, 0) != 0) {
+    if (fstatat(fd, n, &st, 0) != 0) {
       continue;
     }
     int is_dir = S_ISDIR(st.st_mode);
-    int is_exec = !is_dir && faccessat(dirfd(d), n, X_OK, 0) == 0;
+    int is_exec = !is_dir && faccessat(fd, n, X_OK, 0) == 0;
     int exact = strncmp(n, name, nlen) == 0;
     exact_case |= exact;
     char esc[2048], insert[8192], label[1100];

@@ -142,15 +142,23 @@ static void write_text(const char *rel, const char *text) {
   char p[4200];
   snprintf(p, sizeof p, "%s/%s", g_dir, rel);
   FILE *f = fopen(p, "w");
-  fputs(text, f);
-  fclose(f);
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", p);
+  }
 }
 
 static void touch(const char *rel, int mode) {
   char p[4200];
   snprintf(p, sizeof p, "%s/%s", g_dir, rel);
   FILE *f = fopen(p, "w");
-  fclose(f);
+  if (f) {
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", p);
+  }
   chmod(p, (mode_t)mode);
 }
 

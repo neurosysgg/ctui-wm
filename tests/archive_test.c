@@ -100,8 +100,12 @@ int main(void) {
       "asking for what isn't there: an error");
   snprintf(cmd, sizeof cmd, "%s/plain.txt", g_root);
   FILE *f = fopen(cmd, "w");
-  fputs("just text\n", f);
-  fclose(f);
+  if (f) {
+    fputs("just text\n", f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", cmd);
+  }
   CTUI_TEST_ASSERT(ctui_wm_archive_list(cmd, &e, &n, err, sizeof err) == -1 &&
                        err[0],
                    "not an archive: -1 and why (%s)", err);

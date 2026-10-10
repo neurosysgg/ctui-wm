@@ -375,8 +375,12 @@ static void fake(const char *prog) {
   char path[256];
   snprintf(path, sizeof path, "%s/%s", g_bin, prog);
   FILE *f = fopen(path, "w");
-  fputs("#!/bin/sh\n", f);
-  fclose(f);
+  if (f) {
+    fputs("#!/bin/sh\n", f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   chmod(path, 0755);
 }
 

@@ -32,8 +32,12 @@ static CTUI_WM_CONFIG *load(const char *json, char *err, size_t cap) {
   char path[128];
   snprintf(path, sizeof path, "%s/config.json", g_dir);
   FILE *f = fopen(path, "w");
-  fputs(json, f);
-  fclose(f);
+  if (f) {
+    fputs(json, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   return ctui_wm_config_load(path, err, cap);
 }
 

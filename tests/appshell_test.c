@@ -389,8 +389,12 @@ static void test_look(CTUI_WM_APPSHELL *sh) {
 
 static void write_file(const char *path, const char *text) {
   FILE *f = fopen(path, "w");
-  fputs(text, f);
-  fclose(f);
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
 }
 
 int main(void) {

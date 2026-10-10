@@ -278,8 +278,12 @@ static void test_files(void) {
   snprintf(link_path, sizeof link_path, "%s/link.json", dir);
   snprintf(bak, sizeof bak, "%s.bak", path);
   FILE *f = fopen(path, "w");
-  fputs("{\"a\": 1} // old\n", f);
-  fclose(f);
+  if (f) {
+    fputs("{\"a\": 1} // old\n", f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   chmod(path, 0600);
   symlink("config.json", link_path);
 

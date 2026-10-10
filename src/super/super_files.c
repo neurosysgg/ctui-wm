@@ -186,7 +186,7 @@ void ctui_wm_super_chooser_command(SUPER *sv, int client,
     ctui_wm_chooser_cancel(&sv->chooser, id, CTUI_WM_CHOOSER_CANCELLED);
     return;
   }
-  const char *paths[256];
+  const char *paths[256] = {0};
   int n = 0;
   for (int i = 0; i < a->count && n < 256; i++) {
     const char *p = ctui_json_str(&a->items[i], "");

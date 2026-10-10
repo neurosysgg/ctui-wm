@@ -50,7 +50,7 @@ static void list_dir(CTUI_WM_FILES_PREVIEW *p, const char *path, int *count) {
   if (!d) {
     return;
   }
-  char *names[CTUI_WM_FILES_PREVIEW_NAMES];
+  char *names[CTUI_WM_FILES_PREVIEW_NAMES] = {0};
   int n = 0;
   struct dirent *de;
   while ((de = readdir(d))) {
@@ -64,7 +64,9 @@ static void list_dir(CTUI_WM_FILES_PREVIEW *p, const char *path, int *count) {
     int dir = de->d_type == DT_DIR;
     if (de->d_type == DT_UNKNOWN || de->d_type == DT_LNK) {
       struct stat st;
-      dir = fstatat(dirfd(d), de->d_name, &st, 0) == 0 && S_ISDIR(st.st_mode);
+      int fd = dirfd(d);
+      dir = fd >= 0 && fstatat(fd, de->d_name, &st, 0) == 0 &&
+            S_ISDIR(st.st_mode);
     }
     if (asprintf(&names[n], "%s%s", de->d_name, dir ? "/" : "") >= 0) {
       n++;

@@ -3,12 +3,6 @@
 # a false positive (and why), or a deliberate choice. New findings get
 # fixed, or land here with a reason, never silently via --update alone.
 
-# fread/fgets loops: the stream checker models one more read after a
-# short one as a read at EOF, which just returns 0 (ferror is checked
-# after the loop where it matters)
-apps/files/chooser.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
-apps/files/chooser.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
-
 # files_load resets all/all_count (free_entries); the path loses that
 # over snprintf(d->path) and assumes stale entries
 apps/files/dir.c: Assigned value is uninitialized [core.uninitialized.Assign]
@@ -16,14 +10,6 @@ apps/files/dir.c: Dereference of null pointer [core.NullDereference]
 
 # trash_dir returns -errno on lstat failure: negative, never 0
 apps/files/ops.c: Branch condition evaluates to a garbage value [core.uninitialized.Branch]
-
-# dirfd(d) of an open DIR: never -1 (the checker models it may be)
-apps/files/preview.c: The 1st argument to 'fstatat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-apps/files/preview.c: Uninitialized variable: names [cppcheck:uninitvar]
 
 # ui->repos: the checker loses that it's non-NULL whenever
 # ui->repo_count > 0
@@ -43,42 +29,16 @@ apps/settings/ui/page_displays.c: Access to field 'enabled' results in a derefer
 apps/settings/ui/page_displays.c: Access to field 'enabled' results in a dereference of a null pointer (loaded from variable 'h') [core.NullDereference]
 apps/settings/ui/page_displays.c: Array access (via field 'model') results in a null pointer dereference [core.NullDereference]
 
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-apps/settings/ui/page_system.c: Uninitialized variables: c[i]->id.id, c[i]->id.path, c[i]->id.name, c[i]->id.generic, c[i]->id.keywords, c[i]->id.exec, c[i]->id.icon, c[i]->id.wmclass, c[i]->id.mimetypes, c[i]->id.terminal, c[i]->id.hidden, c[i]->id.actions, c[i]->id.action_count [cppcheck:uninitvar]
-apps/settings/zones.c: Uninitialized variable: a [cppcheck:uninitvar]
-apps/settings/zones.c: Uninitialized variable: b [cppcheck:uninitvar]
-apps/settings/zones.c: Uninitialized variable: c [cppcheck:uninitvar]
-apps/settings/zones.c: Uninitialized variable: d [cppcheck:uninitvar]
-
-# fread/fgets loops: the stream checker models one more read after a
-# short one as a read at EOF, which just returns 0 (ferror is checked
-# after the loop where it matters)
-apps/vms/ui/actions.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
-apps/vms/ui/actions.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
-
 # cppcheck: the bound or NULL is checked before the access (slot ==
 # MAX returns; k < count; win is non-NULL whenever app is NULL); hidpp's
 # count >= cap is a redundant belt
 plugins/hidpp/hidpp.c: Opposite inner 'if' condition leads to a dead code block. [cppcheck:oppositeInnerCondition]
-
-# fread/fgets loops: the stream checker models one more read after a
-# short one as a read at EOF, which just returns 0 (ferror is checked
-# after the loop where it matters)
-plugins/river/memory.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
-plugins/river/memory.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
-plugins/shot/shotview.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
-plugins/shot/shotview.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
-
-# cppcheck: the bound or NULL is checked before the access (slot ==
-# MAX returns; k < count; win is non-NULL whenever app is NULL); hidpp's
-# count >= cap is a redundant belt
 plugins/viz/pwgraph.c: Either the condition 'slot==64' is redundant or the array 'g->nodes[64]' is accessed at index 64, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
+src/super/super_devices.c: Either the condition 'k==(int)(sizeof(sv->dev_notes)/sizeof(sv->dev_notes[0]))' is redundant or the array 'sv->dev_notes[8]' is accessed at index 8, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
+src/super/super_devices.c: Either the condition 'k==(int)(sizeof(sv->dev_notes)/sizeof(sv->dev_notes[0]))' is redundant or the array 'sv->dev_notes[8]' is accessed at index 8, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
+src/super/super_launcher.c: Either the condition '!win' is redundant or there is possible null pointer dereference: win. [cppcheck:nullPointerRedundantCheck]
+src/super/super_launcher.c: Either the condition 'win' is redundant or there is possible null pointer dereference: win. [cppcheck:nullPointerRedundantCheck]
+src/super/super_launcher.c: Either the condition 'win' is redundant or there is possible null pointer dereference: win. [cppcheck:nullPointerRedundantCheck]
 
 # req_drop() removes the request from a->reqs before freeing it; the
 # path assumes it wasn't in the array, which can't happen
@@ -93,216 +53,19 @@ src/agents/pkagent.c: Value stored to 'at' is never read [deadcode.DeadStores]
 # reads as an error
 src/base/jsonedit.c: An undefined value may be read from 'errno' [unix.Errno]
 
-# fread/fgets loops: the stream checker models one more read after a
-# short one as a read at EOF, which just returns 0 (ferror is checked
-# after the loop where it matters)
-src/base/jsonedit.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
-src/base/jsonedit.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
-
-# open_at is only set once b.s holds data
-src/base/kittyctl.c: Addition of a null pointer (via field 's') and a probably nonzero integer value (from variable 'from') may result in undefined behavior [core.NullPointerArithm]
-src/base/kittyctl.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
-
-# fread/fgets loops: the stream checker models one more read after a
-# short one as a read at EOF, which just returns 0 (ferror is checked
-# after the loop where it matters)
-src/launcher/launcher.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
-src/launcher/launcher.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
-
-# dirfd(d) of an open DIR: never -1 (the checker models it may be)
-src/launcher/launcher.c: The 1st argument to 'faccessat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
-src/launcher/launcher.c: The 1st argument to 'faccessat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
-src/launcher/launcher.c: The 1st argument to 'fstatat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
-src/launcher/launcher.c: The 1st argument to 'fstatat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-src/mux.c: Uninitialized variable: r [cppcheck:uninitvar]
-
-# while ((r = sd_bus_...) > 0): r kept for the loop's shape
-src/services/battery.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-src/services/battery.c: Uninitialized variables: order.path, order.name, order.native, order.serial, order.type, order.state, order.level, order.warning, order.percent, order.to_empty, order.to_full, order.power_supply, order.present, order.loaded [cppcheck:uninitvar]
-
-# while ((r = sd_bus_...) > 0): r kept for the loop's shape
-src/services/bluetooth.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
-src/services/bluetooth.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-src/services/bluetooth.c: Uninitialized variables: order.path, order.name, order.address, order.icon, order.adapter, order.named, order.paired, order.connected, order.trusted, order.battery, order.rssi, order.connecting [cppcheck:uninitvar]
-
-# fread/fgets loops: the stream checker models one more read after a
-# short one as a read at EOF, which just returns 0 (ferror is checked
-# after the loop where it matters)
-src/services/clipboard.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
-src/services/clipboard.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
-
-# while ((r = sd_bus_...) > 0): r kept for the loop's shape
-src/services/devices.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
-src/services/devices.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-
-# while ((r = sd_bus_...) > 0): r kept for the loop's shape
-src/services/network.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
-src/services/network.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-src/services/network.c: Uninitialized variable: out [cppcheck:uninitvar]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-src/super/super_agents.c: Uninitialized variable: values [cppcheck:uninitvar]
-
-# cppcheck: the bound or NULL is checked before the access (slot ==
-# MAX returns; k < count; win is non-NULL whenever app is NULL); hidpp's
-# count >= cap is a redundant belt
-src/super/super_devices.c: Either the condition 'k==(int)(sizeof(sv->dev_notes)/sizeof(sv->dev_notes[0]))' is redundant or the array 'sv->dev_notes[8]' is accessed at index 8, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
-src/super/super_devices.c: Either the condition 'k==(int)(sizeof(sv->dev_notes)/sizeof(sv->dev_notes[0]))' is redundant or the array 'sv->dev_notes[8]' is accessed at index 8, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-src/super/super_files.c: Uninitialized variable: paths [cppcheck:uninitvar]
-
-# cppcheck: the bound or NULL is checked before the access (slot ==
-# MAX returns; k < count; win is non-NULL whenever app is NULL); hidpp's
-# count >= cap is a redundant belt
-src/super/super_launcher.c: Either the condition '!win' is redundant or there is possible null pointer dereference: win. [cppcheck:nullPointerRedundantCheck]
-src/super/super_launcher.c: Either the condition 'win' is redundant or there is possible null pointer dereference: win. [cppcheck:nullPointerRedundantCheck]
-src/super/super_launcher.c: Either the condition 'win' is redundant or there is possible null pointer dereference: win. [cppcheck:nullPointerRedundantCheck]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-src/super/super_layout.c: Uninitialized variables: screens.rect, screens.out_w, screens.out_h, screens.out_scale, screens.cfg, screens.pid, screens.pidfd, screens.host, screens.started_ms, screens.respawn_at_ms, screens.crashes, screens.parked, screens.strip_repair_ms, screens.focus_at_ms, screens.focus_tries, screens.unflip_at_ms [cppcheck:uninitvar]
-
-# cppcheck: data/ngeo NULL only with len 0 / pass 0 (fwrite of 0 bytes;
-# strcmp on sigs), raw is an unchecked malloc (out of memory)
-src/super/super_reload.c: Possible null pointer dereference: ngeo [cppcheck:nullPointer]
-
 # load_theme's result is owned by the SEARCH cache (freed with it)
 src/xdg/icontheme.c: Potential memory leak [unix.Malloc]
-
-# fread/fgets loops: the stream checker models one more read after a
-# short one as a read at EOF, which just returns 0 (ferror is checked
-# after the loop where it matters)
-src/xdg/ini.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
-src/xdg/ini.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
-src/xdg/mime.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
-
-# right before execvp: the image goes away with it
-src/xdg/mime.c: Potential leak of memory pointed to by 'cmd' [unix.Malloc]
-
-# fread/fgets loops: the stream checker models one more read after a
-# short one as a read at EOF, which just returns 0 (ferror is checked
-# after the loop where it matters)
-src/xdg/mime.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
-
-# a config error in a split: the zone shows the error and stays so
-# (one-shot); ctui has no widget-tree free for the kids built so far
-src/zone/builders.c: Potential leak of memory pointed to by 'kids' [unix.Malloc]
-src/zone/builders.c: Potential leak of memory pointed to by 'weights' [unix.Malloc]
-
-# tests: a failed assertion's path (the helper returned NULL / -1, the
-# test goes on and would crash or report garbage -- it fails either way),
-# or a test's dead store kept for symmetry
-tests/agents_test.c: Access to field 'items' results in a dereference of a null pointer (loaded from variable 'fields') [core.NullDereference]
-tests/appshell_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/archive_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/art_test.c: Null pointer passed to 4th parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/art_test.c: Null pointer passed to 4th parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/art_test.c: Null pointer passed to 4th parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/art_test.c: Null pointer passed to 4th parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/backdrop_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/backdrop_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/backdrop_test.c: The 1st argument to 'fdopen' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-tests/brightness_test.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/brightness_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/files_ops_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/files_ops_test.c: Value stored to 'j' is never read [deadcode.DeadStores]
-tests/files_ops_test.c: Value stored to 'j' is never read [deadcode.DeadStores]
-tests/files_ops_test.c: Value stored to 'j' is never read [deadcode.DeadStores]
-tests/files_test.c: Null pointer passed to 4th parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/hub_test.c: 1st function call argument is an uninitialized value [core.CallAndMessage]
-tests/hub_test.c: The 1st argument to 'bind' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-tests/hub_test.c: The 1st argument to 'connect' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-tests/hub_test.c: The 1st argument to 'connect' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-tests/icons_test.c: Value stored to 'found' during its initialization is never read [deadcode.DeadStores]
-tests/idle_test.c: 3rd function call argument is an uninitialized value [core.CallAndMessage]
-tests/idle_test.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/idle_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/jsonedit_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/launcher_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/page_test.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/shot_test.c: Null pointer passed to 4th parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/taskmenu_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/taskmenu_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
 
 # tests: an index from a lookup that is -1 only when the assertion
 # before it already failed
 tests/mux_test.c: Array 'ts.hits[64]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
-
-# tests: a failed assertion's path (the helper returned NULL / -1, the
-# test goes on and would crash or report garbage -- it fails either way),
-# or a test's dead store kept for symmetry
-tests/run_test.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/run_test.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-tests/run_test.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-tests/rwm_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-
-# tests: an index from a lookup that is -1 only when the assertion
-# before it already failed
 tests/settings_test.c: Array 'ctui_wm_settings_pages[0]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
 tests/settings_test.c: Array 'r.rows[64]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
 tests/settings_test.c: Array 'r.rows[64]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
 tests/settings_test.c: Array 'r.texts[64][256]' accessed at index -1, which is out of bounds. [cppcheck:negativeIndex]
-
-# tests: a failed assertion's path (the helper returned NULL / -1, the
-# test goes on and would crash or report garbage -- it fails either way),
-# or a test's dead store kept for symmetry
-tests/settings_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/settings_test.c: The 1st argument to 'fdopen' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-
-# cppcheck: filled before use where it can't follow -- an out-parameter
-# (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
-# pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-tests/settings_test.c: Uninitialized variables: c.id, c.path, c.name, c.generic, c.keywords, c.exec, c.icon, c.wmclass, c.mimetypes, c.terminal, c.hidden, c.actions, c.action_count [cppcheck:uninitvar]
-
-# tests: a failed assertion's path (the helper returned NULL / -1, the
-# test goes on and would crash or report garbage -- it fails either way),
-# or a test's dead store kept for symmetry
-tests/sway_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/sway_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/sway_test.c: The 1st argument to 'bind' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-tests/switcher_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/vms_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/volume_test.c: Access to field 'percent' results in a dereference of a null pointer (loaded from variable 'out') [core.NullDereference]
-tests/volume_test.c: Access to field 'percent' results in a dereference of a null pointer (loaded from variable 'out') [core.NullDereference]
-tests/wiz_test.c: The 1st argument to 'bind' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-tests/zcomp_test.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/zcomp_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-
-# a one-shot bench: its exit frees everything
-tools/wavebench.c: Potential leak of memory pointed to by 'blocks' [unix.Malloc]
-tools/wavebench.c: Potential leak of memory pointed to by 'col' [unix.Malloc]
-tools/wavebench.c: Potential leak of memory pointed to by 'rgba' [unix.Malloc]
-tools/wavebench.c: Potential leak of memory pointed to by 's' [unix.Malloc]
 
 # ctui_wm_fetch_take drains its pipe under the lock on purpose: the fd is
 # O_NONBLOCK (the read never waits), and draining only while no result
 # waits, under the lock, is what keeps a worker's byte for a result
 # pushed later from being eaten
 src/web/fetch.c: Call to blocking function 'read' inside of critical section [unix.BlockInCriticalSection]
-

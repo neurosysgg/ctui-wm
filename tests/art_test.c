@@ -134,8 +134,12 @@ static void test_png(const char *dir) {
 
   snprintf(path, sizeof path, "%s/a.png", dir);
   FILE *f = fopen(path, "wb");
-  fwrite("\x89PNG\r\n\x1a\nrest", 1, 12, f);
-  fclose(f);
+  if (f) {
+    fwrite("\x89PNG\r\n\x1a\nrest", 1, 12, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   CTUI_TEST_ASSERT(
       ctui_wm_art_png(path, cache, out, sizeof out, err, sizeof err) == 0 &&
           strcmp(out, path) == 0,
@@ -153,8 +157,12 @@ static void test_png(const char *dir) {
   }
   snprintf(path, sizeof path, "%s/b.ppm", dir);
   f = fopen(path, "wb");
-  fwrite("P6 1 1 255\n\xff\x00\x00", 1, 14, f);
-  fclose(f);
+  if (f) {
+    fwrite("P6 1 1 255\n\xff\x00\x00", 1, 14, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   CTUI_TEST_ASSERT(
       ctui_wm_art_png(path, cache, out, sizeof out, err, sizeof err) == 0 &&
           strncmp(out, cache, strlen(cache)) == 0,
@@ -178,8 +186,12 @@ static void test_png(const char *dir) {
   char cwd[512];
   if (getcwd(cwd, sizeof cwd) && chdir(dir) == 0) {
     f = fopen("-d.ppm", "wb");
-    fwrite("P6 1 1 255\n\x00\xff\x00", 1, 14, f);
-    fclose(f);
+    if (f) {
+      fwrite("P6 1 1 255\n\x00\xff\x00", 1, 14, f);
+      fclose(f);
+    } else {
+      CTUI_TEST_ASSERT(0, "can't write -d.ppm");
+    }
     CTUI_TEST_ASSERT(
         ctui_wm_art_png("-d.ppm", cache, out, sizeof out, err, sizeof err) == 0,
         "a relative \"-d.ppm\" converts (%s)", err);
@@ -188,8 +200,12 @@ static void test_png(const char *dir) {
 
   snprintf(path, sizeof path, "%s/c.jpg", dir);
   f = fopen(path, "wb");
-  fwrite("not an image", 1, 12, f);
-  fclose(f);
+  if (f) {
+    fwrite("not an image", 1, 12, f);
+    fclose(f);
+  } else {
+    CTUI_TEST_ASSERT(0, "can't write %s", path);
+  }
   CTUI_TEST_ASSERT(
       ctui_wm_art_png(path, cache, out, sizeof out, err, sizeof err) == -1 &&
           strstr(err, "couldn't convert"),

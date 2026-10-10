@@ -148,7 +148,7 @@ static void holds(const CTUI_JSON *content, char *out, size_t cap) {
 
 static void where(const CTUI_JSON *rect, char *out, size_t cap, int *edge) {
   const char *e = ctui_json_str(ctui_json_get(rect, "edge"), NULL);
-  char a[32], b[32], c[32], d[32];
+  char a[32] = "", b[32] = "", c[32] = "", d[32] = ""; /* (vals[] below) */
   *edge = e != NULL;
   const char *keys[4] = {"x", "y", "w", "h"};
   char *vals[4] = {a, b, c, d};

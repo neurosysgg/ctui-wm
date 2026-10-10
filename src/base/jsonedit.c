@@ -5,6 +5,7 @@
 #define _GNU_SOURCE /* strdup, strndup, realpath, O_CLOEXEC */
 #include "base/jsonedit.h"
 
+#include "base/fileread.h"
 #include "ctui.h"
 
 #include <errno.h>
@@ -840,25 +841,11 @@ char *ctui_wm_jsonedit_remove(const char *text, const char *const *path,
 /* --- files --- */
 
 char *ctui_wm_jsonedit_load(const char *path, char *err, size_t err_cap) {
-  FILE *f = fopen(path, "r");
-  if (!f) {
+  char *text = ctui_wm_file_read(path, NULL);
+  if (!text) {
     snprintf(err, err_cap, "%s: %s", path, strerror(errno));
-    return NULL;
   }
-  CTUI_BUF b = {0};
-  char chunk[4096];
-  size_t got;
-  while ((got = fread(chunk, 1, sizeof chunk, f)) > 0) {
-    ctui_buf_add(&b, chunk, got);
-  }
-  int bad = ferror(f);
-  fclose(f);
-  if (bad) {
-    snprintf(err, err_cap, "%s: read error", path);
-    free(b.s);
-    return NULL;
-  }
-  return buf_take(&b);
+  return text;
 }
 
 /* text into path through a temp file next to it: 0, or -1 with err */

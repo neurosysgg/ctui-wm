@@ -10,6 +10,10 @@ shift
 out=build/test
 rm -rf "$out"
 mkdir -p "$out"
+# the suites log into ./ctui.log (ctui's logger, the cwd's), all of them
+# into one, and nothing else clears it: one run's worth kept (it had
+# grown to gigabytes); none reads an earlier run's
+: > ctui.log
 for t in "$@"; do echo "$t"; done |
 	xargs -P"$jobs" -I{} sh -c \
 		'n=$(basename {}); s=$(date +%s%N); {} > '"$out"'/$n.out 2>&1

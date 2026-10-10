@@ -194,6 +194,7 @@ void ctui_wm_bluetooth_json(const CTUI_WM_BLUETOOTH *bt, CTUI_BUF *out) {
                                                                   : "false",
                   a->discovering ? "true" : "false");
   const CTUI_WM_BT_DEVICE *order[bt->device_count + 1];
+  memset(order, 0, sizeof order);
   int n = 0;
   for (int i = 0; i < bt->device_count; i++) {
     const CTUI_WM_BT_DEVICE *d = &bt->devices[i];
@@ -432,9 +433,9 @@ static int objects_reply(sd_bus_message *msg, void *userdata,
   } else if (call_live(c)) {
     int r = sd_bus_message_enter_container(msg, 'a', "{oa{sa{sv}}}");
     while (r >= 0 &&
-           (r = sd_bus_message_enter_container(msg, 'e', "oa{sa{sv}}")) > 0) {
+           sd_bus_message_enter_container(msg, 'e', "oa{sa{sv}}") > 0) {
       const char *path;
-      if ((r = sd_bus_message_read(msg, "o", &path)) < 0) {
+      if (sd_bus_message_read(msg, "o", &path) < 0) {
         break;
       }
       read_ifaces(bt, path, msg);

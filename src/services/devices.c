@@ -572,9 +572,9 @@ static int objects_reply(sd_bus_message *msg, void *userdata,
   } else if (call_live(c)) {
     int r = sd_bus_message_enter_container(msg, 'a', "{oa{sa{sv}}}");
     while (r >= 0 &&
-           (r = sd_bus_message_enter_container(msg, 'e', "oa{sa{sv}}")) > 0) {
+           sd_bus_message_enter_container(msg, 'e', "oa{sa{sv}}") > 0) {
       const char *path;
-      if ((r = sd_bus_message_read(msg, "o", &path)) < 0) {
+      if (sd_bus_message_read(msg, "o", &path) < 0) {
         break;
       }
       read_ifaces(dv, path, msg);
@@ -801,8 +801,21 @@ static void drive_busy(CTUI_WM_DEVICES *dv, const char *drive,
   }
 }
 
+/* a mount of ours on drive still on its way */
+static int mounting(const CTUI_WM_DEVICES *dv, const char *drive) {
+  for (int i = 0; i < dv->volume_count; i++) {
+    const CTUI_WM_DEV_VOLUME *o = &dv->volumes[i];
+    if (strcmp(str(o->drive), drive) == 0 && o->busy &&
+        strcmp(o->busy, "mounting") == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static int command_reply(sd_bus_message *msg, void *userdata,
                          sd_bus_error *err);
+static int remove_drive(CTUI_WM_DEVICES *dv, CTUI_WM_DEV_VOLUME *v);
 
 /* calls member on path with c (owned) as the reply's context, with an
  * empty options a{sv} */
@@ -896,18 +909,41 @@ static int command_reply(sd_bus_message *msg, void *userdata,
     if (e) {
       set_str(&v->error, short_error(e));
     }
+    CTUI_WM_DEV_DRIVE *d = find_drive(dv, str(v->drive));
+    if (d && d->remove_wanted && !mounting(dv, d->path)) {
+      remove_drive(dv, v); /* the remove that waited for this mount */
+    }
     changed(dv);
   }
   free(c);
   return 0;
 }
 
-/* unmounts everything on v's drive, then powers it off/ejects it */
+/* unmounts everything on v's drive, then powers it off/ejects it. A
+ * mount still on its way (automount right after a plug-in) is waited
+ * for: unmounted now it would be skipped, mounted a moment later, and
+ * the power-off refused */
 static int remove_drive(CTUI_WM_DEVICES *dv, CTUI_WM_DEV_VOLUME *v) {
   const char *drive = str(v->drive);
-  if (!find_drive(dv, drive)) {
+  CTUI_WM_DEV_DRIVE *d = find_drive(dv, drive);
+  if (!d) {
     return -1;
   }
+  if (mounting(dv, drive)) {
+    d->remove_wanted = 1;
+    for (int i = 0; i < dv->volume_count; i++) {
+      CTUI_WM_DEV_VOLUME *o = &dv->volumes[i];
+      if (strcmp(str(o->drive), drive) == 0 && !o->busy) {
+        o->busy = "removing"; /* the mounting one says so after */
+      }
+    }
+    changed(dv);
+    ctui_logf(E_INF,
+              "[CTUI_WM:DEVICES] - remove %s: after its mounts @ tick %d\n",
+              drive, ctui_tick_advance());
+    return 0;
+  }
+  d->remove_wanted = 0;
   JOB *job = calloc(1, sizeof *job);
   job->drive = strdup(drive);
   drive_busy(dv, drive, "removing");
@@ -939,12 +975,15 @@ int ctui_wm_devices_command(CTUI_WM_DEVICES *dv, const char *action,
     return -1;
   }
   CTUI_WM_DEV_VOLUME *v = find_volume(dv, id);
-  if (!v || !ctui_wm_devices_shown(dv, v) || v->busy) {
+  int remove = strcmp(action, "remove") == 0;
+  /* busy: one thing at a time, but a remove may wait for a mount */
+  if (!v || !ctui_wm_devices_shown(dv, v) ||
+      (v->busy && !(remove && strcmp(v->busy, "mounting") == 0))) {
     return -1;
   }
   ctui_logf(E_INF, "[CTUI_WM:DEVICES] - %s %s @ tick %d\n", action, v->path,
             ctui_tick_advance());
-  if (strcmp(action, "remove") == 0) {
+  if (remove) {
     return remove_drive(dv, v);
   }
   int mount = strcmp(action, "mount") == 0;

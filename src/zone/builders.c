@@ -152,12 +152,16 @@ static CTUI_WIDGET *build_split(const CTUI_JSON *s, CTUI_SPLIT_MODE mode,
       }
     } else {
       snprintf(err, cap, "child %d: bad \"size\" (use 3 or \"40%%\")", i);
+      free(kids);
+      free(weights);
       return NULL;
     }
     ctui_wm_zone_here.in_well = wells;
     kids[i] = ctui_wm_build(&children->items[i], err, cap);
     ctui_wm_zone_here.in_well = was;
     if (!kids[i]) {
+      free(kids);
+      free(weights);
       return NULL;
     }
     if (wells) {
@@ -175,6 +179,8 @@ static CTUI_WIDGET *build_split(const CTUI_JSON *s, CTUI_SPLIT_MODE mode,
   if (gap < 0) {
     snprintf(err, cap, "%s: \"gap\" can't be negative",
              mode == CTUI_SPLIT_V ? "column" : "row");
+    free(kids);
+    free(weights);
     return NULL;
   }
   if (gap > 0 && n > 1) {
