@@ -1,0 +1,34 @@
+// notes/DISTROS.md's desktop (tier d): host.json in the look (nt-dark, as the
+// user's own desktop: the bars drawn as pictures, ctui-web's pictures shown).
+// ctui-wm on a lean hypervisor host (notes/HOST.md, tier T1): one screen, a
+// top bar and the terminal zone as the rest; river places GUI windows
+// (a console viewer) into the terminal zone. No bus services: nothing
+// here needs a session bus.
+{
+  "look": "nt-dark",
+  "screens": {
+    "Virtual-1": {
+      "zones": {
+        "topbar": {
+          "rect": { "edge": "top", "height": "28px" },
+          "layer": "top",
+          "reserve": true,
+          "content": {
+            "widget": "row",
+            "children": [
+              { "widget": "clock", "format": "%a %d %b  %H:%M", "size": 18 },
+              { "widget": "tasks", "max_width": 30 },
+            ],
+          },
+        },
+        "main": {
+          "rect": { "x": "0", "y": "2.6%", "w": "100%", "h": "97.4%" },
+          "layer": "bottom",
+          "windows": true,
+          "content": { "widget": "terminal", "shell": "sh" },
+        },
+      },
+    },
+  },
+  "windows": {},
+}

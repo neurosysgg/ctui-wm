@@ -1914,6 +1914,59 @@ Estimate: a session each.
 
 ## Session log
 
+Session 188, last (2026-10-10): **step 3, the lint baseline** (130
+entries -> 29), the study of notes/DISTROS.md, three "Also" items.
+- **Lint**: fixed rather than baselined:
+  - `ctui_wm_file_read()` (src/base/fileread.c) replaces eight
+    hand-rolled fread loops (ini, mime, clipboard, launcher's history,
+    jsonedit, the chooser, ctui-vms, river's memory); it stops at a
+    short read and checks ferror. It's a file of its own because moz.so
+    and river.so link single sources: in config.c it left moz.so with
+    an undefined symbol, which only tools/screens.py caught (the suites
+    link everything). shotview's copy does the same.
+  - dirfd() checked before fstatat/faccessat; the dead `r =` stores in
+    the DBus services dropped.
+  - Arrays and structs cppcheck couldn't follow are zero-initialised.
+  - Leaks fixed: builders.c's kids/weights on a split's error,
+    mime.c's argv after a failed execvp.
+  - kittyctl and super_reload got the guards the analyzer wanted.
+  - In ~25 suites the unchecked fopen/socket/mkstemp/open results now
+    fail the test instead of passing -1 / NULL on.
+  - What stays is analyzer blind spots, each under a comment that's true
+    again (the stream-loop group is gone). `tools/lint.py --all` lists
+    every finding with its lines.
+- **devices**: "Safely remove" during an automount no longer skips that
+  volume. The drive is flagged (`remove_wanted`), its other volumes show
+  "removing", and the mount's reply carries the remove on. The test:
+  "a remove during a mount" in devices_test; superbus_test's
+  workaround dropped.
+- tools/run_tests.sh empties the repo root's ctui.log per run (it had
+  reached 2.7 GB). remote: Asset::address() of a path without '/' is
+  unstamped.
+- c-µdsp 7319ec5 (the spectrogram scroll through the grid's bytes),
+  pushed, the c-udsp pointer bumped: `make musl-check` needs no
+  MUSL_UDSP now.
+- **notes/DISTROS.md** (the user's study, part 2): Alpine, Void musl,
+  Void glibc and Arch on one kernel, the same desktop in the look,
+  idle / Firefox / ctui-web / `ctui-web dump` on an offline corpus of
+  six pages, 48 boots (tier `d` of tools/vmhost/build,
+  tools/vmhost/{work.sh,pages.py,distros.py}). Findings:
+  - The distro (systemd) costs more RAM than glibc (Arch +40 MB idle,
+    musl -7 MB).
+  - musl costs CPU under load: +9 % in ctui-web's own code, +14 %
+    Firefox, +45 % kitty drawing ctui-web.
+  - musl's resolver waits 5 s per lookup when DNS doesn't answer (a
+    page's foreign hosts: 5-10 s loads).
+  - ctui-web saves 250-300 MB and two thirds of the CPU against Firefox
+    on all four.
+  - runit boots to the desktop in 2.1 s (OpenRC 6.4, systemd 5.0).
+  - Gotchas on the way are in the note's Method and in tools/vmhost/build:
+    - QEMU's guestfwd `tcp:` carries one connection, so cmd:socat;
+    - Firefox's terms-of-use prefs;
+    - ctui-web's pictures need a look, and Alpine's libturbojpeg;
+    - Void builds river 0.4.8 (zig 0.16) and mbedtls 4;
+    - Void's dhcpcd got no lease, so it uses a static IP.
+
 Session 188, then (2026-10-10): **step 2, a musl build** (`make
 musl-check`, tools/musl-check): the whole tree in an Alpine edge root of
 its own (apk.static in a user namespace, tools/vmhost/alpine.sh shared

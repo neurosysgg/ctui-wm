@@ -4,6 +4,7 @@
     tools/vmhost/run DIR [--wait NAME] [--label L] [--log FILE] [--shot PNG]
     tools/vmhost/run DIR --interactive      # serial console, no probe
     tools/vmhost/run DIR --config FILE      # another ctui-wm config, no rebuild
+    tools/vmhost/run DIR --work firefox --pages   # notes/DISTROS.md's workloads
 
 Every run is the same VM (notes/HOST.md "Method"): KVM, 2 vCPUs, 2 GiB, virtio
 disk (a snapshot: the image stays as built), user-mode net, virtio-gpu
@@ -16,10 +17,12 @@ QMP, prints a summary and appends a JSON line to --log.
 import argparse
 import json
 import os
+import queue
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 
@@ -91,6 +94,13 @@ def main():
     ap.add_argument("--anon", default="", help="the biggest anonymous mappings of processes of this name")
     ap.add_argument("--config", help="ctui-wm config for this boot (fw_cfg, copied in at boot)")
     ap.add_argument("--dump", default="", help="guest files to print, comma-separated globs")
+    ap.add_argument("--dump-lines", type=int, default=0, help="their last N lines (60)")
+    ap.add_argument("--work", default="",
+                    help="a workload (vmwork: idle, firefox, ctuiweb, dump): "
+                         "the window starts with it, sampled every second")
+    ap.add_argument("--pages", type=int, nargs="?", const=8790, default=0,
+                    help="tools/vmhost/pages.py serve's port as http://10.0.2.100/ "
+                         "in the guest, and no other network")
     a = ap.parse_args()
 
     d = a.dir
@@ -111,11 +121,20 @@ def main():
             cmdline += f" vmprobe.anon={a.anon}"
         if a.dump:
             cmdline += f" vmprobe.dump={a.dump}"
+        if a.dump_lines:
+            cmdline += f" vmprobe.dumplines={a.dump_lines}"
+        if a.work:
+            cmdline += (f" vmhost.work={a.work} vmprobe.waitfile=/tmp/vmwork.started"
+                        " vmprobe.sample")
     q = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "2",
          "-m", a.mem, "-kernel", os.path.join(d, "vmlinuz"),
          "-initrd", os.path.join(d, "initramfs"), "-append", cmdline,
          "-drive", f"file={os.path.join(d, 'root.img')},if=virtio,format=raw,snapshot=on",
-         "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
+         "-netdev", "user,id=n0" + (
+             # cmd: a socat per connection (tcp: would be one chardev,
+             # connected once: only the guest's first connection gets through)
+             f",restrict=on,guestfwd=tcp:10.0.2.100:80-cmd:socat - TCP:127.0.0.1:{a.pages}"
+             if a.pages else ""), "-device", "virtio-net-pci,netdev=n0",
          "-vga", "none", "-device", "virtio-gpu-pci,xres=1920,yres=1080",
          "-display", "none", "-qmp", f"unix:{qsock},server,nowait",
          "-no-reboot"]
@@ -130,15 +149,32 @@ def main():
                          errors="replace")
     serial = open(a.serial_log, "w") if a.serial_log else None
     procs, maps, anons, ready, done, host = [], [], [], None, None, {}
-    os.set_blocking(p.stdout.fileno(), True)
-    for line in p.stdout:
+    samples, dumped = [], {}
+    # the serial console's lines as they come, the timeout counted even
+    # while the guest says nothing (one that never boots)
+    lines = queue.Queue()
+    def pump():
+        for x in p.stdout:
+            lines.put(x)
+        lines.put(None)  # QEMU is gone
+    threading.Thread(target=pump, daemon=True).start()
+    while True:
+        try:
+            line = lines.get(timeout=max(0.1, a.timeout - (time.time() - t0)))
+        except queue.Empty:
+            print("vmhost: timeout", file=sys.stderr)
+            p.kill()
+            break
+        if line is None:
+            break
         if serial:
             serial.write(line)
-        if time.time() - t0 > a.timeout:
-            print("vmhost: timeout", file=sys.stderr)
-            break
+            serial.flush()
         if "VMPROBE-LOG " in line:
-            print(line[line.find("VMPROBE-LOG ") + 12:], end="", file=sys.stderr)
+            text = line[line.find("VMPROBE-LOG ") + 12:]
+            print(text, end="", file=sys.stderr)
+            path, _, rest = text.partition(": ")
+            dumped.setdefault(path, []).append(rest.rstrip("\n"))
         i = line.find("VMPROBE ")
         if i < 0:
             continue
@@ -146,7 +182,9 @@ def main():
             r = json.loads(line[i + 8:])
         except ValueError:
             continue
-        if "map" in r:
+        if "samples" in r:
+            samples = r["samples"]
+        elif "map" in r:
             maps.append(r)
         elif "anon" in r:
             anons.append(r)
@@ -200,6 +238,17 @@ def main():
         rec["anon"] = anons
     if a.config:
         rec["config"] = os.path.basename(a.config)
+    if a.work:
+        rec["work"] = a.work
+    if dumped:
+        rec["files"] = dumped
+    if samples:
+        used = [x[1] for x in samples]
+        busy = [x[2] for x in samples]
+        rec["samples"] = samples
+        rec["peak_used_mb"] = max(used)
+        rec["mean_used_mb"] = round(sum(used) / len(used), 1)
+        rec["mean_busy"] = round(sum(busy) / len(busy), 2)
     if a.log:
         with open(a.log, "a") as f:
             f.write(json.dumps(rec) + "\n")
@@ -218,6 +267,10 @@ def main():
         n = f" x{g['n']}" if g["n"] > 1 else ""
         print(f"    {name + n:<34} PSS {g['pss'] / 1024:7.1f} MB  USS {g['uss'] / 1024:7.1f} MB"
               f"  CPU {g['cpu']:5.2f} %")
+    if samples:
+        print(f"  sampled {len(samples)} s: used peak {rec['peak_used_mb']:.0f} MB,"
+              f" mean {rec['mean_used_mb']:.0f} MB; busy mean {rec['mean_busy']} %"
+              " of the machine")
     for mp in maps:
         print(f"      {mp['proc']}: {mp['pss'] / 1024:7.1f} MB  {mp['map']}")
     for an in anons:

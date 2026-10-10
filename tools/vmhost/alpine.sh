@@ -1,4 +1,5 @@
 # shellcheck shell=sh
+# shellcheck disable=SC2154 # $cache: the sourcing script's
 # Alpine roots without root (sourced by tools/vmhost/build and
 # tools/musl-check, inside a user namespace of theirs): apk.static
 # fetched once, packages added into a directory, /dev /proc /sys bound in
@@ -34,7 +35,7 @@ apk_add() {
   # shellcheck disable=SC2046
   "$(apk_static)" --root "$root" --arch x86_64 --allow-untrusted \
     --cache-dir "$cache/apk" $repos --no-progress --quiet \
-    $( [ -e "$root/lib/apk/db/installed" ] || echo --initdb ) add "$@" ||
+    $( [ -e "$root/lib/apk/db/installed" ] || echo --initdb ) add "$@" >&2 ||
     true # it counts the owners it can't set here as errors
   # so check what's really there
   "$(apk_static)" --root "$root" info -e "$@" >/dev/null ||

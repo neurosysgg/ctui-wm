@@ -28,7 +28,8 @@ logs: `DESIGN.md` the original (partly superseded) design log,
 `STACK.md` the own-GUI-stack study (compositor, frames, TUI apps: where
 this went after phase 9), `HOST.md` the lean-hypervisor-host study
 (phase 11: VM tiers measured with `tools/vmhost/`, rootless, nothing on
-screen), `REVIEW.md` session 47's code review (all fixed),
+screen), `DISTROS.md` its part 2 (musl vs glibc vs the distro, idle and
+browsing: tier `d`, `tools/vmhost/distros.py`; session 188), `REVIEW.md` session 47's code review (all fixed),
 `password-manager.md` the password manager recon (session 75),
 `web-console.md` the phpanta admin console plan (`ctui-console`),
 `streaming-mode.md` the capture-detection idea,

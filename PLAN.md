@@ -50,16 +50,21 @@ answer's out-of-bounds read in the chooser found by it and fixed.
 Later in 188: step 1 finished -- the supervisor whole against the fakes
 (tests/superbus_test.c), src/compositor in a headless sway
 (tests/wayland_test.c, an outman proxy leak fixed), the lock and ctui-vms
-as screen scripts, the vms bar in zonerun_test.
+as screen scripts, the vms bar in zonerun_test. Then step 2, `make
+musl-check` (musl's iconv, unstable qsort, busybox awk and
+fortify-headers each found something), step 3 (the lint baseline 130 ->
+29: one file reader for eight fread loops, test fd/FILE guards, ...),
+"Safely remove" during an automount fixed, and notes/DISTROS.md: musl vs
+glibc vs the distro, idle and browsing, in VMs.
 
 ## Next
 
 The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
 **Next: the code-quality round** ("Code quality", agreed with the user
-in session 186, in its order: tests for the coverage holes -- done
-(sessions 187-188), a musl build -- done (188) -- then the lint baseline, then clang-tidy and idle fuzzing
-as one-off trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
+in session 186, in its order: tests for the coverage holes, a musl
+build, the lint baseline -- done (sessions 187-188) -- then clang-tidy
+and idle fuzzing as one-off trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
 pile's ctui-web items in their order, ctui-parts p0.
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
@@ -1627,12 +1632,8 @@ The round after session 186 (agreed, user), in this order:
    forked child that _exit()s writes its counts first (zonerun_test's
    child_exit()).
 2. **A musl build**: done (session 188, `make musl-check`, HISTORY.md).
-   Open: the c-µdsp spectrogram change awaits the user's OK to commit
-   and push (then `git -C c-udsp pull`); until then
-   `MUSL_UDSP=../c-µdsp make musl-check`.
-3. **The lint baseline** (tools/lint-baseline.txt, 255 lines): what's
-   fixable now fixed and taken out, what stays re-justified under its
-   comment.
+3. **The lint baseline**: done (session 188, 130 entries -> 29, each
+   under a comment that holds; HISTORY.md).
 4. **clang-tidy, once** (installed, unused): bugprone-* and cert-*
    triaged like session 186's IWYU pass; the checks that pay go into
    `make lint`.
@@ -1641,16 +1642,6 @@ The round after session 186 (agreed, user), in this order:
    crashes reported, the corpora growing on their own.
 
 Also:
-- The suites log into the repo root's ctui.log and nothing ever clears
-  it (2.7 GB by session 187, truncated by hand): tools/run_tests.sh could
-  empty it per run, or give each suite its own in build/test/.
-- devices: "Safely remove" while a mount of the same drive is in flight
-  (automount right after a plug-in) skips that volume, so PowerOff is
-  refused (DeviceBusy, the error shown; a second click works). Seen in
-  tests/superbus_test.c (session 188). A remove could wait for the
-  drive's pending mounts first.
-- remote: Asset::address() without a '/' in the path builds
-  `//v-HASHname` (no such asset today).
 - ruff and shellcheck installed (session 186, after the commit): `make
   lint` runs them, clean. Stricter levels looked at and left out:
   shellcheck's info/style notes are deliberate word splitting, ruff's

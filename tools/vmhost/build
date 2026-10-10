@@ -7,13 +7,18 @@
 # initramfs come out next to it for a direct kernel boot (tools/vmhost/run).
 #
 #   tools/vmhost/build alpine|arch TIER [OUT]
+#   tools/vmhost/build alpine|arch|void|void-musl d [OUT]
 #
 # TIER: t0 (kernel, init -- OpenRC or systemd --, udev, the package
 # manager, QEMU + libvirt), t1 (t0 + river with Pixman, kitty on
 # llvmpipe, ctui-wm with host.json, autologin on tty1), t1x (t1 +
 # Xwayland), t2 (t1 + remote-viewer showing a nested guest, no Xwayland:
 # GTK3 on Wayland), p (arch only: t0 + Plasma, plasma-meta as a normal
-# install has it, with Konsole open, KWin on llvmpipe).
+# install has it, with Konsole open, KWin on llvmpipe), d (notes/DISTROS.md:
+# a desktop -- t1 without QEMU/libvirt -- with Firefox, ctui-web and the
+# workloads (vmwork); every distro on Alpine's linux-virt, its modules
+# copied in, so only the userlands differ; Void's river 0.4 and mbedtls 4
+# built from source).
 # OUT defaults to $XDG_CACHE_HOME/ctui-wm-vmhost/DISTRO-TIER. Downloads
 # are cached in $XDG_CACHE_HOME/ctui-wm-vmhost/. VMHOST_CONFIG=FILE puts
 # another ctui-wm config in (t1 and up), VMHOST_IMAGE_SIZE the image size
@@ -29,8 +34,8 @@ if [ "$(id -u)" != 0 ]; then
   exec unshare -rm "$0" "$@"
 fi
 
-distro=${1:?usage: build alpine|arch TIER [OUT]}
-tier=${2:?usage: build alpine|arch TIER [OUT]}
+distro=${1:?usage: build alpine|arch|void|void-musl TIER [OUT]}
+tier=${2:?usage: build alpine|arch|void|void-musl TIER [OUT]}
 out=${3:-$cache/$distro-$tier}
 size=${VMHOST_IMAGE_SIZE:-4G}
 
@@ -80,6 +85,109 @@ build_ctui_wm() {
   echo "$b/src"
 }
 
+# what tier d runs of ours: the WM, ctui-web and the plugins it uses
+D_TARGETS="ctui-wm ctui-web plugins/river.so plugins/net.so plugins/img.so plugins/svg.so plugins/qjs.so"
+
+# the same, for musl (tier d): the Alpine builder with ctui-web's libraries
+build_ctui_d_alpine() {
+  b=$cache/alpine-builder
+  apk_add "$b" alpine-base build-base pkgconf wayland-dev wayland-protocols \
+    basu-dev freetype-dev fontconfig-dev libxkbcommon-dev linux-pam-dev \
+    mbedtls-dev zlib-dev libpng-dev libjpeg-turbo-dev libwebp-dev giflib-dev \
+    librsvg-dev
+  log "building ctui-wm + ctui-web (BUS=basu, musl)"
+  rm -rf "$b/src"
+  copy_tree "$repo" "$b/src"
+  in_root "$b" sh -c "cd /src && make -s -j\$(nproc) BUS=basu $D_TARGETS" >&2
+  unmount_root "$b"
+  echo "$b/src"
+}
+
+# --- Void (xbps-static, either libc) ---
+
+xbps_static() {
+  x=$cache/xbps-static
+  if [ ! -x "$x/usr/bin/xbps-install.static" ]; then
+    log "fetching xbps-static"
+    mkdir -p "$x"
+    curl -sfL "https://repo-default.voidlinux.org/static/xbps-static-latest.x86_64-musl.tar.xz" |
+      tar -xJf - -C "$x"
+  fi
+  echo "$x/usr/bin/xbps-install.static"
+}
+
+# packages into a root; $void_libc: glibc or musl. The repository keys
+# are taken as they come (yes), as apk's are skipped: TLS is what we trust
+xbps_add() {
+  root=$1; shift
+  if [ "$void_libc" = musl ]; then
+    xarch=x86_64-musl xrepo=https://repo-default.voidlinux.org/current/musl
+  else
+    xarch=x86_64 xrepo=https://repo-default.voidlinux.org/current
+  fi
+  mkdir -p "$root/var/db/xbps" "$cache/xbps-$xarch"
+  yes | XBPS_ARCH=$xarch "$(xbps_static)" -S -y -r "$root" -R "$xrepo" \
+    -c "$cache/xbps-$xarch" "$@" >&2 || true
+  # what it couldn't chown it counts as failed: check what's there
+  for p in "$@"; do
+    XBPS_ARCH=$xarch "$cache/xbps-static/usr/bin/xbps-query.static" \
+      -r "$root" "$p" > /dev/null 2>&1 || { log "missing in $root: $p"; exit 1; }
+  done
+}
+
+# river 0.4.8 (Void has 0.3), mbedtls 4 (Void has 3.6, ctui-web's TLS
+# needs 4: static, -fPIC, linked into net.so) and ours, in a Void builder
+# root per libc (kept)
+build_void() {
+  b=$cache/void-$void_libc-builder
+  # shellcheck disable=SC2086
+  xbps_add "$b" base-minimal gcc make pkgconf cmake git curl tar xz python3 \
+    wayland-devel wayland-protocols basu-devel freetype-devel fontconfig-devel \
+    libxkbcommon-devel pam-devel zlib-devel libpng-devel libjpeg-turbo-devel \
+    libwebp-devel giflib-devel librsvg-devel wlroots0.20-devel libinput-devel \
+    libevdev-devel pixman-devel
+  cp /etc/resolv.conf "$b/etc/resolv.conf"
+  if [ ! -x "$b/opt/river/bin/river" ]; then
+    log "building river 0.4.8 (zig 0.16.0) for void $void_libc"
+    mkdir -p "$b/opt/src"
+    [ -e "$cache/zig-0.16.0.tar.xz" ] || curl -sfL -o "$cache/zig-0.16.0.tar.xz" \
+      https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz
+    [ -e "$cache/river-0.4.8.tar.gz" ] || curl -sfL -o "$cache/river-0.4.8.tar.gz" \
+      https://codeberg.org/river/river/archive/v0.4.8.tar.gz
+    tar --no-same-owner -xJf "$cache/zig-0.16.0.tar.xz" -C "$b/opt/src"
+    tar --no-same-owner -xzf "$cache/river-0.4.8.tar.gz" -C "$b/opt/src"
+    in_root "$b" sh -c 'cd /opt/src/river &&
+      /opt/src/zig-x86_64-linux-0.16.0/zig build -Doptimize=ReleaseSafe \
+        -Dxwayland=false --prefix /opt/river install' >&2
+  fi
+  if [ ! -e "$b/opt/mbedtls/lib/libmbedtls.a" ]; then
+    log "building mbedtls 4.1.1 for void $void_libc"
+    [ -e "$cache/mbedtls-4.1.1.tar.bz2" ] || curl -sfL -o "$cache/mbedtls-4.1.1.tar.bz2" \
+      https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.1.1/mbedtls-4.1.1.tar.bz2
+    tar --no-same-owner -xjf "$cache/mbedtls-4.1.1.tar.bz2" -C "$b/opt/src"
+    in_root "$b" sh -c 'cd /opt/src/mbedtls-4.1.1 && cmake -B build \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF \
+        -DCMAKE_INSTALL_PREFIX=/opt/mbedtls -DCMAKE_INSTALL_LIBDIR=lib &&
+      cmake --build build -j"$(nproc)" && cmake --install build' >&2
+  fi
+  log "building ctui-wm + ctui-web (BUS=basu, void $void_libc)"
+  rm -rf "$b/src"
+  copy_tree "$repo" "$b/src"
+  # mbedtls's own .pc files, static: its libraries go into net.so
+  in_root "$b" sh -c "cd /src && PKG_CONFIG_PATH=/opt/mbedtls/lib/pkgconfig \
+    make -s -j\$(nproc) BUS=basu $D_TARGETS" >&2
+  unmount_root "$b"
+  echo "$b/src"
+}
+
+# Alpine's linux-virt, for every tier-d image (kept)
+alpine_kernel() {
+  k=$cache/alpine-kernel
+  [ -e "$k/boot/vmlinuz-virt" ] || apk_add "$k" alpine-base linux-virt mkinitfs
+  echo "$k"
+}
+
 # --- packages per distro and tier ---
 # (picked by name through the eval below)
 
@@ -100,24 +208,51 @@ arch_t1="river kitty mesa ttf-dejavu"
 arch_t1x=""
 arch_t2="virt-viewer"
 arch_p="plasma-meta konsole ttf-dejavu"
+# tier d: a desktop (no QEMU/libvirt, no kernel: Alpine's goes in), with
+# Firefox and ctui-web's libraries
+alpine_d="alpine-base eudev udev-init-scripts udev-init-scripts-openrc openrc
+  util-linux-login agetty e2fsprogs ifupdown-ng dhcpcd $alpine_t1 firefox curl
+  libturbojpeg
+  mbedtls zlib libpng libjpeg-turbo libwebp giflib librsvg"
+arch_d="base e2fsprogs river kitty mesa ttf-dejavu firefox mbedtls zlib libpng
+  libjpeg-turbo libwebp giflib librsvg"
+void_d="base-minimal runit-void eudev util-linux procps-ng gawk dhcpcd iproute2
+  e2fsprogs seatd kitty kitty-kitten mesa-dri dejavu-fonts-ttf firefox basu
+  freetype fontconfig libxkbcommon pam curl wlroots0.20 libinput libevdev
+  pixman zlib libpng libjpeg-turbo libwebp giflib librsvg"
 
-case $distro in alpine|arch) ;; *) echo "unknown distro $distro" >&2; exit 2 ;; esac
-eval "p0=\$${distro}_t0 p1=\$${distro}_t1 p1x=\$${distro}_t1x p2=\$${distro}_t2"
+case $distro in
+  alpine|arch) ;;
+  void|void-musl)
+    [ "$tier" = d ] || { echo "$distro: tier d only" >&2; exit 2; }
+    void_libc=glibc
+    [ "$distro" = void-musl ] && void_libc=musl
+    ;;
+  *) echo "unknown distro $distro" >&2; exit 2 ;;
+esac
+case $distro in
+  void*) pkgs=$void_d ;;
+  *) eval "p0=\$${distro}_t0 p1=\$${distro}_t1 p1x=\$${distro}_t1x p2=\$${distro}_t2" ;;
+esac
 case $tier in
+  d) eval "pkgs=\$$(echo "$distro" | sed 's/-musl//')_d" ;;
   t0) pkgs=$p0 ;;
   t1) pkgs="$p0 $p1" ;;
   t1x) pkgs="$p0 $p1 $p1x" ;;
   t2) pkgs="$p0 $p1 $p2" ;;
   p) [ "$distro" = arch ] || { echo "p: arch only" >&2; exit 2; }
      pkgs="$p0 $arch_p" ;;
-  *) echo "unknown tier $tier" >&2; exit 2 ;;
+  *) case $distro in void*) ;; *) echo "unknown tier $tier" >&2; exit 2 ;; esac ;;
 esac
 
 r=$out/root
 rm -rf "$out"; mkdir -p "$r"
 log "installing $distro $tier into $r"
 
-if [ "$distro" = arch ]; then
+if [ "$distro" = void ] || [ "$distro" = void-musl ]; then
+  # shellcheck disable=SC2086
+  xbps_add "$r" $pkgs
+elif [ "$distro" = arch ]; then
   # no autodetect: in here it would see the host's hardware
   mkdir -p "$r/etc"
   cat > "$r/etc/mkinitcpio.conf" <<'EOF'
@@ -160,6 +295,24 @@ EOF
 grep -qw vmprobe /proc/cmdline && setsid /usr/local/sbin/vmprobe </dev/null >/dev/null 2>&1 &
 EOF
   chmod +x "$r/etc/local.d/vmprobe.start"
+elif [ "$distro" = void ] || [ "$distro" = void-musl ]; then
+  # runit: seatd and the tty1 getty (autologin below); the probe and the
+  # home's hand-over from rc.local, at the end of stage 1. The network is
+  # QEMU's user net's fixed address: Void's dhcpcd got no lease in these
+  # images (its privilege separation and a root packed from a user
+  # namespace, most likely), so no dhcpcd here
+  mkdir -p "$r/etc/runit/runsvdir/default"
+  rm -f "$r/etc/runit/runsvdir/default/dhcpcd"
+  for sv in seatd agetty-tty1; do
+    ln -sf "/etc/sv/$sv" "$r/etc/runit/runsvdir/default/$sv"
+  done
+  cat > "$r/etc/rc.local" <<'EOF'
+ip link set lo up
+ip link set eth0 up
+ip addr add 10.0.2.15/24 dev eth0
+ip route add default via 10.0.2.2
+grep -qw vmprobe /proc/cmdline && setsid /usr/local/sbin/vmprobe </dev/null >/dev/null 2>&1 &
+EOF
 else
   # a default Arch install's services, networkd for DHCP, and libvirtd
   # running (as on Alpine) instead of socket-activated
@@ -175,20 +328,31 @@ ExecStart=/usr/local/sbin/vmprobe
 [Install]
 WantedBy=multi-user.target
 EOF
-  systemctl --root="$r" enable systemd-networkd.service vmprobe.service \
-    virtlogd.socket virtlockd.socket libvirtd.socket libvirtd-ro.socket \
-    libvirtd-admin.socket >/dev/null 2>&1
-  # `enable libvirtd.service` itself fails offline in here ("Channel
-  # number out of range"); and without --timeout it stays up
+  systemctl --root="$r" enable systemd-networkd.service vmprobe.service >/dev/null 2>&1
   mkdir -p "$r/etc/systemd/system/multi-user.target.wants" "$r/etc/conf.d"
-  ln -sf /usr/lib/systemd/system/libvirtd.service \
-    "$r/etc/systemd/system/multi-user.target.wants/libvirtd.service"
-  echo 'LIBVIRTD_ARGS=""' > "$r/etc/conf.d/libvirtd"
+  if [ "$tier" != d ]; then
+    systemctl --root="$r" enable virtlogd.socket virtlockd.socket \
+      libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket >/dev/null 2>&1
+    # `enable libvirtd.service` itself fails offline in here ("Channel
+    # number out of range"); and without --timeout it stays up
+    ln -sf /usr/lib/systemd/system/libvirtd.service \
+      "$r/etc/systemd/system/multi-user.target.wants/libvirtd.service"
+    echo 'LIBVIRTD_ARGS=""' > "$r/etc/conf.d/libvirtd"
+  fi
 fi
 
 if [ "$tier" != t0 ]; then
   if [ "$tier" = p ]; then
     :
+  elif [ "$tier" = d ]; then
+    case $distro in
+      alpine) src=$(build_ctui_d_alpine) ;;
+      void*) src=$(build_void) ;;
+      *) log "building ctui-wm + ctui-web (glibc)"
+         # shellcheck disable=SC2086
+         make -s -C "$repo" -j"$(nproc)" $D_TARGETS >&2
+         src=$repo ;;
+    esac
   elif [ "$distro" = alpine ]; then
     src=$(build_ctui_wm)
   else
@@ -201,22 +365,74 @@ if [ "$tier" != t0 ]; then
     install -Dm755 "$src/ctui-wm" "$r/usr/local/bin/ctui-wm"
     install -Dm755 "$src/plugins/river.so" "$r/usr/local/lib/ctui-wm/river.so"
   fi
+  if [ "$tier" = d ]; then
+    install -Dm755 "$src/ctui-web" "$r/usr/local/bin/ctui-web"
+    for so in net img svg qjs; do
+      install -Dm755 "$src/plugins/$so.so" "$r/usr/local/lib/ctui-wm/$so.so"
+    done
+    install -Dm755 "$here/work.sh" "$r/usr/local/bin/vmwork"
+    case $distro in
+      void*) install -Dm755 "$cache/void-$void_libc-builder/opt/river/bin/river" \
+               "$r/usr/local/bin/river" ;;
+    esac
+  fi
 
   # the console user: autologin on tty1 starts river, as a break-glass
   # console would (no display manager)
   echo 'host:x:1000:1000:host:/home/host:/bin/sh' >> "$r/etc/passwd"
   echo 'host:x:1000:' >> "$r/etc/group"
   echo 'host::20000:0:99999:7:::' >> "$r/etc/shadow"
-  for g in seat video input kvm libvirt; do
+  for g in seat _seatd video input kvm libvirt; do
     grep -q "^$g:" "$r/etc/group" || continue
     sed -i "/^$g:/ s/\$/,host/; /^$g:/ s/:,host\$/:host/" "$r/etc/group"
   done
   h=$r/home/host
   # VMHOST_CONFIG=FILE: another ctui-wm config (a trim variant)
-  install -Dm644 "${VMHOST_CONFIG:-$here/host.json}" "$h/.config/ctui-wm/config.json"
+  conf=$here/host.json
+  [ "$tier" = d ] && conf=$here/desktop.json
+  install -Dm644 "${VMHOST_CONFIG:-$conf}" "$h/.config/ctui-wm/config.json"
   xw=-no-xwayland
   [ "$tier" = t1x ] && xw=
   init='exec ctui-wm'
+  if [ "$tier" = d ]; then
+    # the pages' leftover links to other sites fail at once (restricted
+    # net: an unanswered DNS query would hold a page's load for seconds)
+    rm -f "$r/etc/resolv.conf"
+    echo 'nameserver 127.0.0.1' > "$r/etc/resolv.conf"
+    [ -e "$r/etc/dhcpcd.conf" ] && echo 'nohook resolv.conf' >> "$r/etc/dhcpcd.conf"
+    init='vmwork & exec ctui-wm'
+    # Firefox: a profile of its own, quiet -- no first run, no updates,
+    # telemetry, captive-portal or connectivity checks: the workload's
+    # pages are all it fetches (the net is restricted to them anyway)
+    mkdir -p "$h/.ffprofile"
+    cat > "$h/.ffprofile/user.js" <<'EOF'
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("datareporting.healthreport.uploadEnabled", false);
+user_pref("toolkit.telemetry.enabled", false);
+user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
+user_pref("app.update.auto", false);
+user_pref("app.normandy.enabled", false);
+user_pref("extensions.update.enabled", false);
+user_pref("network.captive-portal-service.enabled", false);
+user_pref("network.connectivity-service.enabled", false);
+user_pref("browser.safebrowsing.malware.enabled", false);
+user_pref("browser.safebrowsing.phishing.enabled", false);
+user_pref("browser.safebrowsing.downloads.enabled", false);
+user_pref("services.settings.server", "http://127.0.0.1:9/");
+user_pref("browser.newtabpage.enabled", false);
+user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("termsofuse.bypassNotification", true);
+user_pref("termsofuse.acceptedVersion", 999);
+user_pref("termsofuse.acceptedDate", "1700000000000");
+user_pref("browser.preonboarding.enabled", false);
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+user_pref("dom.security.https_first", false);
+user_pref("network.lna.enabled", false);
+EOF
+  fi
   if [ "$tier" = t2 ]; then
     # a guest to look at: the image's own kernel, stopping in its
     # initramfs (no disk), its screen on VNC (localhost: remote-viewer
@@ -280,7 +496,17 @@ EOF
   chmod +x "$r/usr/local/sbin/vmhost-config"
   # uid 1000 doesn't exist in our namespace: hand the home over at boot,
   # before the autologin
-  if [ "$distro" = alpine ]; then
+  if [ "$distro" = void ] || [ "$distro" = void-musl ]; then
+    { printf '/usr/local/sbin/vmhost-config\nchown -R host:host /home/host\n'
+      cat "$r/etc/rc.local"; } > "$r/etc/rc.local.new"
+    mv "$r/etc/rc.local.new" "$r/etc/rc.local"
+    chmod 755 "$r/etc/rc.local" # runit's stage 1 runs it only then
+    # one console, as on the others (Void enables tty1-6, their confs
+    # links to one shared file: tty1 gets its own)
+    rm -f "$r"/etc/runit/runsvdir/default/agetty-tty[2-6]
+    rm -f "$r/etc/sv/agetty-tty1/conf"
+    echo 'GETTY_ARGS="--autologin host --noclear"' > "$r/etc/sv/agetty-tty1/conf"
+  elif [ "$distro" = alpine ]; then
     printf '#!/bin/sh\n/usr/local/sbin/vmhost-config\nchown -R host:host /home/host\n' > "$r/etc/local.d/00-home.start"
     chmod +x "$r/etc/local.d/00-home.start"
     sed -i 's|^tty1::.*|tty1::respawn:/sbin/agetty --autologin host --noclear tty1 linux|' "$r/etc/inittab"
@@ -309,7 +535,17 @@ fi
 
 log "packing"
 unmount_root "$r"
-if [ "$distro" = alpine ]; then
+if [ "$tier" = d ]; then
+  # every distro on the same kernel: Alpine's linux-virt and its modules
+  k=$(alpine_kernel)
+  kv=$(ls "$k/lib/modules" | head -1)
+  mkdir -p "$r/lib/modules"
+  rm -rf "${r:?}/lib/modules/$kv"
+  cp -a "$k/lib/modules/$kv" "$r/lib/modules/"
+  cp "$k/boot/vmlinuz-virt" "$out/vmlinuz"
+  cp "$k/boot/initramfs-virt" "$out/initramfs"
+  echo "root=/dev/vda rootfstype=ext4 modules=ext4,virtio_blk rw console=tty1 console=ttyS0,115200" > "$out/cmdline"
+elif [ "$distro" = alpine ]; then
   cp "$r/boot/vmlinuz-virt" "$out/vmlinuz"
   cp "$r/boot/initramfs-virt" "$out/initramfs"
   echo "root=/dev/vda rootfstype=ext4 modules=ext4,virtio_blk rw console=tty1 console=ttyS0,115200" > "$out/cmdline"

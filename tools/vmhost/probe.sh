@@ -13,6 +13,10 @@
 #   vmprobe.maps=NAME   PSS by mapping for the processes called NAME
 #   vmprobe.anon=NAME   NAME's biggest anonymous mappings, one by one
 #   vmprobe.dump=GLOBS  comma-separated files to print afterwards
+#   vmprobe.dumplines=N their last N lines (60)
+#   vmprobe.waitfile=F  wait for the file F instead (a workload's start)
+#   vmprobe.sample      the window sampled every second: used memory and
+#                       the machine's busy CPU, one {"samples":[...]} line
 
 arg() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p"; }
 has() { grep -qw "$1" /proc/cmdline; }
@@ -29,6 +33,15 @@ emit() { echo "VMPROBE $1" > "$out"; }
 # so `test -s` can't tell)
 userland() { [ -n "$(tr -d '\0' < "$1/cmdline" 2>/dev/null | head -c 1)" ]; }
 
+waitfile=$(arg vmprobe.waitfile)
+if [ -n "$waitfile" ]; then
+  i=0
+  while [ ! -e "$waitfile" ]; do
+    i=$((i + 1))
+    [ $i -gt 300 ] && { emit "{\"error\":\"no $waitfile after 300 s\"}"; break; }
+    sleep 1
+  done
+fi
 # up to 5 minutes for the process to show up
 if [ -n "$wait_for" ]; then
   i=0
@@ -55,7 +68,26 @@ ticks() {
 cpu_line() { awk '/^cpu /{busy=$2+$3+$4+$7+$8+$9; print busy, busy+$5+$6}' /proc/stat; }
 
 ticks > /tmp/vmprobe.t0; c0=$(cpu_line)
-sleep "$window"
+if has vmprobe.sample; then
+  # every second: uptime, used KiB, busy jiffies, total jiffies
+  : > /tmp/vmprobe.samples
+  n=0
+  while [ "$n" -lt "$window" ]; do
+    sleep 1
+    n=$((n + 1))
+    printf '%s %s %s\n' "$(cut -d' ' -f1 /proc/uptime)" \
+      "$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{print t-a}' /proc/meminfo)" \
+      "$(cpu_line)" >> /tmp/vmprobe.samples
+  done
+  # [s, used MB, busy % of the machine] per second
+  emit "$(awk '
+    { if (NR > 1 && $4 > pt) printf "%s[%.1f,%.1f,%.1f]", (k++ ? "," : ""),
+        $1, $2 / 1024, ($3 - pb) * 100 / ($4 - pt)
+      pb = $3; pt = $4 }
+    BEGIN { printf "{\"samples\":[" } END { printf "]}" }' /tmp/vmprobe.samples)"
+else
+  sleep "$window"
+fi
 c1=$(cpu_line); ticks > /tmp/vmprobe.t1
 
 hz=100
@@ -130,7 +162,8 @@ fi
 # something didn't come up)
 for g in $(arg vmprobe.dump | tr ',' ' '); do
   for f in $g; do
-    [ -f "$f" ] && tail -n 60 "$f" | sed "s|^|VMPROBE-LOG $f: |" > "$out"
+    [ -f "$f" ] && tail -n "$(arg vmprobe.dumplines | grep . || echo 60)" "$f" |
+      sed "s|^|VMPROBE-LOG $f: |" > "$out"
   done
 done
 
