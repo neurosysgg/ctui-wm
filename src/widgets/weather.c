@@ -9,7 +9,6 @@
 #include "look/drawn.h"
 #include "look/icon.h"
 #include "look/png.h"
-#include "xdg/icons.h"
 
 #include <errno.h>
 #include <fcntl.h>

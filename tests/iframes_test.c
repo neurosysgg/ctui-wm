@@ -10,7 +10,6 @@
 #include "web/fetch.h"
 #include "web/page.h"
 #include "webview/iframes.h"
-#include "webview/pagectl.h"
 #include "webview/webview.h"
 
 #include "ctui.h"

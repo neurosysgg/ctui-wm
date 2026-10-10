@@ -7,7 +7,6 @@
 
 #include "zone/zone_internal.h"
 
-#include "look/drawn.h"
 #include "widgets/devview.h"
 
 #include "look/lookconf.h"

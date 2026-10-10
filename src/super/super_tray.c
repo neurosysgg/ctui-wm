@@ -3,7 +3,6 @@
 
 #include "super/super_internal.h"
 
-#include "look/filter.h"
 #include "look/lookconf.h"
 #include "widgets/lookicons.h"
 

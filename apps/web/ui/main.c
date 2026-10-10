@@ -18,7 +18,6 @@
 #include "markup/markup.h"
 #include "net.h"
 #include "web/url.h"
-#include "webview/scripts.h"
 
 #include "ctui.h"
 

@@ -1,7 +1,6 @@
 /* A page's events (page.h): the user's clicks, keys, focus and typing
  * told to the listeners on the shown document's tree (dom.h). */
 #include "web/page.h"
-#include "web/page_internal.h"
 
 #include <stdio.h>
 #include <string.h>

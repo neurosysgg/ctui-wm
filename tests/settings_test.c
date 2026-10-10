@@ -14,7 +14,6 @@
 #include "xdg/mime.h"
 
 #include "base/config.h"
-#include "base/jsonedit.h"
 #include "input.h" /* plugins/river's */
 #include "rules.h"
 #include "xdg/ini.h"

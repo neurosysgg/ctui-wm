@@ -6,8 +6,6 @@
 
 #include "photo_internal.h"
 
-#include "look/drawn.h"
-
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>

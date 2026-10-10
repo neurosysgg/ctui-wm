@@ -16,7 +16,6 @@
 #include "ui/watcher.h"
 
 #include "app/appshell.h"
-#include "base/plugin.h"
 
 #include "ctui.h"
 
