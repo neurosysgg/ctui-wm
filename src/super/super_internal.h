@@ -453,6 +453,10 @@ int ctui_wm_super_start_all(SUPER *sv);
 void ctui_wm_super_stop_all(SUPER *sv);
 /* re-reads the config, restarting only the zones that changed */
 void ctui_wm_super_reload(SUPER *sv);
+/* super.c: the hub's callback (userdata the SUPER): a client's hello, its
+ * command to the service it names, or its going away */
+void ctui_wm_super_on_hub(CTUI_WM_HUB *hub, int client, const CTUI_JSON *msg,
+                          void *userdata);
 /* the way out when surfaces are gone for good: every zone kitty (hosts,
  * terminal zones, and the overlays living in them) stopped hard, so a
  * pending "close this window?" can't hold one. Every output gone at once

@@ -1914,6 +1914,51 @@ Estimate: a session each.
 
 ## Session log
 
+Session 187 (2026-10-10): **the code-quality round, step 1 (tests for
+the coverage holes), src/super first.** A new suite, tests/lifecycle_test.c
+(89 assertions, 0.3 s), runs the supervisor's zone processes for real in
+a scratch XDG_RUNTIME_DIR/XDG_STATE_HOME (never the live sockets):
+- **kitty faked** (tests/kitty_fake.h, for other suites too): a `kitten`
+  script first on PATH execs the suite binary itself as `SELF
+  fake-kitty ARGS`, which listens on the zone's `--listen-on` socket and
+  speaks kitty's remote control well enough -- `ls` from the windows it
+  keeps (a zone kitty: its strip + a shell; a shared one: its hidden
+  window), `launch` adding one (an os-panel is a real `sleep` that dies
+  with it, PR_SET_PDEATHSIG, so a shared zone has a pid and a pidfd),
+  `close-window`, the rest "ok"; every request a line in ./requests.
+  The script writes down argv/env/its pid and exits at once while its
+  dir holds "crash". CTUI_WM_TEST_KEEP=1 keeps the scratch dir.
+- **What it covers**: `check`'s report and an argv that doesn't fit;
+  start_all (argv, socket, --box, default keys, the Go settings only in
+  kitty's env); a shared zone launched once its kitty answers, its death
+  heard through the pidfd and respawned; crash backoff 0.5/1/2/4 s and
+  left down after five, a long run's 0.2 s; the shared kitty's exit
+  taking its zones along (no crash of theirs) and bringing them back;
+  reload (a broken file changes nothing; unchanged kept, moved via
+  resize-os-window, changed restarted, dropped stopped, new started, the
+  host kept); focus_later's exclusive-then-on-demand flip; an app's
+  "tab" (the strip launched with CTUI_WM_SHELL_CMD quoted); the tab menu
+  over the hub (popup under the clicked cell in the shared kitty, items
+  to the popup, a stale gen dropped, New tab run, the Arrange menu
+  centred, a key's close giving the zone the keyboard back and not
+  reopening); the layout editor over the hub (one editor per screen,
+  the running layout, a drag applied by a reload moving the zone, saved
+  through a symlink with its 0600 mode and a .bak, reverted, bad sets
+  ignored); the re-exec handoff (taken over by pid and pidfd, a changed
+  zone restarted, the one left down started).
+- super.c's on_hub is `ctui_wm_super_on_hub` now (super_internal.h), so
+  a suite can open a hub with it.
+- **src/super 7.7 % -> 29.3 % of lines** (spawn 83 %, reload 79 %,
+  layout 90 %, zones 57 %); all our code 49.1 -> 50.2 %. ASan/UBSan and
+  valgrind clean (valgrind slows the suite, not the fake kitty: the
+  start's assertions take either order).
+- **Found: a resized zone restarts, it isn't moved in place.** The
+  zone command carries `--box=WxH@SCALE` (since the bars in the look,
+  d41d4a0), which ctui_wm_super_geo_free() keeps, so only a pure move
+  keeps a zone running: resizing the terminal zone in the layout editor
+  (or the config) ends its shells. PLAN.md "Code quality" has it as a
+  decision for the user.
+
 Session 186 (2026-10-09): **the toolchain, looked over again** (the
 first round since session 72's). Measured first: `make test` 30 s one
 suite after another (web_test 7.5 s of it), `make lint` 98 s, the fuzz

@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-09, session 186)
+## State (2026-10-10, session 187)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -34,16 +34,21 @@ toolchain looked over -- parallel `make test` (8 s), `make check`,
 `make COV=1 coverage`, tools/screens.py (screens vs a revision),
 tools/compat_mus.sh, fuzz state out of build/ with --replay/--merge,
 new fuzz targets devices + archive (a WiZ reply's unquoted MAC in the
-hub's JSON fixed), ruff/shellcheck/phpstan in lint.
+hub's JSON fixed), ruff/shellcheck/phpstan in lint. Session 187: the
+code-quality round's step 1 begun -- tests/lifecycle_test.c runs the
+supervisor's zones against a fake kitty (tests/kitty_fake.h): src/super
+7.7 -> 29.3 % of lines; a resized zone found to restart rather than
+move.
 
 ## Next
 
 The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
 **Next: the code-quality round** ("Code quality", agreed with the user
-in session 186, in its order: tests for the coverage holes, a musl
-build, the lint baseline, then clang-tidy and idle fuzzing as one-off
-trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
+in session 186, in its order: tests for the coverage holes -- src/super
+done as far as it goes without DBus (session 187), src/zone next --
+then a musl build, the lint baseline, then clang-tidy and idle fuzzing
+as one-off trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
 pile's ctui-web items in their order, ctui-parts p0.
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
@@ -1602,12 +1607,15 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 The round after session 186 (agreed, user), in this order:
 
-1. **Tests for the coverage holes** (`make COV=1 coverage`: 49 % of our
-   lines). The lowest -- src/super 8 % (the live supervisor: zone
-   restarts, reload, the hub), src/zone 13 %, plugins/river 19 %,
-   apps/photo 11 %, apps/top 22 % -- src/super first; `make COV=1
-   coverage T=NAME` and `tools/coverage.py --files --under src/super`
-   show which functions nothing runs.
+1. **Tests for the coverage holes** (`make COV=1 coverage`: 50 % of our
+   lines). src/super: 8 -> 29 % in session 187 (tests/lifecycle_test.c,
+   kitty faked by tests/kitty_fake.h); what's left there is mostly the
+   DBus services (super_services/notify/devices/agents/clip: a private
+   bus in a suite, or left to the live checks) and super.c's main loop.
+   Next the rest, lowest first -- src/zone 13 % (the fake kitty serves
+   it too), plugins/river 19 %, apps/photo 11 %, apps/top 22 %;
+   `make COV=1 coverage T=NAME` and `tools/coverage.py --files --under
+   src/zone` show which functions nothing runs.
 2. **A musl build** that runs now and then: musl is supported but
    nothing builds on it (no musl-gcc here), so a glibc-only call slips
    in unseen. Alpine -- tools/vmhost builds its images already, or a
@@ -1624,6 +1632,14 @@ The round after session 186 (agreed, user), in this order:
    crashes reported, the corpora growing on their own.
 
 Also:
+- **A resized zone restarts instead of moving** (found session 187):
+  the zone command's `--box=WxH@SCALE` (the bars in the look, d41d4a0)
+  is in the signature and ctui_wm_super_geo_free() keeps it, so only a
+  pure move keeps a zone running -- resizing the terminal zone in the
+  layout editor ends its shells. **The user's call**: leave it; or blank
+  `--box` in geo_free and tell a moved zone its new box (a hub message
+  or a kitty user var the zone reads, so a bar redraws its strip image);
+  lifecycle_test's reload/layout cases then get a resize kept.
 - remote: Asset::address() without a '/' in the path builds
   `//v-HASHname` (no such asset today).
 - ruff and shellcheck installed (session 186, after the commit): `make

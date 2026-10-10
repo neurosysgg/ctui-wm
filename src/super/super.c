@@ -145,8 +145,8 @@ static const struct {
     {"reload", reload_command},
 };
 
-static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_JSON *msg,
-                   void *userdata) {
+void ctui_wm_super_on_hub(CTUI_WM_HUB *hub, int client, const CTUI_JSON *msg,
+                          void *userdata) {
   SUPER *sv = userdata;
   const char *role = ctui_wm_hub_role(hub, client);
   if (strcmp(role, "wm") == 0) {
@@ -446,7 +446,7 @@ static int reexec(SUPER *sv) {
     fcntl(keep[i], F_SETFD, FD_CLOEXEC);
   }
   close(mfd);
-  sv->hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, sv);
+  sv->hub = ctui_wm_hub_open(ctui_wm_hub_socket(), ctui_wm_super_on_hub, sv);
   apply_all(sv);
   return 1;
 }
@@ -898,7 +898,7 @@ static int loop_start(SUPER *sv, LOOP *lp, const sigset_t *mask,
     return 1;
   }
 
-  sv->hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, sv);
+  sv->hub = ctui_wm_hub_open(ctui_wm_hub_socket(), ctui_wm_super_on_hub, sv);
   CTUI_JSON *handoff = handoff_fd >= 0 ? handoff_read(handoff_fd) : NULL;
   /* the window manager the old image ran is ours still (same pid) */
   sv->wm_pid = (pid_t)ctui_json_int(ctui_json_get(handoff, "wm"), 0);
