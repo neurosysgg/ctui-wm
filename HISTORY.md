@@ -1914,6 +1914,68 @@ Estimate: a session each.
 
 ## Session log
 
+Session 188 (2026-10-10): **the code-quality round, step 1 continued:
+the DBus services and agents on a private bus inside the suites.**
+- **tests/bus_fake.h** (header-only): a dbus-daemon of the suite's own
+  with a config of its own -- no service directories, so nothing is
+  ever activated on it (a bare `dbus-daemon --session` would start
+  portals and ksecretd and leave them behind) -- and the fakes the live
+  checks already used, tools/NAME_fake.py (or NAME.py: mpris_player,
+  sni_item; "NAME:other" for a second one), up once their last name is
+  owned. bus_fake_until/logged/settle serve the suite's connection while
+  waiting on a condition or a line the fake printed; a second connection
+  (bus_fake_client, bus_fake_send/call) plays the client of what the
+  suite serves itself. A suite with a failed assertion prints the fakes'
+  output. Skipped (said on stderr) without dbus-daemon or dbus-python.
+- **New fakes**: tools/kde_fake.py (systemd's view of
+  plasma-plasmashell.service, kglobalaccel, ksplash: plasma.c's name
+  dance), tools/pactl_fake.py (a `pactl` first on PATH: JSON state, set-*
+  runs, `subscribe` following an events file; the suite checks it is the
+  pactl found before running anything, so the real PipeWire is never
+  touched). Grown: upower_fake (powerdevil's ScreenBrightness, two
+  displays, SIGHUP unplugs one), logind_fake (ListInhibitors,
+  Session.SetBrightness, the name taken last), bluez_fake
+  (Adapter.RemoveDevice), nm_fake (Settings.Connection.Delete),
+  mpris_player (its name taken after the object is exported).
+- **Bus sides now under test**: battery (UPower, power profiles,
+  powerdevil's block, then logind's: Inhibit's fd, ListInhibitors
+  polled), bluetooth + the pairing agent (connect, scan and its timeout,
+  pair with a code to compare / a passkey refused, AuthorizeService,
+  DisplayPasskey's prompt going when the device connects, bluez's
+  Cancel, remove, power), network + the secret agent (an open network,
+  a WPA one with a too-short then wrong then right password, NM's
+  CancelGetSecrets, the user's cancel, forget, wired, Wi-Fi off), devices
+  (mount, busy unmount, remove = unmount all + PowerOff, a replug
+  reported once with its note, eject), idle's logind half (the delay
+  inhibitor, a forking locker letting sleep on, a non-forking one after
+  the wait, the session's Lock), the polkit agent (the helper over its
+  socket: wrong, PAM's own error, right; dismissed; polkitd's cancel),
+  media (two players, every action, Seeked, a flag, one leaving), the
+  tray host/watcher + dbusmenu (items registered by path and by name,
+  NewTitle/NewStatus, clicks and the wheel, the menu read with its
+  submenus, LayoutUpdated, a click, a libayatana item's Activate falling
+  back to its menu), and as the client: the portal file chooser (new
+  suite tests/chooser_test.c: OpenFile's options and filters, SaveFile,
+  SaveFiles, a cancel, Request.Close then reap, a refused start, freeing
+  with one pending), FileManager1, klipper, the OSD object, the
+  notification server (queued behind another, hints incl. image-data
+  and KDE's int32 urgency, replaces_id, capabilities, ActionInvoked +
+  NotificationClosed, resident notes), plasma (the unit inactive ->
+  activating -> inactive giving the name and shortcuts back and taking
+  them again, kglobalaccel's and KWin's double Meta counted once,
+  without systemd), brightness (powerdevil's displays, set and step,
+  hotplug; without it the backlight through logind) and volume (the
+  pactl children: subscribe, the fetch round, a wheel's steps collapsed
+  into one run, mute, default, a change made elsewhere followed).
+- **Found and fixed**: ctui_wm_chooser_answer() read `paths[i]` for
+  every SaveFiles name though the answer has one folder (ASan, the new
+  chooser suite): live an uninitialised slot of super_files.c's
+  256-array, past it with more names. The SaveFiles path is now built
+  without touching paths[i].
+- **Coverage**: src/services 35 -> 86 %, src/agents 23 -> 80 % of lines;
+  all our code (suites only) 51.6 -> 55.2 %. 108 suites, 5614 assertions;
+  `make check` clean (ASan/UBSan, -O2, lint 0 new).
+
 Session 187 (2026-10-10): **the code-quality round, step 1 (tests for
 the coverage holes), src/super first.** A new suite, tests/lifecycle_test.c
 (89 assertions, 0.3 s), runs the supervisor's zone processes for real in

@@ -2,7 +2,9 @@
  * side run for real against a fake ddcutil (a script writing its calls
  * down) and a fake /sys/class/backlight: detect, one getvcp per monitor, a
  * monitor without brightness dropped, a wheel's steps collapsed into the
- * latest set, a backlight read and re-read. */
+ * latest set, a backlight read and re-read. And powerdevil's displays
+ * (tools/upower_fake.py) on a private bus, then without it the backlight
+ * set through logind (tools/logind_fake.py; tests/bus_fake.h). */
 /* mkdtemp/setenv are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
@@ -10,6 +12,8 @@
 
 #include "ctui.h"
 #include "ctui_test.h"
+
+#include "bus_fake.h"
 
 #include <poll.h>
 #include <stdio.h>
@@ -204,6 +208,96 @@ static void test_local(void) {
   CTUI_TEST_ASSERT(!br.local && !br.job, "freed: nothing left running");
 }
 
+/* --- powerdevil's ScreenBrightness, then logind --- */
+
+static char g_json[2048];
+
+static void bus_change(CTUI_WM_BRIGHTNESS *br, void *userdata) {
+  (void)userdata;
+  CTUI_BUF out = {0};
+  ctui_wm_brightness_json(br, &out);
+  snprintf(g_json, sizeof g_json, "%s", out.s ? out.s : "");
+  free(out.s);
+}
+
+static int json_has(void *text) { return strstr(g_json, text) != NULL; }
+
+static int has_not(void *text) { return !strstr(g_json, text); }
+
+static void test_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0) {
+    return;
+  }
+  CTUI_TEST_ASSERT(bus_fake_run(&f, "upower",
+                                "org.kde.Solid.PowerManagement.PolicyAgent",
+                                NULL) == 0,
+                   "the fake powerdevil is up");
+  CTUI_WM_BRIGHTNESS br;
+  ctui_wm_brightness_init(&br);
+  br.changed = bus_change;
+  br.system = f.bus;
+  CTUI_TEST_ASSERT(ctui_wm_brightness_bus(&br, f.bus) == 0, "on the bus");
+  CTUI_TEST_ASSERT(
+      bus_fake_until(&f, json_has, "DELL", 3000) &&
+          bus_fake_until(&f, json_has, "Built-in", 3000) &&
+          strstr(g_json, "{\"name\":\"display1\",\"label\":\"DELL U2720Q\","
+                         "\"percent\":40,\"internal\":false}") &&
+          strstr(g_json, "\"percent\":30,\"internal\":true"),
+      "powerdevil's displays read (%s)", g_json);
+  CTUI_TEST_ASSERT(
+      ctui_wm_brightness_set(&br, "display0", 50) == 0 &&
+          bus_fake_logged(&f, "upower", "SetBrightness display0 200", 3000) &&
+          bus_fake_until(&f, json_has, "\"percent\":50", 3000),
+      "set: powerdevil asked in its own units");
+  CTUI_TEST_ASSERT(
+      ctui_wm_brightness_step(&br, "display1", -15) == 0 &&
+          bus_fake_logged(&f, "upower", "SetBrightness display1 25", 3000) &&
+          ctui_wm_brightness_set(&br, "display9", 10) == -1,
+      "a step from where it is; an unknown display refused");
+  bus_fake_signal(&f, "upower", SIGHUP);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, has_not, "DELL", 3000),
+                   "the monitor unplugged: gone");
+  bus_fake_signal(&f, "upower", SIGHUP);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "DELL", 3000),
+                   "plugged back in: there again");
+
+  /* powerdevil gone: the backlight, set through logind */
+  char dir[4200], path[4300];
+  snprintf(dir, sizeof dir, "%s/bus-backlight", g_dir);
+  mkdir(dir, 0700);
+  setenv("CTUI_WM_BACKLIGHT_DIR", dir, 1);
+  snprintf(path, sizeof path, "%s/intel_backlight", dir);
+  mkdir(path, 0700);
+  snprintf(path, sizeof path, "%s/intel_backlight/max_brightness", dir);
+  put(path, "1000\n");
+  snprintf(path, sizeof path, "%s/intel_backlight/brightness", dir);
+  put(path, "300\n");
+  setenv("CTUI_WM_DDCUTIL", "/bin/true", 1);
+  kill(bus_fake_pid(&f, "upower"), SIGTERM);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, has_not, "DELL", 3000) && !br.owner,
+                   "powerdevil gone: its displays dropped");
+  long now = now_ms();
+  long due = ctui_wm_brightness_next_ms(&br, now);
+  CTUI_TEST_ASSERT(due > 0 && due <= CTUI_WM_BRIGHTNESS_LOCAL_MS,
+                   "local in a while (%ld ms)", due);
+  ctui_wm_brightness_tick(&br, now + due);
+  CTUI_TEST_ASSERT(br.local && strstr(g_json, "intel_backlight"),
+                   "then the backlight, locally");
+  bus_fake_run(&f, "logind", "org.freedesktop.login1", NULL);
+  CTUI_TEST_ASSERT(ctui_wm_brightness_set(&br, "intel_backlight", 70) == 0 &&
+                       bus_fake_logged(&f, "logind",
+                                       "SetBrightness backlight "
+                                       "intel_backlight 700",
+                                       3000),
+                   "set through logind");
+  settle(&br);
+  ctui_wm_brightness_free(&br);
+  unsetenv("CTUI_WM_DDCUTIL");
+  unsetenv("CTUI_WM_BACKLIGHT_DIR");
+  bus_fake_close(&f);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   if (!mkdtemp(g_dir)) {
@@ -212,6 +306,7 @@ int main(void) {
   }
   test_parse();
   test_local();
+  test_bus();
   char cmd[4200];
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
   if (system(cmd) != 0) {

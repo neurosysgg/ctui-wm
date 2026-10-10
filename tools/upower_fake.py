@@ -11,10 +11,14 @@ ActiveProfile switches it (PropertiesChanged). The PolicyAgent
 (org.kde.Solid.PowerManagement.PolicyAgent, a session-bus service really;
 a private bus is both) starts with "zen" blocking for a video, and
 AddInhibition/ReleaseInhibition change ActiveInhibitions; a caller's
-blocks end when it leaves the bus.
+blocks end when it leaves the bus. powerdevil's ScreenBrightness
+(org.kde.ScreenBrightness, a session-bus service too) has a laptop panel
+(display0, internal, 120/400) and a monitor (display1, "DELL U2720Q",
+40/100); SetBrightness sets and signals the new level.
 
   SIGUSR1  plug/unplug the AC adapter (BAT0 charging/discharging)
   SIGUSR2  the mouse goes away / comes back (DeviceRemoved/DeviceAdded)
+  SIGHUP   the monitor (display1) unplugged / plugged back in
 
 Needs dbus-python and PyGObject.
 """
@@ -40,6 +44,8 @@ PP_PATH = UP_PATH + "/PowerProfiles"
 PROPS = "org.freedesktop.DBus.Properties"
 PA = "org.kde.Solid.PowerManagement.PolicyAgent"
 PA_PATH = "/org/kde/Solid/PowerManagement/PolicyAgent"
+SB = "org.kde.ScreenBrightness"
+SB_PATH = "/org/kde/ScreenBrightness"
 
 
 def log(*args):
@@ -146,6 +152,58 @@ class PolicyAgent(Obj):
         self.update()
 
 
+class Display(Obj):
+    def __init__(self, bus, name, label, value, maximum, internal):
+        super().__init__(bus, f"{SB_PATH}/{name}", SB + ".Display", {
+            "Label": label, "Brightness": dbus.Int32(value),
+            "MaxBrightness": dbus.Int32(maximum),
+            "IsInternal": dbus.Boolean(internal)})
+
+    @dbus.service.method(SB + ".Display", in_signature="iu")
+    def SetBrightness(self, value, flags):
+        log(f"SetBrightness {self.path.split('/')[-1]} {int(value)} "
+            f"flags {int(flags)}")
+        self.set(Brightness=dbus.Int32(value))
+
+
+class ScreenBrightness(Obj):
+    def __init__(self, bus):
+        self.bus = bus
+        self.displays = {
+            "display0": Display(bus, "display0", "Built-in Screen", 120, 400,
+                                True),
+            "display1": Display(bus, "display1", "DELL U2720Q", 40, 100,
+                                False)}
+        self.away = None
+        super().__init__(bus, SB_PATH, SB, {})
+        self.props["DisplaysDBusNames"] = self.names()
+
+    def names(self):
+        return dbus.Array(list(self.displays), signature="s")
+
+    @dbus.service.signal(SB, signature="s")
+    def DisplayAdded(self, name):
+        pass
+
+    @dbus.service.signal(SB, signature="s")
+    def DisplayRemoved(self, name):
+        pass
+
+    def toggle_monitor(self):
+        if self.away:
+            self.displays["display1"] = self.away
+            self.away = None
+            self.set(DisplaysDBusNames=self.names())
+            self.DisplayAdded("display1")
+            log("monitor back")
+        else:
+            self.away = self.displays.pop("display1")
+            self.DisplayRemoved("display1")
+            self.set(DisplaysDBusNames=self.names())
+            log("monitor gone")
+        return True
+
+
 def device_props(model, native, kind, state, percent, supply, level=1,
                  to_empty=0, to_full=0):
     return {"NativePath": native, "Model": model, "Vendor": "",
@@ -225,12 +283,14 @@ def main():
     bus = dbus.SessionBus()
     fake = Fake(bus)
     agent = PolicyAgent(bus)  # noqa: F841 (keeps it exported)
+    screens = ScreenBrightness(bus)
     names = [dbus.service.BusName(UP, bus), dbus.service.BusName(PP, bus),
-             dbus.service.BusName(PA, bus)]
+             dbus.service.BusName(SB, bus), dbus.service.BusName(PA, bus)]
     log(f"{UP} and {PP} on {bus.get_unique_name()} ({len(names)} names)")
     loop = GLib.MainLoop()
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, fake.toggle_ac)
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2, fake.toggle_mouse)
+    signal_add(GLib.PRIORITY_DEFAULT, signal.SIGHUP, screens.toggle_monitor)
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, loop.quit)
     loop.run()

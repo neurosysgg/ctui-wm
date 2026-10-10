@@ -2,9 +2,10 @@
  * from a real PipeWire 1.6 session), changes and their queue, the
  * subscribe filter, its JSON; and the volume widget (widgets/volview.c)
  * rendering both layouts and turning mouse actions into commands. The
- * pactl side runs live (see HISTORY.md). */
-/* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+ * pactl side -- subscribe, the fetch round, changes run in order -- against
+ * tools/pactl_fake.py as `pactl` (never the real PipeWire). */
+/* strdup(), mkdtemp(), setenv() are POSIX, not C11 */
+#define _DEFAULT_SOURCE
 
 #include "services/volume.h"
 #include "widgets/volview.h"
@@ -14,8 +15,12 @@
 
 #include "drawn_fixture.h"
 #include <limits.h>
+#include <poll.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <unistd.h>
 
 static const char INFO[] =
     "{\"server_name\":\"PulseAudio (on PipeWire 1.6.8)\","
@@ -107,6 +112,145 @@ static CTUI_SCREEN *render(CTUI_WM_VOLVIEW *vv, int rows, int cols) {
   ctui_app_render(&app, screen);
   ctui_app_free(&app);
   return screen;
+}
+
+/* --- the pactl side against tools/pactl_fake.py --- */
+
+static char g_pa_dir[] = "/tmp/ctui-wm-pactl-XXXXXX";
+
+static long pa_now(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* the children's pipes and timers served for up to ms, until cond */
+static int pa_until(CTUI_WM_VOLUME *v, int (*cond)(CTUI_WM_VOLUME *), int ms) {
+  for (long end = pa_now() + ms;;) {
+    if (cond && cond(v)) {
+      return 1;
+    }
+    long now = pa_now();
+    if (now >= end) {
+      return 0;
+    }
+    struct pollfd pfds[4];
+    int n = ctui_wm_volume_prepare(v, pfds, 4);
+    long next = ctui_wm_volume_next_ms(v, now);
+    int wait = next >= 0 && next < 20 ? (int)next : 20;
+    if (poll(pfds, (nfds_t)n, wait) > 0) {
+      ctui_wm_volume_dispatch(v, pfds, n, pa_now());
+    }
+    ctui_wm_volume_tick(v, pa_now());
+  }
+}
+
+static int pa_loaded(CTUI_WM_VOLUME *v) { return v->loaded; }
+
+static int pa_idle(CTUI_WM_VOLUME *v) {
+  return !v->queued && v->act_fd < 0 && v->fetch_fd < 0 && !v->fetch_at_ms;
+}
+
+static const char *pa_log(void) {
+  static char buf[4096];
+  char path[64];
+  snprintf(path, sizeof path, "%s/state.log", g_pa_dir);
+  buf[0] = '\0';
+  FILE *f = fopen(path, "r");
+  if (f) {
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    buf[n] = '\0';
+    fclose(f);
+  }
+  return buf;
+}
+
+static int g_percent;
+static int speakers_at(CTUI_WM_VOLUME *v) {
+  CTUI_WM_AUDIO *a = ctui_wm_volume_find(v, "sink", "alsa_output.speakers");
+  return a && a->percent == g_percent && pa_idle(v);
+}
+
+static void test_pactl(void) {
+  if (!mkdtemp(g_pa_dir)) {
+    return;
+  }
+  char cmd[8192], path[64], cwd[4096];
+  if (!getcwd(cwd, sizeof cwd)) {
+    return;
+  }
+  snprintf(cmd, sizeof cmd, "ln -s '%s/tools/pactl_fake.py' '%s/pactl'", cwd,
+           g_pa_dir);
+  snprintf(path, sizeof path, "%s/state", g_pa_dir);
+  const char *old = getenv("PATH");
+  char *was = strdup(old ? old : "/usr/bin:/bin");
+  char newpath[8192];
+  snprintf(newpath, sizeof newpath, "%s:%s", g_pa_dir, was);
+  setenv("PATH", newpath, 1);
+  setenv("PACTL_FAKE_STATE", path, 1);
+  /* never the real one: the fake must be the pactl found */
+  snprintf(cmd + strlen(cmd), sizeof cmd - strlen(cmd),
+           " && [ \"$(command -v pactl)\" = '%s/pactl' ] && pactl -f json "
+           "info >/dev/null",
+           g_pa_dir);
+  if (system(cmd) != 0) {
+    printf("  -- the fake pactl isn't the one found: skipped\n");
+    setenv("PATH", was, 1);
+    free(was);
+    return;
+  }
+
+  CTUI_WM_VOLUME v;
+  ctui_wm_volume_init(&v);
+  CTUI_TEST_ASSERT(ctui_wm_volume_start(&v) == 0 &&
+                       pa_until(&v, pa_loaded, 5000),
+                   "subscribed, the first round read");
+  CTUI_WM_AUDIO *spk = ctui_wm_volume_find(&v, "sink", "alsa_output.speakers");
+  CTUI_TEST_ASSERT(
+      spk && spk->is_default && spk->percent == 50 &&
+          ctui_wm_volume_find(&v, "stream", "50") &&
+          ctui_wm_volume_find(&v, "source", "alsa_input.mic") &&
+          !ctui_wm_volume_find(&v, "source", "alsa_output.speakers.monitor"),
+      "the sinks, the mic (not the monitor), the stream");
+
+  /* a wheel: three steps, the store ahead of them, the queued ones
+   * collapsed into the latest */
+  for (int i = 0; i < 3; i++) {
+    ctui_wm_volume_command(&v, "step", "sink", "alsa_output.speakers", 5, 0);
+  }
+  g_percent = 65;
+  CTUI_TEST_ASSERT(pa_until(&v, speakers_at, 5000),
+                   "stepped to 65 %%, still 65 once the fetch is back");
+  CTUI_TEST_ASSERT(strstr(pa_log(), "set-sink-volume alsa_output.speakers "
+                                    "65%\n") &&
+                       !strstr(pa_log(), "60%"),
+                   "the queued steps collapsed into one pactl run (%s)",
+                   pa_log());
+  ctui_wm_volume_command(&v, "mute", "source", "alsa_input.mic", 0, 0);
+  ctui_wm_volume_command(&v, "default", "sink", "alsa_output.headset", 0, 0);
+  pa_until(&v, pa_idle, 5000);
+  CTUI_WM_AUDIO *mic = ctui_wm_volume_find(&v, "source", "alsa_input.mic");
+  CTUI_WM_AUDIO *hs = ctui_wm_volume_find(&v, "sink", "alsa_output.headset");
+  CTUI_TEST_ASSERT(mic && mic->mute && hs && hs->is_default &&
+                       strstr(pa_log(), "set-source-mute alsa_input.mic 1") &&
+                       strstr(pa_log(), "set-default-sink alsa_output.headset"),
+                   "muted, a new default");
+
+  /* someone else changes it: subscribe says so, a fetch reads it */
+  if (system("pactl set-sink-volume 40 20%") != 0) {
+    printf("  -- pactl set-sink-volume failed\n");
+  }
+  g_percent = 20;
+  CTUI_TEST_ASSERT(pa_until(&v, speakers_at, 5000),
+                   "changed elsewhere: followed");
+  ctui_wm_volume_free(&v);
+  setenv("PATH", was, 1);
+  free(was);
+  unsetenv("PACTL_FAKE_STATE");
+  snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_pa_dir);
+  if (system(cmd) != 0) {
+    printf("  -- couldn't remove %s\n", g_pa_dir);
+  }
 }
 
 int main(void) {
@@ -384,5 +528,6 @@ int main(void) {
 
   ctui_wm_volview_clear(&vv);
   ctui_wm_volume_free(&v);
+  test_pactl();
   return ctui_test_summary();
 }

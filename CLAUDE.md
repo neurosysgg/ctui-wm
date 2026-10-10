@@ -192,7 +192,8 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   plasmashell keeps the real names, and point `notify-send`/`busctl` at
   it. Popups still appear on DP-1.
   `notify-send -A key=Label` prints the invoked action (an end-to-end
-  check). On the real bus the supervisor only queues for a name until
+  check). In a suite: tests/bus_fake.h (a dbus-daemon of its own that
+  activates nothing, the tools/*_fake.py on it, the suite as client too). On the real bus the supervisor only queues for a name until
   the user stops plasmashell -- ask them, don't do it yourself.
   Why the wrapper: what a private bus activates (portal-kde, ksecretd,
   knighttimed) outlives a bare `dbus-run-session`, keeps its stdout open

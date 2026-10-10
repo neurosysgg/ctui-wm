@@ -1,9 +1,10 @@
 /* The notification store (notify.c) without a bus, its JSON as the hub
  * sends it, and the notifications widget (widgets/notelist.c) rendering
- * and hit-testing that JSON -- everything short of DBus and a live kitty,
- * which the private-bus run on DP-1 covers (see HISTORY.md). */
-/* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+ * and hit-testing that JSON; the server on a private bus with the suite as
+ * an app (tests/bus_fake.h). A live kitty: the private-bus run on DP-1
+ * (see HISTORY.md). */
+/* strdup(), mkdtemp(), kill() are POSIX, not C11 */
+#define _DEFAULT_SOURCE
 
 #include "services/notify.h"
 #include "widgets/notelist.h"
@@ -11,6 +12,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "bus_fake.h"
 #include "drawn_fixture.h"
 
 #include <stdlib.h>
@@ -39,6 +41,190 @@ static void load(const CTUI_WM_NOTIFY *n, CTUI_WM_NOTELIST *nl) {
   ctui_wm_notelist_load(nl, msg);
   ctui_json_free(msg);
   free(b.s);
+}
+
+/* --- the server on a private bus, the suite as an app --- */
+
+static char g_signals[1024];
+
+static int on_signal(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+  (void)userdata, (void)err;
+  unsigned id, reason;
+  const char *key;
+  size_t len = strlen(g_signals);
+  if (sd_bus_message_is_signal(m, NULL, "ActionInvoked") &&
+      sd_bus_message_read(m, "us", &id, &key) >= 0) {
+    snprintf(g_signals + len, sizeof g_signals - len, "invoked %u %s;", id,
+             key);
+  } else if (sd_bus_message_read(m, "uu", &id, &reason) >= 0) {
+    snprintf(g_signals + len, sizeof g_signals - len, "closed %u %u;", id,
+             reason);
+  }
+  return 0;
+}
+
+static int signalled(void *text) { return strstr(g_signals, text) != NULL; }
+
+/* Notify(app, replaces, "", summary, body, actions, hints, -1): the hints
+ * are added by fill (NULL: none) */
+static unsigned notify(BUS_FAKE *f, unsigned replaces, const char *summary,
+                       const char *const *actions,
+                       void (*fill)(sd_bus_message *m)) {
+  sd_bus_message *m = NULL;
+  sd_bus_message_new_method_call(f->client, &m, "org.freedesktop.Notifications",
+                                 "/org/freedesktop/Notifications",
+                                 "org.freedesktop.Notifications", "Notify");
+  sd_bus_message_append(m, "susss", "app", replaces, "dialog-information",
+                        summary, "the body");
+  sd_bus_message_append_strv(m, (char **)actions);
+  sd_bus_message_open_container(m, 'a', "{sv}");
+  if (fill) {
+    fill(m);
+  }
+  sd_bus_message_close_container(m);
+  sd_bus_message_append(m, "i", -1);
+  sd_bus_message *r = bus_fake_call(f, m, 3000);
+  unsigned id = 0;
+  if (!r || sd_bus_message_read(r, "u", &id) < 0) {
+    id = 0;
+  }
+  sd_bus_message_unref(r);
+  return id;
+}
+
+static void rich_hints(sd_bus_message *m) {
+  static const unsigned char px[16] = {255, 0, 0,   255, 0,   255, 0,   255,
+                                       0,   0, 255, 255, 255, 255, 255, 255};
+  sd_bus_message_append(m, "{sv}", "urgency", "y", 2);
+  sd_bus_message_append(m, "{sv}", "desktop-entry", "s", "org.kde.dolphin");
+  sd_bus_message_append(m, "{sv}", "image-path", "s", "/tmp/pic.png");
+  sd_bus_message_append(m, "{sv}", "x-kde-origin-name", "s", "skipped");
+  sd_bus_message_open_container(m, 'e', "sv");
+  sd_bus_message_append(m, "s", "image-data");
+  sd_bus_message_open_container(m, 'v', "(iiibiiay)");
+  sd_bus_message_open_container(m, 'r', "iiibiiay");
+  sd_bus_message_append(m, "iiibii", 2, 2, 8, 1, 8, 4);
+  sd_bus_message_append_array(m, 'y', px, sizeof px);
+  sd_bus_message_close_container(m);
+  sd_bus_message_close_container(m);
+  sd_bus_message_close_container(m);
+}
+
+static void kde_hints(sd_bus_message *m) {
+  /* KNotification's int32 urgency; a resident note */
+  sd_bus_message_append(m, "{sv}", "urgency", "i", 0);
+  sd_bus_message_append(m, "{sv}", "resident", "b", 1);
+}
+
+static void bad_image(sd_bus_message *m) {
+  sd_bus_message_open_container(m, 'e', "sv");
+  sd_bus_message_append(m, "s", "image-data");
+  sd_bus_message_open_container(m, 'v', "(iiibiiay)");
+  sd_bus_message_open_container(m, 'r', "iiibiiay");
+  sd_bus_message_append(m, "iiibii", 100, 100, 400, 1, 8, 4);
+  sd_bus_message_append_array(m, 'y', "short", 5); /* far too few bytes */
+  sd_bus_message_close_container(m);
+  sd_bus_message_close_container(m);
+  sd_bus_message_close_container(m);
+}
+
+static void test_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0 || !bus_fake_client(&f)) {
+    bus_fake_close(&f);
+    return;
+  }
+  /* another server (plasmashell) has the name: we queue behind it */
+  CTUI_TEST_ASSERT(
+      sd_bus_request_name(f.client, "org.freedesktop.Notifications", 0) >= 0,
+      "another server first");
+  CTUI_WM_NOTIFY n;
+  ctui_wm_notify_init(&n);
+  CTUI_TEST_ASSERT(ctui_wm_notify_bus(&n, f.bus) == 0, "exported, queued");
+  bus_fake_settle(&f, 50);
+  sd_bus_release_name(f.client, "org.freedesktop.Notifications");
+  bus_fake_settle(&f, 50);
+  sd_bus_match_signal(f.client, NULL, NULL, "/org/freedesktop/Notifications",
+                      "org.freedesktop.Notifications", NULL, on_signal, NULL);
+
+  const char *actions[] = {"default", "Open", "later", "Later", NULL};
+  unsigned id = notify(&f, 0, "Hello", actions, rich_hints);
+  const CTUI_WM_NOTE *note = ctui_wm_notify_get(&n, id);
+  CTUI_TEST_ASSERT(id && note, "the other one gone: ours to serve (id %u)", id);
+  CTUI_TEST_ASSERT(note && note->urgency == 2 && note->action_count == 2 &&
+                       strcmp(note->desktop, "org.kde.dolphin") == 0 &&
+                       strcmp(note->image, "/tmp/pic.png") == 0 &&
+                       note->pixels && note->pixels_w == 2,
+                   "its hints: urgency, desktop entry, image path and data");
+  unsigned again = notify(&f, id, "Hello again", actions, NULL);
+  note = ctui_wm_notify_get(&n, id);
+  CTUI_TEST_ASSERT(again == id && note &&
+                       strcmp(note->summary, "Hello again") == 0 &&
+                       n.count == 1,
+                   "replaces_id: updated in place");
+  const char *open[] = {"default", "Open", NULL};
+  unsigned kde = notify(&f, 0, "KDE", open, kde_hints);
+  note = ctui_wm_notify_get(&n, kde);
+  CTUI_TEST_ASSERT(note && note->urgency == 0 && note->resident,
+                   "an int32 urgency, resident");
+  unsigned bad = notify(&f, 0, "Bad image", NULL, bad_image);
+  note = ctui_wm_notify_get(&n, bad);
+  CTUI_TEST_ASSERT(note && !note->pixels,
+                   "image-data shorter than it says: dropped");
+
+  sd_bus_message *r = NULL;
+  sd_bus_message *m = NULL;
+  sd_bus_message_new_method_call(f.client, &m, "org.freedesktop.Notifications",
+                                 "/org/freedesktop/Notifications",
+                                 "org.freedesktop.Notifications",
+                                 "GetCapabilities");
+  r = bus_fake_call(&f, m, 3000);
+  char **caps = NULL;
+  CTUI_TEST_ASSERT(r && sd_bus_message_read_strv(r, &caps) >= 0 && caps &&
+                       strcmp(caps[1], "actions") == 0,
+                   "capabilities: actions among them");
+  for (char **c = caps; c && *c; c++) {
+    free(*c);
+  }
+  free(caps);
+  sd_bus_message_unref(r);
+  sd_bus_message_new_method_call(f.client, &m, "org.freedesktop.Notifications",
+                                 "/org/freedesktop/Notifications",
+                                 "org.freedesktop.Notifications",
+                                 "GetServerInformation");
+  r = bus_fake_call(&f, m, 3000);
+  const char *name = "", *vendor, *version, *spec = "";
+  CTUI_TEST_ASSERT(r &&
+                       sd_bus_message_read(r, "ssss", &name, &vendor, &version,
+                                           &spec) >= 0 &&
+                       strcmp(name, "ctui-wm") == 0 && strcmp(spec, "1.2") == 0,
+                   "server information");
+  sd_bus_message_unref(r);
+
+  char want[64];
+  snprintf(want, sizeof want, "invoked %u later;closed %u 2;", id, id);
+  CTUI_TEST_ASSERT(ctui_wm_notify_invoke(&n, id, "later") == 0 &&
+                       bus_fake_until(&f, signalled, want, 3000),
+                   "an action: ActionInvoked, then closed as dismissed (%s)",
+                   g_signals);
+  g_signals[0] = '\0';
+  snprintf(want, sizeof want, "invoked %u default;", kde);
+  CTUI_TEST_ASSERT(ctui_wm_notify_invoke(&n, kde, "default") == 0 &&
+                       bus_fake_until(&f, signalled, want, 3000) &&
+                       ctui_wm_notify_get(&n, kde),
+                   "a resident one stays after its action");
+  sd_bus_message_new_method_call(f.client, &m, "org.freedesktop.Notifications",
+                                 "/org/freedesktop/Notifications",
+                                 "org.freedesktop.Notifications",
+                                 "CloseNotification");
+  sd_bus_message_append(m, "u", kde);
+  sd_bus_message_unref(bus_fake_call(&f, m, 3000));
+  snprintf(want, sizeof want, "closed %u 3;", kde);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, signalled, want, 3000) &&
+                       !ctui_wm_notify_get(&n, kde),
+                   "CloseNotification: closed by call");
+  ctui_wm_notify_free(&n);
+  bus_fake_close(&f);
 }
 
 int main(void) {
@@ -303,5 +489,6 @@ int main(void) {
                    "a stride shorter than a row is refused");
 
   ctui_wm_notify_free(&n);
+  test_bus();
   return ctui_test_summary();
 }

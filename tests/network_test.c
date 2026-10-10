@@ -1,16 +1,19 @@
 /* The network store (network.c) without a bus: what its JSON makes of
  * NetworkManager's objects; and the network widget (widgets/netview.c)
- * rendering both layouts and hit-testing. The bus side runs against
- * tools/nm_fake.py on a private bus (see HISTORY.md). */
-/* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+ * rendering both layouts and hit-testing. The bus side and the secret
+ * agent (agents/nmagent.c) against tools/nm_fake.py on a private bus
+ * (tests/bus_fake.h). */
+/* strdup(), mkdtemp(), kill() are POSIX, not C11 */
+#define _DEFAULT_SOURCE
 
+#include "agents/nmagent.h"
 #include "services/network.h"
 #include "widgets/netview.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "bus_fake.h"
 #include "drawn_fixture.h"
 #include <stdlib.h>
 #include <string.h>
@@ -92,6 +95,190 @@ static void device(CTUI_WM_NETWORK *n, const char *path, const char *iface,
     d->aps = realloc(d->aps, (size_t)(d->ap_count + 1) * sizeof *d->aps);
     d->aps[d->ap_count++] = strdup(aps[i]);
   }
+}
+
+/* --- the bus side: tools/nm_fake.py, the agent answering prompts --- */
+
+static char g_json[16384];
+
+static void bus_changed(CTUI_WM_NETWORK *n, void *userdata) {
+  (void)userdata;
+  CTUI_BUF out = {0};
+  ctui_wm_network_json(n, &out);
+  snprintf(g_json, sizeof g_json, "%s", out.s);
+  free(out.s);
+}
+
+static int json_has(void *text) { return strstr(g_json, text) != NULL; }
+
+static int has_not(void *text) { return !strstr(g_json, text); }
+
+static int asking(void *arg) {
+  CTUI_WM_PROMPTS *p = arg;
+  return p->count > 0;
+}
+
+static int no_prompt(void *arg) {
+  CTUI_WM_PROMPTS *p = arg;
+  return p->count == 0;
+}
+
+static int agent_ready(void *arg) {
+  CTUI_WM_NMAGENT *a = arg;
+  return a->registered;
+}
+
+static void answer(CTUI_WM_PROMPTS *p, const char *value) {
+  const char *values[] = {value};
+  ctui_wm_prompts_answer(p, p->items[0].id, p->items[0].round, values, 1);
+}
+
+static void test_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0) {
+    return;
+  }
+  CTUI_TEST_ASSERT(
+      bus_fake_run(&f, "nm", "org.freedesktop.NetworkManager", NULL) == 0,
+      "the fake NetworkManager is up");
+  CTUI_WM_NETWORK n;
+  ctui_wm_network_init(&n);
+  n.changed = bus_changed;
+  CTUI_WM_PROMPTS prompts;
+  ctui_wm_prompts_init(&prompts);
+  CTUI_WM_NMAGENT agent = {0};
+  CTUI_TEST_ASSERT(ctui_wm_network_bus(&n, f.bus) == 0 &&
+                       ctui_wm_nmagent_start(&agent, f.bus, &prompts) == 0,
+                   "followed on the bus, the agent exported");
+  CTUI_TEST_ASSERT(
+      bus_fake_until(&f, json_has, "\"ssid\":\"FarAway\"", 5000) &&
+          bus_fake_until(&f, json_has, "\"primary\":{\"name\":\"HomeNet\"",
+                         3000) &&
+          bus_fake_until(&f, json_has, "\"known\":true,\"state\":\"active\"",
+                         3000) &&
+          bus_fake_until(&f, agent_ready, &agent, 3000),
+      "NM's objects read, the agent registered (%s)", g_json);
+  CTUI_TEST_ASSERT(
+      strstr(g_json, "\"state\":\"connected\",\"connectivity\":\"full\"") &&
+          strstr(g_json, "\"wifi\":{\"enabled\":true,\"hardware\":true,"
+                         "\"device\":true}") &&
+          strstr(g_json, "{\"device\":\"eth0\"") &&
+          strstr(g_json, "\"networks\":[{\"ssid\":\"HomeNet\",\"strength\":82,"
+                         "\"secure\":true,\"known\":true,\"state\":"
+                         "\"active\"}") &&
+          strstr(g_json, "{\"ssid\":\"CoffeeShop\",\"strength\":41,"
+                         "\"secure\":false,\"known\":false"),
+      "the state as JSON (%s)", g_json);
+
+  bus_fake_signal(&f, "nm", SIGUSR1);
+  CTUI_TEST_ASSERT(
+      bus_fake_until(&f, json_has, "\"connectivity\":\"limited\"", 3000),
+      "connectivity followed");
+  CTUI_TEST_ASSERT(ctui_wm_network_command(&n, "scan", NULL, NULL, 0) == 0 &&
+                       bus_fake_logged(&f, "nm", "scan done", 3000),
+                   "a scan asked for");
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_command(&n, "disconnect", "HomeNet", NULL, 0) == 0 &&
+          bus_fake_until(&f, json_has, "\"primary\":null", 3000),
+      "disconnected (%s)", g_json);
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_command(&n, "connect", "CoffeeShop", NULL, 0) == 0 &&
+          bus_fake_until(&f, json_has, "\"state\":\"connecting\"", 3000) &&
+          bus_fake_until(&f, json_has, "\"primary\":{\"name\":\"CoffeeShop\"",
+                         3000) &&
+          strstr(g_json, "\"secure\":false,\"known\":true,\"state\":"
+                         "\"active\""),
+      "an open network: saved and connected (%s)", g_json);
+
+  /* a secured one: NM asks the agent; a wrong password, then the right */
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_command(&n, "connect", "Neighbour", NULL, 0) == 0 &&
+          bus_fake_until(&f, asking, &prompts, 3000) &&
+          prompts.items[0].field_count == 1 &&
+          prompts.items[0].fields[0].secret &&
+          strstr(prompts.items[0].text, "Neighbour"),
+      "a secured network: its password asked for");
+  answer(&prompts, "short");
+  CTUI_TEST_ASSERT(prompts.count == 1 && prompts.items[0].error,
+                   "too short for WPA: asked again (%s)",
+                   prompts.items[0].error ? prompts.items[0].error : "");
+  int round = prompts.items[0].round;
+  answer(&prompts, "wrongpass");
+  CTUI_TEST_ASSERT(bus_fake_logged(&f, "nm", "psk 'wrongpass'", 3000) &&
+                       bus_fake_until(&f, asking, &prompts, 3000),
+                   "NM didn't take it: asked again");
+  bus_fake_settle(&f, 100);
+  CTUI_TEST_ASSERT(prompts.count == 1 && prompts.items[0].round != round,
+                   "a new round of the prompt");
+  answer(&prompts, "hunter22");
+  CTUI_TEST_ASSERT(bus_fake_logged(&f, "nm", "connected Neighbour", 3000) &&
+                       bus_fake_until(&f, json_has,
+                                      "\"primary\":{\"name\":\"Neighbour\"",
+                                      3000) &&
+                       prompts.count == 0,
+                   "the right one: connected");
+  CTUI_TEST_ASSERT(ctui_wm_network_command(&n, "connect", "FarAway", NULL, 0) ==
+                           0 &&
+                       bus_fake_until(&f, asking, &prompts, 3000),
+                   "another: asked");
+  bus_fake_signal(&f, "nm", SIGUSR2);
+  CTUI_TEST_ASSERT(bus_fake_logged(&f, "nm", "CancelGetSecrets", 3000) &&
+                       bus_fake_until(&f, no_prompt, &prompts, 3000),
+                   "NM cancelled: the prompt went");
+  CTUI_TEST_ASSERT(ctui_wm_network_command(&n, "connect", "FarAway", NULL, 0) ==
+                           0 &&
+                       bus_fake_logged(&f, "nm", "connected FarAway", 3000) &&
+                       prompts.count == 0,
+                   "saved meanwhile: connected without asking");
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_command(&n, "forget", "Neighbour", NULL, 0) == 0 &&
+          bus_fake_logged(&f, "nm", "Delete Neighbour", 3000),
+      "a network forgotten");
+  bus_fake_settle(&f, 100);
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_command(&n, "connect", "Neighbour", NULL, 0) == 0 &&
+          bus_fake_until(&f, asking, &prompts, 3000),
+      "so it's new again: asked once more");
+  if (prompts.count) {
+    ctui_wm_prompts_cancel(&prompts, prompts.items[0].id);
+  }
+  CTUI_TEST_ASSERT(bus_fake_logged(&f, "nm", "UserCanceled", 3000) &&
+                       prompts.count == 0,
+                   "the user cancelled: NM is told");
+
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_command(&n, "forget", "CoffeeShop", NULL, 0) == 0 &&
+          bus_fake_logged(&f, "nm", "Delete CoffeeShop", 3000) &&
+          bus_fake_until(&f, has_not, "\"secure\":false,\"known\":true", 3000),
+      "forgotten: not known any more");
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_command(&n, "connect", NULL, "eth0", 0) == 0 &&
+          bus_fake_logged(&f, "nm", "connected Wired connection 1", 3000),
+      "the wired device connected");
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_command(&n, "disconnect", NULL, "eth0", 0) == 0 &&
+          bus_fake_logged(&f, "nm", "disconnected Wired connection 1", 3000),
+      "and disconnected");
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_command(&n, "wifi", NULL, NULL, 0) == 0 &&
+          bus_fake_until(&f, json_has, "\"wifi\":{\"enabled\":false", 3000),
+      "Wi-Fi switched off");
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_command(&n, "connect", NULL, "eth9", 0) == -1 &&
+          ctui_wm_network_command(&n, "teleport", NULL, NULL, 0) == -1 &&
+          ctui_wm_network_command(&n, "forget", "", NULL, 0) == -1,
+      "an unknown device or action: refused");
+
+  kill(bus_fake_pid(&f, "nm"), SIGTERM);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"loaded\":false", 3000) &&
+                       strstr(g_json, "\"wired\":[],\"networks\":[]"),
+                   "NM gone: everything forgotten (%s)", g_json);
+  bus_fake_settle(&f, 50);
+  CTUI_TEST_ASSERT(!agent.owner && !agent.registered, "the agent waits for it");
+  ctui_wm_nmagent_stop(&agent);
+  ctui_wm_prompts_free(&prompts);
+  ctui_wm_network_free(&n);
+  bus_fake_close(&f);
 }
 
 int main(void) {
@@ -373,5 +560,6 @@ int main(void) {
 
   ctui_wm_netview_clear(&nv);
   ctui_wm_network_free(&n);
+  test_bus();
   return ctui_test_summary();
 }

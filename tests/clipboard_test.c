@@ -1,10 +1,11 @@
 /* The clipboard history (clipboard.c) without Wayland or DBus: adding,
  * dedup, the size cap, picking/removing entries, its JSON and the save
  * file; wlclip.c's choice of MIME type; and the clipboard widget
- * (widgets/clipview.c) as a list and as the Meta+V popup. The Wayland
- * side runs live against a headless KWin (see HISTORY.md). */
-/* strdup/mkdtemp are POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+ * (widgets/clipview.c) as a list and as the Meta+V popup; klipper's DBus
+ * interface on a private bus (tests/bus_fake.h). The Wayland side runs
+ * live against a headless KWin (see HISTORY.md). */
+/* strdup/mkdtemp/kill are POSIX, not C11 */
+#define _DEFAULT_SOURCE
 
 #include "compositor/wlclip.h"
 #include "services/clipboard.h"
@@ -12,6 +13,8 @@
 
 #include "ctui.h"
 #include "ctui_test.h"
+
+#include "bus_fake.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,6 +71,100 @@ static int key(CTUI_WM_CLIPVIEW *cv, CTUI_KEYTYPE type, uint32_t ch, char *out,
   CTUI_KEYPRESS_EVENT_DATA kp = {.type = type, .ch = ch};
   out[0] = '\0';
   return ctui_wm_clipview_key(cv, &kp, out, cap);
+}
+
+/* scripts calling klipper (org.kde.klipper /klipper) on a private bus */
+static int g_owned, g_popups;
+
+static void bus_own(CTUI_WM_CLIPBOARD *c, const char *text, size_t len,
+                    void *userdata) {
+  (void)c, (void)text, (void)len, (void)userdata;
+  g_owned++;
+}
+
+static void bus_popup(CTUI_WM_CLIPBOARD *c, void *userdata) {
+  (void)c, (void)userdata;
+  g_popups++;
+}
+
+static sd_bus_message *klipper(BUS_FAKE *f, const char *member) {
+  sd_bus_message *m = NULL;
+  sd_bus_message_new_method_call(f->client, &m, "org.kde.klipper", "/klipper",
+                                 "org.kde.klipper.klipper", member);
+  return m;
+}
+
+/* member's string reply, "?" if none */
+static const char *klipper_str(BUS_FAKE *f, sd_bus_message *m) {
+  static char out[256];
+  sd_bus_message *r = bus_fake_call(f, m, 3000);
+  const char *s = "?";
+  if (!r || sd_bus_message_read(r, "s", &s) < 0) {
+    s = "?";
+  }
+  snprintf(out, sizeof out, "%s", s);
+  sd_bus_message_unref(r);
+  return out;
+}
+
+static void test_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0 || !bus_fake_client(&f)) {
+    bus_fake_close(&f);
+    return;
+  }
+  CTUI_WM_CLIPBOARD c;
+  ctui_wm_clipboard_init(&c);
+  c.own = bus_own;
+  c.popup = bus_popup;
+  CTUI_TEST_ASSERT(ctui_wm_clipboard_bus(&c, f.bus) == 0, "exported");
+  bus_fake_settle(&f, 50);
+  CTUI_TEST_ASSERT(
+      strcmp(klipper_str(&f, klipper(&f, "getClipboardContents")), "") == 0,
+      "empty: an empty clipboard");
+  sd_bus_message *m = klipper(&f, "setClipboardContents");
+  sd_bus_message_append(m, "s", "first");
+  sd_bus_message_unref(bus_fake_call(&f, m, 3000));
+  m = klipper(&f, "setClipboardContents");
+  sd_bus_message_append(m, "s", "second");
+  sd_bus_message_unref(bus_fake_call(&f, m, 3000));
+  CTUI_TEST_ASSERT(
+      strcmp(klipper_str(&f, klipper(&f, "getClipboardContents")), "second") ==
+              0 &&
+          g_owned == 2 && c.count == 2,
+      "set twice: the newest is the content, both kept, ours to own");
+  sd_bus_message *r =
+      bus_fake_call(&f, klipper(&f, "getClipboardHistoryMenu"), 3000);
+  char **menu = NULL;
+  CTUI_TEST_ASSERT(r && sd_bus_message_read_strv(r, &menu) >= 0 && menu &&
+                       strcmp(menu[0], "second") == 0 &&
+                       strcmp(menu[1], "first") == 0 && !menu[2],
+                   "the history, newest first");
+  for (char **s = menu; s && *s; s++) {
+    free(*s);
+  }
+  free(menu);
+  sd_bus_message_unref(r);
+  m = klipper(&f, "getClipboardHistoryItem");
+  sd_bus_message_append(m, "i", 1);
+  sd_bus_message *m2 = klipper(&f, "getClipboardHistoryItem");
+  sd_bus_message_append(m2, "i", 9);
+  CTUI_TEST_ASSERT(strcmp(klipper_str(&f, m), "first") == 0 &&
+                       strcmp(klipper_str(&f, m2), "") == 0,
+                   "an item by index; past the end: empty");
+  sd_bus_message_unref(
+      bus_fake_call(&f, klipper(&f, "showKlipperPopupMenu"), 3000));
+  sd_bus_message_unref(bus_fake_call(&f, klipper(&f, "reloadConfig"), 3000));
+  CTUI_TEST_ASSERT(g_popups == 1, "the popup asked for");
+  sd_bus_message_unref(
+      bus_fake_call(&f, klipper(&f, "clearClipboardContents"), 3000));
+  CTUI_TEST_ASSERT(c.count == 1 && g_owned == 3,
+                   "cleared: the top entry gone, the clipboard emptied");
+  sd_bus_message_unref(
+      bus_fake_call(&f, klipper(&f, "clearClipboardHistory"), 3000));
+  CTUI_TEST_ASSERT(c.count == 0, "the history cleared");
+  ctui_wm_clipboard_free(&c);
+  bus_fake_close(&f);
 }
 
 int main(void) {
@@ -326,5 +423,6 @@ int main(void) {
   ctui_wm_clipview_clear(&cv);
   ctui_wm_clipview_clear(&pv);
   ctui_wm_clipboard_free(&c);
+  test_bus();
   return ctui_test_summary();
 }

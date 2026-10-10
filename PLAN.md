@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-10, session 187)
+## State (2026-10-10, session 188)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -43,6 +43,10 @@ hung-up tty (ctui 93d8daa); src/zone 16 -> 80 % (tests/zonerun_test.c:
 zones and overlays on a pty, a builders table in zone_test); the
 screens counted in coverage, the WM scripted in a headless river
 (tools/screens/wm-kitty.sh, tools/vkbd): all code 49 -> 66 %.
+Session 188: the DBus services and agents on a private bus inside the
+suites (tests/bus_fake.h, the tools/*_fake.py fakes, new kde_fake and
+pactl_fake): src/services 35 -> 86 %, src/agents 23 -> 80 %; a SaveFiles
+answer's out-of-bounds read in the chooser found by it and fixed.
 
 ## Next
 
@@ -50,8 +54,9 @@ The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
 **Next: the code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes -- src/super
-and src/zone done, the screens and the WM counted (session 187); the
-DBus services, the lock and vms what's left -- then a musl build, the lint baseline, then clang-tidy and idle fuzzing
+and src/zone done, the screens and the WM counted (session 187), the
+DBus services and agents (session 188); the lock, vms and src/compositor
+what's left, if wanted -- then a musl build, the lint baseline, then clang-tidy and idle fuzzing
 as one-off trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
 pile's ctui-web items in their order, ctui-parts p0.
 
@@ -1620,12 +1625,16 @@ The round after session 186 (agreed, user), in this order:
    or overlay); the screens counted (`make COV=1 coverage SCREENS=1`,
    continuous profiles): apps/photo 55 %, apps/top 65 %; the WM scripted
    in a headless river (tools/screens/wm-kitty.sh, tools/vkbd):
-   plugins/river 64 %. All code 49 -> 66 %. Left lowest: src/agents 23 %,
-   plugins/vms 27 %, src/compositor 32 %, apps/vms 34 %, src/services
-   36 %, plugins/lock 40 % (DBus services: tools/*_fake.py exist; PAM;
-   libvirt); `make COV=1 coverage T=NAME` and `tools/coverage.py --files
-   --under PATH` show which functions nothing runs. A suite's forked
-   child that _exit()s writes its counts first (zonerun_test's
+   plugins/river 64 %. All code 49 -> 66 %. Session 188: the DBus
+   services and agents in their suites on a private bus
+   (tests/bus_fake.h): src/services 35 -> 86 % (idle's Wayland half the
+   rest), src/agents 23 -> 80 %. Left lowest: plugins/vms 27 %,
+   src/compositor 32 % (kwin/sway/outman/wlclip: a headless compositor),
+   apps/vms 34 %, plugins/lock 40 % (PAM; libvirt), src/super's DBus
+   glue (super_services/notify/devices/agents/clip: now cheap with
+   bus_fake.h); `make COV=1 coverage T=NAME` and `tools/coverage.py
+   --files --under PATH` show which functions nothing runs. A suite's
+   forked child that _exit()s writes its counts first (zonerun_test's
    child_exit()).
 2. **A musl build** that runs now and then: musl is supported but
    nothing builds on it (no musl-gcc here), so a glibc-only call slips

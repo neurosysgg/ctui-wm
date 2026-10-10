@@ -51,7 +51,6 @@ def main():
 
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
-    bus_name = dbus.service.BusName(f"{ROOT}.{args.name}", bus)
 
     def log(*what):
         print(*what, flush=True)
@@ -60,7 +59,7 @@ def main():
 
     class Player(dbus.service.Object):
         def __init__(self):
-            super().__init__(bus_name, PATH)
+            super().__init__(bus, PATH)
             self.track = 0
             self.status = "Paused" if args.paused else "Playing"
             self.pos = 0          # us, as of self.at
@@ -171,6 +170,8 @@ def main():
             pass
 
     p = Player()
+    # the name last: whoever sees it can call the object right away
+    bus_name = dbus.service.BusName(f"{ROOT}.{args.name}", bus)  # noqa: F841
 
     def seek():
         p.pin()

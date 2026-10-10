@@ -3,11 +3,12 @@
  * what it asks for which connection, and the answers it refuses; bluez's
  * pairing agent (btagent.c): its prompts, checks and service names;
  * polkit's agent (pkagent.c): the helper's lines, who to authenticate as,
- * its prompt; the
- * prompt popup (widgets/promptview.c): loading, typing, answering,
- * wiping, its layout; and "agents" in the config. */
-/* mkstemp() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+ * its prompt, and the whole of it against tools/polkit_fake.py on a
+ * private bus (tests/bus_fake.h); the prompt popup (widgets/promptview.c):
+ * loading, typing, answering, wiping, its layout; and "agents" in the config.
+ */
+/* mkstemp(), mkdtemp(), kill() are POSIX, not C11 */
+#define _DEFAULT_SOURCE
 
 #include "agents/btagent.h"
 #include "agents/nmagent.h"
@@ -18,6 +19,8 @@
 
 #include "ctui.h"
 #include "ctui_test.h"
+
+#include "bus_fake.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -583,6 +586,144 @@ static void test_config(void) {
   ctui_wm_config_free(cfg);
 }
 
+/* polkit's agent on a private bus against tools/polkit_fake.py: polkitd's
+ * BeginAuthentication asked through a prompt, the password handed to the
+ * (fake) helper over its socket */
+static CTUI_WM_PKAGENT *g_pk;
+static CTUI_WM_PROMPTS *g_pk_prompts;
+
+/* the agent's helper connections served along with the bus */
+static void pk_serve(void) {
+  struct pollfd pfds[CTUI_WM_PKAGENT_MAX];
+  int n = ctui_wm_pkagent_prepare(g_pk, pfds, CTUI_WM_PKAGENT_MAX);
+  if (n > 0 && poll(pfds, (nfds_t)n, 0) > 0) {
+    ctui_wm_pkagent_dispatch(g_pk, pfds, n);
+  }
+}
+
+static int pk_registered(void *arg) {
+  (void)arg;
+  pk_serve();
+  return g_pk->registered;
+}
+
+/* a prompt that takes an answer (not busy with the helper) */
+static int pk_asking(void *arg) {
+  (void)arg;
+  pk_serve();
+  return g_pk_prompts->count > 0 && !g_pk_prompts->items[0].busy &&
+         g_pk_prompts->items[0].field_count == 1;
+}
+
+static int pk_error(void *arg) {
+  pk_serve();
+  return pk_asking(NULL) && g_pk_prompts->items[0].error &&
+         strstr(g_pk_prompts->items[0].error, arg);
+}
+
+static int pk_gone(void *arg) {
+  (void)arg;
+  pk_serve();
+  return g_pk_prompts->count == 0;
+}
+
+static int pk_logged(BUS_FAKE *f, const char *text) {
+  for (long end = bus_fake_now_ms() + 3000; bus_fake_now_ms() < end;) {
+    if (strstr(bus_fake_log(f, "polkit"), text)) {
+      return 1;
+    }
+    pk_serve();
+    bus_fake_pump(f, 10);
+  }
+  return 0;
+}
+
+static void pk_answer(const char *password) {
+  const char *values[] = {password};
+  ctui_wm_prompts_answer(g_pk_prompts, g_pk_prompts->items[0].id,
+                         g_pk_prompts->items[0].round, values, 1);
+}
+
+static void test_pk_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0) {
+    return;
+  }
+  char sock[128];
+  snprintf(sock, sizeof sock, "%s/helper.sock", f.dir);
+  setenv("CTUI_WM_POLKIT_HELPER", sock, 1);
+  CTUI_TEST_ASSERT(
+      bus_fake_run(&f, "polkit", "org.freedesktop.PolicyKit1", sock, NULL) == 0,
+      "the fake polkitd is up");
+  CTUI_WM_PROMPTS prompts;
+  ctui_wm_prompts_init(&prompts);
+  CTUI_WM_PKAGENT agent = {0};
+  g_pk = &agent;
+  g_pk_prompts = &prompts;
+  CTUI_TEST_ASSERT(ctui_wm_pkagent_start(&agent, f.bus, &prompts) == 0,
+                   "the agent exported");
+  if (!bus_fake_until(&f, pk_registered, NULL, 3000)) {
+    /* polkit's subject is our login session: none here (a container) */
+    printf("  -- no login session: polkit's agent not registered, "
+           "skipped\n");
+    ctui_wm_pkagent_stop(&agent);
+    ctui_wm_prompts_free(&prompts);
+    bus_fake_close(&f);
+    return;
+  }
+  CTUI_TEST_ASSERT(pk_logged(&f, "RegisterAuthenticationAgent unix-session"),
+                   "registered for our session");
+
+  bus_fake_signal(&f, "polkit", SIGUSR1);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, pk_asking, NULL, 3000) &&
+                       prompts.items[0].fields[0].secret &&
+                       strstr(prompts.items[0].text, "test ctui-wm"),
+                   "polkitd asks: a password prompt with its message (%s)",
+                   prompts.count ? prompts.items[0].text : "");
+  pk_answer("wrong");
+  CTUI_TEST_ASSERT(pk_logged(&f, "helper: wrong password (5 chars)") &&
+                       bus_fake_until(&f, pk_asking, NULL, 3000) &&
+                       prompts.items[0].error,
+                   "a wrong password: the helper said no, asked again");
+  CTUI_TEST_ASSERT(!strstr(bus_fake_log(&f, "polkit"), "wrong\n"),
+                   "the password itself never printed");
+  pk_answer("locked");
+  CTUI_TEST_ASSERT(
+      bus_fake_until(&f, pk_error, "locked", 3000),
+      "PAM's own error shown (%s)",
+      prompts.count && prompts.items[0].error ? prompts.items[0].error : "");
+  pk_answer("hunter2");
+  CTUI_TEST_ASSERT(pk_logged(&f, "helper: right password") &&
+                       pk_logged(&f, "authorized") &&
+                       bus_fake_until(&f, pk_gone, NULL, 3000),
+                   "the right one: authorized, the prompt gone");
+
+  bus_fake_signal(&f, "polkit", SIGUSR1);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, pk_asking, NULL, 3000), "asked again");
+  ctui_wm_prompts_cancel(&prompts, prompts.items[0].id);
+  CTUI_TEST_ASSERT(pk_logged(&f, "dismissed"),
+                   "the user cancelled: polkitd hears it was dismissed");
+
+  bus_fake_signal(&f, "polkit", SIGHUP);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, pk_asking, NULL, 3000) &&
+                       strstr(prompts.items[0].text, "root"),
+                   "as root, a UTF-8 message (%s)",
+                   prompts.count ? prompts.items[0].text : "");
+  bus_fake_signal(&f, "polkit", SIGUSR2);
+  CTUI_TEST_ASSERT(pk_logged(&f, "CancelAuthentication") &&
+                       bus_fake_until(&f, pk_gone, NULL, 3000),
+                   "polkitd cancelled: the prompt gone");
+
+  kill(bus_fake_pid(&f, "polkit"), SIGTERM);
+  bus_fake_settle(&f, 100);
+  CTUI_TEST_ASSERT(!agent.owner && !agent.registered,
+                   "polkitd gone: the agent waits for it");
+  ctui_wm_pkagent_stop(&agent);
+  ctui_wm_prompts_free(&prompts);
+  unsetenv("CTUI_WM_POLKIT_HELPER");
+  bus_fake_close(&f);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   test_queue();
@@ -590,6 +731,7 @@ int main(void) {
   test_untrusted();
   test_bt_plan();
   test_pk();
+  test_pk_bus();
   test_view_input();
   test_view_render();
   test_config();

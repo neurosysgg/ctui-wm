@@ -1,9 +1,9 @@
 /* The disks-and-devices store (devices.c) without a bus: which volumes
  * its JSON lists and how; and the devices widget (widgets/devview.c)
- * rendering both layouts and hit-testing. The bus side runs against
- * tools/udisks_fake.py on a private bus (see HISTORY.md). */
-/* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+ * rendering both layouts and hit-testing. The bus side against
+ * tools/udisks_fake.py on a private bus (tests/bus_fake.h). */
+/* strdup(), mkdtemp(), kill() are POSIX, not C11 */
+#define _DEFAULT_SOURCE
 
 #include "services/devices.h"
 #include "widgets/devview.h"
@@ -11,6 +11,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "bus_fake.h"
 #include "drawn_fixture.h"
 #include <stdlib.h>
 #include <string.h>
@@ -77,6 +78,112 @@ static const char *field(const CTUI_JSON *v, const char *key) {
 
 static int count(const CTUI_JSON *msg) {
   return ctui_json_get(ctui_json_get(msg, "devices"), "volumes")->count;
+}
+
+/* --- the bus side: tools/udisks_fake.py --- */
+
+#define UD_BLOCK "/org/freedesktop/UDisks2/block_devices/"
+#define UD_STICK "/org/freedesktop/UDisks2/drives/Fake_Stick"
+
+static char g_json[8192];
+
+static void bus_changed(CTUI_WM_DEVICES *dv, void *userdata) {
+  (void)userdata;
+  CTUI_BUF out = {0};
+  ctui_wm_devices_json(dv, &out);
+  snprintf(g_json, sizeof g_json, "%s", out.s);
+  free(out.s);
+}
+
+static int json_has(void *text) { return strstr(g_json, text) != NULL; }
+
+static int has_not(void *text) { return !strstr(g_json, text); }
+
+static void test_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0) {
+    return;
+  }
+  CTUI_TEST_ASSERT(
+      bus_fake_run(&f, "udisks", "org.freedesktop.UDisks2", NULL) == 0,
+      "the fake udisks is up");
+  CTUI_WM_DEVICES dv;
+  ctui_wm_devices_init(&dv);
+  dv.changed = bus_changed;
+  CTUI_TEST_ASSERT(ctui_wm_devices_bus(&dv, f.bus) == 0, "followed on the bus");
+  CTUI_TEST_ASSERT(
+      bus_fake_until(&f, json_has, "\"loaded\":true", 5000) &&
+          strstr(g_json,
+                 "{\"id\":\"" UD_BLOCK "sdc1\",\"name\":\"STICK\",\"size\":"
+                 "\"32 GB\",\"device\":\"/dev/sdc1\",\"mount\":"
+                 "\"/run/media/fake/STICK\",\"removable\":true,\"optical\":"
+                 "false,\"state\":\"mounted\"") &&
+          strstr(g_json, "\"name\":\"1.5 GB volume\"") &&
+          strstr(g_json, "\"name\":\"HOLIDAY\"") &&
+          strstr(g_json, "\"optical\":true") && !strstr(g_json, "nvme"),
+      "the removable volumes as JSON, not the fixed disk (%s)", g_json);
+  const char *plugged[4];
+  CTUI_TEST_ASSERT(ctui_wm_devices_take_plugged(&dv, plugged, 4) == 0,
+                   "there at the start: not plugged in");
+
+  CTUI_TEST_ASSERT(
+      ctui_wm_devices_command(&dv, "mount", UD_BLOCK "sdc2") == 0 &&
+          bus_fake_until(&f, json_has, "\"state\":\"mounting\"", 3000) &&
+          bus_fake_until(&f, json_has, "\"/run/media/fake/sdc2\"", 3000),
+      "mounted (%s)", g_json);
+  const char *at = ctui_wm_devices_mount_of(&dv, UD_BLOCK "sdc2");
+  CTUI_TEST_ASSERT(at && strcmp(at, "/run/media/fake/sdc2") == 0 &&
+                       !ctui_wm_devices_mount_of(&dv, UD_BLOCK "nope"),
+                   "its mount point looked up");
+  CTUI_TEST_ASSERT(ctui_wm_devices_command(&dv, "mount", UD_BLOCK "sdc2") == -1,
+                   "mounted already: nothing to do");
+
+  bus_fake_signal(&f, "udisks", SIGUSR1);
+  bus_fake_logged(&f, "udisks", "STICK in use", 3000);
+  CTUI_TEST_ASSERT(
+      ctui_wm_devices_command(&dv, "unmount", UD_BLOCK "sdc1") == 0 &&
+          bus_fake_until(&f, json_has, "\"error\":\"in use\"", 3000) &&
+          strstr(g_json, "\"/run/media/fake/STICK\""),
+      "busy: still mounted, \"in use\" (%s)", g_json);
+  bus_fake_signal(&f, "udisks", SIGUSR1);
+  bus_fake_logged(&f, "udisks", "STICK not in use", 3000);
+  CTUI_TEST_ASSERT(
+      ctui_wm_devices_command(&dv, "remove", UD_BLOCK "sdc1") == 0 &&
+          bus_fake_until(&f, json_has, "\"state\":\"removing\"", 3000) &&
+          bus_fake_logged(&f, "udisks", "PowerOff " UD_STICK, 5000) &&
+          bus_fake_until(&f, has_not, "sdc", 3000),
+      "removed: both unmounted, the stick powered off (%s)", g_json);
+
+  bus_fake_signal(&f, "udisks", SIGUSR2);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"name\":\"STICK\"", 3000) &&
+                       bus_fake_until(&f, json_has, "1.5 GB volume", 3000) &&
+                       ctui_wm_devices_take_plugged(&dv, plugged, 4) == 1 &&
+                       strcmp(plugged[0], UD_STICK) == 0 &&
+                       ctui_wm_devices_take_plugged(&dv, plugged, 4) == 0,
+                   "plugged back in: reported once");
+  CTUI_WM_DEV_NOTE note;
+  CTUI_TEST_ASSERT(
+      ctui_wm_devices_note(&dv, UD_STICK, &note) == 0 &&
+          strstr(note.summary, "STICK") && note.action_count == 3 &&
+          strcmp(note.keys[2], "remove:" UD_BLOCK "sdc1") == 0,
+      "its note: open each, remove (%s, %d)", note.summary, note.action_count);
+
+  CTUI_TEST_ASSERT(ctui_wm_devices_command(&dv, "remove", UD_BLOCK "sr0") ==
+                           0 &&
+                       bus_fake_logged(&f, "udisks", "disc ejected", 3000) &&
+                       bus_fake_until(&f, has_not, "HOLIDAY", 3000),
+                   "the disc ejected");
+  CTUI_TEST_ASSERT(
+      ctui_wm_devices_command(&dv, "mount", UD_BLOCK "nope") == -1 &&
+          ctui_wm_devices_command(&dv, "format", UD_BLOCK "sdc1") == -1,
+      "an unknown volume or action: refused");
+
+  kill(bus_fake_pid(&f, "udisks"), SIGTERM);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"loaded\":false", 3000) &&
+                       strstr(g_json, "\"volumes\":[]"),
+                   "udisks gone: nothing listed (%s)", g_json);
+  ctui_wm_devices_free(&dv);
+  bus_fake_close(&f);
 }
 
 int main(void) {
@@ -300,5 +407,6 @@ int main(void) {
   ctui_screen_free(screen);
 
   ctui_wm_devview_clear(&view);
+  test_bus();
   return ctui_test_summary();
 }

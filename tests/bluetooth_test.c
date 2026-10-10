@@ -1,16 +1,19 @@
 /* The Bluetooth store (bluetooth.c) without a bus: what its JSON makes of
  * bluez's objects, the scan timer; and the bluetooth widget
  * (widgets/btview.c) rendering both layouts and hit-testing. The bus side
- * runs against tools/bluez_fake.py on a private bus (see HISTORY.md). */
-/* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+ * and the pairing agent (agents/btagent.c) against tools/bluez_fake.py on
+ * a private bus (tests/bus_fake.h). */
+/* strdup(), mkdtemp(), kill() are POSIX, not C11 */
+#define _DEFAULT_SOURCE
 
+#include "agents/btagent.h"
 #include "services/bluetooth.h"
 #include "widgets/btview.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "bus_fake.h"
 #include "drawn_fixture.h"
 #include <stdlib.h>
 #include <string.h>
@@ -76,6 +79,198 @@ static const char *field(const CTUI_JSON *v, const char *key) {
 
 static int count(const CTUI_JSON *msg) {
   return ctui_json_get(ctui_json_get(msg, "bluetooth"), "devices")->count;
+}
+
+/* --- the bus side: tools/bluez_fake.py, the agent answering prompts --- */
+
+static char g_json[8192];
+
+static void bus_changed(CTUI_WM_BLUETOOTH *bt, void *userdata) {
+  (void)userdata;
+  CTUI_BUF out = {0};
+  ctui_wm_bluetooth_json(bt, &out);
+  snprintf(g_json, sizeof g_json, "%s", out.s);
+  free(out.s);
+}
+
+static int json_has(void *text) { return strstr(g_json, text) != NULL; }
+
+static int has_not(void *text) { return !strstr(g_json, text); }
+
+static int loaded(void *arg) {
+  CTUI_WM_BLUETOOTH *bt = arg;
+  return bt->loaded && bt->device_count == 3;
+}
+
+static int asking(void *arg) {
+  CTUI_WM_PROMPTS *p = arg;
+  return p->count > 0;
+}
+
+static int no_prompt(void *arg) {
+  CTUI_WM_PROMPTS *p = arg;
+  return p->count == 0;
+}
+
+static int agent_ready(void *arg) {
+  CTUI_WM_BTAGENT *a = arg;
+  return a->registered;
+}
+
+static void test_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0) {
+    return;
+  }
+  CTUI_TEST_ASSERT(bus_fake_run(&f, "bluez", "org.bluez", NULL) == 0,
+                   "the fake bluez is up");
+  CTUI_WM_BLUETOOTH bt;
+  ctui_wm_bluetooth_init(&bt);
+  bt.changed = bus_changed;
+  CTUI_WM_PROMPTS prompts;
+  ctui_wm_prompts_init(&prompts);
+  CTUI_WM_BTAGENT agent = {0};
+  CTUI_TEST_ASSERT(ctui_wm_bluetooth_bus(&bt, f.bus) == 0 &&
+                       ctui_wm_btagent_start(&agent, f.bus, &prompts) == 0,
+                   "followed on the bus, the agent exported");
+  CTUI_TEST_ASSERT(bus_fake_until(&f, loaded, &bt, 5000) &&
+                       bus_fake_until(&f, agent_ready, &agent, 3000) &&
+                       bus_fake_logged(&f, "bluez", "default agent", 3000),
+                   "bluez's objects read, the agent registered as default");
+  CTUI_TEST_ASSERT(
+      strstr(g_json, "\"adapter\":{\"name\":\"fakehost\",\"powered\":true") &&
+          strstr(g_json, "{\"address\":\"AA:00:00:00:00:01\",\"name\":"
+                         "\"Headphones\",\"kind\":\"audio\",\"state\":"
+                         "\"connected\",\"battery\":80}") &&
+          strstr(g_json, "\"name\":\"Mouse\",\"kind\":\"mouse\",\"state\":"
+                         "\"paired\""),
+      "the adapter and the paired devices as JSON (%s)", g_json);
+
+  bus_fake_signal(&f, "bluez", SIGUSR1);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"battery\":70", 3000),
+                   "a battery level change read");
+  long now = bus_fake_now_ms();
+  CTUI_TEST_ASSERT(
+      ctui_wm_bluetooth_command(&bt, "disconnect", "AA:00:00:00:00:01", 0,
+                                now) == 0 &&
+          bus_fake_until(&f, has_not, "\"state\":\"connected\"", 3000),
+      "disconnected");
+  CTUI_TEST_ASSERT(
+      ctui_wm_bluetooth_command(&bt, "connect", "AA:00:00:00:00:02", 0, now) ==
+              0 &&
+          bus_fake_until(&f, json_has, "\"state\":\"connecting\"", 3000) &&
+          bus_fake_until(&f, json_has,
+                         "\"name\":\"Phone\",\"kind\":\"phone\",\"state\":"
+                         "\"connected\"",
+                         3000),
+      "connecting, then connected (%s)", g_json);
+  CTUI_TEST_ASSERT(
+      ctui_wm_bluetooth_command(&bt, "connect", "no:such", 0, now) == -1 &&
+          ctui_wm_bluetooth_command(&bt, "warp", NULL, 0, now) == -1,
+      "an unknown device or action: refused");
+
+  /* a scan: two new ones; Speaker pairs (a code to confirm), LED strip
+   * doesn't (a wrong passkey) */
+  CTUI_TEST_ASSERT(
+      ctui_wm_bluetooth_command(&bt, "scan", NULL, 1, now) == 0 &&
+          bus_fake_until(&f, json_has, "\"discovering\":true", 3000) &&
+          bus_fake_until(&f, json_has, "\"LED strip\"", 3000) &&
+          strstr(g_json, "\"name\":\"Speaker\",\"kind\":\"audio\",\"state\":"
+                         "\"new\""),
+      "scanning: the new devices show (%s)", g_json);
+  long left = ctui_wm_bluetooth_next_ms(&bt, now);
+  CTUI_TEST_ASSERT(left > CTUI_WM_BT_SCAN_MS - 5000 &&
+                       left <= CTUI_WM_BT_SCAN_MS,
+                   "the scan ends by itself later (%ld ms)", left);
+  CTUI_TEST_ASSERT(ctui_wm_bluetooth_command(&bt, "pair", "BB:00:00:00:00:01",
+                                             0, now) == 0 &&
+                       bus_fake_until(&f, asking, &prompts, 3000),
+                   "pairing Speaker: the agent asks");
+  CTUI_TEST_ASSERT(strstr(prompts.items[0].text, "123456") &&
+                       strstr(prompts.items[0].text, "Speaker"),
+                   "the code to compare, the device named (%s)",
+                   prompts.items[0].text);
+  ctui_wm_prompts_answer(&prompts, prompts.items[0].id, prompts.items[0].round,
+                         NULL, 0);
+  CTUI_TEST_ASSERT(
+      bus_fake_logged(&f, "bluez", "paired Speaker", 3000) &&
+          bus_fake_logged(&f, "bluez", "dev_BB_00_00_00_00_01 Trusted = True",
+                          3000) &&
+          bus_fake_logged(&f, "bluez", "Connect /org/bluez/hci0/dev_BB", 3000),
+      "accepted: paired, then trusted and connected");
+  CTUI_TEST_ASSERT(ctui_wm_bluetooth_command(&bt, "pair", "BB:00:00:00:00:02",
+                                             0, now) == 0 &&
+                       bus_fake_until(&f, asking, &prompts, 3000) &&
+                       prompts.items[0].field_count == 1,
+                   "pairing LED strip: a passkey to enter");
+  const char *bad[] = {"12x"};
+  ctui_wm_prompts_answer(&prompts, prompts.items[0].id, prompts.items[0].round,
+                         bad, 1);
+  CTUI_TEST_ASSERT(prompts.count == 1 && prompts.items[0].error,
+                   "not a passkey: asked again, with an error");
+  const char *zero[] = {"000000"};
+  ctui_wm_prompts_answer(&prompts, prompts.items[0].id, prompts.items[0].round,
+                         zero, 1);
+  CTUI_TEST_ASSERT(
+      bus_fake_logged(&f, "bluez", "Pair LED strip failed", 3000) &&
+          bus_fake_until(&f, has_not, "\"connecting\"", 3000) &&
+          prompts.count == 0,
+      "the wrong passkey: pairing fails, nothing left hanging");
+  ctui_wm_bluetooth_tick(&bt, now + left);
+  CTUI_TEST_ASSERT(
+      bus_fake_until(&f, json_has, "\"discovering\":false", 3000) &&
+          bus_fake_until(&f, has_not, "LED strip", 3000) &&
+          strstr(g_json, "Speaker") &&
+          ctui_wm_bluetooth_next_ms(&bt, now) == -1,
+      "the scan's time up: stopped, the unpaired one gone");
+
+  /* bluez asking by itself: a service to allow, a passkey to type */
+  bus_fake_signal(&f, "bluez", SIGHUP);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, asking, &prompts, 3000) &&
+                       strstr(prompts.items[0].text, "audio"),
+                   "a service to allow, named (%s)",
+                   prompts.count ? prompts.items[0].text : "");
+  ctui_wm_prompts_answer(&prompts, prompts.items[0].id, prompts.items[0].round,
+                         NULL, 0);
+  CTUI_TEST_ASSERT(
+      bus_fake_logged(&f, "bluez", "AuthorizeService Phone: allowed", 3000),
+      "allowed");
+  CTUI_TEST_ASSERT(bus_fake_until(&f, asking, &prompts, 3000) &&
+                       strstr(prompts.items[0].text, "654321"),
+                   "the passkey to type shown");
+  CTUI_TEST_ASSERT(bus_fake_logged(&f, "bluez", "Mouse connected", 5000) &&
+                       bus_fake_until(&f, no_prompt, &prompts, 3000),
+                   "the device connected: its prompt went by itself");
+  bus_fake_signal(&f, "bluez", SIGHUP);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, asking, &prompts, 3000), "asked again");
+  bus_fake_signal(&f, "bluez", SIGUSR2);
+  CTUI_TEST_ASSERT(
+      bus_fake_logged(&f, "bluez", "Cancel", 3000) &&
+          bus_fake_logged(&f, "bluez", "AuthorizeService Phone: ", 3000),
+      "bluez cancelled: the request answered");
+  ctui_wm_prompts_free(&prompts);
+  ctui_wm_prompts_init(&prompts);
+
+  CTUI_TEST_ASSERT(ctui_wm_bluetooth_command(&bt, "remove", "AA:00:00:00:00:03",
+                                             0, now) == 0 &&
+                       bus_fake_until(&f, has_not, "\"Mouse\"", 3000),
+                   "removed: forgotten");
+  CTUI_TEST_ASSERT(
+      ctui_wm_bluetooth_command(&bt, "power", NULL, 0, now) == 0 &&
+          bus_fake_until(&f, json_has, "\"powered\":false", 3000) &&
+          !strstr(g_json, "\"connected\""),
+      "switched off: nothing connected (%s)", g_json);
+
+  kill(bus_fake_pid(&f, "bluez"), SIGTERM);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"adapter\":null", 3000) &&
+                       !bt.loaded,
+                   "bluez gone: no adapter (%s)", g_json);
+  bus_fake_settle(&f, 50);
+  CTUI_TEST_ASSERT(!agent.owner && !agent.registered, "the agent waits for it");
+  ctui_wm_btagent_stop(&agent);
+  ctui_wm_prompts_free(&prompts);
+  ctui_wm_bluetooth_free(&bt);
+  bus_fake_close(&f);
 }
 
 int main(void) {
@@ -259,5 +454,6 @@ int main(void) {
   ctui_screen_free(screen);
 
   ctui_wm_btview_clear(&bv);
+  test_bus();
   return ctui_test_summary();
 }

@@ -5,11 +5,13 @@ suspending or locking the real machine.
 Owns org.freedesktop.login1 on $DBUS_SESSION_BUS_ADDRESS (use a
 `dbus-run-session` bus and CTUI_WM_SYSTEM_BUS=session -- see HISTORY.md):
 the Manager's Inhibit (the fd handed out is a pipe; it notices when the
-caller closes it), Suspend (only printed), GetSession (any id answers
+caller closes it), ListInhibitors (Steam blocking sleep:idle, and the
+delays held), Suspend (only printed), GetSession (any id answers
 with one session object), GetSessionByPID (that session, Id "fake": what
 a `make BUS=basu` build asks instead of sd-login), BlockInhibited
 (Properties.Get), and the
-PrepareForSleep and Session.Lock signals. Prints every call.
+PrepareForSleep and Session.Lock signals, and Session.SetBrightness (also
+at session/auto, the caller's own). Prints every call.
 
   SIGUSR1  go to "sleep": PrepareForSleep(true), wait up to 5 s for every
            delay inhibitor to be closed (printed with the time it took),
@@ -52,6 +54,10 @@ class Session(dbus.service.Object):
     def Lock(self):
         log("signal Lock")
 
+    @dbus.service.method(SESSION, in_signature="ssu")
+    def SetBrightness(self, subsystem, name, value):
+        log("SetBrightness", subsystem, name, int(value))
+
     @dbus.service.method(PROPS, in_signature="ss", out_signature="v")
     def Get(self, iface, name):
         log("Session Get", name)
@@ -90,6 +96,15 @@ class Manager(dbus.service.Object):
             os.close(w)
         return len(self.delays)
 
+    @dbus.service.method(MANAGER, out_signature="a(ssssuu)")
+    def ListInhibitors(self):
+        log("ListInhibitors")
+        rows = [("sleep:idle", "Steam", "Downloading", "block", 1000, 4242)]
+        rows += [("sleep", who, "", "delay", 1000, 1)
+                 for who in self.delays.values()]
+        return dbus.Array([dbus.Struct(r, signature="ssssuu") for r in rows],
+                          signature="(ssssuu)")
+
     @dbus.service.method(MANAGER, in_signature="b")
     def Suspend(self, interactive):
         log("Suspend", bool(interactive))
@@ -120,9 +135,10 @@ def main():
     signal.signal(signal.SIGPIPE, signal.SIG_IGN)
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
-    name = dbus.service.BusName(NAME, bus)
     manager = Manager(bus)
     session = Session(bus, SESSION_PATH)
+    caller = Session(bus, PATH + "/session/auto")  # noqa: F841 (the caller's)
+    name = dbus.service.BusName(NAME, bus)  # last: up once it's owned
 
     def sleep():
         manager.PrepareForSleep(True)

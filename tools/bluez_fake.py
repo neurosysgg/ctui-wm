@@ -18,6 +18,7 @@ like bluez, signalling with PropertiesChanged/InterfacesAdded/Removed:
                          RequestAuthorization; paired once it agrees, the
                          agent's error otherwise. No agent: 0.5 s, paired
   Set Trusted            just stored
+  RemoveDevice           the device goes away (InterfacesRemoved)
 
   SIGUSR1  the headphones' battery drops 10 %
   SIGUSR2  Cancel() to the agent (a request in flight gives up)
@@ -97,6 +98,15 @@ class Adapter(Obj):
     def StopDiscovery(self):
         log("StopDiscovery")
         self.fake.stop_discovery()
+
+    @dbus.service.method(ADAPTER, in_signature="o")
+    def RemoveDevice(self, path):
+        log(f"RemoveDevice {path}")
+        o = next((o for o in self.fake.objects if o.path == path), None)
+        if not o or DEVICE not in o.props:
+            raise dbus.exceptions.DBusException(
+                "no such device", name=BZ + ".Error.DoesNotExist")
+        self.fake.remove(o)
 
 
 class Device(Obj):

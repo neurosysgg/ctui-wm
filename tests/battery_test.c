@@ -1,7 +1,8 @@
 /* The battery store (battery.c) without a bus: what its JSON makes of
  * UPower's devices and power-profiles-daemon; and the battery widget
  * (widgets/batview.c) rendering both layouts and hit-testing. The bus side
- * runs against tools/upower_fake.py on a private bus (see HISTORY.md). */
+ * against tools/upower_fake.py and tools/logind_fake.py on a private bus
+ * (tests/bus_fake.h). */
 /* strdup() is POSIX, not C11 */
 #define _GNU_SOURCE
 
@@ -11,6 +12,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "bus_fake.h"
 #include "drawn_fixture.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -103,6 +105,132 @@ static CTUI_WM_BATTERY_DEV *device(CTUI_WM_BATTERY *b, const char *path,
 
 static const char *field(const CTUI_JSON *v, const char *key) {
   return ctui_json_str(ctui_json_get(v, key), "?");
+}
+
+/* --- the bus side: tools/upower_fake.py, then without it --- */
+
+static char g_json[8192];
+
+static void bus_changed(CTUI_WM_BATTERY *b, void *userdata) {
+  (void)userdata;
+  CTUI_BUF out = {0};
+  ctui_wm_battery_json(b, &out);
+  snprintf(g_json, sizeof g_json, "%s", out.s);
+  free(out.s);
+}
+
+static int json_has(void *text) { return strstr(g_json, text) != NULL; }
+
+static int has_not(void *text) { return !strstr(g_json, text); }
+
+static int all_loaded(void *arg) {
+  CTUI_WM_BATTERY *b = arg;
+  int n = 0;
+  for (int i = 0; i < b->count; i++) {
+    n += b->devices[i].loaded;
+  }
+  return b->loaded && n == 4 && b->profile && b->agent_loaded &&
+         b->blocker_count == 1;
+}
+
+static int no_daemon(void *arg) {
+  CTUI_WM_BATTERY *b = arg;
+  return !b->owner && !b->profile && b->logind;
+}
+
+static void test_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0) {
+    return;
+  }
+  CTUI_TEST_ASSERT(bus_fake_run(&f, "upower",
+                                "org.kde.Solid.PowerManagement.PolicyAgent",
+                                NULL) == 0,
+                   "the fake UPower is up");
+  CTUI_WM_BATTERY b;
+  ctui_wm_battery_init(&b);
+  b.changed = bus_changed;
+  CTUI_TEST_ASSERT(ctui_wm_battery_bus(&b, f.bus) == 0 &&
+                       ctui_wm_battery_session(&b, f.bus) == 0,
+                   "followed on the bus");
+  CTUI_TEST_ASSERT(bus_fake_until(&f, all_loaded, &b, 5000),
+                   "devices, profiles and the agent's blockers read (%s)",
+                   g_json);
+  CTUI_TEST_ASSERT(
+      strstr(g_json, "\"on_battery\":true") &&
+          strstr(g_json, "{\"kind\":\"battery\",\"name\":\"BAT0\"") &&
+          strstr(g_json, "\"state\":\"discharging\",\"time\":7200") &&
+          strstr(g_json, "\"profile\":\"balanced\",\"profiles\":"
+                         "[\"power-saver\",\"balanced\",\"performance\"]") &&
+          strstr(g_json, "\"others\":[{\"app\":\"zen\",\"reason\":"
+                         "\"Playing video\"}]") &&
+          !strstr(g_json, "\"AC\""),
+      "UPower's state as JSON (%s)", g_json);
+
+  CTUI_TEST_ASSERT(ctui_wm_battery_set_profile(&b, "nope") == -1 &&
+                       ctui_wm_battery_set_profile(&b, "performance") == 0,
+                   "a profile that isn't offered is refused");
+  CTUI_TEST_ASSERT(
+      bus_fake_until(&f, json_has, "\"profile\":\"performance\"", 3000),
+      "the daemon switched, its signal read back");
+
+  bus_fake_signal(&f, "upower", SIGUSR1);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has,
+                                  "\"state\":\"charging\",\"time\":2700",
+                                  3000) &&
+                       strstr(g_json, "\"on_battery\":false"),
+                   "plugged in: charging, time to full (%s)", g_json);
+  bus_fake_signal(&f, "upower", SIGUSR2);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, has_not, "Fake Mouse", 3000),
+                   "the mouse went away (DeviceRemoved)");
+  bus_fake_signal(&f, "upower", SIGUSR2);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "Fake Mouse", 3000),
+                   "and came back (DeviceAdded)");
+
+  CTUI_TEST_ASSERT(ctui_wm_battery_set_block(&b, 1) == 0 &&
+                       bus_fake_logged(&f, "upower", "AddInhibition", 3000) &&
+                       bus_fake_until(&f, json_has, "\"on\":true", 3000),
+                   "the block is powerdevil's AddInhibition");
+  bus_fake_settle(&f, 100);
+  CTUI_TEST_ASSERT(b.cookie == 1 && b.blocker_count == 1,
+                   "its cookie kept, ours not among the others (%u, %d)",
+                   b.cookie, b.blocker_count);
+  CTUI_TEST_ASSERT(
+      ctui_wm_battery_set_block(&b, 0) == 0 &&
+          bus_fake_logged(&f, "upower", "ReleaseInhibition 1", 3000),
+      "switched off: released by its cookie");
+
+  /* UPower and powerdevil gone: nothing to show, the block is logind's */
+  ctui_wm_battery_set_block(&b, 1);
+  bus_fake_logged(&f, "upower", "AddInhibition 5", 3000);
+  kill(bus_fake_pid(&f, "upower"), SIGTERM);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, no_daemon, &b, 3000),
+                   "the daemons gone: their state dropped, logind next");
+  CTUI_TEST_ASSERT(bus_fake_run(&f, "logind", "org.freedesktop.login1", NULL) ==
+                       0,
+                   "the fake logind is up");
+  ctui_wm_battery_set_block(&b, 0);
+  CTUI_TEST_ASSERT(
+      ctui_wm_battery_set_block(&b, 1) == 0 &&
+          bus_fake_logged(&f, "logind", "Inhibit sleep:idle", 3000),
+      "the block is logind's Inhibit");
+  bus_fake_settle(&f, 100);
+  CTUI_TEST_ASSERT(b.inhibit_fd >= 0, "its fd held");
+  long now = bus_fake_now_ms();
+  CTUI_TEST_ASSERT(ctui_wm_battery_next_ms(&b, now) == 0,
+                   "logind's others are due at once");
+  ctui_wm_battery_tick(&b, now);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has,
+                                  "{\"app\":\"Steam\",\"reason\":"
+                                  "\"Downloading\"}",
+                                  3000) &&
+                       ctui_wm_battery_next_ms(&b, now) > 0,
+                   "polled: Steam blocks too; the next poll later (%s)",
+                   g_json);
+  ctui_wm_battery_set_block(&b, 0);
+  CTUI_TEST_ASSERT(b.inhibit_fd < 0, "switched off: the fd closed");
+  ctui_wm_battery_free(&b);
+  bus_fake_close(&f);
 }
 
 int main(void) {
@@ -445,5 +573,6 @@ int main(void) {
   ctui_wm_batview_clear(&bv);
   ctui_wm_battery_free(&b);
   test_block_state();
+  test_bus();
   return ctui_test_summary();
 }

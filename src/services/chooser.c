@@ -99,11 +99,13 @@ void ctui_wm_chooser_answer(CTUI_WM_CHOOSER *ch, unsigned id,
   int count = q->kind == CTUI_WM_CHOOSER_SAVE_FILES ? q->nfiles : n;
   for (int i = 0; ok && i < count; i++) {
     char joined[8192];
-    const char *path = paths[i];
+    const char *path = joined;
     if (q->kind == CTUI_WM_CHOOSER_SAVE_FILES) {
+      /* paths has the one folder: paths[i] past it isn't there */
       snprintf(joined, sizeof joined, "%s%s%s", paths[0],
                strcmp(paths[0], "/") ? "/" : "", q->files[i]);
-      path = joined;
+    } else {
+      path = paths[i];
     }
     char *uri = ctui_wm_uri_from_path(path);
     ok = sd_bus_message_append(r, "s", uri) >= 0;

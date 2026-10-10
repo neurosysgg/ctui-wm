@@ -1,13 +1,15 @@
 /* The OSD state (osd.c) driven through ctui_wm_osd_call() as the DBus
  * layer would, its JSON, and the popup widget (widgets/osdview.c)
- * rendering it. The bus side (the name dance around plasmashell's unit)
- * is covered live -- see HISTORY.md. */
-/* setenv(), mkdtemp() (drawn_fixture.h) are POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+ * rendering it; its object called on a private bus (tests/bus_fake.h).
+ * The name dance around plasmashell's unit is covered live -- see
+ * HISTORY.md. */
+/* setenv(), mkdtemp() (drawn_fixture.h), kill() are POSIX, not C11 */
+#define _DEFAULT_SOURCE
 
 #include "services/osd.h"
 #include "widgets/osdview.h"
 
+#include "bus_fake.h"
 #include "drawn_fixture.h"
 
 #include "ctui.h"
@@ -36,6 +38,67 @@ static void load(const CTUI_WM_OSD *o, CTUI_WM_OSDVIEW *ov) {
                    "OSD JSON parses into the view");
   ctui_json_free(msg);
   free(b.s);
+}
+
+/* kded6 calling /org/kde/osdService on a private bus */
+static sd_bus_message *osd_call(BUS_FAKE *f, const char *iface,
+                                const char *member) {
+  sd_bus_message *m = NULL;
+  const char *us = NULL;
+  sd_bus_get_unique_name(f->bus, &us);
+  sd_bus_message_new_method_call(f->client, &m, us, "/org/kde/osdService",
+                                 iface, member);
+  return m;
+}
+
+static void test_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0 || !bus_fake_client(&f)) {
+    bus_fake_close(&f);
+    return;
+  }
+  CTUI_WM_OSD o;
+  ctui_wm_osd_init(&o);
+  CTUI_TEST_ASSERT(ctui_wm_osd_bus(&o, f.bus) == 0, "exported");
+  sd_bus_message *m = osd_call(&f, "org.kde.osdService", "volumeChanged");
+  sd_bus_message_append(m, "ii", 45, 150);
+  sd_bus_message *r = bus_fake_call(&f, m, 3000);
+  CTUI_TEST_ASSERT(r && !sd_bus_message_is_method_error(r, NULL) && o.visible &&
+                       o.value == 45 && o.max == 150,
+                   "volumeChanged(ii): shown, its maximum kept");
+  sd_bus_message_unref(r);
+  m = osd_call(&f, "org.kde.osdService", "screenBrightnessChanged");
+  sd_bus_message_append(m, "issi(iiii)", 70, "display1", "DELL U2720Q", 0, 0, 0,
+                        3840, 2160);
+  r = bus_fake_call(&f, m, 3000);
+  CTUI_TEST_ASSERT(r && !sd_bus_message_is_method_error(r, NULL) &&
+                       o.value == 70 && strcmp(o.text, "DELL U2720Q") == 0,
+                   "a struct among the arguments: skipped, the rest read");
+  sd_bus_message_unref(r);
+  m = osd_call(&f, "org.kde.osdService", "frobnicate");
+  r = bus_fake_call(&f, m, 3000);
+  CTUI_TEST_ASSERT(r && sd_bus_message_is_method_error(
+                            r, "org.freedesktop.DBus.Error.UnknownMethod"),
+                   "an unknown method: refused");
+  sd_bus_message_unref(r);
+  m = osd_call(&f, "org.freedesktop.DBus.Introspectable", "Introspect");
+  r = bus_fake_call(&f, m, 3000);
+  const char *xml = "";
+  CTUI_TEST_ASSERT(r && sd_bus_message_read(r, "s", &xml) >= 0 &&
+                       strstr(xml, "volumeChanged"),
+                   "introspected: its methods listed");
+  sd_bus_message_unref(r);
+  m = osd_call(&f, "org.example.Other", "volumeChanged");
+  r = bus_fake_call(&f, m, 3000);
+  CTUI_TEST_ASSERT(r && sd_bus_message_is_method_error(r, NULL),
+                   "another interface: not ours");
+  sd_bus_message_unref(r);
+  m = osd_call(&f, "org.kde.osdService", "hide");
+  r = bus_fake_call(&f, m, 3000);
+  CTUI_TEST_ASSERT(r && !o.visible, "hide");
+  sd_bus_message_unref(r);
+  ctui_wm_osd_free(&o);
+  bus_fake_close(&f);
 }
 
 int main(void) {
@@ -143,5 +206,6 @@ int main(void) {
                    "text centered");
   ctui_app_free(&app);
   ctui_screen_free(screen);
+  test_bus();
   return ctui_test_summary();
 }

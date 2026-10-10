@@ -1,10 +1,10 @@
 /* The media store (media.c) without a bus: which player is current,
  * position extrapolation, its JSON; and the media widget
  * (widgets/mediaview.c) rendering both layouts and hit-testing. The bus
- * side runs against tools/mpris_player.py on a private bus (see
- * HISTORY.md). */
-/* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+ * side against two tools/mpris_player.py on a private bus
+ * (tests/bus_fake.h). */
+/* strdup(), mkdtemp(), kill() are POSIX, not C11 */
+#define _DEFAULT_SOURCE
 
 #include "services/media.h"
 #include "widgets/mediaview.h"
@@ -12,6 +12,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "bus_fake.h"
 #include "drawn_fixture.h"
 #include <stdlib.h>
 #include <string.h>
@@ -49,6 +50,99 @@ static CTUI_SCREEN *render(CTUI_WM_MEDIAVIEW *mv, int rows, int cols) {
   ctui_app_render(&app, screen);
   ctui_app_free(&app);
   return screen;
+}
+
+/* --- the bus side: two tools/mpris_player.py --- */
+
+static char g_json[8192];
+
+static void bus_changed(CTUI_WM_MEDIA *m, void *userdata) {
+  (void)userdata;
+  CTUI_BUF out = {0};
+  ctui_wm_media_json(m, bus_fake_now_ms(), &out);
+  snprintf(g_json, sizeof g_json, "%s", out.s);
+  free(out.s);
+}
+
+static int json_has(void *text) { return strstr(g_json, text) != NULL; }
+
+static int has_not(void *text) { return !strstr(g_json, text); }
+
+static const CTUI_WM_PLAYER *player(CTUI_WM_MEDIA *m, const char *name) {
+  return ctui_wm_media_find(m, name);
+}
+
+static void test_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0) {
+    return;
+  }
+  CTUI_WM_MEDIA m;
+  ctui_wm_media_init(&m);
+  m.changed = bus_changed;
+  CTUI_TEST_ASSERT(bus_fake_run(&f, "mpris_player",
+                                "org.mpris.MediaPlayer2.fake", NULL) == 0,
+                   "a fake player is up");
+  CTUI_TEST_ASSERT(ctui_wm_media_bus(&m, f.bus) == 0, "followed on the bus");
+  CTUI_TEST_ASSERT(
+      bus_fake_until(&f, json_has, "\"identity\":\"Fake Player\"", 3000) &&
+          strstr(g_json, "\"status\":\"Playing\",\"title\":\"Time\","
+                         "\"artist\":\"Hans Zimmer\",\"album\":\"Inception\","
+                         "\"length\":275000000"),
+      "a player there before: read (%s)", g_json);
+  CTUI_TEST_ASSERT(
+      bus_fake_run(&f, "mpris_player:other", "org.mpris.MediaPlayer2.other",
+                   "--name", "other", "--identity", "Other", "--paused",
+                   NULL) == 0 &&
+          bus_fake_until(&f, json_has, "\"identity\":\"Other\"", 3000),
+      "one coming later: found");
+  const CTUI_WM_PLAYER *cur = ctui_wm_media_current(&m);
+  CTUI_TEST_ASSERT(cur && strcmp(cur->identity, "Fake Player") == 0,
+                   "the playing one is current");
+
+  const char *fake = "org.mpris.MediaPlayer2.fake";
+  CTUI_TEST_ASSERT(
+      ctui_wm_media_action(&m, fake, "play-pause") == 0 &&
+          bus_fake_logged(&f, "mpris_player", "PlayPause", 3000) &&
+          bus_fake_until(&f, has_not, "\"status\":\"Playing\"", 3000),
+      "play/pause: paused (%s)", g_json);
+  CTUI_TEST_ASSERT(
+      ctui_wm_media_action(&m, fake, "next") == 0 &&
+          bus_fake_until(&f, json_has, "\"title\":\"Cornfield Chase\"", 3000),
+      "next: the next track");
+  CTUI_TEST_ASSERT(
+      ctui_wm_media_action(&m, fake, "previous") == 0 &&
+          bus_fake_until(&f, has_not, "Cornfield", 3000) &&
+          ctui_wm_media_action(&m, fake, "play") == 0 &&
+          bus_fake_until(&f, json_has, "\"status\":\"Playing\"", 3000),
+      "previous, play");
+  CTUI_TEST_ASSERT(ctui_wm_media_action(&m, fake, "raise") == 0 &&
+                       bus_fake_logged(&f, "mpris_player", "Raise", 3000),
+                   "raised");
+  bus_fake_signal(&f, "mpris_player", SIGUSR1);
+  CTUI_TEST_ASSERT(bus_fake_logged(&f, "mpris_player", "seek 30", 3000),
+                   "the player seeks");
+  bus_fake_settle(&f, 100);
+  const CTUI_WM_PLAYER *p = player(&m, fake);
+  long long pos = p ? ctui_wm_media_position(p, bus_fake_now_ms()) : 0;
+  CTUI_TEST_ASSERT(pos >= 30000000 && pos < 40000000,
+                   "Seeked moves the position (%lld)", pos);
+  bus_fake_signal(&f, "mpris_player", SIGUSR2);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"can_prev\":false", 3000),
+                   "a flag's change read");
+  CTUI_TEST_ASSERT(
+      ctui_wm_media_action(&m, fake, "stop") == 0 &&
+          bus_fake_until(&f, json_has, "\"status\":\"Stopped\"", 3000) &&
+          ctui_wm_media_action(&m, fake, "dance") == -1 &&
+          ctui_wm_media_action(&m, "org.mpris.MediaPlayer2.nope", "play") == -1,
+      "stopped; an unknown action or player refused");
+
+  kill(bus_fake_pid(&f, "mpris_player"), SIGTERM);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, has_not, "Fake Player", 3000) &&
+                       strstr(g_json, "\"identity\":\"Other\""),
+                   "a player gone: dropped, the other stays");
+  ctui_wm_media_free(&m);
+  bus_fake_close(&f);
 }
 
 int main(void) {
@@ -222,5 +316,6 @@ int main(void) {
   ctui_wm_mediaview_clear(&mv);
   free(mv.pick);
   ctui_wm_media_free(&m);
+  test_bus();
   return ctui_test_summary();
 }

@@ -1,8 +1,9 @@
 /* Idle handling (idle.c) without a compositor or logind: what may go
  * ahead under which blocks, the "idle" config, and the locker (run once,
  * reaped; our own one's ready pipe, run again when it dies while locked,
- * but not forever). The timeouts, monitors off, suspend and logind's signals
- * run against a headless sway and tools/logind_fake.py (see HISTORY.md). */
+ * but not forever). logind's side against tools/logind_fake.py on a
+ * private bus (tests/bus_fake.h); the timeouts and monitors off against a
+ * headless sway (see HISTORY.md). */
 /* mkdtemp */
 #define _GNU_SOURCE
 
@@ -11,6 +12,8 @@
 
 #include "ctui.h"
 #include "ctui_test.h"
+
+#include "bus_fake.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -246,6 +249,100 @@ static void test_own_locker(void) {
   unlink(args);
 }
 
+/* logind's side: the delay held, sleep let go once the locker forked or
+ * after the wait, Lock locking */
+static int has_delay(void *arg) {
+  CTUI_WM_IDLE *w = arg;
+  return w->delay_fd >= 0;
+}
+
+static int locker_up(void *arg) {
+  CTUI_WM_IDLE *w = arg;
+  return w->lock_pid > 0;
+}
+
+static void test_logind(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0) {
+    return;
+  }
+  CTUI_TEST_ASSERT(bus_fake_run(&f, "logind", "org.freedesktop.login1", NULL) ==
+                       0,
+                   "the fake logind is up");
+  const char *wl = getenv("WAYLAND_DISPLAY");
+  char *wl_was = wl ? strdup(wl) : NULL;
+  unsetenv("WAYLAND_DISPLAY"); /* logind's side only */
+  const char *forks[] = {"true", NULL};
+  CTUI_WM_IDLE_CFG cfg = {
+      .enabled = 1, .lock_command = forks, .lock_before_sleep = 1};
+  CTUI_WM_IDLE w = {.delay_fd = -1};
+  CTUI_TEST_ASSERT(ctui_wm_idle_open(&w, &cfg, f.bus) == 0,
+                   "open without a compositor: logind's side only");
+  CTUI_TEST_ASSERT(
+      bus_fake_until(&f, has_delay, &w, 3000) &&
+          bus_fake_logged(&f, "logind", "Inhibit sleep ctui-wm", 3000) &&
+          bus_fake_logged(&f, "logind", "'Locking the screen first') delay",
+                          3000),
+      "a delay inhibitor held");
+
+  bus_fake_signal(&f, "logind", SIGUSR1);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, locker_up, &w, 3000),
+                   "going to sleep: the locker runs");
+  int status;
+  pid_t pid = w.lock_pid;
+  waitpid(pid, &status, 0);
+  CTUI_TEST_ASSERT(ctui_wm_idle_reaped(&w, pid, status) && w.delay_fd < 0,
+                   "it forked (exit 0): the delay let go");
+  CTUI_TEST_ASSERT(
+      bus_fake_logged(&f, "logind", "0 delay(s) still held", 6000) &&
+          bus_fake_logged(&f, "logind", "PrepareForSleep False", 3000) &&
+          bus_fake_until(&f, has_delay, &w, 3000),
+      "sleep went on; back from it, held again");
+
+  /* a locker that doesn't fork: sleep waits for it at most so long */
+  ctui_wm_idle_close(&w);
+  const char *stays[] = {"sleep", "30", NULL};
+  cfg.lock_command = stays;
+  ctui_wm_idle_open(&w, &cfg, f.bus);
+  bus_fake_until(&f, has_delay, &w, 3000);
+  bus_fake_signal(&f, "logind", SIGUSR1);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, locker_up, &w, 3000) && w.release_at &&
+                       w.delay_fd >= 0,
+                   "the locker runs, the delay still held");
+  long now = ctui_wm_idle_now_ms();
+  long next = ctui_wm_idle_next_ms(&w, now);
+  CTUI_TEST_ASSERT(next > 0 && next <= CTUI_WM_IDLE_LOCK_WAIT_MS,
+                   "let go within the wait (%ld ms)", next);
+  ctui_wm_idle_tick(&w, now + next);
+  CTUI_TEST_ASSERT(w.delay_fd < 0 && !w.release_at,
+                   "the wait over: let go anyway");
+  CTUI_TEST_ASSERT(bus_fake_logged(&f, "logind", "0 delay(s) still held", 6000),
+                   "and sleep went on");
+  pid = w.lock_pid;
+  kill(pid, SIGTERM);
+  waitpid(pid, &status, 0);
+  ctui_wm_idle_reaped(&w, pid, status);
+
+  /* the session's Lock signal, when we're in a session at all */
+  bus_fake_settle(&f, 100);
+  if (w.session_path) {
+    bus_fake_signal(&f, "logind", SIGHUP);
+    CTUI_TEST_ASSERT(bus_fake_until(&f, locker_up, &w, 3000),
+                     "`loginctl lock-session`: the locker runs");
+    pid = w.lock_pid;
+    kill(pid, SIGTERM);
+    waitpid(pid, &status, 0);
+    ctui_wm_idle_reaped(&w, pid, status);
+  }
+  ctui_wm_idle_close(&w);
+  CTUI_TEST_ASSERT(w.delay_fd < 0 && !w.bus, "closed: nothing held");
+  if (wl_was) {
+    setenv("WAYLAND_DISPLAY", wl_was, 1);
+    free(wl_was);
+  }
+  bus_fake_close(&f);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   if (!mkdtemp(g_dir)) {
@@ -256,6 +353,7 @@ int main(void) {
   test_config();
   test_locker();
   test_own_locker();
+  test_logind();
   char path[64];
   snprintf(path, sizeof path, "%s/config.json", g_dir);
   unlink(path);

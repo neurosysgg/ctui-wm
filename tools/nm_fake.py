@@ -18,6 +18,7 @@ signalling with PropertiesChanged/InterfacesAdded/InterfacesRemoved:
   AgentManager.RegisterWithCapabilities / Register / Unregister
       the (one) secret agent, by its sender
   DeactivateConnection        the device disconnects
+  Settings.Connection.Delete  the saved connection goes away
   Set WirelessEnabled         Wi-Fi off drops its connection and APs
   RequestScan                 0.5 s later strengths change and an AP
                               comes or goes
@@ -163,6 +164,12 @@ class Saved(Obj):
     @dbus.service.method(NM + ".Settings.Connection", out_signature="a{sa{sv}}")
     def GetSettings(self):
         return self.settings
+
+    @dbus.service.method(NM + ".Settings.Connection")
+    def Delete(self):
+        log(f"Delete {self.settings['connection']['id']}")
+        self.fake.saved.pop(self.path, None)
+        self.fake.remove(self)
 
     @dbus.service.signal(NM + ".Settings.Connection")
     def Updated(self):

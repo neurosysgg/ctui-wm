@@ -1,16 +1,18 @@
 /* The tray store (tray.c) without a bus, its JSON as the hub sends it,
  * and the tray widget (widgets/traybar.c) rendering and hit-testing that
- * JSON. The bus side (host + fallback watcher) is covered by the
- * private-bus run with tools/sni_item.py (see HISTORY.md). */
-/* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+ * JSON. The bus side (host + fallback watcher) and the item's dbusmenu
+ * (menu.c) against tools/sni_item.py on a private bus (tests/bus_fake.h). */
+/* strdup(), mkdtemp(), kill() are POSIX, not C11 */
+#define _DEFAULT_SOURCE
 
+#include "services/menu.h"
 #include "services/tray.h"
 #include "widgets/traybar.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "bus_fake.h"
 #include "drawn_fixture.h"
 
 #include <stdlib.h>
@@ -31,6 +33,137 @@ static void load(const CTUI_WM_TRAY *t, CTUI_WM_TRAYBAR *tb) {
   CTUI_TEST_ASSERT(ctui_wm_traybar_load(tb, msg), "widget takes the snapshot");
   ctui_json_free(msg);
   free(b.s);
+}
+
+/* --- the bus side: tools/sni_item.py, its menu --- */
+
+static char g_json[8192], g_menu_json[8192];
+static CTUI_WM_MENU g_menu;
+
+static void bus_changed(CTUI_WM_TRAY *t, void *userdata) {
+  (void)userdata;
+  CTUI_BUF out = {0};
+  ctui_wm_tray_json(t, &out);
+  snprintf(g_json, sizeof g_json, "%s", out.s);
+  free(out.s);
+}
+
+static void menu_changed(CTUI_WM_MENU *m, void *userdata) {
+  (void)userdata;
+  CTUI_BUF out = {0};
+  ctui_wm_menu_json(m, &out);
+  snprintf(g_menu_json, sizeof g_menu_json, "%s", out.s);
+  free(out.s);
+}
+
+/* what the supervisor does: the item's menu opened */
+static void bus_menu(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item, void *userdata) {
+  (void)userdata;
+  ctui_wm_menu_open(&g_menu, t->bus, item->key, item->title, item->service,
+                    item->menu);
+}
+
+static int json_has(void *text) { return strstr(g_json, text) != NULL; }
+
+static int has_not(void *text) { return !strstr(g_json, text); }
+
+static int menu_has(void *text) { return strstr(g_menu_json, text) != NULL; }
+
+static const char *key_of(const CTUI_WM_TRAY *t, const char *title) {
+  for (int i = 0; i < t->count; i++) {
+    if (t->items[i].title && strstr(t->items[i].title, title)) {
+      return t->items[i].key;
+    }
+  }
+  return "";
+}
+
+static void test_bus(void) {
+  BUS_FAKE f;
+  if (bus_fake_open(&f) != 0) {
+    return;
+  }
+  CTUI_WM_TRAY t;
+  ctui_wm_tray_init(&t);
+  t.changed = bus_changed;
+  t.menu = bus_menu;
+  g_menu.changed = menu_changed;
+  CTUI_TEST_ASSERT(ctui_wm_tray_bus(&t, f.bus) == 0, "the host on the bus");
+  bus_fake_settle(&f, 50);
+  CTUI_TEST_ASSERT(t.watching, "nobody else: we're the watcher too");
+  bus_fake_run(&f, "sni_item", NULL, "--menu", "--title", "Fake", NULL);
+  CTUI_TEST_ASSERT(bus_fake_logged(&f, "sni_item", "registered", 5000) &&
+                       bus_fake_until(&f, json_has, "\"title\":\"Fake\"", 3000),
+                   "an item registered with our watcher, read (%s)", g_json);
+  CTUI_TEST_ASSERT(strstr(g_json, "\"id\":\"fake-item\"") &&
+                       strstr(g_json, "\"status\":\"Active\"") &&
+                       strstr(g_json, "\"menu\":true"),
+                   "its properties, and a menu");
+  bus_fake_run(&f, "sni_item:steam", NULL, "--title", "Steam", "--id", "steam",
+               "--no-activate", "--register-by-name", "--menu", NULL);
+  CTUI_TEST_ASSERT(
+      bus_fake_logged(&f, "sni_item:steam", "registered", 5000) &&
+          bus_fake_until(&f, json_has, "\"title\":\"Steam\"", 3000),
+      "one registered by its name");
+
+  bus_fake_signal(&f, "sni_item", SIGUSR1);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"title\":\"Fake #1\"", 3000),
+                   "NewTitle: read again");
+  bus_fake_signal(&f, "sni_item", SIGUSR2);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"NeedsAttention\"", 3000),
+                   "NewStatus");
+  char key[256];
+  snprintf(key, sizeof key, "%s", key_of(&t, "Fake"));
+  CTUI_TEST_ASSERT(
+      ctui_wm_tray_action(&t, key, "activate", 0) == 0 &&
+          bus_fake_logged(&f, "sni_item", "Activate 0 0", 3000) &&
+          ctui_wm_tray_action(&t, key, "secondary", 0) == 0 &&
+          bus_fake_logged(&f, "sni_item", "SecondaryActivate", 3000) &&
+          ctui_wm_tray_action(&t, key, "scroll", -240) == 0 &&
+          bus_fake_logged(&f, "sni_item", "Scroll -240 vertical", 3000),
+      "clicks and the wheel reach the item");
+  CTUI_TEST_ASSERT(ctui_wm_tray_action(&t, key, "poke", 0) == -1 &&
+                       ctui_wm_tray_action(&t, "nobody/x", "activate", 0) == -1,
+                   "an unknown action or item: refused");
+
+  /* its menu: opened on a right-click, clicked, grown, closed */
+  CTUI_TEST_ASSERT(
+      ctui_wm_tray_action(&t, key, "context", 0) == 0 &&
+          bus_fake_until(&f, menu_has, "\"label\":\"Bottom\"", 3000),
+      "context: its menu read, submenus too (%s)", g_menu_json);
+  CTUI_TEST_ASSERT(strstr(g_menu_json, "\"open\":true") &&
+                       strstr(g_menu_json, "\"label\":\"Open window\"") &&
+                       strstr(g_menu_json, "\"separator\":true") &&
+                       strstr(g_menu_json, "\"toggle\":\"radio\"") &&
+                       !strstr(g_menu_json, "Hidden"),
+                   "labels, a separator, toggles; hidden ones left out");
+  CTUI_TEST_ASSERT(ctui_wm_menu_show(&g_menu, 7) == 0 &&
+                       bus_fake_logged(&f, "sni_item", "AboutToShow 7", 3000),
+                   "a submenu shown: the app told");
+  bus_fake_signal(&f, "sni_item", SIGHUP);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, menu_has, "\"label\":\"Added 14\"", 3000),
+                   "LayoutUpdated: read again");
+  CTUI_TEST_ASSERT(ctui_wm_menu_click(&g_menu, 6) == -1,
+                   "a disabled item can't be clicked");
+  CTUI_TEST_ASSERT(ctui_wm_menu_click(&g_menu, 3) == 0 &&
+                       bus_fake_logged(&f, "sni_item",
+                                       "Event 3 clicked 'Show _hidden'",
+                                       3000) &&
+                       !g_menu.open,
+                   "a click: the app told, the menu closed");
+  CTUI_TEST_ASSERT(
+      ctui_wm_tray_action(&t, key_of(&t, "Steam"), "activate", 0) == 0 &&
+          bus_fake_logged(&f, "sni_item:steam", "GetLayout", 3000) &&
+          g_menu.open && strstr(g_menu.title, "Steam"),
+      "an item without Activate (libayatana): its menu instead");
+
+  kill(bus_fake_pid(&f, "sni_item"), SIGTERM);
+  CTUI_TEST_ASSERT(bus_fake_until(&f, has_not, "Fake #1", 3000) &&
+                       strstr(g_json, "Steam"),
+                   "an item gone: dropped, the other stays");
+  ctui_wm_menu_free(&g_menu);
+  ctui_wm_tray_free(&t);
+  bus_fake_close(&f);
 }
 
 int main(void) {
@@ -199,5 +332,6 @@ int main(void) {
   ctui_wm_traybar_clear(&tb);
   ctui_wm_tray_free(&t);
   CTUI_TEST_ASSERT(t.count == 0 && t.items == NULL, "free resets the store");
+  test_bus();
   return ctui_test_summary();
 }
