@@ -2042,8 +2042,10 @@ run.
     pointers NULLed, structs `= {0}`, `n > 0 ?`).
   - zone.c's screen is now freed when app init fails (it exited right
     after anyway).
-- **For ctui (PLAN.md)**: ctui_app_free after a failed init leaves comp
-  and handlers dangling.
+- **ctui 7517997** (pushed, the pointer bumped): ctui_app_free NULLs comp
+  and handlers. After a failed init they'd been left dangling, so a
+  caller freeing on error freed them twice; kitty_protocol_test shows
+  the old code abort. compat_mus.sh clean.
 
 Session 188, last (2026-10-10): **step 3, the lint baseline** (130
 entries -> 29), the study of notes/DISTROS.md, three "Also" items.

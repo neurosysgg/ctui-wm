@@ -1654,10 +1654,6 @@ A second round (agreed, user, session 189), in this order:
    Not done: the alpha checkers (`alpha.security.ArrayBoundV2`,
    `alpha.unix.cstring.OutOfBounds`) over the parsers, a report if
    wanted.
-- ctui, small (found by step 8's triage): after a failed
-  `ctui_app_init()`, `app->comp` and `app->handlers` are left dangling,
-  so a caller that frees on error would free them twice. NULL them in
-  ctui_app_free (ctui work: the checkout, its tests, a bump here).
 
 Also:
 - ruff and shellcheck installed (session 186, after the commit): `make
