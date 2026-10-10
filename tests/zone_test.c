@@ -293,11 +293,149 @@ static void test_box(void) {
                    "an overlay's window: 0 for an axis in cells, a scale");
 }
 
+/* every builder once with its options, and each option it refuses with
+ * the message the zone (and `ctui-wm check`) shows. NULL want: it builds */
+static void test_builders(void) {
+  char cwd[2048], json[4096 + 256];
+  if (!getcwd(cwd, sizeof cwd)) {
+    cwd[0] = '\0';
+  }
+  char cache[] = "/tmp/ctui-wm-zone-cache-XXXXXX";
+  if (mkdtemp(cache)) {
+    setenv("XDG_CACHE_HOME", cache, 1);
+  }
+  static const struct {
+    const char *json, *want;
+  } CASES[] = {
+      {"{\"widget\": \"text\", \"text\": \"hi\", \"align\": \"center\"}", NULL},
+      {"{\"widget\": \"text\"}", "text: missing \"text\""},
+      {"{\"widget\": \"label\", \"text\": \"hi\", \"fg\": \"cyan\"}", NULL},
+      {"{\"widget\": \"label\"}", "label: missing \"text\""},
+      {"{\"widget\": \"clock\", \"format\": \"%H\", \"well\": false}", NULL},
+      {"{\"widget\": \"column\"}", "column: needs a non-empty \"children\""},
+      {"{\"widget\": \"row\", \"children\": []}",
+       "row: needs a non-empty \"children\""},
+      {"{\"widget\": \"row\", \"children\": [{\"widget\": \"clock\", "
+       "\"size\": \"x\"}]}",
+       "child 0: bad \"size\""},
+      {"{\"widget\": \"terminal\", \"rows\": 2, \"shell\": \"/bin/sh\", "
+       "\"active_fg\": \"white\", \"idle_bg\": \"black\"}",
+       NULL},
+      {"{\"widget\": \"terminal\", \"rows\": 0}",
+       "terminal: \"rows\" must be at least 1"},
+      {"{\"widget\": \"notifications\", \"body_lines\": 2, \"max_lines\": 9, "
+       "\"meta_fg\": \"blue\"}",
+       NULL},
+      {"{\"widget\": \"tray\", \"max_width\": 9, \"passive\": true, "
+       "\"labels\": {\"nm\": \"net\"}, \"align\": \"right\"}",
+       NULL},
+      {"{\"widget\": \"tray\", \"max_width\": 0}",
+       "tray: \"max_width\" must be at least 1"},
+      {"{\"widget\": \"tray\", \"labels\": [1]}", "tray: \"labels\" must be"},
+      {"{\"widget\": \"windowlist\", \"screen\": \"this\", \"desktop\": "
+       "\"all\", \"label\": \"class\", \"title\": \"Windows\"}",
+       NULL},
+      {"{\"widget\": \"windowlist\", \"desktop\": \"some\"}",
+       "windowlist: \"desktop\" is \"current\" or \"all\""},
+      {"{\"widget\": \"tasks\", \"label\": \"icon\", \"pinned\": true, "
+       "\"max_width\": 20}",
+       NULL},
+      {"{\"widget\": \"tasks\", \"label\": \"title\"}",
+       "tasks: \"label\" is \"caption\", \"class\" or \"icon\""},
+      {"{\"widget\": \"tasks\", \"max_width\": 0}",
+       "tasks: \"max_width\" must be at least 1"},
+      {"{\"widget\": \"media\", \"empty\": \"-\", \"bar_fg\": \"red\"}", NULL},
+      {"{\"widget\": \"clipboard\", \"title\": \"Clips\", \"sel_bg\": "
+       "\"blue\"}",
+       NULL},
+      {"{\"widget\": \"volume\", \"show\": [\"output\", \"streams\"], "
+       "\"step\": 2, \"max\": 150}",
+       NULL},
+      {"{\"widget\": \"volume\", \"show\": [\"speakers\"]}",
+       "volume: \"show\" must list"},
+      {"{\"widget\": \"volume\", \"step\": 0}",
+       "volume: \"step\" and \"max\" must be at least 1"},
+      {"{\"widget\": \"network\"}", NULL},
+      {"{\"widget\": \"battery\", \"step\": 5}", NULL},
+      {"{\"widget\": \"battery\", \"step\": 0}",
+       "battery: \"step\" must be at least 1"},
+      {"{\"widget\": \"bluetooth\"}", NULL},
+      {"{\"widget\": \"devices\"}", NULL},
+      {"{\"widget\": \"start\"}", NULL},
+      {"{\"widget\": \"sysmon\", \"show\": [\"cpu\", \"net\"], \"every\": 3, "
+       "\"net\": \"eth0\"}",
+       NULL},
+      {"{\"widget\": \"sysmon\", \"show\": [\"disk\"]}",
+       "sysmon: \"show\" lists cpu, mem, gpu, net"},
+      {"{\"widget\": \"sysmon\", \"show\": [\"cpu\", \"cpu\"]}", "(each once)"},
+      {"{\"widget\": \"sysmon\", \"every\": 100000}",
+       "sysmon: \"every\" goes from"},
+      {"{\"widget\": \"weather\", \"lat\": 52.5, \"lon\": 13.4, \"units\": "
+       "\"imperial\", \"days\": 2, \"refresh\": 30, \"graph\": \"pixels\"}",
+       NULL},
+      {"{\"widget\": \"weather\"}",
+       "weather: needs a \"location\" or \"lat\"/\"lon\""},
+      {"{\"widget\": \"weather\", \"location\": \"Berlin\", \"units\": "
+       "\"kelvin\"}",
+       "weather: \"units\" is \"metric\" or \"imperial\""},
+      {"{\"widget\": \"weather\", \"location\": \"Berlin\", \"days\": 99}",
+       "weather: \"days\" goes from 0 to"},
+      {"{\"widget\": \"weather\", \"location\": \"Berlin\", \"refresh\": 1}",
+       "weather: \"refresh\" is at least 5"},
+      {"{\"widget\": \"weather\", \"location\": \"Berlin\", \"graph\": "
+       "\"bars\"}",
+       "weather: \"graph\" is \"text\" or \"pixels\""},
+      {"{\"widget\": \"art\", \"text\": \"/\\\\_/\\\\\", \"fg\": \"yellow\"}",
+       NULL},
+      {"{\"widget\": \"art\"}",
+       "art: give one of \"image\", \"file\" or \"text\""},
+      {"{\"widget\": \"art\", \"image\": \"cat.png\"}",
+       "art: \"image\" needs an absolute or ~/ path"},
+      {"{\"widget\": \"art\", \"file\": \"cat.txt\"}",
+       "art: \"file\" needs an absolute or ~/ path"},
+      {"{\"widget\": \"art\", \"file\": \"/nonexistent/cat.txt\"}",
+       "art: can't read /nonexistent/cat.txt"},
+  };
+  for (size_t i = 0; i < sizeof CASES / sizeof *CASES; i++) {
+    char err[256] = "";
+    CTUI_JSON *v = parse(CASES[i].json);
+    CTUI_WIDGET *w = v ? ctui_wm_build(v, err, sizeof err) : NULL;
+    if (CASES[i].want) {
+      CTUI_TEST_ASSERT(!w && strstr(err, CASES[i].want), "%s: \"%s\" (%s)",
+                       CASES[i].json, CASES[i].want, err);
+    } else {
+      CTUI_TEST_ASSERT(w != NULL, "%s builds (%s)", CASES[i].json, err);
+    }
+    ctui_wm_widget_setups_drop();
+    ctui_json_free(v);
+  }
+  /* art from a picture (converted into the cache) and from a text file */
+  char err[256] = "";
+  snprintf(json, sizeof json,
+           "{\"widget\": \"art\", \"image\": \"%s/tests/data/img/a.png\"}",
+           cwd);
+  CTUI_JSON *v = parse(json);
+  CTUI_TEST_ASSERT(v && ctui_wm_build(v, err, sizeof err) != NULL,
+                   "art from a PNG (%s)", err);
+  ctui_json_free(v);
+  snprintf(json, sizeof json,
+           "{\"widget\": \"art\", \"file\": \"%s/tests/data/img/e.svg\"}", cwd);
+  v = parse(json);
+  CTUI_TEST_ASSERT(v && ctui_wm_build(v, err, sizeof err) != NULL,
+                   "art from a text file (%s)", err);
+  ctui_json_free(v);
+  ctui_wm_widget_setups_drop();
+  char cmd[128];
+  snprintf(cmd, sizeof cmd, "rm -rf '%s'", cache);
+  CTUI_TEST_ASSERT(system(cmd) == 0, "the art cache removed");
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   test_box();
   test_color();
   test_build();
+  test_builders();
   test_plugin_widget();
   test_popup_screen();
   test_names();

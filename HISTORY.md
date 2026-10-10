@@ -1988,6 +1988,25 @@ a scratch XDG_RUNTIME_DIR/XDG_STATE_HOME (never the live sockets):
   compat_mus: identical. Three more headless runs left nothing behind.
 - The repo root's ctui.log (the suites log there, appending forever)
   was 2.7 GB: truncated.
+- **src/zone next: 16 % -> 80 %.** tests/zonerun_test.c (33, 4.5 s)
+  runs zone processes and overlays for real, each in a child on a pty
+  (posix_openpt: no -lutil, musl too) with the suite as the terminal,
+  kitty_fake.h as KITTY_LISTEN_ON's kitty and a hub of the suite's as
+  the supervisor: a bar's padding and look image asked of kitty, the
+  image redrawn for a new box file (not for a resize without one), a box
+  file there at start winning over the argv, SIGTERM / SIGUSR2 (exit 42:
+  re-exec wanted) / a hung-up terminal ending it (the ctui fix's case at
+  zone level); the widget popup (hello, the widget, Esc's "closing" with
+  its key, closed by the supervisor, a missing widget saying so), the
+  tray menu popup (items from the hub, down-down-Enter's click with the
+  gen, gone when the menu closes) and the OSD, clipboard, launcher,
+  switcher, prompt and notification popups (hello, then their close
+  message -- what super.c's POPUPs send -- or the supervisor going away).
+  A child writes its coverage counts before _exit() (a weak
+  __llvm_profile_write_file). kitty_fake.h now takes several requests on
+  one connection (a background image is a stream of them).
+  zone_test: every builder once with its options and each refused option
+  with its message (48 cases; art from a PNG and a text file).
 
 Session 186 (2026-10-09): **the toolchain, looked over again** (the
 first round since session 72's). Measured first: `make test` 30 s one

@@ -1,0 +1,513 @@
+/* A zone process as the supervisor runs one (zone/zone.c): on a pty of
+ * its own in a child, its kitty kitty_fake.h's (KITTY_LISTEN_ON), the
+ * suite the terminal. Its padding and its bar in the look asked of kitty,
+ * the bar redrawn when the box file says it was resized, and how it ends:
+ * SIGTERM, SIGUSR2 (re-exec wanted), its terminal hanging up. And the
+ * overlays (zone/overlay.c) the same way, a hub of the suite's answering
+ * them as the supervisor would: a widget popup, the tray menu's popup. */
+/* posix_openpt/setsid/kill are POSIX, not C11 */
+#define _GNU_SOURCE
+
+#include "base/config.h"
+#include "base/hub.h"
+#include "zone/zone.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+#include "kitty_fake.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <termios.h>
+#include <time.h>
+#include <unistd.h>
+
+static char root[] = "/tmp/ctui-wm-zonerun-XXXXXX";
+static char cfg_path[256], kitty_dir[256], kitty_sock[256];
+
+/* the supervisor's side of the hub: what the overlays said (a line each,
+ * "ROLE MSG"), and the menu it shows them */
+static CTUI_WM_HUB *g_hub;
+static CTUI_BUF g_heard;
+/* what the child drew since it started */
+static CTUI_BUF g_drawn;
+
+static const char MENU[] =
+    "{\"menu\":{\"open\":true,\"gen\":5,\"key\":\"tray:x\",\"title\":"
+    "\"x\",\"up\":false,\"anchor_y\":30,\"cell_h\":20,\"items\":["
+    "{\"id\":1,\"label\":\"Alpha\",\"enabled\":true,\"separator\":false,"
+    "\"toggle\":\"\",\"state\":0},"
+    "{\"id\":2,\"label\":\"Bravo\",\"enabled\":true,\"separator\":false,"
+    "\"toggle\":\"\",\"state\":0}]}}";
+
+static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_JSON *msg,
+                   void *userdata) {
+  (void)userdata;
+  if (!msg) {
+    return;
+  }
+  const char *role = ctui_wm_hub_role(hub, client);
+  ctui_buf_printf(&g_heard, "%s ", role);
+  ctui_json_write(&g_heard, msg);
+  ctui_buf_add(&g_heard, "\n", 1);
+  if (ctui_json_get(msg, "hello") && strcmp(role, "menu") == 0) {
+    ctui_wm_hub_send(hub, client, MENU);
+  }
+}
+
+static void hub_pump(void) {
+  struct pollfd pfds[CTUI_WM_HUB_MAX_CLIENTS + 1];
+  int n = ctui_wm_hub_prepare(g_hub, pfds, CTUI_WM_HUB_MAX_CLIENTS + 1);
+  if (poll(pfds, (nfds_t)n, 0) > 0) {
+    ctui_wm_hub_dispatch(g_hub, pfds, n);
+  }
+}
+
+/* whether the hub heard a line holding s */
+static int heard(const char *s) { return g_heard.s && strstr(g_heard.s, s); }
+
+static void write_text(const char *path, const char *text) {
+  FILE *f = fopen(path, "w");
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  }
+}
+
+static void sleep_ms(long ms) {
+  nanosleep(
+      &(struct timespec){.tv_sec = ms / 1000, .tv_nsec = (ms % 1000) * 1000000},
+      NULL);
+}
+
+/* how many requests to the fake kitty hold every one of the strings */
+static int asked(const char *const *want) {
+  char path[300];
+  snprintf(path, sizeof path, "%s/requests", kitty_dir);
+  char *t = ctui_wm_config_read(path);
+  int n = 0;
+  for (const char *l = t; l && *l;) {
+    const char *nl = strchr(l, '\n');
+    size_t len = nl ? (size_t)(nl - l) : strlen(l);
+    int all = 1;
+    for (int i = 0; all && want[i]; i++) {
+      const char *hit = strstr(l, want[i]);
+      all = hit && hit < l + len;
+    }
+    n += all;
+    l = nl ? nl + 1 : NULL;
+  }
+  free(t);
+  return n;
+}
+
+typedef struct {
+  pid_t pid;
+  int master; /* the terminal's side, -1 once hung up */
+} ZONE;
+
+/* reads what the child drew into g_drawn, and serves the hub, for ms */
+static void drain(ZONE *z, long ms) {
+  for (long t = 0; t < ms; t += 10) {
+    char buf[8192];
+    ssize_t n;
+    while (z->master >= 0 && (n = read(z->master, buf, sizeof buf)) > 0) {
+      ctui_buf_add(&g_drawn, buf, (size_t)n);
+    }
+    hub_pump();
+    sleep_ms(10);
+  }
+}
+
+/* until the hub heard s (or the child drew it, drawn): 0, or -1 after
+ * 5 s */
+static int await_text(ZONE *z, const char *s, int drawn) {
+  for (int i = 0; i < 250; i++) {
+    if (drawn ? g_drawn.s && strstr(g_drawn.s, s) != NULL : heard(s)) {
+      return 0;
+    }
+    drain(z, 20);
+  }
+  return -1;
+}
+
+/* until n requests hold want's strings: 0, or -1 after 5 s */
+static int await_asked(ZONE *z, const char *const *want, int n) {
+  for (int i = 0; i < 250; i++) {
+    if (asked(want) >= n) {
+      return 0;
+    }
+    drain(z, 20);
+  }
+  return -1;
+}
+
+/* clang's coverage runtime, there in a COV=1 build only: a child leaving
+ * by _exit() writes its counts first (exit() would run the suite's own
+ * atexit work in it too) */
+extern int __llvm_profile_write_file(void) __attribute__((weak));
+
+static void child_exit(int rc) {
+  if (__llvm_profile_write_file) {
+    __llvm_profile_write_file();
+  }
+  _exit(rc);
+}
+
+/* what a child runs on its pty, with the config; arg is the test's */
+typedef int (*RUNNER)(const CTUI_WM_CONFIG *cfg, const char *arg);
+
+/* T-1/zone as the supervisor's zone command runs it; 42 when it wants a
+ * re-exec */
+static int run_zone(const CTUI_WM_CONFIG *cfg, const char *zone) {
+  /* what the supervisor's zone command passes */
+  ctui_wm_zone_set_box(1280, 30, 1);
+  int rc = ctui_wm_zone_run(cfg, "T-1", zone, E_ALL);
+  return ctui_wm_zone_reexec_wanted() ? 42 : rc;
+}
+
+/* run(cfg, arg) in a child on a pty of cols x rows, in dir (its
+ * ctui.log); its exit status is run's */
+static ZONE child_start(const char *dir, RUNNER run, const char *arg, int cols,
+                        int rows) {
+  ZONE z = {.pid = -1, .master = posix_openpt(O_RDWR | O_NOCTTY)};
+  if (z.master < 0 || grantpt(z.master) != 0 || unlockpt(z.master) != 0) {
+    return z;
+  }
+  struct winsize ws = {.ws_row = (unsigned short)rows,
+                       .ws_col = (unsigned short)cols,
+                       .ws_xpixel = (unsigned short)(cols * 10),
+                       .ws_ypixel = (unsigned short)(rows * 20)};
+  ioctl(z.master, TIOCSWINSZ, &ws);
+  const char *slave = ptsname(z.master);
+  char slave_path[128];
+  snprintf(slave_path, sizeof slave_path, "%s", slave ? slave : "");
+  fflush(stdout);
+  z.pid = fork();
+  if (z.pid == 0) {
+    setsid();
+    int fd = open(slave_path, O_RDWR);
+    if (fd < 0) {
+      _exit(120);
+    }
+    ioctl(fd, TIOCSCTTY, 0);
+    dup2(fd, 0);
+    dup2(fd, 1);
+    dup2(fd, 2);
+    close(fd);
+    close(z.master);
+    char path[300];
+    snprintf(path, sizeof path, "%s/%s", root, dir);
+    mkdir(path, 0700);
+    if (chdir(path) != 0) {
+      _exit(121);
+    }
+    char err[256];
+    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(cfg_path, err, sizeof err);
+    if (!cfg) {
+      _exit(122);
+    }
+    child_exit(run(cfg, arg));
+  }
+  fcntl(z.master, F_SETFL, O_NONBLOCK);
+  g_drawn.len = 0;
+  if (g_drawn.s) {
+    g_drawn.s[0] = '\0';
+  }
+  return z;
+}
+
+static ZONE zone_start(const char *zone, int cols, int rows) {
+  return child_start(zone, run_zone, zone, cols, rows);
+}
+
+/* the zone's exit status within 5 s (drawing meanwhile), -1 if it's
+ * still running then (killed) */
+static int zone_wait(ZONE *z) {
+  for (int i = 0; i < 250; i++) {
+    int status;
+    if (waitpid(z->pid, &status, WNOHANG) == z->pid) {
+      return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    }
+    drain(z, 20);
+  }
+  kill(z->pid, SIGKILL);
+  waitpid(z->pid, NULL, 0);
+  return -1;
+}
+
+static void zone_close(ZONE *z) {
+  if (z->master >= 0) {
+    close(z->master);
+    z->master = -1;
+  }
+}
+
+/* the bar: its padding and its bar image asked of kitty at start; a new
+ * box (a resize the supervisor moved it through) redraws the image, a
+ * resize without one doesn't; SIGTERM ends it */
+static void test_bar(void) {
+  ZONE z = zone_start("bar", 120, 1);
+  CTUI_TEST_ASSERT(z.pid > 0, "the zone runs on a pty");
+  CTUI_TEST_ASSERT(await_asked(&z,
+                               (const char *[]){"\"cmd\":\"set-spacing\"",
+                                                "\"padding-top\":2",
+                                                "\"match_window\"", NULL},
+                               1) == 0,
+                   "its padding asked of its kitty window");
+  /* an image's stream ends with an empty chunk: one per image */
+  const char *const bg[] = {"\"cmd\":\"set-background-image\"", "\"data\":\"\"",
+                            "\"layout\":\"tiled\"", NULL};
+  CTUI_TEST_ASSERT(await_asked(&z, bg, 1) == 0,
+                   "its bar in the look: kitty's background image, tiled");
+
+  /* moved and resized by the supervisor: the file first, then a
+   * SIGWINCH (kitty's, or the supervisor's nudge) */
+  write_text(ctui_wm_zone_box_path("T-1", "bar"), "1280x36@1\n");
+  kill(z.pid, SIGWINCH);
+  CTUI_TEST_ASSERT(await_asked(&z, bg, 2) == 0,
+                   "a new box: the bar's image drawn again");
+  kill(z.pid, SIGWINCH);
+  drain(&z, 300);
+  CTUI_TEST_ASSERT(asked(bg) == 2, "a resize with the same box: not again");
+
+  kill(z.pid, SIGTERM);
+  CTUI_TEST_ASSERT(zone_wait(&z) == 0, "SIGTERM: it ends, cleanly");
+  zone_close(&z);
+}
+
+/* a box file there at start wins over the argv's (a zone re-exec'd in
+ * place after a move keeps its old argv); SIGUSR2 asks for that re-exec */
+static void test_reexec(void) {
+  ZONE z = zone_start("bar", 120, 1);
+  const char *const bg[] = {"\"cmd\":\"set-background-image\"", "\"data\":\"\"",
+                            NULL};
+  int before = asked(bg);
+  CTUI_TEST_ASSERT(await_asked(&z, bg, before + 1) == 0, "the bar again");
+  kill(z.pid, SIGWINCH);
+  drain(&z, 300);
+  CTUI_TEST_ASSERT(asked(bg) == before + 1,
+                   "the file's box from the start: a resize changes nothing");
+  kill(z.pid, SIGUSR2);
+  CTUI_TEST_ASSERT(zone_wait(&z) == 42, "SIGUSR2: it ends wanting a re-exec");
+  zone_close(&z);
+}
+
+/* its terminal gone (kitty died first): it ends instead of spinning on
+ * the dead tty (ctui 93d8daa) */
+static void test_hangup(void) {
+  ZONE z = zone_start("free", 40, 3);
+  drain(&z, 500);
+  zone_close(&z);
+  int rc = zone_wait(&z);
+  CTUI_TEST_ASSERT(rc >= 0, "its terminal hung up: it ends (%d)", rc);
+}
+
+static int run_wpopup(const CTUI_WM_CONFIG *cfg, const char *zone) {
+  ctui_wm_zone_parse_window("300x0@1");
+  return ctui_wm_widget_popup_run(cfg, "T-1", zone, 0, NULL, E_ALL);
+}
+
+static int run_menu(const CTUI_WM_CONFIG *cfg, const char *arg) {
+  (void)arg;
+  return ctui_wm_menu_run(cfg, E_ALL);
+}
+
+/* the full form of a clicked widget: its content alone, framed; Esc
+ * closes it (telling the supervisor), so does the supervisor */
+static void test_widget_popup(void) {
+  ZONE z = child_start("wpopup", run_wpopup, "free", 40, 6);
+  CTUI_TEST_ASSERT(await_text(&z, "widgetpopup {\"hello\"", 0) == 0,
+                   "the widget popup says hello on the hub");
+  CTUI_TEST_ASSERT(await_text(&z, "hi", 1) == 0, "it shows the widget");
+  (void)!write(z.master, "\x1b", 1);
+  CTUI_TEST_ASSERT(
+      await_text(&z,
+                 "{\"cmd\":\"widget_popup\",\"action\":\"closing\","
+                 "\"key\":\"T-1/free/0\"}",
+                 0) == 0,
+      "Esc: it tells the supervisor which popup closes");
+  CTUI_TEST_ASSERT(zone_wait(&z) == 0, "and ends");
+  zone_close(&z);
+
+  g_heard.len = 0;
+  g_heard.s[0] = '\0';
+  z = child_start("wpopup", run_wpopup, "free", 40, 6);
+  await_text(&z, "widgetpopup {\"hello\"", 0);
+  ctui_wm_hub_broadcast(g_hub, "widgetpopup", "{\"widget_popup_close\":1}");
+  CTUI_TEST_ASSERT(zone_wait(&z) == 0, "closed by the supervisor: it ends");
+  zone_close(&z);
+
+  /* one that isn't in the config says so */
+  z = child_start("wpopup", run_wpopup, "nope", 60, 6);
+  CTUI_TEST_ASSERT(await_text(&z, "no widget T-1/nope/0", 1) == 0,
+                   "a widget that isn't there: the popup says so");
+  kill(z.pid, SIGTERM);
+  zone_wait(&z);
+  zone_close(&z);
+}
+
+/* the tray menu's popup: the menu from the hub, a key's click back to it,
+ * gone when the supervisor closes the menu */
+static void test_menu(void) {
+  ZONE z = child_start("menu", run_menu, NULL, 30, 6);
+  CTUI_TEST_ASSERT(await_text(&z, "Bravo", 1) == 0,
+                   "the menu popup shows the items it was sent");
+  (void)!write(z.master, "\x1b[B", 3);
+  drain(&z, 100);
+  (void)!write(z.master, "\x1b[B\r", 4);
+  CTUI_TEST_ASSERT(
+      await_text(&z,
+                 "menu {\"cmd\":\"menu\",\"action\":\"click\",\"gen\":5,"
+                 "\"id\":2}",
+                 0) == 0,
+      "down, down, Enter: Bravo's click, with the menu's gen");
+  ctui_wm_hub_broadcast(g_hub, "menu",
+                        "{\"menu\":{\"open\":false,\"gen\":5,\"items\":[]}}");
+  CTUI_TEST_ASSERT(zone_wait(&z) == 0, "the menu closed: the popup ends");
+  zone_close(&z);
+}
+
+/* the keyboard popups and the rest, run as the supervisor launches them
+ * (by name: arg) */
+static const struct {
+  const char *name, *role, *show, *close;
+  int (*run)(const CTUI_WM_CONFIG *, int);
+} OVERLAYS[] = {
+    /* close NULL: it ends when the supervisor goes away */
+    {"osd", "osd",
+     "{\"osd\":{\"visible\":true,\"label\":\"Volume\",\"value\":40}}",
+     "{\"osd\":{\"visible\":false}}", ctui_wm_osd_run},
+    {"clippopup", "clippopup", NULL, "{\"clipboard_close\":1}",
+     ctui_wm_clippopup_run},
+    {"launcher", "launcher", NULL, "{\"launcher_close\":1}",
+     ctui_wm_launcher_popup_run},
+    {"switcher", "switcher", NULL, "{\"switcher_close\":1}",
+     ctui_wm_switcher_popup_run},
+    {"prompt", "prompt", NULL, NULL, ctui_wm_prompt_popup_run},
+    {"popup", "popup", NULL, NULL, ctui_wm_popup_run},
+};
+
+static int run_overlay_named(const CTUI_WM_CONFIG *cfg, const char *name) {
+  for (size_t i = 0; i < sizeof OVERLAYS / sizeof *OVERLAYS; i++) {
+    if (strcmp(OVERLAYS[i].name, name) == 0) {
+      ctui_wm_zone_parse_window("400x0@1");
+      return OVERLAYS[i].run(cfg, E_ALL);
+    }
+  }
+  return 99;
+}
+
+/* each says hello as its role, and ends on the supervisor's word -- the
+ * close messages super.c's POPUPs send -- or when it's gone */
+static void test_overlays(void) {
+  for (size_t i = 0; i < sizeof OVERLAYS / sizeof *OVERLAYS; i++) {
+    g_heard.len = 0;
+    g_heard.s[0] = '\0';
+    ZONE z = child_start(OVERLAYS[i].name, run_overlay_named, OVERLAYS[i].name,
+                         50, 8);
+    char hello[64];
+    snprintf(hello, sizeof hello, "%s {\"hello\"", OVERLAYS[i].role);
+    CTUI_TEST_ASSERT(await_text(&z, hello, 0) == 0, "%s: says hello",
+                     OVERLAYS[i].name);
+    if (OVERLAYS[i].show) {
+      ctui_wm_hub_broadcast(g_hub, OVERLAYS[i].role, OVERLAYS[i].show);
+      CTUI_TEST_ASSERT(await_text(&z, "Volume", 1) == 0, "%s: shows it",
+                       OVERLAYS[i].name);
+    }
+    if (OVERLAYS[i].close) {
+      ctui_wm_hub_broadcast(g_hub, OVERLAYS[i].role, OVERLAYS[i].close);
+    } else {
+      ctui_wm_hub_close(g_hub);
+      g_hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, NULL);
+    }
+    CTUI_TEST_ASSERT(zone_wait(&z) == 0, "%s: %s, it ends", OVERLAYS[i].name,
+                     OVERLAYS[i].close ? OVERLAYS[i].close
+                                       : "the supervisor gone");
+    zone_close(&z);
+  }
+}
+
+int main(int argc, char **argv) {
+  if (argc > 1 && strcmp(argv[1], "fake-kitty") == 0) {
+    return kitty_fake_main(argc - 2, argv + 2);
+  }
+  ctui_log_init(E_ALL);
+  if (!mkdtemp(root)) {
+    perror("mkdtemp");
+    return 1;
+  }
+  char path[300];
+  snprintf(path, sizeof path, "%s/run", root);
+  mkdir(path, 0700);
+  setenv("XDG_RUNTIME_DIR", path, 1);
+  snprintf(path, sizeof path, "%s/state", root);
+  setenv("XDG_STATE_HOME", path, 1);
+  snprintf(path, sizeof path, "%s/cache", root);
+  setenv("XDG_CACHE_HOME", path, 1);
+  setenv("HOME", root, 1);
+  unsetenv("WAYLAND_DISPLAY");
+  mkdir(ctui_wm_runtime_dir(), 0700);
+
+  /* the zones' kitty */
+  snprintf(kitty_dir, sizeof kitty_dir, "%s/kitty", root);
+  mkdir(kitty_dir, 0700);
+  snprintf(kitty_sock, sizeof kitty_sock, "%s/kitty.sock", root);
+  char listen[300];
+  snprintf(listen, sizeof listen, "--listen-on=unix:%s", kitty_sock);
+  fflush(stdout);
+  pid_t kitty = fork();
+  if (kitty == 0) {
+    if (chdir(kitty_dir) != 0) {
+      _exit(1);
+    }
+    char *args[] = {listen, NULL};
+    _exit(kitty_fake_main(1, args));
+  }
+  for (int i = 0; i < 200 && access(kitty_sock, F_OK) != 0; i++) {
+    sleep_ms(10);
+  }
+  snprintf(path, sizeof path, "unix:%s", kitty_sock);
+  setenv("KITTY_LISTEN_ON", path, 1);
+  setenv("KITTY_WINDOW_ID", "1", 1);
+
+  snprintf(cfg_path, sizeof cfg_path, "%s/config.json", root);
+  write_text(cfg_path,
+             "{ \"look\": \"nt-dark\", \"screens\": { \"T-1\": { \"size\": "
+             "\"1280x720\", \"zones\": {\n"
+             "  \"bar\": { \"rect\": { \"edge\": \"top\", \"height\": "
+             "\"30px\" }, \"padding\": { \"top\": 2 },"
+             "    \"content\": { \"widget\": \"clock\" } },\n"
+             "  \"free\": { \"rect\": { \"x\": \"0%\", \"y\": \"10%\", \"w\": "
+             "\"20%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
+             "\"text\", \"text\": \"hi\" } }\n"
+             "} } } }\n");
+
+  g_hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, NULL);
+  test_bar();
+  test_reexec();
+  test_hangup();
+  test_widget_popup();
+  test_menu();
+  test_overlays();
+  ctui_wm_hub_close(g_hub);
+  free(g_heard.s);
+  free(g_drawn.s);
+
+  kill(kitty, SIGKILL);
+  waitpid(kitty, NULL, 0);
+  if (!getenv("CTUI_WM_TEST_KEEP")) {
+    char cmd[400];
+    snprintf(cmd, sizeof cmd, "rm -rf '%s'", root);
+    CTUI_TEST_ASSERT(system(cmd) == 0, "scratch dir removed");
+  }
+  return ctui_test_summary();
+}

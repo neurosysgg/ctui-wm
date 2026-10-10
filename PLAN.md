@@ -37,9 +37,10 @@ new fuzz targets devices + archive (a WiZ reply's unquoted MAC in the
 hub's JSON fixed), ruff/shellcheck/phpstan in lint. Session 187: the
 code-quality round's step 1 begun -- tests/lifecycle_test.c runs the
 supervisor's zones against a fake kitty (tests/kitty_fake.h): src/super
-7.7 -> 29.3 % of lines; a resized zone now moves in place (its box
+7.7 -> 34 % of lines; a resized zone now moves in place (its box
 from a file, the bar redrawn); ctui's input loop no longer spins on a
-hung-up tty (ctui 93d8daa).
+hung-up tty (ctui 93d8daa); src/zone 16 -> 80 % (tests/zonerun_test.c:
+zones and overlays on a pty, a builders table in zone_test).
 
 ## Next
 
@@ -47,8 +48,8 @@ The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
 **Next: the code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes -- src/super
-done as far as it goes without DBus (session 187), src/zone next --
-then a musl build, the lint baseline, then clang-tidy and idle fuzzing
+and src/zone done (session 187), plugins/river, apps/photo, apps/top
+next -- then a musl build, the lint baseline, then clang-tidy and idle fuzzing
 as one-off trials). After it, the user's pick -- Cider c1 (notes/cider.md), the
 pile's ctui-web items in their order, ctui-parts p0.
 
@@ -1608,15 +1609,18 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 The round after session 186 (agreed, user), in this order:
 
-1. **Tests for the coverage holes** (`make COV=1 coverage`: 50 % of our
-   lines). src/super: 8 -> 29 % in session 187 (tests/lifecycle_test.c,
-   kitty faked by tests/kitty_fake.h); what's left there is mostly the
-   DBus services (super_services/notify/devices/agents/clip: a private
-   bus in a suite, or left to the live checks) and super.c's main loop.
-   Next the rest, lowest first -- src/zone 13 % (the fake kitty serves
-   it too), plugins/river 19 %, apps/photo 11 %, apps/top 22 %;
-   `make COV=1 coverage T=NAME` and `tools/coverage.py --files --under
-   src/zone` show which functions nothing runs.
+1. **Tests for the coverage holes** (`make COV=1 coverage`: 51 % of our
+   lines). Session 187: src/super 8 -> 34 % (tests/lifecycle_test.c,
+   kitty faked by tests/kitty_fake.h; what's left is mostly the DBus
+   services -- super_services/notify/devices/agents/clip: a private bus
+   in a suite, or left to the live checks -- and super.c's main loop),
+   src/zone 16 -> 80 % (tests/zonerun_test.c: a child on a pty per zone
+   or overlay). Next the rest, lowest first -- apps/photo 11 %,
+   plugins/river 19 %, apps/top 22 %, src/compositor 23 %, src/agents
+   23 %; `make COV=1 coverage T=NAME` and `tools/coverage.py --files
+   --under PATH` show which functions nothing runs. A suite's forked
+   child that _exit()s writes its counts first (zonerun_test's
+   child_exit()).
 2. **A musl build** that runs now and then: musl is supported but
    nothing builds on it (no musl-gcc here), so a glibc-only call slips
    in unseen. Alpine -- tools/vmhost builds its images already, or a

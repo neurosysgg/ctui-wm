@@ -183,25 +183,26 @@ static void kf_answer(KF_STATE *s, const CTUI_JSON *req, CTUI_BUF *r) {
   free(data.s);
 }
 
-/* the request on fd, up to its ESC \ (malloc'd JSON), NULL on EOF */
-static char *kf_read(int fd) {
-  CTUI_BUF b = {0};
+/* the next request on fd, up to its ESC \ (malloc'd JSON), NULL at EOF;
+ * b carries what was read past it (kitty takes several on a connection:
+ * a background image's stream) */
+static char *kf_read(int fd, CTUI_BUF *b) {
   char chunk[4096];
   for (;;) {
-    const char *end = b.s ? strstr(b.s, "\x1b\\") : NULL;
-    const char *start = b.s ? strstr(b.s, "@kitty-cmd") : NULL;
-    if (start && end && end > start) {
-      start += 10;
-      char *json = strndup(start, (size_t)(end - start));
-      free(b.s);
+    const char *start = b->s ? strstr(b->s, "@kitty-cmd") : NULL;
+    const char *end = start ? strstr(start, "\x1b\\") : NULL;
+    if (end) {
+      char *json = strndup(start + 10, (size_t)(end - start - 10));
+      size_t used = (size_t)(end + 2 - b->s);
+      memmove(b->s, b->s + used, b->len - used + 1);
+      b->len -= used;
       return json;
     }
     ssize_t n = read(fd, chunk, sizeof chunk);
     if (n <= 0) {
-      free(b.s);
       return NULL;
     }
-    ctui_buf_add(&b, chunk, (size_t)n);
+    ctui_buf_add(b, chunk, (size_t)n);
   }
 }
 
@@ -240,8 +241,9 @@ static int kitty_fake_main(int argc, char **argv) {
     if (fd < 0) {
       continue;
     }
-    char *json = kf_read(fd);
-    if (json) {
+    CTUI_BUF in = {0};
+    char *json;
+    while ((json = kf_read(fd, &in)) != NULL) {
       int log =
           open("requests", O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
       if (log >= 0) {
@@ -260,6 +262,7 @@ static int kitty_fake_main(int argc, char **argv) {
       ctui_json_free(req);
       free(json);
     }
+    free(in.s);
     close(fd);
   }
 }
