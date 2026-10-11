@@ -958,6 +958,115 @@ libavcodec; seeking in APE is per frame (~73728 samples), so the CUE
 tracks lean on `follow`. Still open after it: `.webm` (8, Matroska),
 `.lrc` lyrics and `.m3u` import (features, not formats).
 
+**Step 6's recon** (session 191). The file: `MAC ` 3990, level 3000
+(High), 16-bit stereo 44.1 kHz, 73728 blocks a frame, 69 min, no APE
+tag (the sheet carries the tags). The decoders out there:
+
+| | language, license | size | decodes |
+|---|---|---|---|
+| Monkey's Audio SDK 13.27 | C++, BSD-3 | 16.5k lines lib (decode path ~4.1k, +2.8k `Old/` for < 3950); libMAC.so 410 KB | 3800-3990, 8-32 bit, float, multichannel; C API (`c_APEDecompress_*`); Arch's `mac`, not Alpine |
+| ffmpeg apedec.c + ape.c | C, LGPL-2.1+ | 1768 + 459 lines | 3800-3990, 8/16/24 bit |
+| Rockbox libdemac | C, GPL-2+ | ~2.3k lines, ~20 KB code | 3970-3990, 16/24 bit |
+| DeaDBeeF ffap | C, LGPL | 2060 lines | ffmpeg's, forked |
+| Rust `ape-decoder` | Rust, from the SDK | | 3950+, 8-32 bit |
+
+**Decided (the user):** our own C decoder written from the SDK (BSD-3:
+its notice kept in the sources, the docs name it), the way `alac.c` is
+Apple's anew; ffmpeg's and Rockbox's code aren't a source for it
+(their licenses would come with it), ffmpeg's binary is the reference.
+ctui-mus and ctui-wm got ctui's MIT `LICENSE` (the README said MIT,
+no file).
+
+**The plan (step 6):** `plugins/ape/`, a decoder plugin with no library
+behind it (built always; a plugin still, by the codec decision).
+
+- What it opens: versions 3950-3990 (Monkey's Audio 3.95, 2002, and
+  on); older ones refused with a log line (the SDK's `Old/`, 2.8k
+  lines, for files from before 2002). 8 / 16 / 24 / 32-bit, float
+  (FloatTransform), 1-32 channels (pairs as mid/side, Prepare's
+  Unprepare), the 24-bit "interim" files (Monkey's Audio 8.x wrote
+  some predictor sums in int64: a frame failing its CRC is retried
+  that way, as the SDK does).
+- `apedec.c` (~700 lines), a frame at a time to int32: the frame read
+  as little-endian 32-bit words, bytes taken high first (a frame starts
+  mid-word: the seek table's offset % 4 skipped); the range coder
+  (3990's `DecodeValueRange`: overflow symbol over the 65536 table,
+  pivot from kSum/32, split above 2^16; 3950-3989's older one);
+  `StartFrame` (stored CRC, special codes: silence, pseudo-stereo);
+  the predictor (NN filters by level: 2000 16/11, 3000 64/11, 4000
+  256/13 + 32/10, 5000 1280/15 + 256/13 + 16/11; the 3980 delta rule;
+  stage 1 order-4 A / order-5 B with sign adaption, the 31/5 first-
+  order filters), int32 / int16 for < 32 bit, int64 / int32 at 32;
+  X/Y back to L/R; the CRC-32 over the output bytes as stored, `>> 1`
+  against the frame's. A frame that fails: silence for its length
+  and on to the next, as the SDK (logged once).
+- `ape.c` (~400 lines): ID3v2 junk before the descriptor skipped, the
+  descriptor + header (sanity: blocks per frame <= 1M, 10M at 5000;
+  final frame <= that; the seek table within the file, increasing),
+  APEv2 tags at the end (Title, Artist, Album, Album Artist, Year,
+  Track "n/m", Disc, Genre, `REPLAYGAIN_*` through the host, `Cover Art
+  (Front)` = a name, a NUL, the image), ID3v1 skipped; the MUS_DECODER:
+  open, decode (a frame's int32 to float by bit depth), seek (to the
+  frame, the blocks before the target dropped: up to 73728 at levels
+  1000-4000, 1.18M at 5000 -- the seek cost measured), get_cover.
+  CUE images need nothing more: cue.c's `follow` carries it.
+- Speed: the NN filter's dot product written for gcc to vectorise
+  (int16 x int16 -> int32), measured as realtime factor at every level
+  against ffmpeg's; SIMD by hand only if it's slow.
+- Verify: test files made by the SDK's own `mac` (built in a scratch
+  dir from the SDK, every level x 8/16/24/32 bit x mono / stereo / 6
+  channels, float, an AIFF-sourced one, a tagged one with a cover):
+  ffmpeg's decode bit-exact where it decodes (8/16/24), `mac -d`'s WAV
+  where it doesn't (32, float, multichannel); the Fabriclive image
+  whole (CRC clean, = ffmpeg) and its CUE tracks played through
+  `follow`; seeks exact against the full decode; a corrupted frame
+  gives silence and the next frame plays. `tests/plugins/ape_test.c`
+  over small fixtures (a few KB each, in tests/data), fuzz target
+  `ape` (the header and a frame; seeds from the fixtures), `make
+  check`, `tools/fuzz.py all --replay`.
+
+**Step 6 built** (session 191, ctui-mus c3c51ff, the user confirmed it):
+`plugins/ape/` -- `apedec.c` (770 lines: the two range coders, the NN
+filters, the stage-1 predictor, the pairs back to L/R, the CRC, the
+interim retry; the SDK's notice in it), `apefile.c` (370: ID3v2 skipped,
+both header layouts, the seek table, APEv2 + ID3v1, the cover), `ape.c`
+(the MUS_DECODER), `plugin.c`; built always (no library). The SDK's
+BSD-3 notice also in `plugins/ape/LICENSE`, installed to
+`share/licenses/ctui-mus/` beside ctui-mus's own (condition 2: binaries
+carry it). Found on the way: a 7-channel file is a hole in the SDK
+itself (its encoder and decoder both skip the 7th channel); here it's
+given as decoded. Measured:
+- **The Fabriclive image**: all 2477 frames CRC-clean, the whole 69 min
+  byte-identical to ffmpeg's decode, ~200x realtime; through the app's
+  own dispatch + plugin loader + cue.c, the sheet's 29 tracks list in
+  the image's place, played track to track (28 `follow`s) = the image
+  sample for sample, each track opened alone (a seek) = its stretch.
+- **The SDK's encoder** (mac 13.27, built in a scratch dir): 70 files,
+  levels 1000-5000 x 8 / 16 / 24 / 32-bit, float, 1, 2, 3, 4, 5, 6, 8
+  channels, with pseudo-stereo and silent frames -- every one equal to
+  its source WAV.
+- **Old and odd files** (ffmpeg's samples): a 3970 file (the old header,
+  3950-3989's range coder, the pre-3980 NN adaption) = ffmpeg's decode;
+  3940 refused; a file cut short = ffmpeg's through its whole frames,
+  then silence (ffmpeg decodes the broken frame's part unchecked).
+- **Interim**: no 5.01-8.51 encoder to be had (monkeysaudio.com keeps
+  only the latest SDK), so mac 13.27 with its 24-bit predictor sum left
+  in int64 (one line) made them: at levels 1000-3000 ours, the SDK's
+  and ffmpeg's decoders all fall back to interim and give the source
+  back; 4000/5000 all three fail alike (the one line isn't all 8.x did).
+- **Speed**: the NN filters' loops vectorised by gcc's -O2 once told the
+  order is a multiple of 16 (`n & ~15`) with restrict on parameters:
+  16/24-bit as fast as ffmpeg (Insane stereo ~70x, High ~200x); 32-bit
+  1.8x the SDK's time (it has AVX2, plain x86-64 has no packed 32-bit
+  multiply), the worst case 32-bit 6 channels Insane still 7x realtime.
+- `tests/plugins/ape_test.c` (30 cases over 7 small fixtures, ~110 KB:
+  every depth and level held to a signal the suite makes again, seeks
+  in each kind of frame, a changed byte = that frame silent, a file cut
+  short, interim, tags and cover, refusals); fuzz targets `ape` and
+  `apedec` (12 min each, nothing found; `--replay` of every target
+  clean); `make check` clean (one analyzer finding on the way: the
+  range coder's per-channel state now set for all 32).
+
 ## Open (user)
 
 - m8's next provider (deferred until one is needed): Subsonic /

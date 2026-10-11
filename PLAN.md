@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-10, session 189)
+## State (2026-10-11, session 191)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -62,6 +62,9 @@ glibc vs the distro, idle and browsing, in VMs. Session 189: steps 4 and
 Session 190: ctui-mus's formats (mus_overhaul.md "Formats"): cover
 files + WebP, AIFF / float WAV / WAV and AIFF tags, decoder plugins
 (ogg: Opus, Vorbis), CUE sheets, m4a (AAC, ALAC) -- steps 1-5 of 6.
+Session 191: step 6, APE -- our own decoder from the Monkey's Audio SDK
+(plugins/ape), the Fabriclive image and its sheet playing; ctui-mus and
+ctui-wm got an MIT LICENSE.
 
 ## Next
 
@@ -73,10 +76,9 @@ build, the lint baseline, clang-tidy -- done (sessions 187-189); idle
 fuzzing left for later, the user's call in session 189). Next, the
 user's pick -- Cider c1 (notes/cider.md), the pile's ctui-web items in
 their order, ctui-parts p0.
-**Next (the user, session 190): ctui-mus formats step 6, APE** (Monkey's
-Audio as a decoder plugin, in a fresh session; mus_overhaul.md
-"Formats": the one .ape is Fabriclive 40's image, its CUE sheet then
-lists its tracks).
+ctui-mus's formats: all six steps built (session 191: APE); what's
+left of them -- `.webm` (Matroska), `.lrc` lyrics, `.m3u` import --
+waits for the user (mus_overhaul.md "Formats").
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
 

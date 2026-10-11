@@ -1914,6 +1914,25 @@ Estimate: a session each.
 
 ## Session log
 
+Session 191 (2026-10-11): **ctui-mus's formats, step 6: APE**
+(mus_overhaul.md "Formats", step 6's recon and its numbers). Recon of
+the decoders there are (Monkey's Audio SDK: C++, BSD-3, ~4k lines on the
+decode path; ffmpeg: LGPL; Rockbox's libdemac: GPL; a Rust crate) -- the
+user picked our own C decoder written from the SDK. ctui-mus and ctui-wm
+got ctui's MIT LICENSE (ctui-mus 937d68f, ctui-wm c0ed898). Built in
+ctui-mus, the user confirmed it (c3c51ff): `plugins/ape/` (apedec.c the
+frames, apefile.c the container and APEv2 tags, the SDK's notice kept
+and installed), no library behind it. The Fabriclive image byte-identical to ffmpeg's decode and its CUE
+sheet's 29 tracks playing through `follow` = the image; 70 files from
+the SDK's own encoder (every level, 8-32 bit, float, 1-8 channels)
+equal to their sources; a 3970 file from ffmpeg's samples too; the
+24-bit "interim" files of Monkey's Audio 5.01-8.51 made with a one-line
+change to the SDK's encoder and decoded alike by ours, the SDK's and
+ffmpeg's. Speed: gcc's -O2 vectorises the NN filters once told the
+order is a multiple of 16 (restrict on parameters): 16/24-bit on par
+with ffmpeg. Suite (30 cases, 7 small fixtures), fuzz targets ape and
+apedec, `make check` clean.
+
 Session 190 (2026-10-11): **ctui-mus's formats** (mus_overhaul.md
 "Formats", the scan and every step's numbers). The user's two
 library_dirs scanned for what ctui-mus didn't play; the order agreed,
