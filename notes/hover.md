@@ -3,8 +3,8 @@
 Session 196 (2026-10-11), the user's ask: "anything that makes sense to
 have a distinct pointer for throughout our apps/widgets or any sort of
 feedback on hover we should do", and the scrollbars the zones' lists
-lack. Planned and agreed (the user's calls under "Decisions"); h0-h3
-built and part of h4 (session 196, "Built" below).
+lack. Planned and agreed (the user's calls under "Decisions"); h0-h5
+built (session 196, "Built" below).
 
 ## Where it stands (surveyed, session 196)
 
@@ -183,9 +183,22 @@ Hover feedback, by kind:
   network, Bluetooth and devices lists show one when they don't fit (a
   column narrower), dragged / clicked through ctui's scrollbar mouse.
 
-Left: h4's other lists (window list, notifications, clipboard bar,
-launcher, long menus; ctui-git's own lists, ctui-mail's action lists,
-ctui-feeds' side list, ctui-audio's timeline sideways), scrollbars
-without a look in the apps (ctui's `ctui_scrollbar_wanted()` asks for
-a hook); h5 (draggable splitters); a hover bar on the zones' popup rows
-(network, Bluetooth, devices: chips lit, rows not).
+- **h4, the rest**: scrollbars in the launcher (inside its list box),
+  the notifications' history (counting cards, `_span`), the window list's
+  column, the clipboard popup; in the apps, ctui's own scrollbar (the
+  look's hook, as their tables') beside ctui-feeds' sources, ctui-mail's
+  folders, ctui-git's branches, status list and GitHub tree. Dragging a
+  thumb moves a list's selection along where its render keeps the
+  selection in view (launcher, clipboard, feeds, mail, git).
+- **h5**: `CTUI_WM_APPSHELL_SPLIT` / `ctui_wm_appshell_split_mouse()` /
+  `ctui_wm_appshell_relayout()`: a splitter dragged with the resize
+  arrows over it, kept for the session (not saved), within bounds:
+  ctui-files' places | files and files | preview, ctui-feeds' and
+  ctui-mail's sidebars, ctui-git's list | diff (Status) and tree | file
+  (a GitHub repository).
+
+Left (not planned now): ctui-audio's timeline scrollbar (sideways),
+scrollbars in the apps without a look (ctui's `ctui_scrollbar_wanted()`
+wants the hook: a deliberate ctui choice), the splitters' positions
+saved across starts, a hover bar on the zones' popup rows (network,
+Bluetooth, devices: chips lit, rows not), long menus (they size to fit).

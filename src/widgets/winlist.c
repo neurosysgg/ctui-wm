@@ -410,6 +410,7 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   wl->top = 0;
   wl->rows = 0;
   wl->hit_count = 0;
+  wl->bar_col = -1;
   wl->x = self->x;
   wl->y = self->y;
   if (self->w <= 0 || self->h <= 0) {
@@ -461,6 +462,11 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       icon_w = CTUI_ICON_COLS + 1;
     }
   }
+  /* more lines than fit: a scrollbar in the list's last column */
+  wl->bar_col = -1;
+  if (lines(wl) > wl->rows && a.w > 8) {
+    wl->bar_col = a.x0 + --a.w;
+  }
   if (icon_w >= a.w) {
     icon_w = 0;
   }
@@ -493,6 +499,10 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     ctui_wm_look_puts_cut(self, comp, row, a.x0 + icon_w, text, limit, fg, bg,
                           rgb);
+  }
+  if (wl->bar_col >= 0) {
+    ctui_wm_look_scrollbar(self, comp, wl->top, wl->bar_col, wl->rows,
+                           lines(wl), wl->first, wl->fg, wl->dim_fg, wl->bg);
   }
   ctui_drawn_under_end(&wl->under);
 }
@@ -626,6 +636,15 @@ static int click_of(const void *data, int row, int col, char *out, size_t cap) {
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_WINLIST *wl = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (wl->bar_col >= 0 &&
+      (ctui_scrollbar_held(m) || ctui_widget_contains(self, m->row, m->col))) {
+    int to = ctui_scrollbar_mouse(&wl->bar, self, wl->top, wl->bar_col,
+                                  wl->rows, lines(wl), wl->rows, wl->first, m);
+    if (to >= 0) {
+      wl->first = to; /* as the wheel's: follow still keeps the active one */
+      return 1;
+    }
+  }
   if (ctui_wm_hover_motion(m)) { /* the hand, a button lit */
     return ctui_wm_hover_click(&wl->hover, self, m, wl, click_of);
   }

@@ -1970,8 +1970,12 @@ Bluetooth, devices scrollbars; `ctui_wm_look_scrollbar()`). Measured: a
 bar zone takes ~20 ms of CPU for 2000-20000 motions, a redraw ~0.12 ms.
 Tests: ctui 959 -> 982, iframes / appshell / media / bluetooth / form
 etc. here; screens vs HEAD: the WM's taskbar button lit under the
-virtual pointer (hover), a snapshot timestamp, nothing else. Left: the
-rest of h4, h5 (notes/hover.md "Built").
+virtual pointer (hover), a snapshot timestamp, nothing else (53715bc).
+Then the rest of h4 (the launcher's, notifications', window list's,
+clipboard's scrollbars; the apps' sidebars' and git's lists') and h5
+(draggable splitters in files, feeds, mail, git; appshell's
+CTUI_WM_APPSHELL_SPLIT), tried in a headless sway (a files splitter
+dragged). What's left is notes/hover.md "Built", the last paragraph.
 
 Session 195, continued (2026-10-11): **VPN v1, the widget**
 (notes/vpn.md "v1"). VPN v0 and the leak tools committed first (make

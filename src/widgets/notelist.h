@@ -5,6 +5,7 @@
 #include "base/kittyctl.h"
 #include "look/drawn.h"
 #include "widgets/hover.h"
+#include "widgets/scrollbar.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -52,6 +53,10 @@ typedef struct {
   int first; /* history: index of the topmost card shown */
 
   CTUI_WM_HOVER hover; /* what the pointer is on (hover.h) */
+  /* history: the scrollbar when the cards don't fit -- its rows (0: none,
+   * from row 2, the last column) and how many cards it says show */
+  CTUI_SCROLLBAR bar;
+  int bar_rows, bar_span;
   CTUI_WM_HUBCONN conn;
   CTUI_WM_KITTY kitty; /* popup: the kitty hosting our os-panel */
   int panel_lines;     /* popup: the height last asked for */

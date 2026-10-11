@@ -174,9 +174,14 @@ int main(void) {
                        ctui_test_row_contains(screen, 1, "zsh — kitty") &&
                        ctui_test_row_contains(screen, 2, "Zen 2"),
                    "title with count, then one caption per row");
-  CTUI_TEST_ASSERT(screen->cells[1 * cols + cols - 1].bg == CTUI_COLOR_CYAN &&
+  CTUI_TEST_ASSERT(screen->cells[1 * cols + cols - 2].bg == CTUI_COLOR_CYAN &&
                        screen->cells[2 * cols].fg == CTUI_COLOR_BLUE,
                    "active row highlighted across, minimized dimmed");
+  CTUI_TEST_ASSERT(wl.bar_col == cols - 1 &&
+                       ctui_test_cell(screen, 1, cols - 1) == 0x2503 &&
+                       screen->cells[1 * cols + cols - 1].bg != CTUI_COLOR_CYAN,
+                   "three for two rows: a scrollbar in the last column, the "
+                   "highlight beside it");
 
   char cmd[256];
   CTUI_TEST_ASSERT(ctui_wm_winlist_click(&wl, 1, 0, 0, cmd, sizeof cmd) &&
@@ -237,7 +242,7 @@ int main(void) {
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(wl.first == 1 &&
                        ctui_test_row_contains(screen, 2, "steam") &&
-                       screen->cells[2 * cols + cols - 1].bg == CTUI_COLOR_CYAN,
+                       screen->cells[2 * cols + cols - 2].bg == CTUI_COLOR_CYAN,
                    "follow: the list scrolls the active window into view");
   wl.active = wl.items[0].id;
   ctui_app_render(&app, screen);
@@ -348,7 +353,7 @@ int main(void) {
    * on the accent bar within its edges */
   wl.first = 0;
   wl.title = "windows";
-  rows = 3;
+  rows = 4; /* all three fit: no scrollbar */
   cols = 20;
   screen = ctui_screen_create(rows, cols);
   CTUI_WIDGET cw =
@@ -360,7 +365,7 @@ int main(void) {
   const CTUI_CELL *z = &screen->cells[1 * cols + 1];
   CTUI_TEST_ASSERT(
       u->nput == 2 && u->put[0].row == 2 && u->put[0].col == 1 &&
-          u->put[0].cols == cols && u->put[0].rows == 2 && u->put[1].row == 2 &&
+          u->put[0].cols == cols && u->put[0].rows == 3 && u->put[1].row == 2 &&
           u->put[1].col == 2 && u->put[1].cols == cols - 2,
       "a list box under the list, the bar within it (%d)", u->nput);
   CTUI_TEST_ASSERT(

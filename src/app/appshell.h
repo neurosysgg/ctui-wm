@@ -149,6 +149,30 @@ int ctui_wm_appshell_bar(CTUI_WIDGET *self, int row, int col, int cols);
 int ctui_wm_appshell_sheet_tab(CTUI_WIDGET *self, int row, int col, int cols,
                                int cur, int hover);
 
+/* a splitter the user drags between two panes (notes/hover.md h5): where
+ * it was dragged to, kept for the session */
+typedef struct {
+  int at;       /* its column from the panes' left edge (0: the app's own) */
+  int dragging; /* held */
+} CTUI_WM_APPSHELL_SPLIT;
+
+/* its column: the dragged one kept within [lo, hi], else def */
+int ctui_wm_appshell_split_at(const CTUI_WM_APPSHELL_SPLIT *s, int def, int lo,
+                              int hi);
+
+/* a mouse report for the splitter shown at absolute column col, over the
+ * rows [row0, row1), its panes from column x0: the resize arrows over it
+ * (and while it's held); a left press on it takes it, a motion moves it
+ * (at = the pointer's column - x0), a release lets go. 1 when it took the
+ * report: the app lays its panes out again (ctui_wm_appshell_relayout) */
+int ctui_wm_appshell_split_mouse(CTUI_WM_APPSHELL_SPLIT *s,
+                                 const CTUI_MOUSE_EVENT_DATA *m, int x0,
+                                 int col, int row0, int row1);
+
+/* every widget of app laid out again (ctui lays out on a resize only): a
+ * splitter moved, a row came or went */
+void ctui_wm_appshell_relayout(CTUI_APP *app);
+
 /* a motion with no button held: only what's under the pointer follows it
  * (hover); an app's handler asks its widgets about it -- each clears its
  * own when the pointer is elsewhere -- and redraws only on a change */

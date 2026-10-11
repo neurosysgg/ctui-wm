@@ -23,6 +23,7 @@ CTUI_WM_LAUNCHVIEW ctui_wm_launchview_make(void) {
                            .hints = 1,
                            .use_zsh = 1,
                            .sel = -1,
+                           .bar_col = -1,
                            .conn = {.fd = -1}};
   ctui_wm_launcher_init(&lv.l);
   return lv;
@@ -305,6 +306,7 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
             "ctrl+\xe2\x8f\x8e into the zone  tab complete  esc close",
             lv->dim_fg, lv->bg); /* ⏎ ⇧⏎ */
   }
+  lv->bar_col = -1;
   lv->list_row = 1;
   lv->list_rows = (hint_row >= 0 ? hint_row : self->h) - 1;
   if (lv->list_rows <= 0) {
@@ -357,6 +359,11 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       text_col = 2 + CTUI_ICON_COLS + 1;
     }
   }
+  /* more than fit: a scrollbar inside the box's right edge */
+  lv->bar_col = lv->l.cand_count > lv->list_rows && self->w > 12
+                    ? self->w - 1 - boxed
+                    : -1;
+  int right = lv->bar_col >= 0 ? lv->bar_col : self->w - boxed;
   for (int r = 0; r < lv->list_rows && lv->top + r < lv->l.cand_count; r++) {
     int i = lv->top + r, row = lv->list_row + r;
     const CTUI_WM_CAND *c = &lv->l.cands[i];
@@ -364,7 +371,7 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     unsigned char fg = selected ? lv->sel_fg : lv->fg;
     unsigned char bg = selected ? lv->sel_bg : lv->bg;
     lv->sel_rgb = selected ? ctui_wm_look_accent_bar(&lv->under, self, row,
-                                                     boxed, self->w - 2 * boxed)
+                                                     boxed, right - boxed)
                            : NULL;
     if (lv->sel_rgb) {
       bg = lv->bg; /* the bar under the text says it */
@@ -372,12 +379,16 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       fill(self, comp, row, bg);
     }
     ctui_icon_put(self, comp, row, 2, ids[r], bg);
-    int after =
-        put_cut(self, comp, row, text_col, self->w - 1, c->label, fg, bg);
-    put_cut(self, comp, row, after + 2, self->w - 1, c->detail,
+    int after = put_cut(self, comp, row, text_col, right - 1, c->label, fg, bg);
+    put_cut(self, comp, row, after + 2, right - 1, c->detail,
             selected ? fg : lv->dim_fg, bg);
   }
   lv->sel_rgb = NULL;
+  if (lv->bar_col >= 0) {
+    ctui_wm_look_scrollbar(self, comp, lv->list_row, lv->bar_col, lv->list_rows,
+                           lv->l.cand_count, lv->top, lv->fg, lv->dim_fg,
+                           lv->bg);
+  }
   if (ctui_icon_enabled() && ctui_wm_hubconn_connected(&lv->conn)) {
     char *req = ctui_wm_launchview_icon_request(lv);
     if (req) {
@@ -684,6 +695,22 @@ static void act(CTUI_WM_LAUNCHVIEW *lv, int what, const char *cmd,
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_LAUNCHVIEW *lv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (lv->bar_col >= 0 &&
+      (ctui_scrollbar_held(m) || ctui_widget_contains(self, m->row, m->col))) {
+    int to = ctui_scrollbar_mouse(&lv->bar, self, lv->list_row, lv->bar_col,
+                                  lv->list_rows, lv->l.cand_count,
+                                  lv->list_rows, lv->top, m);
+    if (to >= 0) { /* the selection keeps its line of the view */
+      int sel = lv->sel + to - lv->top;
+      if (lv->sel >= 0) {
+        lv->sel = sel < 0                   ? 0
+                  : sel >= lv->l.cand_count ? lv->l.cand_count - 1
+                                            : sel;
+      }
+      lv->top = to;
+      return 1;
+    }
+  }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }

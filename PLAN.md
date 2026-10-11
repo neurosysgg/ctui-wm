@@ -82,8 +82,9 @@ hover"). Surveyed, planned: notes/hover.md (h0 the core's pointer
 owner, h1 ctui's widgets, h2 the apps, h3 the zone widgets, h4
 scrollbars, h5 draggable splitters; the user's four calls in: bars
 too, buttons lit, a faint hover bar in tables, h5 this round). h0-h3
-built (session 196), h4 begun; next: the rest of h4 (notes/hover.md
-"Built": what's left), then h5.
+built (session 196), then h4 and h5 too: done but for the leftovers
+in notes/hover.md "Built" (not planned now). Not yet tried live by the
+user (`make install` + their reload).
 
 **Next feature: Mullvad in the shell** (notes/vpn.md, agreed with the
 user in session 193). v0, the service, built (session 194); v1, the
@@ -1612,6 +1613,22 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   bar and toolbar folded away so the page gets the rows, shown again
   while the pointer is at the top (or a key) -- Zen's compact mode. Not
   planned; moved to the end of the pile (the user, session 166).
+
+- **ctui-files: rich search** (the user, session 197: "filters, search
+  by mime-type, by tags for audio, maybe even content ... based off of
+  existing ctui-mus work?"). Planned and agreed: notes/files-search.md.
+  One query syntax (types, sizes, dates, flags, and fields from
+  per-kind providers: audio tags, image EXIF, later video and
+  markdown). `/` searches recursively and the results take the main
+  pane; `ctrl+f` filters the folder. `ctui-files --search` is a
+  standalone CLI that streams results (the UI runs it as its child).
+  ctui-mus's query engine moves to ctui; the tags-only readers go into
+  `plugins/meta`. Steps f0-f5 in order; content search deferred until
+  needed (the user's calls, "Decisions"). Then f6: an index of our own
+  (sectioned JSON parsed only where a query looks, arbitrary tags in
+  xattrs, no plocate). Its three risks (updating a ~50 MB file,
+  concurrent writers, JSON as a costume) are the user's to think
+  through: ask for their suggestions before settling them.
 
 ## Waiting on the user (their call, no hurry)
 

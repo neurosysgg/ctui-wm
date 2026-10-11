@@ -167,6 +167,7 @@ typedef struct {
 typedef struct {
   CTUI_WM_APPSHELL *sh;
   CTUI_APP app;
+  CTUI_WM_APPSHELL_SPLIT split; /* the sidebar | the list, dragged */
   /* the accounts */
   ACCT *acc;
   int nacc;
@@ -183,6 +184,8 @@ typedef struct {
   /* the sidebar */
   SROW *side;
   int nside, side_sel, side_top, side_page;
+  int side_bar_col; /* the folders' scrollbar's column (-1: none) */
+  CTUI_SCROLLBAR side_bar;
   int focus; /* FOCUS_* */
   /* the open folder and its list: row r is the message whose UID is
    * uids[count - 1 - r] (newest first) */

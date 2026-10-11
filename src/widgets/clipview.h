@@ -5,6 +5,7 @@
 #include "json/json.h"
 
 #include "look/drawn.h"
+#include "widgets/scrollbar.h"
 
 #include "ctui.h"
 
@@ -57,6 +58,8 @@ typedef struct {
   /* the last render's layout */
   int list_row; /* the first entry's row */
   int list_rows;
+  int bar; /* the last render showed a scrollbar (the last column) */
+  CTUI_SCROLLBAR scroll;
   int clear_col; /* the header's "clear": cols [clear_col, clear_end) */
   int clear_end;
 

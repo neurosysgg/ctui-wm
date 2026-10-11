@@ -145,6 +145,45 @@ static void test_hover(CTUI_WM_APPSHELL *sh) {
   ctui_screen_free(screen);
 }
 
+/* a dragged splitter (h5): the resize arrows over it, a press takes it, a
+ * motion moves it, a release lets go; its column kept within bounds */
+static void test_split(void) {
+  CTUI_WM_APPSHELL_SPLIT sp = {0};
+  CTUI_TEST_ASSERT(ctui_wm_appshell_split_at(&sp, 20, 8, 40) == 20,
+                   "not dragged: the app's own column");
+  CTUI_MOUSE_EVENT_DATA m = {
+      .action = CTUI_MOUSE_MOTION, .button = -1, .row = 3, .col = 22};
+  CTUI_TEST_ASSERT(!ctui_wm_appshell_split_mouse(&sp, &m, 2, 22, 1, 10) &&
+                       strcmp(ctui_pointer_current(), "ew-resize") == 0,
+                   "over it: the resize arrows, nothing taken");
+  m.action = CTUI_MOUSE_PRESS;
+  m.button = 0;
+  CTUI_TEST_ASSERT(ctui_wm_appshell_split_mouse(&sp, &m, 2, 22, 1, 10) &&
+                       sp.dragging && sp.at == 20,
+                   "a press takes it where it is");
+  m.action = CTUI_MOUSE_MOTION;
+  m.col = 32;
+  m.row = 40; /* a drag goes on off its rows */
+  CTUI_TEST_ASSERT(ctui_wm_appshell_split_mouse(&sp, &m, 2, 22, 1, 10) &&
+                       sp.at == 30,
+                   "dragged: it follows the pointer (%d)", sp.at);
+  m.action = CTUI_MOUSE_RELEASE;
+  CTUI_TEST_ASSERT(ctui_wm_appshell_split_mouse(&sp, &m, 2, 32, 1, 10) &&
+                       !sp.dragging,
+                   "a release lets go");
+  sp.at = 90;
+  CTUI_TEST_ASSERT(ctui_wm_appshell_split_at(&sp, 20, 8, 40) == 40,
+                   "dragged past the bounds: kept within");
+  m.action = CTUI_MOUSE_MOTION;
+  m.button = -1;
+  m.col = 5;
+  m.row = 3;
+  ctui_pointer_shape(NULL);
+  CTUI_TEST_ASSERT(!ctui_wm_appshell_split_mouse(&sp, &m, 2, 22, 1, 10) &&
+                       strcmp(ctui_pointer_current(), "default") == 0,
+                   "away from it: nothing claimed");
+}
+
 /* a widget drawing blanks over cols cells of row 2 from col 0 when on (a
  * dialog over a form, say) */
 static int g_cover, g_cover_cols;
@@ -428,6 +467,7 @@ static void test_look(CTUI_WM_APPSHELL *sh) {
   test_scrollbar(sh);
   test_under(sh);
   test_hover(sh);
+  test_split();
   test_sunken(sh);
   test_chrome(sh);
   ctui_icon_enable(0);

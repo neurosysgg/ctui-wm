@@ -350,6 +350,13 @@ static int hover(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
 int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   MAIL_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  /* the folders' splitter (their last column), dragged */
+  if (!ui->writing && !ui->dlg.open &&
+      ctui_wm_appshell_split_mouse(&ui->split, m, 0, ui->side_w.w - 1,
+                                   ui->side_w.y, ui->side_w.y + ui->side_w.h)) {
+    ctui_wm_appshell_relayout(&ui->app);
+    return 1;
+  }
   if (ctui_wm_appshell_hovering(m) && !ctui_scrollbar_held(m)) {
     return hover(ui, m);
   }
@@ -361,6 +368,19 @@ int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (ui->writing || ui->dlg.open) {
     return ctui_wm_mail_wr_mouse(ui, m);
+  }
+  if (ui->side_bar_col >= 0 &&
+      (ui->side_bar.dragging ||
+       ctui_widget_contains(&ui->side_w, m->row, m->col))) {
+    int to = ctui_scrollbar_mouse(&ui->side_bar, &ui->side_w, 0,
+                                  ui->side_bar_col, ui->side_page, ui->nside,
+                                  ui->side_page, ui->side_top, m);
+    if (to >= 0) { /* the selection keeps its line of the view */
+      int sel = ui->side_sel + to - ui->side_top;
+      ui->side_sel = sel < 0 ? 0 : sel >= ui->nside ? ui->nside - 1 : sel;
+      ui->side_top = to;
+      return 1;
+    }
   }
   if (ctui_scrollbar_held(m)) { /* a thumb's drag, wherever it went */
     return ui->list.bar.dragging

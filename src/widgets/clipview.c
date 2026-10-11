@@ -222,6 +222,7 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                    CTUI_WM_CLIPVIEW *cv) {
   cv->list_row = 0;
   cv->list_rows = 0;
+  cv->bar = 0;
   cv->clear_col = cv->clear_end = -1;
   if (self->w < 4 || self->h < 1) {
     return;
@@ -276,8 +277,16 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   if (cv->top < 0) {
     cv->top = 0;
   }
+  /* more than fit: a scrollbar in the last column, the entries beside it */
+  cv->bar = cv->nshown > cv->list_rows && self->w > 12;
+  self->w -= cv->bar;
   for (int i = cv->top; i < cv->nshown && row < self->h; i++, row++) {
     draw_entry(cv, self, comp, row, i, cv->popup && i == cv->sel);
+  }
+  self->w += cv->bar;
+  if (cv->bar) {
+    ctui_wm_look_scrollbar(self, comp, cv->list_row, self->w - 1, cv->list_rows,
+                           cv->nshown, cv->top, cv->fg, cv->dim_fg, cv->bg);
   }
 }
 
@@ -442,6 +451,20 @@ static void act(CTUI_WM_CLIPVIEW *cv, int what, const char *cmd,
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_CLIPVIEW *cv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (cv->bar &&
+      (ctui_scrollbar_held(m) || ctui_widget_contains(self, m->row, m->col))) {
+    int to = ctui_scrollbar_mouse(&cv->scroll, self, cv->list_row, self->w - 1,
+                                  cv->list_rows, cv->nshown, cv->list_rows,
+                                  cv->top, m);
+    if (to >= 0) { /* the selection keeps its line of the view */
+      if (cv->sel >= 0) {
+        int sel = cv->sel + to - cv->top;
+        cv->sel = sel < 0 ? 0 : sel >= cv->nshown ? cv->nshown - 1 : sel;
+      }
+      cv->top = to;
+      return 1;
+    }
+  }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }

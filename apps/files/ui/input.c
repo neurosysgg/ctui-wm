@@ -437,6 +437,21 @@ static int hover(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
 static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   FILES_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  /* the splitters, dragged (the panes' rows: under the header and tabs,
+   * over the status line) */
+  int r0 = ui->oy + 1 + tab_rows(ui), r1 = ui->oy + ui->ih - 1;
+  if (!ui->dlg.open && ui->side_cols &&
+      ctui_wm_appshell_split_mouse(&ui->split_side, m, ui->ox,
+                                   ui->ox + ui->side_cols, r0, r1)) {
+    ctui_wm_appshell_relayout(&ui->app);
+    return 1;
+  }
+  if (!ui->dlg.open && ui->pv_cols &&
+      ctui_wm_appshell_split_mouse(&ui->split_pv, m, ui->ox,
+                                   ui->ox + ui->pv_x - 1, r0, r1)) {
+    ctui_wm_appshell_relayout(&ui->app);
+    return 1;
+  }
   if (ctui_wm_appshell_hovering(m) && !ctui_scrollbar_held(m)) {
     return hover(ui, m);
   }

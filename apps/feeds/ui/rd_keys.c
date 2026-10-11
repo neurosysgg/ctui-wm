@@ -541,6 +541,13 @@ static int hover(FEEDS_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
 int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   FEEDS_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  /* the sidebar's splitter (its last column), dragged */
+  if (!ui->dlg.box.open &&
+      ctui_wm_appshell_split_mouse(&ui->split, m, 0, ui->side_w.w - 1,
+                                   ui->side_w.y, ui->side_w.y + ui->side_w.h)) {
+    ctui_wm_appshell_relayout(&ui->app);
+    return 1;
+  }
   if (ctui_wm_appshell_hovering(m) && !ctui_scrollbar_held(m)) {
     return hover(ui, m);
   }
@@ -551,7 +558,7 @@ int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return 1;
   }
-  if (ctui_scrollbar_held(m)) { /* a thumb's drag, wherever it went */
+  if (ctui_scrollbar_held(m) && !ui->side.bar.dragging) { /* a thumb's drag */
     return ui->list.bar.dragging
                ? ctui_table_mouse(&ui->list, &ui->main_w, m) != CTUI_TABLE_NONE
            : ui->view_page && ui->wv.page.view.bar.dragging
@@ -560,6 +567,19 @@ int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
            : ui->item.view.bar.dragging
                ? ctui_wm_markup_view_mouse(&ui->item.view, &ui->mv_area, m) != 0
                : ctui_wm_feeds_rd_svc_mouse(ui, m);
+  }
+  if (ui->side.bar_col >= 0 &&
+      (ui->side.bar.dragging ||
+       ctui_widget_contains(&ui->side_w, m->row, m->col))) {
+    int to = ctui_scrollbar_mouse(&ui->side.bar, &ui->side_w, 0,
+                                  ui->side.bar_col, ui->side.page, ui->side.n,
+                                  ui->side.page, ui->side.top, m);
+    if (to >= 0) { /* the selection keeps its line of the view */
+      int sel = ui->side.sel + to - ui->side.top;
+      ui->side.sel = sel < 0 ? 0 : sel >= ui->side.n ? ui->side.n - 1 : sel;
+      ui->side.top = to;
+      return 1;
+    }
   }
   if (ctui_widget_contains(&ui->side_w, m->row, m->col)) {
     if (m->action == CTUI_MOUSE_SCROLL_UP ||

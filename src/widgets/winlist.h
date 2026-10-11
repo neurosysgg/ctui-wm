@@ -4,6 +4,7 @@
 #include "base/hubconn.h"
 #include "look/drawn.h"
 #include "widgets/hover.h"
+#include "widgets/scrollbar.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -107,6 +108,10 @@ typedef struct {
   int x, y, cols, lines, xpixel, ypixel;
 
   CTUI_WM_HOVER hover; /* what the pointer is on (hover.h) */
+  /* column mode: the scrollbar's column when the lines don't fit (-1:
+   * none), down the list's rows */
+  CTUI_SCROLLBAR bar;
+  int bar_col;
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_WINLIST;
 

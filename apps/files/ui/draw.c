@@ -25,8 +25,19 @@ static void dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 static void layout_panes(FILES_UI *ui, int cols) {
   ui->side_cols = cols >= 50 ? (cols >= 100 ? 20 : 16) : 0;
+  if (ui->side_cols) { /* where its splitter was dragged */
+    ui->side_cols =
+        ctui_wm_appshell_split_at(&ui->split_side, ui->side_cols, 8, cols / 2);
+  }
   int rest = cols - (ui->side_cols ? ui->side_cols + 1 : 0);
   ui->pv_cols = cols >= 70 ? rest * (cols >= 100 ? 40 : 35) / 100 : 0;
+  if (ui->pv_cols) { /* its splitter's column from the left, as dragged */
+    int table_x = ui->side_cols ? ui->side_cols + 1 : 0;
+    ui->pv_cols =
+        cols - 1 -
+        ctui_wm_appshell_split_at(&ui->split_pv, cols - 1 - ui->pv_cols,
+                                  table_x + 20, cols - 12);
+  }
   ui->table_x = ui->side_cols ? ui->side_cols + 1 : 0;
   ui->table_cols = rest - (ui->pv_cols ? ui->pv_cols + 1 : 0);
   ui->pv_x = ui->table_x + ui->table_cols + 1;

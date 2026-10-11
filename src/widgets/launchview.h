@@ -6,6 +6,7 @@
 #include "launcher/zcomp.h"
 
 #include "look/drawn.h"
+#include "widgets/scrollbar.h"
 
 #include "ctui.h"
 
@@ -51,8 +52,9 @@ typedef struct {
   int sel;      /* the selected candidate, -1 none */
   int top;      /* the first candidate on screen */
 
-  /* the last render's layout */
-  int list_row, list_rows;
+  /* the last render's layout; the list's scrollbar's column (-1: none) */
+  int list_row, list_rows, bar_col;
+  CTUI_SCROLLBAR bar;
 
   /* app icons (widgets/icon.h) by Icon= name: path NULL = not asked for
    * yet, "" = asked, no answer (yet, or none) */

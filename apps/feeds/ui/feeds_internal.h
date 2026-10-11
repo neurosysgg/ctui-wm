@@ -71,12 +71,15 @@ struct RD_LIVE; /* a services' job on its way (rd_svc.c) */
 typedef struct {
   CTUI_WM_APPSHELL *sh;
   CTUI_APP app;
+  CTUI_WM_APPSHELL_SPLIT split; /* the sidebar | the list, dragged */
   CTUI_WM_FEEDS st;
   CTUI_WM_FEEDS_NOTICE notice; /* another process's writes */
   /* the sidebar */
   struct {
     SROW *rows;
     int n, sel, top, page;
+    int bar_col; /* its scrollbar's column (-1: none; the look's only) */
+    CTUI_SCROLLBAR bar;
     char **closed; /* folded folders' names */
     int nclosed;
   } side;

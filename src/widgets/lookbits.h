@@ -45,6 +45,12 @@ void ctui_wm_look_scrollbar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                             int col, int rows, int total, int first,
                             unsigned char fg, unsigned char dim_fg,
                             unsigned char bg);
+/* the same for a list whose entries aren't a row each (cards): span of
+ * the total shown, the bar rows cells high */
+void ctui_wm_look_scrollbar_span(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                                 int row, int col, int rows, int total,
+                                 int span, int first, unsigned char fg,
+                                 unsigned char dim_fg, unsigned char bg);
 
 /* ctui_widget_puts_cut(), its text in rgb (a 24-bit fg over bg: on an
  * accent bar) when rgb isn't NULL; the columns written */

@@ -126,6 +126,46 @@ static int on_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
+int ctui_wm_appshell_split_at(const CTUI_WM_APPSHELL_SPLIT *s, int def, int lo,
+                              int hi) {
+  if (!s->at) {
+    return def;
+  }
+  return s->at < lo ? lo : s->at > hi ? hi : s->at;
+}
+
+int ctui_wm_appshell_split_mouse(CTUI_WM_APPSHELL_SPLIT *s,
+                                 const CTUI_MOUSE_EVENT_DATA *m, int x0,
+                                 int col, int row0, int row1) {
+  int on = m->col == col && m->row >= row0 && m->row < row1;
+  if (s->dragging || on) {
+    ctui_pointer_shape("ew-resize");
+  }
+  if (s->dragging) {
+    if (m->action == CTUI_MOUSE_RELEASE || m->button < 0) {
+      s->dragging = 0; /* (a release gone elsewhere: the next plain motion) */
+      return 1;
+    }
+    if (m->action == CTUI_MOUSE_MOTION && m->col - x0 != s->at) {
+      s->at = m->col - x0 > 1 ? m->col - x0 : 1;
+      return 1;
+    }
+    return m->action == CTUI_MOUSE_MOTION;
+  }
+  if (on && m->action == CTUI_MOUSE_PRESS && m->button == 0) {
+    s->dragging = 1;
+    s->at = col - x0;
+    return 1;
+  }
+  return 0;
+}
+
+void ctui_wm_appshell_relayout(CTUI_APP *app) {
+  for (int i = 0; i < app->count; i++) {
+    ctui_widget_init(app->widgets[i], app->comp);
+  }
+}
+
 void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
                             CTUI_WIDGET *owner) {
   if (sh->log_note[0]) {

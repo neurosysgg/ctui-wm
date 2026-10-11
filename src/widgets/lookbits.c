@@ -66,8 +66,16 @@ void ctui_wm_look_scrollbar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                             int col, int rows, int total, int first,
                             unsigned char fg, unsigned char dim_fg,
                             unsigned char bg) {
-  int room = total - rows;
-  if (rows <= 0 || room <= 0) {
+  ctui_wm_look_scrollbar_span(self, comp, row, col, rows, total, rows, first,
+                              fg, dim_fg, bg);
+}
+
+void ctui_wm_look_scrollbar_span(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                                 int row, int col, int rows, int total,
+                                 int span, int first, unsigned char fg,
+                                 unsigned char dim_fg, unsigned char bg) {
+  int room = total - span;
+  if (rows <= 0 || span <= 0 || room <= 0) {
     return;
   }
   first = first < 0 ? 0 : first > room ? room : first;
@@ -79,7 +87,7 @@ void ctui_wm_look_scrollbar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
     CTUI_LOOK_CONTROL d = {.kind = CTUI_LOOK_CTL_SCROLL,
                            .value = (int)at,
                            .max = total,
-                           .span = rows};
+                           .span = span};
     unsigned int id = ctui_drawn_id(&d, ctui_drawn_look(), 1, rows);
     if (id) {
       ctui_drawn_put(self, comp, row, col, id, 1, rows, bg);
@@ -87,7 +95,7 @@ void ctui_wm_look_scrollbar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
     }
   }
   int at, len;
-  ctui_scrollbar_thumb(rows, total, rows, first, &at, &len);
+  ctui_scrollbar_thumb(rows, total, span, first, &at, &len);
   for (int i = 0; i < rows; i++) {
     int thumb = i >= at && i < at + len;
     ctui_widget_puts_cut(self, comp, row + i, col,

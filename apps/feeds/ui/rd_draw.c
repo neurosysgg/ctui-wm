@@ -13,12 +13,11 @@
 #include <string.h>
 #include <time.h>
 
-static int side_width(int cols) {
+/* the sidebar's width: as its splitter (its last column) was dragged */
+static int side_width(const FEEDS_UI *ui, int cols) {
   int w = cols / 5;
-  if (cols < 60) {
-    return cols / 3;
-  }
-  return w < 22 ? 22 : w > 34 ? 34 : w;
+  w = cols < 60 ? cols / 3 : w < 22 ? 22 : w > 34 ? 34 : w;
+  return ctui_wm_appshell_split_at(&ui->split, w - 1, 10, cols / 2) + 1;
 }
 
 void ctui_wm_feeds_rd_header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -31,13 +30,13 @@ void ctui_wm_feeds_rd_header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 void ctui_wm_feeds_rd_side_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->x = 0;
   self->y = 1;
-  self->w = side_width(comp->cols);
+  self->w = side_width(self->widget_data, comp->cols);
   self->h = comp->rows > 2 ? comp->rows - 2 : 1;
 }
 
 void ctui_wm_feeds_rd_main_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   FEEDS_UI *ui = self->widget_data;
-  int sw = side_width(comp->cols);
+  int sw = side_width(self->widget_data, comp->cols);
   self->x = sw;
   self->y = 1;
   self->w = comp->cols - sw > 1 ? comp->cols - sw : 1;
@@ -206,8 +205,15 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       ctui_widget_putc(self, comp, r, w, 0x2502, st->dim_fg, st->bg);
     }
   }
+  /* more sources than fit: a scrollbar before that line */
+  ui->side.bar_col =
+      w > 8 && ctui_scrollbar_wanted(st, ui->side.n, self->h) ? --w : -1;
   ui->side.page = self->h;
   ctui_wm_feeds_rd_side_select(ui, ui->side.sel);
+  if (ui->side.bar_col >= 0) {
+    ctui_scrollbar_render(self, comp, st, 0, w, self->h, ui->side.n, self->h,
+                          ui->side.top);
+  }
   for (int r = 0; r < self->h && ui->side.top + r < ui->side.n; r++) {
     int i = ui->side.top + r;
     const SROW *sr = &ui->side.rows[i];

@@ -604,8 +604,12 @@ int ctui_wm_git_st_list_w(int w) {
   return lw < 20 ? (w < 20 ? w : 20) : lw;
 }
 
-static void st_list_render(GIT_UI *ui, CTUI_WIDGET *self,
-                           CTUI_COMPOSITOR *comp) {
+int ctui_wm_git_list_w(const GIT_UI *ui, int w) {
+  return ctui_wm_appshell_split_at(&ui->split, ctui_wm_git_st_list_w(w), 16,
+                                   w - 24 > 16 ? w - 24 : 16);
+}
+
+static void st_list_rows(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &ui->sh.style;
   ui->st_page = self->h;
   if (!ui->srow_count) {
@@ -753,8 +757,8 @@ static void track_short(const char *t, char *out, size_t cap) {
   }
 }
 
-static void branches_render(GIT_UI *ui, CTUI_WIDGET *self,
-                            CTUI_COMPOSITOR *comp) {
+static void branches_rows(GIT_UI *ui, CTUI_WIDGET *self,
+                          CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &ui->sh.style;
   ui->br_page = self->h;
   if (!ui->repo[0]) {
@@ -843,6 +847,37 @@ static void branches_render(GIT_UI *ui, CTUI_WIDGET *self,
   }
 }
 
+/* the list, a scrollbar in its last column when it's longer than its rows */
+static void st_list_render(GIT_UI *ui, CTUI_WIDGET *self,
+                           CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  CTUI_WIDGET l = *self; /* narrower beside it: still self's buffer */
+  ui->st_bar_on = self->w > 8 && ui->srow_count &&
+                  ctui_scrollbar_wanted(st, ui->srow_count, self->h);
+  l.w -= ui->st_bar_on;
+  st_list_rows(ui, &l, comp);
+  if (ui->st_bar_on) {
+    ctui_scrollbar_render(self, comp, st, 0, self->w - 1, self->h,
+                          ui->srow_count, self->h, ui->st_scroll);
+  }
+}
+
+/* the branches, the same way */
+static void branches_render(GIT_UI *ui, CTUI_WIDGET *self,
+                            CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  CTUI_WIDGET l = *self;
+  ui->br_bar_on = self->w > 8 && ui->repo[0] && ui->brow_count &&
+                  !ui->br_err[0] &&
+                  ctui_scrollbar_wanted(st, ui->brow_count, self->h);
+  l.w -= ui->br_bar_on;
+  branches_rows(ui, &l, comp);
+  if (ui->br_bar_on) {
+    ctui_scrollbar_render(self, comp, st, 0, self->w - 1, self->h,
+                          ui->brow_count, self->h, ui->br_scroll);
+  }
+}
+
 static void status_page_render(GIT_UI *ui, CTUI_WIDGET *self,
                                CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &ui->sh.style;
@@ -867,7 +902,7 @@ static void status_page_render(GIT_UI *ui, CTUI_WIDGET *self,
                          st->bg);
     return;
   }
-  int lw = ctui_wm_git_st_list_w(self->w);
+  int lw = ctui_wm_git_list_w(ui, self->w);
   CTUI_WIDGET l = *self; /* narrower: its buffer is still self's */
   l.w = lw;
   st_list_render(ui, &l, comp);

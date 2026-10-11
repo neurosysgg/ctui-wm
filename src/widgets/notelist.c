@@ -310,12 +310,27 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     }
   }
 
+  /* history longer than its room: a scrollbar in the last column, the
+   * cards a column narrower */
+  nl->bar_rows = !nl->popup_mode && self->w > 12 && self->h > 2 &&
+                         ctui_wm_notelist_height(nl, self->w - 1) > self->h - 2
+                     ? self->h - 2
+                     : 0;
+  nl->bar_span = 0;
+  self->w -= nl->bar_rows > 0;
   for (int i = nl->popup_mode ? 0 : nl->first; i < nl->count && row < self->h;
        i++) {
     if (row > (nl->popup_mode ? 0 : 2)) {
       render_separator(nl, self, comp, row++, nl->meta_fg);
     }
     row += render_card(self, comp, nl, i, row);
+    nl->bar_span++;
+  }
+  self->w += nl->bar_rows > 0;
+  if (nl->bar_rows) {
+    ctui_wm_look_scrollbar_span(self, comp, 2, self->w - 1, nl->bar_rows,
+                                nl->count, nl->bar_span, nl->first, nl->fg,
+                                nl->meta_fg, nl->bg);
   }
 }
 
@@ -361,6 +376,15 @@ static int click_of(const void *data, int row, int col, char *out, size_t cap) {
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_NOTELIST *nl = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (nl->bar_rows > 0 &&
+      (ctui_scrollbar_held(m) || ctui_widget_contains(self, m->row, m->col))) {
+    int to = ctui_scrollbar_mouse(&nl->bar, self, 2, self->w - 1, nl->bar_rows,
+                                  nl->count, nl->bar_span, nl->first, m);
+    if (to >= 0) {
+      nl->first = to;
+      return 1;
+    }
+  }
   if (ctui_wm_hover_motion(m)) { /* the hand, a button lit */
     return ctui_wm_hover_click(&nl->hover, self, m, nl, click_of);
   }

@@ -605,9 +605,30 @@ void ctui_wm_git_ghb_found(GIT_UI *ui, int pick) {
 
 /* --- drawing --- */
 
-static int split_w(int w) { return w < 60 ? 0 : ctui_wm_git_st_list_w(w); }
+static int split_w(const GIT_UI *ui, int w) {
+  return w < 60 ? 0 : ctui_wm_git_list_w(ui, w);
+}
 
+static void tree_rows(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+
+/* the tree, a scrollbar in its last column when it's longer than its
+ * rows */
 static void tree_render(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  CTUI_WIDGET l = *self; /* narrower beside it: still self's buffer */
+  ui->ghb.tree_bar_col =
+      self->w > 8 && ctui_scrollbar_wanted(st, ui->ghb.ntrows, self->h)
+          ? self->x - ui->body_w.x + self->w - 1
+          : -1;
+  l.w -= ui->ghb.tree_bar_col >= 0;
+  tree_rows(ui, &l, comp);
+  if (ui->ghb.tree_bar_col >= 0) {
+    ctui_scrollbar_render(self, comp, st, 0, self->w - 1, self->h,
+                          ui->ghb.ntrows, self->h, ui->ghb.scroll);
+  }
+}
+
+static void tree_rows(GIT_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &ui->sh.style;
   ui->ghb.tree_page = self->h;
   if (ui->ghb.sel < ui->ghb.scroll) {
@@ -747,7 +768,7 @@ void ctui_wm_git_ghb_render(GIT_UI *ui, CTUI_WIDGET *self,
     note(ui, self, comp, t, st->dim_fg);
     return;
   }
-  int lw = split_w(self->w);
+  int lw = split_w(ui, self->w);
   if (!lw) { /* narrow: the focused pane alone */
     if (ui->ghb.focus) {
       file_render(ui, self, comp);
@@ -940,7 +961,7 @@ int ctui_wm_git_ghb_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   if (!ui->ghb.tree.count) {
     return 0;
   }
-  if (ui->ghb.focus && split_w(ui->body_w.w) == 0 &&
+  if (ui->ghb.focus && split_w(ui, ui->body_w.w) == 0 &&
       kp->type == CTUI_KEY_LEFT &&
       (ui->ghb.kind != CTUI_WM_GH_SHOW_TEXT || ui->ghb.tv.hscroll == 0)) {
     ui->ghb.focus = 0; /* narrow: back to the tree */
@@ -954,7 +975,7 @@ void ctui_wm_git_ghb_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
       !ctui_widget_contains(&ui->body_w, m->row, m->col)) {
     return;
   }
-  int lw = split_w(ui->body_w.w);
+  int lw = split_w(ui, ui->body_w.w);
   int in_tree = lw ? m->col < ui->body_w.x + lw : !ui->ghb.focus;
   if (in_tree) {
     if (ui->ghb.scroll + m->row - ui->body_w.y < ui->ghb.ntrows) {
@@ -975,7 +996,23 @@ int ctui_wm_git_ghb_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   if (!ui->ghb.tree.count) {
     return 0;
   }
-  int lw = split_w(ui->body_w.w);
+  if (ui->ghb.tree_bar_col >= 0 &&
+      (ui->ghb.tree_bar.dragging ||
+       ctui_widget_contains(&ui->body_w, m->row, m->col))) {
+    int to = ctui_scrollbar_mouse(&ui->ghb.tree_bar, &ui->body_w, 0,
+                                  ui->ghb.tree_bar_col, ui->ghb.tree_page,
+                                  ui->ghb.ntrows, ui->ghb.tree_page,
+                                  ui->ghb.scroll, m);
+    if (to >= 0) { /* the cursor keeps its line of the view */
+      int sel = ui->ghb.sel + to - ui->ghb.scroll;
+      ui->ghb.sel = sel < 0                 ? 0
+                    : sel >= ui->ghb.ntrows ? ui->ghb.ntrows - 1
+                                            : sel;
+      ui->ghb.scroll = to;
+      return 1;
+    }
+  }
+  int lw = split_w(ui, ui->body_w.w);
   int in_tree = ctui_scrollbar_held(m) ? 0 /* the file's bar is held */
                 : lw                   ? m->col < ui->body_w.x + lw
                                        : !ui->ghb.focus;

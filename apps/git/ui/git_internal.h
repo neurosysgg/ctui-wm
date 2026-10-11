@@ -104,6 +104,7 @@ typedef struct {
 typedef struct {
   CTUI_WM_APPSHELL sh;
   CTUI_APP app;
+  CTUI_WM_APPSHELL_SPLIT split; /* a list | its diff or file, dragged */
   CTUI_WM_CONFIG *cfg;
   int page; /* PAGE_* */
   int page_from[PAGES], page_to[PAGES];
@@ -154,6 +155,8 @@ typedef struct {
   CTUI_WM_GIT_SUMMARY st_sum;
   SROW *srows;
   int srow_count, st_sel, st_scroll, st_page;
+  int st_bar_on; /* its scrollbar shown (the last render), in the last column */
+  CTUI_SCROLLBAR st_bar;
   CTUI_WM_GIT_JOB st_job;
   int st_loaded, st_loading, st_again;
   char st_err[512];
@@ -185,6 +188,8 @@ typedef struct {
   int ref_count;
   SROW *brows; /* sec: the kind; entry: into refs */
   int brow_count, br_sel, br_scroll, br_page;
+  int br_bar_on; /* as st_bar_on */
+  CTUI_SCROLLBAR br_bar;
   int br_loaded;
   CTUI_WM_GIT_JOB br_job, bs_job;
   int br_pending, br_again;
@@ -226,6 +231,8 @@ typedef struct {
     char pending[4096]; /* a link's path waiting for that, "" = none */
     int *trows;
     int ntrows, sel, scroll, tree_page;
+    int tree_bar_col; /* the tree's scrollbar's column (-1: none) */
+    CTUI_SCROLLBAR tree_bar;
     char find[256]; /* "" = the tree, else the files matching */
     int focus;      /* 0 the tree, 1 the file */
     int shown, fetching;
@@ -402,6 +409,8 @@ const char *ctui_wm_git_repo_cell(void *ctx, int row, int col, char *scratch,
                                   size_t cap);
 unsigned char ctui_wm_git_repo_fg(void *ctx, int row);
 int ctui_wm_git_st_list_w(int w);
+/* the same, as its splitter was dragged (ui->split) */
+int ctui_wm_git_list_w(const GIT_UI *ui, int w);
 void ctui_wm_git_body_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_git_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_git_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

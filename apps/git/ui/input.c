@@ -565,7 +565,7 @@ static int hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
       ctui_pointer_shape("pointer");
     }
   } else if (ui->page == PAGE_STATUS) {
-    if (in && m->col < ui->body_w.x + ctui_wm_git_st_list_w(ui->body_w.w) &&
+    if (in && m->col < ui->body_w.x + ctui_wm_git_list_w(ui, ui->body_w.w) &&
         ui->st_scroll + row < ui->srow_count &&
         ui->srows[ui->st_scroll + row].entry >= 0) {
       ctui_pointer_shape("pointer");
@@ -580,6 +580,18 @@ static int hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
 int ctui_wm_git_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   GIT_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  /* the splitter between a list and its diff or file, dragged: Status's,
+   * a GitHub repository's files */
+  int split_col = ui->body_w.x + ctui_wm_git_list_w(ui, ui->body_w.w);
+  int split =
+      !ui->dlg.open && !ctui_wm_git_cv_shown(ui) &&
+      ((ui->page == PAGE_STATUS && ui->repo[0] && ui->srow_count) ||
+       (ui->page == PAGE_GITHUB && ui->gh_browse && ui->body_w.w >= 60));
+  if (split &&
+      ctui_wm_appshell_split_mouse(&ui->split, m, ui->body_w.x, split_col,
+                                   ui->body_w.y, ui->body_w.y + ui->body_w.h)) {
+    return 1; /* (laid out at its next render: the widths are the render's) */
+  }
   if (ctui_wm_appshell_hovering(m) && !ctui_scrollbar_held(m)) {
     return hover(ui, m);
   }
@@ -622,6 +634,17 @@ int ctui_wm_git_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return what != CTUI_TABLE_NONE;
   }
+  if (ui->page == PAGE_BRANCHES && !ctui_wm_git_cv_shown(ui) && ui->br_bar_on) {
+    int to = ctui_scrollbar_mouse(&ui->br_bar, &ui->body_w, 0, ui->body_w.w - 1,
+                                  ui->br_page, ui->brow_count, ui->br_page,
+                                  ui->br_scroll, m);
+    if (to >= 0) { /* the selection along, to the nearest branch */
+      int by = to - ui->br_scroll;
+      ui->br_scroll = to;
+      ui->br_sel = ctui_wm_git_br_near(ui, ui->br_sel + by, by < 0 ? -1 : 1);
+      return 1;
+    }
+  }
   if (ui->page == PAGE_BRANCHES && !ctui_wm_git_cv_shown(ui)) {
     int row = m->row - ui->body_w.y;
     int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? -3
@@ -638,8 +661,19 @@ int ctui_wm_git_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return 1;
   }
+  if (ui->page == PAGE_STATUS && !ctui_wm_git_cv_shown(ui) && ui->st_bar_on) {
+    int to = ctui_scrollbar_mouse(
+        &ui->st_bar, &ui->body_w, 0, ctui_wm_git_list_w(ui, ui->body_w.w) - 1,
+        ui->st_page, ui->srow_count, ui->st_page, ui->st_scroll, m);
+    if (to >= 0) {
+      int by = to - ui->st_scroll;
+      ui->st_scroll = to;
+      ctui_wm_git_st_select(ui, ui->st_sel + by, by < 0 ? -1 : 1);
+      return 1;
+    }
+  }
   if (ui->page == PAGE_STATUS && !ctui_wm_git_cv_shown(ui)) {
-    int lw = ctui_wm_git_st_list_w(ui->body_w.w);
+    int lw = ctui_wm_git_list_w(ui, ui->body_w.w);
     int in_list = m->col < ui->body_w.x + lw;
     int row = m->row - ui->body_w.y;
     int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? -3
