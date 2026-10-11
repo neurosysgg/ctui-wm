@@ -1957,6 +1957,22 @@ line and thumb without one; ctui's ctui_scrollbar_mouse for the drag).
 The popup 44x16 -> 44x20. tests/vpn_test.c 80 -> 102; seen in a
 headless sway (hover, a search, the keys into a city's servers).
 
+Later in 196: PLAN.md checked against HISTORY / the logs / the code (an
+agent's sweep, spot-checked): the JS engine, i6b, feed sources s0-s3,
+apps-in-the-look v3, CSS w2b/w3, p4, ctui-mus's c-µdsp bump and three
+waiting items were done; their lines fixed (e6c51a6). Then **hover,
+pointer shapes and scrollbars** (the user's pick; notes/hover.md, their
+four calls: bars too, buttons lit, a faint hover bar in tables,
+splitters this round): h0 the core's pointer owner (ctui fd45d90), h1
+ctui's widgets (ctui 17a5bb6, 535b2ac), h2 the apps, h3 the zone
+widgets and plugins (src/widgets/hover.c), h4 begun (network,
+Bluetooth, devices scrollbars; `ctui_wm_look_scrollbar()`). Measured: a
+bar zone takes ~20 ms of CPU for 2000-20000 motions, a redraw ~0.12 ms.
+Tests: ctui 959 -> 982, iframes / appshell / media / bluetooth / form
+etc. here; screens vs HEAD: the WM's taskbar button lit under the
+virtual pointer (hover), a snapshot timestamp, nothing else. Left: the
+rest of h4, h5 (notes/hover.md "Built").
+
 Session 195, continued (2026-10-11): **VPN v1, the widget**
 (notes/vpn.md "v1"). VPN v0 and the leak tools committed first (make
 check clean). ctui e19464a: `CTUI_LOOK_PICTO_SHIELD` (16 and 24 px;

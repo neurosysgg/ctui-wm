@@ -567,10 +567,34 @@ int ctui_wm_batview_click(const CTUI_WM_BATVIEW *bv, int row, int col,
   return ctui_wm_batview_mouse(bv, row, col, 0, out, cap);
 }
 
+/* the pointer's shape: a brightness bar grabbed (held while dragged), a
+ * hand on what a click works, the arrow on a display's row (its wheel) */
+static void pointer(const CTUI_WM_BATVIEW *bv, const CTUI_WIDGET *self,
+                    const CTUI_MOUSE_EVENT_DATA *m) {
+  if (bv->drag_display) {
+    ctui_pointer_shape("grabbing");
+    return;
+  }
+  int row = m->row - self->y, col = m->col - self->x;
+  for (int h = 0;
+       ctui_widget_contains(self, m->row, m->col) && h < bv->hit_count; h++) {
+    const CTUI_WM_BATVIEW_HIT *hit = &bv->hits[h];
+    if (row == hit->row && col >= hit->col0 && col < hit->col1 &&
+        hit->what != CTUI_WM_BATVIEW_DISPLAY_ROW) {
+      ctui_pointer_shape(hit->what == CTUI_WM_BATVIEW_DISPLAY_BAR ? "grab"
+                                                                  : "pointer");
+    }
+  }
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_BATVIEW *bv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
   char cmd[CTUI_WM_HUBCONN_CMD_MAX];
+  if (m->action == CTUI_MOUSE_MOTION && m->button < 0) {
+    pointer(bv, self, m);
+    return 0;
+  }
   /* a drag follows the pointer outside the widget too */
   if ((m->button == 0 &&
        (m->action == CTUI_MOUSE_PRESS || m->action == CTUI_MOUSE_MOTION)) ||
@@ -580,6 +604,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       ctui_wm_hubconn_send(&bv->conn, cmd);
     }
   }
+  pointer(bv, self, m);
   int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? 1
               : m->action == CTUI_MOUSE_SCROLL_DOWN ? -1
                                                     : 0;
@@ -614,7 +639,7 @@ void ctui_wm_batview_setup(CTUI_WIDGET *self) {
   CTUI_WM_BATVIEW *bv = self->widget_data;
   bv->conn = (CTUI_WM_HUBCONN){
       .role = "battery", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(CTUI_MOUSE_TRACK_DRAG);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* drags, the pointer's shape */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&bv->conn);
 }

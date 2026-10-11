@@ -2,6 +2,7 @@
 #define CTUI_WM_WIDGETS_TABSTRIP_H
 
 #include "look/drawn.h"
+#include "widgets/hover.h"
 
 #include "ctui.h"
 #include "mux.h"
@@ -67,6 +68,7 @@ typedef struct {
   char *reported;         /* the last state sent to the supervisor */
   long adopt_until_ms;    /* an Unsplit's strip: waits for its pane till then */
   CTUI_DRAWN_UNDER under; /* the drawn tabs under the titles */
+  CTUI_WM_HOVER hover;    /* the hit under the pointer (hover.h) */
 } CTUI_WM_TABSTRIP;
 
 /* defaults for every setting above */

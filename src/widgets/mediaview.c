@@ -157,11 +157,16 @@ static int put_buttons(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     if (x + w > self->w) {
       break;
     }
-    /* in a look: a chip as wide as a pictogram */
+    /* in a look: a chip as wide as a pictogram, raised under the
+     * pointer */
+    int lit = buttons[i].enabled &&
+              ctui_wm_hover_on(&mv->hover, row, x - (i ? gap / 2 : 0),
+                               x + CTUI_DRAWN_PICTO_COLS + gap / 2);
     CTUI_LOOK_CONTROL chip = {.kind = CTUI_LOOK_CTL_CHIP,
                               .glyph = buttons[i].drawn,
-                              .flags =
-                                  buttons[i].enabled ? 0 : CTUI_LOOK_CTL_OFF};
+                              .flags = !buttons[i].enabled ? CTUI_LOOK_CTL_OFF
+                                       : lit               ? CTUI_LOOK_CTL_HOVER
+                                                           : 0};
     w = ctui_drawn_or_text(
         self, comp, row, x, &chip, CTUI_DRAWN_PICTO_COLS, buttons[i].glyph,
         self->w - x, buttons[i].enabled ? mv->button_fg : mv->dim_fg, mv->bg);
@@ -299,9 +304,17 @@ int ctui_wm_mediaview_cycle(CTUI_WM_MEDIAVIEW *mv, int delta) {
   return 1;
 }
 
+/* the click test as hover.h asks it */
+static int click_of(const void *data, int row, int col, char *out, size_t cap) {
+  return ctui_wm_mediaview_click(data, row, col, out, cap);
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_MEDIAVIEW *mv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_hover_motion(m)) { /* a button: the hand, it raised */
+    return ctui_wm_hover_click(&mv->hover, self, m, mv, click_of);
+  }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
@@ -340,7 +353,7 @@ void ctui_wm_mediaview_setup(CTUI_WIDGET *self) {
   CTUI_WM_MEDIAVIEW *mv = self->widget_data;
   mv->conn = (CTUI_WM_HUBCONN){
       .role = "media", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* hover */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_timer_register(1000, self, handle_tick);
   ctui_wm_hubconn_start(&mv->conn);

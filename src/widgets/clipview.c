@@ -502,7 +502,7 @@ void ctui_wm_clipview_setup(CTUI_WIDGET *self) {
   cv->conn = (CTUI_WM_HUBCONN){.role = cv->popup ? "clippopup" : "clipboard",
                                .widget = self,
                                .on_message = on_message};
-  ctui_mouse_enable(cv->popup);
+  ctui_mouse_enable(cv->popup ? CTUI_MOUSE_TRACK_ANY : CTUI_MOUSE_TRACK_CLICKS);
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   if (cv->popup) {
     ctui_focus_enable();

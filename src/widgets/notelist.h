@@ -4,6 +4,7 @@
 #include "base/hubconn.h"
 #include "base/kittyctl.h"
 #include "look/drawn.h"
+#include "widgets/hover.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -50,6 +51,7 @@ typedef struct {
   int have_snapshot;
   int first; /* history: index of the topmost card shown */
 
+  CTUI_WM_HOVER hover; /* what the pointer is on (hover.h) */
   CTUI_WM_HUBCONN conn;
   CTUI_WM_KITTY kitty; /* popup: the kitty hosting our os-panel */
   int panel_lines;     /* popup: the height last asked for */

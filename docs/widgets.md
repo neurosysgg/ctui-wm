@@ -20,6 +20,14 @@ when they get two or more rows. How zones and `column`/`row` work, the
 - Widgets react to the mouse only. The keyboard is not used in zones
   (the popups are the exception). The wheel scrolls lists, or does
   what the widget's section says.
+- The pointer says what a click would do (kitty's pointer shapes): a hand
+  over what a click works (a button, a chip, a row that opens or picks, a
+  bar widget that opens a popup), `grab` over a slider's bar (`grabbing`
+  while it's dragged), the I-beam over text you type in, the resize
+  arrows over the layout editor's handles. A chip or button under it is
+  raised or lit (in a look). Lists longer than their room show a
+  scrollbar in their last column (network, Bluetooth, devices, vpn);
+  dragging its thumb or clicking beside it scrolls.
 - Icons (tray, window list, tasks, launcher) are kitty images drawn as two
   text cells. They need kitty's graphics (and `rsvg-convert` for SVG
   icons, which most themes are); without an icon the widget shows text.

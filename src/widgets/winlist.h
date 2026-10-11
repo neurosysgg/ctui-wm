@@ -3,6 +3,7 @@
 
 #include "base/hubconn.h"
 #include "look/drawn.h"
+#include "widgets/hover.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -105,6 +106,7 @@ typedef struct {
   const char *zone;
   int x, y, cols, lines, xpixel, ypixel;
 
+  CTUI_WM_HOVER hover; /* what the pointer is on (hover.h) */
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_WINLIST;
 

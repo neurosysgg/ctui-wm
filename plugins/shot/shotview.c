@@ -519,6 +519,10 @@ static void place(CTUI_WIDGET *self) {
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_SHOTVIEW *v = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_widget_contains(self, m->row, m->col) &&
+      ctui_wm_shotview_hit(v, m->row - self->y, m->col - self->x) >= 0) {
+    ctui_pointer_shape("pointer"); /* a button */
+  }
   if (m->action != CTUI_MOUSE_PRESS || m->button != 0 ||
       !ctui_widget_contains(self, m->row, m->col)) {
     return 0;
@@ -579,7 +583,7 @@ static void setup(CTUI_WIDGET *self) {
   }
   v->conn = (CTUI_WM_HUBCONN){
       .role = "shot", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* the hand */
   ctui_focus_enable();
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, self, handle_key);

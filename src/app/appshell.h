@@ -144,13 +144,21 @@ int ctui_wm_appshell_bar(CTUI_WIDGET *self, int row, int col, int cols);
 
 /* a tab (95's property sheet's) under cols cells of row from col, its
  * label the caller's text: cur the one shown, raised and open to what's
- * below, the others behind it */
+ * below, the others behind it; hover: one behind it under the pointer,
+ * its face lit */
 int ctui_wm_appshell_sheet_tab(CTUI_WIDGET *self, int row, int col, int cols,
-                               int cur);
+                               int cur, int hover);
 
-/* after ctui_app_init(): mouse reports (with drags), the kitty keyboard
- * protocol (ctrl/shift+Enter), and in a popup focus reports, closing it
- * on focus loss (a focus handler registered on owner). Esc stops being
+/* a motion with no button held: only what's under the pointer follows it
+ * (hover); an app's handler asks its widgets about it -- each clears its
+ * own when the pointer is elsewhere -- and redraws only on a change */
+static inline int ctui_wm_appshell_hovering(const CTUI_MOUSE_EVENT_DATA *m) {
+  return m->action == CTUI_MOUSE_MOTION && m->button < 0;
+}
+
+/* after ctui_app_init(): mouse reports (every motion: hover), the kitty
+ * keyboard protocol (ctrl/shift+Enter), and in a popup focus reports, closing
+ * it on focus loss (a focus handler registered on owner). Esc stops being
  * ctui's quit key: apps have dialogs to cancel first. */
 void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
                             CTUI_WIDGET *owner);

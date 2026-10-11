@@ -268,9 +268,12 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     pv->accept_from = col;
     /* in a look raised buttons, the default one with 95's focus mark */
     int lw2 = ctui_utf8_width(label);
-    int raised = ctui_wm_look_button(&pv->under, self, row, col,
-                                     lw2 < w - col ? lw2 : w - col,
-                                     CTUI_LOOK_CTL_FOCUSED);
+    int raised = ctui_wm_look_button(
+        &pv->under, self, row, col, lw2 < w - col ? lw2 : w - col,
+        CTUI_LOOK_CTL_FOCUSED |
+            (ctui_wm_hover_on(&pv->hover, row, col, col + lw2)
+                 ? CTUI_LOOK_CTL_HOVER
+                 : 0));
     col += ctui_widget_puts_cut(self, comp, row, col, label, w - col,
                                 raised ? pv->fg : pv->sel_fg,
                                 raised ? pv->bg : pv->sel_bg);
@@ -279,7 +282,9 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   col += 2;
   pv->cancel_from = col;
   ctui_wm_look_button(&pv->under, self, row, col, 8 < w - col ? 8 : w - col,
-                      0); /* " Cancel " */
+                      ctui_wm_hover_on(&pv->hover, row, col, col + 8)
+                          ? CTUI_LOOK_CTL_HOVER
+                          : 0); /* " Cancel " */
   col += ctui_widget_puts_cut(self, comp, row, col, " Cancel ", w - col, pv->fg,
                               pv->bg);
   pv->cancel_to = col;
@@ -460,9 +465,35 @@ static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return what != 0;
 }
 
+/* the pointer moved, no button held: a button lit with the hand, the
+ * I-beam over a field; 1 if the lit one changed */
+static int hover(CTUI_WM_PROMPTVIEW *pv, const CTUI_WIDGET *self,
+                 const CTUI_MOUSE_EVENT_DATA *m) {
+  if (!pv->have || !ctui_widget_contains(self, m->row, m->col)) {
+    return ctui_wm_hover_follow(&pv->hover, -1, -1, 0, NULL);
+  }
+  int row = m->row - self->y, col = m->col - self->x;
+  int i = row - pv->field_row;
+  unsigned long key = 0;
+  const char *shape = NULL;
+  if (row == pv->button_row && col >= pv->accept_from && col < pv->accept_to) {
+    key = 1;
+  } else if (row == pv->button_row && col >= pv->cancel_from &&
+             col < pv->cancel_to) {
+    key = 2;
+  } else if (pv->field_row >= 0 && i >= 0 && i < pv->field_count) {
+    shape = "text";
+  }
+  return ctui_wm_hover_follow(&pv->hover, row, col, key,
+                              key ? "pointer" : shape);
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_PROMPTVIEW *pv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_hover_motion(m)) {
+    return hover(pv, self, m);
+  }
   if (m->action != CTUI_MOUSE_PRESS || m->button ||
       !ctui_widget_contains(self, m->row, m->col)) {
     return 0;
@@ -519,7 +550,7 @@ void ctui_wm_promptview_setup(CTUI_WIDGET *self) {
   pv->conn = (CTUI_WM_HUBCONN){
       .role = "prompt", .widget = self, .on_message = on_message};
   ctui_wm_kitty_from_env(&pv->kitty);
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* hover */
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, self, handle_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&pv->conn);

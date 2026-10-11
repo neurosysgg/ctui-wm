@@ -107,6 +107,7 @@ typedef struct {
   CTUI_WM_CONFIG *cfg;
   int page; /* PAGE_* */
   int page_from[PAGES], page_to[PAGES];
+  int page_hover; /* 1 + the page tab under the pointer (0: none) */
   /* the repos (repos.c), in tree order: each one followed by its
    * submodules */
   REPO *repos;
@@ -352,6 +353,9 @@ const char *ctui_wm_git_gh_shown(GIT_UI *ui);
 const char *ctui_wm_git_gh_hint(GIT_UI *ui);
 int ctui_wm_git_gh_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_git_gh_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+/* the pointer over the GitHub page, no button held: lit, its shape said;
+ * 1 if something lit changed */
+int ctui_wm_git_gh_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
 void ctui_wm_git_gh_free(GIT_UI *ui);
 void ctui_wm_git_gh_web(GIT_UI *ui, const char *url);
 
@@ -366,6 +370,8 @@ void ctui_wm_git_ghb_right(GIT_UI *ui, char *out, size_t cap);
 const char *ctui_wm_git_ghb_hint(GIT_UI *ui);
 int ctui_wm_git_ghb_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_git_ghb_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+/* the same over a repository's files: a row, a link a hand */
+void ctui_wm_git_ghb_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
 
 /* memclone.c */
 void ctui_wm_git_mem_sweep(GIT_UI *ui);

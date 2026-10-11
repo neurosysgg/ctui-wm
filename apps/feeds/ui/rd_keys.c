@@ -509,9 +509,41 @@ int ctui_wm_feeds_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return ui->focus == FOCUS_SIDE ? side_key(ui, kp) : list_key(ui, kp);
 }
 
+/* the pointer moved, no button held: what's under it lit and its shape
+ * said (sources, links a hand); 1 if something lit changed */
+static int hover(FEEDS_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (ui->dlg.box.open) {
+    return ctui_dialog_mouse(&ui->dlg.box, m) != CTUI_DIALOG_NONE;
+  }
+  int changed = 0;
+  if (ctui_widget_contains(&ui->side_w, m->row, m->col) &&
+      ui->side.top + m->row - ui->side_w.y < ui->side.n) {
+    ctui_pointer_shape("pointer"); /* a source, a folder */
+  }
+  if (ui->svc.preview || (!ui->view && (ui->src_kind == SRC_SERVICES ||
+                                        ui->src_kind == SRC_LIST))) {
+    changed |= ctui_table_mouse(&ui->svc.tab, &ui->svc.tab_area, m) ==
+               CTUI_TABLE_HOVER;
+  } else if (!ui->view && ui->nrefs) {
+    changed |= ctui_table_mouse(&ui->list, &ui->main_w, m) == CTUI_TABLE_HOVER;
+  } else if (ui->view && ui->mv_area.w > 0) {
+    if (ui->view_page) {
+      changed |= ctui_wm_webview_hover(&ui->wv, &ui->mv_area, m);
+    } else if (ctui_widget_contains(&ui->mv_area, m->row, m->col) &&
+               ctui_wm_markup_view_link_at(&ui->item.view, &ui->mv_area, m->row,
+                                           m->col) >= 0) {
+      ctui_pointer_shape("pointer");
+    }
+  }
+  return changed;
+}
+
 int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   FEEDS_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_appshell_hovering(m) && !ctui_scrollbar_held(m)) {
+    return hover(ui, m);
+  }
   if (ui->dlg.box.open) {
     int what = ctui_dialog_mouse(&ui->dlg.box, m);
     if (what == CTUI_DIALOG_CHOSEN || what == CTUI_DIALOG_CANCEL) {

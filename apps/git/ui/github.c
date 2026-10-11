@@ -418,6 +418,23 @@ int ctui_wm_git_gh_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   return what != CTUI_TABLE_NONE;
 }
 
+int ctui_wm_git_gh_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (ui->gh_browse) {
+    ctui_wm_git_ghb_hover(ui, m);
+    return 0;
+  }
+  if (ui->gh_card && selected(ui)) {
+    if (ctui_widget_contains(&ui->body_w, m->row, m->col) &&
+        ctui_wm_markup_view_link_at(&ctui_wm_git_web_card(ui)->view,
+                                    &ui->body_w, m->row, m->col) >= 0) {
+      ctui_pointer_shape("pointer");
+    }
+    return 0;
+  }
+  return ui->gh.count &&
+         ctui_table_mouse(&ui->gh_table, &ui->body_w, m) == CTUI_TABLE_HOVER;
+}
+
 int ctui_wm_git_gh_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   if (ui->gh_browse) {
     return ctui_wm_git_ghb_mouse(ui, m);

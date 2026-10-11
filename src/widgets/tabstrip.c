@@ -326,10 +326,22 @@ static int look_item(CTUI_WM_TABSTRIP *ts, CTUI_WIDGET *self,
         .span = w,
         .under = CTUI_LOOK_CTL_TINT | (uint32_t)face[0] << 16 |
                  (uint32_t)face[1] << 8 | face[2]};
+    if (!on && ctui_wm_hover_on(&ts->hover, row, col, col + w)) {
+      /* one behind the sheet under the pointer: its face lit, a third of
+       * the way to the highlight */
+      const unsigned char *hi = l->color[CTUI_LOOK_HIGHLIGHT];
+      c.under = CTUI_LOOK_CTL_TINT;
+      for (int k = 0; k < 3; k++) {
+        c.under |= (uint32_t)(face[k] + (hi[k] - face[k]) / 3) << (16 - 8 * k);
+      }
+    }
     ok = ctui_drawn_under(&ts->under, self, row, col, &c, w);
     role = on ? CTUI_LOOK_TEXT : CTUI_LOOK_DISABLED;
   } else if (it->kind == ITEM_PLUS) {
-    ok = ctui_wm_look_button(&ts->under, self, row, col, w, 0);
+    ok = ctui_wm_look_button(&ts->under, self, row, col, w,
+                             ctui_wm_hover_on(&ts->hover, row, col, col + w)
+                                 ? CTUI_LOOK_CTL_HOVER
+                                 : 0);
     role = CTUI_LOOK_TEXT;
   }
   if (ok) {
@@ -749,9 +761,31 @@ static void tab_menu(CTUI_WM_TABSTRIP *ts, CTUI_WIDGET *self, int tab_id,
   free(b.s);
 }
 
+/* the pointer moved, no button held: the hand over a tab, a pane, a
+ * header, +, the one under it lit; 1 if that changed */
+static int hover(CTUI_WM_TABSTRIP *ts, CTUI_WIDGET *self,
+                 const CTUI_MOUSE_EVENT_DATA *m) {
+  if (!ts->in_kitty || !ctui_widget_contains(self, m->row, m->col)) {
+    return ctui_wm_hover_follow(&ts->hover, -1, -1, 0, NULL);
+  }
+  int row = m->row - self->y, col = m->col - self->x;
+  unsigned long key = 0;
+  for (int i = 0; i < ts->hit_count && !key; i++) {
+    if (row == ts->hits[i].row && col >= ts->hits[i].col0 &&
+        col < ts->hits[i].col1) {
+      key = (unsigned long)i + 1;
+    }
+  }
+  return ctui_wm_hover_follow(&ts->hover, row, col, key,
+                              key ? "pointer" : NULL);
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_TABSTRIP *ts = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_hover_motion(m)) {
+    return hover(ts, self, m);
+  }
   if (!ts->in_kitty || !ts->mux.tab_count ||
       !ctui_widget_contains(self, m->row, m->col)) {
     return 0;
@@ -862,7 +896,7 @@ void ctui_wm_tabstrip_setup(CTUI_WIDGET *self) {
     sigaction(SIGUSR1, &sa, NULL);
     ctui_io_watch(ts->pipe_rd, CTUI_IO_READ, self, handle_nudge);
   }
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* hover */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_event_register("terminal", CTUI_RESIZE_EVENT, self, handle_resize);
 

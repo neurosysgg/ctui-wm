@@ -177,6 +177,15 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
+  if (m->action == CTUI_MOUSE_MOTION) { /* an item under it: the hand */
+    if (m->button < 0 &&
+        ctui_wm_traybar_click(tb, m->col - self->x, CTUI_MOUSE_PRESS, 0, cmd,
+                              sizeof cmd)) {
+      ctui_pointer_shape("pointer");
+    }
+    return 0;
+  }
   struct winsize ws;
   if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
     tb->cols = ws.ws_col;
@@ -184,7 +193,6 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     tb->xpixel = ws.ws_xpixel;
     tb->ypixel = ws.ws_ypixel;
   }
-  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   if (ctui_wm_traybar_click(tb, m->col - self->x, m->action, m->button, cmd,
                             sizeof cmd)) {
     ctui_wm_hubconn_send(&tb->conn, cmd);
@@ -205,7 +213,7 @@ void ctui_wm_traybar_setup(CTUI_WIDGET *self) {
   CTUI_WM_TRAYBAR *tb = self->widget_data;
   tb->conn = (CTUI_WM_HUBCONN){
       .role = "tray", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* the hand over an item */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&tb->conn);
 }

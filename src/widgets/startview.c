@@ -68,6 +68,11 @@ int ctui_wm_startview_click(const CTUI_WM_STARTVIEW *sv, int col, char *out,
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_STARTVIEW *sv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
+  if (ctui_widget_contains(self, m->row, m->col) &&
+      ctui_wm_startview_click(sv, m->col - self->x, cmd, sizeof cmd)) {
+    ctui_pointer_shape("pointer");
+  }
   if (!ctui_widget_contains(self, m->row, m->col) ||
       m->action != CTUI_MOUSE_PRESS || m->button != 0) {
     return 0;
@@ -79,7 +84,6 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     sv->xpixel = ws.ws_xpixel;
     sv->ypixel = ws.ws_ypixel;
   }
-  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   if (ctui_wm_startview_click(sv, m->col - self->x, cmd, sizeof cmd)) {
     ctui_wm_hubconn_send(&sv->conn, cmd);
   }
@@ -99,7 +103,7 @@ void ctui_wm_startview_setup(CTUI_WIDGET *self) {
   CTUI_WM_STARTVIEW *sv = self->widget_data;
   sv->conn = (CTUI_WM_HUBCONN){
       .role = "start", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* the hand over it */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&sv->conn);
 }

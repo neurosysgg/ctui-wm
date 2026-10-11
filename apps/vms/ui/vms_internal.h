@@ -122,8 +122,9 @@ typedef struct {
   char viewer[1024];
   int page;                             /* PAGE_* */
   int page_from[PAGES], page_to[PAGES]; /* the tabs' cells */
-  int view;                             /* VIEW_*: the machines page's */
-  int oview;                            /* OVIEW_*: the other pages' */
+  int page_hover; /* 1 + the tab under the pointer (0: none) */
+  int view;       /* VIEW_*: the machines page's */
+  int oview;      /* OVIEW_*: the other pages' */
   struct {
     CTUI_WM_VMS_SNAP *list;
     int count;

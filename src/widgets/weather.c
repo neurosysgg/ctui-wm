@@ -941,6 +941,9 @@ static int handle_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_WEATHER *w = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_widget_contains(self, m->row, m->col)) {
+    ctui_pointer_shape("pointer"); /* a click fetches it again */
+  }
   if (m->action != CTUI_MOUSE_PRESS || m->button != 0 ||
       !ctui_widget_contains(self, m->row, m->col)) {
     return 0;
@@ -952,7 +955,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 void ctui_wm_weather_setup(CTUI_WIDGET *self) {
   CTUI_WM_WEATHER *w = self->widget_data;
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* the hand over it */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   w->timer = ctui_timer_register(CTUI_WM_WEATHER_TICK_MS, self, handle_tick);
   start_fetch(self);

@@ -1,5 +1,7 @@
 #include "widgets/lookbits.h"
 
+#include "widgets/scrollbar.h"
+
 static int under(CTUI_DRAWN_UNDER *u, const CTUI_WIDGET *self, int row, int col,
                  const CTUI_LOOK_CONTROL *c, int cols) {
   return ctui_drawn_on() && row >= 0 && row < self->h && cols > 0 &&
@@ -45,6 +47,53 @@ int ctui_wm_look_button(CTUI_DRAWN_UNDER *u, const CTUI_WIDGET *self, int row,
                         int col, int cols, unsigned flags) {
   CTUI_LOOK_CONTROL button = {.kind = CTUI_LOOK_CTL_BUTTON, .flags = flags};
   return under(u, self, row, col, &button, cols);
+}
+
+void ctui_wm_look_end_chip(const CTUI_WM_HOVER *h, CTUI_WIDGET *self,
+                           CTUI_COMPOSITOR *comp, int row, CTUI_LOOK_GLYPH g,
+                           const char *text, unsigned char fg,
+                           unsigned char bg) {
+  int col = self->w - CTUI_DRAWN_PICTO_COLS;
+  unsigned flags =
+      ctui_wm_hover_on(h, row, col, self->w) ? CTUI_LOOK_CTL_HOVER : 0;
+  if (col < 0 || !ctui_drawn_chip(self, comp, row, col, g, flags, NULL,
+                                  CTUI_DRAWN_PICTO_COLS, fg, bg)) {
+    ctui_widget_puts_cut(self, comp, row, self->w - 1, text, 1, fg, bg);
+  }
+}
+
+void ctui_wm_look_scrollbar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                            int col, int rows, int total, int first,
+                            unsigned char fg, unsigned char dim_fg,
+                            unsigned char bg) {
+  int room = total - rows;
+  if (rows <= 0 || room <= 0) {
+    return;
+  }
+  first = first < 0 ? 0 : first > room ? room : first;
+  if (ctui_drawn_on()) {
+    long long steps = rows * 4LL, at = first;
+    if (room > steps) {
+      at = (at * steps + room / 2) / room * room / steps;
+    }
+    CTUI_LOOK_CONTROL d = {.kind = CTUI_LOOK_CTL_SCROLL,
+                           .value = (int)at,
+                           .max = total,
+                           .span = rows};
+    unsigned int id = ctui_drawn_id(&d, ctui_drawn_look(), 1, rows);
+    if (id) {
+      ctui_drawn_put(self, comp, row, col, id, 1, rows, bg);
+      return;
+    }
+  }
+  int at, len;
+  ctui_scrollbar_thumb(rows, total, rows, first, &at, &len);
+  for (int i = 0; i < rows; i++) {
+    int thumb = i >= at && i < at + len;
+    ctui_widget_puts_cut(self, comp, row + i, col,
+                         thumb ? "\xe2\x94\x83" : "\xe2\x94\x82", 1,
+                         thumb ? fg : dim_fg, bg); /* ┃ │ */
+  }
 }
 
 int ctui_wm_look_puts_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,

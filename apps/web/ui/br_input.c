@@ -392,6 +392,26 @@ static void tb_act(WEB_UI *ui, int b) {
 
 /* the drawn chrome's toolbar: a button held down and let go over it (as
  * 95's), the field clicked into */
+/* the toolbar button under the pointer lit (an enabled one, with the
+ * hand), the address bar's I-beam; 1 if the lit one changed */
+static int chrome_hover(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  int in = ctui_wm_web_br_chrome(ui->bar_w.w) &&
+           ctui_widget_contains(&ui->bar_w, m->row, m->col);
+  int row = m->row - ui->bar_w.y - MENU_ROWS, col = m->col - ui->bar_w.x;
+  int b = in && row >= 0 && row < TB_ROWS && col < TBS * TB_COLS ? col / TB_COLS
+                                                                 : -1;
+  int lit = b >= 0 && ctui_wm_web_br_tb_enabled(ui, b) ? b + 1 : 0;
+  if (lit) {
+    ctui_pointer_shape("pointer");
+  } else if (in && row == TB_ROWS && col > LOC_COL &&
+             col < ui->bar_w.w - ctui_wm_web_br_throb_cols() - 1) {
+    ctui_pointer_shape("text");
+  }
+  int changed = lit != ui->tb_hover;
+  ui->tb_hover = lit;
+  return changed;
+}
+
 static int chrome_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   int row = m->row - ui->bar_w.y - MENU_ROWS, col = m->col - ui->bar_w.x;
   int b = row >= 0 && row < TB_ROWS && col < TBS * TB_COLS ? col / TB_COLS : -1;
@@ -456,6 +476,11 @@ int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   }
   if (ctui_wm_web_br_tabs_mouse(ui, m)) {
+    return 1;
+  }
+  if (ctui_wm_appshell_hovering(m) && chrome_hover(ui, m)) {
+    /* the lit button changed: a redraw (the page's link followed too) */
+    ctui_wm_webview_hover(ui->wv, &ui->page_w, m);
     return 1;
   }
   if (ui->editing == EDIT_INFIELD && m->action == CTUI_MOUSE_PRESS) {

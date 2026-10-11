@@ -4,6 +4,7 @@
 #include "widgets/devview.h"
 
 #include "look/drawn.h"
+#include "widgets/lookbits.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -129,10 +130,11 @@ static void render_volume(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                    dv->bg);
   int end = self->w;
   if (v->busy || v->removable || v->mounted) {
-    ctui_drawn_end_chip(self, comp, row,
-                        v->busy ? CTUI_LOOK_GLYPH_BUSY : CTUI_LOOK_GLYPH_EJECT,
-                        v->busy ? GLYPH_BUSY : GLYPH_EJECT,
-                        v->busy ? dv->warn_fg : dv->fg, dv->bg);
+    ctui_wm_look_end_chip(&dv->hover, self, comp, row,
+                          v->busy ? CTUI_LOOK_GLYPH_BUSY
+                                  : CTUI_LOOK_GLYPH_EJECT,
+                          v->busy ? GLYPH_BUSY : GLYPH_EJECT,
+                          v->busy ? dv->warn_fg : dv->fg, dv->bg);
     if (!v->busy) {
       add_hit(dv, row, self->w - 2, self->w, CTUI_WM_DEVVIEW_REMOVE, i);
     }
@@ -155,6 +157,7 @@ static void render_volume(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 void ctui_wm_devview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_DEVVIEW *dv = self->widget_data;
   dv->hit_count = 0;
+  dv->bar_rows = 0;
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
@@ -168,8 +171,18 @@ void ctui_wm_devview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   int row = 0;
+  /* more than fit: a scrollbar in the last column, the rows beside it */
+  int rows = self->h - row;
+  dv->bar_row = row;
+  dv->bar_rows = dv->count > rows && self->w > 12 ? rows : 0;
+  self->w -= dv->bar_rows > 0;
   for (int i = dv->first; i < dv->count && row < self->h; i++) {
     render_volume(self, comp, dv, row++, i);
+  }
+  self->w += dv->bar_rows > 0;
+  if (dv->bar_rows) {
+    ctui_wm_look_scrollbar(self, comp, dv->bar_row, self->w - 1, dv->bar_rows,
+                           dv->count, dv->first, dv->fg, dv->dim_fg, dv->bg);
   }
 }
 
@@ -202,9 +215,28 @@ int ctui_wm_devview_click(const CTUI_WM_DEVVIEW *dv, int row, int col,
   return 0;
 }
 
+/* the click test as hover.h asks it */
+static int click_of(const void *data, int row, int col, char *out, size_t cap) {
+  return ctui_wm_devview_click(data, row, col, 0, out, cap);
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_DEVVIEW *dv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (dv->bar_rows > 0 &&
+      (ctui_scrollbar_held(m) || ctui_widget_contains(self, m->row, m->col))) {
+    int to = ctui_scrollbar_mouse(&dv->bar, self, dv->bar_row, self->w - 1,
+                                  dv->bar_rows, dv->count, dv->bar_rows,
+                                  dv->first, m);
+    if (to >= 0) {
+      dv->first = to;
+      return 1;
+    }
+  }
+  if (ctui_wm_hover_motion(m)) { /* the popup's form: the hand, a chip lit */
+    return self->h >= 2 &&
+           ctui_wm_hover_click(&dv->hover, self, m, dv, click_of);
+  }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
@@ -241,7 +273,7 @@ void ctui_wm_devview_setup(CTUI_WIDGET *self) {
   CTUI_WM_DEVVIEW *dv = self->widget_data;
   dv->conn = (CTUI_WM_HUBCONN){
       .role = "devices", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* hover */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&dv->conn);
 }

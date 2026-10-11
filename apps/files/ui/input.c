@@ -389,9 +389,57 @@ static int in(const CTUI_WIDGET *w, const CTUI_MOUSE_EVENT_DATA *m) {
  * the press can start a drag instead (the terminal's drag and drop, which
  * then keeps the release); -1 = none */
 
+/* the status line's text fields under the pointer: the filter, a save's
+ * name (draw.c lays them out) */
+static int in_field(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (!in(&ui->status_w, m)) {
+    return 0;
+  }
+  int col = m->col - ui->status_w.x;
+  if (ui->choose == CTUI_WM_FILES_CHOOSE_SAVE) {
+    int room = ui->accept_x - 2, ew = room / 2 > 12 ? room / 2 : 12;
+    return col >= 7 && col < 7 + ew;
+  }
+  return (ui->focus == FOCUS_FILTER || ui->dir.filter[0]) && col >= 3 &&
+         col < 3 + ui->status_w.w / 2;
+}
+
+/* the pointer moved, no button held: what's under it lit and its shape
+ * said; 1 if something lit changed */
+static int hover(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (ui->dlg.open) {
+    return ctui_dialog_mouse(&ui->dlg, m) != CTUI_DIALOG_NONE;
+  }
+  int changed = ctui_tabs_mouse(&ui->side, &ui->side_w, m) == CTUI_TABS_HOVER;
+  changed |= ctui_table_mouse(&ui->table, &ui->table_w, m) == CTUI_TABLE_HOVER;
+  int tab = tab_rows(ui) && m->row == ui->oy + 1
+                ? ctui_wm_files_ui_tab_at(ui, m->col - ui->ox)
+                : -1;
+  if (tab >= 0 && tab <= ui->tab_count) {
+    ctui_pointer_shape("pointer"); /* a tab, or + */
+  }
+  int lit = tab >= 0 && tab < ui->tab_count ? tab + 1 : 0;
+  changed |= lit != ui->tab_hover;
+  ui->tab_hover = lit;
+  if (ui->md.doc && in(&ui->text_w, m) &&
+      ctui_wm_markup_view_link_at(&ui->md, &ui->text_w, m->row, m->col) >= 0) {
+    ctui_pointer_shape("pointer");
+  }
+  if (in_field(ui, m)) {
+    ctui_pointer_shape("text");
+  } else if (ui->choose && in(&ui->status_w, m) && ui->accept_x >= 0 &&
+             m->col - ui->status_w.x >= ui->accept_x) {
+    ctui_pointer_shape("pointer"); /* accept, Cancel */
+  }
+  return changed;
+}
+
 static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   FILES_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_appshell_hovering(m) && !ctui_scrollbar_held(m)) {
+    return hover(ui, m);
+  }
   if (ui->dlg.open) {
     int what = ctui_dialog_mouse(&ui->dlg, m);
     if (what == CTUI_DIALOG_CHOSEN || what == CTUI_DIALOG_CANCEL) {

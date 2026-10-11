@@ -276,6 +276,9 @@ void ctui_wm_vmsbar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* a click: ctui-vms in a tab (the hub's "app" command) */
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_widget_contains(self, m->row, m->col)) {
+    ctui_pointer_shape("pointer"); /* a click opens ctui-vms */
+  }
   if (m->action != CTUI_MOUSE_PRESS || m->button != 0 ||
       !ctui_widget_contains(self, m->row, m->col)) {
     return 0;
@@ -294,7 +297,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 static void setup(CTUI_WIDGET *self) {
   CTUI_WM_VMSBAR *b = self->widget_data;
-  ctui_mouse_enable(CTUI_MOUSE_TRACK_CLICKS);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* the hand */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   host_sample(b);
   b->timer = ctui_timer_register(50, self, on_timer); /* the first look */

@@ -2,6 +2,8 @@
 #define CTUI_WM_DEVVIEW_H
 
 #include "base/hubconn.h"
+#include "widgets/hover.h"
+#include "widgets/scrollbar.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -51,6 +53,11 @@ typedef struct {
 
   CTUI_WM_DEVVIEW_HIT hits[CTUI_WM_DEVVIEW_MAX_HITS];
   int hit_count;
+  CTUI_WM_HOVER hover; /* what the pointer is on (hover.h) */
+  /* the list's scrollbar when it doesn't fit: its rows from bar_row (0:
+   * none shown), in the last column */
+  CTUI_SCROLLBAR bar;
+  int bar_row, bar_rows;
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_DEVVIEW;
 

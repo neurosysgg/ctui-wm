@@ -443,9 +443,34 @@ int ctui_wm_wizview_key(CTUI_WM_WIZVIEW *v, int type, uint32_t ch, char *out,
 
 /* --- the widget --- */
 
+/* the pointer's shape: a bar grabbed (held while dragged), a hand on
+ * what a click works */
+static void pointer(const CTUI_WM_WIZVIEW *v, const CTUI_WIDGET *self,
+                    const CTUI_MOUSE_EVENT_DATA *m) {
+  if (v->dragging) {
+    ctui_pointer_shape("grabbing");
+    return;
+  }
+  int row = m->row - self->y, col = m->col - self->x;
+  for (int h = 0;
+       ctui_widget_contains(self, m->row, m->col) && h < v->hit_count; h++) {
+    const CTUI_WM_WIZVIEW_HIT *hit = &v->hits[h];
+    if (row == hit->row && col >= hit->col0 && col < hit->col1) {
+      ctui_pointer_shape(hit->what == CTUI_WM_WIZVIEW_DIM ||
+                                 hit->what == CTUI_WM_WIZVIEW_TEMP
+                             ? "grab"
+                             : "pointer");
+    }
+  }
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_WIZVIEW *v = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  pointer(v, self, m);
+  if (m->action == CTUI_MOUSE_MOTION && m->button < 0) {
+    return 0; /* hover: the shape alone */
+  }
   int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? 1
               : m->action == CTUI_MOUSE_SCROLL_DOWN ? -1
                                                     : 0;
@@ -490,7 +515,7 @@ static void setup(CTUI_WIDGET *self) {
   CTUI_WM_WIZVIEW *v = self->widget_data;
   v->conn = (CTUI_WM_HUBCONN){
       .role = "battery", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(CTUI_MOUSE_TRACK_DRAG);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* drags, the pointer's shape */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, self, handle_key);
   ctui_wm_hubconn_start(&v->conn);

@@ -81,7 +81,9 @@ pointer for throughout our apps/widgets or any sort of feedback on
 hover"). Surveyed, planned: notes/hover.md (h0 the core's pointer
 owner, h1 ctui's widgets, h2 the apps, h3 the zone widgets, h4
 scrollbars, h5 draggable splitters; the user's four calls in: bars
-too, buttons lit, a faint hover bar in tables, h5 this round). Next: h0.
+too, buttons lit, a faint hover bar in tables, h5 this round). h0-h3
+built (session 196), h4 begun; next: the rest of h4 (notes/hover.md
+"Built": what's left), then h5.
 
 **Next feature: Mullvad in the shell** (notes/vpn.md, agreed with the
 user in session 193). v0, the service, built (session 194); v1, the

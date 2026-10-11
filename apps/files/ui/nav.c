@@ -133,7 +133,8 @@ void ctui_wm_files_ui_tabs_draw(FILES_UI *ui, CTUI_WIDGET *self,
       break;
     }
     int cur = i == ui->tab_cur;
-    if (look && ctui_wm_appshell_sheet_tab(self, 1, x, w + 1, cur)) {
+    if (look && ctui_wm_appshell_sheet_tab(self, 1, x, w + 1, cur,
+                                           ui->tab_hover == i + 1)) {
       ctui_widget_puts(self, comp, 1, x, label, st->fg, st->bg);
     } else {
       ctui_widget_puts(self, comp, 1, x, label, cur ? st->sel_fg : st->fg,

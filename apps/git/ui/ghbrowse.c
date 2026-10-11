@@ -949,6 +949,28 @@ int ctui_wm_git_ghb_key(GIT_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   return ui->ghb.focus ? file_key(ui, kp) : tree_key(ui, kp);
 }
 
+void ctui_wm_git_ghb_hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (!ui->ghb.tree.count ||
+      !ctui_widget_contains(&ui->body_w, m->row, m->col)) {
+    return;
+  }
+  int lw = split_w(ui->body_w.w);
+  int in_tree = lw ? m->col < ui->body_w.x + lw : !ui->ghb.focus;
+  if (in_tree) {
+    if (ui->ghb.scroll + m->row - ui->body_w.y < ui->ghb.ntrows) {
+      ctui_pointer_shape("pointer"); /* a file, a folder */
+    }
+    return;
+  }
+  CTUI_WIDGET f = lw ? right_of(&ui->body_w, lw + 1) : ui->body_w;
+  if ((ui->ghb.kind == CTUI_WM_GH_SHOW_MD ||
+       ui->ghb.kind == CTUI_WM_GH_SHOW_HTML) &&
+      ctui_wm_markup_view_link_at(&ctui_wm_git_web_readme(ui)->view, &f, m->row,
+                                  m->col) >= 0) {
+    ctui_pointer_shape("pointer");
+  }
+}
+
 int ctui_wm_git_ghb_mouse(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   if (!ui->ghb.tree.count) {
     return 0;

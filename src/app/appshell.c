@@ -143,7 +143,7 @@ void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
   if (ctui_drawn_on()) {
     ctui_wm_appshell_under_hooks(sh, app);
   }
-  ctui_mouse_enable(CTUI_MOUSE_TRACK_DRAG);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* hover (notes/hover.md) */
   ctui_kitty_keys_enable();
   if (sh->popup) {
     ctui_focus_enable();

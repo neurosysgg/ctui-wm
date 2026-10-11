@@ -163,7 +163,8 @@ static void bar_render_chrome(WEB_UI *ui, CTUI_WIDGET *self,
         .value = 1,
         .max = TB_ROWS,
         .flags = (on ? 0u : CTUI_LOOK_CTL_OFF) |
-                 (ui->pressed == b ? CTUI_LOOK_CTL_PRESSED : 0u),
+                 (ui->pressed == b ? CTUI_LOOK_CTL_PRESSED : 0u) |
+                 (on && ui->tb_hover == b + 1 ? CTUI_LOOK_CTL_HOVER : 0u),
         .tint = b == TB_STOP ? CTUI_LOOK_CTL_TINT | STOP_RED : 0};
     int lw = ctui_utf8_width(labels[b]);
     ctui_widget_puts_cell(self, comp, R + 1, col + (TB_COLS - lw) / 2,

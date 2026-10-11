@@ -97,7 +97,8 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     int w = ctui_utf8_width(tab);
     ui->page_from[p] = self->x + x;
     if (look && x + w <= self->w &&
-        ctui_wm_appshell_sheet_tab(self, 0, x, w, cur)) {
+        ctui_wm_appshell_sheet_tab(self, 0, x, w, cur,
+                                   ui->page_hover == p + 1)) {
       ctui_widget_puts_cut(self, comp, 0, x, tab, self->w - x, st->fg, st->bg);
     } else {
       ctui_widget_puts_cut(self, comp, 0, x, tab, self->w - x,

@@ -687,6 +687,9 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
+  if (m->row == self->y) {
+    ctui_pointer_shape("text"); /* the query */
+  }
   int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? 1
               : m->action == CTUI_MOUSE_SCROLL_DOWN ? -1
                                                     : 0;
@@ -756,7 +759,7 @@ void ctui_wm_launchview_setup(CTUI_WIDGET *self) {
       lv->zsh_watch = ctui_io_watch(lv->zsh.fd, CTUI_IO_READ, self, handle_zsh);
     }
   }
-  ctui_mouse_enable(1);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY);
   ctui_focus_enable();
   /* shift/ctrl+Enter only differ from Enter under kitty's protocol */
   ctui_kitty_keys_enable();

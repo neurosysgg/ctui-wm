@@ -628,6 +628,13 @@ int ctui_wm_editor_mouse(CTUI_WM_EDITOR *e, const CTUI_WIDGET *self,
   }
   int r = e->top + m->row - self->y;
   int c = m->col - self->x;
+  if (e->dragging && m->action == CTUI_MOUSE_MOTION && m->button < 0) {
+    e->dragging = 0; /* its release went somewhere else */
+  }
+  if (ctui_widget_contains(self, m->row, m->col) &&
+      m->col < self->x + self->w - (e->bar_shown ? 1 : 0)) {
+    ctui_pointer_shape("text");
+  }
   if (e->dragging) {
     if (m->action == CTUI_MOUSE_MOTION) {
       if (m->row < self->y && e->top > 0) {

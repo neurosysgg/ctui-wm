@@ -233,7 +233,11 @@ static int render_card(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
         break;
       }
       if (row < self->h) {
-        int raised = ctui_wm_look_button(&nl->under, self, row, col, lw, 0);
+        int raised =
+            ctui_wm_look_button(&nl->under, self, row, col, lw,
+                                ctui_wm_hover_on(&nl->hover, row, col, col + lw)
+                                    ? CTUI_LOOK_CTL_HOVER
+                                    : 0);
         ctui_widget_puts(self, comp, row, col, label,
                          raised ? nl->fg : nl->button_fg,
                          raised ? nl->bg : nl->button_bg);
@@ -290,8 +294,11 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       static const char clear[] = " clear ";
       nl->clear_col0 = self->w - (int)(sizeof clear - 1);
       nl->clear_col1 = self->w;
-      int raised = ctui_wm_look_button(&nl->under, self, 0, nl->clear_col0,
-                                       (int)(sizeof clear - 1), 0);
+      int raised = ctui_wm_look_button(
+          &nl->under, self, 0, nl->clear_col0, (int)(sizeof clear - 1),
+          ctui_wm_hover_on(&nl->hover, 0, nl->clear_col0, nl->clear_col1)
+              ? CTUI_LOOK_CTL_HOVER
+              : 0);
       ctui_widget_puts(self, comp, 0, nl->clear_col0, clear,
                        raised ? nl->fg : nl->button_fg,
                        raised ? nl->bg : nl->button_bg);
@@ -346,9 +353,17 @@ int ctui_wm_notelist_click(const CTUI_WM_NOTELIST *nl, int row, int col,
   return 0;
 }
 
+/* the click test as hover.h asks it (a left click's) */
+static int click_of(const void *data, int row, int col, char *out, size_t cap) {
+  return ctui_wm_notelist_click(data, row, col, 0, out, cap);
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_NOTELIST *nl = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_hover_motion(m)) { /* the hand, a button lit */
+    return ctui_wm_hover_click(&nl->hover, self, m, nl, click_of);
+  }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
@@ -430,7 +445,7 @@ void ctui_wm_notelist_setup(CTUI_WIDGET *self) {
   if (nl->popup_mode) {
     ctui_wm_kitty_from_env(&nl->kitty);
   }
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* hover */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&nl->conn);
   if (nl->popup_mode && !ctui_wm_hubconn_connected(&nl->conn)) {

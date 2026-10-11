@@ -263,6 +263,31 @@ static int accent_bar(CTUI_WIDGET *self, int row, int col, int cols, int all,
   return 1;
 }
 
+/* the role's colour moved part of the way (num / den) to another's, as a
+ * control's tint */
+static uint32_t mix(int role, int to, int num, int den) {
+  const unsigned char *a = ctui_drawn_look()->color[role];
+  const unsigned char *b = ctui_drawn_look()->color[to];
+  uint32_t c = CTUI_LOOK_CTL_TINT;
+  for (int i = 0; i < 3; i++) {
+    c |= (uint32_t)(a[i] + (b[i] - a[i]) * num / den) << (16 - 8 * i);
+  }
+  return c;
+}
+
+/* the row under the pointer in a list (not its cursor): a faint bar, the
+ * list's well a quarter of the way to the accent, the row's text as it
+ * is (an unfocused list's cursor has the face: this stays apart) */
+static int hover_bar(CTUI_WIDGET *self, int row, int col, int cols) {
+  CTUI_LOOK_CONTROL bar = {.kind = CTUI_LOOK_CTL_BOX,
+                           .box = CTUI_LOOK_BOX_SOLID,
+                           .span = cols,
+                           .place = CTUI_LOOK_BOX_FLUSH_X,
+                           .fill =
+                               mix(CTUI_LOOK_GROOVE, CTUI_LOOK_ACCENT, 1, 4)};
+  return under(self, row, col, cols, 1, &bar, CTUI_DRAWN_UNDER_Z, -1);
+}
+
 /* an unfocused pane's style's control_arg (ctui_wm_appshell_unfocused) */
 static const char g_blur_arg;
 
@@ -282,7 +307,8 @@ static int draw_under(CTUI_WIDGET *self, int row, int col, int cols,
   switch (c->kind) {
   case CTUI_CONTROL_BUTTON:
     d.kind = CTUI_LOOK_CTL_BUTTON;
-    d.flags = off | (c->focused ? CTUI_LOOK_CTL_FOCUSED : 0);
+    d.flags = off | (c->focused ? CTUI_LOOK_CTL_FOCUSED : 0) |
+              (c->hover ? CTUI_LOOK_CTL_HOVER : 0);
     return under(self, row, col, cols, 1, &d, CTUI_DRAWN_UNDER_Z, ink_of(&d));
   case CTUI_CONTROL_CHOICE:
     d.glyph = CTUI_LOOK_GLYPH_DOWN;
@@ -304,12 +330,15 @@ static int draw_under(CTUI_WIDGET *self, int row, int col, int cols,
                      CTUI_DRAWN_UNDER_Z - 4);
   case CTUI_CONTROL_HEADER: /* a list view's header: a row of buttons */
     d.kind = CTUI_LOOK_CTL_BUTTON;
+    d.flags = c->hover ? CTUI_LOOK_CTL_HOVER : 0;
     return under(self, row, col, cols, 1, &d, CTUI_DRAWN_UNDER_Z,
                  CTUI_LOOK_TEXT);
   case CTUI_CONTROL_TAB:
-    return ctui_wm_appshell_sheet_tab(self, row, col, cols, c->value);
+    return ctui_wm_appshell_sheet_tab(self, row, col, cols, c->value, c->hover);
   case CTUI_CONTROL_SELECTION:
     return cols > 0 && accent_bar(self, row, col, cols, 1, blur);
+  case CTUI_CONTROL_HOVER:
+    return cols > 0 && hover_bar(self, row, col, cols);
   default:
     return 0;
   }
@@ -542,7 +571,7 @@ int ctui_wm_appshell_bar(CTUI_WIDGET *self, int row, int col, int cols) {
 }
 
 int ctui_wm_appshell_sheet_tab(CTUI_WIDGET *self, int row, int col, int cols,
-                               int cur) {
+                               int cur, int hover) {
   if (!chrome_on() || cols < 3) {
     return 0;
   }
@@ -557,7 +586,8 @@ int ctui_wm_appshell_sheet_tab(CTUI_WIDGET *self, int row, int col, int cols,
                    : CTUI_LOOK_BOX_BOTTOM | CTUI_LOOK_BOX_FLUSH |
                          CTUI_LOOK_BOX_FLUSH_X,
       .span = cols,
-      .under = tint(CTUI_LOOK_FACE)};
+      .under = hover && !cur ? mix(CTUI_LOOK_FACE, CTUI_LOOK_HIGHLIGHT, 1, 3)
+                             : tint(CTUI_LOOK_FACE)};
   return under(self, row, col, cols, 1, &c, CTUI_DRAWN_UNDER_Z - 1,
                CTUI_LOOK_TEXT);
 }

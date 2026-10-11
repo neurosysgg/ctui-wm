@@ -248,9 +248,18 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
   double cw, ch;
   cell_size(lv, self, &cw, &ch);
-  if (m->action == CTUI_MOUSE_PRESS && m->button == 0) {
-    int h = ctui_wm_layoutview_hit(lv, (m->col + 0.5) * cw, (m->row + 0.5) * ch,
-                                   cw > ch ? cw : ch);
+  int in = ctui_widget_contains(self, m->row, m->col);
+  int h = in ? ctui_wm_layoutview_hit(lv, (m->col + 0.5) * cw,
+                                      (m->row + 0.5) * ch, cw > ch ? cw : ch)
+             : -1;
+  /* the pointer's shape: a handle's way to move (the dragged one's) */
+  const CTUI_WM_LHANDLE *under = lv->dragging ? &lv->drag_handle
+                                 : h >= 0     ? &lv->handles[h]
+                                              : NULL;
+  if (under) {
+    ctui_pointer_shape(under->vertical ? "ew-resize" : "ns-resize");
+  }
+  if (m->action == CTUI_MOUSE_PRESS && m->button == 0 && in) {
     pick(lv, h);
     if (h >= 0) {
       lv->dragging = 1;
@@ -341,7 +350,7 @@ static void setup(CTUI_WIDGET *self) {
                                .widget = self,
                                .on_message = on_message,
                                .userdata = lv};
-  ctui_mouse_enable(CTUI_MOUSE_TRACK_DRAG);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* drags, the handles' shapes */
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, self, handle_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&lv->conn);

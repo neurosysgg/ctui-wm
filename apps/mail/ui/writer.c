@@ -631,6 +631,21 @@ int ctui_wm_mail_wr_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   return 0;
 }
 
+int ctui_wm_mail_wr_hover(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (ui->dlg.open) {
+    return ctui_dialog_mouse(&ui->dlg, m) != CTUI_DIALOG_NONE;
+  }
+  if (ui->wr.body_w.w > 0 &&
+      ctui_widget_contains(&ui->wr.body_w, m->row, m->col)) {
+    return ctui_wm_editor_mouse(&ui->wr.body, &ui->wr.body_w, m);
+  }
+  if (ctui_widget_contains(&ui->write_w, m->row, m->col) &&
+      m->row - ui->write_w.y < HEAD_ROWS && m->col - ui->write_w.x > LABEL_W) {
+    ctui_pointer_shape("text"); /* From, To, Cc, Bcc, Subject */
+  }
+  return 0;
+}
+
 int ctui_wm_mail_wr_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   if (ui->dlg.open) {
     int r = ctui_dialog_mouse(&ui->dlg, m);

@@ -2,6 +2,7 @@
 #define CTUI_WM_LOOKBITS_H
 
 #include "look/drawn.h"
+#include "widgets/hover.h"
 
 #include "ctui.h"
 
@@ -27,6 +28,23 @@ int ctui_wm_look_field(CTUI_DRAWN_UNDER *u, const CTUI_WIDGET *self, int row,
  * dotted rectangle): 1, or 0 */
 int ctui_wm_look_button(CTUI_DRAWN_UNDER *u, const CTUI_WIDGET *self, int row,
                         int col, int cols, unsigned flags);
+
+/* ctui_drawn_end_chip() (a row's ✕ ⏏ ↻ … at its end), the chip raised
+ * while the pointer is on it (h: the widget's hover) */
+void ctui_wm_look_end_chip(const CTUI_WM_HOVER *h, CTUI_WIDGET *self,
+                           CTUI_COMPOSITOR *comp, int row, CTUI_LOOK_GLYPH g,
+                           const char *text, unsigned char fg,
+                           unsigned char bg);
+
+/* a list's scrollbar down rows cells of column col from row: total
+ * entries, rows of them shown from first -- the look's (its thumb snapped
+ * to quarter cells: a long list paints few pictures), else a line with a
+ * heavy thumb. The mouse: ctui_scrollbar_mouse() (ctui's
+ * widgets/scrollbar.h) over the same cells. */
+void ctui_wm_look_scrollbar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                            int col, int rows, int total, int first,
+                            unsigned char fg, unsigned char dim_fg,
+                            unsigned char bg);
 
 /* ctui_widget_puts_cut(), its text in rgb (a 24-bit fg over bg: on an
  * accent bar) when rgb isn't NULL; the columns written */

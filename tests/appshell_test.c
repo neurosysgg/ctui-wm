@@ -13,6 +13,7 @@
 #include "look/icon.h"
 #include "widgets/form.h"
 #include "widgets/lookicons.h"
+#include "widgets/table.h"
 #include "widgets/textview.h"
 
 #include "ctui_test.h"
@@ -91,6 +92,57 @@ static void test_scrollbar(CTUI_WM_APPSHELL *sh) {
                    images() - before);
   ctui_textview_free(&tv);
   ctui_compositor_free(comp);
+}
+
+static const char *hover_cell(void *ctx, int row, int col, char *scratch,
+                              size_t cap) {
+  (void)ctx;
+  snprintf(scratch, cap, "%s %d", col ? "size" : "row", row);
+  return scratch;
+}
+
+/* hover in a look: the row under the pointer's faint bar and the lit
+ * header are placements of their own under the text */
+static void test_hover(CTUI_WM_APPSHELL *sh) {
+  int rows = 6, cols = 30;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_TABLE_COLUMN columns[] = {{.title = "Name"},
+                                 {.title = "Size", .width = 8}};
+  CTUI_TABLE t = {.columns = columns,
+                  .column_count = 2,
+                  .count = 4,
+                  .header = 1,
+                  .sort_col = -1,
+                  .cell = hover_cell,
+                  .style = &sh->style};
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, cols, rows, &t, ctui_table_render, NULL);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_wm_appshell_under_hooks(sh, &app);
+  ctui_event_register("input", CTUI_MOUSE_EVENT, &w, ctui_table_handle_mouse);
+  ctui_app_render(&app, screen);
+  int plain = ctui_wm_appshell_under_shown();
+  int redrawn = ctui_test_mouse(&app, screen, CTUI_MOUSE_MOTION, -1, 3, 4);
+  CTUI_TEST_ASSERT(redrawn && t.hover == 3 && t.selected == 0 &&
+                       ctui_wm_appshell_under_shown() == plain + 1 &&
+                       ctui_test_row_contains(screen, 3, "row 2"),
+                   "a row under the pointer: its faint bar (%d placements, "
+                   "%d before), the cursor where it was",
+                   ctui_wm_appshell_under_shown(), plain);
+  ctui_test_mouse(&app, screen, CTUI_MOUSE_MOTION, -1, 0, 2);
+  CTUI_TEST_ASSERT(t.hover == 0 && t.hover_head == 1 &&
+                       ctui_wm_appshell_under_shown() == plain &&
+                       strcmp(ctui_pointer_current(), "pointer") == 0,
+                   "a header under it: lit (a picture of its own, %d), the "
+                   "hand",
+                   ctui_wm_appshell_under_shown());
+  ctui_test_mouse(&app, screen, CTUI_MOUSE_MOTION, -1, 5, 40);
+  CTUI_TEST_ASSERT(t.hover == 0 && t.hover_head == 0,
+                   "off the table: nothing lit");
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
 }
 
 /* a widget drawing blanks over cols cells of row 2 from col 0 when on (a
@@ -190,8 +242,8 @@ static int g_picto[2]; /* a tinted dot, one with no text */
 static void chrome_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_csh->style;
   g_drawn[0] = ctui_wm_appshell_bar(self, 0, 0, self->w);
-  g_drawn[1] = ctui_wm_appshell_sheet_tab(self, 0, 1, 6, 1) &&
-               ctui_wm_appshell_sheet_tab(self, 0, 7, 6, 0);
+  g_drawn[1] = ctui_wm_appshell_sheet_tab(self, 0, 1, 6, 1, 0) &&
+               ctui_wm_appshell_sheet_tab(self, 0, 7, 6, 0, 1);
   ctui_widget_puts(self, comp, 0, 1, " one ", st->fg, st->bg);
   ctui_widget_puts(self, comp, 0, 7, " two ", st->fg, st->bg);
   g_drawn[2] = ctui_wm_appshell_splitter(self, comp, 1, 0, 8, st->bg);
@@ -375,6 +427,7 @@ static void test_look(CTUI_WM_APPSHELL *sh) {
                    "an app's own control goes the same way");
   test_scrollbar(sh);
   test_under(sh);
+  test_hover(sh);
   test_sunken(sh);
   test_chrome(sh);
   ctui_icon_enable(0);

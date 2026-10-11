@@ -4,6 +4,7 @@
 #include "widgets/btview.h"
 
 #include "look/drawn.h"
+#include "widgets/lookbits.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -164,11 +165,11 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     add_hit(bv, 0, 0, col + w, CTUI_WM_BTVIEW_POWER, 0);
   }
   if (bv->powered && self->w >= col + w + 3) {
-    ctui_drawn_end_chip(self, comp, 0,
-                        bv->discovering ? CTUI_LOOK_GLYPH_BUSY
-                                        : CTUI_LOOK_GLYPH_REFRESH,
-                        bv->discovering ? GLYPH_BUSY : GLYPH_SCAN,
-                        bv->discovering ? bv->warn_fg : bv->fg, bv->bg);
+    ctui_wm_look_end_chip(&bv->hover, self, comp, 0,
+                          bv->discovering ? CTUI_LOOK_GLYPH_BUSY
+                                          : CTUI_LOOK_GLYPH_REFRESH,
+                          bv->discovering ? GLYPH_BUSY : GLYPH_SCAN,
+                          bv->discovering ? bv->warn_fg : bv->fg, bv->bg);
     add_hit(bv, 0, self->w - 2, self->w, CTUI_WM_BTVIEW_SCAN, 0);
   }
 }
@@ -189,11 +190,11 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                    tone, bv->bg);
   int end = self->w;
   if (on) {
-    ctui_drawn_end_chip(self, comp, row,
-                        d->connecting ? CTUI_LOOK_GLYPH_BUSY
-                                      : CTUI_LOOK_GLYPH_CLOSE,
-                        d->connecting ? GLYPH_BUSY : GLYPH_DISCONNECT,
-                        d->connecting ? bv->warn_fg : bv->fg, bv->bg);
+    ctui_wm_look_end_chip(&bv->hover, self, comp, row,
+                          d->connecting ? CTUI_LOOK_GLYPH_BUSY
+                                        : CTUI_LOOK_GLYPH_CLOSE,
+                          d->connecting ? GLYPH_BUSY : GLYPH_DISCONNECT,
+                          d->connecting ? bv->warn_fg : bv->fg, bv->bg);
     add_hit(bv, row, self->w - 2, self->w, CTUI_WM_BTVIEW_DISCONNECT, i);
     end -= 2;
   }
@@ -214,6 +215,7 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 void ctui_wm_btview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_BTVIEW *bv = self->widget_data;
   bv->hit_count = 0;
+  bv->bar_rows = 0;
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
@@ -231,8 +233,18 @@ void ctui_wm_btview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   int row = 1;
+  /* more than fit: a scrollbar in the last column, the rows beside it */
+  int rows = self->h - row;
+  bv->bar_row = row;
+  bv->bar_rows = bv->count > rows && self->w > 12 ? rows : 0;
+  self->w -= bv->bar_rows > 0;
   for (int i = bv->first; i < bv->count && row < self->h; i++) {
     render_device(self, comp, bv, row++, i);
+  }
+  self->w += bv->bar_rows > 0;
+  if (bv->bar_rows) {
+    ctui_wm_look_scrollbar(self, comp, bv->bar_row, self->w - 1, bv->bar_rows,
+                           bv->count, bv->first, bv->fg, bv->dim_fg, bv->bg);
   }
 }
 
@@ -272,9 +284,28 @@ int ctui_wm_btview_click(const CTUI_WM_BTVIEW *bv, int row, int col, char *out,
   return 0;
 }
 
+/* the click test as hover.h asks it */
+static int click_of(const void *data, int row, int col, char *out, size_t cap) {
+  return ctui_wm_btview_click(data, row, col, out, cap);
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_BTVIEW *bv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (bv->bar_rows > 0 &&
+      (ctui_scrollbar_held(m) || ctui_widget_contains(self, m->row, m->col))) {
+    int to = ctui_scrollbar_mouse(&bv->bar, self, bv->bar_row, self->w - 1,
+                                  bv->bar_rows, bv->count, bv->bar_rows,
+                                  bv->first, m);
+    if (to >= 0) {
+      bv->first = to;
+      return 1;
+    }
+  }
+  if (ctui_wm_hover_motion(m)) { /* the popup's form: the hand, a chip lit */
+    return self->h >= 2 &&
+           ctui_wm_hover_click(&bv->hover, self, m, bv, click_of);
+  }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
@@ -311,7 +342,7 @@ void ctui_wm_btview_setup(CTUI_WIDGET *self) {
   CTUI_WM_BTVIEW *bv = self->widget_data;
   bv->conn = (CTUI_WM_HUBCONN){
       .role = "bluetooth", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* hover */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&bv->conn);
 }

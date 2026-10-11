@@ -136,6 +136,7 @@ struct WEB_UI {
    * buttons, field and panels */
   CTUI_DRAWN_UNDER bar_under, status_under;
   int pressed;           /* the toolbar button held down */
+  int tb_hover;          /* 1 + the toolbar button under the pointer */
   unsigned frame;        /* the throbber's, counting while loading */
   int loading;           /* the page's fetches running, last tick */
   unsigned shown_job;    /* the fetch the toolbar last drew */

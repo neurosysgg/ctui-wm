@@ -432,6 +432,9 @@ enum { WR_NEW, WR_REPLY, WR_REPLY_ALL, WR_FORWARD };
 void ctui_wm_mail_wr_start(MAIL_UI *ui, int kind);
 int ctui_wm_mail_wr_key(MAIL_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_mail_wr_mouse(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+/* the pointer over the writer, no button held: its shape (the I-beam over
+ * the text), a dialog's button lit; 1 if something lit changed */
+int ctui_wm_mail_wr_hover(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
 void ctui_wm_mail_wr_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_wr_dialog_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_mail_wr_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

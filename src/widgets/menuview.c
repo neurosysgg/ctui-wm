@@ -429,13 +429,13 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_MENUVIEW *mv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
   int row = m->row - self->y;
+  if (!ctui_widget_contains(self, m->row, m->col)) {
+    return 0;
+  }
   if (m->action == CTUI_MOUSE_SCROLL_UP ||
       m->action == CTUI_MOUSE_SCROLL_DOWN) {
     ctui_wm_menuview_move(mv, m->action == CTUI_MOUSE_SCROLL_UP ? -1 : 1);
     return 1;
-  }
-  if (!ctui_widget_contains(self, m->row, m->col)) {
-    return 0;
   }
   if (m->action == CTUI_MOUSE_MOTION) {
     int sel = selectable(mv, row) ? row : -1;
@@ -529,7 +529,7 @@ void ctui_wm_menuview_setup(CTUI_WIDGET *self) {
   CTUI_WM_MENUVIEW *mv = self->widget_data;
   mv->conn = (CTUI_WM_HUBCONN){
       .role = "menu", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(1);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY);
   ctui_focus_enable();
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, self, handle_key);

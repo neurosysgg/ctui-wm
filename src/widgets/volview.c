@@ -348,10 +348,33 @@ int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
   return 0;
 }
 
+/* the pointer's shape: a bar grabbed (held while dragged), a hand on
+ * what a click works, the arrow on a name (its wheel) */
+static void pointer(const CTUI_WM_VOLVIEW *vv, const CTUI_WIDGET *self,
+                    const CTUI_MOUSE_EVENT_DATA *m) {
+  if (vv->drag_key) {
+    ctui_pointer_shape("grabbing");
+    return;
+  }
+  int row = m->row - self->y, col = m->col - self->x;
+  for (int h = 0;
+       ctui_widget_contains(self, m->row, m->col) && h < vv->hit_count; h++) {
+    const CTUI_WM_VOLVIEW_HIT *hit = &vv->hits[h];
+    if (row == hit->row && col >= hit->col0 && col < hit->col1 &&
+        hit->what != CTUI_WM_VOLVIEW_ENTRY) {
+      ctui_pointer_shape(hit->what == CTUI_WM_VOLVIEW_BAR ? "grab" : "pointer");
+    }
+  }
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_VOLVIEW *vv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
   char cmd[CTUI_WM_HUBCONN_CMD_MAX];
+  if (m->action == CTUI_MOUSE_MOTION && m->button < 0) {
+    pointer(vv, self, m);
+    return 0;
+  }
   /* a drag follows the pointer outside the widget too */
   if ((m->button == 0 &&
        (m->action == CTUI_MOUSE_PRESS || m->action == CTUI_MOUSE_MOTION)) ||
@@ -361,6 +384,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       ctui_wm_hubconn_send(&vv->conn, cmd);
     }
   }
+  pointer(vv, self, m);
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
@@ -398,7 +422,7 @@ void ctui_wm_volview_setup(CTUI_WIDGET *self) {
   CTUI_WM_VOLVIEW *vv = self->widget_data;
   vv->conn = (CTUI_WM_HUBCONN){
       .role = "volume", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(CTUI_MOUSE_TRACK_DRAG);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* drags, the pointer's shape */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&vv->conn);
 }

@@ -3,8 +3,8 @@
 Session 196 (2026-10-11), the user's ask: "anything that makes sense to
 have a distinct pointer for throughout our apps/widgets or any sort of
 feedback on hover we should do", and the scrollbars the zones' lists
-lack. Planned and agreed (the user's calls under "Decisions"); nothing
-built yet.
+lack. Planned and agreed (the user's calls under "Decisions"); h0-h3
+built and part of h4 (session 196, "Built" below).
 
 ## Where it stands (surveyed, session 196)
 
@@ -136,3 +136,56 @@ Hover feedback, by kind:
 3. The apps' tables: a faint hover bar, distinct from the selection
    (which moves only on a click or a key).
 4. h5 (draggable splitters) in this round, after the scrollbars.
+
+## Built (session 196)
+
+- **h0** (ctui fd45d90): `ctui_pointer_shape()` -- claimed per mouse
+  event, settled after the outermost one (the last claim wins, none = the
+  arrow), `=` sent only on a change, nothing unless the mouse is on, the
+  arrow back at suspend / shutdown; `ctui_pointer_current()` for tests.
+  ctui-web's link hand and ctui-photo's tools on it (`wait` while busy).
+- **h1** (ctui 17a5bb6, 535b2ac): hover in ctui's widgets -- a table's
+  row the faint bar (`CTUI_CONTROL_HOVER`), headers / tabs / dialog
+  buttons / a form's button lit (`CTUI_CONTROL.hover`), a form's shapes
+  by kind, the scrollbar's grab; `CTUI_TABLE_HOVER` / `CTUI_TABS_HOVER` /
+  `CTUI_FORM_HOVER` (a redraw, no event); the look lights a BUTTON a third
+  of the way to the highlight (to the light was too faint in nt-dark).
+  `ctui_test_mouse()`.
+- **h2**: every app tracks every motion (appshell); the look's hook draws
+  the faint bar (the well a quarter of the way to the accent) and lit
+  buttons / headers / sheet tabs. Each app's mouse handler sends a motion
+  with no button (`ctui_wm_appshell_hovering()`) to a `hover()` of its
+  own, which asks its widgets (each clears its own off it) and returns a
+  redraw only on a change: files (places, list, tabs, preview links, the
+  filter / name fields' I-beam, the chooser's buttons), mail (list,
+  folders, attachments, links, the writer's I-beam), feeds, git (page
+  tabs, tables, rows, GitHub's card / tree / readme links), settings,
+  vms (page tabs, tables, forms), audio (the lanes' I-beam), top (graphs,
+  table, props), web (toolbar lit, the address bar's I-beam; siteprefs'
+  focus no longer moved by hover). The editor's I-beam; a drag whose
+  release was lost ends on the next plain motion (editor, audio).
+- **h3**: `src/widgets/hover.c` -- each zone widget keeps a
+  `CTUI_WM_HOVER`; on a motion it asks its own click test what a click
+  there would send, and redraws only when that changes. The hand over
+  what a click works, chips raised (`ctui_wm_look_end_chip()`), buttons
+  lit (taskbar, notifications, prompts, media), sheet tabs lit (the
+  terminal's strip); `grab` / `grabbing` on sliders (volume, brightness,
+  lights), the layout editor's `ew-` / `ns-resize`, the I-beam over the
+  launcher's query, the prompt's fields, the vpn search; a one-row popup
+  widget (the opener) the hand. Plugins: wiz, hidpp, shot, vmsbar.
+  menuview's wheel now checks the widget first; the tracking constants
+  named (no more 0 / 1).
+- **Cost** (the user's bars): a bar zone of eight widgets took 20 ms of
+  CPU for 2000 (and for 20000) motions; the vpn popup, a redraw on every
+  one of 2000 motions, 240 ms (0.12 ms a redraw). A sweep across a bar
+  crosses a few dozen hits: a few ms.
+- **h4, begun**: `ctui_wm_look_scrollbar()` (the vpn popup's, shared);
+  network, Bluetooth and devices lists show one when they don't fit (a
+  column narrower), dragged / clicked through ctui's scrollbar mouse.
+
+Left: h4's other lists (window list, notifications, clipboard bar,
+launcher, long menus; ctui-git's own lists, ctui-mail's action lists,
+ctui-feeds' side list, ctui-audio's timeline sideways), scrollbars
+without a look in the apps (ctui's `ctui_scrollbar_wanted()` asks for
+a hook); h5 (draggable splitters); a hover bar on the zones' popup rows
+(network, Bluetooth, devices: chips lit, rows not).

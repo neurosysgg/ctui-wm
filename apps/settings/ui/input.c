@@ -117,9 +117,54 @@ int ctui_wm_settings_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return what != CTUI_FORM_NONE;
 }
 
+/* the page's list, as the mouse handler below finds it (NULL: a form) */
+static CTUI_TABLE *page_table(SETTINGS_UI *ui, const PAGE *p) {
+  if (p->def->kind == CTUI_WM_SET_LOOK || p->def->kind == CTUI_WM_SET_ROWS) {
+    return NULL;
+  }
+  if (ctui_wm_settings_system_table(ui, p->def->kind)) {
+    return ctui_wm_settings_system_table(ui, p->def->kind);
+  }
+  if (ctui_wm_settings_live_of(p) >= 0) {
+    return &ui->lv[ctui_wm_settings_live_of(p)].table;
+  }
+  if (p->def->kind == CTUI_WM_SET_DISPLAYS) {
+    return ui->om ? &ui->disp_table : NULL;
+  }
+  if (p->def->kind == CTUI_WM_SET_ZONES) {
+    return ui->zlevel ? &ui->widgets_table : &ui->zones_table;
+  }
+  return p->def->kind == CTUI_WM_SET_KEYS ? &ui->keys_table : &ui->rules_table;
+}
+
+/* the pointer moved, no button held: what's under it lit and its shape
+ * said; 1 if something lit changed */
+static int hover(SETTINGS_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (ui->dlg.open) {
+    return ctui_dialog_mouse(&ui->dlg, m) != CTUI_DIALOG_NONE;
+  }
+  if (ui->pick.open || ui->box.open) {
+    return 0;
+  }
+  int changed = ctui_tabs_mouse(&ui->side, &ui->side_w, m) == CTUI_TABS_HOVER;
+  PAGE *p = ctui_wm_settings_cur_page(ui);
+  if (!p) {
+    return changed;
+  }
+  CTUI_TABLE *t = page_table(ui, p);
+  if (t) {
+    return changed | (ctui_table_mouse(t, &ui->list_w, m) == CTUI_TABLE_HOVER);
+  }
+  CTUI_FORM *f = p->def->kind == CTUI_WM_SET_LOOK ? &ui->look.form : &p->form;
+  return changed | (ctui_form_mouse(f, &ui->form_w, m) == CTUI_FORM_HOVER);
+}
+
 int ctui_wm_settings_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   SETTINGS_UI *ui = SETTINGS_UI_OF(self, side_w);
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_appshell_hovering(m) && !ctui_scrollbar_held(m)) {
+    return hover(ui, m);
+  }
   int held = ctui_scrollbar_held(m); /* a thumb's drag, wherever it went */
   if (ui->dlg.open) {
     ctui_wm_settings_dlg_result(ui, ctui_dialog_mouse(&ui->dlg, m));

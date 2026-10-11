@@ -72,8 +72,7 @@ static const char *const POPUP_WIDGETS[] = {"network", "battery", "bluetooth",
  * (or over) it */
 static int handle_opener(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
-  if (self->h >= 2 || m->action != CTUI_MOUSE_PRESS || m->button != 0 ||
-      !ctui_widget_contains(self, m->row, m->col)) {
+  if (self->h >= 2 || !ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
   int index = -1;
@@ -88,6 +87,10 @@ static int handle_opener(CTUI_WIDGET *self, CTUI_EVENT *ev) {
    * nothing to show */
   if (strcmp(name, "devices") == 0 &&
       ((const CTUI_WM_DEVVIEW *)self->widget_data)->count == 0) {
+    return 0;
+  }
+  ctui_pointer_shape("pointer"); /* a click opens it */
+  if (m->action != CTUI_MOUSE_PRESS || m->button != 0) {
     return 0;
   }
   struct winsize ws = {0};
@@ -108,7 +111,7 @@ static int handle_opener(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 }
 
 static void opener_setup(CTUI_WIDGET *self) {
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* the hand over it */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_opener);
 }
 

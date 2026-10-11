@@ -408,6 +408,14 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
+  int row = m->row - self->y, col = m->col - self->x;
+  for (int h = 0; h < v->hit_count; h++) {
+    const CTUI_WM_HIDPPVIEW_HIT *hit = &v->hits[h];
+    if (row == hit->row && col >= hit->col0 && col < hit->col1 &&
+        hit->what != CTUI_WM_HIDPPVIEW_DPI) { /* (the value: its wheel) */
+      ctui_pointer_shape("pointer");
+    }
+  }
   if (!wheel && (m->action != CTUI_MOUSE_PRESS || m->button != 0)) {
     return 0;
   }
@@ -445,7 +453,7 @@ static void setup(CTUI_WIDGET *self) {
   CTUI_WM_HIDPPVIEW *v = self->widget_data;
   v->conn = (CTUI_WM_HUBCONN){
       .role = "battery", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(CTUI_MOUSE_TRACK_CLICKS);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* the hand */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, self, handle_key);
   ctui_wm_hubconn_start(&v->conn);

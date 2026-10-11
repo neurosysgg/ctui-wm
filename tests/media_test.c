@@ -52,6 +52,48 @@ static CTUI_SCREEN *render(CTUI_WM_MEDIAVIEW *mv, int rows, int cols) {
   return screen;
 }
 
+/* the widget's click test as hover.h asks it (mediaview.c's own) */
+static int click_of(const void *data, int row, int col, char *out, size_t cap) {
+  return ctui_wm_mediaview_click(data, row, col, out, cap);
+}
+
+/* the hover helper (widgets/hover.h) on the buttons: the hand over one,
+ * a redraw only when the pointer moves onto another thing */
+static void test_hover(CTUI_WM_MEDIAVIEW *mv, CTUI_SCREEN *screen) {
+  int play = -1;
+  for (int c = 0; c < screen->cols && play < 0; c++) {
+    play = ctui_test_cell(screen, 3, c) == 0x23f8 ? c : play; /* ⏸ */
+  }
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, screen->cols, screen->rows, mv, NULL, NULL);
+  CTUI_MOUSE_EVENT_DATA m = {
+      .action = CTUI_MOUSE_MOTION, .button = -1, .row = 3, .col = play};
+  CTUI_TEST_ASSERT(ctui_wm_hover_motion(&m) && play >= 0 &&
+                       ctui_wm_hover_click(&mv->hover, &w, &m, mv, click_of) &&
+                       mv->hover.key &&
+                       strcmp(ctui_pointer_current(), "pointer") == 0 &&
+                       ctui_wm_hover_on(&mv->hover, 3, play, play + 1),
+                   "onto ⏸: a redraw, the hand, it lit");
+  m.col = play + 1 < screen->cols ? play + 1 : play;
+  CTUI_TEST_ASSERT(!ctui_wm_hover_click(&mv->hover, &w, &m, mv, click_of),
+                   "along the same button: no redraw");
+  m.row = 0;
+  m.col = 1;
+  CTUI_TEST_ASSERT(ctui_wm_hover_click(&mv->hover, &w, &m, mv, click_of) &&
+                       !mv->hover.key &&
+                       !ctui_wm_hover_on(&mv->hover, 3, play, play + 1),
+                   "off it (the title): a redraw, nothing lit");
+  m.row = 99;
+  CTUI_TEST_ASSERT(!ctui_wm_hover_click(&mv->hover, &w, &m, mv, click_of),
+                   "out of the widget, nothing lit before: nothing");
+  m.action = CTUI_MOUSE_MOTION;
+  m.button = 0;
+  CTUI_TEST_ASSERT(!ctui_wm_hover_motion(&m), "a drag isn't hover");
+  CTUI_TEST_ASSERT(ctui_wm_hover_key("") == 0 && ctui_wm_hover_key(NULL) == 0 &&
+                       ctui_wm_hover_key("a") != ctui_wm_hover_key("b"),
+                   "keys: none for no command, apart for two");
+}
+
 /* --- the bus side: two tools/mpris_player.py --- */
 
 static char g_json[8192];
@@ -232,6 +274,7 @@ int main(void) {
                    "progress runs on locally: elapsed, bar, length");
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 3, "⏮   ⏸   ⏭"),
                    "buttons centered, pause while playing");
+  test_hover(&mv, screen);
   ctui_screen_free(screen);
   drawn_begin();
   screen = render(&mv, rows, cols);

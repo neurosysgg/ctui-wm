@@ -312,8 +312,12 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     colors(wl, item, &fg, &bg);
     int active =
         !item->launcher && wl->active && strcmp(item->id, wl->active) == 0;
-    CTUI_LOOK_CONTROL button = {.kind = CTUI_LOOK_CTL_BUTTON,
-                                .flags = active ? CTUI_LOOK_CTL_CHECKED : 0};
+    CTUI_LOOK_CONTROL button = {
+        .kind = CTUI_LOOK_CTL_BUTTON,
+        .flags = (active ? CTUI_LOOK_CTL_CHECKED : 0) |
+                 (ctui_wm_hover_on(&wl->hover, row, col0, ends[k])
+                      ? CTUI_LOOK_CTL_HOVER
+                      : 0)};
     if (look && !(item->launcher && ids[k]) &&
         ctui_drawn_under(&wl->under, self, row, col0, &button,
                          ends[k] - col0)) {
@@ -614,9 +618,17 @@ int ctui_wm_winlist_scroll(CTUI_WM_WINLIST *wl, int delta) {
   return 1;
 }
 
+/* the click test as hover.h asks it (a left click's) */
+static int click_of(const void *data, int row, int col, char *out, size_t cap) {
+  return ctui_wm_winlist_click(data, row, col, 0, out, cap);
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_WINLIST *wl = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_hover_motion(m)) { /* the hand, a button lit */
+    return ctui_wm_hover_click(&wl->hover, self, m, wl, click_of);
+  }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
@@ -662,7 +674,7 @@ void ctui_wm_winlist_setup(CTUI_WIDGET *self) {
   CTUI_WM_WINLIST *wl = self->widget_data;
   wl->conn = (CTUI_WM_HUBCONN){
       .role = "windows", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* hover */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&wl->conn);
 }

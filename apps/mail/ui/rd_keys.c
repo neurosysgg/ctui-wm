@@ -315,9 +315,44 @@ int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return ui->focus == FOCUS_SIDE ? side_key(ui, kp) : list_key(ui, kp);
 }
 
+/* the pointer moved, no button held: what's under it lit and its shape
+ * said (rows, attachments and links a hand); 1 if something lit changed */
+static int hover(MAIL_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (ctui_wm_mail_web_busy(ui) || ctui_wm_mail_act_busy(ui)) {
+    return 0;
+  }
+  if (ui->writing || ui->dlg.open) {
+    return ctui_wm_mail_wr_hover(ui, m);
+  }
+  int changed = 0;
+  if (!ui->view && ui->cur >= 0 && !ui->opening && ctui_wm_mail_rd_rows(ui)) {
+    changed =
+        ctui_table_mouse(&ui->list, &ui->list_area, m) == CTUI_TABLE_HOVER;
+  }
+  if (ctui_widget_contains(&ui->side_w, m->row, m->col) &&
+      ui->side_top + m->row - ui->side_w.y < ui->nside) {
+    ctui_pointer_shape("pointer"); /* a folder */
+  }
+  int r = m->row - ui->main_w.y;
+  if (ui->view && ctui_widget_contains(&ui->main_w, m->row, m->col) &&
+      r >= ui->att_row0 && r < ui->att_row0 + ui->att_rows) {
+    ctui_pointer_shape("pointer"); /* an attachment */
+  }
+  if (ui->view && ui->mv_area.w > 0 &&
+      ctui_widget_contains(&ui->mv_area, m->row, m->col) &&
+      ctui_wm_markup_view_link_at(&ui->wv.page.view, &ui->mv_area, m->row,
+                                  m->col) >= 0) {
+    ctui_pointer_shape("pointer"); /* a link */
+  }
+  return changed;
+}
+
 int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   MAIL_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_appshell_hovering(m) && !ctui_scrollbar_held(m)) {
+    return hover(ui, m);
+  }
   if (ctui_wm_mail_web_busy(ui)) {
     return ctui_wm_mail_web_mouse(ui, m);
   }

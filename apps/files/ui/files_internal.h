@@ -188,6 +188,7 @@ typedef struct {
   FILES_TAB tabs[TABS_MAX];
   int tab_count, tab_cur;
   int tab_from[TABS_MAX + 1], tab_to[TABS_MAX + 1]; /* [count]: + */
+  int tab_hover; /* 1 + the tab under the pointer (0: none) */
   CTUI_WM_FILES_UI_GO go;
   /* kitty's drag and drop (dnd.h), on while running in a kitty */
   CTUI_WM_FILES_DND dnd;

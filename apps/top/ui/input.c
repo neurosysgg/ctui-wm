@@ -563,13 +563,17 @@ int ctui_wm_top_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   }
   if (ui->props.open) {
-    return ctui_wm_top_props_mouse(ui, m);
+    return ctui_wm_top_props_mouse(ui, m) || moved;
   }
   if (ui->big.open) {
     return ctui_wm_top_big_mouse(ui, m) || moved;
   }
-  if (m->action == CTUI_MOUSE_MOTION && m->button < 0) {
-    return moved;
+  if (ctui_wm_appshell_hovering(m)) {
+    if (ctui_wm_top_graphs_at(&ui->graphs, m->row, m->col, 0)) {
+      ctui_pointer_shape("pointer"); /* a click: the graph big */
+    }
+    return moved |
+           (ctui_table_mouse(&ui->table, &ui->table_w, m) == CTUI_TABLE_HOVER);
   }
   /* a click on a graph: it big, in a window of its own */
   const CTUI_WM_TOP_GRAPH *g =

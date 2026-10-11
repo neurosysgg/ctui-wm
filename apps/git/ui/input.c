@@ -535,9 +535,54 @@ int ctui_wm_git_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
                                      : log_key(ui, kp);
 }
 
+/* the pointer moved, no button held: what's under it lit and its shape
+ * said (tabs, rows a hand); 1 if something lit changed */
+static int hover(GIT_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (ui->dlg.open) {
+    return ctui_dialog_mouse(&ui->dlg, m) != CTUI_DIALOG_NONE;
+  }
+  int tab = 0;
+  for (int p = 0; m->row == ui->header_w.y && p < PAGES; p++) {
+    tab = m->col >= ui->page_from[p] && m->col < ui->page_to[p] ? p + 1 : tab;
+  }
+  if (tab) {
+    ctui_pointer_shape("pointer");
+  }
+  int changed = tab != ui->page_hover;
+  ui->page_hover = tab;
+  int in = ctui_widget_contains(&ui->body_w, m->row, m->col);
+  int row = m->row - ui->body_w.y;
+  if (ui->page == PAGE_GITHUB) {
+    changed |= ctui_wm_git_gh_hover(ui, m);
+  } else if (ui->page == PAGE_REPOS) {
+    changed |=
+        ctui_table_mouse(&ui->repo_table, &ui->body_w, m) == CTUI_TABLE_HOVER;
+  } else if (ctui_wm_git_cv_shown(ui)) {
+    return changed;
+  } else if (ui->page == PAGE_BRANCHES) {
+    if (in && ui->br_scroll + row < ui->brow_count &&
+        ui->brows[ui->br_scroll + row].entry >= 0) {
+      ctui_pointer_shape("pointer");
+    }
+  } else if (ui->page == PAGE_STATUS) {
+    if (in && m->col < ui->body_w.x + ctui_wm_git_st_list_w(ui->body_w.w) &&
+        ui->st_scroll + row < ui->srow_count &&
+        ui->srows[ui->st_scroll + row].entry >= 0) {
+      ctui_pointer_shape("pointer");
+    }
+  } else {
+    changed |=
+        ctui_table_mouse(&ui->log_table, &ui->body_w, m) == CTUI_TABLE_HOVER;
+  }
+  return changed;
+}
+
 int ctui_wm_git_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   GIT_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_appshell_hovering(m) && !ctui_scrollbar_held(m)) {
+    return hover(ui, m);
+  }
   int held = ctui_scrollbar_held(m); /* a thumb's drag, wherever it went */
   if (ui->dlg.open) {
     int what = ctui_dialog_mouse(&ui->dlg, m);

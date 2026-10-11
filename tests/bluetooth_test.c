@@ -407,6 +407,28 @@ int main(void) {
                        strstr(cmd, "\"action\":\"pair\","
                                    "\"address\":\"60:74\""),
                    "a new one pairs");
+  /* more than fit: a scrollbar in the last column, the rows beside it */
+  screen = render(&bv, 3, 32);
+  CTUI_TEST_ASSERT(bv.bar_rows == 2 && bv.bar_row == 1 &&
+                       ctui_test_row_contains(screen, 1,
+                                              "80% \xe2\x9c\x95"
+                                              "\xe2\x94\x83") &&
+                       ctui_test_cell(screen, 2, 31) == 0x2502,
+                   "two rows for four: ✕ a column in, the bar's thumb beside "
+                   "it, at the top (%d rows from %d)",
+                   bv.bar_rows, bv.bar_row);
+  bv.first = 2;
+  ctui_screen_free(screen);
+  screen = render(&bv, 3, 32);
+  CTUI_TEST_ASSERT(ctui_test_cell(screen, 1, 31) == 0x2502 &&
+                       ctui_test_cell(screen, 2, 31) == 0x2503,
+                   "scrolled to the end: the thumb at the bottom");
+  ctui_screen_free(screen);
+  bv.first = 0;
+  screen = render(&bv, 7, 32);
+  CTUI_TEST_ASSERT(bv.bar_rows == 0 && ctui_test_cell(screen, 1, 31) == 0x2715,
+                   "all fit: none, ✕ at the end again");
+  ctui_screen_free(screen);
 
   /* --- one row, off, blocked --- */
   screen = render(&bv, 1, 32);

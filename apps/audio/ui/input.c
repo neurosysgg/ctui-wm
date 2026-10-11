@@ -499,9 +499,33 @@ int ctui_wm_audio_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 /* --- mouse --- */
 
+/* the pointer moved, no button held: what's under it lit and its shape
+ * said (the lanes an I-beam: a click places the cursor, a drag selects,
+ * as in text); 1 if something lit changed */
+static int hover(AUDIO_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  ui->dragging = 0; /* its release went somewhere else */
+  if (ui->dlg.open) {
+    return ctui_dialog_mouse(&ui->dlg, m) != CTUI_DIALOG_NONE;
+  }
+  if (ui->pick_open) {
+    return ctui_table_mouse(&ui->pick, &ui->pick_w, m) == CTUI_TABLE_HOVER;
+  }
+  if (ui->nsrc && ctui_widget_contains(&ui->lanes_w, m->row, m->col)) {
+    ctui_pointer_shape("text");
+  }
+  return 0;
+}
+
 int ctui_wm_audio_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   AUDIO_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_appshell_hovering(m)) {
+    return hover(ui, m);
+  }
+  if (ui->nsrc &&
+      (ui->dragging || ctui_widget_contains(&ui->lanes_w, m->row, m->col))) {
+    ctui_pointer_shape("text");
+  }
   if (ui->dlg.open) {
     int what = ctui_dialog_mouse(&ui->dlg, m);
     if (what == CTUI_DIALOG_CHOSEN || what == CTUI_DIALOG_CANCEL) {

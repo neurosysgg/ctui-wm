@@ -17,8 +17,6 @@
 #define GLYPH_OPEN "▾"
 #define GLYPH_CLOSED "▸"
 #define GLYPH_CARET "▏"
-#define GLYPH_TRACK "│"
-#define GLYPH_THUMB "┃"
 
 /* the rows the wheel moves at a time */
 #define WHEEL_ROWS 3
@@ -36,6 +34,7 @@ CTUI_WM_VPNVIEW ctui_wm_vpnview_make(void) {
                            .cur = CTUI_WM_VPNVIEW_AT_NONE,
                            .list_row = -1,
                            .bar_col = -1,
+                           .search_row = -1,
                            .conn = {.fd = -1}};
 }
 
@@ -606,6 +605,7 @@ static int render_state(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 static void render_search(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                           CTUI_WM_VPNVIEW *vv, int row, int in) {
   int right = self->w - in;
+  vv->search_row = row;
   ctui_wm_look_field(&vv->under, self, row, in, right - in);
   int end = right;
   if (vv->query[0] && right - in > 8) {
@@ -712,37 +712,6 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   add_hit(vv, row, in, end, CTUI_WM_VPNVIEW_PICK, r, r);
 }
 
-/* the scrollbar down rows cells of column col: the look's, else a line
- * with a heavy thumb */
-static void render_scrollbar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                             CTUI_WM_VPNVIEW *vv, int row, int col, int rows) {
-  int total = vv->nrows, room = total - rows;
-  if (ctui_drawn_on()) {
-    /* snapped to quarter cells: scrolling a long list paints few */
-    long long steps = rows * 4LL, first = vv->first;
-    if (room > steps) {
-      first = (first * steps + room / 2) / room * room / steps;
-    }
-    CTUI_LOOK_CONTROL d = {.kind = CTUI_LOOK_CTL_SCROLL,
-                           .value = (int)first,
-                           .max = total,
-                           .span = rows};
-    unsigned int id = ctui_drawn_id(&d, ctui_drawn_look(), 1, rows);
-    if (id) {
-      ctui_drawn_put(self, comp, row, col, id, 1, rows, vv->bg);
-      return;
-    }
-  }
-  int at, len;
-  ctui_scrollbar_thumb(rows, total, rows, vv->first, &at, &len);
-  for (int i = 0; i < rows; i++) {
-    int thumb = i >= at && i < at + len;
-    ctui_widget_puts_cut(self, comp, row + i, col,
-                         thumb ? GLYPH_THUMB : GLYPH_TRACK, 1,
-                         thumb ? vv->fg : vv->dim_fg, vv->bg);
-  }
-}
-
 /* the rows from r to its card's end: a country (or "Any country") with
  * what's open under it, or the rest of the one r is in */
 static int card_rows(const CTUI_WM_VPNVIEW *vv, int r) {
@@ -786,14 +755,15 @@ static void render_cards(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     render_row(self, comp, vv, r, row, in, right);
   }
   if (vv->bar_col >= 0) {
-    render_scrollbar(self, comp, vv, vv->list_row, vv->bar_col, vv->list_rows);
+    ctui_wm_look_scrollbar(self, comp, vv->list_row, vv->bar_col, vv->list_rows,
+                           vv->nrows, vv->first, vv->fg, vv->dim_fg, vv->bg);
   }
 }
 
 static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                    CTUI_WM_VPNVIEW *vv) {
   vv->hit_count = 0;
-  vv->list_row = vv->bar_col = -1;
+  vv->list_row = vv->bar_col = vv->search_row = -1;
   vv->has_reconnect = vv->has_action = 0;
   if (self->w <= 0 || self->h <= 0) {
     return;
@@ -979,6 +949,11 @@ int ctui_wm_vpnview_click(CTUI_WM_VPNVIEW *vv, int row, int col, char *out,
 
 int ctui_wm_vpnview_hover(CTUI_WM_VPNVIEW *vv, int row, int col) {
   const CTUI_WM_VPNVIEW_HIT *hit = hit_at(vv, row, col);
+  if (hit) {
+    ctui_pointer_shape("pointer");
+  } else if (row == vv->search_row) {
+    ctui_pointer_shape("text"); /* typing goes there */
+  }
   if (!hit || hit->at == CTUI_WM_VPNVIEW_AT_NONE || hit->at == vv->cur) {
     return 0;
   }

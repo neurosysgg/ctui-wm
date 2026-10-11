@@ -2,6 +2,7 @@
 #define CTUI_WM_MEDIAVIEW_H
 
 #include "base/hubconn.h"
+#include "widgets/hover.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -46,6 +47,7 @@ typedef struct {
 
   CTUI_WM_MEDIAVIEW_HIT hits[CTUI_WM_MEDIAVIEW_MAX_HITS];
   int hit_count;
+  CTUI_WM_HOVER hover; /* what the pointer is on (hover.h) */
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_MEDIAVIEW;
 

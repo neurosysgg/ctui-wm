@@ -4,6 +4,7 @@
 #include "widgets/netview.h"
 
 #include "look/drawn.h"
+#include "widgets/lookbits.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -232,8 +233,8 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     }
     col += w;
     if (nv->wifi_enabled && self->w >= col + 3) {
-      ctui_drawn_end_chip(self, comp, 0, CTUI_LOOK_GLYPH_REFRESH, GLYPH_SCAN,
-                          nv->fg, nv->bg);
+      ctui_wm_look_end_chip(&nv->hover, self, comp, 0, CTUI_LOOK_GLYPH_REFRESH,
+                            GLYPH_SCAN, nv->fg, nv->bg);
       add_hit(nv, 0, self->w - 2, self->w, CTUI_WM_NETVIEW_SCAN, 0, 0);
     }
   } else {
@@ -256,10 +257,11 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 static void put_end(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                     CTUI_WM_NETVIEW *nv, int row, int connecting, int wired,
                     int item) {
-  ctui_drawn_end_chip(self, comp, row,
-                      connecting ? CTUI_LOOK_GLYPH_BUSY : CTUI_LOOK_GLYPH_CLOSE,
-                      connecting ? GLYPH_CONNECTING : GLYPH_DISCONNECT,
-                      connecting ? nv->warn_fg : nv->fg, nv->bg);
+  ctui_wm_look_end_chip(&nv->hover, self, comp, row,
+                        connecting ? CTUI_LOOK_GLYPH_BUSY
+                                   : CTUI_LOOK_GLYPH_CLOSE,
+                        connecting ? GLYPH_CONNECTING : GLYPH_DISCONNECT,
+                        connecting ? nv->warn_fg : nv->fg, nv->bg);
   add_hit(nv, row, self->w - 2, self->w, CTUI_WM_NETVIEW_DISCONNECT, wired,
           item);
 }
@@ -308,6 +310,7 @@ static void render_net(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 void ctui_wm_netview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_NETVIEW *nv = self->widget_data;
   nv->hit_count = 0;
+  nv->bar_rows = 0;
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
@@ -328,8 +331,19 @@ void ctui_wm_netview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (!nv->wifi_enabled) {
     return;
   }
+  /* more than fit: a scrollbar in the last column, the rows beside it */
+  int rows = self->h - row;
+  nv->bar_row = row;
+  nv->bar_rows = nv->net_count > rows && self->w > 12 ? rows : 0;
+  self->w -= nv->bar_rows > 0;
   for (int i = nv->first; i < nv->net_count && row < self->h; i++) {
     render_net(self, comp, nv, row++, i);
+  }
+  self->w += nv->bar_rows > 0;
+  if (nv->bar_rows) {
+    ctui_wm_look_scrollbar(self, comp, nv->bar_row, self->w - 1, nv->bar_rows,
+                           nv->net_count, nv->first, nv->fg, nv->dim_fg,
+                           nv->bg);
   }
 }
 
@@ -375,9 +389,28 @@ int ctui_wm_netview_click(const CTUI_WM_NETVIEW *nv, int row, int col,
   return 0;
 }
 
+/* the click test as hover.h asks it */
+static int click_of(const void *data, int row, int col, char *out, size_t cap) {
+  return ctui_wm_netview_click(data, row, col, out, cap);
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_NETVIEW *nv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (nv->bar_rows > 0 &&
+      (ctui_scrollbar_held(m) || ctui_widget_contains(self, m->row, m->col))) {
+    int to = ctui_scrollbar_mouse(&nv->bar, self, nv->bar_row, self->w - 1,
+                                  nv->bar_rows, nv->net_count, nv->bar_rows,
+                                  nv->first, m);
+    if (to >= 0) {
+      nv->first = to;
+      return 1;
+    }
+  }
+  if (ctui_wm_hover_motion(m)) { /* the popup's form: the hand, a chip lit */
+    return self->h >= 2 &&
+           ctui_wm_hover_click(&nv->hover, self, m, nv, click_of);
+  }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
@@ -414,7 +447,7 @@ void ctui_wm_netview_setup(CTUI_WIDGET *self) {
   CTUI_WM_NETVIEW *nv = self->widget_data;
   nv->conn = (CTUI_WM_HUBCONN){
       .role = "network", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* hover */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&nv->conn);
 }

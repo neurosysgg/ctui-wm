@@ -248,9 +248,53 @@ int ctui_wm_vms_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return list_key(ui, kp);
 }
 
+/* the list or form the page shows, as the handler below finds them */
+static CTUI_TABLE *shown_table(VMS_UI *ui) {
+  if (ui->page == PAGE_POOLS && ui->oview == OVIEW_VOLS) {
+    return &ui->vol.table;
+  }
+  if (ui->page != PAGE_VMS) {
+    return ui->page == PAGE_NETS ? &ui->net.table : &ui->pool.table;
+  }
+  return ui->view == VIEW_SNAPS ? &ui->snap.table : &ui->table;
+}
+
+/* the pointer moved, no button held: what's under it lit and its shape
+ * said; 1 if something lit changed */
+static int hover(VMS_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  if (ui->dlg.box.open) {
+    return ctui_dialog_mouse(&ui->dlg.box, m) != CTUI_DIALOG_NONE;
+  }
+  if (!ui->v.conn) {
+    return 0;
+  }
+  int tab = 0;
+  for (int p = 0; m->row == ui->header_w.y && p < PAGES; p++) {
+    tab = m->col >= ui->page_from[p] && m->col < ui->page_to[p] ? p + 1 : tab;
+  }
+  if (tab) {
+    ctui_pointer_shape("pointer");
+  }
+  int changed = tab != ui->page_hover;
+  ui->page_hover = tab;
+  if (ui->page == PAGE_VMS && ui->view == VIEW_NEW) {
+    return changed | (ctui_form_mouse(&ui->inst.form, &ui->table_w, m) ==
+                      CTUI_FORM_HOVER);
+  }
+  if (ui->page != PAGE_VMS && ui->oview == OVIEW_FORM) {
+    return changed | (ctui_form_mouse(&ui->oform.form, &ui->table_w, m) ==
+                      CTUI_FORM_HOVER);
+  }
+  return changed | (ctui_table_mouse(shown_table(ui), &ui->table_w, m) ==
+                    CTUI_TABLE_HOVER);
+}
+
 int ctui_wm_vms_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   VMS_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_appshell_hovering(m) && !ctui_scrollbar_held(m)) {
+    return hover(ui, m);
+  }
   int held = ctui_scrollbar_held(m); /* a thumb's drag, wherever it went */
   if (ui->dlg.box.open) {
     int what = ctui_dialog_mouse(&ui->dlg.box, m);

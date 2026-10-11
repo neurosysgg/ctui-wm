@@ -377,8 +377,8 @@ int ctui_wm_web_br_siteprefs_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   }
   if (ctui_widget_contains(&ui->sp_sites_w, m->row, m->col)) {
     int was = ui->sp.sites_t.selected;
-    if (ctui_table_mouse(&ui->sp.sites_t, &ui->sp_sites_w, m) !=
-        CTUI_TABLE_NONE) {
+    int what = ctui_table_mouse(&ui->sp.sites_t, &ui->sp_sites_w, m);
+    if (what != CTUI_TABLE_NONE && what != CTUI_TABLE_HOVER) {
       ui->sp.focus = 0;
     }
     if (ui->sp.sites_t.selected != was) {
@@ -386,8 +386,8 @@ int ctui_wm_web_br_siteprefs_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
       cookies_load(ui);
     }
   } else if (ctui_widget_contains(&ui->sp_cookies_w, m->row, m->col)) {
-    if (ctui_table_mouse(&ui->sp.cookies_t, &ui->sp_cookies_w, m) !=
-        CTUI_TABLE_NONE) {
+    int what = ctui_table_mouse(&ui->sp.cookies_t, &ui->sp_cookies_w, m);
+    if (what != CTUI_TABLE_NONE && what != CTUI_TABLE_HOVER) {
       ui->sp.focus = 1;
     }
   }

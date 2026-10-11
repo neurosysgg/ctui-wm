@@ -6,6 +6,7 @@
 #include "base/kittyctl.h"
 
 #include "look/drawn.h"
+#include "widgets/hover.h"
 
 #include "ctui.h"
 
@@ -65,6 +66,7 @@ typedef struct {
   CTUI_WM_HUBCONN conn;
   /* in a look: the fields sunken, the buttons raised */
   CTUI_DRAWN_UNDER under;
+  CTUI_WM_HOVER hover; /* what the pointer is on (hover.h) */
 } CTUI_WM_PROMPTVIEW;
 
 CTUI_WM_PROMPTVIEW ctui_wm_promptview_make(void);

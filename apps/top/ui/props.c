@@ -96,6 +96,18 @@ int ctui_wm_top_props_key(TOP_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
 }
 
 int ctui_wm_top_props_mouse(TOP_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  int on_tab = 0;
+  for (int i = 0; m->row == ui->props.tab_row && i < TABS; i++) {
+    on_tab |= m->col >= ui->props.tab_from[i] && m->col < ui->props.tab_to[i];
+  }
+  if (on_tab || (m->row == ui->props.btn_row &&
+                 ((m->col >= ui->props.end_from && m->col < ui->props.end_to) ||
+                  (m->col >= ui->props.ok_from && m->col < ui->props.ok_to)))) {
+    ctui_pointer_shape("pointer");
+  }
+  if (ctui_wm_appshell_hovering(m)) {
+    return 0;
+  }
   if (m->action != CTUI_MOUSE_PRESS || m->button != 0) {
     return 1;
   }

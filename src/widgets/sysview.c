@@ -373,6 +373,9 @@ static long long mono_ms(void) {
 
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_widget_contains(self, m->row, m->col)) {
+    ctui_pointer_shape("pointer"); /* a click opens ctui-top */
+  }
   if (!ctui_widget_contains(self, m->row, m->col) ||
       m->action != CTUI_MOUSE_PRESS || m->button != 0) {
     return 0;
@@ -426,7 +429,7 @@ void ctui_wm_sysview_setup(CTUI_WIDGET *self) {
   }
   ctui_wm_sysview_start(sv, NULL);
   ctui_wm_sysview_tick(sv, mono_ms());
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY); /* the hand over it */
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   sv->first = ctui_timer_register(sv->every_ms < 1000 ? sv->every_ms : 1000,
                                   self, handle_first);

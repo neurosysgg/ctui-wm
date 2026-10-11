@@ -126,9 +126,10 @@ typedef struct {
 
   CTUI_WM_VPNVIEW_HIT hits[CTUI_WM_VPNVIEW_MAX_HITS];
   int hit_count;
-  int list_row;  /* the cards' first row (-1: none shown) */
-  int list_rows; /* and how many rows they had */
-  int bar_col;   /* the scrollbar's column (-1: none) */
+  int list_row;   /* the cards' first row (-1: none shown) */
+  int list_rows;  /* and how many rows they had */
+  int bar_col;    /* the scrollbar's column (-1: none) */
+  int search_row; /* the search field's row (-1: none shown) */
   CTUI_SCROLLBAR bar;
   int has_reconnect, has_action; /* shown last render: the cursor's stops */
   CTUI_WM_VPNVIEW_WHAT action;   /* what the state's action does */
