@@ -434,16 +434,12 @@ CTUI_WM_PAGE *ctui_wm_webview_focus(CTUI_WM_WEBVIEW *w, CTUI_WIDGET **pw) {
   return &w->page;
 }
 
-/* the link under the pointer: link (-1 none) on p, kitty's hand over one */
+/* the link under the pointer: link (-1 none) on p, the hand over one
+ * (claimed during a mouse event, else set: a key moved the page) */
 static void hover_set(CTUI_WM_WEBVIEW *w, int link, CTUI_WM_PAGE *p) {
   w->hover = link;
   w->hover_pg = link >= 0 && p != &w->page ? p : NULL;
-  if ((link >= 0) != w->hand) {
-    w->hand = link >= 0;
-    /* OSC 22: kitty's pointer shapes, pushed and popped */
-    fputs(w->hand ? "\x1b]22;>pointer\x1b\\" : "\x1b]22;<\x1b\\", stdout);
-    fflush(stdout);
-  }
+  ctui_pointer_shape(link >= 0 ? "pointer" : NULL);
 }
 
 void ctui_wm_webview_unhover(CTUI_WM_WEBVIEW *w) { hover_set(w, -1, NULL); }
@@ -457,6 +453,9 @@ int ctui_wm_webview_hover(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
                  : -1;
   CTUI_WM_PAGE *on = link >= 0 && p != &w->page ? p : NULL;
   if (link == w->hover && on == w->hover_pg) {
+    if (link >= 0) {
+      ctui_pointer_shape("pointer"); /* claimed again: each event settles */
+    }
     return 0;
   }
   hover_set(w, link, p);

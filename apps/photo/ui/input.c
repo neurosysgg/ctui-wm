@@ -388,15 +388,11 @@ int ctui_wm_photo_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 /* --- the mouse --- */
 
-/* the pointer's shape (kitty's OSC 22, CSS names): the tool's over the
- * picture, the arrow elsewhere; sent only when it changes */
+/* the pointer's shape (CSS names): the tool's over the picture, the
+ * arrow elsewhere; claimed for this mouse event (ctui_pointer_shape()) */
 static void pointer(PHOTO_UI *ui, const char *shape) {
-  if (ui->in.pointer == shape) {
-    return;
-  }
-  ui->in.pointer = shape;
-  printf("\x1b]22;=%s\x1b\\", shape);
-  fflush(stdout);
+  (void)ui;
+  ctui_pointer_shape(shape);
 }
 
 static const char *tool_pointer(PHOTO_UI *ui, int mods) {
@@ -620,6 +616,7 @@ int ctui_wm_photo_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return ctui_wm_photo_dlg_mouse(ui, m, px, py);
   }
   if (ctui_wm_photo_busy(ui)) {
+    pointer(ui, "wait");
     return 0;
   }
   if ((ui->menus.open >= 0 || py < ui->ch) && ui->in.drag == DRAG_NONE) {

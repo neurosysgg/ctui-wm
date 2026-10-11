@@ -456,7 +456,6 @@ struct PHOTO_UI {
     int drag_i;
     double pan_cx, pan_cy; /* the view's centre at the press */
     int pan_px, pan_py;
-    const char *pointer; /* the pointer's shape sent last */
   } in;
   int undo_toggled; /* Ctrl+Z just undid: again redoes */
   /* the running item's progress, per mille (-1: none running) (actions.c) */

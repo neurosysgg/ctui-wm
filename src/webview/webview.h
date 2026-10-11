@@ -76,10 +76,9 @@ typedef struct CTUI_WM_WEBVIEW {
   CTUI_TIMER *vp_timer;
   CTUI_WIDGET vp_w; /* the timer's widget: its data is the view */
   /* the link under the pointer (-1 none) and whose page it is (NULL: the
-   * top page's); hand: kitty's pointer is its hand */
+   * top page's); the pointer is a hand over it */
   int hover;
   CTUI_WM_PAGE *hover_pg;
-  int hand;
   /* a frame's link aimed at _blank: the app's to open in a window of
    * its own (NULL: the top page, as _top) */
   void (*blank)(void *ctx, const char *url);
@@ -146,7 +145,8 @@ int ctui_wm_webview_mouse(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
  * in *pw when it isn't w's (left alone then) */
 CTUI_WM_PAGE *ctui_wm_webview_focus(CTUI_WM_WEBVIEW *w, CTUI_WIDGET **pw);
 /* the pointer moved over self: the link under it followed (w->hover,
- * w->hover_pg; kitty's hand over one). 1 if that changed */
+ * w->hover_pg; the pointer's hand claimed over one, ctui_pointer_shape()).
+ * 1 if that changed */
 int ctui_wm_webview_hover(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
                           const CTUI_MOUSE_EVENT_DATA *m);
 /* no link under the pointer (a key moved the page, another came) */

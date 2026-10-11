@@ -45,6 +45,8 @@ static const char NARROW[] =
  * its script), then one longer than its box */
 static char g_long[8192];
 static const char TINY[] = "<title>Player</title><p>needs its script</p>";
+static const char LINKED[] =
+    "<title>Linked</title><p>plain words</p><p><a href=\"#x\">a link</a></p>";
 
 static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
                     char *err, size_t cap) {
@@ -55,6 +57,7 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
                      : !strcmp(req->url, "https://a.test/plain")  ? g_block
                      : !strcmp(req->url, "https://a.test/long")   ? g_long
                      : !strcmp(req->url, "https://a.test/tiny")   ? TINY
+                     : !strcmp(req->url, "https://a.test/linked") ? LINKED
                                                                   : NULL;
   if (!body) {
     snprintf(err, cap, "no such page");
@@ -330,6 +333,40 @@ int main(void) {
   ctui_wm_webview_show(&g_views, NULL);
   ctui_wm_iframes_free(&g_views.iframes);
   ctui_wm_page_free(&wv.page);
+
+  /* the pointer over a link: the hand (ctui_pointer_shape()), off it the
+   * arrow */
+  CTUI_WM_WEBVIEW lv = {.hover = -1};
+  ctui_wm_page_init(&lv.page, fx);
+  ctui_wm_page_open(&lv.page, "https://a.test/linked");
+  draw(&lv.page, fx);
+  int lr = -1, lc = -1, pr = -1;
+  for (int r = 0; r < g_w.h && lr < 0; r++) {
+    for (int c = 0; c < g_w.w && lr < 0; c++) {
+      if (ctui_wm_markup_view_link_at(&lv.page.view, &g_w, r, c) >= 0) {
+        lr = r;
+        lc = c;
+      }
+    }
+  }
+  pr = lr > 0 ? lr - 1 : g_w.h - 1;
+  CTUI_MOUSE_EVENT_DATA hm = {.action = CTUI_MOUSE_MOTION,
+                              .button = -1,
+                              .row = lr,
+                              .col = lc,
+                              .px = -1,
+                              .py = -1};
+  int moved = ctui_wm_webview_hover(&lv, &g_w, &hm);
+  CTUI_TEST_ASSERT(lr >= 0 && moved && lv.hover >= 0 &&
+                       strcmp(ctui_pointer_current(), "pointer") == 0,
+                   "over a link: the hand (%s)", ctui_pointer_current());
+  hm.row = pr;
+  hm.col = 0;
+  moved = ctui_wm_webview_hover(&lv, &g_w, &hm);
+  CTUI_TEST_ASSERT(moved && lv.hover < 0 &&
+                       strcmp(ctui_pointer_current(), "default") == 0,
+                   "off it: the arrow (%s)", ctui_pointer_current());
+  ctui_wm_page_free(&lv.page);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

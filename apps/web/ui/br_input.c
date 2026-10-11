@@ -471,6 +471,11 @@ int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   CTUI_WIDGET *pw;
   CTUI_WM_PAGE *p = page_at(ui, m->row, m->col, &pw, 0);
+  if (ui->wv->hover >= 0 && m->action != CTUI_MOUSE_MOTION &&
+      ctui_widget_contains(&ui->page_w, m->row, m->col)) {
+    ctui_pointer_shape(
+        "pointer"); /* still over the link (a press, a release) */
+  }
   if (m->action == CTUI_MOUSE_MOTION) {
     if (ctui_wm_webview_hover(ui->wv, &ui->page_w, m)) {
       return 1;
