@@ -1607,6 +1607,12 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   draft; add that the packaged fork was verified too, session 54).
 - `minimal-hypervisor-vm.md` (the study's brief, untracked) is theirs
   to delete.
+- The nvidia-modeset leak (session 195, open-gpu-kernel-modules#1331,
+  commented): whether to run the one-line fix as a patched
+  `nvidia-open-dkms` (`~/.cache/ctui-wm/nvleak-src/fix.patch`, with the
+  stock module as fallback) and post a "fix verified" follow-up; else a
+  reboot every few days. `~/.zprofile`'s "TEMP leak test" line
+  (`WLR_RENDERER=vulkan`) goes if still there.
 - The WiZ bulbs' addresses for `"lights"`, Zen/Thunderbird `"actions"`
   if wanted.
 - ctui-mail, if not done yet: a first mail from one of their own

@@ -1,0 +1,79 @@
+#!/usr/bin/env bpftrace
+// nvleak -- count NVIDIA's semaphore-surface callback lifecycle, to pin
+// down open-gpu-kernel-modules#1331 (kmalloc-64 leaking ~0.7 objects
+// per Hz of display refresh).
+//
+//   sudo bpftrace tools/nvleak.bt > LOG
+//
+// nvKmsKapi* live in nvidia-modeset's prebuilt object (no ftrace, no
+// kprobes), so the registrations are counted from the traceable sides:
+// nvidia-drm's callers and nvidia-modeset-linux.c's nvkms_alloc/free.
+// __nv_drm_semsurf_ctx_reg_callbacks loops while the registration says
+// ALREADY_SIGNALLED, and each pass allocates one cb through nvkms_alloc:
+// a call that registered (SUCCESS) arms the fence timer (mod_timer,
+// nv_drm_mod_timer inlined) once, after the loop, so ALREADY_SIGNALLED
+// passes = passes - (1 if the timer was armed): the loop can also end on
+// "no fence pending" right after an ALREADY_SIGNALLED pass, with no
+// further allocation (FAILED frees its cb: a Register stack below).
+// The frees are grouped by stack: SemaphoreSurfaceKapiCallback (fired)
+// vs nvKmsKapiUnregister... (unregistered).
+// Every 10 s, then cleared.
+
+config = { missing_probes = "warn" }
+
+kprobe:nv_drm_semsurf_fence_create_ioctl { @fence_create[comm] = count(); }
+kprobe:drm_mode_atomic_ioctl { @atomic_commit[comm] = count(); }
+kprobe:__nv_drm_semsurf_ctx_fence_callback_work { @ctx_fence_callback_work = count(); }
+kprobe:__nv_drm_semsurf_ctx_callback { @ctx_callback_fired = count(); }
+kprobe:__nv_drm_semsurf_ctx_timeout_callback { @ctx_timeout_callback = count(); }
+
+kprobe:__nv_drm_semsurf_ctx_reg_callbacks
+{
+	@ctx_reg_callbacks[comm] = count();
+	@in_reg[tid] = 1;
+	@passes[tid] = 0;
+	@armed[tid] = 0;
+}
+
+kprobe:mod_timer /@in_reg[tid]/
+{
+	@armed[tid] = 1;
+}
+
+kprobe:nvkms_alloc /@in_reg[tid]/
+{
+	@passes[tid]++;
+	@reg_allocs = count();
+}
+
+kretprobe:__nv_drm_semsurf_ctx_reg_callbacks /@in_reg[tid]/
+{
+	@passes_per_call = lhist(@passes[tid], 0, 8, 1);
+	@registered = sum(@armed[tid]);
+	if (@passes[tid] > @armed[tid]) {
+		@already_signalled = sum(@passes[tid] - @armed[tid]);
+	}
+	delete(@in_reg, tid);
+	delete(@passes, tid);
+	delete(@armed, tid);
+}
+
+kprobe:nvkms_alloc { @nvkms_alloc_all = count(); }
+kprobe:nvkms_free { @nvkms_free_all = count(); @nvkms_free_by[kstack(4)] = count(); }
+
+BEGIN { printf("nvleak: 10 s intervals, ctrl+c stops\n"); }
+
+interval:s:10
+{
+	time("=== %H:%M:%S\n");
+	print(@fence_create); print(@atomic_commit); print(@ctx_reg_callbacks);
+	print(@ctx_fence_callback_work); print(@ctx_callback_fired);
+	print(@ctx_timeout_callback); print(@reg_allocs); print(@registered); print(@already_signalled);
+	print(@passes_per_call); print(@nvkms_alloc_all); print(@nvkms_free_all);
+	print(@nvkms_free_by);
+	clear(@fence_create); clear(@atomic_commit); clear(@ctx_reg_callbacks);
+	clear(@ctx_fence_callback_work); clear(@ctx_callback_fired);
+	clear(@ctx_timeout_callback); clear(@reg_allocs); clear(@registered); clear(@already_signalled);
+	clear(@passes_per_call); clear(@nvkms_alloc_all); clear(@nvkms_free_all);
+	clear(@nvkms_free_by);
+}

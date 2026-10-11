@@ -1914,6 +1914,40 @@ Estimate: a session each.
 
 ## Session log
 
+Session 195 (2026-10-11): **a kernel memory leak, found: NVIDIA's**.
+The user saw "used" well above their ~1.6 GB baseline. Recon: 1.1 GB
+of unreclaimable slab after 24 h, only 24 MB of it charged to any
+cgroup; `slabtop` (theirs, root): kmalloc-64 at 13.57 M objects / 828
+MB, ~565k objects/h (the "kmalloc-64 at 1.36 GB after 50 h" of
+2026-10-09 was the same). A boot with `slub_debug=U,kmalloc-64` and
+`tools/memlog.sh` (new: meminfo, slabinfo, the top PSS and debugfs'
+`alloc_traces` every N s, as root, into ~/.local/state/memleak/;
+`tools/memlog_diff.py` diffs the traces' call sites): 99 % from
+`nvkms_alloc <- nvKmsKapiRegisterSemaphoreSurfaceCallback <-
+__nv_drm_semsurf_ctx_reg_callbacks`, via `nv_drm_semsurf_fence_create_ioctl`
+and nvidia-drm's own worker. Not the video (paused: no change), not
+the clients' explicit sync (`__NV_DISABLE_EXPLICIT_SYNC=1` for the
+session: no change), not the egl-wayland2 fork (still installed); it
+follows the outputs' refresh, ~0.7 objects per Hz summed (240+120 Hz
+~240/s, DP-1 at 60 ~210/s, HDMI-A-1 at 120 ~173/s), and nearly stops
+while logged out. Known upstream: NVIDIA/open-gpu-kernel-modules#1331
+(595/610, a comment 615.71; no reply from NVIDIA). The 615.78.08
+source (read in ~/.cache/ctui-wm/nvleak-src/): RM answers
+ALREADY_SIGNALLED before storing the waiter, and the KAPI function
+returns without freeing the `cb` it allocated; nvidia-drm loops while
+it says so -- a race (GPU passes the value between nvidia-drm's read
+and RM's), so per frame. Measured with `tools/nvleak.bt` (new;
+nvKmsKapi* sit in the prebuilt nv-modeset-kernel object, not
+kprobe-able: counted from nvidia-drm's reg_callbacks, nvkms_alloc/free
+by stack, `mod_timer` = a SUCCESS registration) and
+`tools/nvleak_sum.py`: river GLES2 121/s leaked, 97 % ALREADY_SIGNALLED;
+river on Vulkan 85/s, 95 % (river's fences halve, the kitties' ~700/s
+stay: every GL client feeds it; no workaround). A one-line fix
+(free `cb` on that return; RM never saw it) in
+`~/.cache/ctui-wm/nvleak-src/fix.patch`, untested. The user posted a
+comment on #1331 with the analysis, the patch and the logs zip
+(`~/nvleak-1331/`). Next (theirs): a patched nvidia-open-dkms.
+
 Session 194 (2026-10-11): **VPN v0, the service** (notes/vpn.md "v0").
 Checked first, read-only, against mullvad-cli 2026.5: `-j` goes before
 `listen` (`mullvad status -j listen`; `status listen -j` is a usage
