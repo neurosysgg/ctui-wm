@@ -1914,6 +1914,34 @@ Estimate: a session each.
 
 ## Session log
 
+Session 190 (2026-10-11): **ctui-mus's formats** (mus_overhaul.md
+"Formats", the scan and every step's numbers). The user's two
+library_dirs scanned for what ctui-mus didn't play; the order agreed,
+then five of its six steps built in ctui-mus, each confirmed by the user
+and committed there:
+- **Cover files + WebP** (a497927): the image beside a track when it has
+  none embedded (a ranked heuristic: the track's own, cover / folder /
+  front, ..., never a spectrogram or changelog), libwebp. The new image
+  fuzz target found stb_image's gigabyte allocations on forged JPEGs and
+  a memcpy(NULL) on an empty PNG IDAT (both fixed).
+- **AIFF, float / extensible WAV, their tags** (e51ca67): a shared PCM
+  core, MP3's ID3v2 parser shared with WAV / AIFF's ID3 chunks (tags in
+  ~1300 files nobody read), one decoder dispatch, macOS ._ files skipped.
+- **Decoder plugins + ogg** (7991edf): `src/player/plugin.h` (ctui-wm's
+  plugin.h way, a host table instead of -rdynamic), Opus / Vorbis over
+  libopusfile + libvorbisfile.
+- **CUE sheets** (4f418fb): virtual tracks `x.cue#NN` through every
+  path-keyed place, a decoder over the image's, one folder lister for
+  library and playlist; `MUS_DECODER.follow` carries the image's decoder
+  into the next track (plugin ABI 2): a disc plays as one file, every
+  frame, Opus included.
+- **m4a** (09d83d1): our MP4 demuxer (fragmented too) and ALAC decoder,
+  libfdk-aac for AAC; fdk-aac's one-frame lag behind other decoders
+  found and taken off; fuzzing found a bitrate overflow (fixed).
+Every step: its suite cases, fuzz targets, the library's real files
+compared with ffmpeg (lengths, samples), `make check` clean. Next: step
+6, APE, in a fresh session (the user).
+
 Session 189 (2026-10-10): **step 4, clang-tidy** (the code-quality
 round). One run of bugprone-* and cert-* over our 606 sources: ~10000
 findings in 30 checks, triaged by check, the small ones line by line.

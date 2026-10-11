@@ -59,6 +59,9 @@ glibc vs the distro, idle and browsing, in VMs. Session 189: steps 4 and
 6-8 -- clang-tidy and stricter warnings in `make lint` and the build,
 `make TSAN=1 test` in `make check`, the analyzer across files (`lint.py
 --ctu`), which found a heap overflow in ctui-web's layout (fixed).
+Session 190: ctui-mus's formats (mus_overhaul.md "Formats"): cover
+files + WebP, AIFF / float WAV / WAV and AIFF tags, decoder plugins
+(ogg: Opus, Vorbis), CUE sheets, m4a (AAC, ALAC) -- steps 1-5 of 6.
 
 ## Next
 
@@ -70,6 +73,10 @@ build, the lint baseline, clang-tidy -- done (sessions 187-189); idle
 fuzzing left for later, the user's call in session 189). Next, the
 user's pick -- Cider c1 (notes/cider.md), the pile's ctui-web items in
 their order, ctui-parts p0.
+**Next (the user, session 190): ctui-mus formats step 6, APE** (Monkey's
+Audio as a decoder plugin, in a fresh session; mus_overhaul.md
+"Formats": the one .ape is Fabriclive 40's image, its CUE sheet then
+lists its tracks).
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
 

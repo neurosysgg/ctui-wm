@@ -835,6 +835,129 @@ video (`.todo.md`).
 Total m0-m7 is roughly 13-18 sessions before remote sources; m5 is the
 first point where the user sees the new player.
 
+## Formats (session 190)
+
+The user: "extend our supported formats" -- an .ape set, albums with
+.webp covers. ctui-mus played WAV / FLAC / MP3 and showed embedded art
+(BMP / PNG / JPEG) only. **The scan** of the two `library_dirs`
+(`~/Music`, the nvme's Downloads), audio and sidecars only:
+
+| format | files | inside |
+|---|---|---|
+| .aif / .aiff | 167, ~8 GB (stems, masters) | 16/24-bit PCM BE; one f32 (AIFC), one IMA ADPCM |
+| .ogg / .opus / .webm | 93 + 1 + 8 | 26 Vorbis, 21 Opus (of those probed) |
+| .m4a | 103 | 100 AAC, 3 ALAC |
+| .ape | 1, 463 MB | Noisia's Fabriclive 40: one image + .cue |
+| .cue | 4 | 2 over one image (the APE, a WAV), 2 beside split tracks |
+| .mogg / .mid / .mp4 / .dts | | game stems, MIDI, 81 GB of video, game files: not music |
+
+Covers: of 430 album folders, 294 have embedded art (one WebP), 20 only
+a file beside the tracks (cover / folder / front / Artwork /
+`<album>.jpg`, one `cover.webp`), 116 none.
+
+**The order (agreed, the user):** 1. the cover file beside the tracks
++ WebP; 2. AIFF (+ skipping macOS's `._` files); 3. Ogg Vorbis / Opus;
+4. CUE sheets (virtual tracks: start/end in one file -- the index,
+the playlist, seeking); 5. M4A (AAC + ALAC); 6. APE, kept as it is and
+supported for completeness (the user), its own session(s).
+**Decided:** the new audio codecs (Vorbis / Opus, AAC / ALAC, APE) as
+decoder plugins, ctui-wm's `plugin.h` way (dlopen, one vtable), loaded
+only when needed; the cover file by "a sensible heuristic", cover.* first.
+
+**Step 1 built** (session 190, ctui-mus, not committed yet):
+`src/image/cover_file.c` picks the image (the track's own `<name>.jpg`;
+cover, folder, front; albumart* / album / artwork / art; a cover word in
+the name; any other; last one naming another part -- back, inlay, cd /
+disc only as an end word, since scene names say `-cd-flac-` throughout;
+never a spectrogram / changelog / log / `x.flac.png`; a disc folder
+looks up), player-core's `dec_open()` and `mus_playlist_cover_load()`
+fall back to it; `decoders/webp.c` over the system libwebp (linked
+directly: small, decode only -- the plugin rule is for the codecs). The
+new fuzz target `image` found stb_image allocating gigabytes and spinning
+on forged JPEG headers (sides capped at 8192 in the shim) and a
+`memcpy(NULL, .., 0)` on an empty PNG IDAT (one guard in vendor/stb,
+a regression test). Checked against the real folders: every pick sane.
+Committed (ctui-mus a497927), the user confirmed it working.
+
+**Step 2 built** (session 190): the scan's second look at the WAVs
+found 126 float and 3 extensible ones unplayable, 234 macOS `._*.wav`
+listed as tracks, and tags nobody read -- an ID3 chunk in 124 of 163
+AIFFs and ~1180 of 2913 WAVs, LIST/INFO in 528. Built: `decoders/pcm.c`
+(the shared decode / seek / cover over a data chunk: integer 1-32 bit
+either endian, WAV's unsigned 8-bit, float 32/64), `wav.c` (float,
+extensible, tags before or after the data, an overstated data size
+clamped) and `aiff.c` (AIFF / AIFC: NONE, twos, sowt, in24/32, raw,
+fl32/64; COMM's 80-bit rate; NAME / AUTH) on it; MP3's ID3v2 parser
+moved to `decoders/id3.c` for all three; `decoders/any.c`'s
+`mus_decoder_for()` the one dispatch (player, tag reader, ReplayGain
+scan each had their own); `mus_format_is_recognized()` skips `._`.
+Against the library: 3075 of 3076 WAV/AIFF open (the one IMA ADPCM
+AIFF refused), 85 lengths = ffprobe's, one file of each kind
+bit-exact against ffmpeg's decode. Committed (ctui-mus e51ca67), the
+user confirmed it.
+
+**Step 3 built** (session 190): ctui-mus's decoder plugins --
+`src/player/plugin.h` (one vtable `mus_decoder_plugin`: extensions,
+state size, `make()` giving a `MUS_DECODER`; the state in the host's
+`MUS_ANY_DECODER`, 512 bytes; `MUS_PLUGIN_HOST` for what it needs of
+the host, no `-rdynamic`; size + ABI checked), `src/player/plugins.c`
+(dlopen'd once, the first time an extension isn't built in;
+`$CTUI_MUS_PLUGIN_PATH`, `plugins/` by the binary, `../lib/ctui-mus/`),
+asked by `mus_decoder_for()` and `mus_format_is_recognized()`; `ctui-mus
+check` lists them. `plugins/ogg` over libopusfile + libvorbisfile
+(optional in the Makefile, built into `build/pic/` with the plain flags
+whatever SAN says): Opus or Vorbis by content, gapless, seeking, the
+comments, R128 as ReplayGain, METADATA_BLOCK_PICTURE. Against the
+library: all 93 .ogg/.opus open (16 Opus, 77 Vorbis), lengths =
+ffprobe's, Vorbis bit-exact against ffmpeg's libvorbis, Opus within
+2e-5 (and converging there 120 ms after a seek: Opus's pre-roll).
+Not .webm (8 files: Matroska, no demuxer here). Committed (ctui-mus
+7991edf), the user confirmed it.
+
+**Step 4 built** (session 190): CUE sheets. `src/player/cuesheet.c`
+(UTF-8 / Latin-1, quoted words, REM, data tracks skipped, EAC's
+gaps-appended split sheets, FILE resolved: as written, another case,
+the same stem in another audio format), virtual tracks `x.cue#NN`
+through every path-keyed place unchanged; `decoders/cue.c` over the
+image's decoder (INDEX 01 to the next's, the sheet's tags and gains,
+the image's cover); a new optional `MUS_DECODER.follow` (plugin ABI 2)
+so the player's `advance()` carries the image's decoder into the next
+track, no reopen or seek; `src/player/dirscan.c` the one folder lister
+(library scan + "add a folder"): a sheet's tracks in place of its image,
+a per-track sheet ignored. The user's four sheets: Meteora / Exodus
+per-track (ignored), Vision CD001 EAC gaps-appended over split FLACs
+(ignored, found via the parser fix), Fabriclive 40 over the APE (waits
+for step 6). A made image (Meteora 1-3 in one file, the sheet naming a
+.WAV, Latin-1): played through the sheet = the whole file, every frame,
+for FLAC / WAV / AIFF / MP3 by seeking and Opus too with `follow`
+(seek alone: within 4.6e-3, 80 ms, Opus's pre-roll). Committed (ctui-mus
+4f418fb), the user confirmed it.
+
+**Step 5 built** (session 190): `plugins/m4a`, the user's pick of our
+own MP4 demuxer + libfdk-aac + our own ALAC (over an ffmpeg plugin, or
+faad2): `mp4.c` (boxes, sample tables, fragmented files' moof/trun,
+ilst, covr, freeform items, elst, iTunSMPB), `alac.c` (Apple's reference
+algorithm anew in C), `m4a.c` (fdk-aac, its limiter off). Found on the
+way: fdk-aac's output trails a reference decoder by one core frame (1024,
+2048 with SBR; its own outputDelay says 3010 for HE-AAC) -- taken off
+with the priming, the tail flushed out. Against the library: all 101
+.m4a open (72 LC, 25 HE-AAC, 4 ALAC; 2 fragmented, DASH), lengths =
+ffmpeg's decode; LC = ffmpeg's within 1e-4 rms end to end, HE-AAC's core
+band within 0.4 % (its SBR highs differ, as two SBR implementations do),
+ALAC 16 and 24 bit bit-exact; seeks exact (LC, ALAC). Fuzzing (m4a,
+alac) found a bitrate int overflow on a forged near-zero length (fixed,
+regression test). The .mp4 files (76, videos) left out by extension.
+Committed (ctui-mus 09d83d1), the user confirmed it.
+
+**Step 6, APE: next, in a fresh session** (the user). One file: Noisia's
+Fabriclive 40 image (463 MB, `MAC ` version 3990), its sheet naming it
+`.APE` (resolved by case already) -- once a plugin decodes it, the
+sheet's tracks list in its place. No small C library: Monkey's Audio's
+own SDK is C++ (BSD-3 since 2023), ffmpeg's decoder is LGPL C inside
+libavcodec; seeking in APE is per frame (~73728 samples), so the CUE
+tracks lean on `follow`. Still open after it: `.webm` (8, Matroska),
+`.lrc` lyrics and `.m3u` import (features, not formats).
+
 ## Open (user)
 
 - m8's next provider (deferred until one is needed): Subsonic /
