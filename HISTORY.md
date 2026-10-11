@@ -1914,6 +1914,28 @@ Estimate: a session each.
 
 ## Session log
 
+Session 195, continued (2026-10-11): **VPN v1, the widget**
+(notes/vpn.md "v1"). VPN v0 and the leak tools committed first (make
+check clean). ctui e19464a: `CTUI_LOOK_PICTO_SHIELD` (16 and 24 px;
+0 of 1 outlined, 1 of 1 filled through the dot's `+`, off greyed; the
+top bar's 24 px count 27 -> 28), pushed, the submodule bumped,
+tools/compat_mus.sh clean. `src/widgets/vpnview.c/.h`, the `vpn`
+widget on btview's pattern: one row the shield and the exit city (else
+the state in a word), 2+ rows the daemon's switch ("off disconnects
+first", "lockdown: stays on"), the state with city, country and relay
+(or the error's cause), the state's buttons (Turn on / Connect /
+Disconnect + Reconnect, raised in the look through lookbits), "Exit in"
+and the countries with "Any country" first and the constraint marked,
+the last refusal on the last row; never "disconnected" with the daemon
+down. A popup like network's (44x16), the settings app's widget kinds
+and services. tests/vpn_test.c +25 (the widget's layouts, its clicks,
+a scrolled list, in a look). Live on DP-1 (a scratch supervisor, the
+real daemon; the user clicking): connect, disconnect, reconnect, a
+country, the bar's popup all fine; the wheel stopped after four turns
+(the list's row kept minus the scroll was used as "a list shown"),
+fixed with a test. Not built: a hover tooltip, the connecting blink, an
+SNI tray item. A leak under SAN (the drawn buttons' placements) fixed with ctui_wm_vpnview_free().
+
 Session 195 (2026-10-11): **a kernel memory leak, found: NVIDIA's**.
 The user saw "used" well above their ~1.6 GB baseline. Recon: 1.1 GB
 of unreclaimable slab after 24 h, only 24 MB of it charged to any

@@ -24,6 +24,7 @@
 #include "widgets/tabstrip.h"
 #include "widgets/traybar.h"
 #include "widgets/volview.h"
+#include "widgets/vpnview.h"
 #include "widgets/weather.h"
 #include "widgets/well.h"
 #include "widgets/winlist.h"
@@ -520,6 +521,25 @@ static CTUI_WIDGET *build_bluetooth(const CTUI_JSON *s, char *err, size_t cap) {
   return w;
 }
 
+/* --- "vpn": Mullvad (widgets/vpnview.h) --- */
+
+static CTUI_WIDGET *build_vpn(const CTUI_JSON *s, char *err, size_t cap) {
+  (void)err;
+  (void)cap;
+  CTUI_WM_VPNVIEW *vv = malloc(sizeof(*vv));
+  *vv = ctui_wm_vpnview_make();
+  vv->empty = ctui_json_str(ctui_json_get(s, "empty"), vv->empty);
+  vv->fg = ctui_wm_color(ctui_json_get(s, "fg"), vv->fg);
+  vv->bg = ctui_wm_color(ctui_json_get(s, "bg"), vv->bg);
+  vv->dim_fg = ctui_wm_color(ctui_json_get(s, "dim_fg"), vv->dim_fg);
+  vv->good_fg = ctui_wm_color(ctui_json_get(s, "good_fg"), vv->good_fg);
+  vv->warn_fg = ctui_wm_color(ctui_json_get(s, "warn_fg"), vv->warn_fg);
+  vv->bad_fg = ctui_wm_color(ctui_json_get(s, "bad_fg"), vv->bad_fg);
+  CTUI_WIDGET *w = ctui_wm_zone_new_widget(vv, ctui_wm_vpnview_render);
+  ctui_wm_after_init(w, ctui_wm_vpnview_setup);
+  return w;
+}
+
 /* --- "devices": UDisks2 (widgets/devview.h) --- */
 
 static CTUI_WIDGET *build_devices(const CTUI_JSON *s, char *err, size_t cap) {
@@ -754,6 +774,7 @@ const CTUI_WM_ZONE_BUILDER ctui_wm_zone_builders[] = {
     {"battery", build_battery},
     {"bluetooth", build_bluetooth},
     {"devices", build_devices},
+    {"vpn", build_vpn},
     {"start", build_start},
     {"clipboard", build_clipboard},
     {"art", build_art},

@@ -225,7 +225,8 @@ static const struct {
   int cols, lines;
 } WPOP_SIZES[] = {{"network", 48, 14},   {"battery", 40, 8},
                   {"bluetooth", 44, 10}, {"devices", 48, 8},
-                  {"wiz", 46, 12},       {"hidpp", 48, 7}};
+                  {"wiz", 46, 12},       {"hidpp", 48, 7},
+                  {"vpn", 44, 16}};
 
 void ctui_wm_super_wpopup_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;

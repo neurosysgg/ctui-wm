@@ -65,7 +65,7 @@ CTUI_WIDGET *ctui_wm_zone_make_text(const char *text, unsigned char fg,
 
 /* widgets that pop up their full form when clicked in one row */
 static const char *const POPUP_WIDGETS[] = {"network", "battery", "bluetooth",
-                                            "devices"};
+                                            "devices", "vpn"};
 
 /* a left click on the widget while it's one row high: asks the
  * supervisor for its popup, with where the click was so it goes under

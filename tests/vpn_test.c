@@ -8,11 +8,13 @@
 #define _DEFAULT_SOURCE
 
 #include "services/vpn.h"
+#include "widgets/vpnview.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
 
 #include "bus_fake.h"
+#include "drawn_fixture.h"
 
 #include <poll.h>
 #include <stdio.h>
@@ -409,9 +411,183 @@ done:
   }
 }
 
+/* --- the widget (widgets/vpnview.c) --- */
+
+static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->w = comp->cols;
+  self->h = comp->rows;
+}
+
+/* the store's JSON into the widget, as the hub would hand it over */
+static void view_load(const CTUI_WM_VPN *v, CTUI_WM_VPNVIEW *vv) {
+  CTUI_BUF b = {0};
+  ctui_wm_vpn_json(v, &b);
+  char err[128] = "";
+  CTUI_JSON *msg = ctui_json_parse(b.s, err, sizeof err);
+  CTUI_TEST_ASSERT(msg && ctui_wm_vpnview_load(vv, msg),
+                   "the widget takes the snapshot");
+  ctui_json_free(msg);
+  free(b.s);
+}
+
+static CTUI_SCREEN *view_render(CTUI_WM_VPNVIEW *vv, int rows, int cols) {
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, vv, ctui_wm_vpnview_render, fill_layout);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  ctui_app_free(&app);
+  return screen;
+}
+
+static int clicks(const CTUI_WM_VPNVIEW *vv, int row, int col,
+                  const char *want) {
+  char cmd[256];
+  return ctui_wm_vpnview_click(vv, row, col, cmd, sizeof cmd) &&
+         strcmp(cmd, want) == 0;
+}
+
+static void test_widget(void) {
+  CTUI_WM_VPN v;
+  ctui_wm_vpn_init(&v);
+  CTUI_WM_VPNVIEW vv = ctui_wm_vpnview_make();
+
+  /* connected, lockdown on, the constraint Switzerland */
+  ctui_wm_vpn_daemon(&v, "active", 0);
+  ctui_wm_vpn_status(&v, CONNECTED);
+  ctui_wm_vpn_relays(&v, RELAYS);
+  view_load(&v, &vv);
+  CTUI_SCREEN *screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "VPN on") &&
+                       ctui_test_row_contains(screen, 0, "lockdown"),
+                   "header: the daemon's switch, why off won't go");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 1, "connected") &&
+          ctui_test_row_contains(screen, 1, "Zurich, Switzerland") &&
+          ctui_test_row_contains(screen, 2, "ch-zrh-wg-001"),
+      "the state, the exit, the relay");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 3, "[Disconnect]") &&
+                       ctui_test_row_contains(screen, 3, "[Reconnect]") &&
+                       !ctui_test_row_contains(screen, 3, "Connect]"),
+                   "a tunnel: disconnect, reconnect");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 4, "Exit in") &&
+          ctui_test_row_contains(screen, 5, "Any country") &&
+          ctui_test_row_contains(screen, 6, "Albania") &&
+          ctui_test_row_contains(screen, 9, "\xe2\x97\x8f Switzerland"),
+      "the countries, any first, the chosen one marked");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(
+      clicks(&vv, 0, 1, "{\"cmd\":\"vpn\",\"action\":\"off\"}") &&
+          clicks(&vv, 3, 2, "{\"cmd\":\"vpn\",\"action\":\"disconnect\"}") &&
+          clicks(&vv, 3, 15, "{\"cmd\":\"vpn\",\"action\":\"reconnect\"}"),
+      "the switch turns it off, the buttons do what they say");
+  CTUI_TEST_ASSERT(clicks(&vv, 5, 4,
+                          "{\"cmd\":\"vpn\",\"action\":\"location\","
+                          "\"country\":\"any\"}") &&
+                       clicks(&vv, 7, 4,
+                              "{\"cmd\":\"vpn\",\"action\":\"location\","
+                              "\"country\":\"au\"}"),
+                   "a country picks it");
+  char cmd[256];
+  CTUI_TEST_ASSERT(!ctui_wm_vpnview_click(&vv, 1, 4, cmd, sizeof cmd),
+                   "the state line: nothing");
+  /* scrolled past "Any country" and further than the list's own row */
+  vv.first = 4;
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(
+      vv.list_row == 5 &&
+          ctui_test_row_contains(screen, 5, "\xe2\x97\x8f Switzerland") &&
+          !ctui_test_row_contains(screen, 6, "Any country"),
+      "scrolled: the list still there to scroll (first row %d)", vv.list_row);
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(clicks(&vv, 5, 4,
+                          "{\"cmd\":\"vpn\",\"action\":\"location\","
+                          "\"country\":\"ch\"}"),
+                   "scrolled: a click picks what's shown there");
+  vv.first = 0;
+
+  screen = view_render(&vv, 1, 30);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "\xf0\x9f\x9b\xa1 Zurich"),
+                   "one row: the shield and the exit city");
+  ctui_screen_free(screen);
+  drawn_begin();
+  screen = view_render(&vv, 1, 30);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 0, 2) && drawn_cells(screen, 0) == 2 &&
+                       ctui_test_row_contains(screen, 0, " Zurich"),
+                   "in a look: the shield drawn");
+  ctui_screen_free(screen);
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 4, 4) && drawn_at(screen, 1, 0, 2),
+                   "in a look: the switch, the shield");
+  ctui_screen_free(screen);
+  drawn_end();
+
+  /* disconnected: connect; off says it disconnects nothing */
+  ctui_wm_vpn_status(&v, DISCONNECTED);
+  view_load(&v, &vv);
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, "disconnected") &&
+                       !ctui_test_row_contains(screen, 1, "Germany") &&
+                       ctui_test_row_contains(screen, 2, "[Connect]") &&
+                       !ctui_test_row_contains(screen, 0, "lockdown"),
+                   "disconnected: no exit shown (it's the machine's own)");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(
+      clicks(&vv, 2, 2, "{\"cmd\":\"vpn\",\"action\":\"connect\"}"), "connect");
+  screen = view_render(&vv, 1, 30);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "disconnected"),
+                   "one row: disconnected");
+  ctui_screen_free(screen);
+
+  /* the daemon stopped: off, never "disconnected"; turn on */
+  ctui_wm_vpn_daemon(&v, "inactive", 0);
+  free(v.message);
+  v.message = strdup("not authorized");
+  view_load(&v, &vv);
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "VPN off") &&
+                       ctui_test_row_contains(screen, 0, "isn't running") &&
+                       ctui_test_row_contains(screen, 1, "off") &&
+                       !ctui_test_row_contains(screen, 1, "disconnected") &&
+                       ctui_test_row_contains(screen, 2, "[Turn on]") &&
+                       !ctui_test_row_contains(screen, 4, "Exit in"),
+                   "off: the daemon down, only turning it on, no countries");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 13, "not authorized"),
+                   "the last refusal on the last row");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(clicks(&vv, 2, 2, "{\"cmd\":\"vpn\",\"action\":\"on\"}") &&
+                       clicks(&vv, 0, 1, "{\"cmd\":\"vpn\",\"action\":\"on\"}"),
+                   "turn on, from the button or the switch");
+  screen = view_render(&vv, 1, 30);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "\xf0\x9f\x9b\xa1 off"),
+                   "one row: off");
+  ctui_screen_free(screen);
+
+  /* no Mullvad: the empty text */
+  CTUI_JSON *none =
+      ctui_json_parse("{\"vpn\":{\"shown\":\"missing\"}}", NULL, 0);
+  CTUI_TEST_ASSERT(ctui_wm_vpnview_load(&vv, none), "a missing service loads");
+  ctui_json_free(none);
+  screen = view_render(&vv, 1, 30);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "no vpn"),
+                   "missing: the empty text");
+  ctui_screen_free(screen);
+  CTUI_JSON *other = ctui_json_parse("{\"network\":{}}", NULL, 0);
+  CTUI_TEST_ASSERT(!ctui_wm_vpnview_load(&vv, other),
+                   "another role's message: not ours");
+  ctui_json_free(other);
+
+  ctui_wm_vpnview_free(&vv);
+  ctui_wm_vpn_free(&v);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   test_store();
+  test_widget();
   test_service();
   return ctui_test_summary();
 }

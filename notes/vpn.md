@@ -150,10 +150,16 @@ Drawn by the look's controls (gui_overhaul.md), like the network popup.
   CLI: `status -j listen` replays a scripted list, `connect` etc. move
   it on) and a systemd1 manager fake on tests/bus_fake.h (StartUnit /
   StopUnit flipping a unit's ActiveState), like the other `tools/*_fake.py`.
-- **v1: the screen** -- the `vpn` widget: the icon, its tooltip and
-  popup, the three states (above), driven
-  live on DP-1 against the real daemon (connect / disconnect are
-  harmless; the user watches the first run). `docs/widgets.md`.
+- **v1: the screen** (built, session 195) -- `src/widgets/vpnview.c`:
+  one row a shield (ctui's `CTUI_LOOK_PICTO_SHIELD`: greyed off,
+  outlined without a tunnel, filled in the accent with one) and the exit
+  city or the state; 2+ rows (and its popup, 44x16) the daemon's switch
+  with what off would do, the state and exit, the state's buttons, the
+  countries ("Any country" first, the chosen one marked), the last
+  refusal. Tried live by the user on DP-1 against the real daemon
+  (connect, disconnect, reconnect, a country, the popup). Not built: a
+  hover tooltip (zone widgets have none), the connecting blink, an SNI
+  item in `tray`. `docs/widgets.md`.
 - **v2: the daemon off at boot** -- `sudo systemctl disable
   mullvad-daemon.service`, the user's to run. Then measure: idle RSS / processes before vs after
   (`tools/memprobe.py snapshot`).

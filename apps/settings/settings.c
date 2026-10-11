@@ -292,6 +292,7 @@ static const CTUI_WM_SETTING SERVICES[] = {
     ON("battery", "Battery and power", "off"),
     ON("bluetooth", "Bluetooth", "off"),
     ON("devices", "Drives", "off"),
+    ON("vpn", "VPN (Mullvad)", "off"),
     ON("mouse", "Logitech mice (DPI, rate)", "off"),
     ON("clipboard", "Clipboard history", "off: no Super+V"),
     ON("launcher", "Launcher", "off: no launcher popup"),

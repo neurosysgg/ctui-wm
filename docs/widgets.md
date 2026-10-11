@@ -28,21 +28,21 @@ when they get two or more rows. How zones and `column`/`row` work, the
 - A widget option that is wrong (`"units": "kelvin"`) or a widget name
   that doesn't exist makes the zone show the error in red instead.
   `ctui-wm check` reports these too.
-- `network`, `battery`, `bluetooth` and `devices` in their one-row form
+- `network`, `battery`, `bluetooth`, `devices` and `vpn` in their one-row form
   (a bar) open their full form as a popup on a left click, under the
   widget (over it for a bar in the lower half of the screen). It works
   like the full widget; Esc, a click elsewhere or another click on the
   bar widget closes it. `devices` opens nothing while no device is
   plugged in. Its size in cells comes from the widget's
   `"popup": {"columns": N, "lines": N}`, by default 48x14 (network),
-  40x8 (battery), 44x10 (bluetooth), 48x8 (devices). The popup reads
+  40x8 (battery), 44x10 (bluetooth), 48x8 (devices), 44x16 (vpn). The popup reads
   the config when it opens, like the other popups.
 
 Widget list: [start](#start), [clock](#clock), [label](#label), [text](#text),
 [column and row](#column-and-row), [windowlist](#windowlist),
 [tasks](#tasks), [notifications](#notifications), [tray](#tray),
 [media](#media), [volume](#volume), [network](#network),
-[battery](#battery), [wiz](#wiz), [hidpp](#hidpp), [bluetooth](#bluetooth), [devices](#devices),
+[battery](#battery), [wiz](#wiz), [hidpp](#hidpp), [bluetooth](#bluetooth), [devices](#devices), [vpn](#vpn),
 [clipboard](#clipboard), [sysmon](#sysmon), [weather](#weather), [art](#art),
 [viz](#viz), [vms](#vms), [terminal](#terminal).
 
@@ -598,6 +598,47 @@ the next try.
 ```jsonc
 { "widget": "devices", "empty": "", "size": 14 }   // bar
 { "widget": "devices", "size": 3 }                 // column
+```
+
+## vpn
+
+Mullvad: its daemon and the tunnel it keeps (see
+[services](services.md#vpn)). Needs `"vpn": {}`. Off and disconnected
+are two states: **off** is the daemon stopped, **disconnected** the
+daemon running with the tunnel down; the widget never shows one for the
+other.
+
+- 1 row: a shield and a word: the exit city while connected (`🛡
+  Zurich`), else the state (`🛡 disconnected`, `🛡 off`, `🛡
+  connecting…`). In a look the shield is drawn: greyed while off,
+  outlined without a tunnel, filled in the accent with one.
+- 2+ rows: `VPN` and the daemon's switch (with what off would do: `off
+  disconnects first`, or `lockdown: stays on`); the state with the exit
+  (city, country, then the relay) or the error's cause; the buttons for
+  the state (`Turn on`; `Connect`; `Disconnect` and `Reconnect`); then
+  `Exit in` and the countries, `Any country` first, the one chosen
+  marked `●`. The last thing that didn't happen (`not authorized`, the
+  CLI's error) on the last row.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `empty` | string | `"no vpn"` | shown without Mullvad; `""` for a bar |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | off, notes |
+| `good_fg` | color | `green` | connected, the chosen country |
+| `warn_fg` | color | `yellow` | on its way (starting, connecting, ...), the last refusal |
+| `bad_fg` | color | `red` | an error |
+
+Mouse (2+ rows, left button): the switch or `Turn on` starts the daemon,
+the switch stops it (polkit asks the password; with the tunnel up it
+disconnects first; refused in lockdown mode). The buttons do what they
+say; a country makes it the exit (the tunnel moves there if it's up). The
+wheel scrolls the countries. In one row, a left click opens the popup
+(see [Common rules](#common-rules)).
+
+```jsonc
+{ "widget": "vpn", "size": 12 }    // bar
+{ "widget": "vpn", "size": 16 }    // column
 ```
 
 ## clipboard

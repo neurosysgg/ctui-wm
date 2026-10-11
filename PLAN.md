@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-11, session 193)
+## State (2026-10-11, session 195)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -75,15 +75,15 @@ fake).
 ## Next
 
 **Next feature: Mullvad in the shell** (notes/vpn.md, agreed with the
-user in session 193). v0, the service, built (session 194). **Next: v1,
-the `vpn` widget** -- the tray-sized icon in the look (off / disconnected
-/ connected / connecting / error), its tooltip, its popup (state line,
-exit location, the state's actions, the country picker, the daemon's
-line), driven live on DP-1 against the real daemon with the user
-watching; then v2, the daemon off at boot (the user's `systemctl
-disable`, measured). The user's calls in: its own `vpn` widget with a
-tray icon, the password prompt (no polkit rule), "off" (daemon stopped)
-kept apart from "disconnected" (daemon running, tunnel down). After it: Xwayland started lazily (river 0.4.8 starts it
+user in session 193). v0, the service, built (session 194); v1, the
+`vpn` widget, built and tried live by the user on DP-1 against the real
+daemon (session 195: the shield in the look, the popup, the countries).
+**Next: v2, the daemon off at boot** -- the user's `sudo systemctl
+disable mullvad-daemon.service`, then measured (`tools/memprobe.py
+snapshot` before and after), and the widget put in their real top bar
+(their config). Left out of v1: a hover tooltip (zone widgets have
+none; the bar shows the city or the state instead), the connecting
+blink, and an SNI item in the `tray` widget. After it: Xwayland started lazily (river 0.4.8 starts it
 eagerly, `Server.zig`'s `Xwayland.create(..., false)`; idea: a patched
 river or an upstream `-xwayland-lazy` flag -- the user's pick).
 
