@@ -5,10 +5,13 @@
 
 #include "files/arcview.h"
 #include "files/dir.h"
+#include "files/fields.h"
 #include "files/goto.h"
 #include "files/ops.h"
 #include "files/places.h"
 #include "files/preview.h"
+
+#include "xdg/mime.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -119,6 +122,25 @@ int main(void) {
   ctui_wm_files_view(&d);
   CTUI_TEST_ASSERT(!strcmp(names(&d), "a10"), "filter, any case: %s",
                    names(&d));
+  /* the filter is a query (fields.h) */
+  static const char *const QUERIES[][2] = {
+      {"size>=10 -is:exec", "a10|b.txt"},
+      {"age>30m", "a2|a10"},
+      {"is:dir", "Dir|ln"},
+      {"is:empty", "a2"},
+      {"is:broken OR is:link", "ln|gone"},
+      {"ext:txt,SH", "b.txt|run.sh"},
+      {"name:a?", "a2"},
+      {"a OR run", "a2|a10|run.sh"},
+      {"-a -dir", "ln|b.txt|gone|run.sh"},
+      {"size>1G", ""},
+  };
+  for (size_t i = 0; i < sizeof QUERIES / sizeof *QUERIES; i++) {
+    snprintf(d.filter, sizeof d.filter, "%s", QUERIES[i][0]);
+    ctui_wm_files_view(&d);
+    CTUI_TEST_ASSERT(!strcmp(names(&d), QUERIES[i][1]), "filter \"%s\": %s",
+                     QUERIES[i][0], names(&d));
+  }
   d.filter[0] = '\0';
   d.sort = CTUI_WM_FILES_BY_SIZE;
   d.desc = 1;
@@ -423,6 +445,44 @@ int main(void) {
       "someone else's, a plain folder, info/: no trash view");
 
   ctui_wm_files_free(&d);
+
+  /* a filter that isn't a query is the name's text; types by name */
+  snprintf(path, sizeof path, "%s/q", g_root);
+  mkdir(path, 0755);
+  put("q/re: x", "", 0);
+  put("q/song.FLAC", "", 0);
+  put("q/x.tar.gz", "", 0);
+  put("q/main.c", "", 0);
+  CTUI_WM_FILES_DIR q = {0};
+  ctui_wm_files_load(&q, path);
+  snprintf(q.filter, sizeof q.filter, "RE: X");
+  ctui_wm_files_view(&q);
+  CTUI_TEST_ASSERT(!strcmp(names(&q), "re: x"),
+                   "no field \"re\": the text, any case (%s)", names(&q));
+  char cat[64];
+  ctui_wm_files_categories("text/x-csrc", cat, sizeof cat);
+  CTUI_TEST_ASSERT(!strcmp(cat, "text code"), "C: text and code (%s)", cat);
+  ctui_wm_files_categories("application/x-shellscript", cat, sizeof cat);
+  CTUI_TEST_ASSERT(!strcmp(cat, "code text"), "a script: code, so text (%s)",
+                   cat);
+  ctui_wm_files_categories("application/x-compressed-tar", cat, sizeof cat);
+  CTUI_TEST_ASSERT(!strcmp(cat, "archive"), "a tarball (%s)", cat);
+  ctui_wm_files_categories("application/pdf", cat, sizeof cat);
+  CTUI_TEST_ASSERT(!strcmp(cat, "doc"), "a PDF (%s)", cat);
+  ctui_wm_files_categories("application/octet-stream", cat, sizeof cat);
+  CTUI_TEST_ASSERT(!cat[0], "bytes: none");
+  char mt[64];
+  if (ctui_wm_mime_type_of_name("x.flac", mt, sizeof mt) == 0) {
+    snprintf(q.filter, sizeof q.filter, "type:audio OR type:archive");
+    ctui_wm_files_view(&q);
+    CTUI_TEST_ASSERT(!strcmp(names(&q), "song.FLAC|x.tar.gz"),
+                     "type: by the installed globs2 (%s)", names(&q));
+    snprintf(q.filter, sizeof q.filter, "mime:text/*");
+    ctui_wm_files_view(&q);
+    CTUI_TEST_ASSERT(!strcmp(names(&q), "main.c"), "mime: a glob (%s)",
+                     names(&q));
+  }
+  ctui_wm_files_free(&q);
   char rm[600];
   snprintf(rm, sizeof rm, "rm -rf '%s'", g_root);
   CTUI_TEST_ASSERT(system(rm) == 0, "cleaned up");

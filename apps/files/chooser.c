@@ -3,7 +3,7 @@
 
 #include "chooser.h"
 
-#include "base/fileread.h"
+#include "xdg/mime.h"
 #include "json/json.h"
 
 #include <fnmatch.h>
@@ -38,47 +38,23 @@ static void add_glob(CTUI_WM_FILES_FILTER *f, const char *glob, size_t n) {
   f->globs[f->nglobs++] = strndup(glob, n);
 }
 
-/* the installed globs2 files, one after the other */
-static char *read_globs2(void) {
-  char dirs[8192];
-  const char *home = getenv("XDG_DATA_HOME");
-  const char *sys = getenv("XDG_DATA_DIRS");
-  if (home && home[0]) {
-    snprintf(dirs, sizeof dirs, "%s:%s", home,
-             sys && sys[0] ? sys : "/usr/local/share:/usr/share");
-  } else {
-    snprintf(dirs, sizeof dirs, "%s/.local/share:%s",
-             getenv("HOME") ? getenv("HOME") : "",
-             sys && sys[0] ? sys : "/usr/local/share:/usr/share");
+/* every glob globs2 ("weight:type:glob[:flags]") gives a type matching
+ * pattern ("image/png", or a glob over types): from the text given (the
+ * tests), else the installed files' (mime.c's table) */
+static void glob_found(const char *glob, void *ud) {
+  if (*glob) {
+    add_glob(ud, glob, strlen(glob));
   }
-  char *all = NULL;
-  size_t len = 0;
-  for (char *d = strtok(dirs, ":"); d; d = strtok(NULL, ":")) {
-    char path[4096 + 32];
-    snprintf(path, sizeof path, "%s/mime/globs2", d);
-    size_t n;
-    char *text = ctui_wm_file_read(path, &n);
-    if (!text) {
-      continue;
-    }
-    all = realloc(all, len + n + 2);
-    memcpy(all + len, text, n);
-    len += n;
-    free(text);
-    all[len++] = '\n';
-  }
-  if (all) {
-    all[len] = '\0';
-  }
-  return all;
 }
 
-/* every glob globs2 ("weight:type:glob[:flags]") gives a type matching
- * pattern ("image/png", or a glob over types) */
 static void mime_globs(CTUI_WM_FILES_FILTER *f, const char *pattern,
                        size_t plen, const char *globs2) {
   char pat[256];
   snprintf(pat, sizeof pat, "%.*s", (int)plen, pattern);
+  if (!globs2) {
+    ctui_wm_mime_globs_of(pat, glob_found, f);
+    return;
+  }
   for (const char *s = globs2; s && *s;) {
     const char *end = strchr(s, '\n');
     size_t n = end ? (size_t)(end - s) : strlen(s);
@@ -107,21 +83,16 @@ int ctui_wm_files_filter_parse(CTUI_WM_FILES_FILTER *f, const char *spec,
     return -1;
   }
   f->name = strndup(spec, n);
-  char *owned = NULL;
   for (const char *s = spec + n; *s == '\t';) {
     s++;
     size_t len = strcspn(s, "\t");
     if (len > 5 && !strncmp(s, "glob:", 5)) {
       add_glob(f, s + 5, len - 5);
     } else if (len > 5 && !strncmp(s, "mime:", 5)) {
-      if (!globs2 && !owned) {
-        owned = read_globs2();
-      }
-      mime_globs(f, s + 5, len - 5, globs2 ? globs2 : owned);
+      mime_globs(f, s + 5, len - 5, globs2);
     }
     s += len;
   }
-  free(owned);
   return 0;
 }
 

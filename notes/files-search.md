@@ -4,7 +4,7 @@ Session 197 (2026-10-11), the user's ask: "rich search in ctui-files
 (filters, search by mime-type, by tags for audio, maybe even content,
 etc) => based off of existing ctui-mus work?". Surveyed and planned;
 the items and their order agreed, the user's calls under "Decisions".
-Nothing built.
+f0 built in session 198 (below, "Steps").
 
 ## Where it stands (surveyed, session 197)
 
@@ -113,6 +113,27 @@ Nothing built.
    the roots chosen. Its three open risks are **the user's to think
    through first**: they will bring their own suggestions when the work
    starts ("f6", "Risks").
+7. **`age` and `modified` are one field** (session 198, on the
+   review's catch that `modified<7d` meant "newer" while
+   `modified<2026-01-01` meant "older"): `age<7d` reads as an age,
+   `modified>2026-01-01` as a date, and both become one comparison on
+   the mtime underneath (`age<7d` = `modified>now-7d`). `modified:7d`
+   is a parse error that names `age:`. Likewise `taken` /
+   `taken-age` for a photo's capture time.
+8. **f4 shrunk** (session 198): the record reader and meta.ndjson only.
+   The plocate "everywhere" scope is dropped: plocate doesn't see the
+   nvme drive, and f6 covers the chosen roots. `/` beyond the roots can
+   come back with f6 if it's ever wanted.
+9. **Plugins may use plugins** (session 198, for meta's image provider
+   over pix): declared, never loaded by hand. A plugin lists the
+   plugins it uses (a new `uses` slot: names, each required or
+   optional); `ctui_wm_plugin_load()` loads them first (depth first, a
+   cycle or a missing required one fails the load with the chain in
+   the message), and hands them over through a `bind` slot before
+   `init`. Not supported before: no plugin loaded another, and an app
+   isn't linked -rdynamic, so a plugin can't call the host's loader
+   itself. Tested in plugin_test with fake plugins (a chain, a missing
+   optional one, a missing required one, a cycle). Built in f2.
 
 The items and their order (f0 onwards) are agreed.
 
@@ -145,7 +166,7 @@ engine underneath (`artist HAS x` and `artist:x` are the same).
 | `mime:image/png`, `mime:image/*` | the MIME type itself (glob) |
 | `ext:flac,mp3` | the suffix |
 | `size>10M`, `size:1M..50M` | size with units |
-| `modified<7d`, `modified>2026-01-01` | age or date |
+| `age<7d`, `modified>2026-01-01` | age or date: both compare the mtime |
 | `in:Music`, `depth<3` | where the file sits |
 | `is:link is:exec is:broken is:empty is:hidden` | flags |
 | `artist:boards album:… year>1999 length>5m codec:flac bitrate>900` | audio fields |
@@ -170,8 +191,8 @@ engine underneath (`artist HAS x` and `artist:x` are the same).
 **Scopes** (chips over the results, a key cycles them):
 - **this folder ↓** (the default)
 - **home**
-- **everywhere** (f4): plocate's database, names only, then stat'ed
-  and filtered. Instant, but up to a day old; the chip says so.
+- (**everywhere**, plocate's database: dropped, decision 8; f6's
+  roots instead.)
 
 **The form** (f5): `F` over the results opens a ctui form with Type,
 Size, Modified and the kind's fields. It writes the query text, so what
@@ -273,7 +294,8 @@ ctui-files --fields [KIND]    the queryable fields: name, kind, type, a line of 
     `tools/fuzz/seeds/`.
   - **image** (f2): pix's `meta_json` (EXIF summary, dimensions), with
     the PNG/JPEG/WebP size read plainly when pix is missing (built
-    without ctui-rs).
+    without ctui-rs). pix comes through decision 9: meta declares it
+    optional in `uses`, so the loader brings it in and meta is told.
   - **video** (f3): MP4's moov (mvhd/tkhd/stsd; mp4.c already walks
     it) and Matroska's EBML header (duration, tracks, codecs,
     resolution). No ffprobe.
@@ -344,7 +366,8 @@ What that says:
   its memory about its size), and the `memmem` prefilter skips most
   lines unparsed. SIMD (json-cache-engine.md's stage 1, 3-4x more) is
   not needed: that would win milliseconds behind a walk of hundreds.
-- **plocate doesn't see that drive**: `plocate -c` finds nothing under
+- **plocate doesn't see that drive** (so its scope was dropped,
+  decision 8): `plocate -c` finds nothing under
   `/run/media` (the system's updatedb leaves `/media`, `/mnt` and
   tmpfs-mounted trees out). The "everywhere" scope covers only `/`
   unless the drive is added to `/etc/updatedb.conf` (system config,
@@ -383,13 +406,25 @@ What that says:
 
 ## Steps (agreed order; f6 added after)
 
-- **f0, the groundwork** (~1-1.5 sessions):
-  - globs2 parsed once (mime.c), timed before and after.
-  - The query engine in ctui: generic, the shorthand, typed values,
-    UTF-8 folding, the fields-used list, its tests and fuzzer; ctui-mus
-    onto it.
-  - `ctrl+f` in ctui-files: the folder filter taking queries over the
-    loaded folder's name/size/date/type/flags.
+- **f0, the groundwork** (built, session 198):
+  - globs2 parsed once (mime.c): a lookup by name 134 us -> 0.98 us
+    (the same answers over 60k real names); suffix and plain-name
+    tables, the rest by fnmatch; read again when $XDG_DATA_* or a
+    file's mtime changes (checked every 2 s). The chooser's MIME
+    filters use the same table (`ctui_wm_mime_globs_of()`).
+  - The query engine in ctui (`ctui/src/query/`, ctui 059dc29): the
+    shorthand, typed values (sizes, lengths, dates as periods, ages as
+    their date's range: decision 7), UTF-8 simple folding (generated
+    table), AND terms by cost, the fields-used list, sorting without a
+    global; libc only (`make query-alone`). Its fuzzer here
+    (tools/fuzz/query.c) found folding twice changed an overlong NUL:
+    fixed in ctui before the commit. ctui-mus onto it
+    (`src/library/libquery.c`, a schema over the formatting fields;
+    the narrow boundary exception, the user's call).
+  - `ctrl+f` in ctui-files: the folder filter takes queries
+    (apps/files/fields.c: name, ext, type, mime, size, modified/age,
+    is:dir/link/exec/broken/empty/hidden); what doesn't parse is the
+    name's text. `/` opens it too until f1.
 - **f1, the search and its CLI** (~1.5 sessions):
   - `ctui-files --search` with its formats, `--limit`, `--sort`,
     `--progress`, exit codes, `--fields`.
@@ -400,18 +435,18 @@ What that says:
   - Tests: the CLI against a scratch tree (`tools/files_testdir.py`
     makes odd names and 2000 files) and the pane under pty_harness; a
     screens script.
-- **f2, field providers: audio and image** (~1.5-2 sessions): the
+- **f2, field providers: audio and image** (~1.5-2 sessions): plugins
+  using plugins (decision 9: `uses`/`bind`, its tests); the
   `meta` slot and `plugins/meta`; the audio readers (ported and new)
   with fuzz targets and fixtures; the image provider over pix; the
   fields in the query; the columns; the preview's fields card; `--meta`.
 - **f3, more providers** (~0.5 session each, as wanted): video,
   markdown, then the "later" ones.
-- **f4, cache, reader and everywhere** (~1.5 sessions): the record
-  reader in ctui (tests, a fuzz target, the bench above as a check:
-  the drive's fields cache in well under 100 ms); meta.ndjson; the
-  "everywhere" scope through plocate (`plocate -0 -i` in the child,
-  names only; the drive question above); timings in HISTORY (a cold
-  and a warm `artist:` search over ~/Music and the drive's Downloads).
+- **f4, cache and reader** (~1 session; shrunk, decision 8): the
+  record reader in ctui (tests, a fuzz target, the bench above as a
+  check: the drive's fields cache in well under 100 ms); meta.ndjson;
+  timings in HISTORY (a cold and a warm `artist:` search over ~/Music
+  and the drive's Downloads).
 - **f5, the form and saved searches** (~1 session; optional): the
   form, saved searches in the side panel, the search in the chooser.
 

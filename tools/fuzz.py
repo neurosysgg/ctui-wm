@@ -28,7 +28,9 @@ only ever grows otherwise.
 The harnesses: json (+ the config on top), jsonedit, desktop (.desktop
 entries, Exec argv, INI), git (log/status/refs/show, gh's search pages
 and errors, cards), files (clipboard,
-base64, URLs, chooser filters), vmsxml (libvirt XML), text (art, tab
+base64, URLs, chooser filters), query (ctui's query engine: ctui-files'
+filter fields and a schema of every kind, matched, run, sorted;
+case folding), vmsxml (libvirt XML), text (art, tab
 groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
 escapes), http (the net plugin's replies, whole and in pieces, URLs,
 redirects, gzip'd and deflated bodies), mail
@@ -116,6 +118,18 @@ def seeds(name):
         return [example, b'{"cmd":"notify","id":3,"a":[1,2.5e3,-0,true,null]}',
                 b'["\\u00e9\\ud83d\\ude00", {"k": "v\\n"}, 1e-7]',
                 b"// comment\n{\"a\": /* c */ 1,}\n"]
+    if name == "query":
+        recs = ["Speak to Me.flac\tPink Floyd\t1973", "Dir\t\t0",
+                "ΣΟΦΙΑ.mp3\tBand\t2001", "x.tar.gz\tÄrger\t-5",
+                "run.sh\t\t4096"]
+        return [j("artist HAS pink floyd SORT BY num DESCENDING, name", *recs),
+                j("ext:flac,mp3 -is:dir size>10M age<7d", *recs),
+                j("(name:*.mp3 OR text=\"band\") AND num:1990..2010", *recs),
+                j("size:1.5k..2G length:1h30m,3:30 date>2026-01-31T10:30", *recs),
+                j("age:1d..2w is:flag flag:no type:audio mime:image/*", *recs),
+                j("NOT (a OR -b) text GREATER 5 name LESS \"x\" date MISSING",
+                  *recs),
+                j("ärger σοφια \"to me\" SORT BY age, text ASCENDING", *recs)]
     if name == "jsonedit":
         return [j(b"\x00", "zones/DP-1", '{"x": 1}', example),
                 j(b"\x01", "outputs", "", example),

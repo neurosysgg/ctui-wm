@@ -1914,6 +1914,58 @@ Estimate: a session each.
 
 ## Session log
 
+Session 198 (2026-10-11): **rich search f0, the groundwork**
+(notes/files-search.md). The user's calls on session 197's plan, from a
+review of it:
+- `age` and `modified` are one comparison on the mtime (`age<7d` reads
+  as an age, `modified>2026-01` as a date); `modified<7d` was "newer"
+  while `modified<2026-01-01` was "older" (decision 7).
+- f4 shrunk to the record reader and the fields cache: plocate's
+  "everywhere" scope dropped (it doesn't see the nvme drive; f6 covers
+  the roots; decision 8).
+- Plugins may use plugins (meta's image provider over pix), declared
+  and loaded by the loader, never by hand: `uses` / `bind` slots, built
+  in f2 (decision 9; nothing loaded another before, and an app isn't
+  -rdynamic).
+
+Built:
+- **globs2 parsed once** (src/xdg/mime.c): a lookup by name went from
+  134 us to 0.98 us (100k files: 13 s -> 0.1 s), the same answers over
+  60k real names from ~. Suffix ("*.EXT") and plain-name tables
+  (bsearch), the rest by fnmatch, tried in the files' order so ties
+  resolve as before; the subclasses kept too. Read again when
+  $XDG_DATA_* or a file's mtime changes (checked every 2 s). The
+  chooser's MIME filters read it through `ctui_wm_mime_globs_of()`
+  instead of their own globs2 reader.
+- **ctui's query engine** (ctui 059dc29, `src/query/`): ctui-mus's
+  query.c made generic. A field table (text / number / size / duration /
+  date / age / flag, bare and exact flags, a cost) and a getter; the
+  foobar keywords as before plus short forms (`field:x`, `=`, `> < >=
+  <=`, `a..b`, `a,b`, globs, `is:flag`, `-term`); dates as periods,
+  ages as their date's range; Unicode simple case folding from a
+  generated table (tools/gen_casefold.py); AND terms by cost; the fields
+  a query reads; sorting with its context in each hit. Matching only
+  reads the query. libc only (`make query-alone`), split into query.c /
+  match.c / values.c / fold.c. tests/query_test.c 61.
+- **The fuzzer** (tools/fuzz/query.c: ctui-files' fields and a schema of
+  every kind, folding idempotent, fields once each): in its first 3
+  minutes, folding twice changed an overlong NUL (`c0 80` decoded as 0,
+  one byte copied, two skipped). Fixed in ctui before its commit
+  (overlongs, surrogates and past U+10FFFF stay bytes), a regression
+  test; then 4 minutes clean.
+- **ctrl+f in ctui-files**: the folder filter takes queries
+  (apps/files/fields.c: name, ext, type -- audio image video text code
+  doc archive dir --, mime, size, modified/age, is:dir/link/exec/
+  broken/empty/hidden), compiled per view; what doesn't parse is the
+  name's text, as before. `/` still opens it until f1 makes it the
+  search. docs/files.md "Filtering".
+- **ctui-mus onto it** (its working tree): src/library/query.{c,h} ->
+  libquery.{c,h} (only `-I vendor/ctui/src/query` on the core's path,
+  so "query.h" is ctui's and ctui.h stays unreachable), a schema over
+  the formatting fields; the narrow exception to its hard boundary
+  (the user's call) in its CLAUDE.md, the short forms in its README.
+  Its 28 query tests unchanged and passing, 7 new.
+
 Session 197 (2026-10-11): **rich search in ctui-files, planned**
 (notes/files-search.md; nothing built). Recon:
 - ctui-files has only a name-substring filter over the loaded folder,

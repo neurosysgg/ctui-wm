@@ -277,6 +277,59 @@ static void test_icons(void) {
                    "icons: no more than asked for");
 }
 
+static void add_glob_to(const char *glob, void *ud) {
+  char *out = ud;
+  snprintf(out + strlen(out), 256 - strlen(out), " %s", glob);
+}
+
+/* globs2 is read once and kept: other data dirs are read again, and each
+ * table (suffixes, plain names, the rest by fnmatch) answers */
+static void test_reread(void) {
+  char type[256];
+  put("sys2/mime/globs2", "50:image/x-other:*.png\n"
+                          "50:text/x-makefile:Makefile\n"
+                          "50:application/x-trash:*~\n"
+                          "30:text/x-readme:README*\n"
+                          "50:text/x-a:*.ä\n");
+  const char *saved = getenv("XDG_DATA_DIRS");
+  char keep[4200];
+  snprintf(keep, sizeof keep, "%s", saved ? saved : "");
+  setenv("XDG_DATA_DIRS", at("sys2"), 1);
+  CTUI_TEST_ASSERT(ctui_wm_mime_type_of_name("x.PNG", type, sizeof type) == 0 &&
+                       !strcmp(type, "image/apng"),
+                   "the user's data dir still first (%s)", type);
+  setenv("XDG_DATA_HOME", at("none"), 1);
+  CTUI_TEST_ASSERT(ctui_wm_mime_type_of_name("x.PNG", type, sizeof type) == 0 &&
+                       !strcmp(type, "image/x-other"),
+                   "other dirs: read again (%s)", type);
+  CTUI_TEST_ASSERT(ctui_wm_mime_type_of_name("makefile", type, sizeof type) ==
+                           0 &&
+                       !strcmp(type, "text/x-makefile"),
+                   "a plain name, any case (%s)", type);
+  CTUI_TEST_ASSERT(ctui_wm_mime_type_of_name("x.png~", type, sizeof type) ==
+                           0 &&
+                       !strcmp(type, "application/x-trash"),
+                   "a glob of the rest (%s)", type);
+  CTUI_TEST_ASSERT(ctui_wm_mime_type_of_name("README.md", type, sizeof type) ==
+                           0 &&
+                       !strcmp(type, "text/x-readme"),
+                   "the rest's glob when no suffix matches (%s)", type);
+  CTUI_TEST_ASSERT(ctui_wm_mime_type_of_name("y.ä", type, sizeof type) == 0 &&
+                       !strcmp(type, "text/x-a"),
+                   "a suffix beyond ASCII, by fnmatch (%s)", type);
+  char globs[256] = "";
+  ctui_wm_mime_globs_of("text/*", add_glob_to, globs);
+  CTUI_TEST_ASSERT(!strcmp(globs, " Makefile README* *.ä"),
+                   "the globs for a type pattern, in order (%s)", globs);
+  char buf[4200];
+  snprintf(buf, sizeof buf, "%s/data", g_dir);
+  setenv("XDG_DATA_HOME", buf, 1);
+  setenv("XDG_DATA_DIRS", keep, 1);
+  CTUI_TEST_ASSERT(ctui_wm_mime_type_of_name("x.c", type, sizeof type) == 0 &&
+                       !strcmp(type, "text/x-csrc"),
+                   "back: read again (%s)", type);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   if (!mkdtemp(g_dir)) {
@@ -290,6 +343,7 @@ int main(void) {
   test_default(&apps);
   test_open(&apps);
   test_icons();
+  test_reread();
   ctui_wm_apps_free(&apps);
 
   char cmd[4200];

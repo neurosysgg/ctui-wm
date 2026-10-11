@@ -35,8 +35,11 @@ typedef struct {
   int hidden; /* dotfiles too */
   int sort;   /* CTUI_WM_FILES_BY_* */
   int desc;
-  char filter[256]; /* case-insensitive substring of the name */
-  int error;        /* errno of the last load, else 0 */
+  /* a query over the entries (fields.h: "size>10M", "ext:flac,mp3",
+   * plain words in the name); one that doesn't parse is a
+   * case-insensitive substring of the name */
+  char filter[256];
+  int error; /* errno of the last load, else 0 */
   /* optional: which files (never folders) the view shows, e.g. a file
    * chooser's filter */
   int (*keep)(const CTUI_WM_FILE *f, void *ctx);

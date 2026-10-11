@@ -174,6 +174,7 @@ static int table_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
     ctui_wm_files_ui_mark_all(ui);
     return 1;
   case '/':
+  case 0x06: /* ctrl+f: the folder's filter (/ becomes the search, f1) */
     ui->focus = FOCUS_FILTER;
     ui->filter.cursor = strlen(ui->dir.filter);
     return 1;

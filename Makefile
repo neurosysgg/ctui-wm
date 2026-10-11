@@ -170,9 +170,9 @@ gen/%-protocol.c: %.xml
 	wayland-scanner private-code $< $@
 
 CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c \
-	$(CTUI_DIR)/src/json/*.c $(CTUI_DIR)/src/look/*.c)
+	$(CTUI_DIR)/src/json/*.c $(CTUI_DIR)/src/look/*.c $(CTUI_DIR)/src/query/*.c)
 CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h \
-	$(CTUI_DIR)/src/json/*.h $(CTUI_DIR)/src/look/*.h)
+	$(CTUI_DIR)/src/json/*.h $(CTUI_DIR)/src/look/*.h $(CTUI_DIR)/src/query/*.h)
 # src/app/ is the built-in apps' shell (app/appshell.h), src/webview/ the page
 # view the apps showing HTML draw through: theirs, not ctui-wm's;
 # app/tray.c (sd-bus) only for the apps with a tray item (APP_EXTRA_*)

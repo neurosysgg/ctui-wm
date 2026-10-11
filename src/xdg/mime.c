@@ -16,6 +16,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 /* --- the XDG directories --- */
@@ -150,19 +151,156 @@ static int is_parent(const char *type, const char *parent) {
   return 0;
 }
 
-/* shared-mime-info's globs2 ("weight:type:glob[:flags]"), every data dir's:
- * the heaviest match for name, then one that matches with its case too
- * ("*.C" is C++, "*.c" C), then the longest glob; on a tie still (without
- * magic to tell them apart), a parent over its subclass (image/png over
- * image/apng), else the first. 0 if one matched. */
-static int glob_type(const char *name, char *out, size_t cap) {
-  DIRS d = {0};
-  data_dirs(&d, "/mime/globs2");
-  int best_w = -1, best_case = 0;
-  size_t best_len = 0;
-  for (int i = 0; i < d.n; i++) {
-    char *text = slurp(d.v[i]);
-    for (char *line = text; line && *line;) {
+/* --- shared-mime-info's files, read once --- */
+
+/* globs2 ("weight:type:glob[:flags]") and subclasses ("child parent"),
+ * every data dir's, parsed once and kept: a lookup by name was 134 us
+ * when each one read globs2 again (ctui-files' search types every file it
+ * walks). Read again when the data dirs change ($XDG_DATA_*: the tests
+ * switch them) or, checked at most every 2 s, a file's mtime does
+ * (a package installed). Process-wide by nature: one copy of
+ * the files for whoever asks; only ever used from one thread. */
+
+typedef struct {
+  const char *type, *glob;
+  int weight, cs; /* cs: matched with its case only */
+  size_t len;
+  int seq; /* the order the files give: the first wins a full tie */
+} GLOB;
+
+/* a glob by a lowercased key: "EXT" of "*.EXT", or a name with no
+ * wildcard at all */
+typedef struct {
+  const char *key;
+  int glob;
+} KEYED;
+
+typedef struct {
+  long long mtime_ns, size, ino;
+} STAMP;
+
+typedef struct {
+  char *env; /* the variables the dirs came from, what it was read for */
+  long long checked_ms;
+  DIRS globs2, subclasses;
+  STAMP stamps[2 * MAX_DIRS];
+  char *texts[MAX_DIRS]; /* globs2's, cut up in place */
+  char *keys;            /* the lowercased keys, one after the other */
+  GLOB *v;
+  int n;
+  KEYED *suffix, *literal;
+  int nsuffix, nliteral;
+  int *rest; /* the globs neither table holds, fnmatch()ed every time */
+  int nrest;
+  char *subclasses_text; /* every subclasses file, one after the other */
+  int busy;              /* inside glob_type(): never read again under it */
+} GLOBS;
+
+static GLOBS g_globs;
+
+static long long now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static STAMP stamp_of(const char *path) {
+  struct stat st;
+  if (stat(path, &st) != 0) {
+    return (STAMP){-1, -1, -1};
+  }
+  return (STAMP){(long long)st.st_mtim.tv_sec * 1000000000LL +
+                     st.st_mtim.tv_nsec,
+                 (long long)st.st_size, (long long)st.st_ino};
+}
+
+static int stamps_changed(const GLOBS *g) {
+  for (int i = 0; i < g->globs2.n + g->subclasses.n; i++) {
+    const char *path =
+        i < g->globs2.n ? g->globs2.v[i] : g->subclasses.v[i - g->globs2.n];
+    STAMP s = stamp_of(path);
+    if (memcmp(&s, &g->stamps[i], sizeof s) != 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static void globs_free(GLOBS *g) {
+  free(g->env);
+  for (int i = 0; i < g->globs2.n; i++) {
+    free(g->texts[i]);
+  }
+  dirs_free(&g->globs2);
+  dirs_free(&g->subclasses);
+  free(g->keys);
+  free(g->v);
+  free(g->suffix);
+  free(g->literal);
+  free(g->rest);
+  free(g->subclasses_text);
+  *g = (GLOBS){0};
+}
+
+static int keyed_cmp(const void *a, const void *b) {
+  const KEYED *x = a, *y = b;
+  int c = strcmp(x->key, y->key);
+  return c ? c : x->glob - y->glob;
+}
+
+/* s lowercased (ASCII) into the arena at *at: the key's start */
+static const char *key_add(char *arena, size_t *at, const char *s, size_t len) {
+  char *k = arena + *at;
+  for (size_t i = 0; i < len; i++) {
+    k[i] = (char)tolower((unsigned char)s[i]);
+  }
+  k[len] = '\0';
+  *at += len + 1;
+  return k;
+}
+
+/* which table g->v[i] goes in: 's' ("*.EXT", EXT plain ASCII), 'l' (no
+ * wildcard, plain ASCII), else 'r' */
+static int glob_kind(const char *glob) {
+  const char *plain = glob[0] == '*' && glob[1] == '.' ? glob + 2 : glob;
+  if (!*plain) {
+    return 'r';
+  }
+  for (const char *c = plain; *c; c++) {
+    if (strchr("*?[\\", *c) || (unsigned char)*c >= 0x80) {
+      return 'r';
+    }
+  }
+  return plain == glob ? 'l' : 's';
+}
+
+static void globs_load(GLOBS *g, const char *env) {
+  globs_free(g);
+  g->env = strdup(env);
+  data_dirs(&g->globs2, "/mime/globs2");
+  data_dirs(&g->subclasses, "/mime/subclasses");
+  for (int i = 0; i < g->globs2.n + g->subclasses.n; i++) {
+    g->stamps[i] = stamp_of(i < g->globs2.n ? g->globs2.v[i]
+                                            : g->subclasses.v[i - g->globs2.n]);
+  }
+  size_t lines = 0, bytes = 0;
+  for (int i = 0; i < g->globs2.n; i++) {
+    g->texts[i] = slurp(g->globs2.v[i]);
+    for (const char *c = g->texts[i]; c && *c; c++) {
+      lines += *c == '\n';
+      bytes++;
+    }
+    lines++;
+  }
+  g->v = calloc(lines + 1, sizeof *g->v);
+  g->keys = malloc(bytes + lines + 1);
+  g->suffix = malloc((lines + 1) * sizeof *g->suffix);
+  g->literal = malloc((lines + 1) * sizeof *g->literal);
+  g->rest = malloc((lines + 1) * sizeof *g->rest);
+  int ok = g->v && g->keys && g->suffix && g->literal && g->rest;
+  size_t at = 0;
+  for (int i = 0; ok && i < g->globs2.n; i++) {
+    for (char *line = g->texts[i]; line && *line;) {
       char *next = line + strcspn(line, "\n");
       if (*next) {
         *next++ = '\0';
@@ -176,30 +314,146 @@ static int glob_type(const char *name, char *out, size_t cap) {
         if (flags) {
           *flags++ = '\0';
         }
-        int w = atoi(line);
-        size_t len = strlen(glob);
-        int cs = flags && strstr(flags, "cs");
-        int exact = fnmatch(glob, name, 0) == 0;
-        if (strcmp(glob, "__NOGLOBS__") != 0 && strcmp(type, out) != 0 &&
-            (exact || (!cs && fnmatch(glob, name, FNM_CASEFOLD) == 0))) {
-          int c = w != best_w          ? w - best_w
-                  : exact != best_case ? exact - best_case
-                  : len != best_len    ? (len > best_len ? 1 : -1)
-                                       : is_parent(out, type);
-          if (best_w < 0 || c > 0) {
-            best_w = w;
-            best_case = exact;
-            best_len = len;
-            snprintf(out, cap, "%s", type);
+        if (strcmp(glob, "__NOGLOBS__") != 0) {
+          int at_n = g->n++;
+          g->v[at_n] = (GLOB){.type = type,
+                              .glob = glob,
+                              .weight = atoi(line),
+                              .cs = flags && strstr(flags, "cs"),
+                              .len = strlen(glob),
+                              .seq = at_n};
+          int kind = glob_kind(glob);
+          if (kind == 's') {
+            g->suffix[g->nsuffix++] = (KEYED){
+                key_add(g->keys, &at, glob + 2, strlen(glob + 2)), at_n};
+          } else if (kind == 'l') {
+            g->literal[g->nliteral++] =
+                (KEYED){key_add(g->keys, &at, glob, strlen(glob)), at_n};
+          } else {
+            g->rest[g->nrest++] = at_n;
           }
         }
       }
       line = next;
     }
-    free(text);
   }
-  dirs_free(&d);
+  if (ok) {
+    qsort(g->suffix, (size_t)g->nsuffix, sizeof *g->suffix, keyed_cmp);
+    qsort(g->literal, (size_t)g->nliteral, sizeof *g->literal, keyed_cmp);
+  }
+  CTUI_BUF sub = {0};
+  for (int i = 0; i < g->subclasses.n; i++) {
+    size_t n;
+    char *text = ctui_wm_file_read(g->subclasses.v[i], &n);
+    if (text) {
+      ctui_buf_add(&sub, text, n);
+      ctui_buf_add(&sub, "\n", 1);
+      free(text);
+    }
+  }
+  ctui_buf_add(&sub, "", 0);
+  g->subclasses_text = sub.s;
+}
+
+/* the globs, read (again) if the dirs or the files changed */
+static GLOBS *globs(void) {
+  char env[8192];
+  const char *home = getenv("HOME"), *dh = getenv("XDG_DATA_HOME"),
+             *dd = getenv("XDG_DATA_DIRS");
+  snprintf(env, sizeof env, "%s\n%s\n%s", home ? home : "", dh ? dh : "",
+           dd ? dd : "");
+  GLOBS *g = &g_globs;
+  if (g->busy) {
+    return g;
+  }
+  long long now = now_ms();
+  if (!g->env || strcmp(g->env, env) != 0 ||
+      (now - g->checked_ms >= 2000 && stamps_changed(g))) {
+    globs_load(g, env);
+  }
+  if (now - g->checked_ms >= 2000) {
+    g->checked_ms = now;
+  }
+  return g;
+}
+
+/* the globs in t filed under key (sorted: a range), appended to out */
+static int keyed_find(const KEYED *t, int n, const char *key, int *out,
+                      int count, int cap) {
+  int lo = 0, hi = n;
+  while (lo < hi) {
+    int mid = lo + (hi - lo) / 2;
+    if (strcmp(t[mid].key, key) < 0) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  for (; lo < n && count < cap && strcmp(t[lo].key, key) == 0; lo++) {
+    out[count++] = t[lo].glob;
+  }
+  return count;
+}
+
+static int int_cmp(const void *a, const void *b) {
+  return *(const int *)a - *(const int *)b;
+}
+
+/* the heaviest glob matching name, then one that matches with its case
+ * too ("*.C" is C++, "*.c" C), then the longest glob; on a tie still
+ * (without magic to tell them apart), a parent over its subclass
+ * (image/png over image/apng), else the first. Only the globs the tables
+ * file under name's suffixes and name itself are tried, then the rest, in
+ * the files' order. 0 if one matched. */
+static int glob_type(const char *name, char *out, size_t cap) {
+  GLOBS *g = globs();
+  enum { CANDS = 64 };
+  int cand[CANDS] = {0}, n = 0;
+  char key[1024];
+  size_t nlen = strlen(name);
+  if (nlen < sizeof key) {
+    size_t at = 0;
+    key_add(key, &at, name, nlen);
+    n = keyed_find(g->literal, g->nliteral, key, cand, n, CANDS);
+    for (const char *dot = strchr(key, '.'); dot; dot = strchr(dot + 1, '.')) {
+      n = keyed_find(g->suffix, g->nsuffix, dot + 1, cand, n, CANDS);
+    }
+  }
+  qsort(cand, (size_t)n, sizeof *cand, int_cmp);
+  g->busy = 1; /* is_parent() below reads the subclasses */
+  int best_w = -1, best_case = 0;
+  size_t best_len = 0;
+  for (int c = 0, r = 0; c < n || r < g->nrest;) {
+    int i = r >= g->nrest || (c < n && cand[c] < g->rest[r]) ? cand[c++]
+                                                             : g->rest[r++];
+    const GLOB *gl = &g->v[i];
+    int exact = fnmatch(gl->glob, name, 0) == 0;
+    if (strcmp(gl->type, out) != 0 &&
+        (exact || (!gl->cs && fnmatch(gl->glob, name, FNM_CASEFOLD) == 0))) {
+      int better = gl->weight != best_w  ? gl->weight - best_w
+                   : exact != best_case  ? exact - best_case
+                   : gl->len != best_len ? (gl->len > best_len ? 1 : -1)
+                                         : is_parent(out, gl->type);
+      if (best_w < 0 || better > 0) {
+        best_w = gl->weight;
+        best_case = exact;
+        best_len = gl->len;
+        snprintf(out, cap, "%s", gl->type);
+      }
+    }
+  }
+  g->busy = 0;
   return best_w >= 0 ? 0 : -1;
+}
+
+void ctui_wm_mime_globs_of(const char *type_glob,
+                           void (*fn)(const char *glob, void *ud), void *ud) {
+  const GLOBS *g = globs();
+  for (int i = 0; i < g->n; i++) {
+    if (fnmatch(type_glob, g->v[i].type, 0) == 0) {
+      fn(g->v[i].glob, ud);
+    }
+  }
 }
 
 /* no NUL in the first bytes, and nothing but UTF-8 */
@@ -489,24 +743,17 @@ static const CTUI_WM_APP *default_of(const CTUI_WM_APPS *apps,
  * most cap, and text/plain for any other text/ type */
 static int parents_of(const char *type, char parents[][256], int cap) {
   int n = 0;
-  DIRS d = {0};
-  data_dirs(&d, "/mime/subclasses");
   size_t tlen = strlen(type);
-  for (int i = 0; i < d.n && n < cap; i++) {
-    char *text = slurp(d.v[i]);
-    for (const char *line = text; line && *line && n < cap;) {
-      size_t len = strcspn(line, "\n");
-      if (len > tlen + 1 && line[tlen] == ' ' &&
-          strncmp(line, type, tlen) == 0 && len - tlen - 1 < 256) {
-        snprintf(parents[n++], 256, "%.*s", (int)(len - tlen - 1),
-                 line + tlen + 1);
-      }
-      line += len;
-      line += *line == '\n';
+  for (const char *line = globs()->subclasses_text; line && *line && n < cap;) {
+    size_t len = strcspn(line, "\n");
+    if (len > tlen + 1 && line[tlen] == ' ' && strncmp(line, type, tlen) == 0 &&
+        len - tlen - 1 < 256) {
+      snprintf(parents[n++], 256, "%.*s", (int)(len - tlen - 1),
+               line + tlen + 1);
     }
-    free(text);
+    line += len;
+    line += *line == '\n';
   }
-  dirs_free(&d);
   if (n < cap && strncmp(type, "text/", 5) == 0 &&
       strcmp(type, "text/plain") != 0) {
     snprintf(parents[n++], 256, "text/plain");

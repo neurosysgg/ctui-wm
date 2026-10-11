@@ -2,6 +2,8 @@
 
 #include "dir.h"
 
+#include "fields.h"
+
 #include "ctui.h"
 
 #include <ctype.h>
@@ -249,12 +251,20 @@ void ctui_wm_files_view(CTUI_WM_FILES_DIR *d) {
   if (!d->shown) {
     return;
   }
+  /* compiled again on each view (microseconds): nothing held in d */
+  CTUI_QUERY *q = NULL;
+  char err[CTUI_QUERY_ERR_MAX];
+  if (d->filter[0] &&
+      ctui_wm_files_filter_compile(d->filter, &q, err, sizeof err) != 0) {
+    q = NULL;
+  }
   for (int i = 0; i < d->all_count; i++) {
     const char *name = d->all[i].name;
     if (!d->hidden && name[0] == '.') {
       continue;
     }
-    if (d->filter[0] && !strcasestr(name, d->filter)) {
+    if (d->filter[0] &&
+        (q ? !ctui_query_match(q, &d->all[i]) : !strcasestr(name, d->filter))) {
       continue;
     }
     if (d->keep && !d->all[i].is_dir && !d->keep(&d->all[i], d->keep_ctx)) {
@@ -262,6 +272,7 @@ void ctui_wm_files_view(CTUI_WM_FILES_DIR *d) {
     }
     d->shown[d->shown_count++] = i;
   }
+  ctui_query_free(q);
   qsort_r(d->shown, (size_t)d->shown_count, sizeof *d->shown, cmp, d);
 }
 

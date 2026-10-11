@@ -29,6 +29,11 @@ int ctui_wm_mime_type(const char *target, char *out, size_t cap);
  * file): 0, or -1 if no glob matched */
 int ctui_wm_mime_type_of_name(const char *name, char *out, size_t cap);
 
+/* each glob globs2 gives a type matching type_glob ("image/png", or a
+ * glob over types: image/ followed by a star), in the files' order, to fn */
+void ctui_wm_mime_globs_of(const char *type_glob,
+                           void (*fn)(const char *glob, void *ud), void *ud);
+
 /* the icon names for type, the best first: shared-mime-info's icons file,
  * the type as "media-subtype", its generic-icons entry or
  * "media-x-generic"; how many were written (at most cap) */

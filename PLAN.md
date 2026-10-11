@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-11, session 196)
+## State (2026-10-11, session 198)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -72,8 +72,19 @@ study, notes/vpn.md. Session 194: VPN v0, the service (`src/services/
 vpn.c`, the hub's `vpn` role, tests against a systemd1 and a mullvad
 fake). Session 195: v1, the `vpn` widget, in the user's top bars.
 Session 196: its popup in cards (servers per city, a search, the keys).
+Session 197: rich search in ctui-files planned (notes/files-search.md).
+Session 198: its f0 -- globs2 parsed once (134 -> 0.98 us a lookup),
+ctui's query engine (`ctui/src/query/`), ctrl+f's filter taking
+queries, ctui-mus onto the engine.
 
 ## Next
+
+**Next: rich search f1** (notes/files-search.md): `ctui-files
+--search` (paths / NUL / NDJSON, `--limit`, `--sort`, `--progress`,
+grep's exit codes, `--fields`), the walker and its defaults, `/` as
+the recursive search with its results in the main pane (`/` stops
+opening the filter; the hints and the chooser's footer change with
+it), scopes "this folder" and "home". f0 is built (session 198).
 
 **Next: hover, pointers and scrollbars across the apps and widgets**
 (the user, session 196: "anything that makes sense to have a distinct
@@ -1624,7 +1635,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   standalone CLI that streams results (the UI runs it as its child).
   ctui-mus's query engine moves to ctui; the tags-only readers go into
   `plugins/meta`. Steps f0-f5 in order; content search deferred until
-  needed (the user's calls, "Decisions"). Then f6: an index of our own
+  needed (the user's calls, "Decisions"). f0 built (session 198:
+  globs2 once, ctui's `query/`, ctrl+f's query filter, ctui-mus onto
+  it); next f1, the search and its CLI. Then f6: an index of our own
   (sectioned JSON parsed only where a query looks, arbitrary tags in
   xattrs, no plocate). Its three risks (updating a ~50 MB file,
   concurrent writers, JSON as a costume) are the user's to think

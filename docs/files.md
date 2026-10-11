@@ -17,7 +17,7 @@ the places below 50.
 | ↑ ↓, j k, PgUp PgDn, Home End | move in the table |
 | Enter, →, l | open the selection (a directory: go in) |
 | ←, h, Backspace | up one directory (the one you came from stays selected) |
-| `/` | filter: type, Enter keeps it, Esc clears it |
+| ctrl+f, `/` | filter the folder: type a [query](#filtering) (or a part of a name), Enter keeps it, Esc clears it. `/` becomes a search below the folder later; ctrl+f stays the filter |
 | `:` | go to a folder: type its path (it starts as the one shown), Tab completes it as zsh would (`~user`, named folders, ...), ↑↓ pick from the folders offered, Enter goes; a file's path goes to its folder with it selected |
 | `.` | hidden files on/off |
 | `s` | sort by name → size → time |
@@ -50,6 +50,29 @@ Directories always come first, whatever the sort; names sort naturally
 follows the directory: a file created, removed or renamed shows up
 within a moment (inotify). If the directory itself goes away, ctui-files
 moves up to the nearest one still there.
+
+## Filtering
+
+The filter (ctrl+f) takes a query over the folder's entries; plain words
+are parts of the name, any case, and the table narrows as you type.
+
+| Query | Shows |
+|---|---|
+| `report 2026` | names with both words in them |
+| `"two words"` | names with the phrase |
+| `ext:flac,mp3` | those suffixes |
+| `name:IMG_*.jpg` | names matching a glob (`*` any run, `?` one character) |
+| `type:audio` | a kind, by the name's type: `audio image video text code doc archive dir` |
+| `mime:image/*` | the MIME type itself (a glob too) |
+| `size>10M`, `size:1M..50M` | sizes (`K M G T`, in 1024s; a range includes both ends) |
+| `age<7d`, `age>1y` | changed in the last 7 days, over a year ago (`s m h d w mo y`) |
+| `modified>2026-01`, `modified:2025` | changed after January 2026, in 2025 (a date stands for its whole year, month, day or minute) |
+| `is:dir`, `is:link`, `is:exec`, `is:broken`, `is:empty`, `is:hidden` | flags |
+| `-word`, `NOT`, `OR`, `( )` | the opposite, either, grouping (`a b` is both) |
+| `size GREATER 1M`, `name HAS x`, `ext IS png` | the same in words (ctui-mus's) |
+
+Something that isn't a query (`re: notes`: there's no field `re`) is
+taken as text in the name.
 
 Colours: directories blue, links cyan, broken links red, executables
 green; the rest come from the config's `"apps"` colours (see

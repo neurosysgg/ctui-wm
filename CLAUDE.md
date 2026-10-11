@@ -64,7 +64,7 @@ scrollbars across the apps and widgets (h0-h5, nothing built, session
 types, sizes, dates and per-kind fields -- audio tags, EXIF, ...;
 recursive, a streaming `ctui-files --search` CLI, ctui-mus's query
 engine moved to ctui; f0-f5, then f6 an index of our own with arbitrary
-tags; nothing built, session 197).
+tags; session 197; f0 built in 198: ctui's `src/query/`, ctrl+f).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
@@ -277,8 +277,8 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `key:` sends any string, so `$'key:\e[13;5u'` (no commas in a step).
   The user's own accounts are theirs to run (`! ./ctui-mail`), sending
   above all.
-- ctui itself: `make test` in `../ctui` (the checkout you change; 952 assertions across 25
-  suites as of 2026-10-10).
+- ctui itself: `make test` in `../ctui` (the checkout you change; 1043 assertions across 26
+  suites as of 2026-10-11).
 - ctui-remote headless: `tools/certs ca|server|client DIR ...` in a
   scratch dir (or tests/data/pki: server.crt/key, client-ca.crt, phone.*,
   stranger.*), a config with only a `"remote"` object (`listen`
