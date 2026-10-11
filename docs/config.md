@@ -137,6 +137,7 @@ reload. Its rectangle and kitty options only change with a reload.
   "media": {},
   "volume": {},
   "network": {},
+  "vpn": {},
   "battery": {},
   "lights": { ... },
   "remote": { ... },
@@ -571,6 +572,12 @@ show, and that the launcher's ctrl+Enter places. See
 
 `"network": {}`: follow NetworkManager (system bus) for `network`
 widgets. No keys.
+
+## vpn
+
+`"vpn": {}`: follow Mullvad (its daemon's systemd unit, its CLI) for
+`vpn` widgets, and start/stop the daemon from them. No keys. See
+[services](services.md#vpn).
 
 ## battery
 

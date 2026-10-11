@@ -206,7 +206,18 @@ def seeds(name):
                   b"             DEL:DELL U2720Q:ABC\n\nInvalid display\n",
                   "VCP 10 C 70 100\n"),
                 b"\x08a\\sb\\\\c\\n\\t\\x",
-                b"\x09a\\x41\\\\ \\101"]
+                j(b"\x09" b'{"state":"connected","details":{"location":'
+                  b'{"country":"Switzerland","city":"Z\\u00fcrich",'
+                  b'"hostname":"ch-zrh-wg-001","mullvad_exit_ip":true},'
+                  b'"locked_down":false}}\n{"state":"disconnecting",'
+                  b'"details":"nothing"}\n{"state":"error","details":'
+                  b'{"cause":{"reason":"is_offline"}}}',
+                  "Generic constraints\n    Location:       city ch zrh\n"
+                  "Albania (al)\n\tTirana (tia) @ 41.3\u00b0N, 19.8\u00b0W\n"
+                  "\t\tal-tia-wg-001 (1.2.3.4) - hosted by X (rented)\n\n"
+                  "C\u00f4te d'Ivoire (ci)\n\tAbidjan (abj) @ 5\u00b0N\n",
+                  "al", "tia"),
+                b"\x0aa\\x41\\\\ \\101"]
     if name == "http":
         return [b"\x00HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
                 b"Content-Length: 11\r\n\r\n{\"a\": 1.5}",

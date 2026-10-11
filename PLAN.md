@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-11, session 191)
+## State (2026-10-11, session 193)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -64,9 +64,28 @@ files + WebP, AIFF / float WAV / WAV and AIFF tags, decoder plugins
 (ogg: Opus, Vorbis), CUE sheets, m4a (AAC, ALAC) -- steps 1-5 of 6.
 Session 191: step 6, APE -- our own decoder from the Monkey's Audio SDK
 (plugins/ape), the Fabriclive image and its sheet playing; ctui-mus and
-ctui-wm got an MIT LICENSE.
+ctui-wm got an MIT LICENSE. Session 192: ctui-mus's library index
+fixes (ctui-mus only). Session 193: which system services this machine
+could drop (the user's calls kept httpd/php-fpm, libvirt and avahi;
+NetworkManager-wait-online disabled by the user); out of it the VPN
+study, notes/vpn.md. Session 194: VPN v0, the service (`src/services/
+vpn.c`, the hub's `vpn` role, tests against a systemd1 and a mullvad
+fake).
 
 ## Next
+
+**Next feature: Mullvad in the shell** (notes/vpn.md, agreed with the
+user in session 193). v0, the service, built (session 194). **Next: v1,
+the `vpn` widget** -- the tray-sized icon in the look (off / disconnected
+/ connected / connecting / error), its tooltip, its popup (state line,
+exit location, the state's actions, the country picker, the daemon's
+line), driven live on DP-1 against the real daemon with the user
+watching; then v2, the daemon off at boot (the user's `systemctl
+disable`, measured). The user's calls in: its own `vpn` widget with a
+tray icon, the password prompt (no polkit rule), "off" (daemon stopped)
+kept apart from "disconnected" (daemon running, tunnel down). After it: Xwayland started lazily (river 0.4.8 starts it
+eagerly, `Server.zig`'s `Xwayland.create(..., false)`; idea: a patched
+river or an upstream `-xwayland-lazy` flag -- the user's pick).
 
 The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").

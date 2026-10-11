@@ -21,6 +21,7 @@ and what it needs on the system. The config keys are also listed in
 | `media` | MPRIS players | session bus |
 | `volume` | audio devices and streams | `pactl` (pipewire-pulse or PulseAudio) |
 | `network` | NetworkManager | system bus |
+| `vpn` | Mullvad: its daemon on/off, the tunnel, the relay location | `mullvad` (its CLI); systemd on the system bus; polkit 126+ (the password prompt) |
 | `battery` | UPower, power profiles, brightness, sleep block | system bus: UPower, power-profiles-daemon; session bus: powerdevil (without it: logind, `ddcutil`, `/sys/class/backlight`) |
 | `idle` | lock, monitors off, suspend when idle; lock before sleep | off KDE: a compositor with `ext-idle-notify-v1`, logind, a screen locker |
 | `bluetooth` | bluez | system bus |
@@ -296,6 +297,42 @@ Connecting to a new secured network leaves NetworkManager to ask a
 secret agent for the password: plasma-nm's (in kded6, which runs
 without plasmashell), or ctui-wm's own with `"agents": {"network":
 true}` (see [agents](#agents)).
+
+## vpn
+
+`"vpn": {}` follows Mullvad for `vpn` widgets (notes/vpn.md): its
+daemon, `mullvad-daemon.service`, which needn't run at boot, and the
+tunnel it keeps. No keys. Off and disconnected are two different
+states: **off** is the daemon stopped (nothing of Mullvad runs),
+**disconnected** is the daemon up with the tunnel down.
+
+- The daemon is followed through systemd on the system bus (the unit's
+  `ActiveState`). Turning it on or off is a `StartUnit` / `StopUnit`
+  that polkit asks the password for, through ctui-wm's own agent
+  (`"agents": {"polkit": true}`, see [agents](#agents)) or another one;
+  polkit remembers it for a few minutes. Off with the tunnel up
+  disconnects first. While lockdown mode is on, off is refused: the
+  daemon's firewall rules would outlive it.
+- While the daemon runs, `mullvad status -j listen` says every change of
+  the tunnel, `mullvad relay get` and `relay list` give the location
+  constraint and the countries and cities, and connect, disconnect,
+  reconnect and a new location are one `mullvad` run each, in order.
+  The daemon's socket is open to every local user: these never ask.
+- No unit or no `mullvad` on `PATH` (any machine without Mullvad; musl:
+  Mullvad has no musl build): the service is `missing` and does nothing.
+
+The hub's role is `vpn`: `{"vpn":{"loaded","shown","daemon","state",
+"location":{"country","city","hostname"},"cause","locked_down",
+"relay":{"country","city"},"countries":[{"code","name","cities":
+[{"code","name"}]}],"message"}}`. `shown` is the one state a widget
+shows: `missing`, `off`, `starting`, `stopping`, `waiting` (up, the
+tunnel not heard from yet), or the tunnel's `connected`, `connecting`,
+`disconnected`, `disconnecting`, `error` (its reason in `cause`).
+`message` says why the last thing asked didn't happen ("not
+authorized", the CLI's error). Commands: `{"cmd":"vpn","action":"on"|
+"off"|"connect"|"disconnect"|"reconnect"}`, `{"cmd":"vpn","action":
+"location","country":"ch"|"any","city":"zrh"}` (codes from the list; a
+connect asked while the daemon starts waits for it).
 
 ## battery
 
@@ -635,7 +672,11 @@ touching the real session: `sni_item.py` (a tray item), `mpris_player.py`
 `GetSecrets`), `upower_fake.py`
 (UPower, power profiles, powerdevil), `bluez_fake.py` (pairing asks
 the agent), `udisks_fake.py`, `polkit_fake.py` (polkitd and its helper
-socket: set `CTUI_WM_POLKIT_HELPER` to the socket it serves).
+socket: set `CTUI_WM_POLKIT_HELPER` to the socket it serves),
+`systemd_fake.py` (one unit started and stopped; `--deny` refuses, as
+polkit would) with `mullvad_fake.py` as `mullvad` (a symlink of that
+name first on `PATH`, `MULLVAD_FAKE_STATE` its state file;
+`systemd_fake.py --up-file STATE.up` tells it the daemon is up).
 Run the supervisor under `dbus-run-session` as in
 [notifications](#notifications), and point the fakes at that bus. For the
 system-bus services, start the supervisor with `CTUI_WM_SYSTEM_BUS=session`

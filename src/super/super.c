@@ -125,6 +125,7 @@ static const struct {
     {"media", ctui_wm_super_media_command},
     {"volume", ctui_wm_super_volume_command},
     {"network", ctui_wm_super_network_command},
+    {"vpn", ctui_wm_super_vpn_command},
     {"battery", ctui_wm_super_battery_command},
     {"bluetooth", ctui_wm_super_bluetooth_command},
     {"devices", ctui_wm_super_devices_command},
@@ -208,6 +209,8 @@ void ctui_wm_super_on_hub(CTUI_WM_HUB *hub, int client, const CTUI_JSON *msg,
       ctui_wm_super_volume_send(sv, client);
     } else if (strcmp(role, "network") == 0) {
       ctui_wm_super_network_send(sv, client);
+    } else if (strcmp(role, "vpn") == 0) {
+      ctui_wm_super_vpn_send(sv, client);
     } else if (strcmp(role, "battery") == 0) {
       ctui_wm_super_battery_send(sv, client);
     } else if (strcmp(role, "bluetooth") == 0) {
@@ -256,6 +259,7 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_media_apply(sv);
   ctui_wm_super_volume_apply(sv);
   ctui_wm_super_network_apply(sv);
+  ctui_wm_super_vpn_apply(sv);
   ctui_wm_super_battery_apply(sv);
   ctui_wm_super_psvc_apply(sv);
   ctui_wm_super_idle_apply(sv);
@@ -309,6 +313,10 @@ static void services_stop(SUPER *sv) {
   if (sv->network_on) {
     ctui_wm_network_free(&sv->network);
     sv->network_on = 0;
+  }
+  if (sv->vpn_on) {
+    ctui_wm_vpn_free(&sv->vpn);
+    sv->vpn_on = 0;
   }
   ctui_wm_super_psvc_stop(sv);
   ctui_wm_super_remote_stop(sv);
@@ -484,11 +492,11 @@ typedef struct {
 typedef struct {
   struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 + 3 +
                      CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED +
-                     CTUI_WM_PKAGENT_MAX + CTUI_WM_SUPER_PSVC];
+                     CTUI_WM_PKAGENT_MAX + CTUI_WM_SUPER_PSVC + 3];
   int n;
   int zones_at, zones_n, bus_at, sysbus_at, hub_at, hub_n, icons_at, icons_n;
   int wlclip_at, wlclip_n, pkagent_at, pkagent_n, outputs_at, windows_at;
-  int idle_at, brightness_at, volume_at, volume_n;
+  int idle_at, brightness_at, volume_at, volume_n, vpn_at, vpn_n;
   int psvc_at[CTUI_WM_SUPER_PSVC];
 } ROUND;
 
@@ -538,6 +546,9 @@ static long loop_timeout(SUPER *sv, const LOOP *lp, long now) {
   }
   if (sv->volume_on) {
     sooner(&timeout, ctui_wm_volume_next_ms(&sv->volume, now));
+  }
+  if (sv->vpn_on) {
+    sooner(&timeout, ctui_wm_vpn_next_ms(&sv->vpn, now));
   }
   if (sv->battery_on) {
     sooner(&timeout, ctui_wm_battery_next_ms(&sv->battery, now));
@@ -591,8 +602,9 @@ static void loop_prepare(SUPER *sv, const LOOP *lp, ROUND *r, long *timeout) {
   r->n += r->zones_n;
   r->bus_at = r->sysbus_at = r->hub_at = r->icons_at = r->wlclip_at = -1;
   r->pkagent_at = r->outputs_at = r->windows_at = r->idle_at = -1;
-  r->brightness_at = r->volume_at = -1;
+  r->brightness_at = r->volume_at = r->vpn_at = -1;
   r->hub_n = r->icons_n = r->wlclip_n = r->pkagent_n = r->volume_n = 0;
+  r->vpn_n = 0;
   if (sv->bus) {
     r->bus_at = r->n;
     ctui_wm_bus_prepare(sv->bus, &r->pfds[r->n++], timeout);
@@ -643,6 +655,11 @@ static void loop_prepare(SUPER *sv, const LOOP *lp, ROUND *r, long *timeout) {
         sv->psvc[i]->prepare(sv->psvc[i], &r->pfds[r->n])) {
       r->psvc_at[i] = r->n++;
     }
+  }
+  if (sv->vpn_on) {
+    r->vpn_at = r->n;
+    r->vpn_n = ctui_wm_vpn_prepare(&sv->vpn, &r->pfds[r->n], ROUND_LEFT(r));
+    r->n += r->vpn_n;
   }
   /* last: volume takes the rest */
   if (sv->volume_on) {
@@ -733,6 +750,9 @@ static void loop_dispatch(SUPER *sv, const LOOP *lp, ROUND *r) {
     ctui_wm_volume_dispatch(&sv->volume, &r->pfds[r->volume_at], r->volume_n,
                             now);
   }
+  if (r->vpn_at >= 0 && sv->vpn_on) {
+    ctui_wm_vpn_dispatch(&sv->vpn, &r->pfds[r->vpn_at], r->vpn_n, now);
+  }
 }
 
 /* the outputs watch, once dispatched: a change settles for a second, then
@@ -799,6 +819,9 @@ static void loop_tick(SUPER *sv, const LOOP *lp) {
   }
   if (sv->volume_on) {
     ctui_wm_volume_tick(&sv->volume, now);
+  }
+  if (sv->vpn_on) {
+    ctui_wm_vpn_tick(&sv->vpn, now);
   }
   if (sv->notify_on) {
     ctui_wm_notify_tick(&sv->notify, now);

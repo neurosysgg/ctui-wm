@@ -1,6 +1,6 @@
 /* the plain services: a store kept up to date, mirrored to its widgets
  * over the hub, and their commands (KWin, MPRIS, volume, NetworkManager,
- * UPower, bluez) */
+ * Mullvad, UPower, bluez) */
 #define _GNU_SOURCE
 
 #include "super/super_internal.h"
@@ -431,6 +431,57 @@ void ctui_wm_super_network_command(SUPER *sv, int client,
                             ctui_json_str(ctui_json_get(msg, "ssid"), ""),
                             ctui_json_str(ctui_json_get(msg, "device"), ""),
                             ctui_json_int(ctui_json_get(msg, "value"), 0));
+  }
+}
+
+/* --- the VPN (Mullvad) --- */
+
+void ctui_wm_super_vpn_send(SUPER *sv, int client) {
+  CTUI_BUF b = {0};
+  ctui_wm_vpn_json(&sv->vpn, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "vpn", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void vpn_changed(CTUI_WM_VPN *v, void *userdata) {
+  (void)v;
+  ctui_wm_super_vpn_send(userdata, -1);
+}
+
+/* starts/stops following Mullvad to match the config */
+void ctui_wm_super_vpn_apply(SUPER *sv) {
+  if (sv->cfg->vpn && !sv->vpn_on) {
+    ctui_wm_vpn_init(&sv->vpn);
+    sv->vpn.changed = vpn_changed;
+    sv->vpn.userdata = sv;
+    sv->vpn_on = 1;
+    if (ctui_wm_vpn_start(&sv->vpn) == 0) {
+      if (!sv->sysbus) {
+        sv->sysbus = ctui_wm_bus_open_system();
+      }
+      if (!sv->sysbus || ctui_wm_vpn_bus(&sv->vpn, sv->sysbus) != 0) {
+        ctui_wm_vpn_daemon(&sv->vpn, "missing", ctui_wm_super_now_ms());
+      }
+    }
+  } else if (!sv->cfg->vpn && sv->vpn_on) {
+    ctui_wm_vpn_free(&sv->vpn);
+    sv->vpn_on = 0;
+    ctui_wm_super_vpn_send(sv, -1);
+  }
+}
+
+/* {"cmd":"vpn","action","country","city"} */
+void ctui_wm_super_vpn_command(SUPER *sv, int client, const CTUI_JSON *msg) {
+  (void)client;
+  if (sv->vpn_on) {
+    ctui_wm_vpn_command(&sv->vpn,
+                        ctui_json_str(ctui_json_get(msg, "action"), ""),
+                        ctui_json_str(ctui_json_get(msg, "country"), ""),
+                        ctui_json_str(ctui_json_get(msg, "city"), ""));
   }
 }
 

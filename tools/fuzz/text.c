@@ -1,6 +1,7 @@
 /* the small readers: text art (chafa, colorscripts), kitty's tab-group
  * user var and colours, river's key and action specs, window memory,
- * timedatectl, wpctl, ddcutil, the launcher's and polkit's escapes. The
+ * timedatectl, wpctl, ddcutil, the launcher's escapes, mullvad's status
+ * lines and relay text, polkit's escapes. The
  * first byte picks one; parts after it are its strings. */
 #include "fuzz.h"
 
@@ -12,6 +13,7 @@
 #include "rules.h"
 #include "services/brightness.h"
 #include "services/volume.h"
+#include "services/vpn.h"
 #include "settings/system.h"
 #include "widgets/art.h"
 
@@ -22,7 +24,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   char *part[5];
   fuzz_split(data + 1, size - 1, part, 5);
   const char *s = part[0];
-  switch (data[0] % 10) {
+  switch (data[0] % 11) {
   case 0: {
     CTUI_WM_ART art = {.fg = CTUI_COLOR_DEFAULT, .bg = CTUI_COLOR_DEFAULT};
     ctui_wm_art_parse(&art, s);
@@ -93,6 +95,30 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     char out[256];
     ctui_wm_launcher_unescape(s, out, sizeof out);
     ctui_wm_launcher_unescape(s, out, 3);
+    break;
+  }
+  case 9: {
+    /* status lines (one per line of the first part), then relay text */
+    CTUI_WM_VPN v;
+    ctui_wm_vpn_init(&v);
+    for (char *line = part[0], *nl; line; line = nl ? nl + 1 : NULL) {
+      nl = strchr(line, '\n');
+      if (nl) {
+        *nl = '\0';
+      }
+      ctui_wm_vpn_status(&v, line);
+    }
+    ctui_wm_vpn_relays(&v, part[1]);
+    ctui_wm_vpn_daemon(&v, "active", 0); /* nothing runs: not started */
+    ctui_wm_vpn_command(&v, "location", part[2], part[3]);
+    CTUI_BUF b = {0};
+    ctui_wm_vpn_json(&v, &b);
+    char err[128];
+    CTUI_JSON *back = ctui_json_parse(b.s, err, sizeof err);
+    FUZZ_CHECK(back != NULL, "vpn: its JSON parses back (%s)", err);
+    ctui_json_free(back);
+    free(b.s);
+    ctui_wm_vpn_free(&v);
     break;
   }
   default: {

@@ -40,6 +40,7 @@
 #include "services/plasma.h"
 #include "services/tray.h"
 #include "services/volume.h"
+#include "services/vpn.h"
 #include "xdg/icons.h"
 #include "xdg/mime.h"
 
@@ -256,6 +257,9 @@ typedef struct {
   sd_bus *sysbus;
   CTUI_WM_NETWORK network;
   int network_on;
+  /* Mullvad's daemon (systemd, system bus) and tunnel (its CLI): vpn.h */
+  CTUI_WM_VPN vpn;
+  int vpn_on;
   int network_dirty;
   long network_sent_ms;
   CTUI_WM_BATTERY battery; /* UPower + power profiles (battery.h), sysbus */
@@ -658,6 +662,9 @@ void ctui_wm_super_network_apply(SUPER *sv);
 void ctui_wm_super_network_send(SUPER *sv, int client);
 long ctui_wm_super_network_due(const SUPER *sv, long now);
 void ctui_wm_super_network_command(SUPER *sv, int client, const CTUI_JSON *msg);
+void ctui_wm_super_vpn_apply(SUPER *sv);
+void ctui_wm_super_vpn_send(SUPER *sv, int client);
+void ctui_wm_super_vpn_command(SUPER *sv, int client, const CTUI_JSON *msg);
 void ctui_wm_super_battery_apply(SUPER *sv);
 void ctui_wm_super_idle_apply(SUPER *sv);
 /* the config's "outputs" onto the monitors, what differs; plugged: only

@@ -226,6 +226,7 @@ typedef struct {
   int media;   /* a top-level "media" object: follow MPRIS players (media.h) */
   int volume;  /* a top-level "volume" object: follow audio (volume.h) */
   int network; /* a top-level "network" object: follow NM (network.h) */
+  int vpn;     /* a top-level "vpn" object: follow Mullvad (vpn.h) */
   int battery; /* a top-level "battery" object: follow UPower (battery.h) */
   int bluetooth; /* a top-level "bluetooth" object: follow bluez */
   /* a top-level "devices" object: follow UDisks2 (devices.h); its "all"

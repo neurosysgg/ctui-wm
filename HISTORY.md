@@ -1914,6 +1914,56 @@ Estimate: a session each.
 
 ## Session log
 
+Session 194 (2026-10-11): **VPN v0, the service** (notes/vpn.md "v0").
+Checked first, read-only, against mullvad-cli 2026.5: `-j` goes before
+`listen` (`mullvad status -j listen`; `status listen -j` is a usage
+error), no daemon = "Error: Management RPC server or client error",
+exit 1 at once; `relay list` is text only (country lines, a tab per
+city with " @ ", two per relay), `relay get` gives the constraint
+("Location: country ch", city/hostname forms; "Multihop entry" also
+reads "country se": only the first Location line counts); a
+disconnected status carries the machine's own location
+(`mullvad_exit_ip` false: not shown); the CLI honours
+`MULLVAD_RPC_SOCKET_PATH`. Built: `src/services/vpn.c/.h` -- the
+unit through systemd1 (LoadUnit, Subscribe, PropertiesChanged, GetAll:
+LoadState not-found/masked = "missing"), StartUnit/StopUnit with
+interactive authorization (polkit's prompt; a refusal = "not
+authorized" in `message`); while it's active `mullvad status -j listen`
+(respawned 0.5 s doubling to 30 s: the socket comes up after the unit),
+`relay get && relay list` once the listener has spoken, actions queued
+one at a time (connect/disconnect/reconnect collapse into the last
+asked; a location validated against the list). Off with the tunnel up
+disconnects first, then StopUnit; off refused in lockdown mode. The
+hub's `vpn` role carries a derived `shown` (missing, off, starting,
+stopping, waiting, or the tunnel's state) so widgets never show
+"disconnected" with the daemon down. Config `"vpn": {}`. Tests:
+tests/vpn_test.c (41: the store, then the service against
+tools/systemd_fake.py -- new, one unit, `--deny`, `--missing`,
+`--up-file` -- and tools/mullvad_fake.py as `mullvad`), a `text` fuzz
+case (status lines, relay text, a location; 2 min, nothing). End to end:
+the supervisor in a headless sway on a private bus with both fakes, a
+hub client walking on -> connect -> Stockholm -> off. `make check`,
+`make musl-check` clean. Nothing run against the real daemon yet (v1).
+
+Session 193 (2026-10-11): **a services study, and the VPN plan**. The
+user asked which services this machine could drop. Read-only look at
+the running units and processes (28 of 32 GB free: the point is root
+daemons and open ports, not RAM). The user's calls: httpd + php-fpm
+stay (local dev servers), libvirt stays (the win10 VM is fragile),
+avahi stays (the phone reaches neurosys.local), NetworkManager-wait-
+online disabled (by the user). Xwayland: no X client connected, ~14 MB
+of its own (129 MB RSS, the rest shared files); river 0.4.8 starts it
+eagerly (`Server.zig`: `wlr.Xwayland.create(wl_server, compositor,
+false)`, lazy off) and wlroots' XWM connection keeps `-terminate` from
+firing; Steam and wine still need X -- lazy start parked as the user's
+pick. Mullvad: the daemon (root, 120 MB, `-vv`) runs with auto-connect
+and lockdown off; the user wants it in the shell -- notes/vpn.md (the
+CLI's `status listen -j`, the world-writable control socket, systemd1
+StartUnit/StopUnit through polkit and pkagent, steps v0-v2), agreed as
+the next feature; the user's calls: its own `vpn` widget with a tray
+icon, the password prompt, "off" (daemon stopped) apart from
+"disconnected" (daemon up, tunnel down). Nothing built.
+
 Session 191 (2026-10-11): **ctui-mus's formats, step 6: APE**
 (mus_overhaul.md "Formats", step 6's recon and its numbers). Recon of
 the decoders there are (Monkey's Audio SDK: C++, BSD-3, ~4k lines on the

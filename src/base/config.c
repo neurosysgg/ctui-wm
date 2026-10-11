@@ -1078,6 +1078,13 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     return NULL;
   }
   cfg->network = network != NULL;
+  const CTUI_JSON *vpn = ctui_json_get(doc, "vpn");
+  if (vpn && vpn->type != CTUI_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"vpn\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  cfg->vpn = vpn != NULL;
   const CTUI_JSON *battery = ctui_json_get(doc, "battery");
   if (battery && battery->type != CTUI_JSON_OBJECT) {
     snprintf(err, err_cap, "%s: \"battery\" must be an object", path);
