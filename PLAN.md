@@ -78,10 +78,10 @@ fake).
 user in session 193). v0, the service, built (session 194); v1, the
 `vpn` widget, built and tried live by the user on DP-1 against the real
 daemon (session 195: the shield in the look, the popup, the countries).
-**Next: v2, the daemon off at boot** -- the user's `sudo systemctl
-disable mullvad-daemon.service`, then measured (`tools/memprobe.py
-snapshot` before and after), and the widget put in their real top bar
-(their config). Left out of v1: a hover tooltip (zone widgets have
+v2 under way: the widget is in the user's top bars, the daemon disabled
+at boot (session 195, by the user). **Next: measure it** after their
+next reboot (`tools/memprobe.py snapshot`; the daemon was ~125 MB RSS,
+root) and note it in HISTORY, then v2 is done. Left out of v1: a hover tooltip (zone widgets have
 none; the bar shows the city or the state instead), the connecting
 blink, and an SNI item in the `tray` widget. After it: Xwayland started lazily (river 0.4.8 starts it
 eagerly, `Server.zig`'s `Xwayland.create(..., false)`; idea: a patched

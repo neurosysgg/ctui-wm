@@ -154,9 +154,9 @@ Drawn by the look's controls (gui_overhaul.md), like the network popup.
   one row a shield (ctui's `CTUI_LOOK_PICTO_SHIELD`: greyed off,
   outlined without a tunnel, filled in the accent with one) and the exit
   city or the state; 2+ rows (and its popup, 44x16) the daemon's switch
-  with what off would do, the state and exit, the state's buttons, the
-  countries ("Any country" first, the chosen one marked), the last
-  refusal. Tried live by the user on DP-1 against the real daemon
+  with what off would do and ↻, the state and exit with ✕ (or the row's
+  one action), the countries ("Any country" first, the chosen one
+  dotted), the last refusal -- laid out like network's popup. Tried live by the user on DP-1 against the real daemon
   (connect, disconnect, reconnect, a country, the popup). Not built: a
   hover tooltip (zone widgets have none), the connecting blink, an SNI
   item in `tray`. `docs/widgets.md`.

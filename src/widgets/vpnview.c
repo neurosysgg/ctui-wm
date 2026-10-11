@@ -3,14 +3,15 @@
 
 #include "widgets/vpnview.h"
 
-#include "widgets/lookbits.h"
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define GLYPH_SHIELD "🛡"
 #define GLYPH_PICKED "●"
+#define GLYPH_RECONNECT "↻"
+#define GLYPH_DISCONNECT "✕"
+#define GLYPH_BUSY "…"
 
 CTUI_WM_VPNVIEW ctui_wm_vpnview_make(void) {
   return (CTUI_WM_VPNVIEW){.fg = CTUI_COLOR_DEFAULT,
@@ -41,10 +42,7 @@ void ctui_wm_vpnview_clear(CTUI_WM_VPNVIEW *vv) {
   vv->shown[0] = vv->daemon[0] = vv->relay_country[0] = '\0';
 }
 
-void ctui_wm_vpnview_free(CTUI_WM_VPNVIEW *vv) {
-  ctui_wm_vpnview_clear(vv);
-  ctui_drawn_under_clear(&vv->under);
-}
+void ctui_wm_vpnview_free(CTUI_WM_VPNVIEW *vv) { ctui_wm_vpnview_clear(vv); }
 
 static char *dup_str(const CTUI_JSON *v) {
   return strdup(ctui_json_str(v, ""));
@@ -167,7 +165,7 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        is(vv, "connected") ? vv->fg : tone(vv), vv->bg);
 }
 
-/* VPN [on]                · off disconnects */
+/* VPN [on]  off disconnects first                     ↻ */
 static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                           CTUI_WM_VPNVIEW *vv) {
   int col =
@@ -180,35 +178,67 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       self->w - col, on ? vv->good_fg : vv->dim_fg, vv->bg);
   add_hit(vv, 0, 0, col + w, CTUI_WM_VPNVIEW_POWER, 0);
   col += w + 1;
+  /* ↻ at the end reconnects, the way network's scans */
+  int end = self->w;
+  if (tunnel_up(vv) && self->w >= col + 3) {
+    ctui_drawn_end_chip(self, comp, 0, CTUI_LOOK_GLYPH_REFRESH, GLYPH_RECONNECT,
+                        vv->fg, vv->bg);
+    add_hit(vv, 0, self->w - 2, self->w, CTUI_WM_VPNVIEW_RECONNECT, 0);
+    end -= 3;
+  }
   /* what off does from here, said before it's clicked */
-  const char *note = !on               ? "Mullvad isn't running"
-                     : vv->locked_down ? "lockdown: stays on"
-                     : tunnel_up(vv)   ? "off disconnects first"
-                                       : "";
-  ctui_widget_puts_cut(self, comp, 0, col, note, self->w - col, vv->dim_fg,
-                       vv->bg);
+  const char *note = vv->locked_down && on ? "lockdown: stays on"
+                     : tunnel_up(vv)       ? "off disconnects first"
+                                           : "";
+  ctui_widget_puts_cut(self, comp, 0, col, note, end - col, vv->dim_fg, vv->bg);
 }
 
-/* 🛡 connected · Zurich, Switzerland, then the relay on its own row */
+/* 🛡  Zurich, Switzerland                ✕   (connected)
+ * 🛡  disconnected                  connect   (a click connects) */
 static int render_state(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                         CTUI_WM_VPNVIEW *vv, int row) {
-  int col = shield(self, comp, row, 0, vv) + 1;
-  col += ctui_widget_puts_cut(self, comp, row, col, state_word(vv),
-                              self->w - col, tone(vv), vv->bg);
-  char where[160] = "";
-  if (is(vv, "connected") || is(vv, "connecting")) {
-    snprintf(where, sizeof where, "%s%s%s", vv->city,
+  shield(self, comp, row, 0, vv);
+  int end = self->w;
+  if (tunnel_up(vv)) {
+    /* ✕ (… while connecting) drops the tunnel, as network's does */
+    int busy = is(vv, "connecting");
+    ctui_drawn_end_chip(self, comp, row,
+                        busy ? CTUI_LOOK_GLYPH_BUSY : CTUI_LOOK_GLYPH_CLOSE,
+                        busy ? GLYPH_BUSY : GLYPH_DISCONNECT,
+                        busy ? vv->warn_fg : vv->fg, vv->bg);
+    add_hit(vv, row, self->w - 2, self->w, CTUI_WM_VPNVIEW_DISCONNECT, 0);
+    end -= 3;
+  } else {
+    /* the row does the one thing there is to do, its word at the end */
+    const char *verb =
+        is(vv, "off") ? "turn on"
+        : is(vv, "disconnected") || is(vv, "starting") || is(vv, "waiting")
+            ? "connect"
+            : NULL;
+    if (verb) {
+      int vw = ctui_utf8_width(verb);
+      if (end - vw > 3 + 8) {
+        end -= vw;
+        ctui_widget_puts_cut(self, comp, row, end, verb, vw, vv->fg, vv->bg);
+        end -= 1;
+      }
+      add_hit(vv, row, 0, self->w,
+              is(vv, "off") ? CTUI_WM_VPNVIEW_POWER : CTUI_WM_VPNVIEW_CONNECT,
+              0);
+    }
+  }
+  char what[160];
+  if (is(vv, "connected") && (vv->city[0] || vv->country[0])) {
+    snprintf(what, sizeof what, "%s%s%s", vv->city,
              vv->city[0] && vv->country[0] ? ", " : "", vv->country);
-  } else if (is(vv, "error")) {
-    snprintf(where, sizeof where, "%s", vv->cause);
+  } else if (is(vv, "error") && vv->cause[0]) {
+    snprintf(what, sizeof what, "error: %s", vv->cause);
+  } else {
+    snprintf(what, sizeof what, "%s", state_word(vv));
   }
-  if (where[0]) {
-    col += ctui_widget_puts_cut(self, comp, row, col, " \xc2\xb7 ",
-                                self->w - col, vv->dim_fg, vv->bg);
-    ctui_widget_puts_cut(self, comp, row, col, where, self->w - col, vv->fg,
-                         vv->bg);
-  }
+  ctui_widget_puts_cut(self, comp, row, 3, what, end - 3, tone(vv), vv->bg);
   row++;
+  /* the relay under it, dimmed */
   if (vv->hostname[0] && (is(vv, "connected") || is(vv, "connecting")) &&
       row < self->h) {
     ctui_widget_puts_cut(self, comp, row++, 3, vv->hostname, self->w - 3,
@@ -217,56 +247,13 @@ static int render_state(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   return row;
 }
 
-/* " Connect " -- raised in a look, the default one with its focus mark */
-static int button(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, CTUI_WM_VPNVIEW *vv,
-                  int row, int col, const char *label,
-                  CTUI_WM_VPNVIEW_WHAT what, int first) {
-  char text[40];
-  snprintf(text, sizeof text, " %s ", label);
-  int w = ctui_utf8_width(text);
-  if (col + w > self->w) {
-    return col;
-  }
-  int raised = ctui_wm_look_button(&vv->under, self, row, col, w,
-                                   first ? CTUI_LOOK_CTL_FOCUSED : 0);
-  /* text tier: [ Connect ] in brackets, so it reads as a button */
-  if (!raised && col + w + 2 <= self->w) {
-    snprintf(text, sizeof text, "[%s]", label);
-    w = ctui_utf8_width(text);
-  }
-  ctui_widget_puts_cut(self, comp, row, col, text, w, vv->fg, vv->bg);
-  add_hit(vv, row, col, col + w, what, 0);
-  return col + w + 1;
-}
-
-static int render_buttons(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                          CTUI_WM_VPNVIEW *vv, int row) {
-  int col = 0;
-  if (is(vv, "off")) {
-    button(self, comp, vv, row, col, "Turn on", CTUI_WM_VPNVIEW_POWER, 1);
-  } else if (tunnel_up(vv)) {
-    col = button(self, comp, vv, row, col, "Disconnect",
-                 CTUI_WM_VPNVIEW_DISCONNECT, 1);
-    button(self, comp, vv, row, col, "Reconnect", CTUI_WM_VPNVIEW_RECONNECT, 0);
-  } else if (is(vv, "disconnected") || is(vv, "starting") ||
-             is(vv, "waiting")) {
-    /* a connect while it starts waits for the daemon (vpn.h) */
-    button(self, comp, vv, row, col, "Connect", CTUI_WM_VPNVIEW_CONNECT, 1);
-  } else {
-    return row; /* stopping, disconnecting: nothing to press */
-  }
-  return row + 1;
-}
-
-/* ● Switzerland -- the countries, "Any country" first */
+/* ●  Switzerland -- the countries, "Any country" first, the chosen one
+ * marked by the look's dot */
 static void render_countries(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                              CTUI_WM_VPNVIEW *vv, int row, int end) {
   if (!vv->count || row >= end) {
     return;
   }
-  ctui_wm_look_groove(&vv->under, self, row, 0, self->w);
-  ctui_widget_puts_cut(self, comp, row++, 0, "Exit in", self->w, vv->dim_fg,
-                       vv->bg);
   vv->list_row = row;
   for (int i = vv->first - 1; i < vv->count && row < end; i++, row++) {
     const char *code = i < 0 ? "any" : vv->countries[i].code;
@@ -274,10 +261,10 @@ static void render_countries(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     int picked =
         strcmp(code, vv->relay_country[0] ? vv->relay_country : "any") == 0;
     if (picked) {
-      ctui_widget_puts_cut(self, comp, row, 0, GLYPH_PICKED, 1, vv->good_fg,
-                           vv->bg);
+      ctui_drawn_picto(self, comp, row, 0, CTUI_LOOK_PICTO_DOT, 1, 1, 0,
+                       GLYPH_PICKED, 2, vv->good_fg, vv->bg);
     }
-    ctui_widget_puts_cut(self, comp, row, 2, name, self->w - 2,
+    ctui_widget_puts_cut(self, comp, row, 3, name, self->w - 3,
                          picked ? vv->good_fg : vv->fg, vv->bg);
     add_hit(vv, row, 0, self->w, CTUI_WM_VPNVIEW_COUNTRY_PICK, i);
   }
@@ -303,9 +290,6 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int row = render_state(self, comp, vv, 1);
   /* the last row is the message's while there is one */
   int end = self->h - (vv->message[0] ? 1 : 0);
-  if (row < end) {
-    row = render_buttons(self, comp, vv, row);
-  }
   if (!daemon_down(vv)) {
     render_countries(self, comp, vv, row, end);
   }
@@ -316,10 +300,7 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 }
 
 void ctui_wm_vpnview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  CTUI_WM_VPNVIEW *vv = self->widget_data;
-  ctui_drawn_under_begin(&vv->under);
-  render(self, comp, vv);
-  ctui_drawn_under_end(&vv->under);
+  render(self, comp, self->widget_data);
 }
 
 int ctui_wm_vpnview_click(const CTUI_WM_VPNVIEW *vv, int row, int col,

@@ -612,13 +612,14 @@ other.
   Zurich`), else the state (`🛡 disconnected`, `🛡 off`, `🛡
   connecting…`). In a look the shield is drawn: greyed while off,
   outlined without a tunnel, filled in the accent with one.
-- 2+ rows: `VPN` and the daemon's switch (with what off would do: `off
-  disconnects first`, or `lockdown: stays on`); the state with the exit
-  (city, country, then the relay) or the error's cause; the buttons for
-  the state (`Turn on`; `Connect`; `Disconnect` and `Reconnect`); then
-  `Exit in` and the countries, `Any country` first, the one chosen
-  marked `●`. The last thing that didn't happen (`not authorized`, the
-  CLI's error) on the last row.
+- 2+ rows, laid out like `network` and `bluetooth`: `VPN` and the
+  daemon's switch (with what off would do: `off disconnects first`, or
+  `lockdown: stays on`), `↻` at the end while there's a tunnel; then the
+  shield and the exit (city, country; the relay under it, dimmed) with
+  `✕` at the end (`…` while connecting), or the state with the row's one
+  action as a word (`connect`, `turn on`); then the countries to exit in,
+  `Any country` first, the chosen one dotted. The last thing that didn't
+  happen (`not authorized`, the CLI's error) on the last row.
 
 | key | type | default | meaning |
 |---|---|---|---|
@@ -629,12 +630,13 @@ other.
 | `warn_fg` | color | `yellow` | on its way (starting, connecting, ...), the last refusal |
 | `bad_fg` | color | `red` | an error |
 
-Mouse (2+ rows, left button): the switch or `Turn on` starts the daemon,
-the switch stops it (polkit asks the password; with the tunnel up it
-disconnects first; refused in lockdown mode). The buttons do what they
-say; a country makes it the exit (the tunnel moves there if it's up). The
-wheel scrolls the countries. In one row, a left click opens the popup
-(see [Common rules](#common-rules)).
+Mouse (2+ rows, left button): the switch starts or stops the daemon
+(polkit asks the password; with the tunnel up it disconnects first;
+refused in lockdown mode). `↻` reconnects, `✕` disconnects, a click on
+the state row connects (or starts the daemon when it's off), a country
+makes it the exit (the tunnel moves there if it's up). The wheel scrolls
+the countries. In one row, a left click opens the popup (see
+[Common rules](#common-rules)).
 
 ```jsonc
 { "widget": "vpn", "size": 12 }    // bar

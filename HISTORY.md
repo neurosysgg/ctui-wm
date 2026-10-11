@@ -1934,7 +1934,13 @@ real daemon; the user clicking): connect, disconnect, reconnect, a
 country, the bar's popup all fine; the wheel stopped after four turns
 (the list's row kept minus the scroll was used as "a list shown"),
 fixed with a test. Not built: a hover tooltip, the connecting blink, an
-SNI tray item. A leak under SAN (the drawn buttons' placements) fixed with ctui_wm_vpnview_free().
+SNI tray item. A leak under SAN (the drawn buttons' placements) fixed with ctui_wm_vpnview_free(). Then
+in the user's top bars (config, `make install`, their reload; the
+Mullvad GUI's tray label dropped), the daemon disabled at boot by the
+user. Restyled on the user's ask to match network's and bluetooth's
+popups: no raised buttons or heading, ↻ in the header reconnects, the
+state row carries ✕ (or its one action as a word: connect, turn on),
+the countries from column 3 with the look's dot on the chosen one.
 
 Session 195 (2026-10-11): **a kernel memory leak, found: NVIDIA's**.
 The user saw "used" well above their ~1.6 GB baseline. Recon: 1.1 GB

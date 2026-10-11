@@ -13,15 +13,16 @@
  *  - 1 row: a shield -- greyed off, outlined without a tunnel, filled
  *    in the accent with one -- and the exit city while connected, else
  *    the state in a word (a bar; a click opens the popup).
- *  - 2+ rows: "VPN" and the daemon's switch; the state with the exit
- *    (city, country, then the relay); the buttons for the state
- *    (Connect, or Disconnect and Reconnect); then the countries to exit
- *    in, "Any country" first, the chosen one marked; the last thing that
- *    failed at the bottom.
+ *  - 2+ rows, like network's and bluetooth's: "VPN" and the daemon's
+ *    switch (with what off would do), ↻ at the end with a tunnel; the
+ *    shield and the exit (city, country; the relay under it), ✕ at the
+ *    end with a tunnel, else the row's one action as a word ("connect",
+ *    "turn on"); then the countries to exit in, "Any country" first, the
+ *    chosen one dotted; the last thing that failed on the last row.
  * Mouse: the switch turns the daemon on or off (polkit asks the
  * password; with the tunnel up off disconnects first, and the header
- * says so), the buttons do what they say, a country picks it, the wheel
- * scrolls the countries. */
+ * says so), ↻ reconnects, ✕ disconnects, the state row connects (or
+ * turns it on), a country picks it, the wheel scrolls the countries. */
 
 typedef struct {
   char code[8];
@@ -62,7 +63,6 @@ typedef struct {
   CTUI_WM_VPNVIEW_HIT hits[CTUI_WM_VPNVIEW_MAX_HITS];
   int hit_count;
   int list_row; /* the list's first row (-1: no list shown) */
-  CTUI_DRAWN_UNDER under;
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_VPNVIEW;
 
@@ -71,7 +71,7 @@ CTUI_WM_VPNVIEW ctui_wm_vpnview_make(void);
 /* replaces the state with a {"vpn": {...}} snapshot; 1 if it was one */
 int ctui_wm_vpnview_load(CTUI_WM_VPNVIEW *vv, const CTUI_JSON *msg);
 void ctui_wm_vpnview_clear(CTUI_WM_VPNVIEW *vv);
-/* the state and the drawn controls' placements, all freed */
+/* everything freed (the widget's teardown) */
 void ctui_wm_vpnview_free(CTUI_WM_VPNVIEW *vv);
 
 void ctui_wm_vpnview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
