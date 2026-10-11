@@ -1914,6 +1914,48 @@ Estimate: a session each.
 
 ## Session log
 
+Session 197 (2026-10-11): **rich search in ctui-files, planned**
+(notes/files-search.md; nothing built). Recon:
+- ctui-files has only a name-substring filter over the loaded folder,
+  and src/xdg/mime.c re-reads globs2 on every call.
+- ctui-mus has its own tag readers, a JSON library index and a
+  foobar2000-style query engine (src/library/query.c).
+
+The user's calls:
+- The query engine moves to ctui.
+- Tags-only readers in a `plugins/meta`, a field provider per kind
+  (audio, image, later video, markdown, ...).
+- Content search deferred.
+- `/` is the recursive search, its results in the main pane; `ctrl+f`
+  is the folder filter.
+- `ctui-files --search` is a standalone CLI that streams its results
+  (paths / NUL / NDJSON, grep's exit codes), and the pane runs it as
+  its child.
+
+Steps f0-f5 agreed, f6 added after.
+
+Measured on the second drive (/mnt/data):
+- 640k files, 46k folders; Downloads 78k files.
+- A warm `find` takes 0.58 s for the drive and 72 ms for Downloads; a
+  mostly cold walk took 17.5 s.
+- JSON of every file would be 112 MB (Downloads 13.5 MB). ctui's DOM
+  parser reads it at 70-105 MB/s with a tree 6-9x the file
+  (112 MB: 1.05 s, +645 MB), slower than walking again.
+- A fields-only cache is 3.6-16 MB.
+- A scalar structural pass runs at ~850 MB/s, and `memmem` over 112 MB
+  takes 15 ms.
+
+So f4 gets an NDJSON record reader in ctui (json-cache-engine.md's
+scalar first step, unparked).
+
+plocate doesn't index `/run/media` at all. That gave f6: an index of
+our own (sectioned JSON read only where a query looks, folder-mtime
+freshness, arbitrary tags in `user.xdg.tags` xattrs; 46k folders
+stat'ed in 87 ms from Python, listxattr on 20k in 31 ms). Its three
+risks (updating a ~50 MB file, concurrent writers, JSON as a costume)
+are left to the user's own suggestions when f6 starts. PLAN.md's item
+went in with session 196's last commit (86affb9).
+
 Session 196 (2026-10-11): **the vpn popup in cards** (the user's ask:
 a real Connect button, the first two rows one card, a card per
 location with its servers in an accordion). The service now keeps the

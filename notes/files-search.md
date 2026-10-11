@@ -1,0 +1,540 @@
+# Rich search in ctui-files: study
+
+Session 197 (2026-10-11), the user's ask: "rich search in ctui-files
+(filters, search by mime-type, by tags for audio, maybe even content,
+etc) => based off of existing ctui-mus work?". Surveyed and planned;
+the items and their order agreed, the user's calls under "Decisions".
+Nothing built.
+
+## Where it stands (surveyed, session 197)
+
+**ctui-files** (apps/files, ~7400 lines; tests/files*_test.c ~1070):
+- **The only search** is `/`, a case-insensitive substring of the name
+  over the folder already loaded: `filter[256]` in `CTUI_WM_FILES_DIR`
+  (apps/files/dir.h:38), applied in `ctui_wm_files_view()` (dir.c:249,
+  `strcasestr`) on every key (ui/input.c `filter_key()`), cleared on
+  navigation, kept over a same-folder reload. Nothing recursive and no
+  results view. The chooser's footer says "/ search", but it is the
+  same filter. The chooser's `f` cycles portal filters (MIME patterns
+  become globs from globs2, chooser.c, fnmatch).
+- **Entries** (`CTUI_WM_FILE`, dir.h:15) hold name, size, mtime, mode,
+  is_dir/link/broken/exec. No type. The listing is `readdir` +
+  `fstatat`, synchronous.
+- **Types** come from src/xdg/mime.c (593 lines, no libmagic): globs2
+  weights, then a text sniff of the first 1 KB. It **re-reads globs2 on
+  every call** (`slurp()` in `glob_type()`), which is fine for one
+  preview and too slow for 100k files. The icons cache types per kind
+  (suffix).
+- **Metadata**: only a photo's camera line, through pix's `meta_json`
+  (src/base/plugin.h:474, JSON with make/model/lens/capture_time/iso/
+  gps/...), read on the UI thread. **No audio tags** anywhere in
+  ctui-files. The preview shows text heads, md/html formatted and
+  thumbnails (image/svg/pdf/video).
+- **Background work** is done in **forked children, not threads**:
+  copy/move/trash (ops.c, a line protocol on a pipe: `T P C E A D`,
+  SIGTERM cancels, one job at a time, the box after 300 ms) and
+  thumbnails (`ctui-files --thumb`, `ctui_io_watch`). One
+  non-recursive inotify watch on the current folder.
+- No index or xattrs anywhere, and no locate/fd/rg use. Baloo was left
+  out on purpose (docs/resources.md:312; HISTORY: baloo_file 442 MB).
+
+**ctui-mus** (~/Projects/ctui-mus, m6 of mus_overhaul.md, built):
+- **Tag readers, all our own** apart from container/codec libraries.
+  They run inside each decoder's `open()` (no standalone tag API):
+  `mus_playlist_info_load(path, MUS_TRACK_INFO*)` with a
+  tags-only open.
+  - ID3v2.3/2.4: `decoders/id3.c` (354 lines, `mus_id3v2_parse` on a
+    buffer: a clean lift). Also used for WAV/AIFF id3 chunks.
+  - FLAC through libFLAC's metadata blocks, our Vorbis-comment and
+    PICTURE handling (flac.c:76-130).
+  - Ogg/Opus comments: our own parse, but the plugin opens with
+    libopusfile/libvorbisfile.
+  - MP4 ilst: our own (`plugins/m4a/mp4.c`).
+  - APEv2: our own (`plugins/ape/apefile.c`).
+  - WAV LIST/INFO, AIFF NAME/AUTH, CUE.
+  - `tagtext.h`: UTF-8, else cp1252.
+  - Fields: title, artist, album, album_artist, genre, date,
+    track/disc, bitrate, duration, codec, sample format, replaygain,
+    cover. **Not** sample rate or channels (in `MUS_AUDIO_FORMAT`), and
+    not composer, comment or MusicBrainz IDs.
+  - Fuzzed through the decoder targets.
+- **Library index** (`src/library/`, headless, no ctui):
+  - A recursive walk with mtime(+ns)+size reuse and a readers-version
+    stamp that forces a re-read.
+  - An immutable, refcounted index published by a scanner thread.
+  - inotify on every folder (up to 8192), a rescan after 1 s of quiet.
+  - The cache is JSON in `$XDG_CACHE_HOME/ctui-mus/library.json`
+    (7152 tracks = 3 MB).
+- **Query language** (`src/library/query.c`, 607 lines): a foobar2000
+  subset.
+  - `FIELD HAS/IS/GREATER/LESS/MISSING/PRESENT x`, bare words over the
+    text fields, `AND OR NOT ()`, `SORT BY`. Keywords only in capitals.
+  - Fields come from the formatting fields (`src/fmt/fields.c`).
+  - Recursive descent over a node array; evaluation is a linear scan
+    (no inverted index).
+  - Case folding is ASCII only. The sort uses a static `g_sorting`
+    (qsort without a context), and the scratch lives in the query, so
+    one query per thread.
+  - Fuzzed (3.8M runs), 28 test cases.
+
+**This machine** (warm cache, session 197):
+- Files: 483k under ~ (`find -xdev`: 140 ms); 108k not under a
+  dot-folder (205 ms); 56 node_modules and 85 .git trees.
+- `fd` walks ~ in 26 ms (hidden and .gitignored left out).
+- `rg -l` over ~/Projects: 72 ms.
+- `plocate`: 7 ms for a name query. Its DB is the system's (daily
+  timer, root-owned, the binary setgid `locate`; it only returns paths
+  the caller may see).
+- `file`/libmagic 5.48 is installed. Baloo and tinysparql are installed
+  but not running.
+- ~/Music: 6 GB, 115 flac, 54 wav, 9 mp3.
+
+
+## Decisions (user, session 197)
+
+1. **The query engine moves to ctui**: ctui-mus's `query.c` made
+   generic, used by ctui-mus and ctui-files.
+2. **Tags-only readers in ctui-wm's `plugins/meta`**, without codec
+   libraries. The same pattern covers **every kind of file that has
+   fields of its own** to query or show: images, videos, markdown, and
+   so on ("Field providers" below).
+3. **Content search is deferred** until it's actually needed (the
+   former f2 is out of the steps; its notes stay under "Deferred").
+4. **`/` is the search** (recursive). Its results **take the main
+   pane** in place of the folder's listing. **`ctrl+f` is the folder
+   filter** (today's `/`, taking the same queries).
+5. **`ctui-files --search` is a standalone CLI**: it can be called on
+   its own and streams its results, so other places can use it (the
+   user: "I see potential in integrating this deeper/elsewhere"). The
+   UI runs the same command as its child.
+6. **f6, an index of our own** (asked after the measurements): the
+   files and their fields in one sectioned JSON file, parsed only where
+   a query looks, with arbitrary tags (xattrs). It replaces plocate for
+   the roots chosen. Its three open risks are **the user's to think
+   through first**: they will bring their own suggestions when the work
+   starts ("f6", "Risks").
+
+The items and their order (f0 onwards) are agreed.
+
+## What it would look like
+
+**One query, two reaches.**
+- **`/` searches** below the current folder, recursively. The query
+  field opens in the status line, and on Enter **the results replace
+  the listing in the main pane**. The tab's path line reads "search:
+  ~/Music · artist:boards" and the side panel stays as it is.
+- The results stream in as they are found. The status line shows
+  "searching · 2 140 folders · 37 found", and Esc stops the walk.
+  Backspace/`-` (or Esc once it's done) goes back to the folder, with
+  the selection where it was. `/` again edits the query and re-runs it.
+- **`ctrl+f` filters** the folder already listed, at once on every key
+  as today's `/` does, with the same query syntax. Plain text still
+  means a name substring.
+- The chooser gets both. Its footer's "/ search" then means what it
+  says.
+
+**Query syntax**: short `field:value` forms for typing, with ctui's
+engine underneath (`artist HAS x` and `artist:x` are the same).
+
+| form | means |
+|---|---|
+| `word other` | name contains both (as today, any case) |
+| `"two words"` | a phrase |
+| `-word`, `NOT`, `OR`, `( )` | logic (as ctui-mus) |
+| `type:audio` / `image video text doc archive code dir` | a category from the MIME type (a table over globs2's major types + a few) |
+| `mime:image/png`, `mime:image/*` | the MIME type itself (glob) |
+| `ext:flac,mp3` | the suffix |
+| `size>10M`, `size:1M..50M` | size with units |
+| `modified<7d`, `modified>2026-01-01` | age or date |
+| `in:Music`, `depth<3` | where the file sits |
+| `is:link is:exec is:broken is:empty is:hidden` | flags |
+| `artist:boards album:… year>1999 length>5m codec:flac bitrate>900` | audio fields |
+| `camera:nikon lens:… taken>2025 iso>3200 width>4000` | image fields |
+| `length>10m height>=1080 vcodec:av1` | video fields (a later provider) |
+| `tag:recipe title:…` | markdown front matter (a later provider) |
+| `SORT BY size DESCENDING` | as in ctui-mus (the CLI's `--sort` too) |
+
+**The results pane.**
+- Columns: Name, Folder (relative to where the search started), Size,
+  Modified. Then the fields the query names: `artist:` brings Artist,
+  Album and Length; `camera:` brings Camera and Taken.
+- Sort by any column.
+- Every operation works on the results (they are real paths): copy,
+  move, trash, drag out, open, and "open the folder", which jumps there
+  with the file selected.
+- The preview grows a **fields card** from the same providers: an
+  audio file's tags, length, codec and cover; a photo's camera line and
+  size; later, a video's length and resolution, a markdown file's front
+  matter.
+
+**Scopes** (chips over the results, a key cycles them):
+- **this folder ↓** (the default)
+- **home**
+- **everywhere** (f4): plocate's database, names only, then stat'ed
+  and filtered. Instant, but up to a day old; the chip says so.
+
+**The form** (f5): `F` over the results opens a ctui form with Type,
+Size, Modified and the kind's fields. It writes the query text, so what
+it builds can be seen and edited. Saved searches go in the side panel
+as places.
+
+## The CLI: `ctui-files --search`
+
+The search is a command first and a pane second: the UI's child is
+this same command, so whatever it can do, scripts and other apps can.
+
+```sh
+ctui-files --search [OPTIONS] QUERY [DIR...]
+  DIR...              where to start (default: .); --scope=home|everywhere instead
+  --format=paths      one path per line (default; relative to DIR, as fd does)
+  --format=paths0     NUL-separated (xargs -0)
+  --format=json       NDJSON, a line per result as it's found:
+                      {"path":..,"size":..,"mtime":..,"type":"audio/flac", + --fields}
+  --fields=a,b        the fields to add to each json line (default: those the query names)
+  --hidden            dot-files and dot-folders too (default: as the listing's toggle, off)
+  --limit=N           stop after N results
+  --sort=FIELD[,-F]   sorted output (waits for the whole walk; not streamed)
+  --progress          also print {"progress":{"folders":..,"found":..}} lines (json only)
+ctui-files --meta FILE...     every field the providers read, json (debugging, scripts)
+ctui-files --fields [KIND]    the queryable fields: name, kind, type, a line of help
+```
+
+- **Streamed**: each result is written and flushed as it's found. `|
+  head` stops the walk (SIGPIPE ends it quietly). The exit status is
+  grep's: 0 found, 1 nothing, 2 a bad query or folder; the parse error
+  goes to stderr with its column.
+- **No terminal needed**: it runs before `ctui_wm_appshell_init`, the
+  way `--thumb` does (ui/main.c:113). It links no screen code; the
+  search itself lives in `apps/files/search*.c` (logic, linked into the
+  tests).
+- **The UI over it**: the pane spawns `ctui-files --search
+  --format=json --progress ...` and reads the lines through
+  `ctui_io_watch` (the pattern of ops.c and `--thumb`). One code path,
+  so the CLI is exercised with every search in the pane. SIGTERM
+  cancels.
+- **Elsewhere, later** (not planned, the user's "potential"): the
+  launcher (a `f QUERY` prefix), ctui-remote (find a file from the
+  phone), ctui-mus (pick folders or files by tags), a portal-chooser
+  query, ctui-web's file input, shell scripts.
+
+## Pieces
+
+- **The query engine in ctui** (decision 1): ctui-mus's `query.c` made
+  generic. The app supplies a field table (name, kind:
+  text/number/size/duration/date/flag, and a getter `(record, field) ->
+  value`); the engine parses, evaluates and sorts. Fixes on the way:
+  - `qsort_r` instead of `g_sorting`.
+  - The scratch per evaluation, so it is thread-safe.
+  - UTF-8 case folding.
+  - Typed comparisons (size units, durations, dates).
+  - The `field:value` / `>` / `<` / `-` shorthand next to the foobar
+    keywords.
+
+  It also says which fields a query uses, so the search knows what to
+  read and what columns to show, and it orders the AND terms by a cost
+  the app gives per field. ctui-mus moves onto it (its query box in m7
+  and its autoplaylists get the shorthand).
+- **The walker** (`apps/files/search.c`): `openat`/`fdopendir`, no
+  threads. Its defaults ("Open"):
+  - One device (`-xdev`).
+  - Symlinked folders not followed.
+  - Dot-folders skipped unless `--hidden`.
+  - `node_modules` and `.git` skipped unless the query's `in:` or the
+    start folder is inside one.
+  - Unreadable folders counted, not fatal.
+- **Cheapest first**: the AND terms in cost order: name and flags, then
+  stat fields, then type by glob, then provider fields (these open the
+  file). `ext:flac artist:x` therefore stats every file but opens only
+  the flacs.
+- **Types at speed**: mime.c reads globs2 once into a table (hashed
+  exact globs and suffixes, a list for the rest), shared by the icons,
+  the chooser and the search. The text sniff runs only when a query asks
+  for `type:text`/`code` and the name says nothing. libmagic stays out.
+- **Field providers** (decision 2; `plugins/meta`, a new `meta` slot
+  appended to the plugin vtable): one provider per kind. Each one
+  declares:
+  - the MIME types and suffixes it takes;
+  - its fields (name, kind, help line; what `--fields` lists);
+  - `read(fd, path, record)`, which fills typed key/values (not a fixed
+    struct: kinds differ) and an optional cover/thumbnail.
+
+  Shared names where they mean the same thing: `title`, `artist` /
+  `author`, `date`, `length`, `width` / `height`, so `title:` matches a
+  song, a markdown file or (later) a PDF alike. Every provider reads
+  only the header bytes it needs, with a cap on any block (a 100 MB
+  APIC), and gets a fuzz target with seeds from day one. Loaded only by
+  the search child and by the preview when it shows a card; the UI's
+  listing never loads it. The providers:
+  - **audio** (f2): ported from ctui-mus: ID3v2 (+ ID3v1 at the tail),
+    APEv2, WAV/AIFF chunks, MP4 ilst, `tagtext.h`. Written plainly:
+    FLAC's Vorbis-comment and PICTURE blocks, the Ogg comment header
+    (Vorbis/Opus), so no libFLAC or libopusfile. Fields as ctui-mus's
+    plus sample rate and channels. Seeds from ctui-mus's
+    `tools/fuzz/seeds/`.
+  - **image** (f2): pix's `meta_json` (EXIF summary, dimensions), with
+    the PNG/JPEG/WebP size read plainly when pix is missing (built
+    without ctui-rs).
+  - **video** (f3): MP4's moov (mvhd/tkhd/stsd; mp4.c already walks
+    it) and Matroska's EBML header (duration, tracks, codecs,
+    resolution). No ffprobe.
+  - **markdown** (f3): YAML front matter (`title`, `tags`, `date`, any
+    key as `fm.KEY`), the first heading as `title` without one.
+  - **later, each when wanted**: PDF's Info dict and page count, fonts
+    (name/family), office documents (docx/odt metadata through the
+    archive plugin), torrents.
+- **A field cache** (f4): what the providers read, kept in
+  `$XDG_CACHE_HOME/ctui-files/meta.ndjson`, keyed by path + mtime(ns) +
+  size + a readers version (ctui-mus's library.json scheme). Its lines
+  are **the same records `--format=json` prints**, so `jq` reads it. A
+  second `artist:` search over ~/Music is then a walk plus lookups.
+  Fields only: names come from the walk, which is faster than any name
+  index read back (see "How big an index gets"). No indexer daemon and
+  no inotify crawl: the cost Baloo was dropped for.
+- **A record reader** (f4, ctui work: `ctui/src/json/`): reads NDJSON
+  lines straight into the caller's fixed records plus one string arena.
+  No tree and no allocation per value. A text term of the query is first
+  looked for in the raw line with `memmem`, so only lines that could
+  match are parsed. This is notes/json-cache-engine.md's scalar first
+  version and its "NDJSON prefilter" mode, with a user at last.
+
+## How big an index gets (measured, session 197)
+
+What's on the second drive (`/mnt/data`, ext4, 937 GB
+used):
+
+| | files | folders | avg path | audio | images | md | video |
+|---|---|---|---|---|---|---|---|
+| `Downloads/` | 77 692 | 4 286 | 110 B | 7 651 | 5 787 | 163 | 108 |
+| the whole drive | 640 312 (396k under dot-folders) | 45 951 | 101 B | 34 859 | 16 657 | 1 999 | 158 |
+
+Walking it: a warm `find -xdev` takes 72 ms for Downloads and 0.58 s
+for the drive. The first walk after a while (Python's scandir, a mostly
+cold cache) took 17.5 s for the drive.
+
+JSON made at those counts (realistic paths, ctui-mus's fields for
+audio) and read with ctui's parser (`ctui_json_parse`: a DOM, about 80
+B per node, an allocation per string). A throwaway bench in the
+session's scratch, -O2, warm:
+
+| JSON | size | parse | tree in RAM | free |
+|---|---|---|---|---|
+| fields cache, Downloads (7.6k audio) | 3.6 MB | 55 ms | +31 MB | 10 ms |
+| fields cache, drive (35k audio) | 16.4 MB | 218 ms | +143 MB | 46 ms |
+| every file (path, mtime, ns, size, type), Downloads | 13.5 MB | 129 ms | +78 MB | 22 ms |
+| every file, drive | 112 MB | 1 048 ms | +645 MB | 198 ms |
+
+On the same files:
+- A scalar structural pass (in-string/escape state only, no SIMD):
+  830-880 MB/s, i.e. 16 ms and 127 ms.
+- `memmem` for a name: 2 ms and 15 ms.
+
+What that says:
+- **A name index doesn't pay while the cache is warm.** Reading back
+  every file's entry through the DOM (1 s, 645 MB) is slower than
+  walking the drive again (0.58 s). It would pay only on cold walks
+  (17 s), and only with a reader that doesn't build a tree.
+- **The fields cache is the index worth keeping**: 3.6-16 MB, a few
+  hundred bytes per tagged file (ctui-mus measured 420 B per track).
+  Through the DOM it already costs 55-220 ms and 30-140 MB, in the
+  child that exits afterwards. Fine for Downloads, heavy for the drive.
+- **A smarter parser, yes, the scalar kind**: the cost is the tree (an
+  allocation per value, 6-9x the file in RAM), not the scanning. A
+  record reader into fixed structs and an arena should land near the
+  scalar pass's ~850 MB/s (the drive's fields cache in about 20 ms,
+  its memory about its size), and the `memmem` prefilter skips most
+  lines unparsed. SIMD (json-cache-engine.md's stage 1, 3-4x more) is
+  not needed: that would win milliseconds behind a walk of hundreds.
+- **plocate doesn't see that drive**: `plocate -c` finds nothing under
+  `/run/media` (the system's updatedb leaves `/media`, `/mnt` and
+  tmpfs-mounted trees out). The "everywhere" scope covers only `/`
+  unless the drive is added to `/etc/updatedb.conf` (system config,
+  the user's call) or we keep a name index of chosen roots ourselves
+  (above: only worth it for cold walks, with the record reader).
+
+## Pitfalls
+
+- **Walking where it shouldn't**:
+  - /proc, /sys, FUSE (gvfs, sshfs), network mounts and removable media
+    under /run/media: one device by default; "everywhere" is plocate's
+    DB, which already leaves them out.
+  - Symlink loops: folders are not followed.
+- **Huge folders**: 483k files under ~ against 108k outside
+  dot-folders, so the hidden rule alone cuts the walk 4x.
+- **Untrusted bytes**: every provider parses arbitrary files.
+  Fuzzers and caps, as above (CLAUDE.md's rule for a new parser of
+  outside input).
+- **Results that change under us**: the inotify watch covers a folder,
+  not the results. A result that's gone shows broken on the next
+  action, and `ctrl+r` re-runs the search.
+- **The keys changing**: `/` was the filter since session 59, and
+  ctui-files' own hints, docs/ and the chooser footer change with it.
+  Typing into the old filter by habit now starts a search, which is
+  harmless (Esc goes back).
+- **ctrl+f's plain text**: a word with `:`, `<`, `>` or a leading `-`
+  is the only thing read as syntax, and a parse error falls back to
+  plain text, so a name with a colon still filters.
+- **The CLI as an interface**: once scripts or other apps use it, its
+  formats are a contract. The json lines get a `"v":1` in `--fields`'
+  output, and new keys are only added, never renamed.
+- **ctui-mus compat**: the engine's move to ctui is ctui work (its
+  checkout, tests, PROGRESS.md, push), then ctui-mus moves onto it in
+  its own repo, with `tools/compat_mus.sh` after the ctui change as
+  usual.
+
+## Steps (agreed order; f6 added after)
+
+- **f0, the groundwork** (~1-1.5 sessions):
+  - globs2 parsed once (mime.c), timed before and after.
+  - The query engine in ctui: generic, the shorthand, typed values,
+    UTF-8 folding, the fields-used list, its tests and fuzzer; ctui-mus
+    onto it.
+  - `ctrl+f` in ctui-files: the folder filter taking queries over the
+    loaded folder's name/size/date/type/flags.
+- **f1, the search and its CLI** (~1.5 sessions):
+  - `ctui-files --search` with its formats, `--limit`, `--sort`,
+    `--progress`, exit codes, `--fields`.
+  - The walker and its defaults.
+  - `/` opening the query, the results in the main pane (streamed,
+    Folder column, sort, ops, "open the folder", back), scopes "this
+    folder ↓" and "home", cancel, the cap.
+  - Tests: the CLI against a scratch tree (`tools/files_testdir.py`
+    makes odd names and 2000 files) and the pane under pty_harness; a
+    screens script.
+- **f2, field providers: audio and image** (~1.5-2 sessions): the
+  `meta` slot and `plugins/meta`; the audio readers (ported and new)
+  with fuzz targets and fixtures; the image provider over pix; the
+  fields in the query; the columns; the preview's fields card; `--meta`.
+- **f3, more providers** (~0.5 session each, as wanted): video,
+  markdown, then the "later" ones.
+- **f4, cache, reader and everywhere** (~1.5 sessions): the record
+  reader in ctui (tests, a fuzz target, the bench above as a check:
+  the drive's fields cache in well under 100 ms); meta.ndjson; the
+  "everywhere" scope through plocate (`plocate -0 -i` in the child,
+  names only; the drive question above); timings in HISTORY (a cold
+  and a warm `artist:` search over ~/Music and the drive's Downloads).
+- **f5, the form and saved searches** (~1 session; optional): the
+  form, saved searches in the side panel, the search in the chooser.
+
+- **f6, an index of our own** (~4-5 sessions; decision 6): below.
+
+## f6: an index of our own (planned, session 197)
+
+The aim: queries over the chosen roots (home, the nvme drive) answered
+from one file in tens of milliseconds, with no plocate and no daemon,
+and **arbitrarily tagged**: provider fields and the user's own tags as
+queryable keys alike. It builds on f4's record reader and fields cache
+(the cache becomes the index's field columns).
+
+**The layout**: still JSON (`jq` reads it; a broken one is rebuilt),
+cut into sections that a reader can jump to:
+
+```
+{"v":1,"at":{"dirs":[OFF,LEN],"names":[..],"col.size":[..],"col.artist":[..],"tag.recipe":[..],...},
+ "dirs":   [[parent,"name",mtime], ...],            the folder tree: no path stored whole
+ "files":  [[dir,"name"], ...],                     a file's id = its position
+ "col.size":   [...],                               dense: one value per file
+ "col.artist": {"ids":[...],"vals":[...]},          sparse: only the files that have it
+ "tag.recipe": [ids...]}                            a posting list per tag
+```
+
+- The header `at` sits first (padded to a fixed size) with the byte
+  offsets of every section. The reader mmaps the file and parses only
+  the sections a query names, with f4's scalar reader.
+- **The planner**: the engine's fields-used list (f0) picks the
+  sections, and its cost order picks the sequence. Posting lists and
+  sparse columns come first and give a candidate set (a bitset: 640k
+  files = 80 KB). The dense columns are then read only at those ids.
+- Names: `memmem` over the names section (the drive's ~15 MB, a few
+  ms), and the folder table gives the paths back.
+- Size, estimated from the counts above: ~45-50 MB for the whole drive
+  (names ~15, size/mtime ~14, fields ~16, folders ~2).
+
+**Freshness without a daemon** (updatedb's trick): a folder's mtime
+changes when an entry in it is added, removed or renamed.
+- Every folder is stat'ed, and only the changed ones are read again.
+  The drive's 45 952 folders took 87 ms from Python, warm (session 197;
+  C is likely 30-40 ms).
+- The pane shows the index's answer at once, the child checks the
+  folders afterwards and streams the corrections (`+`/`-` lines in the
+  protocol).
+- A folder's mtime says nothing about a file's contents or size. So
+  every hit is re-stat'ed before it is shown (cheap: only the hits),
+  and fields are keyed by the file's mtime + size, so a stale field is
+  caught where it's used.
+
+**Arbitrary tags**:
+- Their home is the file's xattrs: `user.xdg.tags` (the freedesktop
+  convention, comma-separated; Dolphin/Baloo use it too), so they
+  follow a move or `cp -a`.
+- Free key=values as `user.ctui.KEY` (`rating=4`, `project=x`), each a
+  column like a provider's field.
+- The index only caches them. `listxattr` on 20k entries took 31 ms
+  (session 197).
+- In ctui-files: set and remove tags (a key and a dialog, on a
+  selection too), a Tags column, `tag:x`, `KEY:value`.
+
+Caveats:
+- vfat/exfat and some FUSE mounts have no xattrs: tags there are
+  refused, with a message.
+- ops.c must keep xattrs over a copy and a cross-device move (to be
+  checked; not done in session 197).
+- Tags kept only in the index would be lost the moment a file moves.
+
+**plocate**: no longer needed for the chosen roots. The roots are a
+setting (`"index": ["~", "/mnt/data"]`); plocate stays
+an optional "everywhere else" scope for `/`.
+
+**Targets** (measured on the drive, as the f4 bench did):
+- A name query, its freshness check included: < 50 ms warm.
+- A tag query: < 10 ms.
+- A refresh after a few changed folders: < 100 ms.
+- The first build of the drive: about a walk (0.6 s warm; the cold
+  17 s once).
+
+**Risks: the user's to think about first** (the user, session 197:
+they want to think these through and bring suggestions of their own
+when the work starts; **don't settle them before asking**):
+
+1. **Updating a ~50 MB file**: rewriting the whole file on every
+   change is too much. The sketch: changes appended as delta segments
+   (NDJSON of `+`/`-`/field lines), compacted into a new index once
+   the deltas pass a share of the file. This is the biggest piece of
+   real engineering in f6.
+2. **Concurrent writers**: two searches (the pane and a CLI call, two
+   tabs) refreshing at once. The sketch: `flock` on the index, a write
+   to a temporary file, then `rename`. Readers keep their old mmap.
+3. **JSON as a costume**: with byte offsets inside, the file is
+   effectively binary in text clothing, about 1.5-2x a binary format's
+   size and as fragile to hand edits. The sketch keeps JSON for `jq`
+   and debugging, and rebuilds on any mismatch.
+
+**Steps inside f6** (rough):
+- The format, its writer and the mmap reader (~1.5 sessions).
+- The planner over sections and posting lists (~1).
+- The freshness pass with streamed corrections (~1).
+- Tags in xattrs and their UI (~1).
+- Robustness throughout: a fuzz target on the reader, a broken index
+  rebuilt.
+
+## Deferred (decision 3)
+
+**Content search**, until something needs it:
+- `content:"text"` (or `has:`) in the same query, evaluated last.
+- Our own grep in the walker: `read()` in 1 MB chunks (no mmap: a
+  file truncated under us is a SIGBUS), text files only, a size cap,
+  `memmem` for a literal plus an ASCII any-case path.
+- The line number and line in the results and in `--format=json`, and
+  the preview opened at the match.
+- Later still: text out of PDFs and docx.
+
+It slots in after f2 without changing anything before it: the engine's
+cost order already puts it last.
+
+## Open (defaults taken; say if otherwise)
+
+- The walk's skips: dot-folders follow `--hidden`; `node_modules` and
+  `.git` are skipped unless asked for; `.gitignore` is not honoured.
+- libmagic stays out (glob + text sniff).
+- The results pane vs a tab: the results take the current tab's main
+  pane (decision 4). A search opened in a new tab (`ctrl+/`?) could
+  come in f5 if two at once are ever wanted.

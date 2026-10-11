@@ -100,3 +100,11 @@ Where it would earn its place, if one of these comes up:
 So: parked, no step scheduled; build order 1-2 (scalar indexer + tape)
 as `src/base/jsonidx.c` the day one of the above needs it, SIMD only
 if a measurement asks for it.
+
+**Update, session 197**: ctui-files' field cache (notes/files-search.md
+"How big an index gets") is the first real user. An NDJSON cache of
+3.6-16 MB costs 55-220 ms and 30-140 MB through json.c's DOM, while a
+scalar structural pass runs at ~850 MB/s and `memmem` over 112 MB takes
+15 ms. Planned there: build order 1 as a record reader in ctui's
+`src/json/` plus the NDJSON prefilter (f4). SIMD is still not asked
+for.

@@ -33,7 +33,8 @@ browsing: tier `d`, `tools/vmhost/distros.py`; session 188), `REVIEW.md` session
 `password-manager.md` the password manager recon (session 75),
 `web-console.md` the phpanta admin console plan (`ctui-console`),
 `streaming-mode.md` the capture-detection idea,
-`json-cache-engine.md` the JSON index/cache engine idea (parked),
+`json-cache-engine.md` the JSON index/cache engine idea (parked; its scalar
+first step planned in files-search.md f4),
 `web-subset.md` the HTML/CSS subset study (w0-w3), `music-streaming.md`
 the music services study (Apple Music via Cider),
 `image-perf.md` where ctui-web's picture time goes (session 142's
@@ -59,7 +60,11 @@ nothing built), `vpn.md` Mullvad in the shell (the daemon started on
 demand through systemd + polkit, its state from the CLI; v0-v2,
 nothing built, session 193), `hover.md` hover, pointer shapes and
 scrollbars across the apps and widgets (h0-h5, nothing built, session
-196).
+196), `files-search.md` rich search in ctui-files (one query over names,
+types, sizes, dates and per-kind fields -- audio tags, EXIF, ...;
+recursive, a streaming `ctui-files --search` CLI, ctui-mus's query
+engine moved to ctui; f0-f5, then f6 an index of our own with arbitrary
+tags; nothing built, session 197).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
