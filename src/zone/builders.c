@@ -535,6 +535,8 @@ static CTUI_WIDGET *build_vpn(const CTUI_JSON *s, char *err, size_t cap) {
   vv->good_fg = ctui_wm_color(ctui_json_get(s, "good_fg"), vv->good_fg);
   vv->warn_fg = ctui_wm_color(ctui_json_get(s, "warn_fg"), vv->warn_fg);
   vv->bad_fg = ctui_wm_color(ctui_json_get(s, "bad_fg"), vv->bad_fg);
+  vv->sel_fg = ctui_wm_color(ctui_json_get(s, "sel_fg"), vv->sel_fg);
+  vv->sel_bg = ctui_wm_color(ctui_json_get(s, "sel_bg"), vv->sel_bg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(vv, ctui_wm_vpnview_render);
   ctui_wm_after_init(w, ctui_wm_vpnview_setup);
   return w;

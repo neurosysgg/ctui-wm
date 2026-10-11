@@ -35,7 +35,7 @@ when they get two or more rows. How zones and `column`/`row` work, the
   bar widget closes it. `devices` opens nothing while no device is
   plugged in. Its size in cells comes from the widget's
   `"popup": {"columns": N, "lines": N}`, by default 48x14 (network),
-  40x8 (battery), 44x10 (bluetooth), 48x8 (devices), 44x16 (vpn). The popup reads
+  40x8 (battery), 44x10 (bluetooth), 48x8 (devices), 44x20 (vpn). The popup reads
   the config when it opens, like the other popups.
 
 Widget list: [start](#start), [clock](#clock), [label](#label), [text](#text),
@@ -612,14 +612,28 @@ other.
   Zurich`), else the state (`🛡 disconnected`, `🛡 off`, `🛡
   connecting…`). In a look the shield is drawn: greyed while off,
   outlined without a tunnel, filled in the accent with one.
-- 2+ rows, laid out like `network` and `bluetooth`: `VPN` and the
-  daemon's switch (with what off would do: `off disconnects first`, or
-  `lockdown: stays on`), `↻` at the end while there's a tunnel; then the
-  shield and the exit (city, country; the relay under it, dimmed) with
-  `✕` at the end (`…` while connecting), or the state with the row's one
-  action as a word (`connect`, `turn on`); then the countries to exit in,
-  `Any country` first, the chosen one dotted. The last thing that didn't
-  happen (`not authorized`, the CLI's error) on the last row.
+- 2+ rows, in cards (in a look: raised, the look's face inside; a
+  column in from each side). The first: `VPN` and the daemon's switch
+  (with what off would do: `off disconnects first`, or `lockdown: stays
+  on`), `↻` at the end while there's a tunnel; under it the shield and
+  the exit (city, country; the relay under it, dimmed) with `✕` at the
+  end (`…` while connecting), or the state with the one thing to do as a
+  button (`Connect`, `Turn on`: raised in a look, `[Connect]` without
+  one). Then, a row below (8+ rows), a search field and a card per place
+  to exit in: `Any country`, then each country with `▸` at its end. Open
+  (`▾`, one country at a time) it lists its cities, each with its own
+  `▸` opening to its servers (one city at a time); a country with one
+  city lists its servers at once. A server's row says who hosts it, or
+  `Mullvad-owned`. A scrollbar in the last column when the cards don't
+  fit. The constraint is dotted on the deepest row shown on its way. The
+  last thing that didn't happen (`not authorized`, the CLI's error) on
+  the last row.
+
+  The search filters as it's typed: countries and cities by name or code,
+  servers by hostname; a match below a country or city opens it (`new`:
+  New Zealand, and USA open at New York; `wg-301`: every server so
+  named, under its country and city). `nothing found` says so; `✕` at the
+  field's end clears it.
 
 | key | type | default | meaning |
 |---|---|---|---|
@@ -629,14 +643,25 @@ other.
 | `good_fg` | color | `green` | connected, the chosen country |
 | `warn_fg` | color | `yellow` | on its way (starting, connecting, ...), the last refusal |
 | `bad_fg` | color | `red` | an error |
+| `sel_fg`, `sel_bg` | color | `black`, `cyan` | the cursor without a look (in one: the accent bar, a button's dotted focus, a chip raised) |
 
 Mouse (2+ rows, left button): the switch starts or stops the daemon
 (polkit asks the password; with the tunnel up it disconnects first;
-refused in lockdown mode). `↻` reconnects, `✕` disconnects, a click on
-the state row connects (or starts the daemon when it's off), a country
-makes it the exit (the tunnel moves there if it's up). The wheel scrolls
-the countries. In one row, a left click opens the popup (see
-[Common rules](#common-rules)).
+refused in lockdown mode). `↻` reconnects, `✕` disconnects, the button
+connects (or starts the daemon when it's off). A country's, city's or
+server's row makes it the exit (the tunnel moves there if it's up);
+`▸`/`▾` opens or closes a country or city (scrolled to show it). The
+wheel and the scrollbar (drag its thumb, click above or below it)
+scroll the cards. The pointer moves the cursor (hover). In one row, a
+left click opens the popup (see [Common rules](#common-rules)).
+
+Keys (2+ rows): one cursor goes over the switch, `↻`, the state's
+button or `✕`, then the cards' rows. `↑`/`↓` (Tab, shift+Tab) move it,
+PgUp/PgDn a page less one, Home/End the first and last row; `→` opens a
+country or city (or steps into it when open), `←` closes it (or steps up
+to the one it's in); Enter does what a click would. Typing goes to the
+search; Backspace takes a character back, ctrl+U all of it, Esc clears
+it.
 
 ```jsonc
 { "widget": "vpn", "size": 12 }    // bar

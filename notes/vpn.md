@@ -153,13 +153,21 @@ Drawn by the look's controls (gui_overhaul.md), like the network popup.
 - **v1: the screen** (built, session 195) -- `src/widgets/vpnview.c`:
   one row a shield (ctui's `CTUI_LOOK_PICTO_SHIELD`: greyed off,
   outlined without a tunnel, filled in the accent with one) and the exit
-  city or the state; 2+ rows (and its popup, 44x16) the daemon's switch
+  city or the state; 2+ rows (and its popup, 44x20) the daemon's switch
   with what off would do and ↻, the state and exit with ✕ (or the row's
   one action), the countries ("Any country" first, the chosen one
   dotted), the last refusal -- laid out like network's popup. Tried live by the user on DP-1 against the real daemon
   (connect, disconnect, reconnect, a country, the popup). Not built: a
   hover tooltip (zone widgets have none), the connecting blink, an SNI
-  item in `tray`. `docs/widgets.md`.
+  item in `tray`. `docs/widgets.md`. Session 196 (the user's ask): in
+  cards -- the state's (the switch, the exit, `Connect` / `Turn on` as a
+  raised button) and one per place to exit in, a country's opening
+  (an accordion, one at a time) to its cities and their servers; the
+  service keeps the relay list's hostnames and takes a server as the
+  constraint (`relay set location CC CTY HOST`). Then (the user's ask):
+  searchable, hover and the keys (one cursor), cities opening to their
+  servers too, a lone city's servers straight under its country, each
+  server's provider or "Mullvad-owned", a scrollbar; the popup 44x20.
 - **v2: the daemon off at boot** -- `sudo systemctl disable
   mullvad-daemon.service`, the user's to run. Then measure: idle RSS / processes before vs after
   (`tools/memprobe.py snapshot`).

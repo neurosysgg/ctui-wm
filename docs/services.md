@@ -315,7 +315,7 @@ states: **off** is the daemon stopped (nothing of Mullvad runs),
   daemon's firewall rules would outlive it.
 - While the daemon runs, `mullvad status -j listen` says every change of
   the tunnel, `mullvad relay get` and `relay list` give the location
-  constraint and the countries and cities, and connect, disconnect,
+  constraint and the countries, cities and servers, and connect, disconnect,
   reconnect and a new location are one `mullvad` run each, in order.
   The daemon's socket is open to every local user: these never ask.
 - No unit or no `mullvad` on `PATH` (any machine without Mullvad; musl:
@@ -323,15 +323,19 @@ states: **off** is the daemon stopped (nothing of Mullvad runs),
 
 The hub's role is `vpn`: `{"vpn":{"loaded","shown","daemon","state",
 "location":{"country","city","hostname"},"cause","locked_down",
-"relay":{"country","city"},"countries":[{"code","name","cities":
-[{"code","name"}]}],"message"}}`. `shown` is the one state a widget
+"relay":{"country","city","hostname"},"countries":[{"code","name",
+"cities":[{"code","name","relays":[{"hostname","provider","owned"}]}]}],
+"message"}}` (the relay list's 535 servers, each with who hosts it and
+whether Mullvad owns it: ~40 KB a snapshot). `shown` is the one state a widget
 shows: `missing`, `off`, `starting`, `stopping`, `waiting` (up, the
 tunnel not heard from yet), or the tunnel's `connected`, `connecting`,
 `disconnected`, `disconnecting`, `error` (its reason in `cause`).
 `message` says why the last thing asked didn't happen ("not
 authorized", the CLI's error). Commands: `{"cmd":"vpn","action":"on"|
 "off"|"connect"|"disconnect"|"reconnect"}`, `{"cmd":"vpn","action":
-"location","country":"ch"|"any","city":"zrh"}` (codes from the list; a
+"location","country":"ch"|"any","city":"zrh","hostname":"ch-zrh-wg-001"}`
+(codes from the list, city and hostname optional, a hostname only with
+its city; a
 connect asked while the daemon starts waits for it).
 
 ## battery

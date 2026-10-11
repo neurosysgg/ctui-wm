@@ -66,6 +66,8 @@ static const char RELAYS[] =
     "(xx)\n"
     "Switzerland (ch)\n"
     "\tZurich (zrh) @ 47.37°N, 8.54°W\n"
+    "\t\tch-zrh-wg-001 (193.32.127.71, 2a03:1b20:a:f011:6::f001) - hosted by "
+    "31173 (Mullvad-owned)\n"
     "\tno city here\n";
 
 static int g_changes;
@@ -122,7 +124,20 @@ static void test_store(void) {
                        strcmp(v.countries[1].cities[1].code, "bne") == 0 &&
                        strcmp(v.countries[2].name, "Côte d'Ivoire") == 0 &&
                        v.countries[3].city_count == 1,
-                   "names, codes, cities under their country (relays skipped)");
+                   "names, codes, cities under their country");
+  CTUI_TEST_ASSERT(
+      v.country_count == 4 && v.countries[0].cities[0].relay_count == 1 &&
+          strcmp(v.countries[0].cities[0].relays[0].hostname,
+                 "al-tia-wg-001") == 0 &&
+          strcmp(v.countries[0].cities[0].relays[0].provider, "iRegister") ==
+              0 &&
+          !v.countries[0].cities[0].relays[0].owned &&
+          v.countries[1].cities[0].relay_count == 1 &&
+          v.countries[1].cities[1].relay_count == 0 &&
+          v.countries[3].cities[0].relay_count == 1 &&
+          strcmp(v.countries[3].cities[0].relays[0].provider, "31173") == 0 &&
+          v.countries[3].cities[0].relays[0].owned,
+      "the servers under their city: hostname, provider, owned");
   CTUI_TEST_ASSERT(strcmp(v.relay_country, "ch") == 0 &&
                        strcmp(v.relay_city, "zrh") == 0,
                    "the constraint: the first Location line, not multihop's");
@@ -132,10 +147,12 @@ static void test_store(void) {
                    "no countries in the text: the list stays; any");
   ctui_wm_vpn_relays(&v, "    Location:  hostname se got se-got-wg-001\n");
   CTUI_TEST_ASSERT(strcmp(v.relay_country, "se") == 0 &&
-                       strcmp(v.relay_city, "got") == 0,
-                   "a hostname constraint: its country and city");
+                       strcmp(v.relay_city, "got") == 0 &&
+                       strcmp(v.relay_host, "se-got-wg-001") == 0,
+                   "a hostname constraint: its country, city and server");
   ctui_wm_vpn_relays(&v, "    Location:  country ch\n");
-  CTUI_TEST_ASSERT(strcmp(v.relay_country, "ch") == 0 && !v.relay_city[0],
+  CTUI_TEST_ASSERT(strcmp(v.relay_country, "ch") == 0 && !v.relay_city[0] &&
+                       !v.relay_host[0],
                    "a country constraint");
 
   /* the three states (notes/vpn.md) */
@@ -167,49 +184,65 @@ static void test_store(void) {
   ctui_wm_vpn_json(&v, &b);
   CTUI_TEST_ASSERT(
       strncmp(b.s, JSON_HEAD, strlen(JSON_HEAD)) == 0 &&
-          strstr(b.s, "\"relay\":{\"country\":\"ch\",\"city\":\"\"}") &&
-          strstr(b.s,
-                 "{\"code\":\"ci\",\"name\":\"C\\u00f4te d'Ivoire\","
-                 "\"cities\":[{\"code\":\"abj\",\"name\":\"Abidjan\"}]}") &&
+          strstr(b.s, "\"relay\":{\"country\":\"ch\",\"city\":\"\","
+                      "\"hostname\":\"\"}") &&
+          strstr(b.s, "{\"code\":\"ci\",\"name\":\"C\\u00f4te d'Ivoire\","
+                      "\"cities\":[{\"code\":\"abj\",\"name\":\"Abidjan\","
+                      "\"relays\":[]}]}") &&
+          strstr(b.s, "{\"code\":\"tia\",\"name\":\"Tirana\","
+                      "\"relays\":[{\"hostname\":\"al-tia-wg-001\","
+                      "\"provider\":\"iRegister\",\"owned\":false}]}") &&
           strstr(b.s, "\"message\":\"\"}}"),
       "JSON: the state shown, the daemon's, the relay, the countries (%s)",
       b.s);
   free(b.s);
 
   /* commands: what each state allows (no bus, no CLI: nothing runs) */
-  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "connect", "", "") == -1 &&
-                       ctui_wm_vpn_command(&v, "location", "se", "") == -1 &&
-                       !v.queued,
-                   "off: no connect, no location");
+  CTUI_TEST_ASSERT(
+      ctui_wm_vpn_command(&v, "connect", "", "", "") == -1 &&
+          ctui_wm_vpn_command(&v, "location", "se", "", "") == -1 && !v.queued,
+      "off: no connect, no location");
   ctui_wm_vpn_daemon(&v, "active", 0);
   ctui_wm_vpn_status(&v, DISCONNECTED);
-  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "on", "", "") == -1,
+  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "on", "", "", "") == -1,
                    "on while up: nothing to do");
-  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "connect", "", "") == 0 &&
-                       ctui_wm_vpn_command(&v, "reconnect", "", "") == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "connect", "", "", "") == 0 &&
+                       ctui_wm_vpn_command(&v, "reconnect", "", "", "") == 0 &&
                        v.queued == 1 && strcmp(v.queue[0][0], "mullvad") == 0 &&
                        strcmp(v.queue[0][1], "reconnect") == 0,
                    "connect then reconnect: one run queued, the last asked");
-  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "location", "au", "bne") == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "location", "au", "bne", "") == 0 &&
                        v.queued == 2 && strcmp(v.queue[1][4], "au") == 0 &&
                        strcmp(v.queue[1][5], "bne") == 0 && !v.queue[1][6] &&
                        strcmp(v.relay_country, "au") == 0 &&
                        strcmp(v.relay_city, "bne") == 0,
                    "a city: relay set location au bne, shown at once");
   CTUI_TEST_ASSERT(
-      ctui_wm_vpn_command(&v, "location", "au", "xyz") == -1 &&
-          ctui_wm_vpn_command(&v, "location", "zz", "") == -1 &&
-          ctui_wm_vpn_command(&v, "location", "-x", "") == -1 &&
-          ctui_wm_vpn_command(&v, "location", "", "") == -1 &&
-          ctui_wm_vpn_command(&v, "bogus", "", "") == -1 && v.queued == 2,
+      ctui_wm_vpn_command(&v, "location", "au", "xyz", "") == -1 &&
+          ctui_wm_vpn_command(&v, "location", "zz", "", "") == -1 &&
+          ctui_wm_vpn_command(&v, "location", "-x", "", "") == -1 &&
+          ctui_wm_vpn_command(&v, "location", "", "", "") == -1 &&
+          ctui_wm_vpn_command(&v, "bogus", "", "", "") == -1 && v.queued == 2,
       "no such city or country, a bad code, no such action: refused");
-  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "location", "any", "tia") == 0 &&
+  CTUI_TEST_ASSERT(
+      ctui_wm_vpn_command(&v, "location", "au", "adl", "au-adl-wg-301") == 0 &&
+          v.queued == 2 && strcmp(v.queue[1][5], "adl") == 0 &&
+          strcmp(v.queue[1][6], "au-adl-wg-301") == 0 && !v.queue[1][7] &&
+          strcmp(v.relay_host, "au-adl-wg-301") == 0,
+      "a server: relay set location au adl au-adl-wg-301");
+  CTUI_TEST_ASSERT(
+      ctui_wm_vpn_command(&v, "location", "au", "bne", "au-adl-wg-301") == -1 &&
+          ctui_wm_vpn_command(&v, "location", "au", "", "au-adl-wg-301") ==
+              -1 &&
+          strcmp(v.relay_city, "adl") == 0,
+      "a server of another city, or with no city: refused");
+  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "location", "any", "tia", "") == 0 &&
                        v.queued == 2 && !v.queue[1][5] &&
-                       strcmp(v.relay_country, "any") == 0,
+                       strcmp(v.relay_country, "any") == 0 && !v.relay_host[0],
                    "any: no city; it replaces the queued location");
   ctui_wm_vpn_status(&v, CONNECTED); /* locked down */
   g_changes = 0;
-  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "off", "", "") == -1 &&
+  CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "off", "", "", "") == -1 &&
                        strstr(v.message, "lockdown") && g_changes == 1 &&
                        !v.stop_after,
                    "off in lockdown mode: refused, said why");
@@ -219,7 +252,7 @@ static void test_store(void) {
   ctui_wm_vpn_daemon(&v, "missing", 0);
   ctui_wm_vpn_daemon(&v, "active", 0);
   CTUI_TEST_ASSERT(strcmp(ctui_wm_vpn_shown(&v), "missing") == 0 &&
-                       ctui_wm_vpn_command(&v, "on", "", "") == -1,
+                       ctui_wm_vpn_command(&v, "on", "", "", "") == -1,
                    "missing stays missing; nothing to turn on");
   ctui_wm_vpn_free(&v);
 }
@@ -263,6 +296,11 @@ static int shown_connected(CTUI_WM_VPN *v) {
 static int in_gothenburg(CTUI_WM_VPN *v) {
   return shown_connected(v) && strcmp(v->hostname, "se-got-wg-001") == 0 &&
          v->fetch_fd < 0 && !v->fetch_at_ms;
+}
+/* the constraint read back as a server (relay get, after the set) */
+static int has_host(CTUI_WM_VPN *v) {
+  return strcmp(v->relay_host, "se-got-wg-001") == 0 && !v->queued &&
+         v->act_pidfd < 0 && v->fetch_pidfd < 0 && !v->fetch_at_ms;
 }
 static int has_message(CTUI_WM_VPN *v) { return v->message && *v->message; }
 static int shown_missing(CTUI_WM_VPN *v) {
@@ -322,7 +360,7 @@ static void test_service(void) {
                          !strstr(cli_log(), "status"),
                      "the unit followed; no CLI run while the daemon is off");
 
-    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "on", "", "") == 0 &&
+    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "on", "", "", "") == 0 &&
                          vpn_until(&f, &v, shown_disconnected, 5000),
                      "on: started, the listener's first line, the countries");
     CTUI_TEST_ASSERT(bus_fake_logged(&f, "systemd",
@@ -332,21 +370,29 @@ static void test_service(void) {
                          strcmp(v.relay_country, "ch") == 0,
                      "StartUnit, replace; the constraint read");
 
-    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "connect", "", "") == 0 &&
+    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "connect", "", "", "") == 0 &&
                          vpn_until(&f, &v, shown_connected, 5000) &&
                          strcmp(v.city, "Zurich") == 0 &&
                          strcmp(v.hostname, "ch-zrh-wg-001") == 0,
                      "connect: connected, the exit in Zurich");
-    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "location", "se", "got") == 0 &&
+    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "location", "se", "got", "") ==
+                             0 &&
                          vpn_until(&f, &v, in_gothenburg, 5000) &&
                          strcmp(v.relay_city, "got") == 0 &&
                          strstr(cli_log(), "relay set location se got\n"),
                      "a city: set, the tunnel moved there, the constraint "
                      "read back");
-    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "location", "ch", "xyz") == -1,
+    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "location", "ch", "xyz", "") == -1,
                      "a city that isn't on the list: refused");
+    CTUI_TEST_ASSERT(
+        ctui_wm_vpn_command(&v, "location", "se", "got", "se-got-wg-001") ==
+                0 &&
+            vpn_until(&f, &v, has_host, 5000) &&
+            strcmp(v.relay_city, "got") == 0 &&
+            strstr(cli_log(), "relay set location se got se-got-wg-001\n"),
+        "a server: set, the constraint read back with its hostname");
 
-    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "off", "", "") == 0 &&
+    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "off", "", "", "") == 0 &&
                          strcmp(ctui_wm_vpn_shown(&v), "stopping") == 0 &&
                          vpn_until(&f, &v, shown_off, 5000),
                      "off while connected: stopping, then off");
@@ -356,7 +402,7 @@ static void test_service(void) {
         disc && bus_fake_logged(&f, "systemd", "StopUnit", 1000) &&
             v.listen_fd < 0 && !v.state[0],
         "the tunnel disconnected before the unit stopped; nothing listens");
-    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "connect", "", "") == -1,
+    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "connect", "", "", "") == -1,
                      "off: no connect");
     ctui_wm_vpn_free(&v);
     bus_fake_close(&f);
@@ -371,7 +417,7 @@ static void test_service(void) {
     ctui_wm_vpn_start(&v);
     ctui_wm_vpn_bus(&v, f.bus);
     vpn_until(&f, &v, shown_off, 3000);
-    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "on", "", "") == 0 &&
+    CTUI_TEST_ASSERT(ctui_wm_vpn_command(&v, "on", "", "", "") == 0 &&
                          vpn_until(&f, &v, has_message, 3000) &&
                          strcmp(v.message, "not authorized") == 0 &&
                          shown_off(&v),
@@ -442,19 +488,32 @@ static CTUI_SCREEN *view_render(CTUI_WM_VPNVIEW *vv, int rows, int cols) {
   return screen;
 }
 
-static int clicks(const CTUI_WM_VPNVIEW *vv, int row, int col,
-                  const char *want) {
+static int clicks(CTUI_WM_VPNVIEW *vv, int row, int col, const char *want) {
   char cmd[256];
-  return ctui_wm_vpnview_click(vv, row, col, cmd, sizeof cmd) &&
+  return ctui_wm_vpnview_click(vv, row, col, cmd, sizeof cmd) == 1 &&
          strcmp(cmd, want) == 0;
 }
+
+static int key(CTUI_WM_VPNVIEW *vv, CTUI_KEYTYPE type, uint32_t ch, char *cmd) {
+  CTUI_KEYPRESS_EVENT_DATA kp = {.type = type, .ch = ch};
+  cmd[0] = '\0';
+  return ctui_wm_vpnview_key(vv, &kp, cmd, 256);
+}
+
+/* whether row's cells from col on are on the cursor (no look: sel_bg) */
+static int on_cursor(const CTUI_SCREEN *s, int row, int col) {
+  return s->cells[row * s->cols + col].bg == CTUI_COLOR_CYAN;
+}
+
+#define LOCATION(rest) "{\"cmd\":\"vpn\",\"action\":\"location\"," rest "}"
 
 static void test_widget(void) {
   CTUI_WM_VPN v;
   ctui_wm_vpn_init(&v);
   CTUI_WM_VPNVIEW vv = ctui_wm_vpnview_make();
+  char cmd[256];
 
-  /* connected, lockdown on, the constraint Switzerland */
+  /* connected, lockdown on, the constraint Zurich */
   ctui_wm_vpn_daemon(&v, "active", 0);
   ctui_wm_vpn_status(&v, CONNECTED);
   ctui_wm_vpn_relays(&v, RELAYS);
@@ -469,46 +528,197 @@ static void test_widget(void) {
                        ctui_test_row_contains(screen, 2, "   ch-zrh-wg-001"),
                    "the exit with ✕, the relay under it");
   CTUI_TEST_ASSERT(
-      ctui_test_row_contains(screen, 3, "   Any country") &&
-          ctui_test_row_contains(screen, 4, "   Albania") &&
-          ctui_test_row_contains(screen, 7, "\xe2\x97\x8f  Switzerland"),
-      "the countries from column 3, any first, the chosen one dotted");
+      ctui_test_row_contains(screen, 4, " Search countries, servers") &&
+          ctui_test_row_contains(screen, 5, "   Any country") &&
+          ctui_test_row_contains(screen, 6, "   Albania") &&
+          ctui_test_row_contains(screen, 6, "\xe2\x96\xb8") &&
+          !ctui_test_row_contains(screen, 8, "\xe2\x96\xb8") &&
+          ctui_test_row_contains(screen, 9, "\xe2\x97\x8f  Switzerland"),
+      "the search, a card per country (▸ where it has servers); a city in "
+      "the closed one: its country dotted");
+  CTUI_TEST_ASSERT(!on_cursor(screen, 5, 3) && vv.list_row == 5 &&
+                       vv.bar_col == -1,
+                   "no cursor yet, no scrollbar while it all fits");
   ctui_screen_free(screen);
   CTUI_TEST_ASSERT(
       clicks(&vv, 0, 1, "{\"cmd\":\"vpn\",\"action\":\"off\"}") &&
           clicks(&vv, 0, 43, "{\"cmd\":\"vpn\",\"action\":\"reconnect\"}") &&
           clicks(&vv, 1, 43, "{\"cmd\":\"vpn\",\"action\":\"disconnect\"}"),
       "the switch turns it off, ↻ reconnects, ✕ disconnects");
-  CTUI_TEST_ASSERT(clicks(&vv, 3, 4,
-                          "{\"cmd\":\"vpn\",\"action\":\"location\","
-                          "\"country\":\"any\"}") &&
-                       clicks(&vv, 5, 4,
-                              "{\"cmd\":\"vpn\",\"action\":\"location\","
-                              "\"country\":\"au\"}"),
-                   "a country picks it");
-  char cmd[256];
+  CTUI_TEST_ASSERT(clicks(&vv, 5, 4, LOCATION("\"country\":\"any\"")) &&
+                       clicks(&vv, 7, 4, LOCATION("\"country\":\"au\"")),
+                   "a country's row picks it");
   CTUI_TEST_ASSERT(!ctui_wm_vpnview_click(&vv, 1, 4, cmd, sizeof cmd) &&
                        !ctui_wm_vpnview_click(&vv, 2, 4, cmd, sizeof cmd),
                    "a tunnel's row and its relay: nothing but ✕");
-  /* scrolled past "Any country" and further than the list's own row */
-  vv.first = 4;
+
+  /* a country with one city: its servers right under it */
+  CTUI_TEST_ASSERT(ctui_wm_vpnview_click(&vv, 6, 43, cmd, sizeof cmd) == 2,
+                   "▸ opens the card, no command");
   screen = view_render(&vv, 14, 44);
   CTUI_TEST_ASSERT(
-      vv.list_row == 3 &&
-          ctui_test_row_contains(screen, 3, "\xe2\x97\x8f  Switzerland") &&
-          !ctui_test_row_contains(screen, 4, "Any country"),
-      "scrolled: the list still there to scroll (first row %d)", vv.list_row);
+      ctui_test_row_contains(screen, 6, "\xe2\x96\xbe") &&
+          ctui_test_row_contains(screen, 7, "     al-tia-wg-001") &&
+          ctui_test_row_contains(screen, 7, "iRegister") &&
+          ctui_test_row_contains(screen, 8, "   Australia"),
+      "one city: no city row, its server with who hosts it");
+  CTUI_TEST_ASSERT(on_cursor(screen, 6, 10), "the cursor on what was clicked");
   ctui_screen_free(screen);
-  CTUI_TEST_ASSERT(clicks(&vv, 3, 4,
-                          "{\"cmd\":\"vpn\",\"action\":\"location\","
-                          "\"country\":\"ch\"}"),
+  CTUI_TEST_ASSERT(clicks(&vv, 7, 8,
+                          LOCATION("\"country\":\"al\",\"city\":\"tia\","
+                                   "\"hostname\":\"al-tia-wg-001\"")),
+                   "a server picks it (with its city)");
+
+  /* another country: the first one closes; its cities open on their own */
+  CTUI_TEST_ASSERT(ctui_wm_vpnview_click(&vv, 8, 43, cmd, sizeof cmd) == 2,
+                   "Australia's ▸");
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 6, "\xe2\x96\xb8") &&
+                       ctui_test_row_contains(screen, 7, "   Australia") &&
+                       ctui_test_row_contains(screen, 8, "     Adelaide") &&
+                       ctui_test_row_contains(screen, 8, "\xe2\x96\xb8") &&
+                       ctui_test_row_contains(screen, 9, "     Brisbane") &&
+                       !ctui_test_row_contains(screen, 9, "\xe2\x96\xb8"),
+                   "one card open at a time; its cities closed (▸ where they "
+                   "have servers)");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(ctui_wm_vpnview_click(&vv, 8, 43, cmd, sizeof cmd) == 2,
+                   "a city's ▸");
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 9, "       au-adl-wg-301") &&
+                       ctui_test_row_contains(screen, 9, "hostuniversal") &&
+                       ctui_test_row_contains(screen, 10, "     Brisbane"),
+                   "the city open: its servers under it");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(
+      clicks(&vv, 8, 8, LOCATION("\"country\":\"au\",\"city\":\"adl\"")) &&
+          clicks(&vv, 9, 10,
+                 LOCATION("\"country\":\"au\",\"city\":\"adl\","
+                          "\"hostname\":\"au-adl-wg-301\"")),
+      "a city picks it, a server picks it");
+
+  /* the keys, from the server just clicked */
+  CTUI_TEST_ASSERT(
+      key(&vv, CTUI_KEY_LEFT, 0, cmd) == 2 && vv.cur == 3 &&
+          key(&vv, CTUI_KEY_LEFT, 0, cmd) == 2 && !vv.rows[3].open &&
+          vv.cur == 3 && key(&vv, CTUI_KEY_LEFT, 0, cmd) == 2 && vv.cur == 2 &&
+          key(&vv, CTUI_KEY_LEFT, 0, cmd) == 2 && !vv.rows[2].open &&
+          vv.nrows == 5,
+      "←: up to the city, closes it, up to the country, closes it");
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_RIGHT, 0, cmd) == 2 && vv.rows[2].open &&
+                       key(&vv, CTUI_KEY_RIGHT, 0, cmd) == 2 && vv.cur == 3 &&
+                       key(&vv, CTUI_KEY_ENTER, 0, cmd) == 1 &&
+                       strcmp(cmd, LOCATION("\"country\":\"au\","
+                                            "\"city\":\"adl\"")) == 0,
+                   "→ opens it again, → steps in, Enter picks the city");
+  CTUI_TEST_ASSERT(
+      key(&vv, CTUI_KEY_HOME, 0, cmd) == 2 && vv.cur == 0 &&
+          key(&vv, CTUI_KEY_UP, 0, cmd) == 2 &&
+          vv.cur == CTUI_WM_VPNVIEW_AT_ACTION &&
+          key(&vv, CTUI_KEY_ENTER, 0, cmd) == 1 &&
+          strcmp(cmd, "{\"cmd\":\"vpn\",\"action\":\"disconnect\"}") == 0,
+      "Home, ↑ to ✕: Enter disconnects");
+  CTUI_TEST_ASSERT(
+      key(&vv, CTUI_KEY_UP, 0, cmd) == 2 &&
+          vv.cur == CTUI_WM_VPNVIEW_AT_RECONNECT &&
+          key(&vv, CTUI_KEY_ENTER, 0, cmd) == 1 && strstr(cmd, "reconnect") &&
+          key(&vv, CTUI_KEY_UP, 0, cmd) == 2 &&
+          key(&vv, CTUI_KEY_UP, 0, cmd) == 2 &&
+          vv.cur == CTUI_WM_VPNVIEW_AT_SWITCH &&
+          key(&vv, CTUI_KEY_ENTER, 0, cmd) == 1 && strstr(cmd, "\"off\""),
+      "↑ to ↻ and the switch (and no further): Enter on each");
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(on_cursor(screen, 0, 0) && !on_cursor(screen, 0, 4),
+                   "the switch's cursor: on its label");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_END, 0, cmd) == 2 &&
+                       vv.cur == vv.nrows - 1 &&
+                       ctui_wm_vpnview_hover(&vv, 6, 10) == 1 && vv.cur == 1 &&
+                       ctui_wm_vpnview_hover(&vv, 6, 12) == 0 &&
+                       ctui_wm_vpnview_hover(&vv, 3, 10) == 0 && vv.cur == 1,
+                   "End; the pointer moves the cursor (not off a row)");
+
+  /* the search */
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_CHAR, 'Z', cmd) == 2 &&
+                       key(&vv, CTUI_KEY_CHAR, 'r', cmd) == 2 &&
+                       strcmp(vv.query, "Zr") == 0 && vv.nrows == 2 &&
+                       vv.cur == 0,
+                   "typing searches (Zurich's code): Switzerland and its "
+                   "server, the cursor on the first");
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 4, " Zr\xe2\x96\x8f") &&
+                       ctui_test_row_contains(screen, 4, "\xe2\x9c\x95") &&
+                       ctui_test_row_contains(screen, 5, "Switzerland") &&
+                       ctui_test_row_contains(screen, 6, "ch-zrh-wg-001") &&
+                       ctui_test_row_contains(screen, 6, "Mullvad-owned") &&
+                       !ctui_test_row_contains(screen, 7, "Albania"),
+                   "the field shows it; what has a match opened");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_ENTER, 0, cmd) == 1 &&
+                       strcmp(cmd, LOCATION("\"country\":\"ch\"")) == 0,
+                   "Enter picks the first");
+  key(&vv, CTUI_KEY_CHAR, 'x', cmd);
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(vv.nrows == 0 &&
+                       ctui_test_row_contains(screen, 5, "nothing found"),
+                   "no match: said so");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_CHAR, 0x7f, cmd) == 2 &&
+                       strcmp(vv.query, "Zr") == 0 && vv.nrows == 2,
+                   "Backspace takes it back");
+  key(&vv, CTUI_KEY_CHAR, 0x15, cmd);
+  const char *q = "wg-301";
+  for (; *q; q++) {
+    key(&vv, CTUI_KEY_CHAR, (uint32_t)*q, cmd);
+  }
+  CTUI_TEST_ASSERT(vv.nrows == 3 && vv.rows[0].open && vv.rows[1].open &&
+                       vv.rows[2].kind == CTUI_WM_VPNVIEW_ROW_RELAY,
+                   "a server's hostname: its country and city opened to it");
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(clicks(&vv, 4, 43, "") == 0 && !vv.query[0] && vv.nrows == 5,
+                   "the field's ✕ clears it (ctrl+U before)");
+  ctui_screen_free(screen);
+  key(&vv, CTUI_KEY_CHAR, 'a', cmd);
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_ESC, 0, cmd) == 2 && !vv.query[0] &&
+                       key(&vv, CTUI_KEY_ESC, 0, cmd) == 0,
+                   "Esc clears it (then isn't ours)");
+
+  /* scrolled: a scrollbar, the cards from where it's scrolled to */
+  vv.first = 2;
+  screen = view_render(&vv, 8, 44);
+  CTUI_TEST_ASSERT(vv.list_rows == 3 && vv.bar_col == 43 &&
+                       ctui_test_row_contains(screen, 5, "   Australia") &&
+                       ctui_test_row_contains(screen, 5,
+                                              "\xe2\x96\xb8\xe2\x94"
+                                              "\x82") &&
+                       ctui_test_row_contains(screen, 7, "\xe2\x94\x83") &&
+                       ctui_test_row_contains(screen, 7, "Switzerland"),
+                   "a short list: the scrollbar in the last column (its "
+                   "thumb at the bottom), ▸ before it");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(clicks(&vv, 5, 4, LOCATION("\"country\":\"au\"")),
                    "scrolled: a click picks what's shown there");
-  vv.first = 0;
+  CTUI_TEST_ASSERT(
+      ctui_wm_vpnview_click(&vv, 7, 42, cmd, sizeof cmd) == 2 && vv.first == 3,
+      "opened at the bottom: scrolled to show it (first %d)", vv.first);
+  screen = view_render(&vv, 8, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 6, "Switzerland") &&
+                       ctui_test_row_contains(screen, 7, "ch-zrh-wg-001"),
+                   "its card in view");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_PGUP, 0, cmd) == 2 && vv.cur == 2 &&
+                       vv.first == 2 && key(&vv, CTUI_KEY_PGDN, 0, cmd) == 2 &&
+                       vv.cur == 4 && vv.first == 2 &&
+                       key(&vv, CTUI_KEY_PGDN, 0, cmd) == 2 && vv.cur == 5 &&
+                       vv.first == 3,
+                   "PgUp / PgDn a page less one, the view following");
 
   screen = view_render(&vv, 1, 30);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "\xf0\x9f\x9b\xa1 Zurich"),
                    "one row: the shield and the exit city");
   ctui_screen_free(screen);
+  vv.cur = CTUI_WM_VPNVIEW_AT_NONE;
+  vv.first = 0;
   drawn_begin();
   screen = view_render(&vv, 1, 30);
   CTUI_TEST_ASSERT(drawn_at(screen, 0, 0, 2) && drawn_cells(screen, 0) == 2 &&
@@ -516,34 +726,62 @@ static void test_widget(void) {
                    "in a look: the shield drawn");
   ctui_screen_free(screen);
   screen = view_render(&vv, 14, 44);
-  CTUI_TEST_ASSERT(drawn_at(screen, 0, 4, 4) && drawn_at(screen, 0, 42, 2) &&
-                       drawn_at(screen, 1, 0, 2) &&
-                       drawn_at(screen, 1, 42, 2) && drawn_at(screen, 7, 0, 2),
-                   "in a look: the switch, ↻ and ✕ chips, the shield, the dot");
+  int unders = vv.under.nput;
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 5, 4) && drawn_at(screen, 0, 41, 2) &&
+                       drawn_at(screen, 1, 1, 2) &&
+                       drawn_at(screen, 1, 41, 2) &&
+                       drawn_at(screen, 6, 41, 2) && drawn_at(screen, 9, 1, 2),
+                   "in a look: a column in, the switch, the chips, the shield, "
+                   "the dot");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 4, "  Search") &&
+                       ctui_test_row_contains(screen, 6, "    Albania") &&
+                       unders > 0,
+                   "in a look: the cards and the field under the text");
+  ctui_screen_free(screen);
+  vv.cur = 1;
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(vv.under.nput == unders + 1 && !on_cursor(screen, 6, 10),
+                   "in a look: the cursor the accent bar (%d placements, %d "
+                   "without)",
+                   vv.under.nput, unders);
   ctui_screen_free(screen);
   drawn_end();
 
-  /* disconnected: the row connects */
+  /* disconnected: a button connects */
   ctui_wm_vpn_status(&v, DISCONNECTED);
   view_load(&v, &vv);
   screen = view_render(&vv, 14, 44);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, "disconnected") &&
-                       ctui_test_row_contains(screen, 1, "connect") &&
+                       ctui_test_row_contains(screen, 1, "[Connect]") &&
                        !ctui_test_row_contains(screen, 1, "Germany") &&
                        !ctui_test_row_contains(screen, 0, "lockdown") &&
                        !ctui_test_row_contains(screen, 0, "\xe2\x86\xbb") &&
-                       ctui_test_row_contains(screen, 2, "Any country"),
+                       ctui_test_row_contains(screen, 4, "Any country"),
                    "disconnected: no exit shown (the machine's own), no ↻");
   ctui_screen_free(screen);
   CTUI_TEST_ASSERT(
-      clicks(&vv, 1, 5, "{\"cmd\":\"vpn\",\"action\":\"connect\"}"),
-      "the row connects");
+      clicks(&vv, 1, 40, "{\"cmd\":\"vpn\",\"action\":\"connect\"}") &&
+          !ctui_wm_vpnview_click(&vv, 1, 5, cmd, sizeof cmd),
+      "the button connects, the rest of the row doesn't");
+  CTUI_TEST_ASSERT(vv.cur == CTUI_WM_VPNVIEW_AT_ACTION &&
+                       key(&vv, CTUI_KEY_ENTER, 0, cmd) == 1 &&
+                       strstr(cmd, "connect") &&
+                       key(&vv, CTUI_KEY_UP, 0, cmd) == 2 &&
+                       vv.cur == CTUI_WM_VPNVIEW_AT_SWITCH,
+                   "Enter on the button connects; no ↻ to stop on");
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(!on_cursor(screen, 1, 36), "the cursor off the button");
+  ctui_screen_free(screen);
+  vv.cur = CTUI_WM_VPNVIEW_AT_ACTION;
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(on_cursor(screen, 1, 36), "the cursor on it, no look");
+  ctui_screen_free(screen);
   screen = view_render(&vv, 1, 30);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "disconnected"),
                    "one row: disconnected");
   ctui_screen_free(screen);
 
-  /* the daemon stopped: off, never "disconnected"; the row turns it on */
+  /* the daemon stopped: off, never "disconnected"; the button turns it on */
   ctui_wm_vpn_daemon(&v, "inactive", 0);
   free(v.message);
   v.message = strdup("not authorized");
@@ -551,16 +789,26 @@ static void test_widget(void) {
   screen = view_render(&vv, 14, 44);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "VPN off") &&
                        ctui_test_row_contains(screen, 1, "off") &&
-                       ctui_test_row_contains(screen, 1, "turn on") &&
+                       ctui_test_row_contains(screen, 1, "[Turn on]") &&
                        !ctui_test_row_contains(screen, 1, "disconnected") &&
-                       !ctui_test_row_contains(screen, 2, "Any country"),
-                   "off: the daemon down, turning it on, no countries");
+                       !ctui_test_row_contains(screen, 3, "Search") &&
+                       !ctui_test_row_contains(screen, 4, "Any country"),
+                   "off: the daemon down, turning it on, no search or cards");
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 13, "not authorized"),
                    "the last refusal on the last row");
   ctui_screen_free(screen);
-  CTUI_TEST_ASSERT(clicks(&vv, 1, 5, "{\"cmd\":\"vpn\",\"action\":\"on\"}") &&
+  CTUI_TEST_ASSERT(clicks(&vv, 1, 40, "{\"cmd\":\"vpn\",\"action\":\"on\"}") &&
                        clicks(&vv, 0, 1, "{\"cmd\":\"vpn\",\"action\":\"on\"}"),
-                   "turn on, from the row or the switch");
+                   "turn on, from the button or the switch");
+  drawn_begin();
+  screen = view_render(&vv, 14, 44);
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 1, " Turn on ") &&
+          !ctui_test_row_contains(screen, 1, "[") &&
+          clicks(&vv, 1, 40, "{\"cmd\":\"vpn\",\"action\":\"on\"}"),
+      "in a look: the button raised, no brackets");
+  ctui_screen_free(screen);
+  drawn_end();
   screen = view_render(&vv, 1, 30);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "\xf0\x9f\x9b\xa1 off"),
                    "one row: off");

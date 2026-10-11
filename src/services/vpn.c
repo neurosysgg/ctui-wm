@@ -71,6 +71,11 @@ static void say(CTUI_WM_VPN *v, const char *msg) {
 static void countries_free(CTUI_WM_VPN_COUNTRY *c, int count) {
   for (int i = 0; i < count; i++) {
     for (int j = 0; j < c[i].city_count; j++) {
+      for (int k = 0; k < c[i].cities[j].relay_count; k++) {
+        free(c[i].cities[j].relays[k].hostname);
+        free(c[i].cities[j].relays[k].provider);
+      }
+      free(c[i].cities[j].relays);
       free(c[i].cities[j].code);
       free(c[i].cities[j].name);
     }
@@ -160,8 +165,8 @@ static int named(const char *s, const char *end, char **name, char **code) {
 
 /* "Location: any | country CC | city CC CTY | hostname CC CTY HOST" */
 static void constraint(CTUI_WM_VPN *v, const char *s) {
-  char kind[16] = "", cc[8] = "", city[8] = "";
-  int n = sscanf(s, "%15s %7s %7s", kind, cc, city);
+  char kind[16] = "", cc[8] = "", city[8] = "", host[32] = "";
+  int n = sscanf(s, "%15s %7s %7s %31s", kind, cc, city, host);
   if (n >= 2 && strcmp(kind, "country") != 0 && strcmp(kind, "city") != 0 &&
       strcmp(kind, "hostname") != 0) {
     n = 0; /* a custom list, ...: shown as any */
@@ -170,6 +175,51 @@ static void constraint(CTUI_WM_VPN *v, const char *s) {
            n >= 2 ? cc : "any");
   snprintf(v->relay_city, sizeof v->relay_city, "%s",
            n >= 3 && strcmp(kind, "country") != 0 ? city : "");
+  snprintf(v->relay_host, sizeof v->relay_host, "%s",
+           n >= 4 && strcmp(kind, "hostname") == 0 ? host : "");
+}
+
+/* "\t\tch-zrh-wg-001 (193.32.127.71, ...) - hosted by 31173
+ * (Mullvad-owned)": the hostname (letters, digits, dashes up to the space)
+ * under the last city, its provider and whether Mullvad owns it */
+static void relay_line(CTUI_WM_VPN_COUNTRY *c, const char *s, const char *end) {
+  if (!c->city_count) {
+    return;
+  }
+  const char *e = s;
+  while (e < end &&
+         ((*e >= 'a' && *e <= 'z') || (*e >= '0' && *e <= '9') || *e == '-')) {
+    e++;
+  }
+  if (e == s || e - s > 31 || (e < end && *e != ' ')) {
+    return;
+  }
+  CTUI_WM_VPN_CITY *city = &c->cities[c->city_count - 1];
+  CTUI_WM_VPN_RELAY *r =
+      realloc(city->relays, (size_t)(city->relay_count + 1) * sizeof *r);
+  if (!r) {
+    return;
+  }
+  city->relays = r;
+  r = &city->relays[city->relay_count++];
+  r->hostname = strndup(s, (size_t)(e - s));
+  /* "hosted by NAME (ownership)": the name up to " (" */
+  static const char BY[] = " - hosted by ";
+  const char *by = NULL;
+  for (const char *p = e; p + sizeof BY - 1 <= end && !by; p++) {
+    by = strncmp(p, BY, sizeof BY - 1) == 0 ? p + sizeof BY - 1 : NULL;
+  }
+  if (!by) {
+    r->provider = strdup("");
+    r->owned = 0;
+    return;
+  }
+  const char *open = by;
+  while (open < end && strncmp(open, " (", 2) != 0) {
+    open++;
+  }
+  r->provider = strndup(by, (size_t)(open - by));
+  r->owned = end - open > 15 && strncmp(open, " (Mullvad-owned)", 16) == 0;
 }
 
 int ctui_wm_vpn_relays(CTUI_WM_VPN *v, const char *text) {
@@ -196,6 +246,8 @@ int ctui_wm_vpn_relays(CTUI_WM_VPN *v, const char *text) {
         }
         list[count++] = (CTUI_WM_VPN_COUNTRY){.code = code, .name = name};
       }
+    } else if (count && end - s > 2 && s[0] == '\t' && s[1] == '\t') {
+      relay_line(&list[count - 1], s + 2, end);
     } else if (count && *s == '\t' && end - s > 1 && s[1] != '\t') {
       /* "\tZurich (zrh) @ 47.37°N, ..." */
       const char *pos = strstr(s, " @ ");
@@ -276,6 +328,8 @@ void ctui_wm_vpn_json(const CTUI_WM_VPN *v, CTUI_BUF *out) {
   json_str(out, "country", v->relay_country);
   ctui_buf_add(out, ",", 1);
   json_str(out, "city", v->relay_city);
+  ctui_buf_add(out, ",", 1);
+  json_str(out, "hostname", v->relay_host);
   ctui_buf_add(out, "},\"countries\":[", 15);
   for (int i = 0; i < v->country_count; i++) {
     const CTUI_WM_VPN_COUNTRY *c = &v->countries[i];
@@ -289,7 +343,16 @@ void ctui_wm_vpn_json(const CTUI_WM_VPN *v, CTUI_BUF *out) {
       json_str(out, "code", c->cities[j].code);
       ctui_buf_add(out, ",", 1);
       json_str(out, "name", c->cities[j].name);
-      ctui_buf_add(out, "}", 1);
+      ctui_buf_add(out, ",\"relays\":[", 11);
+      for (int k = 0; k < c->cities[j].relay_count; k++) {
+        const CTUI_WM_VPN_RELAY *r = &c->cities[j].relays[k];
+        ctui_buf_add(out, k ? ",{" : "{", k ? 2 : 1);
+        json_str(out, "hostname", r->hostname);
+        ctui_buf_add(out, ",", 1);
+        json_str(out, "provider", r->provider);
+        ctui_buf_printf(out, ",\"owned\":%s}", r->owned ? "true" : "false");
+      }
+      ctui_buf_add(out, "]}", 2);
     }
     ctui_buf_add(out, "]}", 2);
   }
@@ -717,33 +780,47 @@ static int valid_code(const char *s, size_t max) {
   return n > 0 && n <= max;
 }
 
-static int location(CTUI_WM_VPN *v, const char *country, const char *city) {
+static int location(CTUI_WM_VPN *v, const char *country, const char *city,
+                    const char *host) {
   if (strcmp(country, "any") == 0) {
-    city = "";
+    city = host = "";
   } else {
     const CTUI_WM_VPN_COUNTRY *c =
         valid_code(country, 3) ? country_of(v, country) : NULL;
-    int found = c && !*city;
+    int found = c && !*city && !*host;
     for (int i = 0; c && *city && i < c->city_count; i++) {
-      found = found || strcmp(c->cities[i].code, city) == 0;
+      const CTUI_WM_VPN_CITY *t = &c->cities[i];
+      if (strcmp(t->code, city) != 0) {
+        continue;
+      }
+      found = found || !*host;
+      for (int k = 0; *host && k < t->relay_count; k++) {
+        found = found || strcmp(t->relays[k].hostname, host) == 0;
+      }
     }
     if (!found) {
       return -1;
     }
   }
-  const char *args[] = {
-      "relay", "set", "location", country, *city ? city : NULL, NULL};
+  const char *args[] = {"relay",
+                        "set",
+                        "location",
+                        country,
+                        *city ? city : NULL,
+                        *city && *host ? host : NULL,
+                        NULL};
   if (enqueue(v, args) != 0) {
     return -1;
   }
   /* shown at once; the fetch after the run says what Mullvad made of it */
   snprintf(v->relay_country, sizeof v->relay_country, "%s", country);
   snprintf(v->relay_city, sizeof v->relay_city, "%s", city);
+  snprintf(v->relay_host, sizeof v->relay_host, "%s", host);
   return 0;
 }
 
 int ctui_wm_vpn_command(CTUI_WM_VPN *v, const char *action, const char *country,
-                        const char *city) {
+                        const char *city, const char *host) {
   int active = strcmp(v->daemon, "active") == 0;
   /* a connect while it starts waits for it (act_next) */
   int up = active || strcmp(v->daemon, "activating") == 0;
@@ -776,7 +853,7 @@ int ctui_wm_vpn_command(CTUI_WM_VPN *v, const char *action, const char *country,
     const char *args[] = {action, NULL};
     r = up && !v->stop_after ? enqueue(v, args) : -1;
   } else if (strcmp(action, "location") == 0) {
-    r = up && !v->stop_after ? location(v, country, city) : -1;
+    r = up && !v->stop_after ? location(v, country, city, host) : -1;
   }
   if (r == 0) {
     act_next(v);

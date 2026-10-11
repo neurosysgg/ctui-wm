@@ -70,14 +70,18 @@ could drop (the user's calls kept httpd/php-fpm, libvirt and avahi;
 NetworkManager-wait-online disabled by the user); out of it the VPN
 study, notes/vpn.md. Session 194: VPN v0, the service (`src/services/
 vpn.c`, the hub's `vpn` role, tests against a systemd1 and a mullvad
-fake).
+fake). Session 195: v1, the `vpn` widget, in the user's top bars.
+Session 196: its popup in cards (servers per city, a search, the keys).
 
 ## Next
 
 **Next feature: Mullvad in the shell** (notes/vpn.md, agreed with the
 user in session 193). v0, the service, built (session 194); v1, the
 `vpn` widget, built and tried live by the user on DP-1 against the real
-daemon (session 195: the shield in the look, the popup, the countries).
+daemon (session 195: the shield in the look, the popup, the countries;
+session 196: the popup in cards, a Connect button, countries and cities
+opening to their servers, a search, hover and the keys, a scrollbar --
+not yet tried live by the user).
 v2 under way: the widget is in the user's top bars, the daemon disabled
 at boot (session 195, by the user). **Next: measure it** after their
 next reboot (`tools/memprobe.py snapshot`; the daemon was ~125 MB RSS,

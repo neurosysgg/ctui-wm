@@ -110,7 +110,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     }
     ctui_wm_vpn_relays(&v, part[1]);
     ctui_wm_vpn_daemon(&v, "active", 0); /* nothing runs: not started */
-    ctui_wm_vpn_command(&v, "location", part[2], part[3]);
+    ctui_wm_vpn_command(&v, "location", part[2], part[3], part[4]);
     CTUI_BUF b = {0};
     ctui_wm_vpn_json(&v, &b);
     char err[128];

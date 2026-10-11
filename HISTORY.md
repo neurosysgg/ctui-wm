@@ -1914,6 +1914,49 @@ Estimate: a session each.
 
 ## Session log
 
+Session 196 (2026-10-11): **the vpn popup in cards** (the user's ask:
+a real Connect button, the first two rows one card, a card per
+location with its servers in an accordion). The service now keeps the
+relay list's hostnames under their city (`"relays"` in the hub JSON,
+535 servers, ~15 KB a snapshot), reads a `hostname CC CTY HOST`
+constraint whole and takes one (`"hostname"` in the location command:
+`relay set location CC CTY HOST`, checked against the city's servers;
+CTUI_WM_VPN_ARGS 7 -> 8 for it); tools/mullvad_fake.py the same. The
+widget: in a look its rows a column in, the header and the state in one
+raised card (the look's face inside, a CTUI_LOOK_BOX_OUTSET box under
+the text), `Connect` / `Turn on` a raised button through lookbits
+(`[Connect]` without a look; only the button acts now, not the row),
+then after a blank row a card per place: `Any country`, each country
+with ▸ at its end opening it (one at a time, kept over snapshots) to its
+cities and their servers, scrolled so the opened card shows; the dot on
+the exact constraint (a closed card's country for one inside it). An
+etched (GROOVE) card was tried first: in nt-dark its 1 px lines on
+touching rows read as a table grid. tests/vpn_test.c 64 -> 80 (servers
+parsed, the hostname command and its fake run, the accordion, the
+button); seen in a headless sway (nt-dark, a fake hub fed the real
+relay list).
+
+Later in 196, the user's next ask: the cards searchable, hover and the
+keys, servers listed like Mullvad's app, a scrollbar. The service keeps
+each server's provider and whether Mullvad owns it (`"relays"` are
+objects now: ~40 KB a snapshot). The widget's rows are built from the
+countries, what's open and the search (`ctui_wm_vpnview_rows`): a
+country opens to its cities (one country, one city open at a time), a
+city to its servers; a country with one city lists its servers at once;
+a server's row ends in its provider or "Mullvad-owned". Open state is
+per country / city (1 opened, -1 closed by the user, 0 as the search
+says), kept by code over snapshots. A search field above the cards
+filters as it's typed (names, codes, hostnames), opening what has a
+match below it; ✕ / Esc / ctrl+U clear it. One cursor for keys and
+hover (`CTUI_MOUSE_TRACK_ANY` in the popup only): the switch (the
+accent bar on its label, a toggle draws no focus), ↻ and ✕ (chips
+raised), the button (its dotted focus), the rows (the accent bar);
+↑↓ PgUp/PgDn Home/End, → opens / steps in, ← closes / steps out, Enter.
+A scrollbar in the cards' last column (the look's SCROLL control, a
+line and thumb without one; ctui's ctui_scrollbar_mouse for the drag).
+The popup 44x16 -> 44x20. tests/vpn_test.c 80 -> 102; seen in a
+headless sway (hover, a search, the keys into a city's servers).
+
 Session 195, continued (2026-10-11): **VPN v1, the widget**
 (notes/vpn.md "v1"). VPN v0 and the leak tools committed first (make
 check clean). ctui e19464a: `CTUI_LOOK_PICTO_SHIELD` (16 and 24 px;

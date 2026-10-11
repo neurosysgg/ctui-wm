@@ -38,7 +38,15 @@
 #define CTUI_WM_VPN_CLI "mullvad"
 
 typedef struct {
-  char *code, *name; /* "zrh", "Zurich" */
+  char *hostname; /* "ch-zrh-wg-001" */
+  char *provider; /* who hosts it, "31173" ("" unknown) */
+  int owned;      /* Mullvad's own server, not rented */
+} CTUI_WM_VPN_RELAY;
+
+typedef struct {
+  char *code, *name;         /* "zrh", "Zurich" */
+  CTUI_WM_VPN_RELAY *relays; /* its servers */
+  int relay_count;
 } CTUI_WM_VPN_CITY;
 
 typedef struct {
@@ -48,8 +56,9 @@ typedef struct {
 } CTUI_WM_VPN_COUNTRY;
 
 #define CTUI_WM_VPN_QUEUE 4
-/* mullvad, verb..., NULL: `relay set location CC CITY` is the longest */
-#define CTUI_WM_VPN_ARGS 7
+/* mullvad, verb..., NULL: `relay set location CC CITY HOST` is the
+ * longest */
+#define CTUI_WM_VPN_ARGS 8
 
 typedef struct CTUI_WM_VPN CTUI_WM_VPN;
 struct CTUI_WM_VPN {
@@ -63,9 +72,9 @@ struct CTUI_WM_VPN {
   char *country, *city, *hostname; /* where the traffic leaves ("" none) */
   char *cause;                     /* the error state's reason ("" none) */
   int locked_down;
-  /* the relay constraint ("relay get"): "any" or a country code, and a
-   * city code ("" for any city) */
-  char relay_country[8], relay_city[8];
+  /* the relay constraint ("relay get"): "any" or a country code, a city
+   * code ("" for any city) and a server's hostname ("" for any) */
+  char relay_country[8], relay_city[8], relay_host[32];
   CTUI_WM_VPN_COUNTRY *countries; /* "relay list", its order */
   int country_count;
   char *message; /* why the last thing asked didn't happen ("" none) */
@@ -111,10 +120,12 @@ int ctui_wm_vpn_status(CTUI_WM_VPN *v, const char *line);
 
 /* the text of `mullvad relay get` and/or `mullvad relay list` into the
  * relay constraint (its first "Location:" line: "any", "country CC",
- * "city CC CTY", "hostname CC CTY HOST") and the countries and cities
- * ("Name (cc)" at a line's start, "\tName (cty) @ ..." under it; the
- * relays, two tabs in, skipped). Replaces what a list in text replaces:
- * no country line, the countries stay. Returns the countries found. */
+ * "city CC CTY", "hostname CC CTY HOST") and the countries, cities and
+ * servers ("Name (cc)" at a line's start, "\tName (cty) @ ..." under it,
+ * "\t\tcc-cty-wg-001 (ip, ...) - hosted by PROVIDER (Mullvad-owned|rented)"
+ * under that). Replaces what a list in text
+ * replaces: no country line, the countries stay. Returns the countries found.
+ */
 int ctui_wm_vpn_relays(CTUI_WM_VPN *v, const char *text);
 
 /* the unit's state, as systemd said it ("missing" for no unit) */
@@ -128,8 +139,10 @@ const char *ctui_wm_vpn_shown(const CTUI_WM_VPN *v);
 
 /* the store as one JSON object for the hub: {"vpn":{"loaded","shown",
  * "daemon","state","location":{"country","city","hostname"},"cause",
- * "locked_down","relay":{"country","city"},"countries":[{"code","name",
- * "cities":[{"code","name"}]}],"message"}} */
+ * "locked_down","relay":{"country","city","hostname"},"countries":[{"code",
+ * "name","cities":[{"code","name","relays":[{"hostname","provider",
+ * "owned"}]}]}],
+ * "message"}} */
 void ctui_wm_vpn_json(const CTUI_WM_VPN *v, CTUI_BUF *out);
 
 /* the user asked:
@@ -139,10 +152,11 @@ void ctui_wm_vpn_json(const CTUI_WM_VPN *v, CTUI_BUF *out);
  *  - "connect", "disconnect", "reconnect": the tunnel (the daemon up or
  *    starting: then it waits for the daemon's socket)
  *  - "location": the relay constraint to country (a code from the list,
- *    or "any") and city ("" for any)
+ *    or "any"), city ("" for any) and host (one of the city's servers,
+ *    "" for any)
  * -1 if it doesn't fit the state (message says why when that's news) */
 int ctui_wm_vpn_command(CTUI_WM_VPN *v, const char *action, const char *country,
-                        const char *city);
+                        const char *city, const char *host);
 
 /* starts the CLI side: looks for the CLI; the children follow the
  * daemon's state. 0, or -1 without the CLI ("missing"). */

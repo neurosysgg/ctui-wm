@@ -15,7 +15,7 @@ prints and follows.
   mullvad status [-j] [listen]
   mullvad connect | disconnect | reconnect
   mullvad relay list | get
-  mullvad relay set location CC [CITY]
+  mullvad relay set location CC [CITY [HOST]]
 
 Needs nothing but Python.
 """
@@ -62,7 +62,9 @@ def line(state):
         code = state["relay"][1] if len(state["relay"]) > 1 else \
             next(iter(cities))
         details = {"location": dict(HOME, mullvad_exit_ip=True,
-                                    hostname=f"{cc}-{code}-wg-001",
+                                    hostname=state["relay"][2]
+                                    if len(state["relay"]) > 2
+                                    else f"{cc}-{code}-wg-001",
                                     city=cities[code], country=country),
                    "locked_down": False}
     return json.dumps({"state": s, "details": details})
@@ -138,16 +140,18 @@ def main():
     elif args == ["relay", "get"]:
         r = state["relay"]
         where = "any" if r[0] == "any" else \
-            ("country " if len(r) == 1 else "city ") + " ".join(r)
+            ("country ", "city ", "hostname ")[len(r) - 1] + " ".join(r)
         print("Generic constraints")
         print(f"    Location:               {where}")
         print("    Provider(s):            any")
         print("WireGuard constraints")
         print("    Multihop entry:         country se")
-    elif args[:3] == ["relay", "set", "location"] and len(args) in (4, 5):
+    elif args[:3] == ["relay", "set", "location"] and len(args) in (4, 5, 6):
         cc = args[3]
         if cc != "any" and (cc not in RELAYS or
-                            (len(args) == 5 and args[4] not in RELAYS[cc][1])):
+                            (len(args) >= 5 and args[4] not in RELAYS[cc][1])
+                            or (len(args) == 6 and
+                                args[5] != f"{cc}-{args[4]}-wg-001")):
             die("Invalid location argument")
         state["relay"] = args[3:]
         save(state)

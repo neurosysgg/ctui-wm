@@ -474,14 +474,15 @@ void ctui_wm_super_vpn_apply(SUPER *sv) {
   }
 }
 
-/* {"cmd":"vpn","action","country","city"} */
+/* {"cmd":"vpn","action","country","city","hostname"} */
 void ctui_wm_super_vpn_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
   if (sv->vpn_on) {
     ctui_wm_vpn_command(&sv->vpn,
                         ctui_json_str(ctui_json_get(msg, "action"), ""),
                         ctui_json_str(ctui_json_get(msg, "country"), ""),
-                        ctui_json_str(ctui_json_get(msg, "city"), ""));
+                        ctui_json_str(ctui_json_get(msg, "city"), ""),
+                        ctui_json_str(ctui_json_get(msg, "hostname"), ""));
   }
 }
 
