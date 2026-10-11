@@ -387,10 +387,19 @@ static int restyle_tree(CTUI_WM_PAGE *p, int top, int sel) {
   return 1;
 }
 
+static int parse_cur(CTUI_WM_PAGE *p, int top, int sel);
+
+int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
+  long long t0 = ctui_wm_page_now_ms();
+  int r = parse_cur(p, top, sel);
+  p->styled_ms = ctui_wm_page_now_ms() - t0;
+  return r;
+}
+
 /* cur parsed by its type into the view; the place kept is where the view
  * starts (top < 0: its fragment, else the top). 1 if a meta refresh wants
  * another URL (in p->outside) */
-int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
+static int parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
   CTUI_WM_PAGE_STOP *s = &p->cur;
   const char *type = s->type;
   show_begin(p, top, sel);
@@ -1307,7 +1316,10 @@ int ctui_wm_page_settle(CTUI_WM_PAGE *p) {
   int anchor = p->restyle == 2;
   p->restyle = 0;
   int top = anchor ? -1 : p->view.top, sel = anchor ? -1 : p->view.sel;
-  if (!restyle_tree(p, top, sel)) {
+  long long t0 = ctui_wm_page_now_ms();
+  if (restyle_tree(p, top, sel)) {
+    p->styled_ms = ctui_wm_page_now_ms() - t0;
+  } else {
     int refreshes = p->refreshes;
     ctui_wm_page_parse_cur(p, top, sel);
     p->refreshes = refreshes;

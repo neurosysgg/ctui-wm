@@ -565,7 +565,10 @@ where you've said so.
 What they get, on quickjs-ng (`plugins/qjs.so`, loaded the first time):
 the page's tree to read and change (what they change shows at once),
 events -- a click or a key reaches their listeners, capturing ones
-first, then up to the window, and they may cancel what it would do
+first, then up to the window, and they may cancel what it would do;
+the pointer moving is `mouseover` / `mouseout`, `mouseenter` /
+`mouseleave` and `mousemove`, and `:hover` matches in `querySelector()`
+and `matches()`
 (`ctrlKey` / `shiftKey` / `altKey`, `keyCode`, where a click was in px:
 a cell is 8 x 16) -- timers on a clock of their own, `alert()` /
 `confirm()` / `prompt()` as boxes the script waits on, `window.open` and
@@ -677,9 +680,18 @@ through: type, `*`, `#id`, `.class`, `[attr]` with `=` `~=` `|=` `^=`
 `:empty` `:first-child` `:last-child` `:only-child`, `:nth-child(an+b
 [of S])`, `:nth-last-child`, the `-of-type` ones, `:not()` `:is()`
 `:where()` `:has()`, `:link` `:checked` `:disabled` `:enabled`
-`:required` `:optional` `:lang()` `:open`. What needs a pointer or a
-script (`:hover`, `:focus`, `:visited`) is understood and never matches
-(`:hover` and `:focus` are assumed only to find a page's own menus).
+`:required` `:optional` `:lang()` `:open` `:target`, and `:hover`
+`:focus` `:focus-within` where the pointer and the selected link are.
+`:visited`, `:active` and the like are understood and never match.
+
+**Hover**: the page's own `:hover` and `:focus` rules follow the pointer
+and the selected link -- a link's colour, an underline, a row lit --
+restyling the page only when a rule can change what it shows (moving
+over plain text costs nothing). A rule that shows what was hidden
+(`display`, `visibility`, `opacity`) stays a drop-down menu (above)
+rather than text pushed aside under the pointer, and a page that takes
+longer than 40 ms to restyle (GitHub's 0.4 s) doesn't follow the pointer
+at all: its scripts still hear it.
 
 `t` (or F12, View > Dev Console) opens the **dev console** under the
 page, the way Firefox docks it; `d`, or the switch at the right end of

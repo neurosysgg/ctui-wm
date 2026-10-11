@@ -247,6 +247,7 @@ void ctui_wm_webview_free(CTUI_WM_WEBVIEW *w) {
     ctui_timer_cancel(w->vp_timer);
     w->vp_timer = NULL;
   }
+  w->pointer_pg = NULL; /* no events told while it goes */
   ctui_wm_webview_unhover(w);
   ctui_wm_webview_hide(w);
   free(w->under.put);
@@ -442,7 +443,15 @@ static void hover_set(CTUI_WM_WEBVIEW *w, int link, CTUI_WM_PAGE *p) {
   ctui_pointer_shape(link >= 0 ? "pointer" : NULL);
 }
 
-void ctui_wm_webview_unhover(CTUI_WM_WEBVIEW *w) { hover_set(w, -1, NULL); }
+void ctui_wm_webview_unhover(CTUI_WM_WEBVIEW *w) {
+  /* a frame's page may be gone by now (the panes, iframes made again):
+   * only the top page is told */
+  if (w->pointer_pg == &w->page) {
+    ctui_wm_page_hover(&w->page, NULL, NULL);
+  }
+  w->pointer_pg = NULL;
+  hover_set(w, -1, NULL);
+}
 
 int ctui_wm_webview_hover(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
                           const CTUI_MOUSE_EVENT_DATA *m) {
@@ -452,11 +461,18 @@ int ctui_wm_webview_hover(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
                  ? ctui_wm_markup_view_link_at(&p->view, pw, m->row, m->col)
                  : -1;
   CTUI_WM_PAGE *on = link >= 0 && p != &w->page ? p : NULL;
+  int restyled = 0;
+  if (w->pointer_pg && w->pointer_pg != p) {
+    restyled |= ctui_wm_page_hover(w->pointer_pg, NULL, NULL);
+  }
+  w->pointer_pg = p;
+  restyled |= ctui_wm_page_hover(
+      p, pw, ctui_widget_contains(self, m->row, m->col) ? m : NULL);
   if (link == w->hover && on == w->hover_pg) {
     if (link >= 0) {
       ctui_pointer_shape("pointer"); /* claimed again: each event settles */
     }
-    return 0;
+    return restyled;
   }
   hover_set(w, link, p);
   return 1;

@@ -44,6 +44,14 @@ void ctui_wm_page_focus_moved(CTUI_WM_PAGE *p) {
     return;
   }
   p->focus = now >= 0 ? ctui_wm_dom_ref(d, now) : (CTUI_WM_DOM_REF){.node = -1};
+  /* :focus / :focus-within where it is now: shown when a rule cares */
+  d->focus = now > 0 ? now : 0;
+  p->form.focus = now > 0 ? p->focus : (CTUI_WM_DOM_REF){0};
+  if (p->styled_ms <= CTUI_WM_PAGE_LIVE_MS &&
+      ctui_wm_markup_live_moved(p->view.doc, CTUI_WM_CSS_LIVE_FOCUS, was,
+                                now)) {
+    ctui_wm_page_restyle(p);
+  }
   /* the element's own, then the ones its ancestors hear; a listener may
    * have changed the tree meanwhile: each found by its ref again */
   CTUI_WM_DOM_REF w =
@@ -122,6 +130,99 @@ int ctui_wm_page_keydown(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   int r = !ctui_wm_page_fire(p, "keydown", at >= 0 ? at : body_of(d), key);
   ctui_wm_page_input(p, 0, -1, -1, 0);
   return r;
+}
+
+/* how deep the elements entered or left at once are told */
+#define HOVER_DEPTH 64
+
+/* e's element chain up from it (e itself first) as refs into out, those
+ * not up from other: how many */
+static int chain_from(const CTUI_WM_DOM *d, int e, int other,
+                      CTUI_WM_DOM_REF *out) {
+  int n = 0;
+  for (; e > 0 && n < HOVER_DEPTH; e = d->nodes[e].parent) {
+    int shared = 0;
+    for (int o = other; o > 0 && !shared; o = d->nodes[o].parent) {
+      shared = o == e;
+    }
+    if (shared) {
+      break;
+    }
+    out[n++] = ctui_wm_dom_ref(d, e);
+  }
+  return n;
+}
+
+int ctui_wm_page_hover(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
+                       const CTUI_MOUSE_EVENT_DATA *m) {
+  CTUI_WM_DOM *d = ctui_wm_markup_dom_edit(p->view.doc);
+  if (!d) {
+    p->form.hover = (CTUI_WM_DOM_REF){0};
+    return 0;
+  }
+  int now = m ? ctui_wm_page_node_at(p, self, m->row, m->col) : -1;
+  if (now > 0 &&
+      ctui_wm_markup_view_link_at(&p->view, self, m->row, m->col) < 0) {
+    /* the nearest text on the line is a link's, the pointer beside it:
+     * over what holds the link, not the link */
+    for (int e = now; e > 0; e = d->nodes[e].parent) {
+      if (!strcmp(ctui_wm_dom_name(d, e), "a")) {
+        now = d->nodes[e].parent;
+      }
+    }
+  }
+  int was = ctui_wm_dom_deref(d, p->form.hover);
+  now = now > 0 ? now : 0;
+  was = was > 0 ? was : 0;
+  int waiting = p->restyle;
+  if (m) {
+    ctui_wm_page_input(p, m->mods, m->col - self->x,
+                       m->row - self->y + p->view.top, 0);
+  }
+  if (now == was) {
+    if (now) {
+      ctui_wm_page_fire(p, "mousemove", now, NULL);
+    }
+    ctui_wm_page_input(p, 0, -1, -1, 0);
+    return p->restyle && !waiting;
+  }
+  d->hover = now;
+  p->form.hover = now ? ctui_wm_dom_ref(d, now) : (CTUI_WM_DOM_REF){0};
+  if (p->styled_ms <= CTUI_WM_PAGE_LIVE_MS &&
+      ctui_wm_markup_live_moved(p->view.doc, CTUI_WM_CSS_LIVE_HOVER, was,
+                                now)) {
+    ctui_wm_page_restyle(p);
+  }
+  /* as a browser tells it: out of the old one and each element left (the
+   * innermost first), over the new one and each element entered (the
+   * outermost first); a listener may change the tree meanwhile: each
+   * found by its ref again */
+  if (ctui_wm_dom_heard(d, "mouseout") || ctui_wm_dom_heard(d, "mouseover") ||
+      ctui_wm_dom_heard(d, "mouseleave") ||
+      ctui_wm_dom_heard(d, "mouseenter") || ctui_wm_dom_heard(d, "mousemove")) {
+    CTUI_WM_DOM_REF left[HOVER_DEPTH], entered[HOVER_DEPTH];
+    CTUI_WM_DOM_REF to = p->form.hover;
+    int nl = chain_from(d, was, now, left);
+    int ne = chain_from(d, now, was, entered);
+    if (was) {
+      ctui_wm_page_fire(p, "mouseout", ctui_wm_dom_deref(d, left[0]), NULL);
+    }
+    for (int i = 0; i < nl; i++) {
+      ctui_wm_page_fire(p, "mouseleave", ctui_wm_dom_deref(d, left[i]), NULL);
+    }
+    if (now) {
+      ctui_wm_page_fire(p, "mouseover", ctui_wm_dom_deref(d, to), NULL);
+    }
+    for (int i = ne - 1; i >= 0; i--) {
+      ctui_wm_page_fire(p, "mouseenter", ctui_wm_dom_deref(d, entered[i]),
+                        NULL);
+    }
+    if (now) {
+      ctui_wm_page_fire(p, "mousemove", ctui_wm_dom_deref(d, to), NULL);
+    }
+  }
+  ctui_wm_page_input(p, 0, -1, -1, 0);
+  return p->restyle && !waiting;
 }
 
 void ctui_wm_page_input(CTUI_WM_PAGE *p, unsigned mods, int x, int y,

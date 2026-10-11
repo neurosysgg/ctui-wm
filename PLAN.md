@@ -76,7 +76,10 @@ Session 197: rich search in ctui-files planned (notes/files-search.md).
 Session 198: its f0 -- globs2 parsed once (134 -> 0.98 us a lookup),
 ctui's query engine (`ctui/src/query/`), ctrl+f's filter taking
 queries, ctui-mus onto the engine; then f1 -- `ctui-files --search`
-and `/`'s results pane.
+and `/`'s results pane. Session 200: ctui-web's pages follow the pointer
+-- their `:hover` / `:focus` rules live, mouseover/enter/leave/move to
+their scripts, a restyle only when a rule can change something and the
+page restyles in under 40 ms.
 
 ## Next
 

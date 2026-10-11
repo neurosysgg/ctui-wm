@@ -1914,6 +1914,50 @@ Estimate: a session each.
 
 ## Session log
 
+Session 200 (2026-10-11): **ctui-web's pages follow the pointer** (the
+user's ask: now that ctui-wm has hover, do ctui-web's CSS and JS?). They
+didn't: `:hover` / `:focus` parsed and never matched (assumed only to
+find CSS-only menus), and no mouse event but click reached a script.
+Built:
+- **The DOM's hover and focus** (dom.h `hover`, `focus`; the markup
+  state's refs, applied with the edits): `:hover` matches the pointer's
+  element and its ancestors, `:focus` the selected link's,
+  `:focus-within` its ancestors -- in sheets and in scripts'
+  `querySelector()` / `matches()` alike.
+- **A rule that shows** (display / visibility / opacity; dropdowns()'s
+  test) stays still -- never matched live -- so a CSS menu is still a
+  drop-down menu, not text shoved aside under the pointer.
+- **Restyled only when it can matter**: the cascade marks the elements
+  whose hover / focus can change what a live rule matches (any
+  compound holding the pseudo-class, nested in `:is()` / `:not()` /
+  `:has()` too, matched without the simple selectors needing it; one
+  constrained by its outer compound in `:not()` etc.; rules with no
+  declaration honoured skipped); `ctui_wm_markup_live_moved()` checks the
+  old and new chains' difference against them. Measured over saved
+  pages (a pointer sweeping every 3rd column, Tab through the links):
+  Wikipedia "Linux" 0 of 6031 moves restyle; HN 359/454 at 3 ms; LWN
+  184/487 at 2 ms; BBC News 257/360 at 12 ms; MDN 239/325 at 55 ms
+  (Tab: 11/229, was 225 before the nesting rule); GitHub's repo page
+  restyles in 0.4 s. So **a time budget**: a page whose last parse or
+  restyle took over 40 ms (`CTUI_WM_PAGE_LIVE_MS`, `p->styled_ms`)
+  isn't restyled for the pointer or focus; its scripts still hear.
+- **The mouse's events** (`ctui_wm_page_hover()`, from
+  `ctui_wm_webview_hover()`, so ctui-feeds' reader too): `mouseout` /
+  `mouseleave` (innermost first) at what it left, `mouseover` /
+  `mouseenter` (outermost first) at what it's over, `mousemove` each
+  move when heard. Beside a link on its line (node_at's nearest text)
+  is what holds the link, not the link.
+- **Runs of different spans no longer merge** in the layout (layout.c
+  `ctui_wm_markup_run_span`): a run took its last span, so a cell on an
+  unstyled `<span>` hit its paragraph -- clicks too. Screens unchanged
+  (tools/screens.py vs HEAD: web, feeds, mail, git, settings same).
+Tests: css (live selectors, a hovered cascade, the live marks), page
+(restyle or not, beside a link, the budget, events' order),
+pagescripts (a page's listeners and `:hover` in JS). `make check`
+passes; lint 0 new (an analyzer note on html.c's `st` fixed). Not done:
+`mousedown` / `mouseup` (only click is sent), `@media (hover)` stays
+"none" (on purpose: sites' one-column layout).
+
 Session 199 (2026-10-11): **QuickJS-ng taken apart, studied**
 (notes/qjs-engine.md; recon only, nothing built). The user's question:
 how is QuickJS built, can we split it ourselves and grow an engine of

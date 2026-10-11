@@ -232,6 +232,10 @@ typedef struct {
     unsigned mods;
     int x, y, button;
   } in;
+  /* how long the document's last parse or restyle took (ms): one slower
+   * than CTUI_WM_PAGE_LIVE_MS isn't restyled for the pointer or the focus
+   * moving (its events are still told) */
+  long long styled_ms;
   int restyle; /* the state changed: parsed again when next drawn
                 * (ctui_wm_page_settle()), where it is (1) or at the
                 * fragment (2: a new :target) */
@@ -499,6 +503,19 @@ int ctui_wm_page_keydown(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp);
  * (and put it back to none after) */
 void ctui_wm_page_input(CTUI_WM_PAGE *p, unsigned mods, int x, int y,
                         int button);
+/* a restyle quicker than this follows the pointer and the focus; a
+ * slower one would lag each move (GitHub's repo page restyles in 0.4 s,
+ * MDN's in 55 ms; Hacker News's, BBC News's in 3-12 ms) */
+#define CTUI_WM_PAGE_LIVE_MS 40
+
+/* the pointer at m's cell of self (the view's widget; m NULL: it left
+ * the page): :hover where it is now (markup.h's state), and when the
+ * element under it changed "mouseout" / "mouseleave" at the one it left,
+ * "mouseover" / "mouseenter" at the one it's over; "mousemove" there
+ * each time. 1 if the page waits for a restyle now (it looks otherwise:
+ * a rule of its :hover, a listener's change) */
+int ctui_wm_page_hover(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
+                       const CTUI_MOUSE_EVENT_DATA *m);
 /* the element at screen cell (row, col) of self (the view's widget), -1
  * none: a click's target, the inspector's pick */
 int ctui_wm_page_node_at(const CTUI_WM_PAGE *p, const CTUI_WIDGET *self,

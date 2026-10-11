@@ -154,6 +154,17 @@ static const struct {
      "<div id=ed contenteditable><span id=in>x</span></div>"
      "<a id=copy href=\"#\">copy</a><p id=out>-</p>"
      "<script>var ready = 1;</script>"},
+    {SITE "/hover", "text/html",
+     "<p>A page of the site's own, with words enough to be a document.</p>"
+     "<p id=out>-</p><p><span id=t>point here</span> and beside</p>"
+     "<script>const t = document.getElementById('t'), log = [];"
+     "t.onmouseover = (e) => log.push('over ' + e.target.id + ' ' +"
+     " t.matches(':hover') + ' ' + document.querySelectorAll(':hover')"
+     ".length);"
+     "t.addEventListener('mouseenter', () => log.push('enter'));"
+     "t.addEventListener('mouseleave', () => { log.push('leave');"
+     " document.getElementById('out').textContent = log.join(', '); });"
+     "</script>"},
     {SITE "/events", "text/html",
      "<p>A page of the site's own, with words enough to be a document.</p>"
      "<div id=box><a id=l href=\"/elsewhere\">go</a> "
@@ -1480,6 +1491,38 @@ static void test_events(CTUI_WM_PAGE *p) {
   ctui_wm_scripts_slot_drop(&slot);
 }
 
+/* the pointer over an element and off it: the page's listeners hear
+ * mouseover (:hover matching it and its ancestors), mouseenter,
+ * mouseleave */
+static void test_hover(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS_SLOT slot = {0};
+  open_judged(p, &slot, SITE "/hover");
+  ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
+  pump(p, &slot);
+  show(p);
+  CTUI_MOUSE_EVENT_DATA m = {.action = CTUI_MOUSE_MOTION, .button = -1};
+  int found = 0;
+  for (int i = 0; i < p->view.lines.nlines && !found; i++) {
+    for (int c = 0; c < g_w.w && !found; c++) {
+      m.row = g_w.y + i - p->view.top;
+      m.col = g_w.x + c;
+      int e = ctui_wm_page_node_at(p, &g_w, m.row, m.col);
+      const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+      const char *id = e > 0 ? ctui_wm_dom_attr(d, e, "id") : NULL;
+      found = id && !strcmp(id, "t");
+    }
+  }
+  CTUI_TEST_ASSERT(found, "the span's cell");
+  ctui_wm_page_hover(p, &g_w, &m);
+  ctui_wm_page_hover(p, &g_w, NULL);
+  pump(p, &slot);
+  show(p);
+  /* the span and its p (the tree has no html, body of its own) */
+  CTUI_TEST_ASSERT(has_line(p, "over t true 2, enter, leave"),
+                   "over, entered, left: heard, :hover matched");
+  ctui_wm_scripts_slot_drop(&slot);
+}
+
 /* the DOM's gaps (j1c): observers, the viewport and @media, computed
  * styles, the clipboard, history, <select>, the HTML...Element names */
 static void test_dom(CTUI_WM_PAGE *p) {
@@ -1809,6 +1852,7 @@ int main(void) {
   test_news(&p);
   test_suggest(&p);
   test_events(&p);
+  test_hover(&p);
   test_dom(&p);
   test_more(&p);
   test_filter_rules();

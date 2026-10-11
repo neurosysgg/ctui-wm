@@ -178,6 +178,14 @@ static const struct {
      "<input name=q> <input type=checkbox name=c> <input type=submit "
      "value=Find></form><p id=t>some text</p></div>",
      NULL},
+    /* :hover: a link's own look under the pointer, a tip that drops
+     * down */
+    {"https://a.test/hover", "text/html",
+     "<title>Hover</title><style>a:hover { text-transform: uppercase }"
+     " .tip { display: none } .has:hover .tip { display: inline }</style>"
+     "<p id=plain>plain words here</p><p><a href=x>link</a> after</p>"
+     "<p class=has>menu <span class=tip>tip text</span></p>",
+     NULL},
     {"https://a.test/notsvg", "text/html",
      "<!DOCTYPE html><html><body><svg></svg></body></html>", NULL},
 };
@@ -1322,6 +1330,82 @@ static void test_events(CTUI_WM_FETCH *fx) {
   ctui_wm_page_free(&p);
 }
 
+/* the pointer at the cell where s starts on its line (row, col of g_w),
+ * NULL if no line has it */
+static CTUI_MOUSE_EVENT_DATA *pointer_at(const CTUI_WM_PAGE *p, const char *s,
+                                         CTUI_MOUSE_EVENT_DATA *m) {
+  for (int i = 0; i < p->view.lines.nlines; i++) {
+    const char *l = vline(p, i), *at = strstr(l, s);
+    if (at) {
+      *m = (CTUI_MOUSE_EVENT_DATA){.action = CTUI_MOUSE_MOTION,
+                                   .button = -1,
+                                   .row = g_w.y + i - p->view.top,
+                                   .col = g_w.x + (int)(at - l)};
+      return m;
+    }
+  }
+  return NULL;
+}
+
+/* :hover where the pointer is: restyled only when a rule cares, the
+ * mouse's events told; a rule that shows something keeps it a drop-down */
+static void test_hover(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.reader = 0;
+  ctui_wm_page_open(&p, "https://a.test/hover");
+  settle(&p);
+  CTUI_MOUSE_EVENT_DATA m;
+  CTUI_TEST_ASSERT(pointer_at(&p, "plain", &m) &&
+                       ctui_wm_page_hover(&p, &g_w, &m) == 0 && !p.restyle,
+                   "over plain text: no rule cares, no restyle");
+  CTUI_TEST_ASSERT(pointer_at(&p, "link", &m) &&
+                       ctui_wm_page_hover(&p, &g_w, &m) == 1 && settle(&p) &&
+                       has_line(&p, "LINK after"),
+                   "over the link: a:hover's look");
+  CTUI_TEST_ASSERT(ctui_wm_page_hover(&p, &g_w, &m) == 0,
+                   "the same element again: nothing");
+  /* a page slow to restyle doesn't follow the pointer */
+  long long ms = p.styled_ms;
+  p.styled_ms = CTUI_WM_PAGE_LIVE_MS + 1;
+  CTUI_MOUSE_EVENT_DATA off;
+  CTUI_TEST_ASSERT(pointer_at(&p, "plain", &off) &&
+                       ctui_wm_page_hover(&p, &g_w, &off) == 0 && !p.restyle &&
+                       ctui_wm_page_hover(&p, &g_w, &m) == 0 && !p.restyle,
+                   "a slow page: not restyled for the pointer");
+  p.styled_ms = ms;
+  /* beside the link on its line: what holds it, not the link */
+  CTUI_TEST_ASSERT(pointer_at(&p, "after", &m) &&
+                       (m.col += 8, ctui_wm_page_hover(&p, &g_w, &m)) == 1 &&
+                       settle(&p) && has_line(&p, "link after"),
+                   "beside the link: not it");
+  CTUI_TEST_ASSERT(pointer_at(&p, "menu", &m) &&
+                       ctui_wm_page_hover(&p, &g_w, &m) == 0 &&
+                       !has_line(&p, "tip text"),
+                   "a rule that shows: still a drop-down, no restyle");
+  /* the events, as a browser tells them */
+  CTUI_WM_DOM *d = ctui_wm_markup_dom_edit(p.view.doc);
+  int a = -1;
+  for (int e = 0; (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0 && a < 0;) {
+    a = !strcmp(ctui_wm_dom_name(d, e), "a") ? e : -1;
+  }
+  ctui_wm_dom_listen(d, 0, "mouseover", ev_hear, NULL);
+  ctui_wm_dom_listen(d, 0, "mouseout", ev_hear, NULL);
+  ctui_wm_dom_listen(d, a, "mouseenter", ev_hear, NULL);
+  ctui_wm_dom_listen(d, a, "mouseleave", ev_hear, NULL);
+  g_ev[0] = '\0';
+  pointer_at(&p, "link", &m);
+  ctui_wm_page_hover(&p, &g_w, &m);
+  CTUI_TEST_ASSERT(!strcmp(g_ev, "mouseout@p mouseover@a:x mouseenter@a:x "),
+                   "onto the link: %s", g_ev);
+  g_ev[0] = '\0';
+  ctui_wm_page_hover(&p, &g_w, NULL);
+  CTUI_TEST_ASSERT(!strcmp(g_ev, "mouseout@a:x mouseleave@a:x ") && p.restyle &&
+                       settle(&p) && has_line(&p, "link after"),
+                   "off the page: %s", g_ev);
+  ctui_wm_page_free(&p);
+}
+
 static void test_post(CTUI_WM_FETCH *fx) {
   CTUI_WM_PAGE p;
   ctui_wm_page_init(&p, fx);
@@ -1947,6 +2031,7 @@ int main(void) {
   test_target(fx);
   test_edits(fx);
   test_events(fx);
+  test_hover(fx);
   test_post(fx);
   test_local(fx);
   test_files(fx);

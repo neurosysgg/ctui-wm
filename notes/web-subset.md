@@ -130,7 +130,9 @@ specificity (0,2,0) -- class-based, shallow.
    rules, at-rules skipped by block), selectors level 3 plus `:not`,
    `:is`/`:where` (type, .class, #id, [attr], [attr^=], descendant,
    `>`, `+`, `~`, :first-child, :last-child, :nth-child(an+b),
-   ::before/::after; `:hover`/`:focus`/... never match), specificity +
+   ::before/::after; `:hover`/`:focus`/... never match -- since session
+   200 they match where the pointer and the selected link are),
+   specificity +
    the cascade + `!important` + inheritance, `@media` evaluated
    against a pretend viewport, shorthands expanded (margin, padding,
    border, background, font, flex, list-style, inset, gap), `var()`
