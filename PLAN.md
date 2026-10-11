@@ -1747,6 +1747,12 @@ Also:
 
 ## Deferred and ideas (not scheduled; each its own decision)
 
+- QuickJS-ng split and rebuilt as R&D (session 199,
+  notes/qjs-engine.md): a repo of its own, q0 fork + baselines, q1 the
+  mechanical split, q2 the boundaries' headers, q3 SIMD helpers, q4
+  packed number arrays, q5 the front end. Open: the repo's name/place,
+  frozen at v0.17.0 or re-split per release.
+
 - kitty as the spec, smaller, if ever needed: the keyboard protocol's
   key codes (gen/key_constants.py) vs ctui's input parser; the fields we
   read from `ls` (no schema, only Window/Tab's as_dict).

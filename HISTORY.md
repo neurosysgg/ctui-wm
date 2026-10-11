@@ -1914,6 +1914,21 @@ Estimate: a session each.
 
 ## Session log
 
+Session 199 (2026-10-11): **QuickJS-ng taken apart, studied**
+(notes/qjs-engine.md; recon only, nothing built). The user's question:
+how is QuickJS built, can we split it ourselves and grow an engine of
+our own on it piece by piece (river on wlroots), for R&D. Found: one
+65k-line `quickjs.c`, all static; the parser emits bytecode as it
+parses (no AST), so the clean seam is the bytecode, not the parser;
+leaf intrinsics replaceable via `JS_NewContextRaw`, the base objects
+and Promise (await) not. Legal: MIT + Unicode V3, the notice kept in
+every split file. SIMD: QuickJS has none (`includes` = a generic
+equality call per 16-byte value), so bulk built-ins can win big
+against it; V8 / SpiderMonkey already JIT per CPU and hand-write SIMD
+for the same built-ins. The user's idea, packed int32 / float64 arrays
+by observation with implicit SIMD, written up (q4). Steps q0-q6, a repo
+of its own; its name, frozen-vs-re-split and q5's direction open.
+
 Later in session 198: **rich search f1** (notes/files-search.md):
 `ctui-files --search` -- formats (paths, NUL, NDJSON with `mime`,
 flags, `--fields`), `--limit`, `--sort`, `--progress`, `--hidden`,
