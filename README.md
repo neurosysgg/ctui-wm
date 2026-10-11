@@ -283,3 +283,7 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
 - `contrib/ctui-wm.service`: systemd user unit; `contrib/ctui-wm-session`:
   the plasmashell/ctui-wm switch; `contrib/ctui-wm-docs.desktop`: the
   manual's launcher entry
+
+## License
+
+MIT, see `LICENSE`, matching `ctui`.
