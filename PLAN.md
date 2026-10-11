@@ -83,8 +83,8 @@ owner, h1 ctui's widgets, h2 the apps, h3 the zone widgets, h4
 scrollbars, h5 draggable splitters; the user's four calls in: bars
 too, buttons lit, a faint hover bar in tables, h5 this round). h0-h3
 built (session 196), then h4 and h5 too: done but for the leftovers
-in notes/hover.md "Built" (not planned now). Not yet tried live by the
-user (`make install` + their reload).
+in notes/hover.md "Built" (not planned now). Tried live by the user
+("confirmed working on the easy ones", session 196).
 
 **Next feature: Mullvad in the shell** (notes/vpn.md, agreed with the
 user in session 193). v0, the service, built (session 194); v1, the
