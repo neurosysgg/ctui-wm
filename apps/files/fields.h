@@ -27,10 +27,20 @@ enum {
   CTUI_WM_FILES_F_BROKEN,
   CTUI_WM_FILES_F_EMPTY, /* a file of 0 bytes */
   CTUI_WM_FILES_F_HIDDEN,
+  /* where it is: a search's entries are named by their path from where
+   * it started ("a/b.flac"), a folder's by their own name */
+  CTUI_WM_FILES_F_PATH,  /* the entry's name as it stands: "a/b.flac" */
+  CTUI_WM_FILES_F_IN,    /* the folder part: "a" ("" in the start folder) */
+  CTUI_WM_FILES_F_DEPTH, /* 1 in the start folder itself */
   CTUI_WM_FILES_F_COUNT
 };
 
+/* records CTUI_WM_FILE: name, ext, type, hidden are the last part of
+ * its name */
 extern const CTUI_QUERY_SCHEMA ctui_wm_files_schema;
+
+/* field i's line of help (what --fields prints) */
+const char *ctui_wm_files_field_help(int field);
 
 /* a type's categories, space-separated, into out: audio image video text
  * code doc archive dir (code is text too); "" for none */

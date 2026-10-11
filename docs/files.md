@@ -16,8 +16,9 @@ the places below 50.
 |---|---|
 | ↑ ↓, j k, PgUp PgDn, Home End | move in the table |
 | Enter, →, l | open the selection (a directory: go in) |
-| ←, h, Backspace | up one directory (the one you came from stays selected) |
-| ctrl+f, `/` | filter the folder: type a [query](#filtering) (or a part of a name), Enter keeps it, Esc clears it. `/` becomes a search below the folder later; ctrl+f stays the filter |
+| ←, h, Backspace, `-` | up one directory (the one you came from stays selected); in search results: back to the folder |
+| `/` | [search](#searching) below the folder: type a query, Tab for the folder shown or home, Enter; the results take the table's place |
+| ctrl+f | filter the folder (or the results): type a [query](#filtering) (or a part of a name), Enter keeps it, Esc clears it |
 | `:` | go to a folder: type its path (it starts as the one shown), Tab completes it as zsh would (`~user`, named folders, ...), ↑↓ pick from the folders offered, Enter goes; a file's path goes to its folder with it selected |
 | `.` | hidden files on/off |
 | `s` | sort by name → size → time |
@@ -50,6 +51,53 @@ Directories always come first, whatever the sort; names sort naturally
 follows the directory: a file created, removed or renamed shows up
 within a moment (inotify). If the directory itself goes away, ctui-files
 moves up to the nearest one still there.
+
+## Searching
+
+`/` opens a query in the status line (the same queries as the
+[filter](#filtering)); Enter walks every folder below the one shown (Tab
+first: below home) and the results replace the listing as they're found,
+the header saying how far it got (`searching · 2140 folders · 37
+found`). Esc stops the walk; ⌫ (or Esc once it's done) goes back to the
+folder, its selection as it was.
+
+The results have a Folder column (where each one is, from the start);
+sort by any column. They are real files: open, mark, copy, cut, trash,
+drag them out, preview them. `o` opens the selected one's folder with it
+selected; `/` edits the query, ctrl+r runs it again (the results don't
+follow changes on disk), `.` runs it again with hidden files. Pasting,
+new folders and renaming wait for a folder (`o`). The pane shows the
+first 20 000.
+
+The walk stays on the start's drive, doesn't follow links to folders,
+and leaves out hidden files, `node_modules` and `.git` (unless the search
+starts inside one); `.` puts hidden files back. A folder it can't read
+is counted, not an error.
+
+Where the search starts: `in:music` (the folder part of the path from
+there), `depth<3` (1 = right in it), `path:*/2024/*`.
+
+### From the command line
+
+The same search, without the screen, streams its results as it finds
+them (`| head` stops it):
+
+```sh
+ctui-files --search 'ext:flac artist' ~/Music          # paths, a line each
+ctui-files --search --format=paths0 'size>1G' | xargs -0 du -h
+ctui-files --search --format=json 'age<7d' .           # a JSON object per line
+ctui-files --search --sort=-size --limit=10 'is:empty OR size>100M'
+ctui-files --fields                                    # the fields
+```
+
+Options: `--format=paths|paths0|json`, `--fields=a,b` (added to the JSON
+lines; default: those the query names), `--hidden`, `--limit=N`,
+`--sort=F[,-F]` (waits for the whole walk), `--progress` (JSON
+`{"progress":{...}}` lines), `--scope=home`. A JSON line has `path`,
+`size`, `mtime`, `mode`, `mime`, and `dir` / `link` / `broken` / `exec`
+when true; new keys may be added, none renamed. The exit status is
+grep's: 0 found, 1 nothing, 2 an error (a query's mistake says its
+column on stderr).
 
 ## Filtering
 

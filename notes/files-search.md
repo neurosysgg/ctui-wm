@@ -4,7 +4,7 @@ Session 197 (2026-10-11), the user's ask: "rich search in ctui-files
 (filters, search by mime-type, by tags for audio, maybe even content,
 etc) => based off of existing ctui-mus work?". Surveyed and planned;
 the items and their order agreed, the user's calls under "Decisions".
-f0 built in session 198 (below, "Steps").
+f0 and f1 built in session 198 (below, "Steps").
 
 ## Where it stands (surveyed, session 197)
 
@@ -425,16 +425,40 @@ What that says:
     (apps/files/fields.c: name, ext, type, mime, size, modified/age,
     is:dir/link/exec/broken/empty/hidden); what doesn't parse is the
     name's text. `/` opens it too until f1.
-- **f1, the search and its CLI** (~1.5 sessions):
-  - `ctui-files --search` with its formats, `--limit`, `--sort`,
-    `--progress`, exit codes, `--fields`.
-  - The walker and its defaults.
-  - `/` opening the query, the results in the main pane (streamed,
-    Folder column, sort, ops, "open the folder", back), scopes "this
-    folder ↓" and "home", cancel, the cap.
-  - Tests: the CLI against a scratch tree (`tools/files_testdir.py`
-    makes odd names and 2000 files) and the pane under pty_harness; a
-    screens script.
+- **f1, the search and its CLI** (built, session 198):
+  - `ctui-files --search` (apps/files/search.c): `--format=paths|
+    paths0|json` (the JSON key for the MIME type is `mime`; `type` is the
+    categories field), `--fields`, `--hidden`, `--limit`, `--sort`
+    (appended to the query as SORT BY), `--progress`, `--scope=home`,
+    grep's exit codes, the error's column on stderr; `ctui-files
+    --fields` lists the fields with a help line. Streams (`| head` ends
+    it at once); all of ~ (112k entries) in 0.3 s, `ext:flac` over ~ in
+    0.2 s.
+  - The walker: breadth first over a queue of relative paths opened from
+    the start's descriptor (no fds held per level), the start's device
+    only, symlinked folders not followed, dot entries out unless
+    `--hidden`, node_modules/.git out unless the start is inside one,
+    unreadable folders counted.
+  - The fields gained `path`, `in`, `depth`: a search's entries are
+    `CTUI_WM_FILE`s named by their path from the start, so one schema
+    serves the filter and the search (name/ext/type/hidden from the last
+    part).
+  - The pane (apps/files/ui/results.c): `/` opens the query (Tab: this
+    folder / home), the child's JSON lines become a results listing
+    (dir.h's `results`: entries named by relative path, a Folder column,
+    by name = by the last part, by folder) shown in batches every
+    120 ms, the counts in the header; everything that joins dir.path +
+    name works on them (open, copy, trash, drag, preview). Esc stops,
+    then goes back; ⌫/`-` back; `o` the result's folder with it
+    selected; ctrl+r and the jobs' reloads run it again (results don't
+    follow inotify); `.` again with hidden; paste / new folder / rename
+    refused in results; navigating anywhere forgets them. The first
+    20 000 shown. ctrl+f filters the results too.
+  - Tests: tests/files_search_test.c (the walk's defaults, every option,
+    exit codes, JSON, the child's argv and lines, the results' sorting);
+    tools/screens/files.sh's `search` case (the `nav` case's filter is
+    ctrl+f now). Not done: the chooser's footer still says "f filter"
+    for its portal filters (right as it is).
 - **f2, field providers: audio and image** (~1.5-2 sessions): plugins
   using plugins (decision 9: `uses`/`bind`, its tests); the
   `meta` slot and `plugins/meta`; the audio readers (ported and new)

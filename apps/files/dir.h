@@ -24,12 +24,21 @@ typedef struct {
   mode_t mode;
 } CTUI_WM_FILE;
 
-enum { CTUI_WM_FILES_BY_NAME, CTUI_WM_FILES_BY_SIZE, CTUI_WM_FILES_BY_TIME };
+enum {
+  CTUI_WM_FILES_BY_NAME,
+  CTUI_WM_FILES_BY_SIZE,
+  CTUI_WM_FILES_BY_TIME,
+  CTUI_WM_FILES_BY_FOLDER /* a search's results: by folder, then name */
+};
 
 typedef struct {
   char path[PATH_MAX]; /* absolute, no "." / ".." / trailing '/' */
   CTUI_WM_FILE *all;
-  int all_count;
+  int all_count, all_cap;
+  /* a search's results (search.h): the entries are named by their path
+   * from path ("a/b.flac"); by name is by the last part, folders aren't
+   * first */
+  int results;
   int *shown; /* indexes into all: what the view shows, in order */
   int shown_count;
   int hidden; /* dotfiles too */
@@ -49,6 +58,15 @@ typedef struct {
 /* reads path (made absolute and tidied) into d, keeping d's view settings;
  * 0, or -1 with d->error set (d then holds nothing, path kept) */
 int ctui_wm_files_load(CTUI_WM_FILES_DIR *d, const char *path);
+
+/* name (in the folder dirfd) into *f, the way a listing reads it: lstat,
+ * then stat through a link (broken when that fails); f->name left NULL.
+ * 0, or -1 when it's gone */
+int ctui_wm_files_stat_at(int dirfd, const char *name, CTUI_WM_FILE *f);
+
+/* f appended to d's entries (its name copied; shown grows with them):
+ * the view needs a ctui_wm_files_view() after. 0, or -1 (no memory) */
+int ctui_wm_files_add(CTUI_WM_FILES_DIR *d, const CTUI_WM_FILE *f);
 
 /* recomputes shown from all and the view settings */
 void ctui_wm_files_view(CTUI_WM_FILES_DIR *d);

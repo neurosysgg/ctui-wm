@@ -118,6 +118,11 @@ void ctui_wm_files_ui_clip_set(FILES_UI *ui, int op) {
 /* paste into this directory: the clipboard's files (nautilus', dolphin's,
  * ours), else our own last copy when the clipboard couldn't take it */
 void ctui_wm_files_ui_paste(FILES_UI *ui) {
+  if (ui->srch.active) {
+    ctui_wm_files_ui_status(ui, "not in search results: o opens a "
+                                "result's folder");
+    return;
+  }
   CTUI_WM_FILES_CLIP c = {.op = CTUI_WM_FILES_COPY};
   static const char *const want[] = {"x-special/gnome-copied-files",
                                      "text/uri-list"};
@@ -176,6 +181,11 @@ void ctui_wm_files_ui_dialog_open(FILES_UI *ui, int mode, const char *title,
 }
 
 void ctui_wm_files_ui_mkdir_ask(FILES_UI *ui) {
+  if (ui->srch.active) {
+    ctui_wm_files_ui_status(ui, "not in search results: o opens a "
+                                "result's folder");
+    return;
+  }
   ctui_entry_clear(&ui->name_entry);
   ui->dlg_text[0] = '\0';
   ui->name_entry.placeholder = "name";
@@ -184,6 +194,11 @@ void ctui_wm_files_ui_mkdir_ask(FILES_UI *ui) {
 }
 
 void ctui_wm_files_ui_rename_ask(FILES_UI *ui) {
+  if (ui->srch.active) {
+    ctui_wm_files_ui_status(ui, "not in search results: o opens a "
+                                "result's folder");
+    return;
+  }
   CTUI_WM_FILE *f = ctui_wm_files_ui_selected(ui);
   if (!f) {
     return;
@@ -243,7 +258,7 @@ void ctui_wm_files_ui_restore(FILES_UI *ui) {
   }
   ctui_wm_files_ui_paths_free(paths, n);
   ctui_wm_files_ui_marks_clear(ui);
-  ctui_wm_files_ui_go(ui, ui->dir.path, NULL);
+  ctui_wm_files_ui_refresh(ui, NULL);
   if (bad) {
     ctui_wm_files_ui_status(ui, "restored %d, %d failed: %s", ok, bad,
                             strerror(err));
@@ -369,7 +384,7 @@ static void job_end(FILES_UI *ui) {
   ctui_wm_files_job_free(&ui->job);
   char keep[sizeof ui->status];
   snprintf(keep, sizeof keep, "%s", ui->status);
-  ctui_wm_files_ui_go(ui, ui->dir.path, here && first[0] ? first : NULL);
+  ctui_wm_files_ui_refresh(ui, here && first[0] ? first : NULL);
   snprintf(ui->status, sizeof ui->status, "%s", keep);
   if (ui->quit_armed) {
     ctui_app_quit();

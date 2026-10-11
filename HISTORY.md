@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Later in session 198: **rich search f1** (notes/files-search.md):
+`ctui-files --search` -- formats (paths, NUL, NDJSON with `mime`,
+flags, `--fields`), `--limit`, `--sort`, `--progress`, `--hidden`,
+`--scope=home`, grep's exit codes, `ctui-files --fields` -- over a
+breadth-first walker (the start's fd, its device, no symlinked folders,
+no dot entries / node_modules / .git by default, unreadable folders
+counted): all of ~ in 0.3 s (112k entries), `| head` ends it at once.
+The pane: `/` (Tab: home) runs it as a child, its lines become a results
+listing (entries named by relative path, so open / copy / trash / drag /
+preview work unchanged; a Folder column; Esc stops then goes back, ⌫,
+`o` the result's folder, ctrl+r again, `.` with hidden files). Found on
+the way: the io watch on the table's widget handed the callback the
+table instead of the UI state (the thumbnailer's pattern uses a widget
+whose data is the UI), `ctui_timer_cancel(NULL)` segfaults, and an
+empty query segfaulted the command (`ctui_buf_printf` of "" allocates
+nothing) -- each fixed, the last with a test. tests/files_search_test.c
+36; the screens' `search` case.
+
 Session 198 (2026-10-11): **rich search f0, the groundwork**
 (notes/files-search.md). The user's calls on session 197's plan, from a
 review of it:

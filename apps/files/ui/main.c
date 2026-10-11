@@ -44,6 +44,9 @@ static void usage(FILE *f) {
           "       ctui-files --chooser=open|open-multiple|dir|save|save-files"
           "\n                  [--title=T] [--accept=L] [--name=N] "
           "[--filter=SPEC]... [--chooser-out=FILE] [DIR]\n"
+          "       ctui-files --search [OPTIONS] QUERY [DIR...]  (--search "
+          "--help)\n"
+          "       ctui-files --fields\n"
           "A file manager: the directory (default: the current one) as a "
           "table,\na preview of the selection, places on the left; a "
           "FILE opens its folder\nwith it selected. See docs/files.md.\n");
@@ -78,6 +81,15 @@ static void ui_init(FILES_UI *ui) {
   ui->columns[1] =
       (CTUI_TABLE_COLUMN){.title = "Size", .width = 7, .align_right = 1};
   ui->columns[2] = (CTUI_TABLE_COLUMN){.title = "Modified", .width = 12};
+  ui->rcolumns[0] = (CTUI_TABLE_COLUMN){.title = "Name"};
+  ui->rcolumns[1] = (CTUI_TABLE_COLUMN){.title = "Folder"};
+  ui->rcolumns[2] = ui->columns[1];
+  ui->rcolumns[3] = ui->columns[2];
+  ui->srch.entry = (CTUI_ENTRY){.buf = ui->srch.query,
+                                .cap = sizeof ui->srch.query,
+                                .placeholder = "search: words, ext:flac, "
+                                               "size>10M, age<7d, ..."};
+  ui->srch.fd = -1;
   ui->table = (CTUI_TABLE){.columns = ui->columns,
                            .column_count = 3,
                            .header = 1,
@@ -112,6 +124,13 @@ int main(int argc, char **argv) {
   ui_init(ui);
   if (argc == 5 && !strcmp(argv[1], "--thumb")) {
     return thumb_child(argv);
+  }
+  /* the search as a command: no terminal, nothing of the screen */
+  if (argc > 1 && !strcmp(argv[1], "--search")) {
+    return ctui_wm_files_search_main(argc - 1, argv + 1, stdout, stderr);
+  }
+  if (argc == 2 && !strcmp(argv[1], "--fields")) {
+    return ctui_wm_files_fields_main(stdout);
   }
   if (ctui_wm_appshell_init(&ui->sh, "files", &argc, argv) != 0) {
     return 2;
@@ -271,6 +290,7 @@ int main(int argc, char **argv) {
   ctui_app_run(&ui->app, screen, 0);
 
   ctui_wm_files_dnd_enable(&ui->dnd, 0);
+  ctui_wm_files_ui_search_free(ui);
   ctui_wm_files_ui_arc_cleanup(ui);
   ctui_wm_zcomp_stop(&ui->go.z);
   if (ui->go.l_ready) {

@@ -174,13 +174,21 @@ static int table_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
     ctui_wm_files_ui_mark_all(ui);
     return 1;
   case '/':
-  case 0x06: /* ctrl+f: the folder's filter (/ becomes the search, f1) */
+    ctui_wm_files_ui_search_open(ui);
+    return 1;
+  case 0x06: /* ctrl+f: the folder's (or the results') filter */
     ui->focus = FOCUS_FILTER;
     ui->filter.cursor = strlen(ui->dir.filter);
     return 1;
   case '.':
     ui->dir.hidden = !ui->dir.hidden;
-    ctui_wm_files_ui_review(ui);
+    if (ui->srch.active) {
+      /* the walk itself leaves dot entries out: run again */
+      ui->srch.folder.hidden = ui->dir.hidden;
+      ctui_wm_files_ui_search_start(ui);
+    } else {
+      ctui_wm_files_ui_review(ui);
+    }
     ctui_wm_files_ui_status(ui, ui->dir.hidden ? "showing hidden files"
                                                : "hiding hidden files");
     return 1;
@@ -207,8 +215,16 @@ static int table_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
     ctui_wm_files_ui_git_here(ui);
     return 1;
   case 0x12: /* ctrl+r */
-    ctui_wm_files_ui_go(ui, ui->dir.path, NULL);
-    ctui_wm_files_ui_status(ui, "reloaded");
+    ctui_wm_files_ui_refresh(ui, NULL);
+    if (!ui->srch.active) {
+      ctui_wm_files_ui_status(ui, "reloaded");
+    }
+    return 1;
+  case 'o':
+    ctui_wm_files_ui_search_reveal(ui);
+    return 1;
+  case '-':
+    ctui_wm_files_ui_go_up(ui);
     return 1;
   case 'j':
   case 'k': {
@@ -252,7 +268,8 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int quit = kp->type == CTUI_KEY_CHAR &&
              (kp->ch == 0x03
                   ? ui->focus != FOCUS_TABLE || !ctui_wm_files_ui_selected(ui)
-                  : kp->ch == 'q' && ui->focus != FOCUS_FILTER);
+                  : kp->ch == 'q' && ui->focus != FOCUS_FILTER &&
+                        ui->focus != FOCUS_SEARCH);
   if (quit && ui->job.from_child >= 0 && !ui->quit_armed) {
     ui->quit_armed = 1;
     ctui_wm_files_ui_status(ui, "%s is still running: q again stops it",
@@ -270,6 +287,9 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   ui->quit_armed = 0;
   if (ui->focus == FOCUS_FILTER) {
     return filter_key(ui, kp);
+  }
+  if (ui->focus == FOCUS_SEARCH) {
+    return ctui_wm_files_ui_search_key(ui, kp);
   }
   if (ui->focus == FOCUS_NAME) {
     if (kp->type == CTUI_KEY_ENTER) {
@@ -345,6 +365,14 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     if (ctui_wm_files_marked(&ui->dir)) {
       ctui_wm_files_ui_marks_clear(ui);
+      return 1;
+    }
+    if (ui->srch.running) {
+      ctui_wm_files_ui_search_stop(ui);
+      return 1;
+    }
+    if (ui->srch.active && ui->focus == FOCUS_TABLE) {
+      ctui_wm_files_ui_search_back(ui);
       return 1;
     }
     if (ui->focus != FOCUS_TABLE) {
@@ -534,9 +562,13 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     int what = ctui_table_mouse(&ui->table, &ui->table_w, m);
     if (what == CTUI_TABLE_SORT) {
-      ui->dir.sort = ui->table.sort_col == 1   ? CTUI_WM_FILES_BY_SIZE
-                     : ui->table.sort_col == 2 ? CTUI_WM_FILES_BY_TIME
-                                               : CTUI_WM_FILES_BY_NAME;
+      /* the results have Folder second */
+      int col = ui->table.sort_col - (ui->dir.results && ui->table.sort_col);
+      ui->dir.sort = ui->dir.results && ui->table.sort_col == 1
+                         ? CTUI_WM_FILES_BY_FOLDER
+                     : col == 1 ? CTUI_WM_FILES_BY_SIZE
+                     : col == 2 ? CTUI_WM_FILES_BY_TIME
+                                : CTUI_WM_FILES_BY_NAME;
       ui->dir.desc = ui->table.sort_desc;
       ctui_wm_files_ui_review(ui);
     } else if (what == CTUI_TABLE_ACTIVATE) {

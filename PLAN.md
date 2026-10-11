@@ -75,16 +75,18 @@ Session 196: its popup in cards (servers per city, a search, the keys).
 Session 197: rich search in ctui-files planned (notes/files-search.md).
 Session 198: its f0 -- globs2 parsed once (134 -> 0.98 us a lookup),
 ctui's query engine (`ctui/src/query/`), ctrl+f's filter taking
-queries, ctui-mus onto the engine.
+queries, ctui-mus onto the engine; then f1 -- `ctui-files --search`
+and `/`'s results pane.
 
 ## Next
 
-**Next: rich search f1** (notes/files-search.md): `ctui-files
---search` (paths / NUL / NDJSON, `--limit`, `--sort`, `--progress`,
-grep's exit codes, `--fields`), the walker and its defaults, `/` as
-the recursive search with its results in the main pane (`/` stops
-opening the filter; the hints and the chooser's footer change with
-it), scopes "this folder" and "home". f0 is built (session 198).
+**Next: rich search f2** (notes/files-search.md): plugins using plugins
+(decision 9: `uses` / `bind` in the loader, its tests), the `meta` slot
+and `plugins/meta` -- the audio tag readers (ported from ctui-mus and
+FLAC / Ogg comments written plainly) and the image provider over pix,
+each with a fuzz target; their fields in the query, the columns, the
+preview's fields card, `ctui-files --meta`. f0 and f1 are built
+(session 198).
 
 **Next: hover, pointers and scrollbars across the apps and widgets**
 (the user, session 196: "anything that makes sense to have a distinct
@@ -1637,7 +1639,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   `plugins/meta`. Steps f0-f5 in order; content search deferred until
   needed (the user's calls, "Decisions"). f0 built (session 198:
   globs2 once, ctui's `query/`, ctrl+f's query filter, ctui-mus onto
-  it); next f1, the search and its CLI. Then f6: an index of our own
+  it); f1 too (`ctui-files --search`, `/` and the results pane); next
+  f2, the field providers. Then f6: an index of our own
   (sectioned JSON parsed only where a query looks, arbitrary tags in
   xattrs, no plocate). Its three risks (updating a ~50 MB file,
   concurrent writers, JSON as a costume) are the user's to think

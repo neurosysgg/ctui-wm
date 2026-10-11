@@ -7,13 +7,14 @@ c(){ printf "%b" "$1"; }
 typeset -A C
 W="wait:0.3"
 C[start]="wait:1.2,dump"
-C[nav]="wait:1.2,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:ENTER,$W,dump,key:DOWN,key:DOWN,$W,dump,key:.,$W,dump,key:s,$W,dump,key:S,$W,dump,key:/,key:a,key:1,$W,dump,key:ENTER,$W,key:ESC,$W,dump,key:LEFT,$W,dump"
+C[nav]="wait:1.2,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:ENTER,$W,dump,key:DOWN,key:DOWN,$W,dump,key:.,$W,dump,key:s,$W,dump,key:S,$W,dump,key:$(c '\x06'),key:a,key:1,$W,dump,key:ENTER,$W,key:ESC,$W,dump,key:LEFT,$W,dump"
 C[marks]="wait:1.2,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:ENTER,$W,key:SPACE,key:SPACE,$W,dump,key:$(c '\x01'),$W,dump,key:$(c '\x01'),$W,dump"
 C[ops]="wait:1.2,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:ENTER,$W,key:DOWN,key:DOWN,key:DOWN,key:y,$W,dump,key:LEFT,$W,key:UP,key:UP,key:UP,key:UP,key:ENTER,$W,key:p,wait:1,dump,key:r,$W,dump,key:ESC,$W,key:n,$W,key:z,key:z,key:ENTER,wait:0.6,dump,key:D,$W,dump,key:ESC,$W,key:d,wait:0.8,dump"
 C[tabs]="wait:1.2,key:$(c '\x14'),$W,key:DOWN,key:ENTER,$W,dump,key:[,$W,dump,key:],$W,key:$(c '\x17'),$W,dump"
 C[goto]="wait:1.2,key::,wait:0.6,dump,key:ESC,$W,dump"
 C[preview]="wait:1.2,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:ENTER,$W,key:DOWN,key:DOWN,wait:0.6,dump,key:DOWN,wait:0.6,dump,key:TAB,$W,dump,key:TAB,$W,dump,key:TAB,$W,dump"
 C[archive]="wait:1.2,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,key:DOWN,wait:0.3,key:ENTER,wait:2,dump,key:ENTER,wait:1,dump,key:DOWN,wait:0.6,dump,key:LEFT,wait:0.6,key:LEFT,wait:1,dump"
+C[search]="wait:1.2,key:/,$W,dump,key:t,key:x,key:t,key:SPACE,key:-,key:i,key:s,key::,key:e,key:m,key:p,key:t,key:y,key:ENTER,wait:1,dump,key:DOWN,key:$(c '\x06'),key:r,$W,dump,key:ESC,$W,key:o,$W,dump,key:/,key:ENTER,wait:1,key:$(c '\x7f'),$W,dump"
 C[resize]="wait:1.2,resize:24x60,wait:0.6,dump,resize:40x140,wait:0.6,dump"
 C[mouse]="wait:1.2,key:${E}[<0;40;6M,key:${E}[<0;40;6m,$W,dump,key:${E}[<0;40;6M,key:${E}[<0;40;6m,wait:0.6,dump,key:${E}[<65;40;8M,$W,dump,key:${E}[<0;5;6M,key:${E}[<0;5;6m,wait:0.6,dump"
 for k in ${=ONLY:-${(k)C}}; do

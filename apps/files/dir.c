@@ -82,7 +82,7 @@ static void free_entries(CTUI_WM_FILES_DIR *d) {
   free(d->shown);
   d->all = NULL;
   d->shown = NULL;
-  d->all_count = d->shown_count = 0;
+  d->all_count = d->shown_count = d->all_cap = 0;
 }
 
 void ctui_wm_files_free(CTUI_WM_FILES_DIR *d) { free_entries(d); }
@@ -123,33 +123,44 @@ int ctui_wm_files_load(CTUI_WM_FILES_DIR *d, const char *path) {
       cap *= 2;
     }
     CTUI_WM_FILE *f = &d->all[d->all_count];
-    *f = (CTUI_WM_FILE){.name = strdup(de->d_name)};
-    struct stat st;
-    if (!f->name || fstatat(fd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
-      free(f->name); /* gone meanwhile */
+    if (ctui_wm_files_stat_at(fd, de->d_name, f) != 0) {
+      continue; /* gone meanwhile */
+    }
+    f->name = strdup(de->d_name);
+    if (!f->name) {
       continue;
     }
-    if (S_ISLNK(st.st_mode)) {
-      f->is_link = 1;
-      struct stat to;
-      if (fstatat(fd, de->d_name, &to, 0) == 0) {
-        st = to;
-      } else {
-        f->broken = 1;
-      }
-    }
-    f->is_dir = S_ISDIR(st.st_mode);
-    f->exec = S_ISREG(st.st_mode) && (st.st_mode & 0111);
-    f->size = (long long)st.st_size;
-    f->mtime = st.st_mtime;
-    f->mode = st.st_mode;
     d->all_count++;
   }
   closedir(dir);
+  d->all_cap = d->all ? cap : 0;
   d->shown = malloc(((size_t)d->all_count + 1) * sizeof *d->shown);
   ctui_logf(E_INF, "[CTUI_WM:FILES] - read %s: %d entries @ tick %d\n", tidy,
             d->all_count, ctui_tick_advance());
   ctui_wm_files_view(d);
+  return 0;
+}
+
+int ctui_wm_files_stat_at(int dirfd, const char *name, CTUI_WM_FILE *f) {
+  *f = (CTUI_WM_FILE){0};
+  struct stat st;
+  if (fstatat(dirfd, name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+    return -1;
+  }
+  if (S_ISLNK(st.st_mode)) {
+    f->is_link = 1;
+    struct stat to;
+    if (fstatat(dirfd, name, &to, 0) == 0) {
+      st = to;
+    } else {
+      f->broken = 1;
+    }
+  }
+  f->is_dir = S_ISDIR(st.st_mode);
+  f->exec = S_ISREG(st.st_mode) && (st.st_mode & 0111);
+  f->size = (long long)st.st_size;
+  f->mtime = st.st_mtime;
+  f->mode = st.st_mode;
   return 0;
 }
 
@@ -220,11 +231,33 @@ int ctui_wm_files_natcmp(const char *a, const char *b) {
 }
 
 /* qsort_r's: d the directory being sorted */
+/* a search's result: its last part, and its folder's length */
+static const char *base_of(const char *name, size_t *folder) {
+  const char *slash = strrchr(name, '/');
+  *folder = slash ? (size_t)(slash - name) : 0;
+  return slash ? slash + 1 : name;
+}
+
+/* two results by name then folder (or folder then name) */
+static int results_cmp(const CTUI_WM_FILE *a, const CTUI_WM_FILE *b,
+                       int folder_first) {
+  size_t fa, fb;
+  const char *ba = base_of(a->name, &fa), *bb = base_of(b->name, &fb);
+  char da[PATH_MAX], db[PATH_MAX];
+  snprintf(da, sizeof da, "%.*s", (int)fa, a->name);
+  snprintf(db, sizeof db, "%.*s", (int)fb, b->name);
+  int byname = ctui_wm_files_natcmp(ba, bb);
+  int byfolder = ctui_wm_files_natcmp(da, db);
+  int c = folder_first ? (byfolder ? byfolder : byname)
+                       : (byname ? byname : byfolder);
+  return c ? c : strcmp(a->name, b->name);
+}
+
 static int cmp(const void *pa, const void *pb, void *d) {
   const CTUI_WM_FILES_DIR *dir = d;
   const CTUI_WM_FILE *a = &dir->all[*(const int *)pa];
   const CTUI_WM_FILE *b = &dir->all[*(const int *)pb];
-  if (a->is_dir != b->is_dir) {
+  if (a->is_dir != b->is_dir && !dir->results) {
     return a->is_dir ? -1 : 1; /* directories first, either way */
   }
   int c = 0;
@@ -236,14 +269,43 @@ static int cmp(const void *pa, const void *pb, void *d) {
   if (c) {
     return dir->desc ? -c : c;
   }
-  if (dir->sort == CTUI_WM_FILES_BY_NAME && dir->desc) {
+  if ((dir->sort == CTUI_WM_FILES_BY_NAME ||
+       dir->sort == CTUI_WM_FILES_BY_FOLDER) &&
+      dir->desc) {
     const CTUI_WM_FILE *t = a;
     a = b;
     b = t;
   }
+  if (dir->results) {
+    return results_cmp(a, b, dir->sort == CTUI_WM_FILES_BY_FOLDER);
+  }
   /* ties by name, A to Z whichever way the key goes */
   c = ctui_wm_files_natcmp(a->name, b->name);
   return c ? c : strcmp(a->name, b->name);
+}
+
+int ctui_wm_files_add(CTUI_WM_FILES_DIR *d, const CTUI_WM_FILE *f) {
+  if (d->all_count == d->all_cap) {
+    int cap = d->all_cap ? d->all_cap * 2 : 256;
+    CTUI_WM_FILE *all = realloc(d->all, (size_t)cap * sizeof *all);
+    if (!all) {
+      return -1;
+    }
+    d->all = all;
+    int *shown = realloc(d->shown, ((size_t)cap + 1) * sizeof *shown);
+    if (!shown) {
+      return -1;
+    }
+    d->shown = shown;
+    d->all_cap = cap;
+  }
+  d->all[d->all_count] = *f;
+  d->all[d->all_count].name = strdup(f->name);
+  if (!d->all[d->all_count].name) {
+    return -1;
+  }
+  d->all_count++;
+  return 0;
 }
 
 void ctui_wm_files_view(CTUI_WM_FILES_DIR *d) {

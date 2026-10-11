@@ -10,10 +10,12 @@
 #include "chooser.h"
 #include "dir.h"
 #include "dnd.h"
+#include "fields.h"
 #include "goto.h"
 #include "ops.h"
 #include "places.h"
 #include "preview.h"
+#include "search.h"
 #include "thumb.h"
 
 #include "app/appshell.h"
@@ -39,7 +41,14 @@
 #include <stddef.h>
 #include <sys/types.h>
 
-enum { FOCUS_TABLE, FOCUS_PREVIEW, FOCUS_PLACES, FOCUS_FILTER, FOCUS_NAME };
+enum {
+  FOCUS_TABLE,
+  FOCUS_PREVIEW,
+  FOCUS_PLACES,
+  FOCUS_FILTER,
+  FOCUS_NAME,
+  FOCUS_SEARCH /* the search's query (results.c) */
+};
 
 /* the dialog: one at a time, for a new folder, a rename, a confirm, a
  * job's progress or its conflict */
@@ -103,6 +112,28 @@ typedef struct {
 
 #define CHOOSER_FILTERS 16
 
+/* the search (results.c): its query, the results shown in dir and the
+ * folder they replaced, the child walking */
+typedef struct {
+  int active;  /* dir holds results */
+  int running; /* the child is walking */
+  int scope;   /* 0 the folder shown, 1 home */
+  char query[1024];
+  CTUI_ENTRY entry;
+  char root[PATH_MAX];
+  CTUI_WM_FILES_DIR folder; /* the listing the results replaced */
+  int folder_sel, folder_scroll;
+  pid_t pid;
+  int fd;
+  CTUI_IO_WATCH *watch;
+  char buf[PATH_MAX * 2 + 1024]; /* a line being read */
+  size_t len;
+  CTUI_WM_FILES_WALK_STATS st;
+  long long started, took; /* ms */
+  int capped;              /* more than the pane shows */
+  CTUI_TIMER *timer;       /* the view redone after a batch */
+} FILES_UI_SEARCH;
+
 /* the screen's whole state: one, made in main(), handed to every function
  * here as `ui` (callbacks find it in their widget's userdata, the table's
  * or the hub connection's) */
@@ -114,12 +145,13 @@ typedef struct {
   CTUI_TABS_ITEM place_items[CTUI_WM_FILES_PLACES_MAX];
   CTUI_TABS side;
   CTUI_TABLE_COLUMN columns[3];
+  CTUI_TABLE_COLUMN rcolumns[4]; /* the results': Name Folder Size Modified */
   CTUI_TABLE table;
   CTUI_TEXTVIEW text;
   /* a markdown or HTML file's preview, drawn instead of text */
   CTUI_WM_MARKUP_VIEW md;
   CTUI_WM_FILES_PREVIEW pv;
-  char pv_name[256];
+  char pv_name[PATH_MAX];
   /* the preview's picture (in kitty): a PNG kitty loads itself -- the
    * file, or its thumbnail from the freedesktop cache, made in a child
    * when missing (thumb.h), one at a time */
@@ -137,6 +169,7 @@ typedef struct {
   const CTUI_WM_PIX_OPS *pix;
   int pix_tried;
   CTUI_ENTRY filter;
+  FILES_UI_SEARCH srch;
   int focus; /* FOCUS_* */
   char status[512];
   char home[PATH_MAX];
@@ -313,6 +346,24 @@ void ctui_wm_files_ui_choose_filter_next(FILES_UI *ui);
 void ctui_wm_files_ui_choose_accept(FILES_UI *ui);
 int ctui_wm_files_ui_on_choose_message(CTUI_WM_HUBCONN *conn,
                                        const CTUI_JSON *msg);
+
+/* results.c: the search's results in the main pane */
+void ctui_wm_files_ui_search_open(FILES_UI *ui);
+int ctui_wm_files_ui_search_key(FILES_UI *ui,
+                                const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_files_ui_search_start(FILES_UI *ui);
+void ctui_wm_files_ui_search_stop(FILES_UI *ui);
+/* back to the folder the results replaced */
+void ctui_wm_files_ui_search_back(FILES_UI *ui);
+/* going elsewhere: the results and their folder forgotten */
+void ctui_wm_files_ui_search_drop(FILES_UI *ui);
+/* what's shown read again: the folder, or the search run again */
+void ctui_wm_files_ui_refresh(FILES_UI *ui, const char *select);
+/* the selected result's folder, with it selected */
+void ctui_wm_files_ui_search_reveal(FILES_UI *ui);
+void ctui_wm_files_ui_search_title(FILES_UI *ui, char *out, size_t cap);
+void ctui_wm_files_ui_search_counts(FILES_UI *ui, char *out, size_t cap);
+void ctui_wm_files_ui_search_free(FILES_UI *ui);
 
 /* draw.c: layout and drawing; makes the widgets */
 void ctui_wm_files_ui_widgets_make(FILES_UI *ui);

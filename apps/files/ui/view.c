@@ -291,6 +291,9 @@ static void thumb_start(FILES_UI *ui, const char *path, int kind,
 
 void ctui_wm_files_ui_table_sync(FILES_UI *ui) {
   ui->columns[2].title = ctui_wm_files_ui_in_trash(ui) ? "Deleted" : "Modified";
+  int r = ui->dir.results;
+  ui->table.columns = r ? ui->rcolumns : ui->columns;
+  ui->table.column_count = r ? 4 : 3;
   free(ui->marks);
   ui->marks = calloc((size_t)ui->dir.shown_count + 1, 1);
   for (int i = 0; ui->marks && i < ui->dir.shown_count; i++) {
@@ -298,8 +301,9 @@ void ctui_wm_files_ui_table_sync(FILES_UI *ui) {
   }
   ui->table.marks = ui->marks;
   ui->table.count = ui->dir.shown_count;
-  ui->table.sort_col = ui->dir.sort == CTUI_WM_FILES_BY_SIZE   ? 1
-                       : ui->dir.sort == CTUI_WM_FILES_BY_TIME ? 2
+  ui->table.sort_col = ui->dir.sort == CTUI_WM_FILES_BY_FOLDER ? 1
+                       : ui->dir.sort == CTUI_WM_FILES_BY_SIZE ? 1 + r
+                       : ui->dir.sort == CTUI_WM_FILES_BY_TIME ? 2 + r
                                                                : 0;
   ui->table.sort_desc = ui->dir.desc;
   ctui_table_select(&ui->table, ui->table.selected);
@@ -309,7 +313,7 @@ void ctui_wm_files_ui_table_sync(FILES_UI *ui) {
  * the same name where it's still shown */
 void ctui_wm_files_ui_review(FILES_UI *ui) {
   CTUI_WM_FILE *f = ctui_wm_files_ui_selected(ui);
-  char keep[256] = "";
+  char keep[PATH_MAX] = "";
   if (f) {
     snprintf(keep, sizeof keep, "%s", f->name);
   }
@@ -411,6 +415,7 @@ int ctui_wm_files_ui_go(FILES_UI *ui, const char *path, const char *select) {
 /* next becomes the directory shown (a trash's files/: trash) */
 void ctui_wm_files_ui_show(FILES_UI *ui, CTUI_WM_FILES_DIR *nextp,
                            const char *select, const char *trash) {
+  ctui_wm_files_ui_search_drop(ui);
   CTUI_WM_FILES_DIR next = *nextp;
   int same = strcmp(next.path, ui->dir.path) == 0;
   if (same) { /* a reload keeps the filter and the marks */
@@ -438,6 +443,10 @@ void ctui_wm_files_ui_show(FILES_UI *ui, CTUI_WM_FILES_DIR *nextp,
 }
 
 void ctui_wm_files_ui_go_up(FILES_UI *ui) {
+  if (ui->srch.active) {
+    ctui_wm_files_ui_search_back(ui);
+    return;
+  }
   if (in_archive(ui)) {
     ctui_wm_files_ui_arc_up(ui);
     return;
@@ -460,8 +469,8 @@ static int reload_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)ev;
   ctui_timer_cancel(ui->reload);
   ui->reload = NULL;
-  if (in_archive(ui)) {
-    return 1; /* a change on disk from before it opened */
+  if (in_archive(ui) || ui->srch.active) {
+    return 1; /* from before it opened; results don't follow (ctrl+r) */
   }
   CTUI_WM_FILE *f = ctui_wm_files_ui_selected(ui);
   char keep[256] = "";

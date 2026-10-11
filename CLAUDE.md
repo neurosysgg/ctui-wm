@@ -64,7 +64,7 @@ scrollbars across the apps and widgets (h0-h5, nothing built, session
 types, sizes, dates and per-kind fields -- audio tags, EXIF, ...;
 recursive, a streaming `ctui-files --search` CLI, ctui-mus's query
 engine moved to ctui; f0-f5, then f6 an index of our own with arbitrary
-tags; session 197; f0 built in 198: ctui's `src/query/`, ctrl+f).
+tags; session 197; f0-f1 built in 198: ctui's `src/query/`, ctrl+f, `/` and `ctui-files --search`).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,

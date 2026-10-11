@@ -26,7 +26,34 @@ static const CTUI_QUERY_FIELD FIELDS[CTUI_WM_FILES_F_COUNT] = {
     [CTUI_WM_FILES_F_BROKEN] = {"broken", CTUI_QUERY_FLAG, 0, 0, 0},
     [CTUI_WM_FILES_F_EMPTY] = {"empty", CTUI_QUERY_FLAG, 0, 0, 0},
     [CTUI_WM_FILES_F_HIDDEN] = {"hidden", CTUI_QUERY_FLAG, 0, 0, 0},
+    [CTUI_WM_FILES_F_PATH] = {"path", CTUI_QUERY_TEXT, 0, 0, 0},
+    [CTUI_WM_FILES_F_IN] = {"in", CTUI_QUERY_TEXT, 0, 0, 0},
+    [CTUI_WM_FILES_F_DEPTH] = {"depth", CTUI_QUERY_NUMBER, 0, 0, 0},
 };
+
+static const char *const HELP[CTUI_WM_FILES_F_COUNT] = {
+    [CTUI_WM_FILES_F_NAME] = "the name (bare words look here)",
+    [CTUI_WM_FILES_F_EXT] = "the suffix after the last dot: ext:flac,mp3",
+    [CTUI_WM_FILES_F_TYPE] =
+        "audio image video text code doc archive dir, by the name",
+    [CTUI_WM_FILES_F_MIME] = "the MIME type by the name: mime:image/*",
+    [CTUI_WM_FILES_F_SIZE] = "bytes: size>10M, size:1M..50M (K M G T, 1024s)",
+    [CTUI_WM_FILES_F_MODIFIED] = "a date: modified>2026-01, modified:2025",
+    [CTUI_WM_FILES_F_AGE] = "since modified: age<7d (s m h d w mo y)",
+    [CTUI_WM_FILES_F_DIR] = "a folder (or a link to one): is:dir",
+    [CTUI_WM_FILES_F_LINK] = "a symbolic link: is:link",
+    [CTUI_WM_FILES_F_EXEC] = "a file someone may run: is:exec",
+    [CTUI_WM_FILES_F_BROKEN] = "a link to nothing: is:broken",
+    [CTUI_WM_FILES_F_EMPTY] = "a file of 0 bytes: is:empty",
+    [CTUI_WM_FILES_F_HIDDEN] = "a name starting with a dot: is:hidden",
+    [CTUI_WM_FILES_F_PATH] = "the path from where the search starts",
+    [CTUI_WM_FILES_F_IN] = "the folder it's in, from there: in:music",
+    [CTUI_WM_FILES_F_DEPTH] = "folders below the start: depth<3 (1 = in it)",
+};
+
+const char *ctui_wm_files_field_help(int field) {
+  return field >= 0 && field < CTUI_WM_FILES_F_COUNT ? HELP[field] : "";
+}
 
 /* the types that are code (text too), documents and archives, as globs
  * over the MIME type; audio, image, video and text are its major type */
@@ -124,10 +151,16 @@ void ctui_wm_files_categories(const char *mime, char *out, size_t cap) {
   }
 }
 
+/* the last part of a name ("a/b.flac" -> "b.flac") */
+static const char *base_of(const char *name) {
+  const char *slash = strrchr(name, '/');
+  return slash ? slash + 1 : name;
+}
+
 static void mime_of(const CTUI_WM_FILE *f, char *out, size_t cap) {
   if (f->is_dir) {
     snprintf(out, cap, "inode/directory");
-  } else if (ctui_wm_mime_type_of_name(f->name, out, cap) != 0) {
+  } else if (ctui_wm_mime_type_of_name(base_of(f->name), out, cap) != 0) {
     snprintf(out, cap, "application/octet-stream");
   }
 }
@@ -136,14 +169,15 @@ static void get(const void *record, int field, CTUI_QUERY_VALUE *v, char *buf,
                 size_t cap, void *ud) {
   (void)ud;
   const CTUI_WM_FILE *f = record;
+  const char *base = base_of(f->name);
   v->has = 1;
   switch (field) {
   case CTUI_WM_FILES_F_NAME:
-    v->s = f->name;
+    v->s = base;
     break;
   case CTUI_WM_FILES_F_EXT: {
-    const char *dot = f->is_dir ? NULL : strrchr(f->name, '.');
-    v->s = dot && dot != f->name ? dot + 1 : "";
+    const char *dot = f->is_dir ? NULL : strrchr(base, '.');
+    v->s = dot && dot != base ? dot + 1 : "";
     break;
   }
   case CTUI_WM_FILES_F_TYPE: {
@@ -180,7 +214,21 @@ static void get(const void *record, int field, CTUI_QUERY_VALUE *v, char *buf,
     v->n = !f->is_dir && !f->broken && f->size == 0;
     break;
   case CTUI_WM_FILES_F_HIDDEN:
-    v->n = f->name[0] == '.';
+    v->n = base[0] == '.';
+    break;
+  case CTUI_WM_FILES_F_PATH:
+    v->s = f->name;
+    break;
+  case CTUI_WM_FILES_F_IN:
+    snprintf(buf, cap, "%.*s", (int)(base > f->name ? base - f->name - 1 : 0),
+             f->name);
+    v->s = buf;
+    break;
+  case CTUI_WM_FILES_F_DEPTH:
+    v->n = 1;
+    for (const char *c = f->name; *c; c++) {
+      v->n += *c == '/';
+    }
     break;
   default:
     v->has = 0;
