@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-11, session 195)
+## State (2026-10-11, session 196)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -75,13 +75,18 @@ Session 196: its popup in cards (servers per city, a search, the keys).
 
 ## Next
 
+**Next: hover, pointers and scrollbars across the apps and widgets**
+(the user, session 196: "anything that makes sense to have a distinct
+pointer for throughout our apps/widgets or any sort of feedback on
+hover"; ctui's core has what it takes). Survey and plan first.
+
 **Next feature: Mullvad in the shell** (notes/vpn.md, agreed with the
 user in session 193). v0, the service, built (session 194); v1, the
 `vpn` widget, built and tried live by the user on DP-1 against the real
 daemon (session 195: the shield in the look, the popup, the countries;
 session 196: the popup in cards, a Connect button, countries and cities
-opening to their servers, a search, hover and the keys, a scrollbar --
-not yet tried live by the user).
+opening to their servers, a search, hover and the keys, a scrollbar;
+confirmed by the user, committed).
 v2 under way: the widget is in the user's top bars, the daemon disabled
 at boot (session 195, by the user). **Next: measure it** after their
 next reboot (`tools/memprobe.py snapshot`; the daemon was ~125 MB RSS,
@@ -1491,16 +1496,18 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   their order, then the rest of the pile.
 
 - **ctui-web picture speed** (session 142, notes/image-perf.md
-  "Proposed steps"; p1-p3 built, session 147): p1-p3 small (JPEG at turbojpeg's fast
+  "Proposed steps"; p1-p3 built, session 147; p4's coalesced draws
+  built in session 144, its "box already sized" skip not): p1-p3 small (JPEG at turbojpeg's fast
   factors, a separable fixed-point resampler, the palette table at build
   time), p4-p6 bigger (coalesced layouts, a decode worker, kitty's raw
   pixels). The user (session 142): the lag felt while scrolling went
   with the big-picture fix; the one-time costs are fine for now.
 
-- **ctui-web after v1** (user, session 140): a v1 JavaScript engine (notes/js-subset.md,
-  notes/ts-engine.md: Next, session 148). Passwords done (session 148,
-  ctui-web fills from Zen); the system-wide manager is
-  notes/password-manager.md's pw3.
+- **ctui-web after v1** (user, session 140): the JavaScript engine is
+  built (j0-j3 over QuickJS, `plugins/qjs`, sessions 144-152;
+  notes/js-subset.md); left: ts-engine's s3 (an engine of our own,
+  notes/ts-engine.md). Passwords done (session 148, ctui-web fills from
+  Zen); the system-wide manager is notes/password-manager.md's pw3.
 
 - **ctui-web tabs, after v1** (session 167): the open tabs reopened at
   the next start (the user: not in v1), a frame's Back history and an
@@ -1539,23 +1546,23 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
-  above (session 92); i0-i5 done (i5: session 114), i6a done (session
-  113), next: i6b, or reassess (the user's order, session 110); feed
-  sources (services, following lists) planned in its subsection, s0-s5. The Last.fm
+  above (session 92); i0-i6 done (i6b: session 115); feed sources
+  (services, following lists) in its subsection: s0-s3 done (sessions
+  101-103), s2b parked, s4 (Reddit) and s5 (X) open. The Last.fm
   scrobbling idea is noted in ctui-wm-integrations.md (not planned).
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own
   section above (session 96); steps 1-2 done (sessions 98-99), next step 3.
 - **GUI overhaul** (drawn controls + looks): `gui_overhaul.md`
-  (session 100), steps 1-5 and round 2 (7-8) done; step 6 (tuning with
-  the user) under way, live (session 108).
+  (session 100), steps 1-5, round 2 (7-8) and round 3 (the shell's
+  chrome, session 168) done; step 6 (tuning with the user) ongoing,
+  live (session 108).
 - **Start button**: built (session 107), live (session 108); changes as
   the user uses it.
 - **Apps in the look**: its own section above; v1 (a-d, sessions
   108-109) and v2 (e1-e3, session 142) done; v3 (the apps' own chrome,
-  session 173) surveyed, step 1 built, steps 2-4 open (they take in
-  ctui-audio's meter and marks, ctui-git's scrollbars, 95 tabs in
-  ctui). Left besides: scrollbars in the zones' lists, hover on
-  buttons, the apps' colours from the look.
+  sessions 173-175) done. Left: scrollbars in the zones' lists (only
+  the vpn popup has one), hover on buttons, the apps' colours from the
+  look -- the hover / pointer work in Next takes the first two.
 - **Remote control server** (`ctui-remote`: mutual TLS, static files,
   php-cgi as the user talking to the hub): `server_remote_control.md`
   (session 105); the server built (session 165: r1-r4, the user's v1
@@ -1603,20 +1610,14 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## Waiting on the user (their call, no hurry)
 
-- Session 64: `make install` + reload for all of it (the `__atexit__`
-  stop reaches running zones only at their next start); try ctui-files'
-  drag and drop both ways; commit (or not) ctui-mus's header fix + ctui
-  bump, left uncommitted in ~/Projects/ctui-mus.
+- Session 64: try ctui-files' drag and drop both ways.
 - The tested-by comment on NVIDIA's egl-wayland2 PR #56 (session 53's
   draft; add that the packaged fork was verified too, session 54).
-- `minimal-hypervisor-vm.md` (the study's brief, untracked) is theirs
-  to delete.
 - The nvidia-modeset leak (session 195, open-gpu-kernel-modules#1331,
   commented): whether to run the one-line fix as a patched
   `nvidia-open-dkms` (`~/.cache/ctui-wm/nvleak-src/fix.patch`, with the
   stock module as fallback) and post a "fix verified" follow-up; else a
-  reboot every few days. `~/.zprofile`'s "TEMP leak test" line
-  (`WLR_RENDERER=vulkan`) goes if still there.
+  reboot every few days.
 - The WiZ bulbs' addresses for `"lights"`, Zen/Thunderbird `"actions"`
   if wanted.
 - ctui-mail, if not done yet: a first mail from one of their own
@@ -1647,9 +1648,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   (title, stats, latest post) still comes out as stacked pieces (seen
   session 146, older than it); its threads and pager are fine.
 - `ctui-wm prompt-popup` spun at ~99 % of a core for 32 h after its
-  terminal went away (pty deleted; the user killed it, session 177):
-  find why it doesn't exit on a dead tty (EIO / HUP in ctui's input
-  loop, or prompt-popup's own).
+  terminal went away (session 177): most likely fixed by ctui 93d8daa
+  (session 187: EOF ends ctui's input loop; zonerun_test covers a
+  hung-up tty); not confirmed against prompt-popup itself.
 - ctui-web on BeamNG: the forum index stops a `load` handler at 1 s;
   VisualEditor's `createElement('_')` is refused by the host (sessions
   152-153).
@@ -1762,13 +1763,17 @@ Also:
   at most mapped onto it). **Session 117 built w0 and w1 but colours and
   linked sheets** (in `src/markup/`, see Next), session 118 the linked
   sheets; since: colours, `@import`, w2a, the n phases, GET forms and
-  details by key (session 130); left: w2b, w3.
+  details by key (session 130), w2b (sessions 131-132), w3's grids,
+  `calc()` and grid rows (sessions 134-136); positioning flowed in
+  place by decision (session 134's survey; session 144's off-screen and
+  gap rules). Not built: `grid-auto-flow: column` / dense, subgrid,
+  masonry.
 - The web's JavaScript (notes/js-subset.md, session 137): documents'
   own scripts are small (5-50 KB: menus, copy buttons, votes, search
   suggestions) on ~60 DOM calls + events + timers + XHR/fetch, the
   language mostly sugar; apps use everything (Proxy, workers, wasm,
   media) and stay closed. Plan j0-j3 over ts-engine's s0-s2 (QuickJS,
-  first-party scripts only); open: run JS at all, and its default.
+  first-party scripts only): built, sessions 144-152 (see the pile).
 - A supervisor *crash* (or `systemctl restart`) still takes the zones
   down; possible: `KillMode=process` + the handoff written to
   `$XDG_RUNTIME_DIR` on every change + adopting non-children by pidfd
@@ -1785,14 +1790,12 @@ Also:
 
 ## Outside this repo
 
-- ctui-mus: bump its `vendor/c-µdsp` to the merged c-µdsp (session 79;
-  it builds and passes against it as is), then move its spectrum/
-  spectrogram onto `UDSP_SPECTRUM_PLAN` (8192 points: 180 -> 10 µs per
+- ctui-mus: its `vendor/c-µdsp` is bumped (65eb0e6); left: its
+  spectrum / spectrogram onto `UDSP_SPECTRUM_PLAN` (8192 points: 180 -> 10 µs per
   spectrum, c-µdsp bench/README.md). Its own repo, its own session.
 
 - `../ctui-sh`: its Makefile lacks `-lm` (ctui's border widget needs
   it), and its prompt reads `ev_data->ch` into a `char` (non-ASCII
   typing truncated).
-- ctui-mus: the header fix + ctui bump sit uncommitted in
-  ~/Projects/ctui-mus (session 64); after any ctui API change rerun the
-  compatibility check (CLAUDE.md).
+- ctui-mus: after any ctui API change rerun the compatibility check
+  (CLAUDE.md).
