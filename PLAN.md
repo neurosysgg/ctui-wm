@@ -78,7 +78,10 @@ Session 196: its popup in cards (servers per city, a search, the keys).
 **Next: hover, pointers and scrollbars across the apps and widgets**
 (the user, session 196: "anything that makes sense to have a distinct
 pointer for throughout our apps/widgets or any sort of feedback on
-hover"; ctui's core has what it takes). Survey and plan first.
+hover"). Surveyed, planned: notes/hover.md (h0 the core's pointer
+owner, h1 ctui's widgets, h2 the apps, h3 the zone widgets, h4
+scrollbars, h5 draggable splitters; the user's four calls in: bars
+too, buttons lit, a faint hover bar in tables, h5 this round). Next: h0.
 
 **Next feature: Mullvad in the shell** (notes/vpn.md, agreed with the
 user in session 193). v0, the service, built (session 194); v1, the
