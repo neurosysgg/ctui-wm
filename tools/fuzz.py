@@ -137,13 +137,13 @@ def seeds(name):
     if name == "fileindex":
         # counts (dirs, files), then dirs, files, col.size, col.title,
         # meta.none: what ctui-files writes, and its strings' corners
-        return [j(b"\x02\x03", '[[-1,"/r",5,-1],\n[0,"a",6,0]]',
+        return [j(b"\x02\x03", '[[-1,"/r",5,-1,3],\n[0,"a",6,0,1]]',
                   '[[0,"a"],\n[1,"b \\"q\\" \\udcff"],\n[0,"\u00fc"]]',
                   "[1,2,\n3]", '{"ids":[0,2],\n"vals":["T","\\ud83d\\ude00"]}',
                   "[1]"),
-                j(b"\x01\x01", '[[-1,"/",0,-1]]', '[[0,"x"]]', "[-5]",
+                j(b"\x01\x01", '[[-1,"/",0,-1,1]]', '[[0,"x"]]', "[-5]",
                   '{"ids":[0],"vals":[7]}', "[]"),
-                j(b"\x02\x02", '[[-1,"/r",0,-1],[1,"a",0,0]]',
+                j(b"\x02\x02", '[[-1,"/r",0,-1,2],[1,"a",0,0,0]]',
                   '[[0,"a"],[0,"a"]]', "[1,99999999999999999999]",
                   '{"vals":[],"ids":[]}', "[0,0]")]
     if name == "query":

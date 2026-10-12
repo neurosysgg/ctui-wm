@@ -205,7 +205,8 @@ ctui-files --fields                                    # the fields
 Options: `--format=paths|paths0|json`, `--fields=a,b` (added to the JSON
 lines; default: those the query names), `--hidden`, `--limit=N`,
 `--sort=F[,-F]` (waits for the whole walk), `--progress` (JSON
-`{"progress":{...}}` lines), `--scope=home`, `--no-cache` (above). A
+`{"progress":{...}}` lines), `--scope=home`, `--no-cache` (above),
+`--no-index` / `--index` (below). A
 JSON line has `path`, `size`, `mtime`, `mode`, `mime`, and `dir` /
 `link` / `broken` / `exec` when true (`--fields` doesn't add them twice);
 new keys may be added, none renamed. The exit status is
@@ -229,10 +230,22 @@ ctui-files --index-info
 jq '.dirs[] | select(.[0] == -1) | .[1]' ~/.cache/ctui-files/index.json  # the roots
 ```
 
-Searches don't use it yet (notes/files-search.md f6). It's JSON in
-sections (the first line says where each starts), rewritten whole by a
-rebuild: a new file beside the old one, read back and checked, then
-renamed over it; two rebuilds at once: the second says so and stops.
+A search below an indexed folder (`/`, the form, saved searches,
+`--search`) is answered from it when the folder is big -- about a 32nd
+of the index, and at least 2048 entries; smaller ones are walked,
+which is quicker there. The answer is the walk's: the same entries in
+the same order. Every match is checked against the file first: a file
+gone since the rebuild isn't shown, a changed one is matched as it is
+now. A file **added** since isn't found until the next rebuild (for
+now: keeping it fresh is the next step). Media fields of files in
+dot-folders aren't in the index: a `--hidden` search on them reads
+those files (through the fields cache). `--search --no-index` always
+walks, `--search --index` uses the index wherever it holds the folder.
+
+It's JSON in sections (the first line says where each starts),
+rewritten whole by a rebuild: a new file beside the old one, read back
+and checked, then renamed over it; two rebuilds at once: the second
+says so and stops.
 
 ## Filtering
 

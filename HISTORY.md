@@ -1932,6 +1932,20 @@ format, its writer and its reader (notes/files-search.md "Step 1 built"):
   is only ever renamed over); then 5 min clean. A file cut just before
   its closing brace read as whole: the reader now wants the brace after
   the last section.
+- Committed (55211a7) on the user's word, then **step 2**: `--search`
+  answered from the index (apps/files/ixsearch.c; the index split into
+  ixbuild.c and fileindex.c). The walk's answer byte for byte (80
+  shapes compared on home + the drive), 5-19x quicker: `report` 0.72 s
+  -> 92 ms, `--hidden` 2.4 s -> 176 ms, `genre:rock` 1.4 s -> 97 ms.
+  Small folders are walked (below ~1/32 of the index, 2048 at least:
+  the folder rows now carry their counts and are read alone);
+  `--index` / `--no-index`. Every match stat'ed again (gone dropped,
+  changed re-matched); new files wait for step 3. Found on the way:
+  the first version loaded every column and copied every name -- the
+  profile said 39 % numbers, 37 % names, 14 % snprintf -- and a search
+  of ~/Music went 1 ms -> 50 ms through the index, hence the threshold;
+  a rebuild after a format change fell back to $HOME silently (it says
+  so now).
 
 Session 203 (2026-10-12): the user tried f2-f4 live: "ctui-files
 --fields only returns the normal ones". **`make install` never installed

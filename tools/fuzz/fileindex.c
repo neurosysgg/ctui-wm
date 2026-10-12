@@ -27,7 +27,9 @@ static void read_all(const char *path) {
       size_t n = ctui_wm_files_index_path_of(ix, -1, i, p, sizeof p);
       FUZZ_CHECK(n < sizeof p && strlen(p) == (n ? n : strlen(p)),
                  "a path's length");
-      FUZZ_CHECK(ctui_wm_files_index_name(ix, i) != NULL, "a file's name");
+      size_t len;
+      const char *name = ctui_wm_files_index_name(ix, i, &len);
+      FUZZ_CHECK(name && len > 0 && !memchr(name, '\0', len), "a file's name");
     }
     for (int i = 0; i < in.dirs; i++) {
       const CTUI_WM_FILES_IX_DIR *d = ctui_wm_files_index_dir(ix, i);

@@ -12,9 +12,11 @@
  *
  *   {"ctui-files-index":1,"built":T,"meta":{"version":V,"fields":N},
  *    "count":{"dirs":D,"files":F},"at":{"dirs":[OFF,LEN],...}   (padding)
- *   ,"dirs":[[parent,"name",mtime_ns,file],...]   a folder's own entry
- *                                                 (file: -1 for a root,
- *                                                 whose name is its path)
+ *   ,"dirs":[[parent,"name",mtime_ns,file,count],...]
+ *                                                 file: its own entry (-1
+ *                                                 for a root, whose name
+ *                                                 is its path); count: the
+ *                                                 entries below it
  *   ,"files":[[dir,"name"],...]                   a file's id: its place
  *   ,"col.size":[...],"col.mtime":[ns,...],"col.mode":[...],
  *    "col.flags":[...]                            dense: a value per file
@@ -35,7 +37,10 @@
  * index.lock beside it, so two builds don't race; a reader keeps the copy
  * it mapped. */
 
-/* --- building --- */
+/* the header's first key */
+#define CTUI_WM_FILES_IX_MAGIC "ctui-files-index"
+
+/* --- building (ixbuild.c) --- */
 
 /* the entry's kind bits in col.flags */
 enum {
@@ -75,7 +80,7 @@ int ctui_wm_files_index_build(const char *path, const CTUI_WM_FILES_IX_BUILD *b,
 /* the default file: $XDG_CACHE_HOME/ctui-files/index.json */
 int ctui_wm_files_index_path(char *out, size_t cap);
 
-/* --- reading --- */
+/* --- reading (fileindex.c) --- */
 
 typedef struct CTUI_WM_FILES_INDEX CTUI_WM_FILES_INDEX;
 
@@ -112,13 +117,23 @@ typedef struct {
   int file;   /* its own entry (-1 for a root) */
   long long mtime_ns;
   const char *name; /* a root's: its path */
+  long long count;  /* the entries below it, at any depth */
 } CTUI_WM_FILES_IX_DIR;
+/* the folders alone read (once; dir() and find_dir() need only them): 0,
+ * or -1 when they're broken */
+int ctui_wm_files_index_dirs(CTUI_WM_FILES_INDEX *ix);
 /* folder i (0 .. dirs-1) */
 const CTUI_WM_FILES_IX_DIR *
 ctui_wm_files_index_dir(const CTUI_WM_FILES_INDEX *ix, int i);
+/* the folder at abs (an absolute path, no "." / ".." / trailing '/'):
+ * its id, -1 when the index doesn't hold it */
+int ctui_wm_files_index_find_dir(const CTUI_WM_FILES_INDEX *ix,
+                                 const char *abs);
 /* file id's folder and name */
 int ctui_wm_files_index_file_dir(const CTUI_WM_FILES_INDEX *ix, int id);
-const char *ctui_wm_files_index_name(const CTUI_WM_FILES_INDEX *ix, int id);
+/* (its bytes, not NUL-terminated, and *len) */
+const char *ctui_wm_files_index_name(const CTUI_WM_FILES_INDEX *ix, int id,
+                                     size_t *len);
 /* the absolute path of file id (or of folder dir with id -1) into out:
  * its length, 0 when it doesn't fit */
 size_t ctui_wm_files_index_path_of(const CTUI_WM_FILES_INDEX *ix, int dir,

@@ -4,6 +4,7 @@
 #include "search.h"
 
 #include "fields.h"
+#include "ixsearch.h"
 #include "metacache.h"
 
 #include "xdg/mime.h"
@@ -184,6 +185,8 @@ typedef struct {
   long long limit, printed;
   const char *dir; /* as given: what paths start with ("." -> nothing) */
   CTUI_WM_FILES_FIELDS *ff;
+  /* where a line's fields come from: ff's, or the index's over them */
+  const CTUI_QUERY_SCHEMA *schema;
   int fields[CTUI_WM_FILES_FIELDS_MAX], nfields;
   int failed; /* out went away */
   /* --sort: everything kept, then sorted */
@@ -204,12 +207,12 @@ static void path_of(const char *dir, const char *rel, char *out, size_t cap) {
 }
 
 /* one field's value as JSON */
-static void field_json(CTUI_BUF *b, CTUI_WM_FILES_FIELDS *ff,
+static void field_json(CTUI_BUF *b, const CTUI_QUERY_SCHEMA *sc,
                        const CTUI_WM_FILE *f, int field) {
   CTUI_QUERY_VALUE v = {0};
   char buf[CTUI_QUERY_VALUE_MAX] = "";
-  ff->schema.get(f, field, &v, buf, sizeof buf, ff);
-  switch (ff->fields[field].kind) {
+  sc->get(f, field, &v, buf, sizeof buf, sc->ud);
+  switch (sc->fields[field].kind) {
   case CTUI_QUERY_TEXT:
     ctui_json_quote(b, v.s ? v.s : "");
     break;
@@ -268,7 +271,7 @@ static void print_one(SEARCH *s, const CTUI_WM_FILE *f, const char *dir) {
       ctui_buf_printf(&b, ",");
       ctui_json_quote(&b, s->ff->fields[s->fields[i]].name);
       ctui_buf_printf(&b, ":");
-      field_json(&b, s->ff, f, s->fields[i]);
+      field_json(&b, s->schema, f, s->fields[i]);
     }
     ctui_buf_printf(&b, "}\n");
     fwrite(b.s, 1, b.len, s->out);
@@ -343,6 +346,10 @@ static void usage(FILE *f) {
       "  --progress        also {\"progress\":{...}} lines (json)\n"
       "  --no-cache        read every file's fields (not from\n"
       "                    ~/.cache/ctui-files/meta.ndjson, nor kept there)\n"
+      "  --no-index        walk the folders even where ctui-files' index\n"
+      "                    holds them (--index-rebuild)\n"
+      "  --index           the index wherever it holds them (by default only\n"
+      "                    where it's quicker: a big folder)\n"
       "QUERY: words in the name, field:value, size>10M, age<7d, ext:a,b,\n"
       "-word, OR, ( ): docs/files.md \"Searching\". Exit status: 0 found,\n"
       "1 nothing, 2 an error.\n",
@@ -423,7 +430,7 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
   SEARCH s = {.out = out, .ff = &ff};
   const char *query = NULL, *sort = NULL, *fields = NULL;
   const char *dirs[64];
-  int ndirs = 0, hidden = 0, home = 0, opts = 1, cache = 1;
+  int ndirs = 0, hidden = 0, home = 0, opts = 1, cache = 1, use_index = 1;
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
     if (opts && !strcmp(a, "--")) {
@@ -451,6 +458,10 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
       s.progress = 1;
     } else if (opts && !strcmp(a, "--no-cache")) {
       cache = 0;
+    } else if (opts && !strcmp(a, "--no-index")) {
+      use_index = 0;
+    } else if (opts && !strcmp(a, "--index")) {
+      use_index = 2;
     } else if (opts && a[0] == '-' && a[1] == '-') {
       fprintf(err, "ctui-files: --search: unknown option %s\n", a);
       usage(err);
@@ -495,10 +506,10 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
     free(src.s);
     return 2;
   }
-  free(src.s);
   if (fields) {
     if (field_list(&s, fields, err) != 0) {
       ctui_query_free(q);
+      free(src.s);
       return 2;
     }
   } else {
@@ -515,11 +526,21 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
   }
   s.sorting = ctui_query_sorted(q);
   s.dirs = dirs;
-  /* what meta read before (only when it's needed: a query of names and
-   * sizes never opens a file) */
-  if (cache && ff.meta) {
-    ff.cache = ctui_wm_files_cache_open(ff.meta, NULL);
+  s.schema = &ff.schema;
+  /* the index, where it holds a folder: the query again over its fields
+   * (the same indexes as ff's) */
+  static CTUI_WM_FILES_IXSEARCH xs;
+  CTUI_WM_FILES_INDEX *ix = NULL;
+  CTUI_QUERY *qx = NULL;
+  char ierr[512];
+  if (use_index && (ix = ctui_wm_files_index_open(NULL, ierr, sizeof ierr)) &&
+      ctui_wm_files_ixsearch_init(&xs, ix, &ff, cache) == 0 &&
+      ctui_query_compile(&xs.schema, src.s, (long long)time(NULL), &qx, qerr,
+                         sizeof qerr) == 0) {
+    s.schema = &xs.schema;
+    xs.min_entries = use_index == 2 ? 0 : xs.min_entries;
   }
+  free(src.s);
   ff.root_of = kept_root;
   ff.root_ctx = &s;
   CTUI_WM_FILES_WALK w = {.hidden = hidden,
@@ -532,7 +553,20 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
     s.dir = dirs[i];
     s.dir_index = i;
     CTUI_WM_FILES_WALK_STATS st;
-    int r = ctui_wm_files_walk(dirs[i], q, &w, &st);
+    int r = qx ? ctui_wm_files_ixsearch_run(&xs, dirs[i], qx, &w, &st) : -1;
+    if (r < 0) {
+      /* what meta read before (only when it's needed: a query of names
+       * and sizes never opens a file) */
+      if (cache && ff.meta && !ff.cache) {
+        ff.cache = ctui_wm_files_cache_open(ff.meta, NULL);
+      }
+      r = ctui_wm_files_walk(dirs[i], q, &w, &st);
+    } else {
+      ctui_logf(E_INF,
+                "[CTUI_WM:FILES] - %s from the index: %lld found, meta %lld "
+                "from it, %lld read @ tick %d\n",
+                dirs[i], st.found, xs.from_index, xs.read, ctui_tick_advance());
+    }
     if (r < 0) {
       fprintf(err, "ctui-files: %s: %s\n", dirs[i], strerror(errno));
       rc = 2;
@@ -557,6 +591,11 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
   free(s.kept);
   free(s.kept_dir);
   ctui_query_free(q);
+  ctui_query_free(qx);
+  if (ix) {
+    ctui_wm_files_ixsearch_fini(&xs);
+    ctui_wm_files_index_close(ix);
+  }
   ctui_wm_files_fields_fini(&ff);
   if (ff.cache) {
     CTUI_WM_FILES_CACHE_STATS cs;
@@ -806,7 +845,7 @@ int ctui_wm_files_meta_main(int argc, char **argv, FILE *out, FILE *err) {
         ctui_buf_printf(&b, ",");
         ctui_json_quote(&b, fd->name);
         ctui_buf_printf(&b, ":");
-        field_json(&b, &ff, &f, k);
+        field_json(&b, &ff.schema, &f, k);
       }
       if (r->cover) {
         ctui_buf_printf(&b, ",\"cover_mime\":");

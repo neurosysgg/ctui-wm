@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 
 #include "files/fileindex.h"
+#include "files/search.h"
 
 #include "base/fileread.h"
 
@@ -277,7 +278,7 @@ static void test_root_slash(void) {
   enum { W = 160 };
   char index[PATH_MAX], err[256], p[PATH_MAX], h[W];
   snprintf(index, sizeof index, "%s/slash.json", g_root);
-  const char *dirs = "[[-1,\"/\",0,-1],[0,\"etc\",0,0]]";
+  const char *dirs = "[[-1,\"/\",0,-1,2],[0,\"etc\",0,0,1]]";
   const char *files = "[[0,\"etc\"],[1,\"hosts\"]]";
   int doff = W + (int)strlen(",\"dirs\":");
   int foff = doff + (int)strlen(dirs) + 1 + (int)strlen(",\"files\":");
@@ -424,17 +425,176 @@ static void test_broken(void) {
   free(text);
 }
 
+/* --- searching from the index --- */
+
+static char g_repo[PATH_MAX];
+
+static void copy(const char *from, const char *to) {
+  char src[PATH_MAX * 2], dst[PATH_MAX];
+  snprintf(src, sizeof src, "%s/tests/data/meta/%s", g_repo, from);
+  snprintf(dst, sizeof dst, "%s/s/%s", g_root, to);
+  size_t n = 0;
+  char *text = ctui_wm_file_read(src, &n);
+  if (text) {
+    write_file(dst, text, n);
+  }
+  free(text);
+}
+
+/* `ctui-files --search ARGS... DIR` (DIR the scratch tree): its output,
+ * malloc'd */
+static char *search(int index, const char *const *args) {
+  char dir[PATH_MAX];
+  snprintf(dir, sizeof dir, "%s/s", g_root);
+  const char *argv[32];
+  int n = 0;
+  argv[n++] = "--search";
+  argv[n++] = index ? "--index" : "--no-index";
+  for (int i = 0; args[i] && n < 30; i++) {
+    argv[n++] = args[i];
+  }
+  argv[n++] = dir;
+  argv[n] = NULL;
+  char *out = NULL;
+  size_t len = 0;
+  FILE *f = open_memstream(&out, &len);
+  FILE *err = fopen("/dev/null", "w");
+  if (f && err) {
+    ctui_wm_files_search_main(n, (char **)argv, f, err);
+  }
+  if (f) {
+    fclose(f);
+  }
+  if (err) {
+    fclose(err);
+  }
+  return out;
+}
+
+/* the index's answer is the walk's */
+static int same_answer(const char *const *args) {
+  char *a = search(0, args), *b = search(1, args);
+  int ok = a && b && !strcmp(a, b);
+  if (!ok) {
+    printf("  (walk:\n%s  index:\n%s)\n", a ? a : "", b ? b : "");
+  }
+  free(a);
+  free(b);
+  return ok;
+}
+
+static int has(int index, const char *const *args, const char *text) {
+  char *out = search(index, args);
+  int found = out && strstr(out, text);
+  free(out);
+  return found;
+}
+
+static void test_search(void) {
+  char p[PATH_MAX], err[512];
+  snprintf(p, sizeof p, "%s/s", g_root);
+  mkdir(p, 0755);
+  snprintf(p, sizeof p, "%s/s/sub", g_root);
+  mkdir(p, 0755);
+  snprintf(p, sizeof p, "%s/s/.hid", g_root);
+  mkdir(p, 0755);
+  copy("tagged.flac", "tagged.flac");
+  copy("id3.mp3", "sub/id3.mp3");
+  copy("tagged.flac", ".hid/hidden.flac");
+  copy("small.png", "sub/small.png");
+  snprintf(p, sizeof p, "%s/s/sub/notes.txt", g_root);
+  write_file(p, "notes", 5);
+  snprintf(p, sizeof p, "%s/s/.dotfile", g_root);
+  write_file(p, "d", 1);
+
+  const CTUI_WM_META_OPS *meta = ctui_wm_files_meta();
+  CTUI_TEST_ASSERT(meta != NULL, "plugins/meta loaded");
+  snprintf(p, sizeof p, "%s/s", g_root);
+  const char *roots[] = {p};
+  CTUI_WM_FILES_IX_BUILD b = {.roots = roots, .nroots = 1, .meta = meta};
+  CTUI_WM_FILES_IX_STATS st;
+  CTUI_TEST_ASSERT(ctui_wm_files_index_build(NULL, &b, &st, err, sizeof err) ==
+                       0,
+                   "the default index built (%s)", err);
+
+  static const char *const Q[][6] = {
+      {"", NULL},
+      {"--hidden", "", NULL},
+      {"--format=json", "title PRESENT", NULL},
+      {"--format=json", "--hidden", "title PRESENT", NULL},
+      {"--format=json", "--fields=title,artist,width", "", NULL},
+      {"is:dir OR depth>1", NULL},
+      {"--sort=-size", "ext:flac,mp3,png", NULL},
+      {"--limit=2", "--hidden", "", NULL},
+      {"--format=json", "width>0", NULL},
+  };
+  int all = 1;
+  for (size_t i = 0; i < sizeof Q / sizeof *Q; i++) {
+    all &= same_answer(Q[i]);
+  }
+  CTUI_TEST_ASSERT(all, "nine searches: the index answers as the walk");
+  char sub[PATH_MAX];
+  snprintf(sub, sizeof sub, "%s/s/sub", g_root);
+  const char *argv[] = {"--search", "--index", "--format=json", "", sub, NULL};
+  char *out = NULL;
+  size_t len = 0;
+  FILE *f = open_memstream(&out, &len);
+  ctui_wm_files_search_main(5, (char **)argv, f, stderr);
+  fclose(f);
+  CTUI_TEST_ASSERT(out && strstr(out, "\"path\":\"") &&
+                       strstr(out, "/s/sub/notes.txt") &&
+                       !strstr(out, "tagged.flac"),
+                   "a folder below a root: only what's in it");
+  free(out);
+
+  /* the files after the index: gone ones dropped, changed ones matched
+   * as they are now; a new one isn't seen until a rebuild (step 3) */
+  snprintf(p, sizeof p, "%s/s/sub/notes.txt", g_root);
+  unlink(p);
+  snprintf(p, sizeof p, "%s/s/sub/id3.mp3", g_root);
+  write_file(p, "no longer a song", 16);
+  snprintf(p, sizeof p, "%s/s/new.txt", g_root);
+  write_file(p, "new", 3);
+  static const char *const ALL[] = {"", NULL};
+  static const char *const TITLED[] = {"title PRESENT", NULL};
+  static const char *const BIG[] = {"size>15", NULL};
+  CTUI_TEST_ASSERT(!has(1, ALL, "notes.txt"), "a file gone: dropped");
+  CTUI_TEST_ASSERT(same_answer(TITLED) && !has(1, TITLED, "id3.mp3"),
+                   "a song overwritten: its old tags don't match");
+  CTUI_TEST_ASSERT(same_answer(BIG) && has(1, BIG, "id3.mp3"),
+                   "its new size does");
+  CTUI_TEST_ASSERT(has(0, ALL, "new.txt") && !has(1, ALL, "new.txt"),
+                   "a new file: the walk sees it, the index not yet");
+  /* by default a folder this small is walked */
+  char *out2 = NULL;
+  len = 0;
+  const char *auto_argv[] = {"--search", "", sub, NULL};
+  snprintf(sub, sizeof sub, "%s/s", g_root);
+  f = open_memstream(&out2, &len);
+  ctui_wm_files_search_main(3, (char **)auto_argv, f, stderr);
+  fclose(f);
+  CTUI_TEST_ASSERT(out2 && strstr(out2, "new.txt"),
+                   "a small folder walked by default (the new file seen)");
+  free(out2);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
-  if (!mkdtemp(g_root)) {
+  if (!getcwd(g_repo, sizeof g_repo) || !mkdtemp(g_root)) {
     perror("mkdtemp");
     return 1;
   }
+  char env[PATH_MAX + 16];
+  snprintf(env, sizeof env, "%s/plugins", g_repo);
+  setenv("CTUI_WM_PLUGIN_PATH", env, 1);
+  snprintf(env, sizeof env, "%s/xdg", g_root);
+  setenv("XDG_CACHE_HOME", env, 1);
   make_tree();
   test_round_trip();
   test_root_slash();
   test_lock_and_failure();
   test_broken();
+  test_search();
   char rm[PATH_MAX + 16];
   snprintf(rm, sizeof rm, "rm -rf %s", g_root);
   if (system(rm) != 0) {

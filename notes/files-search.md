@@ -788,6 +788,54 @@ the mmap reader; `ctui-files --index-rebuild [DIR...]` and
   0.6 s); a name with an escape in it (`"`, `\`, a control byte, a
   stray byte) doesn't match a byte scan of the section as typed.
 
+**Step 2 built** (session 204): `--search` answered from the index
+(apps/files/ixsearch.c), so the `/` pane, the form and saved searches
+too; the index split by concern on the way (ixbuild.c builds,
+fileindex.c reads).
+- No planner over posting lists after all: the engine has no view of a
+  query's structure, and a scan of the index is already ~20x a walk. The
+  query runs over records made from the index: the start found among
+  the folders, a path per folder below it built once, each entry's path
+  its folder's + its name (memcpy: snprintf was 14 % of a search), the
+  query matched. Meta's fields come from the columns (a file's slot in a
+  column made the first time it's asked for) while the file is as
+  indexed and outside dot-folders; otherwise ff's getter reads it.
+- What a query loads: `col.flags` always, `col.size` / `col.mtime` only
+  when its fields read them (or meta's: their values hold while size and
+  mtime are as indexed), `col.mode` never -- every match is stat'ed
+  anyway, and its line takes mtime and mode from that stat.
+- Every match stat'ed again: gone, dropped; changed (flags, or a loaded
+  size / mtime), matched again as it is now with meta read from the
+  file. A file added since the rebuild isn't found (step 3).
+- The answer is the walk's, byte for byte: 80 query / option shapes
+  (formats, `--fields`, `--sort`, `--limit`, `--hidden`, a subfolder,
+  `--scope=home`) over home + the drive compared with `--no-index`; the
+  only differences were files written between the two runs.
+- **When**: the decision needs the folders only (4 MB: the index's
+  `dirs` rows now carry each folder's entries below it, and are read on
+  their own, ~5 ms); the names (42 MB) only once the index is used.
+  The index pays above ~1/32 of its size (a walk ~1.8 us an entry,
+  reading the names ~50 ns one of the index's), and 2048 entries at
+  least. `--index` / `--no-index` force it either way.
+- Names point into the map unless escaped (the 42 MB copy gone: tables
+  45 -> 37 ms); numbers and strings parsed by tighter loops.
+- **Measured** (home + the drive, 1.24M entries, warm; the walk first):
+  | | walk | index |
+  |---|---|---|
+  | `report` | 0.72 s | 92 ms |
+  | `report --hidden` | 2.4 s | 176 ms |
+  | `size>1G` | 0.69 s | 77 ms |
+  | `genre:rock` | 1.4 s | 97 ms |
+  | `genre:rock --hidden` | 4.2 s | 1.25 s (141k media files in dot-folders read through the fields cache) |
+  | a folder of 41k entries | 74 ms | 55 ms |
+  | a folder of 18k entries | 32 ms | walked: 39 ms |
+  | /tmp (not indexed) | 6 ms | 12 ms (the decision) |
+- Left: the < 50 ms target isn't met yet (~37 ms is reading the names
+  table, the rest the scan and the stats); a binary names section would
+  be the next step if it matters. The media fields of dot-folders
+  (141k files, mostly ~/.local) are the user's call: indexing them
+  would make a rebuild read 3x the files once.
+
 ## Deferred (decision 3)
 
 **Content search**, until something needs it:
