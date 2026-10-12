@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/xattr.h>
 #include <unistd.h>
 
 static char g_root[] = "/tmp/ctui-wm-files-ops-XXXXXX";
@@ -249,6 +250,10 @@ int main(void) {
   symlink("one.txt", at("src/ln"));
   chmod(at("src/one.txt"), 0640);
   mkdir(at("dst"), 0755);
+  /* tags and a comment on a file and a folder (a file system without
+   * user attributes: nothing to check) */
+  int xa = setxattr(at("src/one.txt"), "user.xdg.tags", "a,b", 3, 0) == 0 &&
+           setxattr(at("src/sub"), "user.xdg.comment", "c", 1, 0) == 0;
 
   CTUI_WM_FILES_JOB *j = run(CTUI_WM_FILES_JOB_COPY, "dst", "", 1, "src");
   struct stat st;
@@ -268,6 +273,15 @@ int main(void) {
                    j->bytes_total, j->items_total);
   CTUI_TEST_ASSERT(!there("dst/src/.one.txt.ctui-part-0") && there("src/ln"),
                    "no temp files left, the source untouched");
+  char tags[16] = "", comment[8] = "";
+  ssize_t tl =
+      getxattr(at("dst/src/one.txt"), "user.xdg.tags", tags, sizeof tags - 1);
+  ssize_t cl = getxattr(at("dst/src/sub"), "user.xdg.comment", comment,
+                        sizeof comment - 1);
+  CTUI_TEST_ASSERT(!xa || (tl == 3 && !memcmp(tags, "a,b", 3) && cl == 1 &&
+                           comment[0] == 'c'),
+                   "a file's tags and a folder's comment copied along%s",
+                   xa ? "" : " (no user attributes here: skipped)");
 
   j = run(CTUI_WM_FILES_JOB_COPY, ".", "", 1, "c.txt");
   CTUI_TEST_ASSERT(!strcmp(text_of("c (copy).txt"), "A") &&

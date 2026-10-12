@@ -2,6 +2,7 @@
 #define CTUI_WM_FILES_FIELDS_H
 
 #include "dir.h"
+#include "xtags.h"
 
 #include "base/plugin.h"
 #include "query/query.h"
@@ -35,6 +36,11 @@ enum {
   CTUI_WM_FILES_F_PATH,  /* the entry's name as it stands: "a/b.flac" */
   CTUI_WM_FILES_F_IN,    /* the folder part: "a" ("" in the start folder) */
   CTUI_WM_FILES_F_DEPTH, /* 1 in the start folder itself */
+  /* its extended attributes (xtags.h): read only through a
+   * CTUI_WM_FILES_FIELDS (they need the file's path) */
+  CTUI_WM_FILES_F_TAGGED,  /* tags of its own (user.xdg.tags) */
+  CTUI_WM_FILES_F_RATING,  /* stars 0-5 (user.baloo.rating) */
+  CTUI_WM_FILES_F_COMMENT, /* user.xdg.comment */
   CTUI_WM_FILES_F_COUNT
 };
 
@@ -75,7 +81,27 @@ struct CTUI_WM_FILES_FIELDS {
   long long reads;             /* files opened */
   /* records kept between searches (metacache.h; NULL: none) */
   struct CTUI_WM_FILES_CACHE *cache;
+  /* meta's `tag` (-1: none): a note's front matter, and the file's own
+   * tags with it */
+  int tag_field;
+  /* the attributes of the record read last */
+  const CTUI_WM_FILE *xlast;
+  char xlast_path[PATH_MAX];
+  CTUI_WM_FILES_XATTRS x;
 };
+
+/* f's tags, rating and comment (kept until another record's are read) */
+const CTUI_WM_FILES_XATTRS *
+ctui_wm_files_fields_xattrs(CTUI_WM_FILES_FIELDS *ff, const CTUI_WM_FILE *f);
+/* a field's value from x: one of the attribute fields, or the tag field
+ * (base: meta's own value of it, NULL for none) -- what an index's
+ * columns answer with too */
+void ctui_wm_files_xattr_value(const CTUI_WM_FILES_FIELDS *ff, int field,
+                               const CTUI_WM_FILES_XATTRS *x,
+                               const CTUI_QUERY_VALUE *base,
+                               CTUI_QUERY_VALUE *v, char *buf, size_t cap);
+/* field is one read from the attributes (the tag field included) */
+int ctui_wm_files_xattr_field(const CTUI_WM_FILES_FIELDS *ff, int field);
 
 /* ff over meta's fields too (NULL: fields.h's only), names from root */
 void ctui_wm_files_fields_init(CTUI_WM_FILES_FIELDS *ff,

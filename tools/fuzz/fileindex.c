@@ -136,6 +136,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     fwrite(data, 1, size, f);
     fclose(f);
     read_all(file);
+    static char roots[8][PATH_MAX];
+    int nr = ctui_wm_files_index_roots(file, roots, 8);
+    for (int r = 0; r < nr; r++) {
+      FUZZ_CHECK(roots[r][0] == '/' && strlen(roots[r]) < PATH_MAX,
+                 "a root read off the first line");
+    }
   }
   return 0;
 }

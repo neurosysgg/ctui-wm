@@ -7,6 +7,7 @@
 
 #include "metacache.h"
 #include "search.h"
+#include "xtags.h"
 
 #include "xdg/mime.h"
 
@@ -93,8 +94,9 @@ typedef struct {
   const char *root; /* the root being walked */
   /* meta */
   CTUI_WM_FILES_FIELDS *ff;
-  BCOL kind, none, *cols; /* cols: one per meta field */
-  int failed;             /* out of memory */
+  BCOL kind, none, *cols;      /* cols: one per meta field */
+  BCOL xtags, rating, comment; /* the attributes (xtags.h) */
+  int failed;                  /* out of memory */
 } BUILDER;
 
 static size_t add_text(BUILDER *bd, const char *s) {
@@ -223,6 +225,29 @@ static void read_meta(BUILDER *bd, const CTUI_WM_FILE *f, int id) {
   }
 }
 
+/* f's tags, rating, comment: every entry's, dot-folders' too (one
+ * listxattr for most: none) */
+static void read_xattrs(BUILDER *bd, const CTUI_WM_FILE *f, int id) {
+  char path[PATH_MAX];
+  CTUI_WM_FILES_XATTRS x;
+  if (f->broken ||
+      (size_t)snprintf(path, sizeof path, "%s/%s", bd->root, f->name) >=
+          sizeof path ||
+      !ctui_wm_files_xattrs_read(path, &x)) {
+    return;
+  }
+  if (x.tags[0]) {
+    col_add(bd, &bd->xtags, id, (long long)add_text(bd, x.tags));
+  }
+  if (x.rating >= 0) {
+    col_add(bd, &bd->rating, id, x.rating);
+  }
+  if (x.comment[0]) {
+    col_add(bd, &bd->comment, id, (long long)add_text(bd, x.comment));
+  }
+  bd->st->tagged++;
+}
+
 static int on_found(void *ud, const CTUI_WM_FILE *f) {
   BUILDER *bd = ud;
   if (bd->cur < 0 ||
@@ -252,6 +277,7 @@ static int on_found(void *ud, const CTUI_WM_FILE *f) {
   } else if (bd->ff && !f->broken && !is_hidden_path(f->name)) {
     read_meta(bd, f, id);
   }
+  read_xattrs(bd, f, id);
   return bd->failed;
 }
 
@@ -266,10 +292,19 @@ static void header(FILE *f, const BUILDER *bd, const WSEC *s, int n,
   const CTUI_WM_META_OPS *meta = bd->b->meta;
   fprintf(f,
           "{\"%s\":1,\"built\":%lld,\"meta\":{\"version\":%d,\"fields\":%d},"
-          "\"count\":{\"dirs\":%d,\"files\":%d},\"at\":{",
+          "\"count\":{\"dirs\":%d,\"files\":%d},\"roots\":[",
           CTUI_WM_FILES_IX_MAGIC, (long long)time(NULL),
           meta ? meta->version : 0, meta ? meta->nfields : 0, bd->ndirs,
           bd->nfiles);
+  /* the roots on the first line too: a rebuild finds them even when the
+   * rest is broken */
+  for (int i = 0; i < bd->b->nroots; i++) {
+    if (i) {
+      fputc(',', f);
+    }
+    put_str(f, bd->b->roots[i]);
+  }
+  fputs("],\"at\":{", f);
   for (int i = 0; i < n; i++) {
     if (worst) {
       fprintf(f, "%s\"%s\":[%lld,%lld]", i ? "," : "", s[i].name, LLONG_MAX,
@@ -329,7 +364,7 @@ static void end(FILE *f, WSEC *s) {
 
 static int write_index(BUILDER *bd, FILE *f) {
   const CTUI_WM_META_OPS *meta = bd->b->meta;
-  int nsec = 6 + (meta ? 2 + meta->nfields : 0), n = 0;
+  int nsec = 9 + (meta ? 2 + meta->nfields : 0), n = 0;
   WSEC *s = calloc((size_t)nsec, sizeof *s);
   long long *v = malloc(sizeof *v * (size_t)(bd->nfiles ? bd->nfiles : 1));
   if (!s || !v) {
@@ -341,6 +376,11 @@ static int write_index(BUILDER *bd, FILE *f) {
                                      "col.mtime", "col.mode", "col.flags"};
   for (int i = 0; i < 6; i++) {
     snprintf(s[n++].name, sizeof s->name, "%s", BASE[i]);
+  }
+  static const char *const XATTRS[] = {"col.xtags", "col.rating",
+                                       "col.comment"};
+  for (int i = 0; i < 3; i++) {
+    snprintf(s[n++].name, sizeof s->name, "%s", XATTRS[i]);
   }
   if (meta) {
     snprintf(s[n++].name, sizeof s->name, "meta.none");
@@ -389,6 +429,16 @@ static int write_index(BUILDER *bd, FILE *f) {
     }
     begin(f, &s[k]);
     put_vals(f, v, bd->nfiles, bd, 0);
+    end(f, &s[k++]);
+  }
+  const BCOL *xc[] = {&bd->xtags, &bd->rating, &bd->comment};
+  for (int i = 0; i < 3; i++) {
+    begin(f, &s[k]);
+    fputs("{\"ids\":", f);
+    put_ids(f, xc[i]->ids, xc[i]->n);
+    fputs(",\n\"vals\":", f);
+    put_vals(f, xc[i]->v, xc[i]->n, bd, i != 1);
+    fputc('}', f);
     end(f, &s[k++]);
   }
   if (meta) {
@@ -498,6 +548,12 @@ static void builder_free(BUILDER *bd) {
   free(bd->files);
   free(bd->walk_dir);
   free(bd->pending);
+  free(bd->xtags.ids);
+  free(bd->xtags.v);
+  free(bd->rating.ids);
+  free(bd->rating.v);
+  free(bd->comment.ids);
+  free(bd->comment.v);
   free(bd->kind.ids);
   free(bd->kind.v);
   free(bd->none.ids);
@@ -697,21 +753,22 @@ int ctui_wm_files_index_rebuild_main(int argc, char **argv, FILE *out,
       roots[n++] = r;
     }
   }
-  CTUI_WM_FILES_INDEX *old = NULL;
-  char e[512];
-  if (!n && (old = ctui_wm_files_index_open(NULL, e, sizeof e)) != NULL &&
-      ctui_wm_files_index_dirs(old) == 0) {
-    const CTUI_WM_FILES_IX_DIR *d;
-    for (int i = 0; (d = ctui_wm_files_index_dir(old, i)) != NULL && n < 64;
-         i++) {
-      if (d->parent < 0 && (owned[n] = strdup(d->name)) != NULL) {
+  /* the index's own roots, from its first line (there even when the rest
+   * is broken) */
+  char e[512], path[PATH_MAX];
+  static char found[64][PATH_MAX];
+  int there = ctui_wm_files_index_path(path, sizeof path) == 0 &&
+              access(path, F_OK) == 0;
+  if (!n && there) {
+    int k = ctui_wm_files_index_roots(path, found, 64);
+    for (int i = 0; i < k; i++) {
+      if ((owned[n] = strdup(found[i])) != NULL) {
         roots[n] = owned[n];
         n++;
       }
     }
   }
-  int unreadable = !n && old;
-  ctui_wm_files_index_close(old);
+  int unreadable = !n && there;
   const char *home = getenv("HOME");
   if (!n && home && *home && (owned[0] = strdup(home))) {
     roots[n++] = owned[0];
@@ -754,8 +811,9 @@ int ctui_wm_files_index_rebuild_main(int argc, char **argv, FILE *out,
   }
   fprintf(out,
           "%lld folders, %lld files (%lld unreadable folders), %lld read by "
-          "meta; %.1f MB; walk %lld ms, write %lld ms, check %lld ms\n",
-          st.dirs, st.files, st.denied, st.meta_read,
+          "meta, %lld tagged; %.1f MB; walk %lld ms, write %lld ms, check "
+          "%lld ms\n",
+          st.dirs, st.files, st.denied, st.meta_read, st.tagged,
           (double)st.bytes / (1 << 20), st.walk_ms, st.write_ms, st.check_ms);
   return 0;
 }

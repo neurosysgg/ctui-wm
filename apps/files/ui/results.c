@@ -438,9 +438,13 @@ void ctui_wm_files_ui_search_free(FILES_UI *ui) {
 
 void ctui_wm_files_ui_index_rebuild(FILES_UI *ui, int asked) {
   int stale = ctui_wm_files_index_stale(NULL);
-  /* by itself only for an index there and grown stale; asked for: one
-   * made if there's none ($HOME) */
-  if (!asked && stale != 1) {
+  /* by itself for an index there and grown stale, or there and broken (or
+   * of an older format: searches walk meanwhile); asked for: one made if
+   * there's none ($HOME) */
+  char path[PATH_MAX];
+  int broken = stale < 0 && ctui_wm_files_index_path(path, sizeof path) == 0 &&
+               access(path, F_OK) == 0;
+  if (!asked && stale != 1 && !broken) {
     return;
   }
   char self[PATH_MAX];

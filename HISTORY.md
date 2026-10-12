@@ -1961,6 +1961,19 @@ format, its writer and its reader (notes/files-search.md "Step 1 built"):
   read again (the scanner and name writer moved into apps/files/ixjson.h
   for it); dot-folders' media looked at (icon themes and Steam / Plasma
   graphics: left out); the < 50 ms target deferred.
+- Committed (e74f1f3). **Step 4, tags** (the user's calls: one `tag`
+  field, tags + rating + comment in Dolphin's attributes, `t` opens a
+  box): apps/files/xtags.c, the fields `tagged` / `rating` / `comment`
+  and `tag` joined with a note's, the box (apps/files/ui/tags.c; several
+  files at once: shared tags edited onto each), the preview's stars and
+  tags, copies keeping `user.*` attributes (they didn't), the index's
+  three columns and per-file change-file lines (an attribute change
+  moves no folder's mtime). `is:tagged` 1.2 s -> 82 ms through the index.
+  `make check` under ASan caught the index's comment value pointing into
+  the getter's stack (kept in the search state now).
+- **Robustness**, f6's last line: the roots on the header's first line,
+  read even from a broken index, so the window rebuilds a broken or
+  older-format one of the same folders. f6 done.
 
 Session 203 (2026-10-12): the user tried f2-f4 live: "ctui-files
 --fields only returns the normal ones". **`make install` never installed

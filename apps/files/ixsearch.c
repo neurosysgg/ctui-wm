@@ -16,25 +16,120 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* a meta field's column from the index: 0, or -1 when it has none */
-static int column(CTUI_WM_FILES_IXSEARCH *x, int k) {
-  if (x->col[k].state == 0) {
-    char name[96];
+static int by_folder(CTUI_WM_FILES_IXSEARCH *x);
+
+/* the index's column name into c: 0, or -1 when it has none */
+static int load(CTUI_WM_FILES_IXSEARCH *x, const char *name,
+                CTUI_WM_FILES_IXCOL *c) {
+  if (c->state == 0) {
     CTUI_WM_FILES_IX_INFO in;
     ctui_wm_files_index_info(x->ix, &in);
-    snprintf(name, sizeof name, "col.%s",
-             x->ff->fields[CTUI_WM_FILES_F_COUNT + k].name);
-    x->col[k].state = -1;
-    if (ctui_wm_files_index_sparse(x->ix, name, &x->col[k].col) == 0 &&
-        (x->col[k].slot = malloc(sizeof(int) * ((size_t)in.files + 1)))) {
-      memset(x->col[k].slot, 0xff, sizeof(int) * ((size_t)in.files + 1));
-      for (int i = 0; i < x->col[k].col.n; i++) {
-        x->col[k].slot[x->col[k].col.ids[i]] = i;
+    c->state = -1;
+    if (ctui_wm_files_index_sparse(x->ix, name, &c->col) == 0 &&
+        (c->slot = malloc(sizeof(int) * ((size_t)in.files + 1)))) {
+      memset(c->slot, 0xff, sizeof(int) * ((size_t)in.files + 1));
+      for (int i = 0; i < c->col.n; i++) {
+        c->slot[c->col.ids[i]] = i;
       }
-      x->col[k].state = 1;
+      c->state = 1;
     }
   }
-  return x->col[k].state == 1 ? 0 : -1;
+  return c->state == 1 ? 0 : -1;
+}
+
+/* a meta field's column: 0, or -1 when it has none */
+static int column(CTUI_WM_FILES_IXSEARCH *x, int k) {
+  char name[96];
+  snprintf(name, sizeof name, "col.%s",
+           x->ff->fields[CTUI_WM_FILES_F_COUNT + k].name);
+  return load(x, name, &x->col[k]);
+}
+
+/* file id's value in c: its slot, -1 none */
+static int slot(const CTUI_WM_FILES_IXCOL *c, int id) {
+  return c->state == 1 ? c->slot[id] : -1;
+}
+
+/* the files ctui-files set attributes on since the rebuild, as ids */
+static void overrides(CTUI_WM_FILES_IXSEARCH *x) {
+  if (x->over_state) {
+    return;
+  }
+  x->over_state = 1;
+  const CTUI_WM_FILES_XATTRS *a;
+  const char *path;
+  for (int i = 0;
+       (path = ctui_wm_files_index_changes_file(x->changes, i, &a)) != NULL;
+       i++) {
+    /* the folder, then the name among its files */
+    const char *slash = strrchr(path, '/');
+    char dir[PATH_MAX];
+    if (!slash || slash == path ||
+        (size_t)snprintf(dir, sizeof dir, "%.*s", (int)(slash - path), path) >=
+            sizeof dir) {
+      continue;
+    }
+    int d = ctui_wm_files_index_find_dir(x->ix, dir), id = -1;
+    for (int k = d >= 0 && by_folder(x) == 0 ? x->first[d] : 0;
+         d >= 0 && k < x->first[d + 1] && id < 0; k++) {
+      size_t n;
+      const char *name = ctui_wm_files_index_name(x->ix, x->ids[k], &n);
+      if (n == strlen(slash + 1) && !memcmp(name, slash + 1, n)) {
+        id = x->ids[k];
+      }
+    }
+    int *gi = id >= 0 ? realloc(x->over_id, sizeof *gi * (size_t)(x->nover + 1))
+                      : NULL;
+    if (gi) {
+      x->over_id = gi;
+    }
+    const CTUI_WM_FILES_XATTRS **gx =
+        gi ? realloc(x->over_x, sizeof *gx * (size_t)(x->nover + 1)) : NULL;
+    if (gx) {
+      x->over_x = gx;
+      /* kept ascending */
+      int at = x->nover;
+      while (at > 0 && x->over_id[at - 1] > id) {
+        x->over_id[at] = x->over_id[at - 1];
+        x->over_x[at] = x->over_x[at - 1];
+        at--;
+      }
+      x->over_id[at] = id;
+      x->over_x[at] = a;
+      x->nover++;
+    }
+  }
+}
+
+/* file id's attributes as the index (and what ctui-files set since) has
+ * them */
+static void attributes(CTUI_WM_FILES_IXSEARCH *x, int id,
+                       CTUI_WM_FILES_XATTRS *a) {
+  overrides(x);
+  for (int lo = 0, hi = x->nover; lo < hi;) {
+    int mid = (lo + hi) / 2;
+    if (x->over_id[mid] == id) {
+      *a = *x->over_x[mid];
+      return;
+    }
+    if (x->over_id[mid] < id) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  a->tags[0] = a->comment[0] = '\0';
+  a->rating = -1;
+  int i;
+  if ((i = slot(&x->xcol[0], id)) >= 0) {
+    snprintf(a->tags, sizeof a->tags, "%s", x->xcol[0].col.str[i]);
+  }
+  if ((i = slot(&x->xcol[1], id)) >= 0) {
+    a->rating = (int)x->xcol[1].col.num[i];
+  }
+  if ((i = slot(&x->xcol[2], id)) >= 0) {
+    snprintf(a->comment, sizeof a->comment, "%s", x->xcol[2].col.str[i]);
+  }
 }
 
 /* the record being matched as the index has it: meta read it then */
@@ -52,6 +147,36 @@ static void get(const void *record, int field, CTUI_QUERY_VALUE *v, char *buf,
                 size_t cap, void *ud) {
   CTUI_WM_FILES_IXSEARCH *x = ud;
   CTUI_WM_FILES_FIELDS *ff = x->ff;
+  /* the attributes: every entry's in the index (when it has them) */
+  if (ctui_wm_files_xattr_field(ff, field) && !x->xattrs) {
+    x->xattrs = load(x, "col.xtags", &x->xcol[0]) == 0 &&
+                        load(x, "col.rating", &x->xcol[1]) == 0 &&
+                        load(x, "col.comment", &x->xcol[2]) == 0
+                    ? 1
+                    : -1;
+  }
+  if (ctui_wm_files_xattr_field(ff, field) && record == x->cur &&
+      x->cur_id >= 0 && x->xattrs == 1) {
+    /* kept in x: a text value points into it after we return */
+    CTUI_WM_FILES_XATTRS *a = &x->attr;
+    CTUI_QUERY_VALUE base = {0};
+    attributes(x, x->cur_id, a);
+    if (field == ff->tag_field) {
+      /* a note's own tags: meta's column, or the file (a dot-folder's) */
+      int k = field - CTUI_WM_FILES_F_COUNT, i;
+      if (indexed(x, record)) {
+        if (column(x, k) == 0 && (i = x->col[k].slot[x->cur_id]) >= 0) {
+          base = (CTUI_QUERY_VALUE){.s = x->col[k].col.str[i], .has = 1};
+        }
+      } else {
+        const CTUI_WM_META_REC *r = ctui_wm_files_fields_read(ff, record, 0);
+        base = r ? r->v[k] : base;
+      }
+    }
+    x->from_index++;
+    ctui_wm_files_xattr_value(ff, field, a, &base, v, buf, cap);
+    return;
+  }
   if (field >= CTUI_WM_FILES_F_COUNT && indexed(x, record)) {
     int k = field - CTUI_WM_FILES_F_COUNT;
     x->from_index++;
@@ -113,6 +238,11 @@ void ctui_wm_files_ixsearch_fini(CTUI_WM_FILES_IXSEARCH *x) {
   for (int k = 0; k < CTUI_WM_FILES_FIELDS_MAX; k++) {
     free(x->col[k].slot);
   }
+  for (int k = 0; k < 3; k++) {
+    free(x->xcol[k].slot);
+  }
+  free(x->over_id);
+  free(x->over_x);
   free(x->seen);
   free(x->first);
   free(x->ids);
@@ -531,6 +661,10 @@ int ctui_wm_files_ixsearch_run(CTUI_WM_FILES_IXSEARCH *x, const char *dir,
   *st = (CTUI_WM_FILES_WALK_STATS){0};
   char abs[PATH_MAX];
   int d0 = realpath(dir, abs) ? ctui_wm_files_index_find_dir(x->ix, abs) : -1;
+  if (!x->changes) {
+    x->changes =
+        ctui_wm_files_index_changes_open(ctui_wm_files_index_file(x->ix));
+  }
   if (d0 < 0 || ctui_wm_files_index_dir(x->ix, d0)->count < x->min_entries ||
       ctui_wm_files_index_tables(x->ix) != 0) {
     return -1;

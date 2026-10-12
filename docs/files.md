@@ -20,6 +20,7 @@ the places below 50.
 | `/` | [search](#searching) below the folder: type a query, Tab for the folder shown or home, Enter; the results take the table's place |
 | `F` | the [search form](#the-search-form): the query built from rows (name, type and its own fields, size, date, where), run or saved |
 | `I` | rebuild [the index](#the-index) in the background (none yet: index your home) |
+| `t` | [tags](#tags), rating and comment of the selection (or the marked files) |
 | ctrl+s | in search results: save the search, under "Searches" in the side panel |
 | ctrl+f | filter the folder (or the results): type a [query](#filtering) (or a part of a name), Enter keeps it, Esc clears it |
 | `:` | go to a folder: type its path (it starts as the one shown), Tab completes it as zsh would (`~user`, named folders, ...), ↑↓ pick from the folders offered, Enter goes; a file's path goes to its folder with it selected |
@@ -126,6 +127,35 @@ linearized); TrueType, OpenType, collections (the first face) and WOFF
 fields are missing: `--fields` says so on stderr, and a query naming one
 fails with the same note, in the pane and on the command line.
 
+### Tags
+
+Any file or folder can carry tags, a rating and a comment of its own:
+`t` edits them for the selection, or for the marked files at once.
+They're kept in the file's extended attributes under the names Dolphin
+uses (`user.xdg.tags`, `user.baloo.rating`, `user.xdg.comment`), so
+Dolphin shows ctui-files' and the other way round, and they go along
+with a rename, a move and ctui-files' copies.
+
+The box: Tags (a comma list; Tab completes a tag already in use -- the
+index's, the folder's), Rating (none to five stars), Comment (a line);
+Enter saves. Over several files it shows the tags all of them share and
+edits those: a tag added goes onto each, one taken out comes off each,
+their other tags stay; a rating or comment they don't agree on shows as
+mixed and is left alone unless changed. The preview shows a file's
+stars, tags and comment.
+
+| Query | Finds |
+|---|---|
+| `tag:recipe` | a file tagged so -- and a note whose front matter lists it (a tag is a tag) |
+| `is:tagged`, `-is:tagged` | files with tags of their own, or without |
+| `rating>=4`, `rating:5` | by stars (Dolphin's half stars rounded up) |
+| `comment:todo` | by comment |
+
+A file system without user attributes (FAT, exFAT, some network or FUSE
+ones) keeps none: the box says so. An index answers these too; tags set
+in ctui-files reach it at once (through its change file), ones set by
+another program (Dolphin, `setfattr`) after its next rebuild.
+
 What was read is kept for the next search in
 `~/.cache/ctui-files/meta.ndjson` (`$XDG_CACHE_HOME`): a line per file
 with its path, size and modification time to the nanosecond, then its
@@ -221,7 +251,8 @@ folders given (default: the ones indexed last time, else `$HOME`) into
 `~/.cache/ctui-files/index.json` (`$XDG_CACHE_HOME`): names, folders,
 sizes, dates, modes, and meta's fields for the files outside
 dot-folders (through the fields cache above). Hidden entries are in;
-`node_modules` and `.git` aren't. `--no-meta` leaves the fields out,
+`node_modules` and `.git` aren't; [tags](#tags) are read for every
+entry. `--no-meta` leaves the fields out,
 `--no-cache` reads every file's. `ctui-files --index-info` says what's
 in it and how long reading each part takes.
 
@@ -254,10 +285,12 @@ dot-folders aren't in the index: a `--hidden` search on them reads
 those files (through the fields cache). `--search --no-index` always
 walks, `--search --index` uses the index wherever it holds the folder.
 
-It's JSON in sections (the first line says where each starts),
-rewritten whole by a rebuild: a new file beside the old one, read back
-and checked, then renamed over it; two rebuilds at once: the second
-says so and stops.
+It's JSON in sections (the first line says where each starts, and
+which folders it holds), rewritten whole by a rebuild: a new file beside
+the old one, read back and checked, then renamed over it; two rebuilds
+at once: the second says so and stops. An index that can't be read
+(broken, or from an older ctui-files) is walked around meanwhile and
+rebuilt, of the same folders, when a ctui-files window next opens.
 
 ## Filtering
 

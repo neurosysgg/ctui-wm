@@ -621,6 +621,7 @@ $(BIN)/test-pix_plugin_test: plugins/pix.so
 $(BIN)/test-files_search_test: plugins/meta.so
 $(BIN)/test-files_form_test: plugins/meta.so
 $(BIN)/test-files_index_test: plugins/meta.so
+$(BIN)/test-files_tags_test: plugins/meta.so
 $(BIN)/test-photo_plugin_test: plugins/photo.so
 
 # the suites side by side (they share nothing: scratch dirs of their own),

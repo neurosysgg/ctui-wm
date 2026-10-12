@@ -37,6 +37,10 @@ static const CTUI_QUERY_FIELD FIELDS[CTUI_WM_FILES_F_COUNT] = {
     [CTUI_WM_FILES_F_PATH] = {"path", CTUI_QUERY_TEXT, 0, 0, 0},
     [CTUI_WM_FILES_F_IN] = {"in", CTUI_QUERY_TEXT, 0, 0, 0},
     [CTUI_WM_FILES_F_DEPTH] = {"depth", CTUI_QUERY_NUMBER, 0, 0, 0},
+    /* a system call each (most files: one listxattr saying none) */
+    [CTUI_WM_FILES_F_TAGGED] = {"tagged", CTUI_QUERY_FLAG, 0, 3, 0},
+    [CTUI_WM_FILES_F_RATING] = {"rating", CTUI_QUERY_NUMBER, 0, 3, 0},
+    [CTUI_WM_FILES_F_COMMENT] = {"comment", CTUI_QUERY_TEXT, 0, 3, 0},
 };
 
 static const char *const HELP[CTUI_WM_FILES_F_COUNT] = {
@@ -57,6 +61,9 @@ static const char *const HELP[CTUI_WM_FILES_F_COUNT] = {
     [CTUI_WM_FILES_F_PATH] = "the path from where the search starts",
     [CTUI_WM_FILES_F_IN] = "the folder it's in, from there: in:music",
     [CTUI_WM_FILES_F_DEPTH] = "folders below the start: depth<3 (1 = in it)",
+    [CTUI_WM_FILES_F_TAGGED] = "tags of its own (t sets them): is:tagged",
+    [CTUI_WM_FILES_F_RATING] = "stars, 0-5 (t; Dolphin's too): rating>=4",
+    [CTUI_WM_FILES_F_COMMENT] = "its comment (t; Dolphin's too)",
 };
 
 const char *ctui_wm_files_field_help(int field) {
@@ -303,9 +310,77 @@ const CTUI_WM_META_REC *ctui_wm_files_fields_read(CTUI_WM_FILES_FIELDS *ff,
   return ff->rec;
 }
 
+/* f's path from ff's root (or root_of's) into out: 0, or -1 too long */
+static int path_of(const CTUI_WM_FILES_FIELDS *ff, const CTUI_WM_FILE *f,
+                   char *out, size_t cap) {
+  const char *root = ff->root_of ? ff->root_of(ff->root_ctx, f) : ff->root;
+  int n = snprintf(out, cap, "%s%s%s", root,
+                   root[0] && f->name[0] != '/' ? "/" : "", f->name);
+  return n >= 0 && (size_t)n < cap ? 0 : -1;
+}
+
+const CTUI_WM_FILES_XATTRS *
+ctui_wm_files_fields_xattrs(CTUI_WM_FILES_FIELDS *ff, const CTUI_WM_FILE *f) {
+  char path[PATH_MAX];
+  if (path_of(ff, f, path, sizeof path) != 0) {
+    ff->x = (CTUI_WM_FILES_XATTRS){.rating = -1};
+    return &ff->x;
+  }
+  if (ff->xlast != f || strcmp(ff->xlast_path, path)) {
+    ff->xlast = f;
+    snprintf(ff->xlast_path, sizeof ff->xlast_path, "%s", path);
+    if (f->broken) {
+      ff->x = (CTUI_WM_FILES_XATTRS){.rating = -1};
+    } else {
+      ctui_wm_files_xattrs_read(path, &ff->x);
+    }
+  }
+  return &ff->x;
+}
+
+int ctui_wm_files_xattr_field(const CTUI_WM_FILES_FIELDS *ff, int field) {
+  return field == CTUI_WM_FILES_F_TAGGED || field == CTUI_WM_FILES_F_RATING ||
+         field == CTUI_WM_FILES_F_COMMENT ||
+         (field >= 0 && field == ff->tag_field);
+}
+
+void ctui_wm_files_xattr_value(const CTUI_WM_FILES_FIELDS *ff, int field,
+                               const CTUI_WM_FILES_XATTRS *x,
+                               const CTUI_QUERY_VALUE *base,
+                               CTUI_QUERY_VALUE *v, char *buf, size_t cap) {
+  if (field == CTUI_WM_FILES_F_TAGGED) {
+    v->has = 1;
+    v->n = x->tags[0] != '\0';
+  } else if (field == CTUI_WM_FILES_F_RATING) {
+    v->has = x->rating >= 0;
+    v->n = ctui_wm_files_stars(x->rating);
+  } else if (field == CTUI_WM_FILES_F_COMMENT) {
+    v->has = x->comment[0] != '\0';
+    v->s = x->comment;
+  } else if (field == ff->tag_field) {
+    /* a note's own and the file's, one list */
+    const char *note = base && base->has && base->s ? base->s : "";
+    snprintf(buf, cap, "%s%s%s", note, *note && x->tags[0] ? "," : "", x->tags);
+    v->has = buf[0] != '\0';
+    v->s = buf;
+  }
+}
+
 static void get_ff(const void *record, int field, CTUI_QUERY_VALUE *v,
                    char *buf, size_t cap, void *ud) {
   CTUI_WM_FILES_FIELDS *ff = ud;
+  if (ctui_wm_files_xattr_field(ff, field)) {
+    CTUI_QUERY_VALUE base = {0};
+    if (field == ff->tag_field) {
+      const CTUI_WM_META_REC *r = ctui_wm_files_fields_read(ff, record, 0);
+      if (r) {
+        base = r->v[field - CTUI_WM_FILES_F_COUNT];
+      }
+    }
+    ctui_wm_files_xattr_value(
+        ff, field, ctui_wm_files_fields_xattrs(ff, record), &base, v, buf, cap);
+    return;
+  }
   if (field < CTUI_WM_FILES_F_COUNT) {
     get(record, field, v, buf, cap, NULL);
     return;
@@ -330,6 +405,10 @@ void ctui_wm_files_fields_init(CTUI_WM_FILES_FIELDS *ff,
     n++;
   }
   ff->meta = meta;
+  ff->tag_field = -1;
+  for (int i = CTUI_WM_FILES_F_COUNT; i < n; i++) {
+    ff->tag_field = !strcmp(ff->fields[i].name, "tag") ? i : ff->tag_field;
+  }
   ff->schema = (CTUI_QUERY_SCHEMA){ff->fields, n, get_ff, ff};
   snprintf(ff->root, sizeof ff->root, "%s", root ? root : "");
 }
@@ -341,11 +420,15 @@ void ctui_wm_files_fields_fini(CTUI_WM_FILES_FIELDS *ff) {
   ff->rec = NULL;
   ff->hit = NULL;
   ff->last = NULL;
+  ff->xlast = NULL;
 }
 
 const char *ctui_wm_files_fields_help(const CTUI_WM_FILES_FIELDS *ff, int i) {
   if (i < CTUI_WM_FILES_F_COUNT) {
     return ctui_wm_files_field_help(i);
+  }
+  if (i == ff->tag_field) {
+    return "its tags (t sets them; Dolphin's too), a note's front matter's";
   }
   return ff->meta && i < ff->schema.nfields
              ? ff->meta->help[i - CTUI_WM_FILES_F_COUNT]

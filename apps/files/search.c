@@ -650,7 +650,8 @@ static const struct {
      (const char *const[]){"camera", "taken", NULL}},
     {(const char *const[]){"vcodec", "fps", NULL},
      (const char *const[]){"length", "vcodec", "height", NULL}},
-    {(const char *const[]){"author", "tag", "fm", NULL},
+    /* (tag isn't a note's alone: a file's own tags answer it too) */
+    {(const char *const[]){"author", "fm", NULL},
      (const char *const[]){"title", "tag", NULL}},
     {(const char *const[]){"pages", NULL},
      (const char *const[]){"title", "author", "pages", NULL}},
@@ -678,7 +679,7 @@ static int add_column(const CTUI_WM_FILES_FIELDS *ff, const char *name,
       return n;
     }
   }
-  for (int i = CTUI_WM_FILES_F_COUNT; i < ff->schema.nfields && n < max; i++) {
+  for (int i = CTUI_WM_FILES_F_TAGGED; i < ff->schema.nfields && n < max; i++) {
     if (!strcmp(ff->fields[i].name, name)) {
       out[n++] = i;
       break;
@@ -702,9 +703,13 @@ int ctui_wm_files_search_columns(const CTUI_WM_FILES_FIELDS *ff,
     }
   }
   for (int i = 0; i < nu; i++) {
-    if (used[i] >= CTUI_WM_FILES_F_COUNT &&
-        ff->fields[used[i]].kind != CTUI_QUERY_FLAG &&
-        ff->fields[used[i]].kind != CTUI_QUERY_AGE) {
+    int own =
+        used[i] == CTUI_WM_FILES_F_RATING || used[i] == CTUI_WM_FILES_F_COMMENT;
+    if (used[i] == CTUI_WM_FILES_F_TAGGED && ff->tag_field >= 0) {
+      n = add_column(ff, "tag", out, n, max); /* is:tagged: which */
+    } else if ((own || used[i] >= CTUI_WM_FILES_F_COUNT) &&
+               ff->fields[used[i]].kind != CTUI_QUERY_FLAG &&
+               ff->fields[used[i]].kind != CTUI_QUERY_AGE) {
       n = add_column(ff, ff->fields[used[i]].name, out, n, max);
     }
   }

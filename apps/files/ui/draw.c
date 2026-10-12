@@ -20,6 +20,8 @@ static void dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     ctui_wm_files_ui_go_render(ui, self, comp);
   } else if (ui->sf.open) {
     ctui_wm_files_ui_form_render(ui, self, comp);
+  } else if (ui->tg.open) {
+    ctui_wm_files_ui_tags_render(ui, self, comp);
   } else {
     ctui_wm_files_ui_compl_render(ui, self, comp, ui->compl.ax, ui->compl.ay,
                                   ui->focus == FOCUS_SEARCH ? COMPL_SEARCH
@@ -518,10 +520,11 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
           ? "enter open \xc2\xb7 o its folder \xc2\xb7 \xe2\x8c\xab esc back "
             "\xc2\xb7 / search again \xc2\xb7 F form \xc2\xb7 ^s save it "
             "\xc2\xb7 ^r run again \xc2\xb7 space mark \xc2\xb7 y x copy "
-            "cut \xc2\xb7 d trash \xc2\xb7 ^f filter"
+            "cut \xc2\xb7 d trash \xc2\xb7 t tags \xc2\xb7 ^f filter"
           : "enter open \xc2\xb7 \xe2\x8c\xab up \xc2\xb7 space mark "
             "\xc2\xb7 y x p copy cut paste \xc2\xb7 r rename "
-            "\xc2\xb7 n folder \xc2\xb7 d trash \xc2\xb7 / search \xc2\xb7 "
+            "\xc2\xb7 n folder \xc2\xb7 d trash \xc2\xb7 t tags \xc2\xb7 "
+            "/ search \xc2\xb7 "
             "^f filter \xc2\xb7 F form \xc2\xb7 : go to \xc2\xb7 ctrl+t tab \xc2\xb7 q quit";
   int x = ui->dir.filter[0] ? self->w / 2 + 5 : 1;
   ctui_widget_puts_cut(self, comp, 0, x, text, self->w - x - 1,
@@ -597,6 +600,8 @@ void ctui_wm_files_ui_widgets_make(FILES_UI *ui) {
   ui->dlg_w = ctui_widget_make(0, 0, 0, 0, &ui->dlg, dlg_render, dlg_layout);
   ui->sf.form_w = ctui_widget_make(0, 0, 0, 0, &ui->sf.form, ctui_form_render,
                                    ctui_wm_files_ui_form_layout);
+  ui->tg.form_w = ctui_widget_make(0, 0, 0, 0, &ui->tg.form, ctui_form_render,
+                                   ctui_wm_files_ui_tags_layout);
   ui->frame = ctui_border_make(ui->sh.style.bg);
   ui->frame.stroke_r = ui->frame.accent_r = ui->sh.frame_rgb[0];
   ui->frame.stroke_g = ui->frame.accent_g = ui->sh.frame_rgb[1];

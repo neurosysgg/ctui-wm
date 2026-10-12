@@ -15,6 +15,13 @@
  * fields cache). Every match is stat'ed again before it's passed on: one that's
  * gone is dropped, one that changed is matched again as it is now. */
 
+/* a sparse column of the index, loaded the first time it's asked for */
+typedef struct {
+  int state; /* 0 not yet, 1 loaded, -1 none */
+  CTUI_WM_FILES_IX_SPARSE col;
+  int *slot; /* a file's place in col, -1 none */
+} CTUI_WM_FILES_IXCOL;
+
 typedef struct {
   CTUI_WM_FILES_INDEX *ix;
   CTUI_WM_FILES_FIELDS *ff;
@@ -30,11 +37,17 @@ typedef struct {
   /* folder d's entries outside dot-folders (meta read them when indexed) */
   unsigned char *seen;
   /* a meta field's column, loaded the first time it's asked for */
-  struct {
-    int state; /* 0 not yet, 1 loaded, -1 none */
-    CTUI_WM_FILES_IX_SPARSE col;
-    int *slot; /* a file's place in col, -1 none */
-  } col[CTUI_WM_FILES_FIELDS_MAX];
+  CTUI_WM_FILES_IXCOL col[CTUI_WM_FILES_FIELDS_MAX];
+  /* the attributes: tags, rating, comment (an index without them: read
+   * from the files) */
+  CTUI_WM_FILES_IXCOL xcol[3];
+  int xattrs; /* 0 not looked at, 1 there, -1 not in this index */
+  CTUI_WM_FILES_XATTRS attr; /* the record's, as last asked */
+  /* what ctui-files set since the rebuild (the change file's file lines):
+   * ids ascending, their attributes (-1 state: none resolved yet) */
+  int nover, over_state;
+  int *over_id;
+  const CTUI_WM_FILES_XATTRS **over_x;
   /* a start with fewer entries below it is walked: reading the index's
    * names costs more than walking that few (init: CTUI_WM_FILES_IX_SHARE) */
   long long min_entries;

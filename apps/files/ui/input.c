@@ -196,6 +196,9 @@ static int table_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   case 'I':
     ctui_wm_files_ui_index_rebuild(ui, 1);
     return 1;
+  case 't':
+    ctui_wm_files_ui_tags_open(ui);
+    return 1;
   case 0x13: /* ctrl+s: the search shown, saved (a chooser's accepts) */
     if (ui->srch.active) {
       ctui_wm_files_ui_save_ask(ui, ui->srch.query, ui->srch.root);
@@ -295,6 +298,9 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (ui->sf.open) {
     return ctui_wm_files_ui_form_key(ui, kp);
+  }
+  if (ui->tg.open) {
+    return ctui_wm_files_ui_tags_key(ui, kp);
   }
   int quit = kp->type == CTUI_KEY_CHAR &&
              (kp->ch == 0x03
@@ -480,6 +486,9 @@ static int hover(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   if (ui->sf.open) {
     return ctui_form_mouse(&ui->sf.form, &ui->sf.form_w, m) != CTUI_FORM_NONE;
   }
+  if (ui->tg.open) {
+    return ctui_form_mouse(&ui->tg.form, &ui->tg.form_w, m) != CTUI_FORM_NONE;
+  }
   int changed = ctui_tabs_mouse(&ui->side, &ui->side_w, m) == CTUI_TABS_HOVER;
   changed |= ctui_table_mouse(&ui->table, &ui->table_w, m) == CTUI_TABLE_HOVER;
   int tab = tab_rows(ui) && m->row == ui->oy + 1
@@ -510,7 +519,8 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   /* the splitters, dragged (the panes' rows: under the header and tabs,
    * over the status line) */
   int r0 = ui->oy + 1 + tab_rows(ui), r1 = ui->oy + ui->ih - 1;
-  int over = ui->dlg.open || ui->sf.open; /* a box over the panes */
+  /* a box over the panes */
+  int over = ui->dlg.open || ui->sf.open || ui->tg.open;
   if (!over && ui->side_cols &&
       ctui_wm_appshell_split_mouse(&ui->split_side, m, ui->ox,
                                    ui->ox + ui->side_cols, r0, r1)) {
@@ -536,6 +546,9 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (ui->sf.open) {
     return ctui_wm_files_ui_form_mouse(ui, m);
+  }
+  if (ui->tg.open) {
+    return ctui_wm_files_ui_tags_mouse(ui, m);
   }
   int press = m->action == CTUI_MOUSE_PRESS;
   int wheel =

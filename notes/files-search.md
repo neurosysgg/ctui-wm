@@ -734,7 +734,7 @@ questions answered):
 - The format, its writer and the mmap reader (~1.5 sessions).
 - The planner over sections and posting lists (~1).
 - The freshness pass with streamed corrections (~1).
-- Tags in xattrs and their UI (~1).
+- Tags in xattrs and their UI (~1): built (below).
 - Robustness throughout: a fuzz target on the reader, a broken index
   rebuilt.
 
@@ -884,6 +884,53 @@ fileindex.c reads).
   rename, a dot-folder's only with --hidden, each changed folder noted
   once, a rebuild removing the change file); the fuzz target reads its
   input as a change file too; `I` and the stale rebuild tried headless.
+
+**Step 4 built** (session 204): tags, a rating and a comment.
+- The user's calls: one `tag` field (a file's own tags and a note's
+  front matter's, joined: `tag:x` finds either); tags plus two fixed keys
+  -- `rating` and `comment` -- in Dolphin's attributes, no free
+  `KEY:value` (later if wanted); `t` opens a box over the selection or
+  the marked files, Tab completing tags in use.
+- Before: no `user.xdg.tags` anywhere on the drive or in ~ (374k
+  entries looked at; only Wine's DOS attributes), and ctui-files' copy
+  dropped every xattr.
+- apps/files/xtags.c: `user.xdg.tags` (commas; tidied: trimmed, repeats
+  in any case dropped), `user.baloo.rating` (0-10, Dolphin's half stars;
+  shown and asked as 0-5, half up), `user.xdg.comment` (its first line).
+  One `listxattr` first: most files have none. Several files: what they
+  share (the tags all have; rating / comment unless mixed), an edit
+  applied as tags added and taken off each (their others kept), a
+  rating or comment only where changed (a Dolphin half star survives
+  an edit that doesn't touch it). ops.c copies every `user.*` attribute
+  of a file and a folder (best effort: a target without them).
+- Fields: `tagged` (flag), `rating`, `comment` appended to fields.h's
+  (read through a CTUI_WM_FILES_FIELDS: they need the path; the bare
+  folder filter has no path to read them by), meta's `tag` joined with
+  the file's tags; `is:tagged` brings a Tag column, `tag` no longer
+  brings a note's Title (it isn't a note's alone).
+- The index: `col.xtags`, `col.rating`, `col.comment`, every entry's
+  (dot-folders' too); a rebuild 3.2 -> 4.8 s warm for 1.24M entries.
+  An attribute change touches no folder's mtime, so freshness can't see
+  it: the box writes a `{"file":...,"tags","rating","comment"}` line to
+  the change file, which a search resolves to ids (the folder found,
+  the name among its files) and takes over the columns; set by another
+  program: seen after a rebuild (documented).
+- `is:tagged` over home + the drive: walk 1.2 s, index 82 ms; `tag:music`
+  135 ms.
+- tests/files_tags_test.c (16: lists, Dolphin's names, two files edited
+  at once, walk = index for each field, an edit reaching the index
+  through the change file, a tag set elsewhere only after a rebuild),
+  files_ops_test's copy keeps them, tools/screens/files.sh `tags`.
+
+**Robustness** (session 204, f6's last line): the reader refuses what
+isn't whole (steps 1-3: every section checked, the closing brace, a
+fuzz target over sections, raw files and change files); a search over
+an index that won't open walks; the header's first line now lists the
+roots (read by our scanner, even when the rest is broken), so a
+window opening over a broken (or older-format) index rebuilds it of the
+same folders, and a bare `--index-rebuild` does too. Tested: an index
+cut in half. **f6 is done**; left, the user's calls: the < 50 ms target
+(deferred), free `KEY:value` attributes (not wanted yet).
 
 ## Deferred (decision 3)
 

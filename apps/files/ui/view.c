@@ -103,6 +103,41 @@ static int meta_info(FILES_UI *ui, const CTUI_WM_FILE *f) {
   return cover && cover->n;
 }
 
+/* its tags, rating and comment (xtags.h) under the rest: "★★★★ · a, b",
+ * then the comment */
+static void xattr_info(FILES_UI *ui, const char *path) {
+  CTUI_WM_FILES_XATTRS x;
+  if (in_archive(ui) || !ctui_wm_files_xattrs_read(path, &x)) {
+    return;
+  }
+  char line[CTUI_WM_FILES_TAGS_MAX + 64] = "";
+  int stars = ctui_wm_files_stars(x.rating);
+  for (int i = 0; i < stars; i++) {
+    strcat(line, "\xe2\x98\x85");
+  }
+  if (x.tags[0]) {
+    size_t n = strlen(line);
+    snprintf(line + n, sizeof line - n, "%s", n ? " \xc2\xb7 " : "");
+    n = strlen(line);
+    /* "a,b" as "a, b" */
+    for (const char *t = x.tags; *t && n + 3 < sizeof line; t++) {
+      line[n++] = *t;
+      if (*t == ',') {
+        line[n++] = ' ';
+      }
+    }
+    line[n] = '\0';
+  }
+  size_t n = strlen(ui->pv.info);
+  if (line[0] && n + 1 < sizeof ui->pv.info) {
+    snprintf(ui->pv.info + n, sizeof ui->pv.info - n, "\n%s", line);
+  }
+  n = strlen(ui->pv.info);
+  if (x.comment[0] && n + 1 < sizeof ui->pv.info) {
+    snprintf(ui->pv.info + n, sizeof ui->pv.info - n, "\n%s", x.comment);
+  }
+}
+
 /* the selection's picture: the PNG itself, a cached thumbnail, or one
  * being made */
 static void image_for(FILES_UI *ui, const char *path, const CTUI_WM_FILE *f) {
@@ -209,6 +244,7 @@ void ctui_wm_files_ui_preview_update(FILES_UI *ui) {
   }
   photo_info(ui, path, f);
   int cover = meta_info(ui, f);
+  xattr_info(ui, path);
   if (ui->kitty && ui->thumbs[0] &&
       (ctui_wm_files_thumb_kind(ui->pv.type) != 'a' || cover)) {
     image_for(ui, path, f);

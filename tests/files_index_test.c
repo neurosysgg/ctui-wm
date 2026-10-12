@@ -720,6 +720,48 @@ static void test_search(void) {
   CTUI_TEST_ASSERT(same_answer(ALL), "after it: the walk's answer again");
 }
 
+/* a broken index: its roots still read off its first line, a search
+ * walks meanwhile, a bare rebuild makes the same index again */
+static void test_recover(void) {
+  char index[PATH_MAX], err[256], r1[PATH_MAX], r2[PATH_MAX];
+  snprintf(index, sizeof index, "%s/xdg/ctui-files/index.json", g_root);
+  snprintf(r1, sizeof r1, "%s/s", g_root);
+  snprintf(r2, sizeof r2, "%s/tree", g_root);
+  const char *roots[] = {r1, r2};
+  CTUI_WM_FILES_IX_BUILD b = {.roots = roots, .nroots = 2};
+  CTUI_WM_FILES_IX_STATS st;
+  CTUI_TEST_ASSERT(ctui_wm_files_index_build(NULL, &b, &st, err, sizeof err) ==
+                       0,
+                   "two roots indexed (%s)", err);
+  static char found[4][PATH_MAX];
+  CTUI_TEST_ASSERT(ctui_wm_files_index_roots(index, found, 4) == 2 &&
+                       !strcmp(found[0], r1) && !strcmp(found[1], r2),
+                   "the roots off the first line");
+  struct stat sb;
+  stat(index, &sb);
+  CTUI_TEST_ASSERT(truncate(index, sb.st_size / 2) == 0 &&
+                       ctui_wm_files_index_open(index, err, sizeof err) ==
+                           NULL &&
+                       ctui_wm_files_index_roots(index, found, 4) == 2,
+                   "cut in half: it won't open, its roots still read");
+  static const char *const ALL[] = {"", NULL};
+  CTUI_TEST_ASSERT(same_answer(ALL), "a search walks meanwhile");
+  CTUI_TEST_ASSERT(ctui_wm_files_index_stale(index) == -1,
+                   "stale says it can't be read (the window rebuilds it)");
+  char *argv[] = {"--index-rebuild", NULL};
+  FILE *out = fopen("/dev/null", "w");
+  int rc = ctui_wm_files_index_rebuild_main(1, argv, out, out);
+  if (out) {
+    fclose(out);
+  }
+  CTUI_WM_FILES_INDEX *ix = ctui_wm_files_index_open(index, err, sizeof err);
+  CTUI_TEST_ASSERT(rc == 0 && ix &&
+                       ctui_wm_files_index_roots(index, found, 4) == 2 &&
+                       !strcmp(found[1], r2),
+                   "a bare rebuild: the same two roots again (%s)", err);
+  ctui_wm_files_index_close(ix);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   if (!getcwd(g_repo, sizeof g_repo) || !mkdtemp(g_root)) {
@@ -737,6 +779,7 @@ int main(void) {
   test_lock_and_failure();
   test_broken();
   test_search();
+  test_recover();
   char rm[PATH_MAX + 16];
   snprintf(rm, sizeof rm, "rm -rf %s", g_root);
   if (system(rm) != 0) {

@@ -145,7 +145,11 @@ def seeds(name):
                   '{"ids":[0],"vals":[7]}', "[]"),
                 j(b"\x02\x02", '[[-1,"/r",0,-1,2],[1,"a",0,0,0]]',
                   '[[0,"a"],[0,"a"]]', "[1,99999999999999999999]",
-                  '{"vals":[],"ids":[]}', "[0,0]")]
+                  '{"vals":[],"ids":[]}', "[0,0]"),
+                # as a change file: a folder's note, a file's attributes
+                b'{"dir":"/r/a","mtime_ns":5,"whole":0,"add":[["n \\udcff",1,2,'
+                b'33188,0]],"gone":["x"]}\n{"file":"/r/a/n","tags":"a,b",'
+                b'"rating":7,"comment":"c"}\n']
     if name == "query":
         recs = ["Speak to Me.flac\tPink Floyd\t1973", "Dir\t\t0",
                 "ΣΟΦΙΑ.mp3\tBand\t2001", "x.tar.gz\tÄrger\t-5",

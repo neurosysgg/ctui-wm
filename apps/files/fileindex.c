@@ -235,6 +235,48 @@ void ctui_wm_files_index_close(CTUI_WM_FILES_INDEX *ix) {
   free(ix);
 }
 
+int ctui_wm_files_index_roots(const char *path, char (*out)[PATH_MAX],
+                              int max) {
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    return 0;
+  }
+  /* the first line: the header, within its first MB */
+  size_t cap = 1 << 20, got = 0;
+  char *head = malloc(cap);
+  ssize_t k = 0;
+  while (head && got < cap && (k = read(fd, head + got, cap - got)) > 0 &&
+         !memchr(head + got, '\n', (size_t)k)) {
+    got += (size_t)k;
+  }
+  if (head && got < cap && k > 0) {
+    got += (size_t)k;
+  }
+  close(fd);
+  const char *key = "\"roots\":[";
+  char *at = head ? memmem(head, got, key, strlen(key)) : NULL;
+  char *nl = head ? memchr(head, '\n', got) : NULL;
+  int n = 0;
+  if (at && nl && at < nl) {
+    IXJ c = {at + strlen(key) - 1, nl};
+    /* a string decodes to no more than its text: the line's room */
+    char *name = malloc((size_t)(nl - at) + 1);
+    int first = 1;
+    ixj_expect(&c, '[');
+    while (name && n < max && ixj_next(&c, first) == 1) {
+      first = 0;
+      long l = ixj_str(&c, name);
+      if (l <= 0 || l >= PATH_MAX || name[0] != '/') {
+        break;
+      }
+      memcpy(out[n++], name, (size_t)l + 1);
+    }
+    free(name);
+  }
+  free(head);
+  return n;
+}
+
 const char *ctui_wm_files_index_file(const CTUI_WM_FILES_INDEX *ix) {
   return ix->path;
 }

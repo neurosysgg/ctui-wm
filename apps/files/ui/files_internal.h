@@ -186,6 +186,24 @@ typedef struct {
   int x, y, w, h; /* the box, as last drawn */
 } FILES_UI_FORM;
 
+/* the tag box (tags.c, `t`): what the targets share of their tags,
+ * rating and comment, edited and written onto each */
+typedef struct {
+  int open;
+  char **paths; /* the targets (ctui_wm_files_ui_targets) */
+  int npaths;
+  CTUI_WM_FILES_XATTRS before;
+  int mixed; /* CTUI_WM_FILES_MIXED_* */
+  char tags[CTUI_WM_FILES_TAGS_MAX], comment[CTUI_WM_FILES_COMMENT_MAX];
+  CTUI_ENTRY tags_e, comment_e;
+  CTUI_FORM_ROW rows[5];
+  CTUI_FORM form;
+  CTUI_WIDGET form_w; /* drawn inside the box */
+  char known[4096];   /* tags in use (the index's, the folder's): "a,b" */
+  int x, y, w, h;
+  char title[96];
+} FILES_UI_TAGS;
+
 /* the screen's whole state: one, made in main(), handed to every function
  * here as `ui` (callbacks find it in their widget's userdata, the table's
  * or the hub connection's) */
@@ -224,6 +242,7 @@ typedef struct {
   CTUI_ENTRY filter;
   FILES_UI_SEARCH srch;
   FILES_UI_FORM sf;
+  FILES_UI_TAGS tg;
   FILES_UI_COMPL compl;
   /* saved searches (saved.h), under "Searches" in the side panel; the one
    * being saved (DLG_SAVE_SEARCH) or removed (DLG_FORGET) */
@@ -444,6 +463,14 @@ void ctui_wm_files_ui_search_free(FILES_UI *ui);
 void ctui_wm_files_ui_form_open(FILES_UI *ui);
 /* meta's fields into ui->ff, the first time something wants them */
 void ctui_wm_files_ui_meta_load(FILES_UI *ui);
+/* tags.c: the tag box (`t`) */
+void ctui_wm_files_ui_tags_open(FILES_UI *ui);
+void ctui_wm_files_ui_tags_close(FILES_UI *ui);
+int ctui_wm_files_ui_tags_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_files_ui_tags_mouse(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+void ctui_wm_files_ui_tags_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_files_ui_tags_render(FILES_UI *ui, CTUI_WIDGET *self,
+                                  CTUI_COMPOSITOR *comp);
 int ctui_wm_files_ui_form_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_files_ui_form_mouse(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
 void ctui_wm_files_ui_form_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

@@ -9,6 +9,7 @@
 #define _GNU_SOURCE
 
 #include "ops.h"
+#include "xtags.h"
 
 #include "base/spawn.h"
 #include "ctui.h"
@@ -745,6 +746,10 @@ static int copy_file(const char *src, const struct stat *st, const char *dst,
       progress(base_of(src));
     }
   }
+  if (!err) {
+    /* its tags, rating, comment (and any other user.* attribute) along */
+    ctui_wm_files_xattrs_copy_fd(in, out);
+  }
   close(in);
   if (!err) {
     fchmod(out, st->st_mode & 07777);
@@ -816,6 +821,7 @@ static int make(const char *src, const struct stat *st, const char *dst,
     }
     g_run.items++;
     rc = put_children(src, dst, 0);
+    ctui_wm_files_xattrs_copy_path(src, dst);
     chmod(dst, st->st_mode & 07777);
     struct timespec times[2] = {st->st_atim, st->st_mtim};
     utimensat(AT_FDCWD, dst, times, AT_SYMLINK_NOFOLLOW);

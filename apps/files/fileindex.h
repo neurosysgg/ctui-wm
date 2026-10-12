@@ -2,6 +2,7 @@
 #define CTUI_WM_FILES_FILEINDEX_H
 
 #include "fields.h"
+#include "xtags.h"
 
 #include <stddef.h>
 
@@ -20,6 +21,9 @@
  *   ,"files":[[dir,"name"],...]                   a file's id: its place
  *   ,"col.size":[...],"col.mtime":[ns,...],"col.mode":[...],
  *    "col.flags":[...]                            dense: a value per file
+ *   ,"col.xtags":{"ids":[...],"vals":["a,b",...]},"col.rating":{...},
+ *    "col.comment":{...}                          the attributes (xtags.h):
+ *                                                 every entry's
  *   ,"meta.none":[ids]                            meta took it, read nothing
  *   ,"col.kind":{"ids":[...],"vals":[...]}        sparse: meta's kind, then
  *   ,"col.artist":{"ids":[...],"vals":[...]},...  a section per meta field
@@ -54,6 +58,7 @@ typedef struct {
   long long dirs, files;
   long long denied;    /* folders that couldn't be read */
   long long meta_read; /* files meta took (read, or found in its cache) */
+  long long tagged;    /* entries with tags, a rating or a comment */
   long long bytes;     /* the file written */
   long long walk_ms, write_ms, check_ms;
 } CTUI_WM_FILES_IX_STATS;
@@ -161,6 +166,11 @@ int ctui_wm_files_index_sparse(CTUI_WM_FILES_INDEX *ix, const char *name,
 int ctui_wm_files_index_ids(CTUI_WM_FILES_INDEX *ix, const char *name,
                             const int **ids);
 
+/* the folders the index at path was built from (its first line's, read
+ * even when the rest is broken) into out: how many, 0 none (or no
+ * index) */
+int ctui_wm_files_index_roots(const char *path, char (*out)[PATH_MAX], int max);
+
 /* the file it was opened from */
 const char *ctui_wm_files_index_file(const CTUI_WM_FILES_INDEX *ix);
 
@@ -213,6 +223,18 @@ void ctui_wm_files_index_changes_note(CTUI_WM_FILES_IX_CHANGES *c,
                                       const CTUI_WM_FILES_IX_NOTE *n);
 /* the folders it names (each once) */
 int ctui_wm_files_index_changes_count(const CTUI_WM_FILES_IX_CHANGES *c);
+
+/* a file's tags, rating and comment as ctui-files set them since the
+ * rebuild (an attribute change touches no folder's mtime): a line
+ * {"file":ABS,"tags":"a,b","rating":N,"comment":"..."} each, the last for
+ * a file standing */
+void ctui_wm_files_index_changes_xattrs(CTUI_WM_FILES_IX_CHANGES *c,
+                                        const char *path,
+                                        const CTUI_WM_FILES_XATTRS *x);
+/* the i-th file noted so (NULL past the last), its attributes in *x */
+const char *ctui_wm_files_index_changes_file(const CTUI_WM_FILES_IX_CHANGES *c,
+                                             int i,
+                                             const CTUI_WM_FILES_XATTRS **x);
 void ctui_wm_files_index_changes_close(CTUI_WM_FILES_IX_CHANGES *c);
 /* index's change file's path into out */
 int ctui_wm_files_index_changes_path(const char *index, char *out, size_t cap);

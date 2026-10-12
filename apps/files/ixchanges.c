@@ -41,12 +41,20 @@ typedef struct {
   char *block; /* the entries, the gone names' pointers, every string */
 } SEEN;
 
+/* a file's attributes as set since the rebuild */
+typedef struct {
+  char *path;
+  CTUI_WM_FILES_XATTRS x;
+} FILEX;
+
 struct CTUI_WM_FILES_IX_CHANGES {
   char path[PATH_MAX], lock[PATH_MAX];
   SEEN *seen;
   unsigned mask;
   int n;    /* pairs */
   int dirs; /* folders, each once */
+  FILEX *files;
+  int nfiles, capfiles;
 };
 
 static unsigned hash(const char *s) {
@@ -146,6 +154,32 @@ static int add(CTUI_WM_FILES_IX_CHANGES *c, const char *dir, long long mtime,
   return 0;
 }
 
+/* path's attributes kept (over an earlier line's): 0, or -1 */
+static int keep_file(CTUI_WM_FILES_IX_CHANGES *c, const char *path,
+                     const CTUI_WM_FILES_XATTRS *x) {
+  for (int i = 0; i < c->nfiles; i++) {
+    if (!strcmp(c->files[i].path, path)) {
+      c->files[i].x = *x;
+      return 0;
+    }
+  }
+  if (c->nfiles == c->capfiles) {
+    int cap = c->capfiles ? c->capfiles * 2 : 8;
+    FILEX *g = realloc(c->files, sizeof *g * (size_t)cap);
+    if (!g) {
+      return -1;
+    }
+    c->files = g;
+    c->capfiles = cap;
+  }
+  char *p = strdup(path);
+  if (!p) {
+    return -1;
+  }
+  c->files[c->nfiles++] = (FILEX){p, *x};
+  return 0;
+}
+
 /* --- the lines --- */
 
 static int key(IXJ *c, const char *name) {
@@ -157,6 +191,32 @@ static int key(IXJ *c, const char *name) {
   }
   c->p += n + 2;
   return ixj_expect(c, ':');
+}
+
+/* a file's line ({"file":...}, ours: its keys in our order) into path
+ * (buf) and x: 0, or -1 */
+static int parse_file_line(const char *p, size_t len, char *buf,
+                           CTUI_WM_FILES_XATTRS *x) {
+  IXJ c = {p, p + len};
+  long long rating;
+  char *text = buf + len + 1; /* the rest of buf: the line's length again */
+  long t;
+  if (!ixj_expect(&c, '{') || !key(&c, "file") || ixj_str(&c, buf) <= 0 ||
+      buf[0] != '/' || !ixj_expect(&c, ',') || !key(&c, "tags") ||
+      (t = ixj_str(&c, text)) < 0 || (size_t)t >= sizeof x->tags ||
+      !ixj_expect(&c, ',') || !key(&c, "rating") || ixj_num(&c, &rating) != 0 ||
+      rating < -1 || rating > 10 || !ixj_expect(&c, ',')) {
+    return -1;
+  }
+  memcpy(x->tags, text, (size_t)t + 1);
+  x->rating = (int)rating;
+  if (!key(&c, "comment") || (t = ixj_str(&c, text)) < 0 ||
+      (size_t)t >= sizeof x->comment || !ixj_expect(&c, '}') ||
+      !ixj_at_end(&c)) {
+    return -1;
+  }
+  memcpy(x->comment, text, (size_t)t + 1);
+  return 0;
 }
 
 /* growable arrays for a line's entries and gone names */
@@ -247,7 +307,8 @@ CTUI_WM_FILES_IX_CHANGES *ctui_wm_files_index_changes_open(const char *index) {
   }
   size_t len = 0;
   char *text = ctui_wm_file_read(c->path, &len);
-  char *buf = text ? malloc(len + 1) : NULL;
+  /* a line's strings, and a file line's texts after them */
+  char *buf = text ? malloc(2 * len + 2) : NULL;
   LISTS l = {0};
   for (char *p = text; buf && p < text + len;) {
     char *nl = memchr(p, '\n', (size_t)(text + len - p));
@@ -258,9 +319,15 @@ CTUI_WM_FILES_IX_CHANGES *ctui_wm_files_index_changes_open(const char *index) {
     long long mtime;
     CTUI_WM_FILES_IX_NOTE n;
     int known;
+    CTUI_WM_FILES_XATTRS fx;
     l.nadd = l.ngone = 0;
-    if (parse_line(p, (size_t)(nl - p), buf, &dir, &mtime, &n, &l) == 0 &&
-        !find(c, dir, mtime, &known) && add(c, dir, mtime, &n) != 0) {
+    if (parse_file_line(p, (size_t)(nl - p), buf, &fx) == 0) {
+      if (keep_file(c, buf, &fx) != 0) {
+        break;
+      }
+    } else if (parse_line(p, (size_t)(nl - p), buf, &dir, &mtime, &n, &l) ==
+                   0 &&
+               !find(c, dir, mtime, &known) && add(c, dir, mtime, &n) != 0) {
       break;
     }
     p = nl + 1;
@@ -278,6 +345,26 @@ ctui_wm_files_index_changes_get(const CTUI_WM_FILES_IX_CHANGES *c,
   int known;
   const SEEN *s = c ? find(c, dir, mtime_ns, &known) : NULL;
   return s ? &s->note : NULL;
+}
+
+/* line (complete) appended under the lock (not waited for) */
+static void append(const CTUI_WM_FILES_IX_CHANGES *c, const CTUI_BUF *b) {
+  /* not while a rebuild runs (it holds the lock for seconds, and sees
+   * all this itself) */
+  int lfd = open(c->lock, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+  if (b->s && lfd >= 0 && flock(lfd, LOCK_EX | LOCK_NB) == 0) {
+    int fd = open(c->path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    if (fd >= 0) {
+      /* one write: a line whole against another search's (a short one
+       * is a line cut short, which readers pass over) */
+      ssize_t put = write(fd, b->s, b->len);
+      (void)put;
+      close(fd);
+    }
+  }
+  if (lfd >= 0) {
+    close(lfd); /* the lock with it */
+  }
 }
 
 static void put_buf(void *ctx, const char *p, size_t n) {
@@ -311,23 +398,36 @@ void ctui_wm_files_index_changes_note(CTUI_WM_FILES_IX_CHANGES *c,
     ixj_put_str(put_buf, &b, n->gone[i]);
   }
   ctui_buf_printf(&b, "]}\n");
-  /* not while a rebuild runs (it holds the lock for seconds, and sees
-   * all this itself) */
-  int lfd = open(c->lock, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-  if (b.s && lfd >= 0 && flock(lfd, LOCK_EX | LOCK_NB) == 0) {
-    int fd = open(c->path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
-    if (fd >= 0) {
-      /* one write: a line whole against another search's (a short one
-       * is a line cut short, which readers pass over) */
-      ssize_t put = write(fd, b.s, b.len);
-      (void)put;
-      close(fd);
-    }
-  }
-  if (lfd >= 0) {
-    close(lfd); /* the lock with it */
-  }
+  append(c, &b);
   free(b.s);
+}
+
+void ctui_wm_files_index_changes_xattrs(CTUI_WM_FILES_IX_CHANGES *c,
+                                        const char *path,
+                                        const CTUI_WM_FILES_XATTRS *x) {
+  if (!c || keep_file(c, path, x) != 0) {
+    return;
+  }
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"file\":");
+  ixj_put_str(put_buf, &b, path);
+  ctui_buf_printf(&b, ",\"tags\":");
+  ixj_put_str(put_buf, &b, x->tags);
+  ctui_buf_printf(&b, ",\"rating\":%d,\"comment\":", x->rating);
+  ixj_put_str(put_buf, &b, x->comment);
+  ctui_buf_printf(&b, "}\n");
+  append(c, &b);
+  free(b.s);
+}
+
+const char *ctui_wm_files_index_changes_file(const CTUI_WM_FILES_IX_CHANGES *c,
+                                             int i,
+                                             const CTUI_WM_FILES_XATTRS **x) {
+  if (!c || i < 0 || i >= c->nfiles) {
+    return NULL;
+  }
+  *x = &c->files[i].x;
+  return c->files[i].path;
 }
 
 int ctui_wm_files_index_changes_count(const CTUI_WM_FILES_IX_CHANGES *c) {
@@ -341,6 +441,10 @@ void ctui_wm_files_index_changes_close(CTUI_WM_FILES_IX_CHANGES *c) {
   for (unsigned i = 0; c->seen && i <= c->mask; i++) {
     free(c->seen[i].block);
   }
+  for (int i = 0; i < c->nfiles; i++) {
+    free(c->files[i].path);
+  }
+  free(c->files);
   free(c->seen);
   free(c);
 }
