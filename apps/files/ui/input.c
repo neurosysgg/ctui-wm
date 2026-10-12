@@ -193,6 +193,9 @@ static int table_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   case 'F':
     ctui_wm_files_ui_form_open(ui);
     return 1;
+  case 'I':
+    ctui_wm_files_ui_index_rebuild(ui, 1);
+    return 1;
   case 0x13: /* ctrl+s: the search shown, saved (a chooser's accepts) */
     if (ui->srch.active) {
       ctui_wm_files_ui_save_ask(ui, ui->srch.query, ui->srch.root);

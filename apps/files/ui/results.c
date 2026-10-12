@@ -435,3 +435,36 @@ void ctui_wm_files_ui_search_free(FILES_UI *ui) {
     ctui_wm_files_free(&ui->srch.folder);
   }
 }
+
+void ctui_wm_files_ui_index_rebuild(FILES_UI *ui, int asked) {
+  int stale = ctui_wm_files_index_stale(NULL);
+  /* by itself only for an index there and grown stale; asked for: one
+   * made if there's none ($HOME) */
+  if (!asked && stale != 1) {
+    return;
+  }
+  char self[PATH_MAX];
+  ssize_t sl = readlink("/proc/self/exe", self, sizeof self - 1);
+  if (sl <= 0) {
+    return;
+  }
+  self[sl] = '\0';
+  const char *argv[] = {self, "--index-rebuild", "--background", NULL};
+  CTUI_WM_SPAWN s = {.argv = argv, .flags = CTUI_WM_SPAWN_DETACH};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
+    if (asked) {
+      ctui_wm_files_ui_status(ui, "can't rebuild the index: %s",
+                              strerror(errno));
+    }
+    return;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:FILES] - index rebuild started (%s) @ tick %d\n",
+            asked ? "asked" : "stale", ctui_tick_advance());
+  if (asked) {
+    ctui_wm_files_ui_status(ui, stale < 0 ? "indexing your home in the "
+                                            "background"
+                                          : "rebuilding the index in the "
+                                            "background");
+  }
+}

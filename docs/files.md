@@ -19,6 +19,7 @@ the places below 50.
 | ←, h, Backspace, `-` | up one directory (the one you came from stays selected); in search results: back to the folder |
 | `/` | [search](#searching) below the folder: type a query, Tab for the folder shown or home, Enter; the results take the table's place |
 | `F` | the [search form](#the-search-form): the query built from rows (name, type and its own fields, size, date, where), run or saved |
+| `I` | rebuild [the index](#the-index) in the background (none yet: index your home) |
 | ctrl+s | in search results: save the search, under "Searches" in the side panel |
 | ctrl+f | filter the folder (or the results): type a [query](#filtering) (or a part of a name), Enter keeps it, Esc clears it |
 | `:` | go to a folder: type its path (it starts as the one shown), Tab completes it as zsh would (`~user`, named folders, ...), ↑↓ pick from the folders offered, Enter goes; a file's path goes to its folder with it selected |
@@ -234,10 +235,18 @@ A search below an indexed folder (`/`, the form, saved searches,
 `--search`) is answered from it when the folder is big -- about a 32nd
 of the index, and at least 2048 entries; smaller ones are walked,
 which is quicker there. The answer is the walk's: the same entries in
-the same order. Every match is checked against the file first: a file
-gone since the rebuild isn't shown, a changed one is matched as it is
-now. A file **added** since isn't found until the next rebuild (for
-now: keeping it fresh is the next step). Media fields of files in
+the same order, then what's new since the rebuild. Every match is
+checked against the file first: a file gone since isn't shown, a
+changed one is matched as it is now. Then every folder below the start
+is checked: one whose date changed (an entry added, removed or renamed
+in it) is read again, and what's new in it -- a new folder with all
+that's in it -- is matched and shown after the rest. What a search
+found changed is noted in `index.changes` beside the index; once it
+names more than a 20th of the indexed folders, the next ctui-files
+window rebuilds the index in the background (`I` does it any time).
+What the dates don't show: a file that grew or changed without being
+replaced still matches as the index has it (`size>1G` misses a file
+that's grown past 1 GB since). Media fields of files in
 dot-folders aren't in the index: a `--hidden` search on them reads
 those files (through the fields cache). `--search --no-index` always
 walks, `--search --index` uses the index wherever it holds the folder.

@@ -104,12 +104,12 @@ and committed (2257ea7). Then **f6** (an index of our own): its three risks
 settled with the user in session 203 (notes/files-search.md "The risks,
 settled": a change file read with the index, rebuilds next to it then a
 rename, never from `--search`, no /tmp). Steps 1 (the format,
-writer, reader; 55211a7) and 2 (`--search` answered from the index)
-built in session 204 and committed. Next, step 3:
-freshness -- the folders' mtimes checked and the corrections streamed,
-the change file, a rebuild when it's grown (notes/files-search.md
-"Step 2 built" says what's left: the < 50 ms target, dot-folders'
-media fields as the user's call). Small
+writer, reader; 55211a7), 2 (`--search` answered from the index;
+b775656) and 3 (freshness, the change file, rebuilds) built in session
+204; step 3 not committed yet. Next, step 4: tags in xattrs and their
+UI (notes/files-search.md "Step 2 built" / "Step 3 built" say what's
+left: the < 50 ms target, dot-folders' media fields and whether the
+change file should carry entries -- the user's calls). Small
 leftovers from f3/f4 (notes/files-search.md): WOFF2 not read; `.otf`'s MIME tie in mime.c; typing names by globs2 is half a
 warm search's time.
 

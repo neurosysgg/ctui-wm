@@ -513,12 +513,6 @@ static int check(const char *path, const BUILDER *bd, char *err, size_t cap) {
   return rc;
 }
 
-static void lock_path(const char *path, char *out, size_t cap) {
-  const char *slash = strrchr(path, '/');
-  snprintf(out, cap, "%.*sindex.lock", slash ? (int)(slash - path + 1) : 0,
-           path);
-}
-
 static int mkdirs(const char *file) {
   char d[PATH_MAX];
   snprintf(d, sizeof d, "%s", file);
@@ -576,7 +570,7 @@ int ctui_wm_files_index_build(const char *path, const CTUI_WM_FILES_IX_BUILD *b,
     snprintf(err, cap, "%s: %s", path, strerror(errno));
     return -1;
   }
-  lock_path(path, lock, sizeof lock);
+  ctui_wm_files_index_lock_path(path, lock, sizeof lock);
   int lfd = open(lock, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
   if (lfd < 0) {
     snprintf(err, cap, "%s: %s", lock, strerror(errno));
@@ -672,6 +666,13 @@ int ctui_wm_files_index_build(const char *path, const CTUI_WM_FILES_IX_BUILD *b,
     snprintf(err, cap, "%s: %s", path, strerror(errno));
     rc = -1;
   }
+  if (rc == 0) {
+    /* what searches found changed since the last: in the new one now */
+    char changes[PATH_MAX + 16];
+    if (ctui_wm_files_index_changes_path(path, changes, sizeof changes) == 0) {
+      unlink(changes);
+    }
+  }
   if (rc != 0) {
     unlink(tmp);
   }
@@ -699,6 +700,12 @@ int ctui_wm_files_index_rebuild_main(int argc, char **argv, FILE *out,
       use_meta = 0;
     } else if (!strcmp(argv[i], "--no-cache")) {
       no_cache = 1;
+    } else if (!strcmp(argv[i], "--background")) {
+      /* the window's: out of the way of what's in front */
+      errno = 0;
+      if (nice(10) == -1 && errno) {
+        fprintf(err, "ctui-files: nice: %s\n", strerror(errno));
+      }
     } else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) {
       fputs("usage: ctui-files --index-rebuild [--no-meta] [--no-cache] "
             "[DIR...]\n"
@@ -706,7 +713,8 @@ int ctui_wm_files_index_rebuild_main(int argc, char **argv, FILE *out,
             "               else $HOME)\n"
             "  --no-meta    names, sizes and dates only\n"
             "  --no-cache   meta's fields read from every file (not from\n"
-            "               ~/.cache/ctui-files/meta.ndjson)\n",
+            "               ~/.cache/ctui-files/meta.ndjson)\n"
+            "  --background at a lower priority (what ctui-files starts)\n",
             out);
       return 0;
     } else if (argv[i][0] == '-') {

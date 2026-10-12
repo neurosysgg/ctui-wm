@@ -161,6 +161,42 @@ int ctui_wm_files_index_sparse(CTUI_WM_FILES_INDEX *ix, const char *name,
 int ctui_wm_files_index_ids(CTUI_WM_FILES_INDEX *ix, const char *name,
                             const int **ids);
 
+/* the file it was opened from */
+const char *ctui_wm_files_index_file(const CTUI_WM_FILES_INDEX *ix);
+
+/* --- the change file (ixchanges.c) ---
+ *
+ * index.changes beside the index: what searches found changed since the
+ * rebuild, a JSON line per folder whose mtime isn't the index's --
+ * {"dir":ABS,"mtime_ns":N,"added":A,"gone":G} -- appended once per folder
+ * and mtime (O_APPEND, one write a line, under an flock on index.lock
+ * not waited for: while a rebuild holds it, nothing's noted, the rebuild
+ * sees it all). A rebuild removes it. What it says decides when the
+ * index wants rebuilding. */
+
+typedef struct CTUI_WM_FILES_IX_CHANGES CTUI_WM_FILES_IX_CHANGES;
+
+/* the change file beside index (the index's path) read: NULL on no
+ * memory (a missing file is an empty one) */
+CTUI_WM_FILES_IX_CHANGES *ctui_wm_files_index_changes_open(const char *index);
+/* folder dir (absolute) seen at mtime_ns, with added / gone entries
+ * against the index: appended unless it's there already */
+void ctui_wm_files_index_changes_note(CTUI_WM_FILES_IX_CHANGES *c,
+                                      const char *dir, long long mtime_ns,
+                                      int added, int gone);
+/* the folders it names (each once) */
+int ctui_wm_files_index_changes_count(const CTUI_WM_FILES_IX_CHANGES *c);
+void ctui_wm_files_index_changes_close(CTUI_WM_FILES_IX_CHANGES *c);
+/* index's change file's path into out */
+int ctui_wm_files_index_changes_path(const char *index, char *out, size_t cap);
+/* the lock beside index (index.lock): held by a rebuild throughout */
+int ctui_wm_files_index_lock_path(const char *index, char *out, size_t cap);
+
+/* the index wants rebuilding: its change file names more than a 20th of
+ * its folders (or 256, for a small one). 1 yes, 0 no, -1 no index */
+#define CTUI_WM_FILES_IX_STALE_SHARE 20
+int ctui_wm_files_index_stale(const char *index);
+
 /* `ctui-files --index-rebuild [DIR...]` (argv[0] the option): the folders
  * given, else the index's own roots, else $HOME */
 int ctui_wm_files_index_rebuild_main(int argc, char **argv, FILE *out,

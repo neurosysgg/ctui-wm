@@ -196,10 +196,11 @@ APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/we
 	src/xdg/icons.c src/xdg/icontheme.c src/xdg/png.c
 # ctui-files: the clipboard (copying and pasting files), the plugin loader
 # (archives: plugins/archive.so), zsh's completion for "Go to" (the
-# launcher's, which needs its sites.h)
+# launcher's, which needs its sites.h); threads for the index's folder
+# checks
 APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c \
 	src/launcher/launcher.c src/launcher/zcomp.c src/base/sites.c
-APP_LIBS_files = -lwayland-client
+APP_LIBS_files = -lwayland-client -lpthread
 # ctui-settings: the window manager's own check of "wm" before a save, the
 # monitors (wlr-output-management)
 APP_EXTRA_settings = plugins/river/rules.c plugins/river/inputconf.c \

@@ -1946,6 +1946,15 @@ format, its writer and its reader (notes/files-search.md "Step 1 built"):
   of ~/Music went 1 ms -> 50 ms through the index, hence the threshold;
   a rebuild after a format change fell back to $HOME silently (it says
   so now).
+- Committed (b775656), then **step 3, freshness**: after the index's
+  answer every folder below the start is stat'ed (4 threads), changed
+  ones read again and what's new in them shown after the rest;
+  `index.changes` notes them (apps/files/ixchanges.c), and a window
+  opening with it past a 20th of the folders rebuilds in the
+  background; `I` rebuilds any time. ~15-20 ms on a search (`report`
+  92 -> 108 ms). The change file isn't read back over the index as
+  planned -- the mtimes show changes at once already; it decides
+  rebuilds (notes/files-search.md "Step 3 built").
 
 Session 203 (2026-10-12): the user tried f2-f4 live: "ctui-files
 --fields only returns the normal ones". **`make install` never installed

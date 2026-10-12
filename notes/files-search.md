@@ -836,6 +836,44 @@ fileindex.c reads).
   (141k files, mostly ~/.local) are the user's call: indexing them
   would make a rebuild read 3x the files once.
 
+**Step 3 built** (session 204): freshness.
+- After the index's answer, every folder below the start is stat'ed (4
+  threads: 89k folders 115 ms on one, ~30 on four); one whose mtime
+  isn't the index's is read again (its index entries by folder, built
+  the first time: a counting sort over 1.24M ids) and what's new in it
+  matched and passed on -- a new folder walked whole with the walk's
+  rules. Gone entries need nothing: a match is stat'ed before it's
+  shown. The corrections come after the index's answer (the pane shows
+  that at once); `--sort` takes them in with the rest.
+- No `+` / `-` lines in the protocol after all: an addition is a result
+  line like any other, a removal never reaches the output.
+- **The change file**, `index.changes` (apps/files/ixchanges.c): a line
+  per folder and mtime found changed (`dir`, `mtime_ns`, `added`,
+  `gone`), each once, appended under a non-blocking flock on
+  index.lock (a rebuild holding it sees it all anyway). A rebuild
+  removes it. **Not** read back over the index, unlike "The risks,
+  settled" said: the folders' mtimes already show every change at once,
+  and re-reading a changed folder is cheap; the file decides rebuilds.
+  Say if it should carry the entries too.
+- **Rebuilds**: a ctui-files window that opens with the change file
+  naming more than a 20th of the folders (256 at least) starts
+  `ctui-files --index-rebuild --background` (nice 10, a detached
+  grandchild); `I` does it any time (no index yet: one of $HOME).
+  Never from `--search`.
+- **Measured** (home + the drive, warm): `report` 92 -> 108 ms, `size>1G`
+  77 -> 96, `genre:rock` 97 -> 116, `report --hidden` 176 -> 241 (89k
+  folders; 12 found changed after a day's use, mostly the browser's
+  cache).
+- The limit, as planned: a file changed in place (grown, rewritten)
+  doesn't touch its folder's mtime: the index's size and date for it
+  stand until a rebuild (a `size>1G` misses what has grown past since).
+  A file replaced by a folder of the same name: its new contents aren't
+  walked.
+- tests/files_index_test.c (51: a new file, a new folder two deep, a
+  rename, a dot-folder's only with --hidden, each changed folder noted
+  once, a rebuild removing the change file); the fuzz target reads its
+  input as a change file too; `I` and the stale rebuild tried headless.
+
 ## Deferred (decision 3)
 
 **Content search**, until something needs it:

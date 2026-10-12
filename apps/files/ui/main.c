@@ -306,6 +306,9 @@ int main(int argc, char **argv) {
   ctui_wm_files_ui_input_setup(ui);
   ctui_wm_files_ui_icons_setup(ui);
 
+  /* an index grown stale is rebuilt now, beside us (never from a search:
+   * notes/files-search.md "The risks, settled") */
+  ctui_wm_files_ui_index_rebuild(ui, 0);
   ui->inotify = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   if (ui->inotify >= 0) {
     ctui_io_watch(ui->inotify, CTUI_IO_READ, &ui->header_w,

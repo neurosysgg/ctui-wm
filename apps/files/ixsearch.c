@@ -6,12 +6,15 @@
 
 #include "metacache.h"
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 /* a meta field's column from the index: 0, or -1 when it has none */
 static int column(CTUI_WM_FILES_IXSEARCH *x, int k) {
@@ -79,6 +82,7 @@ int ctui_wm_files_ixsearch_init(CTUI_WM_FILES_IXSEARCH *x,
   x->ix = ix;
   x->ff = ff;
   x->cur_id = -1;
+  x->fresh = 1;
   x->want_cache = cache;
   x->schema = (CTUI_QUERY_SCHEMA){ff->fields, ff->schema.nfields, get, x};
   if (ctui_wm_files_index_dirs(ix) != 0) {
@@ -110,6 +114,9 @@ void ctui_wm_files_ixsearch_fini(CTUI_WM_FILES_IXSEARCH *x) {
     free(x->col[k].slot);
   }
   free(x->seen);
+  free(x->first);
+  free(x->ids);
+  ctui_wm_files_index_changes_close(x->changes);
   memset(x, 0, sizeof *x);
 }
 
@@ -166,6 +173,247 @@ static int same(const COLS *c, const CTUI_WM_FILE *f, const CTUI_WM_FILE *now) {
          (!c->size || f->size == now->size) &&
          (!c->mtime ||
           (f->mtime == now->mtime && f->mtime_nsec == now->mtime_nsec));
+}
+
+/* --- freshness: what changed since the index was built --- */
+
+/* the files of each folder (ids by folder, built the first time a folder
+ * turns out changed) */
+static int by_folder(CTUI_WM_FILES_IXSEARCH *x) {
+  if (x->first) {
+    return 0;
+  }
+  CTUI_WM_FILES_IX_INFO in;
+  ctui_wm_files_index_info(x->ix, &in);
+  x->first = calloc((size_t)in.dirs + 2, sizeof *x->first);
+  x->ids = malloc(sizeof *x->ids * ((size_t)in.files + 1));
+  if (!x->first || !x->ids) {
+    return -1;
+  }
+  for (int id = 0; id < in.files; id++) {
+    x->first[ctui_wm_files_index_file_dir(x->ix, id) + 2]++;
+  }
+  for (int d = 0; d <= in.dirs; d++) {
+    x->first[d + 1] += x->first[d];
+  }
+  /* first[d + 1] counts up as d's ids land: then it's d's start */
+  for (int id = 0; id < in.files; id++) {
+    x->ids[x->first[ctui_wm_files_index_file_dir(x->ix, id) + 1]++] = id;
+  }
+  return 0;
+}
+
+typedef struct {
+  const char *name;
+  size_t len;
+  int seen;
+} KNOWN;
+
+static int known_cmp(const void *a, const void *b) {
+  const KNOWN *p = a, *q = b;
+  size_t n = p->len < q->len ? p->len : q->len;
+  int c = memcmp(p->name, q->name, n);
+  return c ? c : (p->len > q->len) - (p->len < q->len);
+}
+
+/* a walk below a folder that's new since the index: its records named
+ * from the search's start */
+typedef struct {
+  const CTUI_WM_FILES_WALK *w;
+  const char *prefix;
+  char name[PATH_MAX];
+} UNDER;
+
+static int under_found(void *ud, const CTUI_WM_FILE *f) {
+  UNDER *u = ud;
+  if ((size_t)snprintf(u->name, sizeof u->name, "%s/%s", u->prefix, f->name) >=
+      sizeof u->name) {
+    return 0;
+  }
+  CTUI_WM_FILE g = *f;
+  g.name = u->name;
+  return u->w->found ? u->w->found(u->w->ud, &g) : 0;
+}
+
+/* folder d (path its path, rel its path from the start) read again: what
+ * the index doesn't have of it matched and passed on, new folders walked.
+ * 0, 1 stopped by found() */
+static int fresh_folder(CTUI_WM_FILES_IXSEARCH *x, int d, const char *path,
+                        const char *rel, const struct stat *dst,
+                        const CTUI_QUERY *q, const CTUI_WM_FILES_WALK *w,
+                        CTUI_WM_FILES_WALK_STATS *st) {
+  int n = x->first[d + 1] - x->first[d];
+  KNOWN *k = malloc(sizeof *k * ((size_t)n + 1));
+  int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  DIR *dir = fd >= 0 ? fdopendir(fd) : NULL;
+  if (!k || !dir) {
+    free(k);
+    if (dir) {
+      closedir(dir);
+    } else if (fd >= 0) {
+      close(fd);
+    }
+    return 0;
+  }
+  for (int i = 0; i < n; i++) {
+    k[i].name =
+        ctui_wm_files_index_name(x->ix, x->ids[x->first[d] + i], &k[i].len);
+    k[i].seen = 0;
+  }
+  qsort(k, (size_t)n, sizeof *k, known_cmp);
+  int rc = 0, added = 0, gone = 0;
+  char name[PATH_MAX], sub[PATH_MAX * 2];
+  struct dirent *de;
+  while (rc == 0 && (de = readdir(dir)) != NULL) {
+    const char *e = de->d_name;
+    if (!strcmp(e, ".") || !strcmp(e, "..")) {
+      continue;
+    }
+    KNOWN key = {e, strlen(e), 0};
+    KNOWN *hit = bsearch(&key, k, (size_t)n, sizeof *k, known_cmp);
+    if (hit) {
+      hit->seen = 1;
+      continue;
+    }
+    added++;
+    CTUI_WM_FILE f;
+    if ((e[0] == '.' && !w->hidden) ||
+        (size_t)snprintf(name, sizeof name, "%s%s%s", rel, *rel ? "/" : "",
+                         e) >= sizeof name ||
+        ctui_wm_files_stat_at(fd, e, &f) != 0) {
+      continue;
+    }
+    f.name = name;
+    if (!q || ctui_query_match(q, &f)) {
+      st->found++;
+      if (w->found && w->found(w->ud, &f)) {
+        rc = 1;
+      }
+    }
+    /* a new folder: all of it is new (the walk's rules: not a link, not
+     * node_modules / .git, not another device) */
+    struct stat sst;
+    if (rc == 0 && f.is_dir && !f.is_link && strcmp(e, "node_modules") &&
+        strcmp(e, ".git") && fstatat(fd, e, &sst, AT_SYMLINK_NOFOLLOW) == 0 &&
+        sst.st_dev == dst->st_dev) {
+      UNDER u = {w, name, ""};
+      CTUI_WM_FILES_WALK uw = {
+          .hidden = w->hidden, .found = under_found, .ud = &u};
+      CTUI_WM_FILES_WALK_STATS ws;
+      snprintf(sub, sizeof sub, "%s/%s", path, e);
+      rc = ctui_wm_files_walk(sub, q, &uw, &ws) == 1;
+      st->found += ws.found;
+      st->folders += ws.folders;
+    }
+  }
+  for (int i = 0; i < n; i++) {
+    gone += !k[i].seen;
+  }
+  closedir(dir);
+  free(k);
+  ctui_wm_files_index_changes_note(
+      x->changes, path,
+      (long long)dst->st_mtim.tv_sec * 1000000000LL + dst->st_mtim.tv_nsec,
+      added, gone);
+  x->changed++;
+  return rc;
+}
+
+/* the folders to check, stat'ed side by side: each one's mtime now, -1
+ * when it's gone (or no longer a folder) */
+typedef struct {
+  const int *list;
+  int from, to;
+  const char *abs, *names;
+  const size_t *off;
+  long long *mtime;
+} SLICE;
+
+static void folder_path(const char *abs, const char *rel, char *out,
+                        size_t cap) {
+  size_t al = strlen(abs);
+  snprintf(out, cap, "%s%s%s", abs,
+           *rel && !(al && abs[al - 1] == '/') ? "/" : "", rel);
+}
+
+static void *stat_slice(void *arg) {
+  SLICE *s = arg;
+  char path[PATH_MAX * 2];
+  for (int i = s->from; i < s->to; i++) {
+    struct stat st;
+    folder_path(s->abs, s->names + s->off[s->list[i]], path, sizeof path);
+    s->mtime[i] =
+        stat(path, &st) == 0 && S_ISDIR(st.st_mode)
+            ? (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec
+            : -1;
+  }
+  return NULL;
+}
+
+/* a stat costs ~1.3 us (a deep path looked up): 89k folders 115 ms on
+ * one thread */
+#define STAT_THREADS 4
+
+/* every folder below the start stat'ed: the ones whose mtime isn't the
+ * index's read again. 0, 1 stopped by found() */
+static int fresh(CTUI_WM_FILES_IXSEARCH *x, const char *abs, int d0,
+                 const unsigned char *below, const char *names,
+                 const size_t *off, const CTUI_QUERY *q,
+                 const CTUI_WM_FILES_WALK *w, CTUI_WM_FILES_WALK_STATS *st) {
+  CTUI_WM_FILES_IX_INFO in;
+  ctui_wm_files_index_info(x->ix, &in);
+  if (!x->changes) {
+    x->changes =
+        ctui_wm_files_index_changes_open(ctui_wm_files_index_file(x->ix));
+  }
+  int *list = malloc(sizeof *list * ((size_t)in.dirs + 1)), n = 0;
+  long long *mtime = malloc(sizeof *mtime * ((size_t)in.dirs + 1));
+  if (!list || !mtime) {
+    free(list);
+    free(mtime);
+    return 0;
+  }
+  for (int d = d0; d < in.dirs; d++) {
+    if (below[d]) {
+      list[n++] = d;
+    }
+  }
+  SLICE sl[STAT_THREADS] = {{0}};
+  pthread_t th[STAT_THREADS];
+  int threads = n >= 4096 ? STAT_THREADS : 1, started[STAT_THREADS] = {0};
+  for (int t = 0; t < threads; t++) {
+    sl[t] = (SLICE){
+        list, n * t / threads, n * (t + 1) / threads, abs, names, off, mtime};
+    started[t] = t > 0 && pthread_create(&th[t], NULL, stat_slice, &sl[t]) == 0;
+    if (t > 0 && !started[t]) {
+      stat_slice(&sl[t]); /* no thread: here */
+    }
+  }
+  stat_slice(&sl[0]);
+  for (int t = 1; t < threads; t++) {
+    if (started[t]) {
+      pthread_join(th[t], NULL);
+    }
+  }
+  char path[PATH_MAX * 2];
+  int rc = 0;
+  for (int i = 0; i < n && rc == 0; i++) {
+    int d = list[i];
+    struct stat dst;
+    /* gone: its entries were dropped when they matched */
+    if (mtime[i] < 0 ||
+        mtime[i] == ctui_wm_files_index_dir(x->ix, d)->mtime_ns) {
+      continue;
+    }
+    folder_path(abs, names + off[d], path, sizeof path);
+    if (stat(path, &dst) != 0 || by_folder(x) != 0) {
+      continue;
+    }
+    rc = fresh_folder(x, d, path, names + off[d], &dst, q, w, st);
+  }
+  free(list);
+  free(mtime);
+  return rc;
 }
 
 int ctui_wm_files_ixsearch_run(CTUI_WM_FILES_IXSEARCH *x, const char *dir,
@@ -301,6 +549,9 @@ int ctui_wm_files_ixsearch_run(CTUI_WM_FILES_IXSEARCH *x, const char *dir,
   }
   x->cur = NULL;
   x->cur_id = -1;
+  if (rc == 0 && x->fresh) {
+    rc = fresh(x, abs, d0, below, names, off, q, w, st);
+  }
   free(off);
   free(len);
   free(below);

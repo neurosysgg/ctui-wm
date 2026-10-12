@@ -483,6 +483,40 @@ static int same_answer(const char *const *args) {
   return ok;
 }
 
+static int line_cmp(const void *a, const void *b) {
+  return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* the same lines, in any order */
+static int same_sorted(const char *const *args) {
+  char *out[2] = {search(0, args), search(1, args)};
+  char **lines[2] = {NULL, NULL};
+  int n[2] = {0, 0};
+  for (int k = 0; k < 2; k++) {
+    size_t cap = 1;
+    for (const char *c = out[k]; c && *c; c++) {
+      cap += *c == '\n';
+    }
+    lines[k] = malloc(sizeof *lines[k] * cap);
+    for (char *t = out[k] && lines[k] ? strtok(out[k], "\n") : NULL; t;
+         t = strtok(NULL, "\n")) {
+      lines[k][n[k]++] = t;
+    }
+    if (lines[k]) {
+      qsort(lines[k], (size_t)n[k], sizeof *lines[k], line_cmp);
+    }
+  }
+  int ok = n[0] == n[1] && n[0] > 0;
+  for (int i = 0; ok && i < n[0]; i++) {
+    ok = !strcmp(lines[0][i], lines[1][i]);
+  }
+  for (int k = 0; k < 2; k++) {
+    free(lines[k]);
+    free(out[k]);
+  }
+  return ok;
+}
+
 static int has(int index, const char *const *args, const char *text) {
   char *out = search(index, args);
   int found = out && strstr(out, text);
@@ -507,10 +541,18 @@ static void test_search(void) {
   snprintf(p, sizeof p, "%s/s/.dotfile", g_root);
   write_file(p, "d", 1);
 
+  /* enough folders that the freshness pass stats them on its threads */
+  snprintf(p, sizeof p, "%s/s/many", g_root);
+  mkdir(p, 0755);
+  for (int i = 0; i < 4100; i++) {
+    snprintf(p, sizeof p, "%s/s/many/%d", g_root, i);
+    mkdir(p, 0755);
+  }
   const CTUI_WM_META_OPS *meta = ctui_wm_files_meta();
   CTUI_TEST_ASSERT(meta != NULL, "plugins/meta loaded");
-  snprintf(p, sizeof p, "%s/s", g_root);
-  const char *roots[] = {p};
+  char root[PATH_MAX];
+  snprintf(root, sizeof root, "%s/s", g_root);
+  const char *roots[] = {root};
   CTUI_WM_FILES_IX_BUILD b = {.roots = roots, .nroots = 1, .meta = meta};
   CTUI_WM_FILES_IX_STATS st;
   CTUI_TEST_ASSERT(ctui_wm_files_index_build(NULL, &b, &st, err, sizeof err) ==
@@ -563,19 +605,57 @@ static void test_search(void) {
                    "a song overwritten: its old tags don't match");
   CTUI_TEST_ASSERT(same_answer(BIG) && has(1, BIG, "id3.mp3"),
                    "its new size does");
-  CTUI_TEST_ASSERT(has(0, ALL, "new.txt") && !has(1, ALL, "new.txt"),
-                   "a new file: the walk sees it, the index not yet");
-  /* by default a folder this small is walked */
-  char *out2 = NULL;
-  len = 0;
-  const char *auto_argv[] = {"--search", "", sub, NULL};
-  snprintf(sub, sizeof sub, "%s/s", g_root);
-  f = open_memstream(&out2, &len);
-  ctui_wm_files_search_main(3, (char **)auto_argv, f, stderr);
-  fclose(f);
-  CTUI_TEST_ASSERT(out2 && strstr(out2, "new.txt"),
-                   "a small folder walked by default (the new file seen)");
-  free(out2);
+  CTUI_TEST_ASSERT(has(1, ALL, "new.txt"),
+                   "a new file: its folder's mtime changed, read again");
+  snprintf(p, sizeof p, "%s/s/many/4077/late.txt", g_root);
+  write_file(p, "late", 4);
+  CTUI_TEST_ASSERT(has(1, ALL, "many/4077/late.txt"),
+                   "one of 4100 folders changed: found (threads)");
+  snprintf(p, sizeof p, "%s/s/sub/newdir", g_root);
+  mkdir(p, 0755);
+  snprintf(p, sizeof p, "%s/s/sub/newdir/deep", g_root);
+  mkdir(p, 0755);
+  snprintf(p, sizeof p, "%s/s/sub/newdir/deep/inside.txt", g_root);
+  write_file(p, "in", 2);
+  char from[PATH_MAX], to[PATH_MAX];
+  snprintf(from, sizeof from, "%s/s/sub/small.png", g_root);
+  snprintf(to, sizeof to, "%s/s/sub/renamed.png", g_root);
+  rename(from, to);
+  CTUI_TEST_ASSERT(has(1, ALL, "sub/newdir/deep/inside.txt") &&
+                       has(1, ALL, "sub/renamed.png") &&
+                       !has(1, ALL, "sub/small.png"),
+                   "a new folder walked, a rename: the new name only");
+  CTUI_TEST_ASSERT(same_sorted(ALL) && same_sorted(TITLED),
+                   "the walk's entries, the new ones after the rest");
+  static const char *const HID[] = {"--hidden", "", NULL};
+  snprintf(p, sizeof p, "%s/s/.hid/later.txt", g_root);
+  write_file(p, "l", 1);
+  CTUI_TEST_ASSERT(!has(1, ALL, "later.txt") && has(1, HID, "later.txt"),
+                   "in a dot-folder: only with --hidden");
+
+  /* the change file: each changed folder once */
+  char changes[PATH_MAX], index[PATH_MAX];
+  snprintf(index, sizeof index, "%s/xdg/ctui-files/index.json", g_root);
+  ctui_wm_files_index_changes_path(index, changes, sizeof changes);
+  CTUI_WM_FILES_IX_CHANGES *c = ctui_wm_files_index_changes_open(index);
+  int noted = ctui_wm_files_index_changes_count(c);
+  ctui_wm_files_index_changes_close(c);
+  /* s (new.txt), many/4077, sub (a file gone, renamed, newdir), .hid
+   * (later.txt); newdir itself is new, walked, not noted */
+  CTUI_TEST_ASSERT(noted == 4, "four folders noted changed (%d)", noted);
+  size_t before = 0, after = 0;
+  free(ctui_wm_file_read(changes, &before));
+  free(search(1, ALL));
+  free(ctui_wm_file_read(changes, &after));
+  CTUI_TEST_ASSERT(before > 0 && after == before,
+                   "searching again notes nothing twice");
+  CTUI_TEST_ASSERT(ctui_wm_files_index_stale(index) == 0,
+                   "four changed folders: not stale yet");
+  CTUI_TEST_ASSERT(ctui_wm_files_index_build(NULL, &b, &st, err, sizeof err) ==
+                           0 &&
+                       access(changes, F_OK) != 0,
+                   "a rebuild removes the change file");
+  CTUI_TEST_ASSERT(same_answer(ALL), "after it: the walk's answer again");
 }
 
 int main(void) {

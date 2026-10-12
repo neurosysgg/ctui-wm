@@ -4,13 +4,14 @@
  * offsets fit, its counts from the input's first part), then every
  * section asked for and every path built; then the input whole as the
  * file, its header from the fuzzer too. Nothing may read past a section,
- * and a path never outgrows its buffer. */
+ * and a path never outgrows its buffer. The input as a change file too. */
 #include "fuzz.h"
 
 #include "files/fileindex.h"
 
 #include <limits.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static void read_all(const char *path) {
@@ -98,6 +99,25 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   }
   for (int i = 0; i < N; i++) {
     free(part[i]);
+  }
+  /* the input as the change file beside it: read, a folder noted */
+  char changes[96];
+  snprintf(changes, sizeof changes, "fuzz-%ld/index.changes", (long)getpid());
+  char folder[64];
+  snprintf(folder, sizeof folder, "fuzz-%ld", (long)getpid());
+  mkdir(folder, 0755);
+  f = fopen(changes, "w");
+  if (f) {
+    fwrite(data, 1, size, f);
+    fclose(f);
+    char index[96];
+    snprintf(index, sizeof index, "%s/index.json", folder);
+    CTUI_WM_FILES_IX_CHANGES *c = ctui_wm_files_index_changes_open(index);
+    int before = ctui_wm_files_index_changes_count(c);
+    ctui_wm_files_index_changes_note(c, "/a", 1, 1, 0);
+    FUZZ_CHECK(ctui_wm_files_index_changes_count(c) <= before + 1,
+               "one folder noted counts once");
+    ctui_wm_files_index_changes_close(c);
   }
   /* the input as the file itself */
   f = fopen(file, "w");

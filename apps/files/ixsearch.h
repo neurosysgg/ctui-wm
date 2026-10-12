@@ -9,9 +9,10 @@
  * what the walk would find below a folder the index holds, from its
  * tables -- the same entries (dot-entries only with hidden), in the same
  * order (the index is the walk's, breadth first), the same names (paths
- * from the start). Meta's fields come from the index's columns while the
- * file is as it was indexed, else from the file (through the fields
- * cache). Every match is stat'ed again before it's passed on: one that's
+ * from the start); then what's new since the index was built (folders'
+ * mtimes checked: below), after the rest. Meta's fields come from the index's
+ * columns while the file is as it was indexed, else from the file (through the
+ * fields cache). Every match is stat'ed again before it's passed on: one that's
  * gone is dropped, one that changed is matched again as it is now. */
 
 typedef struct {
@@ -40,6 +41,14 @@ typedef struct {
   /* the fields cache opened when a file must be read after all */
   int want_cache;
   long long from_index, read; /* meta values answered each way */
+  /* the folders below the start checked against the index after its
+   * answer (init: 1): one changed since is read again, what's new in it
+   * matched and passed on (a new folder walked), and noted in the change
+   * file */
+  int fresh;
+  long long changed; /* folders found changed */
+  int *first, *ids;  /* the files by folder, built for the first changed */
+  CTUI_WM_FILES_IX_CHANGES *changes;
 } CTUI_WM_FILES_IXSEARCH;
 
 /* a walk costs ~1.8 us an entry, reading the index's names ~50 ns one of

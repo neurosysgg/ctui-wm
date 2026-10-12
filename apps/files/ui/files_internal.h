@@ -424,6 +424,9 @@ void ctui_wm_files_ui_search_start(FILES_UI *ui);
  * plugins/meta has): meta loaded (once) and the folder's filter and the
  * search over its fields from then on */
 void ctui_wm_files_ui_fields(FILES_UI *ui, const char *query);
+/* the index rebuilt in the background (`ctui-files --index-rebuild`):
+ * asked (I) always, else only when it's grown stale */
+void ctui_wm_files_ui_index_rebuild(FILES_UI *ui, int asked);
 void ctui_wm_files_ui_search_stop(FILES_UI *ui);
 /* back to the folder the results replaced */
 void ctui_wm_files_ui_search_back(FILES_UI *ui);

@@ -72,6 +72,7 @@ typedef struct {
 } SECTION;
 
 struct CTUI_WM_FILES_INDEX {
+  char path[PATH_MAX];
   const char *map;
   size_t len;
   CTUI_WM_FILES_IX_INFO info;
@@ -337,6 +338,7 @@ CTUI_WM_FILES_INDEX *ctui_wm_files_index_open(const char *path, char *err,
   }
   ix->map = map;
   ix->len = (size_t)st.st_size;
+  snprintf(ix->path, sizeof ix->path, "%s", path);
   ix->info.bytes = (long long)st.st_size;
   /* the header: the first line, its object left open (the sections
    * follow it), closed here to be parsed */
@@ -399,7 +401,7 @@ CTUI_WM_FILES_INDEX *ctui_wm_files_index_open(const char *path, char *err,
   /* written whole: the object's closing brace after the last section (a
    * file cut short could hold every section yet) */
   size_t last = 0;
-  for (int i = 0; i < ix->nsec; i++) {
+  for (int i = 0; ix->sec && i < ix->nsec; i++) {
     size_t e = ix->sec[i].off + ix->sec[i].len;
     last = e > last ? e : last;
   }
@@ -427,7 +429,7 @@ void ctui_wm_files_index_close(CTUI_WM_FILES_INDEX *ix) {
   if (!ix) {
     return;
   }
-  for (int i = 0; i < ix->nsec; i++) {
+  for (int i = 0; ix->sec && i < ix->nsec; i++) {
     section_free(&ix->sec[i]);
   }
   free(ix->sec);
@@ -443,14 +445,18 @@ void ctui_wm_files_index_close(CTUI_WM_FILES_INDEX *ix) {
   free(ix);
 }
 
+const char *ctui_wm_files_index_file(const CTUI_WM_FILES_INDEX *ix) {
+  return ix->path;
+}
+
 void ctui_wm_files_index_info(const CTUI_WM_FILES_INDEX *ix,
                               CTUI_WM_FILES_IX_INFO *out) {
   *out = ix->info;
 }
 
 static SECTION *find_section(const CTUI_WM_FILES_INDEX *ix, const char *name) {
-  for (int i = 0; i < ix->nsec; i++) {
-    if (!strcmp(ix->sec[i].name, name)) {
+  for (int i = 0; ix->sec && i < ix->nsec; i++) {
+    if (ix->sec[i].name && !strcmp(ix->sec[i].name, name)) {
       return &ix->sec[i];
     }
   }
