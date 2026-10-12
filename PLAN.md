@@ -93,10 +93,10 @@ search in the chooser.
 
 ## Next
 
-**Next: commit f5 and its follow-ups** when the user asks (the form,
+**f5 and its follow-ups committed** (54a1ebf: the form,
 saved searches, the chooser's search, More fields, field-name
 completion, ctui's dropdowns; all tried and confirmed live by the user
-in session 203, `make check` clean, not committed yet). ctui-mus's
+in session 203). ctui-mus's
 prefs view wants the same Esc check (`ctui_form_list_open()`) when it
 next bumps its ctui. f2-f4 are tried
 and committed (2257ea7). Then **f6** (an index of our own): its three risks
