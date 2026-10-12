@@ -641,8 +641,70 @@ static void test_search(void) {
   int noted = ctui_wm_files_index_changes_count(c);
   ctui_wm_files_index_changes_close(c);
   /* s (new.txt), many/4077, sub (a file gone, renamed, newdir), .hid
-   * (later.txt); newdir itself is new, walked, not noted */
-  CTUI_TEST_ASSERT(noted == 4, "four folders noted changed (%d)", noted);
+   * (later.txt), and the new newdir and newdir/deep, all of each */
+  CTUI_TEST_ASSERT(noted == 6, "six folders noted (%d)", noted);
+  struct stat ds;
+  snprintf(p, sizeof p, "%s/s/sub/newdir", g_root);
+  c = ctui_wm_files_index_changes_open(index);
+  const CTUI_WM_FILES_IX_NOTE *nd =
+      stat(p, &ds) == 0 ? ctui_wm_files_index_changes_get(
+                              c, p,
+                              (long long)ds.st_mtim.tv_sec * 1000000000LL +
+                                  ds.st_mtim.tv_nsec)
+                        : NULL;
+  CTUI_TEST_ASSERT(nd && nd->whole && nd->nadd == 1 &&
+                       !strcmp(nd->add[0].name, "deep") &&
+                       (nd->add[0].flags & CTUI_WM_FILES_IXF_DIR),
+                   "a new folder's note: all of it (deep, a folder)");
+  snprintf(p, sizeof p, "%s/s/sub", g_root);
+  nd = stat(p, &ds) == 0 ? ctui_wm_files_index_changes_get(
+                               c, p,
+                               (long long)ds.st_mtim.tv_sec * 1000000000LL +
+                                   ds.st_mtim.tv_nsec)
+                         : NULL;
+  int has_renamed = 0, gone_small = 0, gone_notes = 0;
+  for (int i = 0; nd && i < nd->nadd; i++) {
+    has_renamed |= !strcmp(nd->add[i].name, "renamed.png");
+  }
+  for (int i = 0; nd && i < nd->ngone; i++) {
+    gone_small |= !strcmp(nd->gone[i], "small.png");
+    gone_notes |= !strcmp(nd->gone[i], "notes.txt");
+  }
+  CTUI_TEST_ASSERT(nd && !nd->whole && has_renamed && gone_small && gone_notes,
+                   "sub's note: renamed.png added, small.png and notes.txt "
+                   "gone");
+  ctui_wm_files_index_changes_close(c);
+
+  /* a note's names as the index writes them, read back */
+  char other[PATH_MAX];
+  snprintf(other, sizeof other, "%s/notes/index.json", g_root);
+  snprintf(p, sizeof p, "%s/notes", g_root);
+  mkdir(p, 0755);
+  CTUI_WM_FILES_IX_ENTRY odd[8];
+  int nodd = 0;
+  for (int i = 0; ODD[i] && nodd < 8; i++) {
+    odd[nodd++] = (CTUI_WM_FILES_IX_ENTRY){ODD[i], i, -5 + i, 0100644, 0};
+  }
+  const char *gone_odd[] = {"we\"ird\\name", "\xff"};
+  CTUI_WM_FILES_IX_NOTE on = {0, nodd, 2, odd, gone_odd};
+  c = ctui_wm_files_index_changes_open(other);
+  ctui_wm_files_index_changes_note(c, "/odd \xfe dir", 7, &on);
+  ctui_wm_files_index_changes_close(c);
+  c = ctui_wm_files_index_changes_open(other);
+  const CTUI_WM_FILES_IX_NOTE *back =
+      ctui_wm_files_index_changes_get(c, "/odd \xfe dir", 7);
+  int same_odd = back && back->nadd == nodd && back->ngone == 2 &&
+                 !strcmp(back->gone[0], gone_odd[0]) &&
+                 !strcmp(back->gone[1], gone_odd[1]);
+  for (int i = 0; same_odd && i < nodd; i++) {
+    same_odd = !strcmp(back->add[i].name, odd[i].name) &&
+               back->add[i].size == i && back->add[i].mtime_ns == -5 + i &&
+               back->add[i].mode == 0100644;
+  }
+  CTUI_TEST_ASSERT(same_odd, "a note's odd names and values read back");
+  CTUI_TEST_ASSERT(!ctui_wm_files_index_changes_get(c, "/odd \xfe dir", 8),
+                   "another mtime: not that note");
+  ctui_wm_files_index_changes_close(c);
   size_t before = 0, after = 0;
   free(ctui_wm_file_read(changes, &before));
   free(search(1, ALL));

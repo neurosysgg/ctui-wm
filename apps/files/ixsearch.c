@@ -216,33 +216,61 @@ static int known_cmp(const void *a, const void *b) {
   return c ? c : (p->len > q->len) - (p->len < q->len);
 }
 
-/* a walk below a folder that's new since the index: its records named
- * from the search's start */
+/* a note under way: a folder's new entries and gone names */
 typedef struct {
-  const CTUI_WM_FILES_WALK *w;
-  const char *prefix;
-  char name[PATH_MAX];
-} UNDER;
+  CTUI_WM_FILES_IX_ENTRY *add;
+  const char **gone;
+  char *names; /* the names, NUL after each */
+  size_t nn, capn;
+  int nadd, capadd, ngone, capgone;
+} BUILT;
 
-static int under_found(void *ud, const CTUI_WM_FILE *f) {
-  UNDER *u = ud;
-  if ((size_t)snprintf(u->name, sizeof u->name, "%s/%s", u->prefix, f->name) >=
-      sizeof u->name) {
+static int grow_to(void *pp, int *cap, int need, size_t size) {
+  if (need <= *cap) {
     return 0;
   }
-  CTUI_WM_FILE g = *f;
-  g.name = u->name;
-  return u->w->found ? u->w->found(u->w->ud, &g) : 0;
+  int c = *cap ? *cap * 2 : 16;
+  void *g = realloc(*(void **)pp, (size_t)c * size);
+  if (!g) {
+    return -1;
+  }
+  *(void **)pp = g;
+  *cap = c;
+  return 0;
 }
 
-/* folder d (path its path, rel its path from the start) read again: what
- * the index doesn't have of it matched and passed on, new folders walked.
- * 0, 1 stopped by found() */
-static int fresh_folder(CTUI_WM_FILES_IXSEARCH *x, int d, const char *path,
-                        const char *rel, const struct stat *dst,
-                        const CTUI_QUERY *q, const CTUI_WM_FILES_WALK *w,
-                        CTUI_WM_FILES_WALK_STATS *st) {
-  int n = x->first[d + 1] - x->first[d];
+/* name kept in b's names: its offset, or -1 */
+static long keep_name(BUILT *b, const char *name) {
+  size_t l = strlen(name) + 1;
+  if (b->nn + l > b->capn) {
+    size_t c = b->capn ? b->capn * 2 : 4096;
+    while (c < b->nn + l) {
+      c *= 2;
+    }
+    char *g = realloc(b->names, c);
+    if (!g) {
+      return -1;
+    }
+    b->names = g;
+    b->capn = c;
+  }
+  memcpy(b->names + b->nn, name, l);
+  b->nn += l;
+  return (long)(b->nn - l);
+}
+
+static void built_free(BUILT *b) {
+  free(b->add);
+  free(b->gone);
+  free(b->names);
+}
+
+/* folder path read: what the index doesn't have of it (d: its folder in
+ * the index, -1 for one new since: all of it) as a note into b. 0, or
+ * -1 when it can't be read */
+static int read_folder(CTUI_WM_FILES_IXSEARCH *x, int d, const char *path,
+                       BUILT *b) {
+  int n = d >= 0 ? x->first[d + 1] - x->first[d] : 0;
   KNOWN *k = malloc(sizeof *k * ((size_t)n + 1));
   int fd = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   DIR *dir = fd >= 0 ? fdopendir(fd) : NULL;
@@ -253,7 +281,7 @@ static int fresh_folder(CTUI_WM_FILES_IXSEARCH *x, int d, const char *path,
     } else if (fd >= 0) {
       close(fd);
     }
-    return 0;
+    return -1;
   }
   for (int i = 0; i < n; i++) {
     k[i].name =
@@ -261,61 +289,142 @@ static int fresh_folder(CTUI_WM_FILES_IXSEARCH *x, int d, const char *path,
     k[i].seen = 0;
   }
   qsort(k, (size_t)n, sizeof *k, known_cmp);
-  int rc = 0, added = 0, gone = 0;
-  char name[PATH_MAX], sub[PATH_MAX * 2];
+  /* the names go into one buffer that grows, in order: pointed at once
+   * it's done */
+  int rc = 0;
   struct dirent *de;
-  while (rc == 0 && (de = readdir(dir)) != NULL) {
+  while ((de = readdir(dir)) != NULL) {
     const char *e = de->d_name;
     if (!strcmp(e, ".") || !strcmp(e, "..")) {
       continue;
     }
     KNOWN key = {e, strlen(e), 0};
-    KNOWN *hit = bsearch(&key, k, (size_t)n, sizeof *k, known_cmp);
+    KNOWN *hit = n ? bsearch(&key, k, (size_t)n, sizeof *k, known_cmp) : NULL;
     if (hit) {
       hit->seen = 1;
       continue;
     }
-    added++;
     CTUI_WM_FILE f;
-    if ((e[0] == '.' && !w->hidden) ||
-        (size_t)snprintf(name, sizeof name, "%s%s%s", rel, *rel ? "/" : "",
-                         e) >= sizeof name ||
-        ctui_wm_files_stat_at(fd, e, &f) != 0) {
+    if (ctui_wm_files_stat_at(fd, e, &f) != 0) {
       continue;
     }
-    f.name = name;
+    if (keep_name(b, e) < 0 ||
+        grow_to(&b->add, &b->capadd, b->nadd + 1, sizeof *b->add)) {
+      rc = -1;
+      break;
+    }
+    b->add[b->nadd++] = (CTUI_WM_FILES_IX_ENTRY){
+        NULL, f.size, (long long)f.mtime * 1000000000LL + f.mtime_nsec,
+        (unsigned)f.mode,
+        (f.is_dir ? CTUI_WM_FILES_IXF_DIR : 0) |
+            (f.is_link ? CTUI_WM_FILES_IXF_LINK : 0) |
+            (f.broken ? CTUI_WM_FILES_IXF_BROKEN : 0) |
+            (f.exec ? CTUI_WM_FILES_IXF_EXEC : 0)};
+  }
+  for (int i = 0; rc == 0 && i < n; i++) {
+    if (!k[i].seen) {
+      char name[NAME_MAX + 1];
+      snprintf(name, sizeof name, "%.*s", (int)k[i].len, k[i].name);
+      if (keep_name(b, name) < 0 ||
+          grow_to(&b->gone, &b->capgone, b->ngone + 1, sizeof *b->gone)) {
+        rc = -1;
+        break;
+      }
+      b->ngone++;
+    }
+  }
+  const char *at = b->names;
+  for (int i = 0; rc == 0 && i < b->nadd; i++, at += strlen(at) + 1) {
+    b->add[i].name = at;
+  }
+  for (int i = 0; rc == 0 && i < b->ngone; i++, at += strlen(at) + 1) {
+    b->gone[i] = at;
+  }
+  closedir(dir);
+  free(k);
+  return rc;
+}
+
+/* past this many folders new since the index, one inside another, no
+ * deeper (a path that long can't be named anyway) */
+#define NEW_DEPTH 256
+
+/* folder path (rel its path from the start), changed since the index (d
+ * its folder there) or new (d -1): what's new in it from the change file,
+ * else read and noted there; each matched, as it is now, and passed on, a
+ * new folder gone into. 0, 1 stopped by found() */
+static int changed(CTUI_WM_FILES_IXSEARCH *x, int d, const char *path,
+                   const char *rel, const struct stat *dst, int depth,
+                   const CTUI_QUERY *q, const CTUI_WM_FILES_WALK *w,
+                   CTUI_WM_FILES_WALK_STATS *st) {
+  long long m =
+      (long long)dst->st_mtim.tv_sec * 1000000000LL + dst->st_mtim.tv_nsec;
+  const CTUI_WM_FILES_IX_NOTE *note =
+      ctui_wm_files_index_changes_get(x->changes, path, m);
+  BUILT b = {0};
+  CTUI_WM_FILES_IX_NOTE made;
+  if (note) {
+    x->from_notes++;
+  } else {
+    if (read_folder(x, d, path, &b) != 0) {
+      built_free(&b);
+      return 0;
+    }
+    made = (CTUI_WM_FILES_IX_NOTE){d < 0, b.nadd, b.ngone, b.add,
+                                   (const char *const *)b.gone};
+    ctui_wm_files_index_changes_note(x->changes, path, m, &made);
+    note = &made;
+    x->changed++;
+  }
+  int rc = 0;
+  char name[PATH_MAX], sub[PATH_MAX * 2];
+  for (int i = 0; i < note->nadd && rc == 0; i++) {
+    const CTUI_WM_FILES_IX_ENTRY *e = &note->add[i];
+    if ((e->name[0] == '.' && !w->hidden) ||
+        (size_t)snprintf(name, sizeof name, "%s%s%s", rel, *rel ? "/" : "",
+                         e->name) >= sizeof name ||
+        (size_t)snprintf(sub, sizeof sub, "%s/%s", path, e->name) >=
+            sizeof sub) {
+      continue;
+    }
+    long long sub_ns =
+        (e->mtime_ns % 1000000000LL + 1000000000LL) % 1000000000LL;
+    CTUI_WM_FILE f = {.name = name,
+                      .is_dir = (e->flags & CTUI_WM_FILES_IXF_DIR) != 0,
+                      .is_link = (e->flags & CTUI_WM_FILES_IXF_LINK) != 0,
+                      .broken = (e->flags & CTUI_WM_FILES_IXF_BROKEN) != 0,
+                      .exec = (e->flags & CTUI_WM_FILES_IXF_EXEC) != 0,
+                      .size = e->size,
+                      .mtime = (time_t)((e->mtime_ns - sub_ns) / 1000000000LL),
+                      .mtime_nsec = (long)sub_ns,
+                      .mode = (mode_t)e->mode};
     if (!q || ctui_query_match(q, &f)) {
-      st->found++;
-      if (w->found && w->found(w->ud, &f)) {
-        rc = 1;
+      /* as it is now: gone, or changed (matched again) */
+      CTUI_WM_FILE now;
+      if (ctui_wm_files_stat_at(AT_FDCWD, sub, &now) == 0) {
+        now.name = name;
+        int again = now.size != f.size || now.mtime != f.mtime ||
+                    now.mtime_nsec != f.mtime_nsec || now.is_dir != f.is_dir;
+        if (!again || !q || ctui_query_match(q, &now)) {
+          st->found++;
+          if (w->found && w->found(w->ud, &now)) {
+            rc = 1;
+          }
+        }
       }
     }
     /* a new folder: all of it is new (the walk's rules: not a link, not
      * node_modules / .git, not another device) */
     struct stat sst;
-    if (rc == 0 && f.is_dir && !f.is_link && strcmp(e, "node_modules") &&
-        strcmp(e, ".git") && fstatat(fd, e, &sst, AT_SYMLINK_NOFOLLOW) == 0 &&
+    if (rc == 0 && f.is_dir && !f.is_link && depth < NEW_DEPTH &&
+        strcmp(e->name, "node_modules") && strcmp(e->name, ".git") &&
+        lstat(sub, &sst) == 0 && S_ISDIR(sst.st_mode) &&
         sst.st_dev == dst->st_dev) {
-      UNDER u = {w, name, ""};
-      CTUI_WM_FILES_WALK uw = {
-          .hidden = w->hidden, .found = under_found, .ud = &u};
-      CTUI_WM_FILES_WALK_STATS ws;
-      snprintf(sub, sizeof sub, "%s/%s", path, e);
-      rc = ctui_wm_files_walk(sub, q, &uw, &ws) == 1;
-      st->found += ws.found;
-      st->folders += ws.folders;
+      st->folders++;
+      rc = changed(x, -1, sub, name, &sst, depth + 1, q, w, st);
     }
   }
-  for (int i = 0; i < n; i++) {
-    gone += !k[i].seen;
-  }
-  closedir(dir);
-  free(k);
-  ctui_wm_files_index_changes_note(
-      x->changes, path,
-      (long long)dst->st_mtim.tv_sec * 1000000000LL + dst->st_mtim.tv_nsec,
-      added, gone);
-  x->changed++;
+  built_free(&b);
   return rc;
 }
 
@@ -409,7 +518,7 @@ static int fresh(CTUI_WM_FILES_IXSEARCH *x, const char *abs, int d0,
     if (stat(path, &dst) != 0 || by_folder(x) != 0) {
       continue;
     }
-    rc = fresh_folder(x, d, path, names + off[d], &dst, q, w, st);
+    rc = changed(x, d, path, names + off[d], &dst, 0, q, w, st);
   }
   free(list);
   free(mtime);

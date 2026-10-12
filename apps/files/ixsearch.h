@@ -43,11 +43,13 @@ typedef struct {
   long long from_index, read; /* meta values answered each way */
   /* the folders below the start checked against the index after its
    * answer (init: 1): one changed since is read again, what's new in it
-   * matched and passed on (a new folder walked), and noted in the change
-   * file */
+   * matched and passed on (a new folder gone into), and noted in the
+   * change file -- unless it's noted there at its mtime already: then
+   * the note says what's new */
   int fresh;
-  long long changed; /* folders found changed */
-  int *first, *ids;  /* the files by folder, built for the first changed */
+  long long changed;    /* folders read again (and noted) */
+  long long from_notes; /* folders answered from the change file */
+  int *first, *ids;     /* the files by folder, built for the first changed */
   CTUI_WM_FILES_IX_CHANGES *changes;
 } CTUI_WM_FILES_IXSEARCH;
 

@@ -1955,6 +1955,12 @@ format, its writer and its reader (notes/files-search.md "Step 1 built"):
   92 -> 108 ms). The change file isn't read back over the index as
   planned -- the mtimes show changes at once already; it decides
   rebuilds (notes/files-search.md "Step 3 built").
+- Committed (0b8b4cf). The user's calls on what was left: the change
+  file carries the entries -- done: each folder's new entries and gone
+  names (a new folder's all), read back so a folder still as noted isn't
+  read again (the scanner and name writer moved into apps/files/ixjson.h
+  for it); dot-folders' media looked at (icon themes and Steam / Plasma
+  graphics: left out); the < 50 ms target deferred.
 
 Session 203 (2026-10-12): the user tried f2-f4 live: "ctui-files
 --fields only returns the normal ones". **`make install` never installed

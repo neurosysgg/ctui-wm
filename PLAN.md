@@ -106,10 +106,9 @@ settled": a change file read with the index, rebuilds next to it then a
 rename, never from `--search`, no /tmp). Steps 1 (the format,
 writer, reader; 55211a7), 2 (`--search` answered from the index;
 b775656) and 3 (freshness, the change file, rebuilds) built in session
-204; step 3 not committed yet. Next, step 4: tags in xattrs and their
-UI (notes/files-search.md "Step 2 built" / "Step 3 built" say what's
-left: the < 50 ms target, dot-folders' media fields and whether the
-change file should carry entries -- the user's calls). Small
+204 (0b8b4cf), then the change file carrying entries (the user's
+call; not committed yet). Next, step 4: tags in xattrs and their UI.
+The < 50 ms target is deferred (the user, session 204). Small
 leftovers from f3/f4 (notes/files-search.md): WOFF2 not read; `.otf`'s MIME tie in mime.c; typing names by globs2 is half a
 warm search's time.
 

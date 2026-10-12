@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 
 #include "fileindex.h"
+#include "ixjson.h"
 
 #include "metacache.h"
 #include "search.h"
@@ -45,48 +46,11 @@ static int grow(void *pp, int *cap, int need, size_t size) {
   return 0;
 }
 
-/* --- strings: UTF-8 as it is, a stray byte as \udcXX --- */
-
-/* the length of the well-formed UTF-8 sequence at p (no overlongs, no
- * surrogates, nothing past U+10FFFF), 0 for none */
-static int utf8_len(const unsigned char *p) {
-  if (p[0] >= 0xc2 && p[0] <= 0xdf) {
-    return (p[1] & 0xc0) == 0x80 ? 2 : 0;
-  }
-  if (p[0] >= 0xe0 && p[0] <= 0xef) {
-    unsigned lo = p[0] == 0xe0 ? 0xa0 : 0x80, hi = p[0] == 0xed ? 0x9f : 0xbf;
-    return p[1] >= lo && p[1] <= hi && (p[2] & 0xc0) == 0x80 ? 3 : 0;
-  }
-  if (p[0] >= 0xf0 && p[0] <= 0xf4) {
-    unsigned lo = p[0] == 0xf0 ? 0x90 : 0x80, hi = p[0] == 0xf4 ? 0x8f : 0xbf;
-    return p[1] >= lo && p[1] <= hi && (p[2] & 0xc0) == 0x80 &&
-                   (p[3] & 0xc0) == 0x80
-               ? 4
-               : 0;
-  }
-  return 0;
+static void put_file(void *ctx, const char *p, size_t n) {
+  fwrite(p, 1, n, ctx);
 }
 
-static void put_str(FILE *f, const char *s) {
-  fputc('"', f);
-  for (const unsigned char *p = (const unsigned char *)s; *p;) {
-    int n;
-    if (*p == '"' || *p == '\\') {
-      fputc('\\', f);
-      fputc(*p++, f);
-    } else if (*p < 0x20) {
-      fprintf(f, "\\u%04x", *p++);
-    } else if (*p < 0x80) {
-      fputc(*p++, f);
-    } else if ((n = utf8_len(p)) > 0) {
-      fwrite(p, 1, (size_t)n, f);
-      p += n;
-    } else {
-      fprintf(f, "\\udc%02x", *p++);
-    }
-  }
-  fputc('"', f);
-}
+static void put_str(FILE *f, const char *s) { ixj_put_str(put_file, f, s); }
 
 /* --- building --- */
 

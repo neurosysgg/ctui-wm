@@ -848,13 +848,24 @@ fileindex.c reads).
 - No `+` / `-` lines in the protocol after all: an addition is a result
   line like any other, a removal never reaches the output.
 - **The change file**, `index.changes` (apps/files/ixchanges.c): a line
-  per folder and mtime found changed (`dir`, `mtime_ns`, `added`,
-  `gone`), each once, appended under a non-blocking flock on
-  index.lock (a rebuild holding it sees it all anyway). A rebuild
-  removes it. **Not** read back over the index, unlike "The risks,
-  settled" said: the folders' mtimes already show every change at once,
-  and re-reading a changed folder is cheap; the file decides rebuilds.
-  Say if it should carry the entries too.
+  per folder and mtime found changed, each once, appended under a
+  non-blocking flock on index.lock (a rebuild holding it sees it all
+  anyway); a rebuild removes it. First only counts; then, the user's
+  call, the entries too: `{"dir","mtime_ns","whole","add":[[name,size,
+  mtime_ns,mode,flags]],"gone":[names]}` -- a changed folder's new
+  entries and gone names, a new folder's all of it (`whole`). Read back
+  by the next search: a folder still at a noted mtime is answered from
+  its note (each entry stat'ed when it matches, as the index's are), not
+  read again; new folders are gone into the same way, so a new tree is
+  noted folder by folder (no inner walk any more). Names in the index's
+  own escaping: its scanner and writer moved into a private
+  apps/files/ixjson.h (inline: the hot loops) shared by fileindex.c,
+  ixbuild.c and ixchanges.c.
+- **Dot-folders' media fields** (the user: look what they are, ignore
+  if just random media): of ~/.local's 132 517 media files, 95 % are icon
+  themes (WhiteSur, MacTahoe, BigSur: 125k SVGs), the rest Steam's and
+  Plasma's UI graphics -- left out. The < 50 ms target deferred (the
+  user: the gain as it stands is enough).
 - **Rebuilds**: a ctui-files window that opens with the change file
   naming more than a 20th of the folders (256 at least) starts
   `ctui-files --index-rebuild --background` (nice 10, a detached

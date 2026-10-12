@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 
 #include "fileindex.h"
+#include "ixjson.h"
 
 #include "json/json.h"
 
@@ -22,8 +23,6 @@
 
 /* an index bigger than this isn't read (the drive's: ~90 MB) */
 #define INDEX_MAX (2LL << 30)
-/* a name or a meta text: what a section's string may decode to */
-#define TEXT_MAX 65536
 
 static long long now_ms(void) {
   struct timespec ts;
@@ -89,215 +88,6 @@ struct CTUI_WM_FILES_INDEX {
   uint32_t *flen;
   char *names;
 };
-
-/* a cursor over a section's text */
-typedef struct {
-  const char *p, *end;
-} CUR;
-
-static void ws(CUR *c) {
-  while (c->p < c->end &&
-         (*c->p == ' ' || *c->p == '\n' || *c->p == '\t' || *c->p == '\r')) {
-    c->p++;
-  }
-}
-
-static int expect(CUR *c, char ch) {
-  ws(c);
-  if (c->p < c->end && *c->p == ch) {
-    c->p++;
-    return 1;
-  }
-  return 0;
-}
-
-/* an integer: 0, or -1 */
-static int num(CUR *c, long long *out) {
-  const char *p = c->p, *end = c->end;
-  while (p < end && (*p == ' ' || *p == '\n' || *p == '\t' || *p == '\r')) {
-    p++;
-  }
-  int neg = p < end && *p == '-';
-  p += neg;
-  const char *digits = p;
-  unsigned long long v = 0;
-  /* 19 digits always fit in an unsigned long long */
-  while (p < end && (unsigned)(*p - '0') <= 9 && p - digits < 19) {
-    v = v * 10 + (unsigned)(*p - '0');
-    p++;
-  }
-  if (p == digits || (p < end && (unsigned)(*p - '0') <= 9) ||
-      v > (unsigned long long)LLONG_MAX) {
-    return -1;
-  }
-  c->p = p;
-  *out = neg ? -(long long)v : (long long)v;
-  return 0;
-}
-
-static int hex4(const char *p, const char *end, unsigned *out) {
-  if (end - p < 4) {
-    return -1;
-  }
-  unsigned v = 0;
-  for (int i = 0; i < 4; i++) {
-    char h = p[i];
-    int d = h >= '0' && h <= '9'   ? h - '0'
-            : h >= 'a' && h <= 'f' ? h - 'a' + 10
-            : h >= 'A' && h <= 'F' ? h - 'A' + 10
-                                   : -1;
-    if (d < 0) {
-      return -1;
-    }
-    v = v * 16 + (unsigned)d;
-  }
-  *out = v;
-  return 0;
-}
-
-static size_t put_utf8(char *o, unsigned cp) {
-  if (cp < 0x80) {
-    o[0] = (char)cp;
-    return 1;
-  }
-  if (cp < 0x800) {
-    o[0] = (char)(0xc0 | cp >> 6);
-    o[1] = (char)(0x80 | (cp & 0x3f));
-    return 2;
-  }
-  if (cp < 0x10000) {
-    o[0] = (char)(0xe0 | cp >> 12);
-    o[1] = (char)(0x80 | (cp >> 6 & 0x3f));
-    o[2] = (char)(0x80 | (cp & 0x3f));
-    return 3;
-  }
-  o[0] = (char)(0xf0 | cp >> 18);
-  o[1] = (char)(0x80 | (cp >> 12 & 0x3f));
-  o[2] = (char)(0x80 | (cp >> 6 & 0x3f));
-  o[3] = (char)(0x80 | (cp & 0x3f));
-  return 4;
-}
-
-/* a string decoded into o (room: as long as its text, which it never
- * outgrows), NUL-terminated: its length, or -1 (a NUL in it, broken) */
-static long str(CUR *c, char *o) {
-  ws(c);
-  if (c->p >= c->end || *c->p != '"') {
-    return -1;
-  }
-  const char *p = c->p + 1;
-  size_t n = 0;
-  while (p < c->end && *p != '"') {
-    unsigned char ch = (unsigned char)*p;
-    if (ch < 0x20) {
-      return -1;
-    }
-    if (ch != '\\') {
-      /* the run up to the next quote, escape or control byte at once */
-      const char *run = p;
-      while (p < c->end && *p != '"' && *p != '\\' &&
-             (unsigned char)*p >= 0x20) {
-        p++;
-      }
-      memcpy(o + n, run, (size_t)(p - run));
-      n += (size_t)(p - run);
-      continue;
-    }
-    if (++p >= c->end) {
-      return -1;
-    }
-    char e = *p++;
-    unsigned cp;
-    switch (e) {
-    case '"':
-    case '\\':
-    case '/':
-      o[n++] = e;
-      break;
-    case 'b':
-      o[n++] = '\b';
-      break;
-    case 'f':
-      o[n++] = '\f';
-      break;
-    case 'n':
-      o[n++] = '\n';
-      break;
-    case 'r':
-      o[n++] = '\r';
-      break;
-    case 't':
-      o[n++] = '\t';
-      break;
-    case 'u':
-      if (hex4(p, c->end, &cp) != 0 || cp == 0) {
-        return -1;
-      }
-      p += 4;
-      if (cp >= 0xd800 && cp <= 0xdbff) {
-        unsigned lo;
-        if (c->end - p < 6 || p[0] != '\\' || p[1] != 'u' ||
-            hex4(p + 2, c->end, &lo) != 0 || lo < 0xdc00 || lo > 0xdfff) {
-          return -1;
-        }
-        p += 6;
-        cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
-      } else if (cp >= 0xdc80 && cp <= 0xdcff) {
-        o[n++] = (char)(cp & 0xff); /* a byte that wasn't UTF-8 */
-        break;
-      } else if (cp >= 0xdc00 && cp <= 0xdfff) {
-        return -1;
-      }
-      n += put_utf8(o + n, cp);
-      break;
-    default:
-      return -1;
-    }
-  }
-  if (p >= c->end || n >= TEXT_MAX) {
-    return -1;
-  }
-  c->p = p + 1;
-  o[n] = '\0';
-  return (long)n;
-}
-
-/* a string as it stands in the map when it has no escape (*at into the
- * map), else decoded into o (*at = o, NUL-terminated): its length, or -1 */
-static long raw_str(CUR *c, char *o, const char **at) {
-  ws(c);
-  if (c->p >= c->end || *c->p != '"') {
-    return -1;
-  }
-  const char *p = c->p + 1;
-  while (p < c->end && *p != '"' && *p != '\\' && (unsigned char)*p >= 0x20) {
-    p++;
-  }
-  if (p < c->end && *p == '"' && p - (c->p + 1) < TEXT_MAX) {
-    *at = c->p + 1;
-    long n = (long)(p - *at);
-    c->p = p + 1;
-    return n;
-  }
-  *at = o;
-  return str(c, o);
-}
-
-/* the next element of an array: 1 there's one, 0 the array ended, -1
- * broken. first: none read yet */
-static int next(CUR *c, int first) {
-  ws(c);
-  if (c->p < c->end && *c->p == ']') {
-    c->p++;
-    return 0;
-  }
-  return first || expect(c, ',') ? 1 : -1;
-}
-
-static int at_end(CUR *c) {
-  ws(c);
-  return c->p == c->end;
-}
 
 CTUI_WM_FILES_INDEX *ctui_wm_files_index_open(const char *path, char *err,
                                               size_t cap) {
@@ -405,8 +195,8 @@ CTUI_WM_FILES_INDEX *ctui_wm_files_index_open(const char *path, char *err,
     size_t e = ix->sec[i].off + ix->sec[i].len;
     last = e > last ? e : last;
   }
-  CUR tail = {map + last, map + ix->len};
-  ok = ok && expect(&tail, '}') && at_end(&tail);
+  IXJ tail = {map + last, map + ix->len};
+  ok = ok && ixj_expect(&tail, '}') && ixj_at_end(&tail);
   if (!ok || !ctui_wm_files_index_section(ix, "dirs", NULL) ||
       !ctui_wm_files_index_section(ix, "files", NULL)) {
     snprintf(err, cap, "%s: not an index of this version", path);
@@ -477,8 +267,8 @@ const char *ctui_wm_files_index_section_name(const CTUI_WM_FILES_INDEX *ix,
   return i >= 0 && i < ix->nsec ? ix->sec[i].name : NULL;
 }
 
-static CUR cur_of(const CTUI_WM_FILES_INDEX *ix, const SECTION *s) {
-  return (CUR){ix->map + s->off, ix->map + s->off + s->len};
+static IXJ cur_of(const CTUI_WM_FILES_INDEX *ix, const SECTION *s) {
+  return (IXJ){ix->map + s->off, ix->map + s->off + s->len};
 }
 
 /* the folders: their rows on their own (a search finds its start among
@@ -491,22 +281,23 @@ static int read_dirs(CTUI_WM_FILES_INDEX *ix) {
   if (!ix->dirs || !ix->dirnames) {
     return -1;
   }
-  CUR c = cur_of(ix, sd);
+  IXJ c = cur_of(ix, sd);
   size_t o = 0;
   int i = 0, more;
-  if (!expect(&c, '[')) {
+  if (!ixj_expect(&c, '[')) {
     return -1;
   }
-  while ((more = next(&c, i == 0)) == 1) {
+  while ((more = ixj_next(&c, i == 0)) == 1) {
     long long parent, mtime, file, count;
     long n;
-    if (i >= nd || !expect(&c, '[') || num(&c, &parent) != 0 || parent < -1 ||
-        parent >= i || !expect(&c, ',') ||
-        (n = str(&c, ix->dirnames + o)) <= 0 || !expect(&c, ',') ||
-        num(&c, &mtime) != 0 || !expect(&c, ',') || num(&c, &file) != 0 ||
-        file < -1 || file >= nf || (parent < 0) != (file < 0) ||
-        !expect(&c, ',') || num(&c, &count) != 0 || count < 0 || count > nf ||
-        !expect(&c, ']')) {
+    if (i >= nd || !ixj_expect(&c, '[') || ixj_num(&c, &parent) != 0 ||
+        parent < -1 || parent >= i || !ixj_expect(&c, ',') ||
+        (n = ixj_str(&c, ix->dirnames + o)) <= 0 || !ixj_expect(&c, ',') ||
+        ixj_num(&c, &mtime) != 0 || !ixj_expect(&c, ',') ||
+        ixj_num(&c, &file) != 0 || file < -1 || file >= nf ||
+        (parent < 0) != (file < 0) || !ixj_expect(&c, ',') ||
+        ixj_num(&c, &count) != 0 || count < 0 || count > nf ||
+        !ixj_expect(&c, ']')) {
       return -1;
     }
     /* a root's name is its path */
@@ -518,7 +309,7 @@ static int read_dirs(CTUI_WM_FILES_INDEX *ix) {
     i++;
     o += (size_t)n + 1;
   }
-  return more < 0 || i != nd || !at_end(&c) ? -1 : 0;
+  return more < 0 || i != nd || !ixj_at_end(&c) ? -1 : 0;
 }
 
 /* the files, then checked against the folders */
@@ -533,19 +324,20 @@ static int read_files(CTUI_WM_FILES_INDEX *ix) {
   if (!ix->fdir || !ix->fname || !ix->flen || !ix->names) {
     return -1;
   }
-  CUR c = cur_of(ix, sf);
+  IXJ c = cur_of(ix, sf);
   size_t o = 0;
   int i = 0, more;
-  if (!expect(&c, '[')) {
+  if (!ixj_expect(&c, '[')) {
     return -1;
   }
-  while ((more = next(&c, i == 0)) == 1) {
+  while ((more = ixj_next(&c, i == 0)) == 1) {
     long long dir;
     long n;
     const char *at;
-    if (i >= nf || !expect(&c, '[') || num(&c, &dir) != 0 || dir < 0 ||
-        dir >= nd || !expect(&c, ',') ||
-        (n = raw_str(&c, ix->names + o, &at)) <= 0 || !expect(&c, ']')) {
+    if (i >= nf || !ixj_expect(&c, '[') || ixj_num(&c, &dir) != 0 || dir < 0 ||
+        dir >= nd || !ixj_expect(&c, ',') ||
+        (n = ixj_raw_str(&c, ix->names + o, &at)) <= 0 ||
+        !ixj_expect(&c, ']')) {
       return -1;
     }
     ix->fdir[i] = (int)dir;
@@ -555,7 +347,7 @@ static int read_files(CTUI_WM_FILES_INDEX *ix) {
       o += (size_t)n + 1;
     }
   }
-  if (more < 0 || i != nf || !at_end(&c)) {
+  if (more < 0 || i != nf || !ixj_at_end(&c)) {
     return -1;
   }
   /* a folder's name is its entry's, the entry sits in its parent, and
@@ -698,16 +490,16 @@ const long long *ctui_wm_files_index_dense(CTUI_WM_FILES_INDEX *ix,
     int nf = ix->info.files, i = 0, more;
     s->state = -1;
     s->dense = malloc(sizeof *s->dense * ((size_t)nf + 1));
-    CUR c = cur_of(ix, s);
-    if (!s->dense || !expect(&c, '[')) {
+    IXJ c = cur_of(ix, s);
+    if (!s->dense || !ixj_expect(&c, '[')) {
       return NULL;
     }
-    while ((more = next(&c, i == 0)) == 1) {
-      if (i >= nf || num(&c, &s->dense[i++]) != 0) {
+    while ((more = ixj_next(&c, i == 0)) == 1) {
+      if (i >= nf || ixj_num(&c, &s->dense[i++]) != 0) {
         return NULL;
       }
     }
-    if (more < 0 || i != nf || !at_end(&c)) {
+    if (more < 0 || i != nf || !ixj_at_end(&c)) {
       return NULL;
     }
     s->n = nf;
@@ -718,15 +510,15 @@ const long long *ctui_wm_files_index_dense(CTUI_WM_FILES_INDEX *ix,
 
 /* an array of ascending ids below the file count into *ids: how many, or
  * -1 */
-static int read_ids(CUR *c, int nf, int **ids) {
+static int read_ids(IXJ *c, int nf, int **ids) {
   int n = 0, cap = 0, more;
   long long prev = -1;
-  if (!expect(c, '[')) {
+  if (!ixj_expect(c, '[')) {
     return -1;
   }
-  while ((more = next(c, n == 0)) == 1) {
+  while ((more = ixj_next(c, n == 0)) == 1) {
     long long id;
-    if (num(c, &id) != 0 || id <= prev || id >= nf ||
+    if (ixj_num(c, &id) != 0 || id <= prev || id >= nf ||
         grow(ids, &cap, n + 1, sizeof **ids) != 0) {
       return -1;
     }
@@ -742,10 +534,10 @@ int ctui_wm_files_index_ids(CTUI_WM_FILES_INDEX *ix, const char *name,
     return -1;
   }
   if (s->state == 0) {
-    CUR c = cur_of(ix, s);
+    IXJ c = cur_of(ix, s);
     s->state = -1;
     s->n = read_ids(&c, ix->info.files, &s->ids);
-    if (s->n < 0 || !at_end(&c)) {
+    if (s->n < 0 || !ixj_at_end(&c)) {
       return -1;
     }
     s->state = 1;
@@ -756,28 +548,29 @@ int ctui_wm_files_index_ids(CTUI_WM_FILES_INDEX *ix, const char *name,
 
 static int read_sparse(CTUI_WM_FILES_INDEX *ix, SECTION *s) {
   /* {"ids":[...],"vals":[...]}: the keys in that order (ours) */
-  CUR c = cur_of(ix, s);
-  if (!expect(&c, '{')) {
+  IXJ c = cur_of(ix, s);
+  if (!ixj_expect(&c, '{')) {
     return -1;
   }
-  ws(&c);
+  ixj_ws(&c);
   if ((size_t)(c.end - c.p) < 6 || memcmp(c.p, "\"ids\"", 5)) {
     return -1;
   }
   c.p += 5;
-  if (!expect(&c, ':') || (s->n = read_ids(&c, ix->info.files, &s->ids)) < 0 ||
-      !expect(&c, ',')) {
+  if (!ixj_expect(&c, ':') ||
+      (s->n = read_ids(&c, ix->info.files, &s->ids)) < 0 ||
+      !ixj_expect(&c, ',')) {
     return -1;
   }
-  ws(&c);
+  ixj_ws(&c);
   if ((size_t)(c.end - c.p) < 7 || memcmp(c.p, "\"vals\"", 6)) {
     return -1;
   }
   c.p += 6;
-  if (!expect(&c, ':') || !expect(&c, '[')) {
+  if (!ixj_expect(&c, ':') || !ixj_expect(&c, '[')) {
     return -1;
   }
-  ws(&c);
+  ixj_ws(&c);
   int text = c.p < c.end && *c.p == '"';
   if (text) {
     s->str = malloc(sizeof *s->str * ((size_t)s->n + 1));
@@ -790,22 +583,23 @@ static int read_sparse(CTUI_WM_FILES_INDEX *ix, SECTION *s) {
   }
   size_t o = 0;
   int i = 0, more;
-  while ((more = next(&c, i == 0)) == 1) {
+  while ((more = ixj_next(&c, i == 0)) == 1) {
     if (i >= s->n) {
       return -1;
     }
     if (text) {
-      long n = str(&c, s->strbuf + o);
+      long n = ixj_str(&c, s->strbuf + o);
       if (n < 0) {
         return -1;
       }
       s->str[i++] = s->strbuf + o;
       o += (size_t)n + 1;
-    } else if (num(&c, &s->num[i++]) != 0) {
+    } else if (ixj_num(&c, &s->num[i++]) != 0) {
       return -1;
     }
   }
-  return more < 0 || i != s->n || !expect(&c, '}') || !at_end(&c) ? -1 : 0;
+  return more < 0 || i != s->n || !ixj_expect(&c, '}') || !ixj_at_end(&c) ? -1
+                                                                          : 0;
 }
 
 int ctui_wm_files_index_sparse(CTUI_WM_FILES_INDEX *ix, const char *name,

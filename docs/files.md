@@ -241,9 +241,12 @@ changed one is matched as it is now. Then every folder below the start
 is checked: one whose date changed (an entry added, removed or renamed
 in it) is read again, and what's new in it -- a new folder with all
 that's in it -- is matched and shown after the rest. What a search
-found changed is noted in `index.changes` beside the index; once it
-names more than a 20th of the indexed folders, the next ctui-files
-window rebuilds the index in the background (`I` does it any time).
+finds changed is noted in `index.changes` beside the index -- each
+changed folder's new entries and the ones gone, a new folder's
+everything -- and the next search takes a folder still as noted from
+there instead of reading it again. Once it names more than a 20th of
+the indexed folders, the next ctui-files window rebuilds the index in
+the background (`I` does it any time).
 What the dates don't show: a file that grew or changed without being
 replaced still matches as the index has it (`size>1G` misses a file
 that's grown past 1 GB since). Media fields of files in

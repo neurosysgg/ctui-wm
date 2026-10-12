@@ -114,9 +114,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     snprintf(index, sizeof index, "%s/index.json", folder);
     CTUI_WM_FILES_IX_CHANGES *c = ctui_wm_files_index_changes_open(index);
     int before = ctui_wm_files_index_changes_count(c);
-    ctui_wm_files_index_changes_note(c, "/a", 1, 1, 0);
+    static const CTUI_WM_FILES_IX_ENTRY E[] = {{"x", 1, 2, 0100644, 0}};
+    static const char *const G[] = {"y"};
+    CTUI_WM_FILES_IX_NOTE note = {0, 1, 1, E, G};
+    ctui_wm_files_index_changes_note(c, "/a", 1, &note);
     FUZZ_CHECK(ctui_wm_files_index_changes_count(c) <= before + 1,
                "one folder noted counts once");
+    const CTUI_WM_FILES_IX_NOTE *got =
+        ctui_wm_files_index_changes_get(c, "/a", 1);
+    FUZZ_CHECK(got && got->nadd >= 0 && got->ngone >= 0, "a note read back");
+    for (int i = 0; got && i < got->nadd; i++) {
+      FUZZ_CHECK(got->add[i].name && got->add[i].name[0] &&
+                     !strchr(got->add[i].name, '/'),
+                 "a noted entry's name");
+    }
     ctui_wm_files_index_changes_close(c);
   }
   /* the input as the file itself */

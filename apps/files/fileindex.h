@@ -167,23 +167,50 @@ const char *ctui_wm_files_index_file(const CTUI_WM_FILES_INDEX *ix);
 /* --- the change file (ixchanges.c) ---
  *
  * index.changes beside the index: what searches found changed since the
- * rebuild, a JSON line per folder whose mtime isn't the index's --
- * {"dir":ABS,"mtime_ns":N,"added":A,"gone":G} -- appended once per folder
- * and mtime (O_APPEND, one write a line, under an flock on index.lock
- * not waited for: while a rebuild holds it, nothing's noted, the rebuild
- * sees it all). A rebuild removes it. What it says decides when the
- * index wants rebuilding. */
+ * rebuild, a JSON line per folder whose mtime isn't the index's (or that
+ * isn't in it at all), with what's new in it and what's gone:
+ *
+ *   {"dir":ABS,"mtime_ns":N,"whole":false,
+ *    "add":[["name",size,mtime_ns,mode,flags],...],"gone":["name",...]}
+ *
+ * whole: a folder new since the index, its entries all of it (gone
+ * empty). Names as the index writes them. Appended once per folder and
+ * mtime (O_APPEND, one write a line, under an flock on index.lock not
+ * waited for: while a rebuild holds it nothing's noted, the rebuild sees
+ * it all), read back by the next search -- a folder still at a noted
+ * mtime isn't read again. A rebuild removes it; how many folders it names
+ * decides when the index wants rebuilding. */
+
+/* an entry as noted */
+typedef struct {
+  const char *name;
+  long long size, mtime_ns;
+  unsigned mode;
+  int flags; /* CTUI_WM_FILES_IXF_* */
+} CTUI_WM_FILES_IX_ENTRY;
+
+/* a folder as noted */
+typedef struct {
+  int whole;
+  int nadd, ngone;
+  const CTUI_WM_FILES_IX_ENTRY *add;
+  const char *const *gone;
+} CTUI_WM_FILES_IX_NOTE;
 
 typedef struct CTUI_WM_FILES_IX_CHANGES CTUI_WM_FILES_IX_CHANGES;
 
 /* the change file beside index (the index's path) read: NULL on no
- * memory (a missing file is an empty one) */
+ * memory (a missing file is an empty one; a broken line is passed over) */
 CTUI_WM_FILES_IX_CHANGES *ctui_wm_files_index_changes_open(const char *index);
-/* folder dir (absolute) seen at mtime_ns, with added / gone entries
- * against the index: appended unless it's there already */
+/* folder dir (absolute) as noted at mtime_ns: NULL when it isn't (valid
+ * until close) */
+const CTUI_WM_FILES_IX_NOTE *
+ctui_wm_files_index_changes_get(const CTUI_WM_FILES_IX_CHANGES *c,
+                                const char *dir, long long mtime_ns);
+/* folder dir seen at mtime_ns as n says: appended unless it's there */
 void ctui_wm_files_index_changes_note(CTUI_WM_FILES_IX_CHANGES *c,
                                       const char *dir, long long mtime_ns,
-                                      int added, int gone);
+                                      const CTUI_WM_FILES_IX_NOTE *n);
 /* the folders it names (each once) */
 int ctui_wm_files_index_changes_count(const CTUI_WM_FILES_IX_CHANGES *c);
 void ctui_wm_files_index_changes_close(CTUI_WM_FILES_IX_CHANGES *c);
