@@ -89,8 +89,10 @@ cache (a warm search over the drive 23 s -> 1.2 s). Session 203:
 plugins/meta.so missing from `make install` (the user's report: the
 media fields didn't show) fixed and said when missing; f2-f4 committed;
 f5 -- the search form (`F`), saved searches in the side panel, the
-search in the chooser. Session 204: f6's steps 1 and 2 -- the index (`ctui-files
---index-rebuild`, `--index-info`) and searches answered from it.
+search in the chooser. Session 204: f6 whole -- the index (`ctui-files --index-rebuild`,
+`--index-info`), searches answered from it, kept fresh (folders'
+mtimes, the change file, rebuilds from the window, `I`), tags / rating
+/ comment in xattrs (`t`).
 
 ## Next
 
@@ -108,9 +110,10 @@ writer, reader; 55211a7), 2 (`--search` answered from the index;
 b775656) and 3 (freshness, the change file, rebuilds) built in session
 204 (0b8b4cf), the change file carrying entries (e74f1f3), step 4,
 tags, and robustness (a broken index rebuilt by the window, of its
-own folders): **f6 done** (session 204). The < 50 ms target is
+own folders): **f6 done** (session 204, 168bd3a). The < 50 ms target is
 deferred (the user, session 204); free `KEY:value` attributes not
-wanted yet. Small leftovers from f3/f4 below. Small
+wanted yet. To try live: `make install`, then `I` in ctui-files (or
+`ctui-files --index-rebuild ~ /mnt/data`) and `t`. Small
 leftovers from f3/f4 (notes/files-search.md): WOFF2 not read; `.otf`'s MIME tie in mime.c; typing names by globs2 is half a
 warm search's time.
 
