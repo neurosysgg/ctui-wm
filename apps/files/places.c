@@ -17,6 +17,7 @@ static void add(CTUI_WM_FILES_PLACES *pl, const char *label, const char *path) {
   CTUI_WM_FILES_PLACE *p = &pl->items[pl->count++];
   snprintf(p->label, sizeof p->label, "%s", label);
   snprintf(p->path, sizeof p->path, "%s", path ? path : "");
+  p->search = 0;
 }
 
 static int is_dir(const char *path) {
@@ -219,4 +220,25 @@ void ctui_wm_files_places_load(CTUI_WM_FILES_PLACES *pl, const char *home,
   drive_trashes(pl, mounts, trash);
   bookmarks(pl, config);
   devices(pl, mounts);
+}
+
+void ctui_wm_files_places_searches(CTUI_WM_FILES_PLACES *pl,
+                                   const CTUI_WM_FILES_SAVED *s) {
+  int heading = -1;
+  for (int i = 0; i < pl->count && heading < 0; i++) {
+    if (pl->items[i].search) {
+      heading = i - 1; /* the group's own heading is right above */
+    }
+  }
+  if (heading >= 0) {
+    pl->count = heading;
+  }
+  if (!s->count || pl->count + 1 >= CTUI_WM_FILES_PLACES_MAX) {
+    return;
+  }
+  add(pl, "Searches", NULL);
+  for (int i = 0; i < s->count && pl->count < CTUI_WM_FILES_PLACES_MAX; i++) {
+    add(pl, s->items[i].name, s->items[i].in);
+    pl->items[pl->count - 1].search = i + 1;
+  }
 }

@@ -18,6 +18,8 @@ the places below 50.
 | Enter, →, l | open the selection (a directory: go in) |
 | ←, h, Backspace, `-` | up one directory (the one you came from stays selected); in search results: back to the folder |
 | `/` | [search](#searching) below the folder: type a query, Tab for the folder shown or home, Enter; the results take the table's place |
+| `F` | the [search form](#the-search-form): the query built from rows (name, type and its own fields, size, date, where), run or saved |
+| ctrl+s | in search results: save the search, under "Searches" in the side panel |
 | ctrl+f | filter the folder (or the results): type a [query](#filtering) (or a part of a name), Enter keeps it, Esc clears it |
 | `:` | go to a folder: type its path (it starts as the one shown), Tab completes it as zsh would (`~user`, named folders, ...), ↑↓ pick from the folders offered, Enter goes; a file's path goes to its folder with it selected |
 | `.` | hidden files on/off |
@@ -44,7 +46,7 @@ the places below 50.
 
 Mouse: click a row to select it, click it again to open, click a column
 heading to sort by it (again to reverse), the wheel scrolls whichever
-pane it's over, a click on a place goes there.
+pane it's over, a click on a place goes there (a saved search: runs it).
 
 Directories always come first, whatever the sort; names sort naturally
 (`a2` before `a10`), and ties in size or time go by name. The table
@@ -118,7 +120,10 @@ its attachments), AVI and ASF (WMV, WMA too); markdown's YAML (`---`) or TOML (`
 matter; PDFs (cross-reference tables and streams, object streams,
 incremental updates; an encrypted one's pages only when it's
 linearized); TrueType, OpenType, collections (the first face) and WOFF
-(not WOFF2). `ctui-files --fields` lists every field.
+(not WOFF2). `ctui-files --fields` lists every field. Without the
+`meta` plugin (`~/.local/lib/ctui-wm/meta.so`, from `make install`) these
+fields are missing: `--fields` says so on stderr, and a query naming one
+fails with the same note, in the pane and on the command line.
 
 What was read is kept for the next search in
 `~/.cache/ctui-files/meta.ndjson` (`$XDG_CACHE_HOME`): a line per file
@@ -131,6 +136,55 @@ instead of 23 s (the cache, 18 MB, loads in about 60 ms). It tidies
 itself when most of it is old lines, and is started afresh when the
 `meta` plugin reads differently (a newer version); deleting it is always
 safe. `--no-cache` reads every file instead.
+
+### The search form
+
+`F` opens a form that writes the query for you:
+
+| Row | Adds |
+|---|---|
+| Name | its words: parts of the name (typed as they are: `re:` is a word here, not a field) |
+| Type | `type:audio`, `type:image`, ..., `is:dir`, a font's suffixes |
+| (the type's own) | a song's Artist, Album, Title, Genre, Year, Length; a picture's Camera, Lens, Taken, Width, Height; a video's, a note's, a document's, a font's: `artist:"…"` for text, and a number or date as typed (`>1999`, `1990..1999`, `<5m`) |
+| More fields | the type's other fields (a song's album artist, composer, track, disc, codec, bitrate, sample rate, channels, bits, cover; a photo's ISO, ...), each with its line of help; an on/off one (a cover, a variable font) as any / yes / no |
+| Size | `is:empty`, `size<100K` ... `size>1G` |
+| Modified | `age<1d` (today) ... `age>1y` |
+| Where | here (the folder shown, or where the results searched) or home |
+| Also | any more query, as `/` takes it (grouped when it has an `OR`) |
+
+A choice (Type, Size, ...) steps with ← →; Space or a click drops its
+list of every option (↑ ↓ or a letter pick, Enter takes, Esc closes).
+The query it builds shows under the rows as you go (Also completes field
+names, as below); Enter (on any row
+but a button) or Search runs it, the same as typing it after `/`, so `/`
+then shows it to edit. `F` over results it made brings its rows back; over
+a query typed by hand, that query starts in "Also". The type's own rows
+need the `meta` plugin (without it there are none).
+
+### Completing field names
+
+While typing a query -- after `/`, in the filter (ctrl+f) or the form's
+Also -- a list under the word at the cursor shows the field names that
+start with it (then those holding it), each with its line of help: `bi`
+lists `bitrate` and `bits`, `is:` the on/off ones. ↑↓ pick, Tab writes it
+(`artist:` for a text field, `bitrate` for a number -- its `>900` or
+`:24` is yours to add -- `is:cover` for an on/off one, a `-` before it
+kept); Esc does what it does in the entry, the list going with it. With
+the list away, Tab in `/` still switches between the folder and home.
+
+### Saved searches
+
+Save... in the form, or ctrl+s over any search's results, asks a name and
+keeps the search -- its query and where it starts -- under **Searches** in
+the side panel. Enter (or a click) there runs it again; the side panel
+marks it while its results are shown. Saving under a name that's there
+changes that one. Delete (or `d`) on one removes it, after asking (no file
+is touched).
+
+They live in `~/.config/ctui-files/searches.json` (`$XDG_CONFIG_HOME`), a
+list you can edit by hand (comments allowed); a folder under home is
+written `~/...`. Each save writes the whole file anew and keeps the one
+before as `searches.json.bak`.
 
 ### From the command line
 
@@ -241,6 +295,8 @@ its usual app. A click on a link opens it too.
   they show up here. Only local (`file://`) ones.
 - **Devices**: whatever is mounted under `/run/media`, `/media` or
   `/mnt` (a USB stick mounted from the devices widget, for one).
+- **Searches**: the [saved searches](#saved-searches); Enter runs one,
+  Delete removes it.
 
 ## Working with files
 
@@ -418,11 +474,15 @@ the keys):
 | `f` | the next of the app's filters ("Images", ..., "All files"); the header shows which |
 | `n`, F7 | new folder |
 | Tab | between the list and the name (save) |
-| Esc | cancel |
+| `/`, `F` | search below the folder (or home), the form, saved searches in the side panel |
+| Esc | cancel (in search results: back to the folder first) |
 
 Saving asks before replacing a file. Browsing works as usual (places,
-filter with `/`, hidden files with `.`); copying, moving and deleting
-don't, in a chooser. Without ctui-wm running, `ctui-files
+the filter with ctrl+f, hidden files with `.`); copying, moving and
+deleting don't, in a chooser. Searching does: in its results Enter picks a
+file (open), ctrl+s picks the selected folder (choosing a folder), and
+while saving Enter goes to the selected result's folder (a folder's: into
+it), the name typed kept, to save there. Without ctui-wm running, `ctui-files
 --chooser=open|open-multiple|dir|save|save-files [DIR]` prints the
 picked paths, one per line (exit 1: cancelled), for scripts;
 `--chooser-out=FILE` writes them into FILE instead (how the other

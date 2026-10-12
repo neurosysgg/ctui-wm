@@ -458,7 +458,7 @@ void ctui_wm_vms_oform_did(VMS_UI *ui, int what) {
 }
 
 int ctui_wm_vms_oform_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  if (kp->type == CTUI_KEY_ESC) {
+  if (kp->type == CTUI_KEY_ESC && !ctui_form_list_open(&ui->oform.form)) {
     oform_close(ui);
     return 1;
   }

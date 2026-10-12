@@ -579,8 +579,50 @@ What that says:
     another 0.15: the next cost to look at), ~/Music 13 -> 4 ms; every
     meta file on the drive (65k) 23.3 s to build, 1.17 s warm; the 17.7
     MB cache loads in ~56 ms. The `memmem` prefilter wasn't needed.
-- **f5, the form and saved searches** (~1 session; optional): the
-  form, saved searches in the side panel, the search in the chooser.
+- **f5, the form and saved searches** (built, session 203):
+  - The form (`F`; apps/files/formquery.c builds the text, ui/form.c
+    the box over ctui's form widget): Name (its words, syntax in them
+    quoted), Type (the categories, `is:dir`, a font's suffixes) and the
+    type's own fields from meta (up to six: audio artist album title
+    genre year length; image camera lens taken width height; video,
+    text, document, font), Size, Modified (ages), Where (here / home),
+    Also (more query, grouped when it holds an `OR`). The query shows
+    under the rows; Enter on any row searches. `F` over the query it
+    made keeps its rows, over a typed one puts it in Also -- nothing is
+    parsed back from text (a typed query can say what no row can).
+    Values: bare, else `"..."`, `'...'` when it holds a `"`; both
+    quotes: the `"`s dropped (the engine has no escapes).
+  - Saved searches (apps/files/saved.c): `~/.config/ctui-files/
+    searches.json`, `[{"name","query","in"}]`, `in` as `~/...` under
+    home, written whole through ctui's `ctui_json_edit_save` (temp +
+    rename, `.bak`); 32 at most; the same name replaces. In the side
+    panel as "Searches" (places.c: `search` = 1 + index, the group
+    rebuilt on every change); Enter / a click runs one (its folder
+    gone: said), the panel marks the one shown, Delete / `d` removes it
+    after a confirm (Cancel the default). Save... in the form or
+    ctrl+s over results asks the name (the query as a start).
+  - The chooser: `/` already ran there; the footer drew over the query
+    (fixed). In results a folder chooser's ctrl+s picks the selected
+    folder, a save's Enter goes to the result's folder with the name
+    kept (into a folder result), open works as before; its footer
+    says so.
+  - `--fields`, `--search` and the pane's error say when plugins/meta
+    is missing (an install without it fell back to the plain fields
+    quietly: session 203's report).
+  - Tests: tests/files_form_test.c (every row, quoting, every choice
+    parses, saved file round trip, hand-edited files, the side panel's
+    group); tools/screens/files.sh's `form` case.
+  - After the user tried it (same session): "More fields" in the form
+    (formquery.c's second list per type; a flag as any / yes / no ->
+    `is:x` / `-is:x`; the rows show the field's help line); field names
+    completed while typing a query (apps/files/complete.c: the word at
+    the cursor, prefix matches then substring ones, `is:` lists the
+    flags; ui/complete.c draws the list for `/`, ctrl+f and Also; Tab
+    writes `name:` for text, the bare name for the rest, `is:name ` for
+    a flag); and ctui's form choices drop a list (ctui 690ab68: every
+    app's forms -- ctui-settings, ctui-vms --; the files form's box is
+    as tall as its longest list). Tests: files_form_test (57), the
+    screens' `complete` case, settings' `dropdown` case.
 
 - **f6, an index of our own** (~4-5 sessions; decision 6): below.
 
@@ -658,22 +700,35 @@ an optional "everywhere else" scope for `/`.
 - The first build of the drive: about a walk (0.6 s warm; the cold
   17 s once).
 
-**Risks: the user's to think about first** (the user, session 197:
-they want to think these through and bring suggestions of their own
-when the work starts; **don't settle them before asking**):
+**The risks, settled** (session 203: the user's notes, then three
+questions answered):
 
-1. **Updating a ~50 MB file**: rewriting the whole file on every
-   change is too much. The sketch: changes appended as delta segments
-   (NDJSON of `+`/`-`/field lines), compacted into a new index once
-   the deltas pass a share of the file. This is the biggest piece of
-   real engineering in f6.
-2. **Concurrent writers**: two searches (the pane and a CLI call, two
-   tabs) refreshing at once. The sketch: `flock` on the index, a write
-   to a temporary file, then `rename`. Readers keep their old mmap.
-3. **JSON as a costume**: with byte offsets inside, the file is
-   effectively binary in text clothing, about 1.5-2x a binary format's
-   size and as fragile to hand edits. The sketch keeps JSON for `jq`
-   and debugging, and rebuilds on any mismatch.
+1. **Updating a ~50 MB file**: never rewritten in place.
+   - Changes go to a **change file** beside the index (`index.json` +
+     `index.changes`, NDJSON of `+` / `-` / field lines), appended as
+     they're found; the index file itself isn't touched.
+   - **Searches read both**: the index, then the change file over it,
+     so a change shows at once.
+   - **Rebuilds** (the index and its changes made one new index):
+     - when the ctui-files window opens and the change file has grown
+       past a set size (a share of the index; the number measured
+       when built);
+     - on a manual switch (a key in ctui-files, and
+       `ctui-files --index-rebuild`);
+     - never from `--search`: every call is its own process, and
+       rebuilding there would rewrite 50 MB after any change.
+   - A rebuild writes the new index **next to the old one** (same
+     folder, so the same file system), checks it (reads it back whole,
+     its counts against what went in), then renames it over the old
+     one and removes the change file. No /tmp: it's another file
+     system here (tmpfs), where a rename can't swap the file in at
+     once, and a copy could be caught half written.
+2. **Two writers at once**: `flock` on the index's folder lock while
+   anything writes (an append to the change file, a rebuild); the same
+   write-next-to-it, check, rename as above for the index. A reader
+   keeps the copy it opened (its mmap) until it's done.
+3. **JSON in name only**: accepted for now (the user: "okay for now");
+   JSON for `jq` and debugging, rebuilt on any mismatch.
 
 **Steps inside f6** (rough):
 - The format, its writer and the mmap reader (~1.5 sessions).

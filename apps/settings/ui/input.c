@@ -80,7 +80,10 @@ int ctui_wm_settings_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ui->status[0] = '\0';
     return ctui_wm_settings_zones_key(ui, kp);
   }
-  if (kp->type == CTUI_KEY_ESC) {
+  /* Esc leaves the page, but first closes a choice's list on it */
+  if (kp->type == CTUI_KEY_ESC &&
+      !ctui_form_list_open(p->def->kind == CTUI_WM_SET_LOOK ? &ui->look.form
+                                                            : &p->form)) {
     ui->in_page = 0;
     return 1;
   }

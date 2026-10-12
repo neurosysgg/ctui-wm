@@ -138,7 +138,7 @@ static void box_result(SETTINGS_UI *ui, int what) {
 
 int ctui_wm_settings_box_key(SETTINGS_UI *ui,
                              const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  if (kp->type == CTUI_KEY_ESC) {
+  if (kp->type == CTUI_KEY_ESC && !ctui_form_list_open(&ui->box.form)) {
     ui->box.open = 0;
     return 1;
   }

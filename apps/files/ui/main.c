@@ -32,12 +32,11 @@ static void places_load(FILES_UI *ui) {
   }
   ctui_wm_files_places_load(&ui->places, ui->home, config, "/proc/self/mounts",
                             ui->trash_files[0] ? ui->trash_files : NULL);
-  for (int i = 0; i < ui->places.count; i++) {
-    ui->place_items[i] =
-        (CTUI_TABS_ITEM){.label = ui->places.items[i].label,
-                         .heading = !ui->places.items[i].path[0]};
+  if (ctui_wm_files_saved_path(ui->saved_path, sizeof ui->saved_path) == 0) {
+    ctui_wm_files_saved_load(&ui->saved, ui->saved_path);
   }
-  ui->side.count = ui->places.count;
+  ctui_wm_files_places_searches(&ui->places, &ui->saved);
+  ctui_wm_files_ui_places_items(ui);
 }
 
 static void usage(FILE *f) {
@@ -154,6 +153,7 @@ static void ui_init(FILES_UI *ui) {
   ui->tab_count = 1;
   ui->go = (CTUI_WM_FILES_UI_GO){.z = {.fd = -1}};
   ui->ic.watch_fd = -1;
+  ui->forget = -1;
 }
 
 int main(int argc, char **argv) {
@@ -171,7 +171,7 @@ int main(int argc, char **argv) {
     return ctui_wm_files_meta_main(argc - 1, argv + 1, stdout, stderr);
   }
   if (argc == 2 && !strcmp(argv[1], "--fields")) {
-    return ctui_wm_files_fields_main(stdout);
+    return ctui_wm_files_fields_main(stdout, stderr);
   }
   if (ctui_wm_appshell_init(&ui->sh, "files", &argc, argv) != 0) {
     return 2;

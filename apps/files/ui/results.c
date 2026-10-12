@@ -230,8 +230,10 @@ void ctui_wm_files_ui_search_start(FILES_UI *ui) {
   ctui_wm_files_ui_fields(ui, ui->srch.query);
   if (ctui_wm_files_filter_compile(ui->srch.query, ui->ff.meta ? &ui->ff : NULL,
                                    &q, err, sizeof err) != 0) {
-    ctui_wm_files_ui_status(ui, "%s", err);
+    ctui_wm_files_ui_status(ui, "%s%s%s", err, ui->ff.meta ? "" : " \xc2\xb7 ",
+                            ui->ff.meta ? "" : CTUI_WM_FILES_NO_META);
     ui->focus = FOCUS_SEARCH;
+    ui->srch.at[0] = '\0';
     return;
   }
   columns(ui, q);
@@ -239,11 +241,17 @@ void ctui_wm_files_ui_search_start(FILES_UI *ui) {
   child_end(ui, 1);
   if (!ui->srch.active) {
     snprintf(ui->srch.root, sizeof ui->srch.root, "%s",
-             ui->srch.scope ? ui->home : ui->dir.path);
+             ui->srch.at[0]   ? ui->srch.at
+             : ui->srch.scope ? ui->home
+                              : ui->dir.path);
     keep_folder(ui);
   } else {
+    if (ui->srch.at[0]) {
+      snprintf(ui->srch.root, sizeof ui->srch.root, "%s", ui->srch.at);
+    }
     results_clear(ui);
   }
+  ui->srch.at[0] = '\0';
   snprintf(ui->dir.path, sizeof ui->dir.path, "%s", ui->srch.root);
   ui->table.selected = ui->table.scroll = 0;
   ui->srch.st = (CTUI_WM_FILES_WALK_STATS){0};
@@ -281,6 +289,7 @@ void ctui_wm_files_ui_search_start(FILES_UI *ui) {
   ui->srch.started = now_ms();
   ui->srch.watch =
       ctui_io_watch(ui->srch.fd, CTUI_IO_READ, &ui->status_w, on_output);
+  ctui_wm_files_ui_side_sync(ui);
 }
 
 void ctui_wm_files_ui_search_stop(FILES_UI *ui) {
@@ -351,12 +360,17 @@ void ctui_wm_files_ui_search_reveal(FILES_UI *ui) {
 
 int ctui_wm_files_ui_search_key(FILES_UI *ui,
                                 const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  if (ctui_wm_files_ui_compl_key(ui, &ui->srch.entry, COMPL_SEARCH, kp)) {
+    return 1;
+  }
   if (kp->type == CTUI_KEY_ESC) {
+    ctui_wm_files_ui_compl_close(ui);
     ui->focus = FOCUS_TABLE;
     ui->status[0] = '\0';
     return 1;
   }
   if (kp->type == CTUI_KEY_ENTER) {
+    ctui_wm_files_ui_compl_close(ui);
     if (ui->srch.query[0]) {
       ctui_wm_files_ui_search_start(ui);
     }
@@ -368,6 +382,7 @@ int ctui_wm_files_ui_search_key(FILES_UI *ui,
   }
   ui->status[0] = '\0';
   ctui_entry_key(&ui->srch.entry, kp);
+  ctui_wm_files_ui_compl_update(ui, &ui->srch.entry, COMPL_SEARCH);
   return 1;
 }
 

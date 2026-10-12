@@ -8,13 +8,16 @@
 
 #include "arcview.h"
 #include "chooser.h"
+#include "complete.h"
 #include "dir.h"
 #include "dnd.h"
 #include "fields.h"
+#include "formquery.h"
 #include "goto.h"
 #include "ops.h"
 #include "places.h"
 #include "preview.h"
+#include "saved.h"
 #include "search.h"
 #include "thumb.h"
 
@@ -33,6 +36,7 @@
 #include "widgets/border.h"
 #include "widgets/dialog.h"
 #include "widgets/entry.h"
+#include "widgets/form.h"
 #include "widgets/table.h"
 #include "widgets/tabs.h"
 #include "widgets/textview.h"
@@ -59,8 +63,10 @@ enum {
   DLG_DELETE,
   DLG_PROGRESS,
   DLG_CONFLICT,
-  DLG_REPLACE, /* a chooser's save onto an existing file */
-  DLG_EMPTY,   /* empty the trash */
+  DLG_REPLACE,     /* a chooser's save onto an existing file */
+  DLG_EMPTY,       /* empty the trash */
+  DLG_SAVE_SEARCH, /* a search's name, to keep it in the side panel */
+  DLG_FORGET,      /* a saved search removed */
 };
 
 /* an archive shown as a folder (arcview.h): the file, the folder inside
@@ -120,6 +126,9 @@ typedef struct {
   int active;  /* dir holds results */
   int running; /* the child is walking */
   int scope;   /* 0 the folder shown, 1 home */
+  /* where the next start walks from, when asked for (a saved search, the
+   * form's Where): "" = by scope */
+  char at[PATH_MAX];
   char query[1024];
   CTUI_ENTRY entry;
   char root[PATH_MAX];
@@ -140,6 +149,41 @@ typedef struct {
   char titles[FILES_RESULT_COLS][16];
   char fields_arg[256];
 } FILES_UI_SEARCH;
+
+/* field names completed in a query as it's typed (complete.c): for the
+ * search's entry, the filter's or the form's Also, whichever has the
+ * focus; a Tab that wrote one hides it until the text changes */
+enum { COMPL_NONE, COMPL_SEARCH, COMPL_FILTER, COMPL_ALSO };
+typedef struct {
+  CTUI_WM_FILES_COMPLETION c;
+  int owner; /* COMPL_*: the entry it was worked out for */
+  int sel;
+  int dismissed;
+  char text[1024]; /* the entry's text then */
+  int ax, ay;      /* the status line's entry, where it was drawn */
+} FILES_UI_COMPL;
+
+/* the search's form (form.c, `F`): the rows' values, the rows made for
+ * the type picked, the query they make */
+#define FORM_ROWS (10 + CTUI_WM_FILES_FORM_KIND_MAX)
+typedef struct {
+  int open;
+  CTUI_WM_FILES_FORM v;
+  int where;        /* 0 here (the folder, or the results' start), 1 home */
+  char built[1024]; /* the query it made last: F over it keeps the rows */
+  CTUI_ENTRY name, kind[CTUI_WM_FILES_FORM_KIND_MAX], also;
+  const char *kinds[CTUI_WM_FILES_FORM_KIND_MAX];
+  char labels[CTUI_WM_FILES_FORM_KIND_MAX][16];
+  int kind_row[CTUI_WM_FILES_FORM_KIND_MAX]; /* field i's row */
+  int nkinds;
+  int row_more; /* the "More fields" switch, -1 when the type has none */
+  CTUI_FORM_ROW rows[FORM_ROWS];
+  int row_type, row_size, row_modified, row_where, row_also, row_search;
+  CTUI_FORM form;
+  CTUI_WIDGET form_w; /* drawn inside the box, not one of the app's */
+  char query[1024];
+  int x, y, w, h; /* the box, as last drawn */
+} FILES_UI_FORM;
 
 /* the screen's whole state: one, made in main(), handed to every function
  * here as `ui` (callbacks find it in their widget's userdata, the table's
@@ -178,6 +222,15 @@ typedef struct {
   int pix_tried;
   CTUI_ENTRY filter;
   FILES_UI_SEARCH srch;
+  FILES_UI_FORM sf;
+  FILES_UI_COMPL compl;
+  /* saved searches (saved.h), under "Searches" in the side panel; the one
+   * being saved (DLG_SAVE_SEARCH) or removed (DLG_FORGET) */
+  CTUI_WM_FILES_SAVED saved;
+  char saved_path[PATH_MAX];
+  char save_query[1024];
+  char save_in[PATH_MAX];
+  int forget;
   /* the filter's and the search's fields: meta's too once a query named
    * one (ff.meta set: loaded; meta_tried: not again) */
   CTUI_WM_FILES_FIELDS ff;
@@ -287,6 +340,8 @@ void ctui_wm_files_ui_follow_link(FILES_UI *ui, const char *url);
 void ctui_wm_files_ui_table_sync(FILES_UI *ui);
 void ctui_wm_files_ui_review(FILES_UI *ui);
 void ctui_wm_files_ui_side_sync(FILES_UI *ui);
+/* the side panel's rows from ui->places */
+void ctui_wm_files_ui_places_items(FILES_UI *ui);
 int ctui_wm_files_ui_in_trash(FILES_UI *ui);
 int ctui_wm_files_ui_go(FILES_UI *ui, const char *path, const char *select);
 void ctui_wm_files_ui_show(FILES_UI *ui, CTUI_WM_FILES_DIR *nextp,
@@ -380,6 +435,40 @@ void ctui_wm_files_ui_search_reveal(FILES_UI *ui);
 void ctui_wm_files_ui_search_title(FILES_UI *ui, char *out, size_t cap);
 void ctui_wm_files_ui_search_counts(FILES_UI *ui, char *out, size_t cap);
 void ctui_wm_files_ui_search_free(FILES_UI *ui);
+
+/* form.c: the search's form, saved searches */
+void ctui_wm_files_ui_form_open(FILES_UI *ui);
+/* meta's fields into ui->ff, the first time something wants them */
+void ctui_wm_files_ui_meta_load(FILES_UI *ui);
+int ctui_wm_files_ui_form_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_files_ui_form_mouse(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
+void ctui_wm_files_ui_form_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_files_ui_form_render(FILES_UI *ui, CTUI_WIDGET *self,
+                                  CTUI_COMPOSITOR *comp);
+/* asks a name for query (walking below in) to save it under */
+void ctui_wm_files_ui_save_ask(FILES_UI *ui, const char *query, const char *in);
+void ctui_wm_files_ui_save_done(FILES_UI *ui);
+/* place (a saved search's row in the side panel): asked, then removed */
+void ctui_wm_files_ui_forget_ask(FILES_UI *ui, int place);
+void ctui_wm_files_ui_forget_done(FILES_UI *ui);
+/* saved search i run */
+void ctui_wm_files_ui_saved_run(FILES_UI *ui, int i);
+/* the saved search the results are (its index), or -1 */
+int ctui_wm_files_ui_saved_shown(FILES_UI *ui);
+
+/* complete.c: completing a field's name in a query entry (owner: COMPL_*)
+ * -- worked out again after each key that edits e; a key it takes while
+ * its list shows (↑↓ pick, Tab writes it; Esc is the entry's, the list
+ * going with it): 1 */
+void ctui_wm_files_ui_compl_update(FILES_UI *ui, CTUI_ENTRY *e, int owner);
+int ctui_wm_files_ui_compl_key(FILES_UI *ui, CTUI_ENTRY *e, int owner,
+                               const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_files_ui_compl_close(FILES_UI *ui);
+/* the list under (or above) the entry at (ax, ay), screen cells, when
+ * owner's entry has the focus and there's something to show */
+void ctui_wm_files_ui_compl_render(FILES_UI *ui, CTUI_WIDGET *self,
+                                   CTUI_COMPOSITOR *comp, int ax, int ay,
+                                   int owner);
 
 /* draw.c: layout and drawing; makes the widgets */
 void ctui_wm_files_ui_widgets_make(FILES_UI *ui);

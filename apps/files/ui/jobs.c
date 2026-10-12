@@ -499,6 +499,17 @@ void ctui_wm_files_ui_dialog_done(FILES_UI *ui, int pick) {
       ctui_wm_files_ui_job_begin(ui, CTUI_WM_FILES_JOB_DELETE, paths, n, NULL);
     }
     break;
+  case DLG_SAVE_SEARCH:
+    if (pick == 0) {
+      ctui_wm_files_ui_save_done(ui);
+    }
+    break;
+  case DLG_FORGET:
+    if (pick == 0) {
+      ctui_wm_files_ui_forget_done(ui);
+    }
+    ui->forget = -1;
+    break;
   case DLG_REPLACE:
     if (pick == 0) {
       char *one[] = {ui->replace_path};

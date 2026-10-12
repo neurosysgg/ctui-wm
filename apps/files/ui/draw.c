@@ -18,6 +18,12 @@ static void dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     ctui_dialog_render(self, comp);
   } else if (ui->go.open) {
     ctui_wm_files_ui_go_render(ui, self, comp);
+  } else if (ui->sf.open) {
+    ctui_wm_files_ui_form_render(ui, self, comp);
+  } else {
+    ctui_wm_files_ui_compl_render(ui, self, comp, ui->compl.ax, ui->compl.ay,
+                                  ui->focus == FOCUS_SEARCH ? COMPL_SEARCH
+                                                            : COMPL_FILTER);
   }
 }
 
@@ -403,6 +409,15 @@ static void chooser_footer(FILES_UI *ui, CTUI_WIDGET *self,
   }
   const char *hint =
       ui->status[0] ? ui->status
+      : ui->srch.active && ctui_wm_files_ui_choosing_dir(ui)
+          ? "ctrl+s pick the selected \xc2\xb7 enter into \xc2\xb7 o its "
+            "folder \xc2\xb7 \xe2\x8c\xab back \xc2\xb7 esc cancel"
+      : ui->srch.active && ui->choose == CTUI_WM_FILES_CHOOSE_SAVE
+          ? "enter its folder \xc2\xb7 \xe2\x8c\xab back \xc2\xb7 / search "
+            "again \xc2\xb7 esc cancel"
+      : ui->srch.active
+          ? "enter pick \xc2\xb7 o its folder \xc2\xb7 \xe2\x8c\xab back "
+            "\xc2\xb7 / search again \xc2\xb7 esc cancel"
       : ui->choose == CTUI_WM_FILES_CHOOSE_SAVE
           ? "enter save \xc2\xb7 \xe2\x86\x92 into \xc2\xb7 tab list \xc2\xb7 "
             "n folder \xc2\xb7 esc cancel"
@@ -424,7 +439,8 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   FILES_UI *ui = self->widget_data;
   ctui_wm_appshell_panel(self, 0, 0, self->w, self->h);
   const CTUI_STYLE *st = &ui->sh.style;
-  if (ui->choose && ui->focus != FOCUS_FILTER && !ui->dir.filter[0]) {
+  if (ui->choose && ui->focus != FOCUS_FILTER && ui->focus != FOCUS_SEARCH &&
+      !ui->dir.filter[0]) {
     chooser_footer(ui, self, comp);
     return;
   }
@@ -437,6 +453,8 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     ctui_widget_puts(self, comp, 0, 1, scope, st->title_fg, st->bg);
     int ew = self->w * 2 / 3 - sw - 2;
     ctui_entry_draw(self, comp, 0, sw + 2, ew > 8 ? ew : 8, &ui->srch.entry, 1);
+    ui->compl.ax = self->x + sw + 2;
+    ui->compl.ay = self->y;
     const char *hint = ui->status[0] ? ui->status
                        : ui->srch.active
                            ? "enter search \xc2\xb7 esc cancel"
@@ -455,6 +473,8 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     ctui_widget_puts(self, comp, 0, 1, "\xe2\x96\xbe", st->title_fg, st->bg);
     ctui_entry_draw(self, comp, 0, 3, self->w / 2, &ui->filter,
                     ui->focus == FOCUS_FILTER);
+    ui->compl.ax = self->x + 3;
+    ui->compl.ay = self->y;
     if (ui->focus == FOCUS_FILTER) {
       const char *hint = "enter keep \xc2\xb7 esc clear";
       int hw = ctui_utf8_width(hint);
@@ -465,8 +485,15 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       return;
     }
   }
+  int on_search = ui->side.selected >= 0 &&
+                  ui->side.selected < ui->places.count &&
+                  ui->places.items[ui->side.selected].search;
   const char *text =
       ui->status[0] ? ui->status
+      : ui->focus == FOCUS_PLACES && on_search
+          ? "searches: \xe2\x86\x91\xe2\x86\x93 pick \xc2\xb7 enter run "
+            "it \xc2\xb7 del remove it \xc2\xb7 tab next pane \xc2\xb7 esc "
+            "back to the files"
       : ui->focus == FOCUS_PLACES
           ? "places: \xe2\x86\x91\xe2\x86\x93 pick \xc2\xb7 enter go there "
             "\xc2\xb7 tab next pane \xc2\xb7 esc back to the files"
@@ -489,12 +516,13 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
             "\xe2\x8c\xab back \xc2\xb7 / search again"
       : ui->srch.active
           ? "enter open \xc2\xb7 o its folder \xc2\xb7 \xe2\x8c\xab esc back "
-            "\xc2\xb7 / search again \xc2\xb7 ^r run again \xc2\xb7 space "
-            "mark \xc2\xb7 y x copy cut \xc2\xb7 d trash \xc2\xb7 ^f filter"
+            "\xc2\xb7 / search again \xc2\xb7 F form \xc2\xb7 ^s save it "
+            "\xc2\xb7 ^r run again \xc2\xb7 space mark \xc2\xb7 y x copy "
+            "cut \xc2\xb7 d trash \xc2\xb7 ^f filter"
           : "enter open \xc2\xb7 \xe2\x8c\xab up \xc2\xb7 space mark "
             "\xc2\xb7 y x p copy cut paste \xc2\xb7 r rename "
             "\xc2\xb7 n folder \xc2\xb7 d trash \xc2\xb7 / search \xc2\xb7 "
-            "^f filter \xc2\xb7 : go to \xc2\xb7 ctrl+t tab \xc2\xb7 q quit";
+            "^f filter \xc2\xb7 F form \xc2\xb7 : go to \xc2\xb7 ctrl+t tab \xc2\xb7 q quit";
   int x = ui->dir.filter[0] ? self->w / 2 + 5 : 1;
   ctui_widget_puts_cut(self, comp, 0, x, text, self->w - x - 1,
                        ui->status[0] ? st->fg : st->dim_fg, st->bg);
@@ -567,6 +595,8 @@ void ctui_wm_files_ui_widgets_make(FILES_UI *ui) {
   ui->status_w = ctui_widget_make(0, 0, 0, 0, ui, status_render, status_layout);
   ui->rules_w = ctui_widget_make(0, 0, 0, 0, ui, rules_render, rules_layout);
   ui->dlg_w = ctui_widget_make(0, 0, 0, 0, &ui->dlg, dlg_render, dlg_layout);
+  ui->sf.form_w = ctui_widget_make(0, 0, 0, 0, &ui->sf.form, ctui_form_render,
+                                   ctui_wm_files_ui_form_layout);
   ui->frame = ctui_border_make(ui->sh.style.bg);
   ui->frame.stroke_r = ui->frame.accent_r = ui->sh.frame_rgb[0];
   ui->frame.stroke_g = ui->frame.accent_g = ui->sh.frame_rgb[1];

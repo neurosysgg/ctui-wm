@@ -35,13 +35,14 @@ Choosing "default" again removes the key from the file.
 | Enter, → | into the page |
 | Esc | back to the sidebar |
 | ← → | change a choice or a slider |
+| Space, Enter | on a choice: its list, every option -- ↑ ↓ (or its first letter) pick, Enter takes, Esc closes it |
 | Home, End | a slider's ends |
 | Space, Enter | switch a toggle (turning off a section that has settings in it asks first) |
 | Enter | on the keyboard's layout, variant or options: a list to pick from |
 | `q`, Ctrl+C | quit (from the sidebar) |
 
-The mouse works too: click a page, a setting, a choice's `‹ ›`, drag a
-slider.
+The mouse works too: click a page, a setting, a choice (its list drops:
+click an option, or beside it to close it), drag a slider.
 
 ## The pages
 

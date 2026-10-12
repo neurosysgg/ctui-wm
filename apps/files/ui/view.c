@@ -366,11 +366,27 @@ void ctui_wm_files_ui_review(FILES_UI *ui) {
   ctui_wm_files_ui_preview_update(ui);
 }
 
-/* the sidebar marks the place we're in, if it's one */
-void ctui_wm_files_ui_side_sync(FILES_UI *ui) {
+void ctui_wm_files_ui_places_items(FILES_UI *ui) {
   for (int i = 0; i < ui->places.count; i++) {
-    if (ui->places.items[i].path[0] &&
-        !strcmp(ui->places.items[i].path, ui->dir.path)) {
+    ui->place_items[i] =
+        (CTUI_TABS_ITEM){.label = ui->places.items[i].label,
+                         .heading = !ui->places.items[i].path[0]};
+  }
+  ui->side.count = ui->places.count;
+  if (ui->side.selected >= ui->side.count) {
+    ui->side.selected = ui->side.count - 1;
+  }
+}
+
+/* the sidebar marks the place we're in, if it's one: a folder, or the
+ * saved search the results are */
+void ctui_wm_files_ui_side_sync(FILES_UI *ui) {
+  int shown = ctui_wm_files_ui_saved_shown(ui);
+  for (int i = 0; i < ui->places.count; i++) {
+    const CTUI_WM_FILES_PLACE *p = &ui->places.items[i];
+    if (shown >= 0
+            ? p->search == shown + 1
+            : p->path[0] && !p->search && !strcmp(p->path, ui->dir.path)) {
       ui->side.selected = i;
       return;
     }

@@ -11,7 +11,15 @@
 /* --- input --- */
 
 static int filter_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  if (ctui_wm_files_ui_compl_key(ui, &ui->filter, COMPL_FILTER, kp)) {
+    if (kp->type == CTUI_KEY_TAB) { /* the text changed: filter again */
+      ctui_wm_files_ui_fields(ui, ui->dir.filter);
+      ctui_wm_files_ui_review(ui);
+    }
+    return 1;
+  }
   if (kp->type == CTUI_KEY_ESC) {
+    ctui_wm_files_ui_compl_close(ui);
     ctui_entry_clear(&ui->filter);
     ui->focus = FOCUS_TABLE;
     ctui_wm_files_ui_review(ui);
@@ -19,6 +27,7 @@ static int filter_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   }
   if (kp->type == CTUI_KEY_ENTER || kp->type == CTUI_KEY_DOWN ||
       kp->type == CTUI_KEY_UP) {
+    ctui_wm_files_ui_compl_close(ui);
     ui->focus = FOCUS_TABLE;
     if (kp->type != CTUI_KEY_ENTER) {
       ctui_table_key(&ui->table, kp);
@@ -30,6 +39,7 @@ static int filter_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   if (!ctui_entry_key(&ui->filter, kp)) {
     return 0;
   }
+  ctui_wm_files_ui_compl_update(ui, &ui->filter, COMPL_FILTER);
   if (strlen(ui->dir.filter) != len) {
     ctui_wm_files_ui_fields(ui, ui->dir.filter);
     ctui_wm_files_view(&ui->dir);
@@ -103,9 +113,11 @@ static int table_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
     CTUI_WM_FILE *f = ctui_wm_files_ui_selected(ui);
     if (ui->choose == CTUI_WM_FILES_CHOOSE_SAVE && kp->type == CTUI_KEY_ENTER) {
       /* Enter saves, as the footer says: on a file under its name, on a
-       * folder into the one shown (Right goes into it) */
+       * folder into the one shown (Right goes into it); a result's name
+       * is its path from the search's start */
       if (f && !f->is_dir) {
-        ctui_entry_set(&ui->save_entry, f->name);
+        const char *base = strrchr(f->name, '/');
+        ctui_entry_set(&ui->save_entry, base ? base + 1 : f->name);
       }
       ctui_wm_files_ui_choose_accept(ui);
       return 1;
@@ -114,7 +126,8 @@ static int table_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
         (kp->type == CTUI_KEY_ENTER || kp->type == CTUI_KEY_RIGHT ||
          ch == 'l')) {
       if (ui->choose == CTUI_WM_FILES_CHOOSE_SAVE) {
-        ctui_entry_set(&ui->save_entry, f->name);
+        const char *base = strrchr(f->name, '/');
+        ctui_entry_set(&ui->save_entry, base ? base + 1 : f->name);
       }
       if (!ctui_wm_files_ui_choosing_dir(ui)) {
         ctui_wm_files_ui_choose_accept(ui);
@@ -176,6 +189,17 @@ static int table_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 1;
   case '/':
     ctui_wm_files_ui_search_open(ui);
+    return 1;
+  case 'F':
+    ctui_wm_files_ui_form_open(ui);
+    return 1;
+  case 0x13: /* ctrl+s: the search shown, saved (a chooser's accepts) */
+    if (ui->srch.active) {
+      ctui_wm_files_ui_save_ask(ui, ui->srch.query, ui->srch.root);
+    } else {
+      ctui_wm_files_ui_status(ui, "ctrl+s saves a search: run one first "
+                                  "(/ or F)");
+    }
     return 1;
   case 0x06: /* ctrl+f: the folder's (or the results') filter */
     ui->focus = FOCUS_FILTER;
@@ -265,6 +289,9 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (ui->go.open) {
     return ctui_wm_files_ui_go_key(ui, kp);
+  }
+  if (ui->sf.open) {
+    return ctui_wm_files_ui_form_key(ui, kp);
   }
   int quit = kp->type == CTUI_KEY_CHAR &&
              (kp->ch == 0x03
@@ -386,6 +413,13 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   if (ui->focus == FOCUS_PLACES) {
+    int sel = ui->side.selected;
+    if ((kp->type == CTUI_KEY_DELETE ||
+         (kp->type == CTUI_KEY_CHAR && kp->ch == 'd')) &&
+        sel >= 0 && sel < ui->places.count && ui->places.items[sel].search) {
+      ctui_wm_files_ui_forget_ask(ui, sel);
+      return 1;
+    }
     int what = ctui_tabs_key(&ui->side, kp);
     if (what == CTUI_TABS_ACTIVATE ||
         (kp->type == CTUI_KEY_RIGHT && ui->side.selected >= 0)) {
@@ -440,6 +474,9 @@ static int hover(FILES_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   if (ui->dlg.open) {
     return ctui_dialog_mouse(&ui->dlg, m) != CTUI_DIALOG_NONE;
   }
+  if (ui->sf.open) {
+    return ctui_form_mouse(&ui->sf.form, &ui->sf.form_w, m) != CTUI_FORM_NONE;
+  }
   int changed = ctui_tabs_mouse(&ui->side, &ui->side_w, m) == CTUI_TABS_HOVER;
   changed |= ctui_table_mouse(&ui->table, &ui->table_w, m) == CTUI_TABLE_HOVER;
   int tab = tab_rows(ui) && m->row == ui->oy + 1
@@ -470,13 +507,14 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   /* the splitters, dragged (the panes' rows: under the header and tabs,
    * over the status line) */
   int r0 = ui->oy + 1 + tab_rows(ui), r1 = ui->oy + ui->ih - 1;
-  if (!ui->dlg.open && ui->side_cols &&
+  int over = ui->dlg.open || ui->sf.open; /* a box over the panes */
+  if (!over && ui->side_cols &&
       ctui_wm_appshell_split_mouse(&ui->split_side, m, ui->ox,
                                    ui->ox + ui->side_cols, r0, r1)) {
     ctui_wm_appshell_relayout(&ui->app);
     return 1;
   }
-  if (!ui->dlg.open && ui->pv_cols &&
+  if (!over && ui->pv_cols &&
       ctui_wm_appshell_split_mouse(&ui->split_pv, m, ui->ox,
                                    ui->ox + ui->pv_x - 1, r0, r1)) {
     ctui_wm_appshell_relayout(&ui->app);
@@ -492,6 +530,9 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
           ui, what == CTUI_DIALOG_CHOSEN ? ui->dlg.focus : -1);
     }
     return 1;
+  }
+  if (ui->sf.open) {
+    return ctui_wm_files_ui_form_mouse(ui, m);
   }
   int press = m->action == CTUI_MOUSE_PRESS;
   int wheel =

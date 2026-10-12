@@ -483,6 +483,10 @@ void ctui_wm_files_ui_git_here(FILES_UI *ui) {
 }
 
 void ctui_wm_files_ui_go_place(FILES_UI *ui, int i) {
+  if (i >= 0 && i < ui->places.count && ui->places.items[i].search) {
+    ctui_wm_files_ui_saved_run(ui, ui->places.items[i].search - 1);
+    return;
+  }
   if (i >= 0 && i < ui->places.count && ui->places.items[i].path[0]) {
     ui->dir.filter[0] = '\0';
     if (ctui_wm_files_ui_go(ui, ui->places.items[i].path, NULL) == 0) {

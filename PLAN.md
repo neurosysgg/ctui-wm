@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-12, session 202)
+## State (2026-10-12, session 203)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -85,17 +85,25 @@ readers, a picture's size, EXIF through pix), its fields in ctui-files'
 queries, columns and preview. Session 202 (the user away): f3 -- videos,
 notes' front matter, PDFs, fonts, office documents, torrents in
 plugins/meta -- and f4, ctui's record reader and ctui-files' fields
-cache (a warm search over the drive 23 s -> 1.2 s).
+cache (a warm search over the drive 23 s -> 1.2 s). Session 203:
+plugins/meta.so missing from `make install` (the user's report: the
+media fields didn't show) fixed and said when missing; f2-f4 committed;
+f5 -- the search form (`F`), saved searches in the side panel, the
+search in the chooser.
 
 ## Next
 
-**Next: the user tries rich search live** (f2-f4, all uncommitted:
-session 201's f2 and 202's f3 + f4 in one working tree, `make check`
-clean; ctui's record reader is pushed and the submodule bumped). `make
-install`; ctui-files is started per window, no reload needed. Then, the
-user's pick: **f5** (the form, saved searches, the chooser's search;
-optional) or **f6** (an index of our own: its three risks are the
-user's to think through first, notes/files-search.md "f6"). Small
+**Next: commit f5 and its follow-ups** when the user asks (the form,
+saved searches, the chooser's search, More fields, field-name
+completion, ctui's dropdowns; all tried and confirmed live by the user
+in session 203, `make check` clean, not committed yet). ctui-mus's
+prefs view wants the same Esc check (`ctui_form_list_open()`) when it
+next bumps its ctui. f2-f4 are tried
+and committed (2257ea7). Then **f6** (an index of our own): its three risks
+settled with the user in session 203 (notes/files-search.md "The risks,
+settled": a change file read with the index, rebuilds next to it then a
+rename, never from `--search`, no /tmp); ready to start with its first
+step, the format, its writer and the reader. Small
 leftovers from f3/f4 (notes/files-search.md): WOFF2 not read; `.otf`'s MIME tie in mime.c; typing names by globs2 is half a
 warm search's time.
 

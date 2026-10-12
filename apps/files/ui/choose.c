@@ -75,6 +75,26 @@ void ctui_wm_files_ui_choose_filter_next(FILES_UI *ui) {
 void ctui_wm_files_ui_choose_accept(FILES_UI *ui) {
   char path[PATH_MAX];
   CTUI_WM_FILE *sel = ctui_wm_files_ui_selected(ui);
+  /* search results aren't a folder: a folder chooser takes the selected
+   * one, a save goes to the selected result's folder first */
+  if (ui->srch.active && ui->choose != CTUI_WM_FILES_CHOOSE_OPEN &&
+      ui->choose != CTUI_WM_FILES_CHOOSE_OPEN_MULTI) {
+    if (ctui_wm_files_ui_choosing_dir(ui) && sel && sel->is_dir &&
+        ctui_wm_files_join(&ui->dir, sel->name, path, sizeof path) == 0) {
+      char *one[] = {path};
+      ctui_wm_files_ui_choose_finish(ui, one, 1);
+    } else if (!sel) {
+      ctui_wm_files_ui_status(ui, "nothing found to pick");
+    } else if (ctui_wm_files_ui_choosing_dir(ui)) {
+      ctui_wm_files_ui_status(ui, "pick a folder");
+    } else if (sel->is_dir) {
+      ctui_wm_files_ui_open_selected(ui); /* a folder: saving into it */
+    } else {
+      ctui_wm_files_ui_search_reveal(ui);
+      ctui_wm_files_ui_status(ui, "its folder: enter saves here");
+    }
+    return;
+  }
   switch (ui->choose) {
   case CTUI_WM_FILES_CHOOSE_DIR:
   case CTUI_WM_FILES_CHOOSE_SAVE_FILES: {

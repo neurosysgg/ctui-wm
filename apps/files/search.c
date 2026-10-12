@@ -474,6 +474,9 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
   }
   if (qrc != 0) {
     fprintf(err, "ctui-files: %s\n", qerr);
+    if (!ff.meta) {
+      fprintf(err, "ctui-files: %s\n", CTUI_WM_FILES_NO_META);
+    }
     free(src.s);
     return 2;
   }
@@ -735,11 +738,14 @@ int ctui_wm_files_search_line(const char *line, const char *root,
   return rc;
 }
 
-int ctui_wm_files_fields_main(FILE *out) {
+int ctui_wm_files_fields_main(FILE *out, FILE *err) {
   static const char *const KINDS[] = {"text", "number", "size", "length",
                                       "date", "age",    "flag"};
   static CTUI_WM_FILES_FIELDS ff;
   ctui_wm_files_fields_init(&ff, ctui_wm_files_meta(), "");
+  if (!ff.meta) {
+    fprintf(err, "ctui-files: %s\n", CTUI_WM_FILES_NO_META);
+  }
   for (int i = 0; i < ff.schema.nfields; i++) {
     const CTUI_QUERY_FIELD *f = &ff.fields[i];
     fprintf(out, "%-11s %-7s %s\n", f->name, KINDS[f->kind],
@@ -752,7 +758,7 @@ int ctui_wm_files_meta_main(int argc, char **argv, FILE *out, FILE *err) {
   static CTUI_WM_FILES_FIELDS ff;
   ctui_wm_files_fields_init(&ff, ctui_wm_files_meta(), "");
   if (!ff.meta) {
-    fprintf(err, "ctui-files: --meta: no plugins/meta (make install?)\n");
+    fprintf(err, "ctui-files: --meta: %s\n", CTUI_WM_FILES_NO_META);
     return 2;
   }
   int rc = argc > 1 ? 0 : 2;

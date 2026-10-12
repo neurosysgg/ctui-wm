@@ -1914,6 +1914,42 @@ Estimate: a session each.
 
 ## Session log
 
+Session 203 (2026-10-12): the user tried f2-f4 live: "ctui-files
+--fields only returns the normal ones". **`make install` never installed
+plugins/meta.so** (f2 added the plugin, not its install line); without it
+ctui-files fell back to the plain fields without a word. Fixed (the rule
+and its prerequisites), and `--fields`, `--search` and the pane's query
+error now say "no plugins/meta: the media fields are missing (make
+install?)". The user confirmed it live; f2-f4 committed (2257ea7). Then
+**rich search f5** (notes/files-search.md "Steps"):
+- **The form**, `F`: Name, Type, the type's own fields from meta (an
+  audio file's artist ... length, a picture's camera ... height, a
+  video's, a note's, a document's, a font's), Size, Modified, Where,
+  Also; the query it builds shown live under the rows, Enter on any row
+  searches. The text comes from apps/files/formquery.c (tested: every
+  choice parses; syntax in a name quoted); the box is ctui's form
+  widget inside the dialog layer, as ctui-settings' boxes.
+- **Saved searches**: apps/files/saved.c, `~/.config/ctui-files/
+  searches.json` through ctui's `ctui_json_edit_save`; "Searches" in
+  the side panel (run, marked while shown, Delete removes after a
+  confirm); Save... in the form or ctrl+s over results.
+- **The chooser**: `/` already searched there but its footer drew over
+  the query; fixed, and accept in results picks the selected folder
+  (choosing a folder) or goes to a result's folder (saving).
+- tests/files_form_test.c (39), tools/screens/files.sh `form`; the
+  hint line's new keys pushed `^f filter` off the folder view's 110
+  columns, so `F form` goes after it there. `make check` clean (6056).
+- The user tried f5 ("confirmed working") and asked for the fields the
+  form doesn't have, and for dropdowns "global" to ctui: the form's
+  **"More fields"** (a type's other fields, flags as any / yes / no),
+  **field names completed while typing** a query (`/`, ctrl+f, Also:
+  a list with each field's help, Tab writes it), and **ctui's form
+  choices drop a list** of every option (ctui 690ab68, pushed: Space /
+  Enter / a click; ctui-settings, ctui-vms and ctui-files' Esc checks
+  `ctui_form_list_open()`; compat_mus clean). The screens caught Esc in
+  the filter hiding the completion list instead of clearing the filter:
+  Esc stays the entry's. `make check` clean (6074).
+
 Session 202 (2026-10-12, the user away: "do as much of the remaining
 ctui-files work you can without me"): **rich search f3 and f4**
 (notes/files-search.md "Steps" has the details). Built on f2's

@@ -359,7 +359,7 @@ void ctui_wm_vms_new_form_did(VMS_UI *ui, int what) {
 }
 
 int ctui_wm_vms_new_key(VMS_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  if (kp->type == CTUI_KEY_ESC) {
+  if (kp->type == CTUI_KEY_ESC && !ctui_form_list_open(&ui->inst.form)) {
     new_close(ui);
     return 1;
   }

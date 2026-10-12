@@ -264,13 +264,20 @@ static void test_meta(const char *repo) {
     perror("tmpfile");
     exit(1);
   }
-  ctui_wm_files_fields_main(out);
+  errf = tmpfile();
+  if (!errf) {
+    perror("tmpfile");
+    exit(1);
+  }
+  ctui_wm_files_fields_main(out, errf);
   fseek(out, 0, SEEK_SET);
   n = fread(g_out, 1, sizeof g_out - 1, out);
   g_out[n] = '\0';
   CTUI_TEST_ASSERT(strstr(g_out, "\nartist ") && strstr(g_out, "\ntaken-age"),
                    "--fields lists meta's");
+  CTUI_TEST_ASSERT(ftell(errf) == 0, "--fields: no warning with meta there");
   fclose(out);
+  fclose(errf);
 }
 
 /* f3's kinds: a video and a note, in a library of their own */

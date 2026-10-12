@@ -76,9 +76,16 @@ int ctui_wm_files_search_line(const char *line, const char *root,
                               CTUI_WM_FILE *f, char *name, size_t cap,
                               CTUI_WM_FILES_WALK_STATS *st);
 
+/* what's said where meta's fields were wanted and plugins/meta isn't
+ * there (an install without it falls back to fields.h's quietly
+ * otherwise) */
+#define CTUI_WM_FILES_NO_META                                                  \
+  "no plugins/meta: the media fields are missing (make install?)"
+
 /* `ctui-files --fields`: the queryable fields, a line each (name, kind,
- * help); meta's too when plugins/meta is there */
-int ctui_wm_files_fields_main(FILE *out);
+ * help); meta's too when plugins/meta is there, else CTUI_WM_FILES_NO_META
+ * on err */
+int ctui_wm_files_fields_main(FILE *out, FILE *err);
 
 /* `ctui-files --meta FILE...` (argv[0] "--meta"): a JSON line per file,
  * every field plugins/meta reads (and its cover's type and size). 0 all
