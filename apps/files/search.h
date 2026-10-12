@@ -2,6 +2,7 @@
 #define CTUI_WM_FILES_SEARCH_H
 
 #include "dir.h"
+#include "fields.h"
 
 #include "query/query.h"
 
@@ -47,11 +48,26 @@ int ctui_wm_files_walk(const char *root, const CTUI_QUERY *q,
 int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err);
 
 /* the results pane's child: `self --search --format=json --progress
- * --limit=N [--hidden] -- QUERY ROOT` into argv (at least 10 slots; the
- * strings point at the arguments and limit_buf) */
+ * --limit=N [--hidden] [FIELDS] -- QUERY ROOT` into argv (at least 11
+ * slots; the strings point at the arguments and limit_buf); fields: a
+ * "--fields=a,b" or NULL */
 void ctui_wm_files_search_argv(const char *self, const char *query,
                                const char *root, int hidden, long long limit,
-                               char *limit_buf, size_t cap, const char **argv);
+                               const char *fields, char *limit_buf, size_t cap,
+                               const char **argv);
+
+/* the fields a results pane shows beside Name, Folder, Size, Modified
+ * for q: the kinds' fields it names (ff's past fields.h's), each kind's
+ * companions first -- a song's field brings artist, album and length, a
+ * photo's camera and taken. Indexes into ff, at most max: how many */
+int ctui_wm_files_search_columns(const CTUI_WM_FILES_FIELDS *ff,
+                                 const CTUI_QUERY *q, int *out, int max);
+
+/* a result line's values of fields (n indexes into ff) as texts, \x1f
+ * between them, into out: a length as 3:25, a date as 2025-06-01, "" for
+ * none */
+void ctui_wm_files_search_cols(const char *line, const CTUI_WM_FILES_FIELDS *ff,
+                               const int *fields, int n, char *out, size_t cap);
 
 /* one of the child's lines: 1 a result (*f filled, f->name = name: its
  * path from root, cap bytes), 2 a progress line (*st filled), 0 neither
@@ -61,7 +77,12 @@ int ctui_wm_files_search_line(const char *line, const char *root,
                               CTUI_WM_FILES_WALK_STATS *st);
 
 /* `ctui-files --fields`: the queryable fields, a line each (name, kind,
- * help) */
+ * help); meta's too when plugins/meta is there */
 int ctui_wm_files_fields_main(FILE *out);
+
+/* `ctui-files --meta FILE...` (argv[0] "--meta"): a JSON line per file,
+ * every field plugins/meta reads (and its cover's type and size). 0 all
+ * read, 1 one wasn't (no provider takes it, or unreadable), 2 no meta */
+int ctui_wm_files_meta_main(int argc, char **argv, FILE *out, FILE *err);
 
 #endif

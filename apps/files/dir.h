@@ -22,13 +22,17 @@ typedef struct {
   long long size;
   time_t mtime;
   mode_t mode;
+  /* a search result's extra columns (its fields as texts, \x1f between),
+   * owned like name; NULL: none */
+  char *cols;
 } CTUI_WM_FILE;
 
 enum {
   CTUI_WM_FILES_BY_NAME,
   CTUI_WM_FILES_BY_SIZE,
   CTUI_WM_FILES_BY_TIME,
-  CTUI_WM_FILES_BY_FOLDER /* a search's results: by folder, then name */
+  CTUI_WM_FILES_BY_FOLDER, /* a search's results: by folder, then name */
+  CTUI_WM_FILES_BY_COLUMN  /* by cols' sort_column-th text (naturally) */
 };
 
 typedef struct {
@@ -44,6 +48,7 @@ typedef struct {
   int hidden; /* dotfiles too */
   int sort;   /* CTUI_WM_FILES_BY_* */
   int desc;
+  int sort_column; /* CTUI_WM_FILES_BY_COLUMN's */
   /* a query over the entries (fields.h: "size>10M", "ext:flac,mp3",
    * plain words in the name); one that doesn't parse is a
    * case-insensitive substring of the name */
@@ -53,6 +58,9 @@ typedef struct {
    * chooser's filter */
   int (*keep)(const CTUI_WM_FILE *f, void *ctx);
   void *keep_ctx;
+  /* optional: the filter's fields beyond fields.h's (meta's, read from
+   * the files below path) */
+  struct CTUI_WM_FILES_FIELDS *fields;
 } CTUI_WM_FILES_DIR;
 
 /* reads path (made absolute and tidied) into d, keeping d's view settings;

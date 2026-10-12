@@ -77,6 +77,9 @@ int ctui_wm_files_thumb_kind(const char *type) {
   if (!strncmp(type, "video/", 6)) {
     return 'v';
   }
+  if (!strncmp(type, "audio/", 6)) {
+    return 'a';
+  }
   return 0;
 }
 
@@ -150,7 +153,7 @@ static const char SCRIPT[] =
 
 char **ctui_wm_files_thumb_argv(const char *path, int kind, time_t mtime,
                                 const char *target) {
-  if (!kind) {
+  if (!kind || kind == 'a') {
     return NULL;
   }
   char uri[PATH_MAX * 3 + 16], esc[PATH_MAX * 6 + 32], mt[32],
@@ -228,11 +231,20 @@ int ctui_wm_files_thumb_make(const CTUI_WM_PIX_OPS *pix, const char *path,
   if (!data) {
     return -1;
   }
+  int rc = ctui_wm_files_thumb_make_data(pix, data, len, path, mtime, target,
+                                         err, err_cap);
+  munmap((void *)data, len);
+  return rc;
+}
+
+int ctui_wm_files_thumb_make_data(const CTUI_WM_PIX_OPS *pix, const void *data,
+                                  size_t len, const char *path, time_t mtime,
+                                  const char *target, char *err,
+                                  size_t err_cap) {
   unsigned char *rgba = NULL;
   int w = 0, h = 0;
   int rc = pix->thumb(data, len, CTUI_WM_FILES_THUMB_PX, &rgba, &w, &h, NULL,
                       NULL, err, err_cap);
-  munmap((void *)data, len);
   if (rc != 0) {
     return -1;
   }

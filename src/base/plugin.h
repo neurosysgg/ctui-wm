@@ -2,6 +2,7 @@
 #define CTUI_WM_PLUGIN_H
 
 #include "base/config.h"
+#include "query/query.h"
 #include "json/json.h"
 
 #include "ctui.h"
@@ -24,6 +25,14 @@
  *     built with, and slots past it read as NULL. CTUI_WM_PLUGIN_ABI goes
  *     up only when a slot's meaning changes, and config_size catches a
  *     plugin built against another CTUI_WM_CONFIG (a partial install).
+ *
+ * A plugin may use other plugins (meta's image fields over pix): it lists
+ * them in `uses`, and the loader loads them first (depth first, each once),
+ * hands them over through `bind` and only then calls its `init`. A missing
+ * required one, or a cycle, fails the load with the chain in the message
+ * ("deep -> meta -> pix: no pix.so"); a missing optional one is logged and
+ * handed over as NULL. A plugin never calls the loader itself: an app isn't
+ * linked -rdynamic.
  *
  * Where NAME.so is looked for, first match wins: each directory in
  * $CTUI_WM_PLUGIN_PATH (':'-separated), plugins/ next to the binary (the
@@ -609,7 +618,53 @@ typedef struct {
                  const unsigned char *mask, int *box);
 } CTUI_WM_PHOTO_OPS;
 
+/* what a file says about itself, by kind (the `meta` slot, plugins/meta;
+ * notes/files-search.md): an audio file's tags, length and format, a
+ * picture's size and camera line, for ctui-files' search, columns and
+ * preview. Fields are ctui's query fields (query/query.h), one table for
+ * every kind, so a name means the same everywhere (`title` a song's or,
+ * later, a document's); the host appends them to its own (an AGE's `of`
+ * counts in this table). Each provider reads only what it needs from the
+ * file's head and tail, with a cap on any block. Uses pix (optional) for a
+ * photo's EXIF. */
+#define CTUI_WM_META_COVER 1 /* read(): an embedded picture too */
+
 typedef struct {
+  const char *kind;           /* the provider that read it: "audio", "image" */
+  CTUI_QUERY_VALUE *v;        /* the slot's nfields values, by its fields;
+                               * text in the record's own memory */
+  const unsigned char *cover; /* with CTUI_WM_META_COVER, if there is one */
+  size_t cover_len;
+  const char *cover_mime; /* "image/jpeg", ... */
+} CTUI_WM_META_REC;
+
+typedef struct {
+  const CTUI_QUERY_FIELD *fields;
+  const char *const *help; /* a line for each field: what `--fields` says */
+  int nfields;
+  /* the provider that takes a file by its name and MIME type (by name;
+   * no I/O): its kind, NULL for none. What's worth opening */
+  const char *(*kind)(const char *name, const char *mime);
+  /* the file open at fd (name: its name, mime: its type by name), read
+   * from the start with pread() (fd's offset untouched): 0 with *out
+   * set (free() it with free below), 1 when no provider takes it, -1 with why
+   * in err (it isn't what its name says, or a read failed) */
+  int (*read)(int fd, const char *name, const char *mime, int flags,
+              CTUI_WM_META_REC **out, char *err, size_t err_cap);
+  void (*free)(CTUI_WM_META_REC *r);
+  /* bumped whenever a reader reads something differently: what a cache
+   * kept of its records (with nfields) is stale */
+  int version;
+} CTUI_WM_META_OPS;
+
+/* a plugin another one uses (its `uses` list, ended by a NULL name) */
+typedef struct {
+  const char *name;
+  int required; /* 0: loaded if it's there, NULL in bind() if not */
+} CTUI_WM_PLUGIN_USE;
+
+typedef struct CTUI_WM_PLUGIN CTUI_WM_PLUGIN;
+struct CTUI_WM_PLUGIN {
   /* what the plugin was built against */
   int abi;
   size_t size;        /* sizeof(CTUI_WM_PLUGIN) */
@@ -659,7 +714,16 @@ typedef struct {
   const CTUI_WM_PIX_OPS *pix;
   /* a photo editor's engine (ctui-photo) */
   const CTUI_WM_PHOTO_OPS *photo;
-} CTUI_WM_PLUGIN;
+  /* the plugins this one uses (see the top), NULL-name ended; NULL: none.
+   * bind is required with it */
+  const CTUI_WM_PLUGIN_USE *uses;
+  /* before init: used[i] is uses[i]'s vtable, NULL for an optional one
+   * missing. The vtables stay valid until ctui_wm_plugin_unload_all();
+   * the array itself is the loader's (copy what's kept) */
+  void (*bind)(const CTUI_WM_PLUGIN *const *used);
+  /* what a file says about itself (ctui-files) */
+  const CTUI_WM_META_OPS *meta;
+};
 
 /* how a plugin fills in the fields every one has */
 #define CTUI_WM_PLUGIN_HEADER(NAME)                                            \
@@ -671,12 +735,13 @@ typedef struct {
 int ctui_wm_plugin_validate(const CTUI_WM_PLUGIN *p, size_t size,
                             const char *name, char *err, size_t err_cap);
 
-/* finds, loads, validates and inits plugin name: its vtable (slots
- * past what it was built with are NULL), or NULL with why in err */
+/* finds, loads, validates and inits plugin name, the plugins it uses
+ * first: its vtable (slots past what it was built with are NULL), or NULL
+ * with why in err. What it used stays loaded when it fails itself */
 const CTUI_WM_PLUGIN *ctui_wm_plugin_load(const char *name,
                                           const CTUI_WM_CONFIG *cfg, char *err,
                                           size_t err_cap);
-/* fini and dlclose every loaded plugin */
+/* fini and dlclose every loaded plugin, a user before what it uses */
 void ctui_wm_plugin_unload_all(void);
 
 #endif

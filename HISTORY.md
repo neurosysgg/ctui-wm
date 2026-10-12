@@ -1914,6 +1914,96 @@ Estimate: a session each.
 
 ## Session log
 
+Session 202 (2026-10-12, the user away: "do as much of the remaining
+ctui-files work you can without me"): **rich search f3 and f4**
+(notes/files-search.md "Steps" has the details). Built on f2's
+uncommitted tree, nothing committed here (ctui's part pushed, its
+workflow):
+- **f3, more providers** in plugins/meta: videos (MP4 / MOV / 3GP
+  through mp4.c's trak reader, now shared with the audio; Matroska /
+  WebM, `.mka` as audio, new mkv.c; AVI in riff.c), markdown's front
+  matter (markdown.c), PDFs (pdf.c, zlib: xref tables and streams,
+  object streams, `/Prev`, PDFDocEncoding), fonts (font.c: sfnt, TTC,
+  WOFF), office documents and EPUB (office.c: its own zip reader),
+  torrents (torrent.c). Fields `vcodec fps author tag fm pages family
+  style weight glyphs variable files total tracker`; the cards and a
+  kinds table for the columns (a shared field brings no other kind's).
+  Checked against ffprobe (videos 175 / 187), fc-scan (fonts 3567 /
+  3600) and pdfinfo (254 / 263); the full 129k sweep after the MP4
+  change read no song differently. Then ASF (asf.c: WMV, WMA). WOFF2
+  left out.
+- **f4**: ctui's `json/record.h` (51ba60b, then b80fbf0 9386c89 976c320
+  1d7984f from tools/fuzz/jsonrec.c checking it against json.c: raw
+  control characters and bad escapes in skipped strings, `\u0000`, a
+  number past 64 bytes cut before strtod), 1.1 GB/s; ctui-files'
+  fields cache (`apps/files/metacache.c`, `~/.cache/ctui-files/
+  meta.ndjson`, the meta ops' new `version` slot), used by `--search`:
+  the drive's 65k meta files 23.3 s -> 1.17 s, its 17.7 MB cache loads
+  in ~56 ms; `--no-cache`.
+- Found on the way: `--fields=mime` (and size, path, the flags) wrote
+  the key twice in a JSON line; globs2 ties `.otf` between fonts and
+  ODF formula templates (meta takes it as a font; mime.c still says the
+  template: magic would decide); the fuzzer's first minutes found
+  markdown.c leaking an unclosed front matter's values (its test case
+  already there, under SAN=1). files_search_test now points
+  XDG_CACHE_HOME at its scratch root (its searches would have written
+  the real cache).
+- Not looked at: typing 77k names by globs2 costs as much as the walk
+  (0.15 s over the drive's Downloads), the next thing to look at for a
+  warm search's time.
+
+Session 201 (2026-10-11/12): **rich search f2: files' own fields**
+(notes/files-search.md "Steps"). Built:
+- **Plugins using plugins** (decision 9): `uses` and `bind` appended to
+  the vtable, the loader recursive (depth first, a cycle or a missing
+  required one fails with the chain, an optional one NULL), the plugin
+  cap 8 -> 16. plugin_test over fakes from one source (`-DFAKE_NAME`):
+  linked without `-Bsymbolic` every fake's counters bound to the first
+  one's; glibc keeps them mapped after the last dlclose (opencount 0,
+  fini only at exit), so the tests assert the loader's state.
+- **plugins/meta** (the `meta` slot: ctui's query fields and values, so
+  ctui-files appends them to its schema): one tag sink fed by our own
+  readers (README / the study list them), pictures' sizes plainly
+  (PNG, JPEG, GIF, WebP, BMP, TIFF without a RAW's reduced IFD0, PSD,
+  DDS, TGA, ICO, PNM, Radiance), EXIF through pix (meta `uses` it).
+- **ctui-files**: `CTUI_WM_FILES_FIELDS` (a record's file read once for
+  all its fields; only types a reader takes are opened), meta loaded
+  the first time a query doesn't parse without it or a song / picture
+  is previewed; `--meta`, `--fields` with meta's; the results' columns
+  (companions + named, sortable; the child gets `--fields`, each
+  entry keeps its texts in `cols`); the preview's card; a song's cover
+  as its freedesktop thumbnail (`--thumb`: meta reads it, pix scales).
+- **Against real libraries** (the user's ask: ctui-mus's libraries and
+  the nvme drive): `tools/meta_sweep.py` -- every song and picture
+  under ~ and the drive (129k) read on the ASan build (no reports;
+  40 s, covers too 10 s), then ffprobe on each (10 min). First run:
+  67.6k of 129k agreed; what it found and fixed: stacked ID3v2 tags
+  (9 rips' frames after a second tag), FL Studio's .fst presets and
+  go.mod opened as audio/x-mod (18.8k: only readable types now),
+  Vorbis-in-WAV unnamed (6.3k; its `fact` chunk for the length),
+  WavPack not read (4k; then its first block holding only the RIFF
+  header), HE-AAC's rate (the AudioSpecificConfig's SBR extension),
+  MACF (float APE), MP4 fragments (trun), a WAV whose data chunk
+  claims more than the file holds (FUS.wav: 2876 -> 1789 s), IMA4
+  AIFC (packets of 64), a false MP3 sync (three frames chained now),
+  a Xing header never filled in (the next frame's bitrate). What's
+  left disagreeing is out of reach or ffprobe's: 14 Vorbis-WAVs
+  without `fact` (the average byte rate), one MP3 whose first frame
+  is junk, TIFFs / BMPs ffprobe reads as 0x0; unread: empty files,
+  scrambled SONiVOX samples, an HTML page named .mp3, MIDI / trackers.
+- Seen on screen (pty_harness, a scratch library): a value missing
+  first emptied a result's columns (`snprintf`'s 0 taken for "didn't
+  fit"); the preview kept three info lines (now seven, for the card); a
+  song without a cover made `--thumb` exit 0. A real album cover
+  (425 KB JPEG in an m4a) -> its 512 px thumbnail in 54 ms.
+- Tests: meta_test (fixtures from ctui-mus's seeds, cases built byte
+  by byte, every fixture cut at every length), files_search_test (the
+  real plugin over a scratch library, the columns' texts and sort),
+  plugin_test; tools/fuzz/meta.c: the second run found esds' config
+  pointer formed past the 96 bytes read (clang's bounds check; gcc's
+  UBSan doesn't flag it), fixed, its input kept as
+  tests/data/meta/esds-past.m4a (a seed too). `make check` passes.
+
 Session 200 (2026-10-11): **ctui-web's pages follow the pointer** (the
 user's ask: now that ctui-wm has hover, do ctui-web's CSS and JS?). They
 didn't: `:hover` / `:focus` parsed and never matched (assumed only to

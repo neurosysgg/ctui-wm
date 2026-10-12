@@ -110,7 +110,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   } else {
     FUZZ_CHECK(!strncmp(err, "col ", 4), "an error without a column: %s", err);
   }
-  if (ctui_wm_files_filter_compile(src, &q, err, sizeof err) == 0) {
+  if (ctui_wm_files_filter_compile(src, NULL, &q, err, sizeof err) == 0) {
     exercise(q, files, sizeof *files, NREC, CTUI_WM_FILES_F_COUNT);
     ctui_query_free(q);
   }

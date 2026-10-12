@@ -64,6 +64,45 @@ static void photo_info(FILES_UI *ui, const char *path, const CTUI_WM_FILE *f) {
   }
 }
 
+/* a file's own fields under its info (a song's, picture's, video's,
+ * note's, document's, font's, torrent's: plugins/meta, loaded the first
+ * time one is previewed): 1 if it's a song with a picture inside */
+static int meta_info(FILES_UI *ui, const CTUI_WM_FILE *f) {
+  int kind = ctui_wm_files_thumb_kind(ui->pv.type);
+  const char *dot = strrchr(f->name, '.');
+  /* the kinds plugins/meta reads (a font: meta.c says why .otf) */
+  int other =
+      !strncmp(ui->pv.type, "font/", 5) || (dot && !strcasecmp(dot, ".otf")) ||
+      !strcmp(ui->pv.type, "text/markdown") ||
+      !strcmp(ui->pv.type, "application/x-bittorrent") ||
+      !strcmp(ui->pv.type, "application/epub+zip") ||
+      !strncmp(ui->pv.type, "application/vnd.oasis.opendocument.", 35) ||
+      !strncmp(ui->pv.type, "application/vnd.openxmlformats", 30);
+  if (f->is_dir || in_archive(ui) ||
+      (kind != 'a' && kind != 'i' && kind != 'v' && kind != 'p' && !other)) {
+    return 0;
+  }
+  if (!ui->ff.meta) {
+    const CTUI_WM_META_OPS *meta = ctui_wm_files_meta();
+    if (!meta) {
+      return 0;
+    }
+    ctui_wm_files_fields_init(&ui->ff, meta, ui->dir.path);
+    ui->dir.fields = &ui->ff;
+  }
+  snprintf(ui->ff.root, sizeof ui->ff.root, "%s", ui->dir.path);
+  const CTUI_WM_META_REC *r = ctui_wm_files_fields_read(&ui->ff, f, 0);
+  char card[384];
+  ctui_wm_files_meta_card(&ui->ff, r, card, sizeof card);
+  size_t n = strlen(ui->pv.info);
+  if (card[0] && n + 1 < sizeof ui->pv.info) {
+    snprintf(ui->pv.info + n, sizeof ui->pv.info - n, "\n%s", card);
+  }
+  const CTUI_QUERY_VALUE *cover =
+      r && kind == 'a' ? ctui_wm_files_meta_value(&ui->ff, r, "cover") : NULL;
+  return cover && cover->n;
+}
+
 /* the selection's picture: the PNG itself, a cached thumbnail, or one
  * being made */
 static void image_for(FILES_UI *ui, const char *path, const CTUI_WM_FILE *f) {
@@ -169,7 +208,9 @@ void ctui_wm_files_ui_preview_update(FILES_UI *ui) {
              home ? "~" : "", home ? from + hl : from);
   }
   photo_info(ui, path, f);
-  if (ui->kitty && ui->thumbs[0]) {
+  int cover = meta_info(ui, f);
+  if (ui->kitty && ui->thumbs[0] &&
+      (ctui_wm_files_thumb_kind(ui->pv.type) != 'a' || cover)) {
     image_for(ui, path, f);
   }
   if (ui->pv.body && !ui->img[0]) {
@@ -256,7 +297,7 @@ static void thumb_start(FILES_UI *ui, const char *path, int kind,
   char self[PATH_MAX];
   ssize_t sl = readlink("/proc/self/exe", self, sizeof self - 1);
   char **argv = NULL;
-  if (kind == 'i' && sl > 0) {
+  if ((kind == 'i' || kind == 'a') && sl > 0) {
     self[sl] = '\0';
     argv = ctui_wm_files_thumb_argv_self(self, path, mtime, target);
   } else {
@@ -293,7 +334,7 @@ void ctui_wm_files_ui_table_sync(FILES_UI *ui) {
   ui->columns[2].title = ctui_wm_files_ui_in_trash(ui) ? "Deleted" : "Modified";
   int r = ui->dir.results;
   ui->table.columns = r ? ui->rcolumns : ui->columns;
-  ui->table.column_count = r ? 4 : 3;
+  ui->table.column_count = r ? 4 + ui->srch.ncols : 3;
   free(ui->marks);
   ui->marks = calloc((size_t)ui->dir.shown_count + 1, 1);
   for (int i = 0; ui->marks && i < ui->dir.shown_count; i++) {
@@ -385,6 +426,7 @@ static void title_sync(FILES_UI *ui) {
 int ctui_wm_files_ui_go(FILES_UI *ui, const char *path, const char *select) {
   CTUI_WM_FILES_DIR next = {.keep = ui->dir.keep,
                             .keep_ctx = ui->dir.keep_ctx,
+                            .fields = ui->ff.meta ? &ui->ff : NULL,
                             .hidden = ui->dir.hidden,
                             .sort = ui->dir.sort,
                             .desc = ui->dir.desc};

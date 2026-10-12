@@ -4,7 +4,8 @@ Session 197 (2026-10-11), the user's ask: "rich search in ctui-files
 (filters, search by mime-type, by tags for audio, maybe even content,
 etc) => based off of existing ctui-mus work?". Surveyed and planned;
 the items and their order agreed, the user's calls under "Decisions".
-f0 and f1 built in session 198 (below, "Steps").
+f0 and f1 built in session 198, f2 in 201, f3 and f4 in 202 (below,
+"Steps").
 
 ## Where it stands (surveyed, session 197)
 
@@ -459,18 +460,125 @@ What that says:
     tools/screens/files.sh's `search` case (the `nav` case's filter is
     ctrl+f now). Not done: the chooser's footer still says "f filter"
     for its portal filters (right as it is).
-- **f2, field providers: audio and image** (~1.5-2 sessions): plugins
-  using plugins (decision 9: `uses`/`bind`, its tests); the
-  `meta` slot and `plugins/meta`; the audio readers (ported and new)
-  with fuzz targets and fixtures; the image provider over pix; the
-  fields in the query; the columns; the preview's fields card; `--meta`.
-- **f3, more providers** (~0.5 session each, as wanted): video,
-  markdown, then the "later" ones.
-- **f4, cache and reader** (~1 session; shrunk, decision 8): the
-  record reader in ctui (tests, a fuzz target, the bench above as a
-  check: the drive's fields cache in well under 100 ms); meta.ndjson;
-  timings in HISTORY (a cold and a warm `artist:` search over ~/Music
-  and the drive's Downloads).
+- **f2, field providers: audio and image** (built, session 201):
+  - Plugins using plugins (decision 9): `uses` (names, required or
+    optional) and `bind` appended to the vtable; the loader loads them
+    depth first, binds, then inits; a missing required one or a cycle
+    fails with the chain ("deep_fail -> needs_gone -> gone: no
+    gone.so"), an optional one missing is NULL. plugin_test over fakes
+    built from one source (tests/plugins/fake.c, `-DFAKE_NAME`, linked
+    `-Bsymbolic` like the real ones: without it their counters bound to
+    the first one's). glibc keeps such .so files mapped after the last
+    dlclose, so the tests assert the loader's state, not mappings.
+  - The `meta` slot: ctui's query fields and values (one table for every
+    kind: an AGE's `of` counts in it, the host offsets it), `kind(name,
+    mime)` without I/O, `read(fd, ...)` by pread, a record of values and
+    an optional cover. plugins/meta: one tag sink (Vorbis / APE names ->
+    fields, DATE over YEAR, the first value of a list, cp1252 when not
+    UTF-8) fed by our own readers: ID3v2.2-2.4 frame by frame (a cover
+    not asked for is never read; unsynchronisation, extended headers,
+    data-length indicators; stacked tags), ID3v1.1, MPEG frames
+    (Xing/VBRI, else CBR), FLAC's blocks, Ogg's first packets (Vorbis,
+    Opus, FLAC, Speex; a comment over pages; the last granule),
+    MP4 (moov after mdat, esds' object type, ALAC's config, ilst, covr,
+    mehd or the fragments' trun durations), WAV (INFO, an id3 chunk,
+    Vorbis-in-WAV), AIFF/AIFC (80-bit rate), APEv2, Monkey's Audio
+    (MAC/MACF, old and new headers), WavPack's block header; pictures'
+    sizes plainly, EXIF through pix (`uses` it, optional). Only the audio
+    types a reader takes are opened (FL Studio's .fst presets are
+    audio/x-mod by name).
+  - ctui-files: `CTUI_WM_FILES_FIELDS` (fields.h's fields + meta's; a
+    record's file read once for all its fields), meta loaded the first
+    time a query doesn't parse without it (the CLI, the filter, `/`) or
+    a song / picture is previewed. `--meta FILE...`, `--fields` lists
+    meta's; the results' columns (a song's field brings Artist, Album,
+    Length, a photo's Camera, Taken, then those named; sortable), the
+    child told `--fields`; the preview's card and a song's cover as its
+    freedesktop thumbnail (made by `--thumb`: meta reads it, pix scales).
+  - Tests: meta_test (22 fixtures from ctui-mus's seeds in
+    tests/data/meta, cases built byte by byte, every fixture cut at
+    every length), files_search_test (the real plugin over a scratch
+    library), plugin_test; tools/fuzz/meta.c; tools/meta_sweep.py
+    against ffprobe on real libraries.
+  - Measured with it over ~ and the nvme drive (129k songs and
+    pictures, ctui-mus's two library folders among them): read in 40 s
+    (ASan build, warm), covers too in 10 s; ffprobe agreed on 67.6k
+    before the fixes it led to (HISTORY.md session 201 lists them),
+    and the rest that still differ are ffprobe's or out of reach. A
+    search's cost is the walk plus the songs it opens: `artist:x` over
+    ~/Music (185 files) in 0.05 s.
+- **f3, more providers** (built, session 202, the user away: video,
+  markdown and every "later" one but WOFF2):
+  - Videos: MP4 / MOV / 3GP (mp4.c's trak reader shared with the
+    audio: the first video track's sample entry -- coded size, codec,
+    an encrypted track's codec from sinf/frma --, frames a second from
+    its sample count, the length from mvhd, which counts edit lists;
+    fragmented files' samples from their truns), Matroska / WebM
+    (mkv.c: EBML elements a header at a time, Info, Tracks, global Tags
+    -- an album-level TITLE is the album --, a cover among the
+    Attachments, the SeekHead followed past the clusters; `.mka` as
+    audio), AVI (riff.c: hdrl's strl streams). New fields `vcodec`,
+    `fps`; `width` / `height` / `length` / `codec` (its sound's) shared.
+  - Markdown (markdown.c): YAML or TOML front matter the plain way
+    (top-level keys, flow and block lists, block scalars and nested
+    maps left out), `title` / `author` / `date` / `tag` (tags,
+    categories, keywords), every key's line in `fm` (`fm:"draft:
+    true"`: the engine has no `fm.KEY` fields, so one text field holds
+    them), the first heading without a title.
+  - PDF (pdf.c, zlib): startxref, classic tables and 1.5's xref streams
+    (PNG predictors), object streams, `/Prev` chains (a loop ended),
+    indirect lengths and Info strings (Quartz's), PDFDocEncoding,
+    UTF-16; `pages` from the page tree, else the linearization dict.
+  - Fonts (font.c): sfnt's name (the typographic family over the legacy
+    one, US English first), OS/2's weight, maxp's glyphs, fvar; TTC's
+    first face, WOFF (zlib per table); `.otf` taken as a font although
+    globs2 ties it with ODF's formula templates. WOFF2 (brotli) not read.
+  - Office documents and EPUB (office.c: our own zip central directory
+    + raw inflate, not the archive plugin -- one member wanted, no
+    libarchive in the search child): docProps core.xml / app.xml,
+    meta.xml, the OPF's Dublin Core. Torrents (torrent.c): name, files,
+    `total`, the tracker's host.
+  - ctui-files: the cards (a video's, note's, PDF's / document's,
+    font's, torrent's) and the companion columns by a table of kinds: a
+    field only one kind has brings its kind's (`fps` -> Length, Vcodec,
+    Height), a shared one (`width`, `title`) only itself -- `height>=1080`
+    no longer brings a photo's Camera.
+  - Checked: tools/meta_sweep.py `--query 'type:video'` against ffprobe
+    (187 videos: 175 agree; the rest WMV, MPEG-TS named .mp4, Bink, an
+    Indeo fourcc), fonts against fontconfig's fc-scan (3567 of 3600: the
+    33 are WOFF2), PDFs against pdfinfo (254 of 263: 5 where pdfinfo
+    shows a UTF-8 author as mojibake, 3 encrypted with their page tree
+    in encrypted object streams, a test file that isn't a PDF); the
+    full sweep after the MP4 change: no song read differently.
+  - ASF (asf.c, later in the session): WMV and WMA -- File Properties'
+    length less the preroll, the streams' WAVEFORMATEX and
+    BITMAPINFOHEADER, the Header Extension's frame times per stream,
+    Content Description and WM/ tags, WM/Picture. The drive's WMVs agree
+    with ffprobe.
+  - Not done: WOFF2, MPEG-TS / PS, Bink.
+- **f4, cache and reader** (built, session 202):
+  - The record reader in ctui (`json/record.h`, ctui 51ba60b and four
+    fixes the fuzzer found: raw control characters and bad escapes in
+    strings stepped over, `\u0000`, a number longer than 64 bytes):
+    1.1 GB/s on the 129k-line sweep output, where json.c's DOM is 4x
+    slower. tools/fuzz/jsonrec.c checks it against json.c and reads the
+    input as a cache file.
+  - `apps/files/metacache.c`: `$XDG_CACHE_HOME/ctui-files/meta.ndjson`,
+    a header (`{"ctui-files-meta":1,"version":V,"fields":N}`: the meta
+    ops' new `version` slot), then a line per file keyed by its
+    absolute path, size and mtime in ns; the fields as `--format=json`
+    writes them; a file meta couldn't read kept without fields. Loaded
+    whole and indexed by path (a hash over the key fields only), a hit
+    parsed on demand; misses appended (O_APPEND, one write a line);
+    compacted on close once superseded lines pass 1024 and a quarter of
+    the entries (flock'd, a temporary file renamed, gone files dropped).
+    Used by `--search` (so the `/` pane), not the preview (covers) nor
+    ctrl+f; `--no-cache`; meta_sweep.py passes it.
+  - Timings (warm page cache): `artist:a` over the drive's Downloads 0.73
+    s -> 0.31 s (a walk alone is 0.15 s, typing 77k names by globs2
+    another 0.15: the next cost to look at), ~/Music 13 -> 4 ms; every
+    meta file on the drive (65k) 23.3 s to build, 1.17 s warm; the 17.7
+    MB cache loads in ~56 ms. The `memmem` prefilter wasn't needed.
 - **f5, the form and saved searches** (~1 session; optional): the
   form, saved searches in the side panel, the search in the chooser.
 

@@ -9,6 +9,7 @@
 
 #include "files_internal.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -97,6 +98,12 @@ static void line(FILES_UI *ui, const char *text) {
   int kind = ctui_wm_files_search_line(text, ui->srch.root, &f, name,
                                        sizeof name, &ui->srch.st);
   if (kind == 1 && ui->dir.all_count < SEARCH_CAP) {
+    char cols[1024];
+    if (ui->srch.ncols) {
+      ctui_wm_files_search_cols(text, &ui->ff, ui->srch.cols, ui->srch.ncols,
+                                cols, sizeof cols);
+      f.cols = cols;
+    }
     ctui_wm_files_add(&ui->dir, &f);
     ui->srch.capped = ui->dir.all_count >= SEARCH_CAP;
   } else if (kind == 0 && !strncmp(text, "ctui-files: ", 12)) {
@@ -152,7 +159,8 @@ static void keep_folder(FILES_UI *ui) {
                                 .sort = ui->srch.folder.sort,
                                 .desc = ui->srch.folder.desc,
                                 .keep = ui->srch.folder.keep,
-                                .keep_ctx = ui->srch.folder.keep_ctx};
+                                .keep_ctx = ui->srch.folder.keep_ctx,
+                                .fields = ui->srch.folder.fields};
   ui->srch.active = 1;
 }
 
@@ -162,21 +170,71 @@ static void results_clear(FILES_UI *ui) {
                             .hidden = ui->dir.hidden,
                             .sort = ui->dir.sort,
                             .desc = ui->dir.desc,
+                            .sort_column = ui->dir.sort_column,
                             .keep = ui->dir.keep,
-                            .keep_ctx = ui->dir.keep_ctx};
+                            .keep_ctx = ui->dir.keep_ctx,
+                            .fields = ui->dir.fields};
   memcpy(next.filter, ui->dir.filter, sizeof next.filter);
   ctui_wm_files_free(&ui->dir);
   ui->dir = next;
 }
 
+/* the query's fields as columns after Modified, and the child's --fields */
+static void columns(FILES_UI *ui, const CTUI_QUERY *q) {
+  FILES_UI_SEARCH *s = &ui->srch;
+  s->ncols = ui->ff.meta ? ctui_wm_files_search_columns(&ui->ff, q, s->cols,
+                                                        FILES_RESULT_COLS)
+                         : 0;
+  size_t o = (size_t)snprintf(s->fields_arg, sizeof s->fields_arg, "--fields=");
+  for (int i = 0; i < s->ncols; i++) {
+    const CTUI_QUERY_FIELD *f = &ui->ff.fields[s->cols[i]];
+    snprintf(s->titles[i], sizeof s->titles[i], "%s", f->name);
+    s->titles[i][0] = (char)toupper((unsigned char)s->titles[i][0]);
+    int text = f->kind == CTUI_QUERY_TEXT;
+    ui->rcolumns[4 + i] =
+        (CTUI_TABLE_COLUMN){.title = s->titles[i],
+                            .width = text                             ? 0
+                                     : f->kind == CTUI_QUERY_DATE     ? 10
+                                     : f->kind == CTUI_QUERY_DURATION ? 7
+                                                                      : 6,
+                            .align_right = !text && f->kind != CTUI_QUERY_DATE};
+    int k = snprintf(s->fields_arg + o, sizeof s->fields_arg - o, "%s%s",
+                     i ? "," : "", f->name);
+    o += k > 0 && (size_t)k < sizeof s->fields_arg - o ? (size_t)k : 0;
+  }
+}
+
+void ctui_wm_files_ui_fields(FILES_UI *ui, const char *query) {
+  if (ui->ff.meta || ui->meta_tried || !query[0] || in_archive(ui)) {
+    return;
+  }
+  char err[CTUI_QUERY_ERR_MAX];
+  CTUI_QUERY *q = NULL;
+  if (ctui_wm_files_filter_compile(query, NULL, &q, err, sizeof err) == 0) {
+    ctui_query_free(q);
+    return;
+  }
+  /* whatever the error (meta's names in a keyword or SORT BY fail
+   * otherwise): loaded once, the first time a query doesn't parse */
+  ui->meta_tried = 1;
+  const CTUI_WM_META_OPS *meta = ctui_wm_files_meta();
+  if (meta) {
+    ctui_wm_files_fields_init(&ui->ff, meta, ui->dir.path);
+    ui->dir.fields = &ui->ff;
+  }
+}
+
 void ctui_wm_files_ui_search_start(FILES_UI *ui) {
   char err[CTUI_QUERY_ERR_MAX];
   CTUI_QUERY *q = NULL;
-  if (ctui_wm_files_filter_compile(ui->srch.query, &q, err, sizeof err) != 0) {
+  ctui_wm_files_ui_fields(ui, ui->srch.query);
+  if (ctui_wm_files_filter_compile(ui->srch.query, ui->ff.meta ? &ui->ff : NULL,
+                                   &q, err, sizeof err) != 0) {
     ctui_wm_files_ui_status(ui, "%s", err);
     ui->focus = FOCUS_SEARCH;
     return;
   }
+  columns(ui, q);
   ctui_query_free(q);
   child_end(ui, 1);
   if (!ui->srch.active) {
@@ -205,8 +263,9 @@ void ctui_wm_files_ui_search_start(FILES_UI *ui) {
   self[sl] = '\0';
   const char *argv[12];
   char limit[32];
-  ctui_wm_files_search_argv(self, ui->srch.query, ui->srch.root, ui->dir.hidden,
-                            SEARCH_CAP, limit, sizeof limit, argv);
+  ctui_wm_files_search_argv(
+      self, ui->srch.query, ui->srch.root, ui->dir.hidden, SEARCH_CAP,
+      ui->srch.ncols ? ui->srch.fields_arg : NULL, limit, sizeof limit, argv);
   CTUI_WM_SPAWN s = {.argv = argv,
                      .out = CTUI_WM_SPAWN_PIPE,
                      .err = CTUI_WM_SPAWN_OUT,

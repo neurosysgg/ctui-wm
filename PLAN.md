@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-11, session 198)
+## State (2026-10-12, session 202)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -79,17 +79,25 @@ queries, ctui-mus onto the engine; then f1 -- `ctui-files --search`
 and `/`'s results pane. Session 200: ctui-web's pages follow the pointer
 -- their `:hover` / `:focus` rules live, mouseover/enter/leave/move to
 their scripts, a restyle only when a rule can change something and the
-page restyles in under 40 ms.
+page restyles in under 40 ms. Session 201: rich search's f2 -- plugins
+using plugins (`uses` / `bind`), plugins/meta (our own tag and format
+readers, a picture's size, EXIF through pix), its fields in ctui-files'
+queries, columns and preview. Session 202 (the user away): f3 -- videos,
+notes' front matter, PDFs, fonts, office documents, torrents in
+plugins/meta -- and f4, ctui's record reader and ctui-files' fields
+cache (a warm search over the drive 23 s -> 1.2 s).
 
 ## Next
 
-**Next: rich search f2** (notes/files-search.md): plugins using plugins
-(decision 9: `uses` / `bind` in the loader, its tests), the `meta` slot
-and `plugins/meta` -- the audio tag readers (ported from ctui-mus and
-FLAC / Ogg comments written plainly) and the image provider over pix,
-each with a fuzz target; their fields in the query, the columns, the
-preview's fields card, `ctui-files --meta`. f0 and f1 are built
-(session 198).
+**Next: the user tries rich search live** (f2-f4, all uncommitted:
+session 201's f2 and 202's f3 + f4 in one working tree, `make check`
+clean; ctui's record reader is pushed and the submodule bumped). `make
+install`; ctui-files is started per window, no reload needed. Then, the
+user's pick: **f5** (the form, saved searches, the chooser's search;
+optional) or **f6** (an index of our own: its three risks are the
+user's to think through first, notes/files-search.md "f6"). Small
+leftovers from f3/f4 (notes/files-search.md): WOFF2 not read; `.otf`'s MIME tie in mime.c; typing names by globs2 is half a
+warm search's time.
 
 **Next: hover, pointers and scrollbars across the apps and widgets**
 (the user, session 196: "anything that makes sense to have a distinct

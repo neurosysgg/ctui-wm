@@ -4,6 +4,7 @@
 #include "search.h"
 
 #include "fields.h"
+#include "metacache.h"
 
 #include "xdg/mime.h"
 #include "json/buf.h"
@@ -167,7 +168,8 @@ typedef struct {
   int format, progress;
   long long limit, printed;
   const char *dir; /* as given: what paths start with ("." -> nothing) */
-  int fields[CTUI_WM_FILES_F_COUNT], nfields;
+  CTUI_WM_FILES_FIELDS *ff;
+  int fields[CTUI_WM_FILES_FIELDS_MAX], nfields;
   int failed; /* out went away */
   /* --sort: everything kept, then sorted */
   int sorting;
@@ -187,11 +189,12 @@ static void path_of(const char *dir, const char *rel, char *out, size_t cap) {
 }
 
 /* one field's value as JSON */
-static void field_json(CTUI_BUF *b, const CTUI_WM_FILE *f, int field) {
+static void field_json(CTUI_BUF *b, CTUI_WM_FILES_FIELDS *ff,
+                       const CTUI_WM_FILE *f, int field) {
   CTUI_QUERY_VALUE v = {0};
   char buf[CTUI_QUERY_VALUE_MAX] = "";
-  ctui_wm_files_schema.get(f, field, &v, buf, sizeof buf, NULL);
-  switch (ctui_wm_files_schema.fields[field].kind) {
+  ff->schema.get(f, field, &v, buf, sizeof buf, ff);
+  switch (ff->fields[field].kind) {
   case CTUI_QUERY_TEXT:
     ctui_json_quote(b, v.s ? v.s : "");
     break;
@@ -240,10 +243,17 @@ static void print_one(SEARCH *s, const CTUI_WM_FILE *f, const char *dir) {
       ctui_buf_printf(&b, ",\"exec\":true");
     }
     for (int i = 0; i < s->nfields; i++) {
+      int k = s->fields[i];
+      if (k == CTUI_WM_FILES_F_PATH || k == CTUI_WM_FILES_F_SIZE ||
+          k == CTUI_WM_FILES_F_MIME || k == CTUI_WM_FILES_F_DIR ||
+          k == CTUI_WM_FILES_F_LINK || k == CTUI_WM_FILES_F_EXEC ||
+          k == CTUI_WM_FILES_F_BROKEN) {
+        continue; /* the line has them already (a flag when it's set) */
+      }
       ctui_buf_printf(&b, ",");
-      ctui_json_quote(&b, ctui_wm_files_schema.fields[s->fields[i]].name);
+      ctui_json_quote(&b, s->ff->fields[s->fields[i]].name);
       ctui_buf_printf(&b, ":");
-      field_json(&b, f, s->fields[i]);
+      field_json(&b, s->ff, f, s->fields[i]);
     }
     ctui_buf_printf(&b, "}\n");
     fwrite(b.s, 1, b.len, s->out);
@@ -316,6 +326,8 @@ static void usage(FILE *f) {
       "  --limit=N         stop after N results\n"
       "  --sort=F[,-F]     sorted (- descending): waits for the whole walk\n"
       "  --progress        also {\"progress\":{...}} lines (json)\n"
+      "  --no-cache        read every file's fields (not from\n"
+      "                    ~/.cache/ctui-files/meta.ndjson, nor kept there)\n"
       "QUERY: words in the name, field:value, size>10M, age<7d, ext:a,b,\n"
       "-word, OR, ( ): docs/files.md \"Searching\". Exit status: 0 found,\n"
       "1 nothing, 2 an error.\n",
@@ -340,22 +352,40 @@ static int sort_clause(const char *spec, CTUI_BUF *q, FILE *err) {
   return 0;
 }
 
+/* meta's fields too (plugins/meta), from now on: 1 if they're there */
+static int with_meta(CTUI_WM_FILES_FIELDS *ff) {
+  const CTUI_WM_META_OPS *meta = ff->meta ? ff->meta : ctui_wm_files_meta();
+  if (meta && !ff->meta) {
+    /* the fields before meta's keep their places: a query compiled
+     * already stays valid */
+    ctui_wm_files_fields_init(ff, meta, ff->root);
+  }
+  return meta != NULL;
+}
+
+static int field_index(const CTUI_WM_FILES_FIELDS *ff, const char *p,
+                       size_t n) {
+  for (int i = 0; i < ff->schema.nfields; i++) {
+    const char *name = ff->fields[i].name;
+    if (strlen(name) == n && !strncmp(name, p, n)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 static int field_list(SEARCH *s, const char *list, FILE *err) {
   for (const char *p = list; *p;) {
     size_t n = strcspn(p, ",");
-    int found = -1;
-    for (int i = 0; i < CTUI_WM_FILES_F_COUNT; i++) {
-      const char *name = ctui_wm_files_schema.fields[i].name;
-      if (strlen(name) == n && !strncmp(name, p, n)) {
-        found = i;
-      }
+    int found = field_index(s->ff, p, n);
+    if (found < 0 && !s->ff->meta && with_meta(s->ff)) {
+      found = field_index(s->ff, p, n);
     }
-    if (found < 0 ||
-        ctui_wm_files_schema.fields[found].kind == CTUI_QUERY_AGE) {
+    if (found < 0 || s->ff->fields[found].kind == CTUI_QUERY_AGE) {
       fprintf(err, "ctui-files: --fields: no field \"%.*s\"\n", (int)n, p);
       return -1;
     }
-    if (s->nfields < CTUI_WM_FILES_F_COUNT) {
+    if (s->nfields < CTUI_WM_FILES_FIELDS_MAX) {
       s->fields[s->nfields++] = found;
     }
     p += n + (p[n] == ',');
@@ -363,11 +393,22 @@ static int field_list(SEARCH *s, const char *list, FILE *err) {
   return 0;
 }
 
+/* a kept record's folder (--sort: records from every DIR) */
+static const char *kept_root(void *ctx, const CTUI_WM_FILE *f) {
+  SEARCH *s = ctx;
+  if (s->kept && f >= s->kept && f < s->kept + s->nkept) {
+    return s->dirs[s->kept_dir[f - s->kept]];
+  }
+  return s->dir;
+}
+
 int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
-  SEARCH s = {.out = out};
+  static CTUI_WM_FILES_FIELDS ff; /* big: off the stack */
+  ctui_wm_files_fields_init(&ff, NULL, "");
+  SEARCH s = {.out = out, .ff = &ff};
   const char *query = NULL, *sort = NULL, *fields = NULL;
   const char *dirs[64];
-  int ndirs = 0, hidden = 0, home = 0, opts = 1;
+  int ndirs = 0, hidden = 0, home = 0, opts = 1, cache = 1;
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
     if (opts && !strcmp(a, "--")) {
@@ -393,6 +434,8 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
       sort = a + 7;
     } else if (opts && !strcmp(a, "--progress")) {
       s.progress = 1;
+    } else if (opts && !strcmp(a, "--no-cache")) {
+      cache = 0;
     } else if (opts && a[0] == '-' && a[1] == '-') {
       fprintf(err, "ctui-files: --search: unknown option %s\n", a);
       usage(err);
@@ -423,8 +466,13 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
   ctui_buf_add(&src, "", 0); /* an empty query is a string too: ALL */
   char qerr[CTUI_QUERY_ERR_MAX];
   CTUI_QUERY *q = NULL;
-  if (ctui_query_compile(&ctui_wm_files_schema, src.s, (long long)time(NULL),
-                         &q, qerr, sizeof qerr) != 0) {
+  int qrc = ctui_query_compile(&ff.schema, src.s, (long long)time(NULL), &q,
+                               qerr, sizeof qerr);
+  if (qrc != 0 && !ff.meta && with_meta(&ff)) {
+    qrc = ctui_query_compile(&ff.schema, src.s, (long long)time(NULL), &q, qerr,
+                             sizeof qerr);
+  }
+  if (qrc != 0) {
     fprintf(err, "ctui-files: %s\n", qerr);
     free(src.s);
     return 2;
@@ -436,19 +484,26 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
       return 2;
     }
   } else {
-    int f[CTUI_WM_FILES_F_COUNT];
-    int n = ctui_query_fields(q, f, CTUI_WM_FILES_F_COUNT);
-    for (int i = 0; i < n && i < CTUI_WM_FILES_F_COUNT; i++) {
+    int f[CTUI_WM_FILES_FIELDS_MAX];
+    int n = ctui_query_fields(q, f, CTUI_WM_FILES_FIELDS_MAX);
+    for (int i = 0; i < n && i < CTUI_WM_FILES_FIELDS_MAX; i++) {
       /* not what every line has already */
       if (f[i] != CTUI_WM_FILES_F_PATH && f[i] != CTUI_WM_FILES_F_SIZE &&
           f[i] != CTUI_WM_FILES_F_MODIFIED && f[i] != CTUI_WM_FILES_F_MIME &&
-          ctui_wm_files_schema.fields[f[i]].kind != CTUI_QUERY_FLAG) {
+          ff.fields[f[i]].kind != CTUI_QUERY_FLAG) {
         s.fields[s.nfields++] = f[i];
       }
     }
   }
   s.sorting = ctui_query_sorted(q);
   s.dirs = dirs;
+  /* what meta read before (only when it's needed: a query of names and
+   * sizes never opens a file) */
+  if (cache && ff.meta) {
+    ff.cache = ctui_wm_files_cache_open(ff.meta, NULL);
+  }
+  ff.root_of = kept_root;
+  ff.root_ctx = &s;
   CTUI_WM_FILES_WALK w = {.hidden = hidden,
                           .found = on_found,
                           .progress = on_progress,
@@ -484,6 +539,17 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
   free(s.kept);
   free(s.kept_dir);
   ctui_query_free(q);
+  ctui_wm_files_fields_fini(&ff);
+  if (ff.cache) {
+    CTUI_WM_FILES_CACHE_STATS cs;
+    ctui_wm_files_cache_stats(ff.cache, &cs);
+    ctui_logf(E_INF,
+              "[CTUI_WM:FILES] - fields cache: %lld hits, %lld misses, %lld "
+              "written (%lld lines read) @ tick %d\n",
+              cs.hits, cs.misses, cs.written, cs.lines, ctui_tick_advance());
+    ctui_wm_files_cache_close(ff.cache);
+    ff.cache = NULL;
+  }
   if (rc) {
     return rc;
   }
@@ -492,7 +558,8 @@ int ctui_wm_files_search_main(int argc, char **argv, FILE *out, FILE *err) {
 
 void ctui_wm_files_search_argv(const char *self, const char *query,
                                const char *root, int hidden, long long limit,
-                               char *limit_buf, size_t cap, const char **argv) {
+                               const char *fields, char *limit_buf, size_t cap,
+                               const char **argv) {
   int n = 0;
   snprintf(limit_buf, cap, "--limit=%lld", limit);
   argv[n++] = self;
@@ -503,10 +570,131 @@ void ctui_wm_files_search_argv(const char *self, const char *query,
   if (hidden) {
     argv[n++] = "--hidden";
   }
+  if (fields) {
+    argv[n++] = fields;
+  }
   argv[n++] = "--";
   argv[n++] = query;
   argv[n++] = root;
   argv[n] = NULL;
+}
+
+/* the kinds' columns (plugins/meta's names): a field only a kind has
+ * brings that kind's companions along; a shared one (title, length,
+ * width, codec, ...) only itself */
+static const struct {
+  const char *const *only, *const *companions;
+} KIND_COLUMNS[] = {
+    {(const char *const[]){"artist", "album", "albumartist", "composer",
+                           "genre", "track", "disc", "samplerate", "channels",
+                           "bits", NULL},
+     (const char *const[]){"artist", "album", "length", NULL}},
+    {(const char *const[]){"camera", "taken", "lens", "iso", NULL},
+     (const char *const[]){"camera", "taken", NULL}},
+    {(const char *const[]){"vcodec", "fps", NULL},
+     (const char *const[]){"length", "vcodec", "height", NULL}},
+    {(const char *const[]){"author", "tag", "fm", NULL},
+     (const char *const[]){"title", "tag", NULL}},
+    {(const char *const[]){"pages", NULL},
+     (const char *const[]){"title", "author", "pages", NULL}},
+    {(const char *const[]){"family", "style", "weight", "glyphs", "variable",
+                           NULL},
+     (const char *const[]){"family", "style", "weight", NULL}},
+    {(const char *const[]){"files", "total", "tracker", NULL},
+     (const char *const[]){"title", "files", "total", NULL}},
+};
+#define NKINDS (sizeof KIND_COLUMNS / sizeof *KIND_COLUMNS)
+
+static int in_list(const char *const *list, const char *name) {
+  for (int i = 0; list[i]; i++) {
+    if (!strcmp(list[i], name)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static int add_column(const CTUI_WM_FILES_FIELDS *ff, const char *name,
+                      int *out, int n, int max) {
+  for (int i = 0; i < n; i++) {
+    if (!strcmp(ff->fields[out[i]].name, name)) {
+      return n;
+    }
+  }
+  for (int i = CTUI_WM_FILES_F_COUNT; i < ff->schema.nfields && n < max; i++) {
+    if (!strcmp(ff->fields[i].name, name)) {
+      out[n++] = i;
+      break;
+    }
+  }
+  return n;
+}
+
+int ctui_wm_files_search_columns(const CTUI_WM_FILES_FIELDS *ff,
+                                 const CTUI_QUERY *q, int *out, int max) {
+  int used[CTUI_WM_FILES_FIELDS_MAX];
+  int nu = ctui_query_fields(q, used, CTUI_WM_FILES_FIELDS_MAX), n = 0;
+  for (size_t k = 0; k < NKINDS; k++) {
+    int named = 0;
+    for (int i = 0; i < nu && !named; i++) {
+      named = used[i] >= CTUI_WM_FILES_F_COUNT &&
+              in_list(KIND_COLUMNS[k].only, ff->fields[used[i]].name);
+    }
+    for (int i = 0; named && KIND_COLUMNS[k].companions[i]; i++) {
+      n = add_column(ff, KIND_COLUMNS[k].companions[i], out, n, max);
+    }
+  }
+  for (int i = 0; i < nu; i++) {
+    if (used[i] >= CTUI_WM_FILES_F_COUNT &&
+        ff->fields[used[i]].kind != CTUI_QUERY_FLAG &&
+        ff->fields[used[i]].kind != CTUI_QUERY_AGE) {
+      n = add_column(ff, ff->fields[used[i]].name, out, n, max);
+    }
+  }
+  return n;
+}
+
+void ctui_wm_files_search_cols(const char *line, const CTUI_WM_FILES_FIELDS *ff,
+                               const int *fields, int n, char *out,
+                               size_t cap) {
+  size_t o = 0;
+  out[0] = '\0';
+  char err[64];
+  CTUI_JSON *j = ctui_json_parse(line, err, sizeof err);
+  for (int i = 0; i < n && o + 1 < cap; i++) {
+    const CTUI_QUERY_FIELD *fd = &ff->fields[fields[i]];
+    const CTUI_JSON *v = ctui_json_get(j, fd->name);
+    char t[256] = "";
+    if (v && v->type == CTUI_JSON_STRING) {
+      snprintf(t, sizeof t, "%s", ctui_json_str(v, ""));
+      for (char *c = t; *c; c++) {
+        *c = *c == '\x1f' ? ' ' : *c;
+      }
+    } else if (v && v->type == CTUI_JSON_NUMBER) {
+      long long x = ctui_json_llong(v, 0);
+      if (fd->kind == CTUI_QUERY_DURATION) {
+        if (x >= 3600) {
+          snprintf(t, sizeof t, "%lld:%02lld:%02lld", x / 3600, x / 60 % 60,
+                   x % 60);
+        } else {
+          snprintf(t, sizeof t, "%lld:%02lld", x / 60, x % 60);
+        }
+      } else if (fd->kind == CTUI_QUERY_DATE) {
+        time_t tt = (time_t)x;
+        struct tm tm;
+        if (localtime_r(&tt, &tm)) {
+          strftime(t, sizeof t, "%Y-%m-%d", &tm);
+        }
+      } else if (fd->kind == CTUI_QUERY_SIZE) {
+        ctui_wm_files_size(x, t, sizeof t);
+      } else {
+        snprintf(t, sizeof t, "%lld", x);
+      }
+    }
+    int k = snprintf(out + o, cap - o, "%s%s", i ? "\x1f" : "", t);
+    o = k >= 0 && (size_t)k < cap - o ? o + (size_t)k : cap - 1;
+  }
+  ctui_json_free(j);
 }
 
 int ctui_wm_files_search_line(const char *line, const char *root,
@@ -550,10 +738,67 @@ int ctui_wm_files_search_line(const char *line, const char *root,
 int ctui_wm_files_fields_main(FILE *out) {
   static const char *const KINDS[] = {"text", "number", "size", "length",
                                       "date", "age",    "flag"};
-  for (int i = 0; i < CTUI_WM_FILES_F_COUNT; i++) {
-    const CTUI_QUERY_FIELD *f = &ctui_wm_files_schema.fields[i];
-    fprintf(out, "%-9s %-7s %s\n", f->name, KINDS[f->kind],
-            ctui_wm_files_field_help(i));
+  static CTUI_WM_FILES_FIELDS ff;
+  ctui_wm_files_fields_init(&ff, ctui_wm_files_meta(), "");
+  for (int i = 0; i < ff.schema.nfields; i++) {
+    const CTUI_QUERY_FIELD *f = &ff.fields[i];
+    fprintf(out, "%-11s %-7s %s\n", f->name, KINDS[f->kind],
+            ctui_wm_files_fields_help(&ff, i));
   }
   return 0;
+}
+
+int ctui_wm_files_meta_main(int argc, char **argv, FILE *out, FILE *err) {
+  static CTUI_WM_FILES_FIELDS ff;
+  ctui_wm_files_fields_init(&ff, ctui_wm_files_meta(), "");
+  if (!ff.meta) {
+    fprintf(err, "ctui-files: --meta: no plugins/meta (make install?)\n");
+    return 2;
+  }
+  int rc = argc > 1 ? 0 : 2;
+  for (int i = 1; i < argc; i++) {
+    CTUI_WM_FILE f = {.name = argv[i]};
+    struct stat st;
+    if (stat(argv[i], &st) != 0) {
+      fprintf(err, "ctui-files: %s: %s\n", argv[i], strerror(errno));
+      rc = 1;
+      continue;
+    }
+    f.is_dir = S_ISDIR(st.st_mode);
+    f.size = st.st_size;
+    f.mtime = st.st_mtime;
+    const CTUI_WM_META_REC *r =
+        ctui_wm_files_fields_read(&ff, &f, CTUI_WM_META_COVER);
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b, "{\"path\":");
+    ctui_json_quote(&b, argv[i]);
+    if (r) {
+      ctui_buf_printf(&b, ",\"kind\":");
+      ctui_json_quote(&b, r->kind);
+      for (int k = CTUI_WM_FILES_F_COUNT; k < ff.schema.nfields; k++) {
+        const CTUI_QUERY_FIELD *fd = &ff.fields[k];
+        const CTUI_QUERY_VALUE *v = &r->v[k - CTUI_WM_FILES_F_COUNT];
+        if (fd->kind == CTUI_QUERY_AGE || !v->has ||
+            (fd->kind == CTUI_QUERY_TEXT && (!v->s || !*v->s))) {
+          continue;
+        }
+        ctui_buf_printf(&b, ",");
+        ctui_json_quote(&b, fd->name);
+        ctui_buf_printf(&b, ":");
+        field_json(&b, &ff, &f, k);
+      }
+      if (r->cover) {
+        ctui_buf_printf(&b, ",\"cover_mime\":");
+        ctui_json_quote(&b, r->cover_mime);
+        ctui_buf_printf(&b, ",\"cover_bytes\":%zu", r->cover_len);
+      }
+    } else {
+      rc = rc ? rc : 1;
+    }
+    ctui_buf_printf(&b, "}\n");
+    fwrite(b.s, 1, b.len, out);
+    free(b.s);
+  }
+  ctui_wm_files_fields_fini(&ff);
+  return rc;
 }

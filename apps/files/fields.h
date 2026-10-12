@@ -3,15 +3,18 @@
 
 #include "dir.h"
 
+#include "base/plugin.h"
 #include "query/query.h"
 
+#include <limits.h>
 #include <stddef.h>
 
 /* What a query (ctui's query/query.h) can ask of a file: its name and
  * type, size, date and flags. ctrl+f's folder filter matches the loaded
  * folder's entries against them; the search (notes/files-search.md f1)
  * walks with the same fields. The kinds' fields (audio tags, a photo's
- * camera) come later, from plugins/meta. */
+ * camera) come from plugins/meta: CTUI_WM_FILES_FIELDS below appends them,
+ * read from the file itself when a query asks. */
 
 enum {
   CTUI_WM_FILES_F_NAME,
@@ -46,9 +49,68 @@ const char *ctui_wm_files_field_help(int field);
  * code doc archive dir (code is text too); "" for none */
 void ctui_wm_files_categories(const char *mime, char *out, size_t cap);
 
+/* fields.h's fields and meta's after them (none without the plugin): a
+ * schema over CTUI_WM_FILE records named from a folder (root, or root_of's
+ * for a record). A meta field opens the file only when meta's kind() takes
+ * its name, and a record's file is read once while it's the one asked
+ * about. A query compiled against .schema keeps it by pointer. */
+#define CTUI_WM_FILES_FIELDS_MAX 64
+
+typedef struct CTUI_WM_FILES_FIELDS CTUI_WM_FILES_FIELDS;
+struct CTUI_WM_FILES_FIELDS {
+  CTUI_QUERY_SCHEMA schema;
+  CTUI_QUERY_FIELD fields[CTUI_WM_FILES_FIELDS_MAX];
+  const CTUI_WM_META_OPS *meta;
+  char root[PATH_MAX];
+  /* the folder a record's name starts from, when records come from
+   * several (NULL: root) */
+  const char *(*root_of)(void *ctx, const CTUI_WM_FILE *f);
+  void *root_ctx;
+  /* the record read last */
+  const CTUI_WM_FILE *last;
+  char last_path[PATH_MAX];
+  int last_flags;
+  CTUI_WM_META_REC *rec;       /* meta's, or NULL */
+  const CTUI_WM_META_REC *hit; /* the cache's, or NULL */
+  long long reads;             /* files opened */
+  /* records kept between searches (metacache.h; NULL: none) */
+  struct CTUI_WM_FILES_CACHE *cache;
+};
+
+/* ff over meta's fields too (NULL: fields.h's only), names from root */
+void ctui_wm_files_fields_init(CTUI_WM_FILES_FIELDS *ff,
+                               const CTUI_WM_META_OPS *meta, const char *root);
+void ctui_wm_files_fields_fini(CTUI_WM_FILES_FIELDS *ff);
+/* field i's line of help, its kind's name */
+const char *ctui_wm_files_fields_help(const CTUI_WM_FILES_FIELDS *ff, int i);
+/* f's file read by meta (flags: CTUI_WM_META_COVER), or found in ff's
+ * cache (not with a cover asked for): NULL when no provider takes it, it
+ * can't be read or there's no meta. Kept in ff
+ * until another record is asked about (or flags ask for more) */
+const CTUI_WM_META_REC *ctui_wm_files_fields_read(CTUI_WM_FILES_FIELDS *ff,
+                                                  const CTUI_WM_FILE *f,
+                                                  int flags);
+/* r's value of the meta field called name: NULL when it has none (or an
+ * empty text) */
+const CTUI_QUERY_VALUE *ctui_wm_files_meta_value(const CTUI_WM_FILES_FIELDS *ff,
+                                                 const CTUI_WM_META_REC *r,
+                                                 const char *name);
+
+/* r's fields as the preview's lines ('\n' between) into out: a song's
+ * "Artist – Title", "Album (1998) · track 3 · disc 2", genre and composer,
+ * "3:25 · FLAC 24-bit 48 kHz stereo · 2304 kbit/s"; a picture's
+ * "4000 × 3000". "" when it says nothing */
+void ctui_wm_files_meta_card(const CTUI_WM_FILES_FIELDS *ff,
+                             const CTUI_WM_META_REC *r, char *out, size_t cap);
+
+/* the meta plugin, loaded the first time (NULL: not there, logged) */
+const CTUI_WM_META_OPS *ctui_wm_files_meta(void);
+
 /* filter as a query over d's entries (CTUI_WM_FILE records): 0, or -1
- * with the error in err (filter is then plain text: a name substring) */
-int ctui_wm_files_filter_compile(const char *filter, CTUI_QUERY **out,
-                                 char *err, size_t cap);
+ * with the error in err (filter is then plain text: a name substring).
+ * ff NULL: fields.h's fields only */
+int ctui_wm_files_filter_compile(const char *filter,
+                                 const CTUI_WM_FILES_FIELDS *ff,
+                                 CTUI_QUERY **out, char *err, size_t cap);
 
 #endif

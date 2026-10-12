@@ -330,7 +330,7 @@ WARN = -Wstrict-prototypes -Wold-style-definition -Wpointer-arith -Wundef \
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
-	plugins/img.so plugins/svg.so plugins/qjs.so $(APP_BINS)
+	plugins/img.so plugins/svg.so plugins/qjs.so plugins/meta.so $(APP_BINS)
 
 ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -406,6 +406,17 @@ ARCH_HDR = $(wildcard plugins/archive/*.h)
 $(B)/plugins/archive/%.o: OBJ_CFLAGS = -Iplugins/archive
 plugins/archive.so: $(call obj,$(ARCH_SRC))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -larchive
+
+# what a file says about itself, for ctui-files' search (plugins/meta/:
+# audio tags, a picture's size, videos, notes, PDFs, fonts -- our own
+# readers, zlib for PDF streams and WOFF tables; a photo's EXIF through
+# pix, which it uses). ctui's JSON comes from the app (APP_EXPORTS)
+META_SRC = $(wildcard plugins/meta/*.c)
+META_HDR = $(wildcard plugins/meta/*.h)
+
+$(B)/plugins/meta/%.o: OBJ_CFLAGS = -Iplugins/meta
+plugins/meta.so: $(call obj,$(META_SRC))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -lm -lz
 
 # HTTP(S) with our own small client (plugins/net/; zlib for gzip'd
 # replies): mbedtls 4 only in what talks to the net (the weather widget's
@@ -556,6 +567,7 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c src/webview/
 	$(filter-out plugins/apex/plugin.c,$(APEX_SRC)) \
 	$(filter-out plugins/shot/plugin.c,$(SHOT_SRC)) \
 	$(filter-out plugins/archive/plugin.c,$(ARCH_SRC)) \
+	$(filter-out plugins/meta/plugin.c,$(META_SRC)) \
 	$(filter-out plugins/net/plugin.c,$(NET_SRC)) \
 	$(filter-out plugins/moz/plugin.c,$(MOZ_SRC)) \
 	$(filter-out plugins/img/plugin.c,$(IMG_SRC)) \
@@ -566,7 +578,7 @@ LIB_OBJ = $(call obj,$(filter-out $(UDSP_SRC),$(LIB_SRC))) $(UDSP_OBJ)
 
 $(B)/tests/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/wiz -Iplugins/hidpp -Iplugins/apex -Iplugins/shot -Iplugins/archive \
-	-Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) $(MOZ_CFLAGS) \
+	-Iplugins/meta -Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) $(MOZ_CFLAGS) \
 	$(IMG_CFLAGS) $(SVG_CFLAGS) $(AUDIO_CFLAGS) $(QJS_CFLAGS) -I$(CTUI_DIR)/tools
 # the script engine only where scripts are tested (1 MB of it)
 $(BIN)/test-scripts_test $(BIN)/test-pagescripts_test $(BIN)/fuzz-scripts: $(call obj,plugins/qjs/jsdom.c) \
@@ -580,7 +592,7 @@ $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 # the fuzzers link like the tests (every parser in reach); FUZZ=1 only
 $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/lock -Iplugins/river -Iplugins/wiz -Iplugins/hidpp -Iplugins/apex \
-	-Iplugins/archive -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) \
+	-Iplugins/archive -Iplugins/meta -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) \
 	$(MOZ_CFLAGS) $(IMG_CFLAGS) $(SVG_CFLAGS) $(QJS_CFLAGS)
 $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
@@ -596,8 +608,16 @@ fuzz: $(FUZZ_BIN)
 # the loader and the zones against the real plugins
 $(BIN)/test-plugin_test $(BIN)/test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \
 		plugins/wiz.so
+# plugins using plugins: fakes, one source built per name (tests/plugins/fake.c)
+FAKE_PLUGINS = $(patsubst %,$(BIN)/fakeplug/%.so,chain_a chain_b chain_c needs_gone \
+	deep_fail cyc_a cyc_b)
+$(BIN)/fakeplug/%.so: tests/plugins/fake.c src/base/plugin.h
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -fPIC -shared -Wl,-Bsymbolic -DFAKE_$* -o $@ $<
+$(BIN)/test-plugin_test: $(FAKE_PLUGINS)
 $(BIN)/test-zonerun_test: plugins/vms.so
 $(BIN)/test-pix_plugin_test: plugins/pix.so
+$(BIN)/test-files_search_test: plugins/meta.so
 $(BIN)/test-photo_plugin_test: plugins/photo.so
 
 # the suites side by side (they share nothing: scratch dirs of their own),
@@ -639,7 +659,7 @@ clean:
 # time removes them, or older objects of the new flavour wouldn't relink.
 # The fuzzers keep a flavour of their own: a fuzz build and a plain one
 # leave each other's binaries alone (fuzz.py's workers rerun theirs)
-LINKED = ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS) tools/wavebench tools/vizbench
+LINKED = ctui-wm plugins/*.so $(BIN)/fakeplug/*.so $(TEST_BIN) $(APP_BINS) tools/wavebench tools/vizbench
 ifeq ($(filter clean,$(MAKECMDGOALS)),)
 ifeq ($(FUZZ),)
 $(shell mkdir -p build; [ "$$(cat build/flavour 2>/dev/null)" = "$(B)" ] || \
@@ -744,7 +764,7 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # The config isn't touched (docs/getting-started.md).
 install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
-	plugins/img.so plugins/svg.so plugins/qjs.so $(RS_PLUGINS) $(APP_BINS)
+	plugins/img.so plugins/svg.so plugins/qjs.so plugins/meta.so $(RS_PLUGINS) $(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
@@ -759,6 +779,7 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 	install -Dm755 plugins/img.so $(PREFIX)/lib/ctui-wm/img.so
 	install -Dm755 plugins/svg.so $(PREFIX)/lib/ctui-wm/svg.so
 	install -Dm755 plugins/qjs.so $(PREFIX)/lib/ctui-wm/qjs.so
+	install -Dm755 plugins/meta.so $(PREFIX)/lib/ctui-wm/meta.so
 	$(foreach p,$(RS_PLUGINS),install -Dm755 $(p) $(PREFIX)/lib/ctui-wm/$(notdir $(p));)
 	install -Dm755 plugins/vms.so $(PREFIX)/lib/ctui-wm/vms.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session

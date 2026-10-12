@@ -21,7 +21,7 @@ int ctui_wm_files_png_text(const char *png, const char *key, char *out,
                            size_t cap);
 
 /* what kind of preview type (a MIME type) gets: 'i' image, 's' SVG, 'p'
- * PDF, 'v' video, 0 none */
+ * PDF, 'v' video, 'a' audio (its cover: plugins/meta, then pix), 0 none */
 int ctui_wm_files_thumb_kind(const char *type);
 
 /* a valid thumbnail of path (mtime: its mtime) in cache (the thumbnails
@@ -36,12 +36,14 @@ int ctui_wm_files_thumb_target(const char *cache, const char *path, char *out,
 
 /* argv making the thumbnail of path (kind from thumb_kind) at target: a
  * `sh -c SCRIPT` with its arguments, the strings malloc'd; free with
- * ctui_wm_files_thumb_argv_free(). NULL for kind 0. */
+ * ctui_wm_files_thumb_argv_free(). NULL for kind 0 and 'a' (only
+ * ctui-files itself makes those). */
 char **ctui_wm_files_thumb_argv(const char *path, int kind, time_t mtime,
                                 const char *target);
 void ctui_wm_files_thumb_argv_free(char **argv);
 
-/* argv making a picture's thumbnail (kind 'i') in ctui-files itself:
+/* argv making a picture's or a song's thumbnail (kind 'i', 'a') in
+ * ctui-files itself:
  * `SELF --thumb PATH TARGET MTIME` (ctui_wm_files_thumb_make() through
  * plugins/pix, the command above when that can't), malloc'd as above */
 char **ctui_wm_files_thumb_argv_self(const char *self, const char *path,
@@ -55,6 +57,12 @@ char **ctui_wm_files_thumb_argv_self(const char *self, const char *path,
 int ctui_wm_files_thumb_make(const CTUI_WM_PIX_OPS *pix, const char *path,
                              time_t mtime, const char *target, char *err,
                              size_t err_cap);
+/* the same from a picture's bytes (data, len) standing for path: a song's
+ * cover */
+int ctui_wm_files_thumb_make_data(const CTUI_WM_PIX_OPS *pix, const void *data,
+                                  size_t len, const char *path, time_t mtime,
+                                  const char *target, char *err,
+                                  size_t err_cap);
 
 /* the camera line of what pix's meta_json() says (its JSON): model (its
  * maker in front when the model doesn't say it), lens, exposure, f-number,

@@ -31,6 +31,7 @@ static int filter_key(FILES_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 0;
   }
   if (strlen(ui->dir.filter) != len) {
+    ctui_wm_files_ui_fields(ui, ui->dir.filter);
     ctui_wm_files_view(&ui->dir);
     ui->table.selected = 0;
     ui->table.scroll = 0;
@@ -564,11 +565,13 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     if (what == CTUI_TABLE_SORT) {
       /* the results have Folder second */
       int col = ui->table.sort_col - (ui->dir.results && ui->table.sort_col);
-      ui->dir.sort = ui->dir.results && ui->table.sort_col == 1
-                         ? CTUI_WM_FILES_BY_FOLDER
-                     : col == 1 ? CTUI_WM_FILES_BY_SIZE
-                     : col == 2 ? CTUI_WM_FILES_BY_TIME
-                                : CTUI_WM_FILES_BY_NAME;
+      ui->dir.sort_column = ui->table.sort_col - 4;
+      ui->dir.sort =
+          ui->dir.results && ui->table.sort_col >= 4   ? CTUI_WM_FILES_BY_COLUMN
+          : ui->dir.results && ui->table.sort_col == 1 ? CTUI_WM_FILES_BY_FOLDER
+          : col == 1                                   ? CTUI_WM_FILES_BY_SIZE
+          : col == 2                                   ? CTUI_WM_FILES_BY_TIME
+                                                       : CTUI_WM_FILES_BY_NAME;
       ui->dir.desc = ui->table.sort_desc;
       ctui_wm_files_ui_review(ui);
     } else if (what == CTUI_TABLE_ACTIVATE) {

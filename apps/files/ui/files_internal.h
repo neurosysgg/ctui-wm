@@ -112,6 +112,8 @@ typedef struct {
 
 #define CHOOSER_FILTERS 16
 
+#define FILES_RESULT_COLS 4
+
 /* the search (results.c): its query, the results shown in dir and the
  * folder they replaced, the child walking */
 typedef struct {
@@ -132,6 +134,11 @@ typedef struct {
   long long started, took; /* ms */
   int capped;              /* more than the pane shows */
   CTUI_TIMER *timer;       /* the view redone after a batch */
+  /* the kinds' fields shown after Modified (search.h's columns): indexes
+   * into ui->ff, their titles, the child's --fields */
+  int cols[FILES_RESULT_COLS], ncols;
+  char titles[FILES_RESULT_COLS][16];
+  char fields_arg[256];
 } FILES_UI_SEARCH;
 
 /* the screen's whole state: one, made in main(), handed to every function
@@ -145,7 +152,8 @@ typedef struct {
   CTUI_TABS_ITEM place_items[CTUI_WM_FILES_PLACES_MAX];
   CTUI_TABS side;
   CTUI_TABLE_COLUMN columns[3];
-  CTUI_TABLE_COLUMN rcolumns[4]; /* the results': Name Folder Size Modified */
+  /* the results': Name Folder Size Modified, then the search's fields */
+  CTUI_TABLE_COLUMN rcolumns[4 + FILES_RESULT_COLS];
   CTUI_TABLE table;
   CTUI_TEXTVIEW text;
   /* a markdown or HTML file's preview, drawn instead of text */
@@ -170,6 +178,10 @@ typedef struct {
   int pix_tried;
   CTUI_ENTRY filter;
   FILES_UI_SEARCH srch;
+  /* the filter's and the search's fields: meta's too once a query named
+   * one (ff.meta set: loaded; meta_tried: not again) */
+  CTUI_WM_FILES_FIELDS ff;
+  int meta_tried;
   int focus; /* FOCUS_* */
   char status[512];
   char home[PATH_MAX];
@@ -352,6 +364,10 @@ void ctui_wm_files_ui_search_open(FILES_UI *ui);
 int ctui_wm_files_ui_search_key(FILES_UI *ui,
                                 const CTUI_KEYPRESS_EVENT_DATA *kp);
 void ctui_wm_files_ui_search_start(FILES_UI *ui);
+/* a query that doesn't parse over fields.h's fields (it may name one only
+ * plugins/meta has): meta loaded (once) and the folder's filter and the
+ * search over its fields from then on */
+void ctui_wm_files_ui_fields(FILES_UI *ui, const char *query);
 void ctui_wm_files_ui_search_stop(FILES_UI *ui);
 /* back to the folder the results replaced */
 void ctui_wm_files_ui_search_back(FILES_UI *ui);

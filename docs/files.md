@@ -77,6 +77,61 @@ is counted, not an error.
 Where the search starts: `in:music` (the folder part of the path from
 there), `depth<3` (1 = right in it), `path:*/2024/*`.
 
+### Files' own fields
+
+Songs, pictures, videos, notes, PDFs and fonts can be searched by what
+they say about themselves: a song's tags, length and format, a picture's
+size and camera, a video's codec and frame rate, a note's front matter, a
+PDF's title and pages, a font's family. These come from the files (the
+`meta` plugin, read only for files whose name says they're one of
+those), so they cost a file's opening each; put a cheap term first and
+only those files are read (`ext:flac artist:boards` opens only the
+FLACs). The results then show the fields as columns: a field only one
+kind has brings that kind's along -- a song's Artist, Album and Length, a
+photo's Camera and Taken, a video's Length, Vcodec and Height, a note's
+Title and Tag, a PDF's Title, Author and Pages, a font's Family, Style
+and Weight -- then those the query names; a field kinds share (`title`,
+`length`, `width`, ...) brings only itself. Click one to sort by it.
+
+| Query | Finds |
+|---|---|
+| `artist:boards`, `album:geogaddi`, `title:…`, `albumartist:…`, `composer:…`, `genre:ambient` | tags |
+| `year>1999`, `date:1998`, `track:3`, `disc:2` | the date (as tagged; `year` its first four digits) and numbers |
+| `length>5m`, `length:3:00..4:00` | how long it plays (`90`, `5m`, `1h30m`, `3:30`) |
+| `codec:flac,opus`, `bits:24`, `samplerate>48000`, `channels>2`, `bitrate>900` | the format (bitrate in kbit/s; a lossless file's is its average) |
+| `is:cover` | a song with a picture inside |
+| `width>4000`, `height>=1080` | a picture's or video's size in pixels |
+| `camera:nikon`, `lens:50mm`, `taken:2025-06`, `taken-age<30d`, `iso>3200` | a photo's EXIF (with ctui-rs built: the `pix` plugin) |
+| `vcodec:av1,hevc`, `fps>=50`, `length>10m`, `codec:opus` | a video's codec (`h264 hevc av1 vp9 vp8 mpeg4 mjpeg prores ...`) and frames a second; `codec` its sound's |
+| `title:…`, `author:ada`, `tag:recipe`, `date:2024`, `fm:"draft: true"` | a note's front matter (`tag` its tags and categories, `fm` any of its `key: value` lines); without a title, its first heading |
+| `pages>100`, `author:…`, `title:…`, `tag:…`, `year>2020` | a PDF's Info (`tag` its keywords, the date its creation's) and page count |
+| `family:"noto sans"`, `style:italic`, `weight>=600`, `glyphs>10000`, `is:variable` | a font's names (the typographic family when it has one), OS/2's weight class (400 regular, 700 bold) |
+
+Formats read: MP3 (ID3v2.2-2.4 and ID3v1, its length from a Xing/VBRI
+header or the bitrate), FLAC, Ogg Vorbis / Opus / FLAC / Speex, MP4 /
+M4A (AAC, ALAC, fragmented files too), WAV, AIFF / AIFC, Monkey's Audio,
+WavPack, Matroska audio (`.mka`), and APEv2 tags wherever they are; PNG,
+JPEG, GIF, WebP and BMP sizes, and with pix a photo's camera details
+(RAW files included); videos in MP4 / MOV / 3GP (fragmented too, an
+encrypted track's codec), Matroska / WebM (its tags and a cover among
+its attachments), AVI and ASF (WMV, WMA too); markdown's YAML (`---`) or TOML (`+++`) front
+matter; PDFs (cross-reference tables and streams, object streams,
+incremental updates; an encrypted one's pages only when it's
+linearized); TrueType, OpenType, collections (the first face) and WOFF
+(not WOFF2). `ctui-files --fields` lists every field.
+
+What was read is kept for the next search in
+`~/.cache/ctui-files/meta.ndjson` (`$XDG_CACHE_HOME`): a line per file
+with its path, size and modification time to the nanosecond, then its
+fields as `--format=json` writes them (`jq` reads it). A file whose size
+or time changed is read again; one that couldn't be read is kept too, so
+it isn't opened every time; covers aren't kept. The second search over
+the nvme drive's 65 000 songs, pictures, videos and documents took 1.2 s
+instead of 23 s (the cache, 18 MB, loads in about 60 ms). It tidies
+itself when most of it is old lines, and is started afresh when the
+`meta` plugin reads differently (a newer version); deleting it is always
+safe. `--no-cache` reads every file instead.
+
 ### From the command line
 
 The same search, without the screen, streams its results as it finds
@@ -87,15 +142,19 @@ ctui-files --search 'ext:flac artist' ~/Music          # paths, a line each
 ctui-files --search --format=paths0 'size>1G' | xargs -0 du -h
 ctui-files --search --format=json 'age<7d' .           # a JSON object per line
 ctui-files --search --sort=-size --limit=10 'is:empty OR size>100M'
+ctui-files --search --format=json 'artist:boards' ~/Music  # with artist
+ctui-files --search --sort=-bitrate 'codec:flac' ~/Music
+ctui-files --meta song.flac photo.jpg                  # every field it has
 ctui-files --fields                                    # the fields
 ```
 
 Options: `--format=paths|paths0|json`, `--fields=a,b` (added to the JSON
 lines; default: those the query names), `--hidden`, `--limit=N`,
 `--sort=F[,-F]` (waits for the whole walk), `--progress` (JSON
-`{"progress":{...}}` lines), `--scope=home`. A JSON line has `path`,
-`size`, `mtime`, `mode`, `mime`, and `dir` / `link` / `broken` / `exec`
-when true; new keys may be added, none renamed. The exit status is
+`{"progress":{...}}` lines), `--scope=home`, `--no-cache` (above). A
+JSON line has `path`, `size`, `mtime`, `mode`, `mime`, and `dir` /
+`link` / `broken` / `exec` when true (`--fields` doesn't add them twice);
+new keys may be added, none renamed. The exit status is
 grep's: 0 found, 1 nothing, 2 an error (a query's mistake says its
 column on stderr).
 
@@ -138,8 +197,8 @@ modified time; where a link points), then:
   formatted, as a browser or GitHub shows it: headings, **bold**,
   *italics*, lists and task lists, quotes, code on a grey panel, tables
   drawn with lines, links underlined, images as their `[alt text]`;
-- in kitty, a picture of an image, an SVG, a PDF's first page or a
-  video's frame at 3 s (below);
+- in kitty, a picture of an image, an SVG, a PDF's first page, a
+  video's frame at 3 s or a song's cover (below);
 - anything else: just the lines about it.
 
 Pictures come from the thumbnail cache nautilus and dolphin share
@@ -157,6 +216,15 @@ has a big enough one. What it can't read (AVIF, HEIC, a fax TIFF, ...)
 still goes to `magick`. A photo's camera details show as a third line
 under the file's: model, lens, exposure, aperture, ISO, focal length and
 when it was taken.
+
+A song's lines say what its tags and format do: artist and title,
+album, year, track and disc, genre and composer, then its length, codec,
+bit depth, sample rate, channels and bitrate. Its cover (the picture
+inside it) is its preview picture, kept in the same cache, as nautilus
+keeps album art. A picture's lines add its size; a video's its title,
+length, size, codec and frame rate, then its sound's; a note's and a
+PDF's their title, author, date (a PDF's pages) and tags or keywords; a
+font's its family and style, weight and glyphs.
 
 In a formatted preview (Tab to it), `n` and `p` select the next and
 previous link, and Enter opens it: a web address in your browser, a

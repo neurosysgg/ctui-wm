@@ -3,12 +3,20 @@
 
 #include "fields.h"
 
+#include "metacache.h"
+
 #include "xdg/mime.h"
 
+#include "ctui.h"
+
+#include <fcntl.h>
 #include <fnmatch.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 /* name and flags cost nothing, a type a globs2 lookup */
 static const CTUI_QUERY_FIELD FIELDS[CTUI_WM_FILES_F_COUNT] = {
@@ -238,8 +246,351 @@ static void get(const void *record, int field, CTUI_QUERY_VALUE *v, char *buf,
 const CTUI_QUERY_SCHEMA ctui_wm_files_schema = {FIELDS, CTUI_WM_FILES_F_COUNT,
                                                 get, NULL};
 
-int ctui_wm_files_filter_compile(const char *filter, CTUI_QUERY **out,
-                                 char *err, size_t cap) {
-  return ctui_query_compile(&ctui_wm_files_schema, filter,
+const CTUI_WM_META_REC *ctui_wm_files_fields_read(CTUI_WM_FILES_FIELDS *ff,
+                                                  const CTUI_WM_FILE *f,
+                                                  int flags) {
+  if (!ff->meta || f->is_dir || f->broken) {
+    return NULL;
+  }
+  const char *root = ff->root_of ? ff->root_of(ff->root_ctx, f) : ff->root;
+  char path[PATH_MAX];
+  int n = snprintf(path, sizeof path, "%s%s%s", root,
+                   root[0] && f->name[0] != '/' ? "/" : "", f->name);
+  if (n < 0 || (size_t)n >= sizeof path) {
+    return NULL;
+  }
+  if (ff->last == f && !strcmp(ff->last_path, path) &&
+      (ff->last_flags & flags) == flags) {
+    return ff->rec ? ff->rec : ff->hit;
+  }
+  if (ff->rec) {
+    ff->meta->free(ff->rec);
+    ff->rec = NULL;
+  }
+  ff->hit = NULL;
+  ff->last = f;
+  ff->last_flags = flags;
+  memcpy(ff->last_path, path, (size_t)n + 1);
+  char mime[256];
+  mime_of(f, mime, sizeof mime);
+  const char *base = base_of(f->name);
+  if (!ff->meta->kind(base, mime)) {
+    return NULL;
+  }
+  struct stat st;
+  int cached = ff->cache && !(flags & CTUI_WM_META_COVER) &&
+               stat(path, &st) == 0 && S_ISREG(st.st_mode);
+  if (cached && ctui_wm_files_cache_get(ff->cache, path, &st, &ff->hit)) {
+    return ff->hit;
+  }
+  /* not blocking on a FIFO named like a song; only files are read */
+  int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+  if (fd < 0) {
+    return NULL;
+  }
+  char err[256];
+  if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode)) {
+    ff->reads++;
+    if (ff->meta->read(fd, base, mime, flags, &ff->rec, err, sizeof err) < 0) {
+      ctui_logf(E_DBG, "[CTUI_WM:FILES] - meta: %s: %s @ tick %d\n", path, err,
+                ctui_tick_advance());
+    }
+    if (ff->cache) {
+      ctui_wm_files_cache_put(ff->cache, path, &st, ff->rec);
+    }
+  }
+  close(fd);
+  return ff->rec;
+}
+
+static void get_ff(const void *record, int field, CTUI_QUERY_VALUE *v,
+                   char *buf, size_t cap, void *ud) {
+  CTUI_WM_FILES_FIELDS *ff = ud;
+  if (field < CTUI_WM_FILES_F_COUNT) {
+    get(record, field, v, buf, cap, NULL);
+    return;
+  }
+  const CTUI_WM_META_REC *r = ctui_wm_files_fields_read(ff, record, 0);
+  if (r) {
+    *v = r->v[field - CTUI_WM_FILES_F_COUNT];
+  }
+}
+
+void ctui_wm_files_fields_init(CTUI_WM_FILES_FIELDS *ff,
+                               const CTUI_WM_META_OPS *meta, const char *root) {
+  memset(ff, 0, sizeof *ff);
+  memcpy(ff->fields, FIELDS, sizeof FIELDS);
+  int n = CTUI_WM_FILES_F_COUNT;
+  for (int i = 0; meta && i < meta->nfields && n < CTUI_WM_FILES_FIELDS_MAX;
+       i++) {
+    ff->fields[n] = meta->fields[i];
+    if (ff->fields[n].kind == CTUI_QUERY_AGE) {
+      ff->fields[n].of += CTUI_WM_FILES_F_COUNT;
+    }
+    n++;
+  }
+  ff->meta = meta;
+  ff->schema = (CTUI_QUERY_SCHEMA){ff->fields, n, get_ff, ff};
+  snprintf(ff->root, sizeof ff->root, "%s", root ? root : "");
+}
+
+void ctui_wm_files_fields_fini(CTUI_WM_FILES_FIELDS *ff) {
+  if (ff->rec) {
+    ff->meta->free(ff->rec);
+  }
+  ff->rec = NULL;
+  ff->hit = NULL;
+  ff->last = NULL;
+}
+
+const char *ctui_wm_files_fields_help(const CTUI_WM_FILES_FIELDS *ff, int i) {
+  if (i < CTUI_WM_FILES_F_COUNT) {
+    return ctui_wm_files_field_help(i);
+  }
+  return ff->meta && i < ff->schema.nfields
+             ? ff->meta->help[i - CTUI_WM_FILES_F_COUNT]
+             : "";
+}
+
+const CTUI_QUERY_VALUE *ctui_wm_files_meta_value(const CTUI_WM_FILES_FIELDS *ff,
+                                                 const CTUI_WM_META_REC *r,
+                                                 const char *name) {
+  for (int i = CTUI_WM_FILES_F_COUNT; i < ff->schema.nfields; i++) {
+    if (!strcmp(ff->fields[i].name, name)) {
+      const CTUI_QUERY_VALUE *v = &r->v[i - CTUI_WM_FILES_F_COUNT];
+      return v->has &&
+                     (ff->fields[i].kind != CTUI_QUERY_TEXT || (v->s && *v->s))
+                 ? v
+                 : NULL;
+    }
+  }
+  return NULL;
+}
+
+/* a piece of a card's line: sep before it unless it starts one */
+static void piece(char *out, size_t cap, int *line_start, const char *sep,
+                  const char *fmt, ...) {
+  size_t n = strlen(out);
+  if (n + 1 >= cap) {
+    return;
+  }
+  if (!*line_start) {
+    snprintf(out + n, cap - n, "%s", sep);
+    n = strlen(out);
+  }
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(out + n, cap - n, fmt, ap);
+  va_end(ap);
+  *line_start = 0;
+}
+
+static void newline(char *out, size_t cap, int *line_start) {
+  size_t n = strlen(out);
+  if (!*line_start && n + 1 < cap) {
+    snprintf(out + n, cap - n, "\n");
+  }
+  *line_start = 1;
+}
+
+static void duration(char *out, size_t cap, int *ls, long long s) {
+  if (s >= 3600) {
+    piece(out, cap, ls, "", "%lld:%02lld:%02lld", s / 3600, s / 60 % 60,
+          s % 60);
+  } else {
+    piece(out, cap, ls, "", "%lld:%02lld", s / 60, s % 60);
+  }
+}
+
+/* no empty line at the end */
+static void trim_card(char *out) {
+  size_t n = strlen(out);
+  while (n && out[n - 1] == '\n') {
+    out[--n] = '\0';
+  }
+}
+
+void ctui_wm_files_meta_card(const CTUI_WM_FILES_FIELDS *ff,
+                             const CTUI_WM_META_REC *r, char *out, size_t cap) {
+  out[0] = '\0';
+  if (!r || !ff->meta) {
+    return;
+  }
+  int ls = 1;
+  const CTUI_QUERY_VALUE *v, *w;
+#define V(name) ctui_wm_files_meta_value(ff, r, (name))
+  if (!strcmp(r->kind, "image")) {
+    if ((v = V("width")) && (w = V("height"))) {
+      piece(out, cap, &ls, "", "%lld \xc3\x97 %lld", v->n, w->n);
+    }
+    return;
+  }
+  if (!strcmp(r->kind, "font")) {
+    if ((v = V("family"))) {
+      piece(out, cap, &ls, "", "%s", v->s);
+    }
+    if ((v = V("style"))) {
+      piece(out, cap, &ls, " ", "%s", v->s);
+    }
+    newline(out, cap, &ls);
+    if ((v = V("weight"))) {
+      piece(out, cap, &ls, "", "weight %lld", v->n);
+    }
+    if ((v = V("glyphs"))) {
+      piece(out, cap, &ls, " \xc2\xb7 ", "%lld glyphs", v->n);
+    }
+    if ((v = V("variable")) && v->n) {
+      piece(out, cap, &ls, " \xc2\xb7 ", "variable");
+    }
+    trim_card(out);
+    return;
+  }
+  if (!strcmp(r->kind, "torrent")) {
+    if ((v = V("title"))) {
+      piece(out, cap, &ls, "", "%s", v->s);
+    }
+    newline(out, cap, &ls);
+    if ((v = V("files"))) {
+      piece(out, cap, &ls, "", "%lld file%s", v->n, v->n == 1 ? "" : "s");
+    }
+    if ((v = V("total"))) {
+      char sz[32];
+      ctui_wm_files_size(v->n, sz, sizeof sz);
+      piece(out, cap, &ls, " \xc2\xb7 ", "%s", sz);
+    }
+    if ((v = V("tracker"))) {
+      piece(out, cap, &ls, " \xc2\xb7 ", "%s", v->s);
+    }
+    trim_card(out);
+    return;
+  }
+  if (!strcmp(r->kind, "markdown") || !strcmp(r->kind, "pdf") ||
+      !strcmp(r->kind, "document")) {
+    if ((v = V("title"))) {
+      piece(out, cap, &ls, "", "%s", v->s);
+    }
+    newline(out, cap, &ls);
+    if ((v = V("author"))) {
+      piece(out, cap, &ls, "", "by %s", v->s);
+    }
+    if ((v = V("date"))) {
+      piece(out, cap, &ls, " \xc2\xb7 ", "%s", v->s);
+    }
+    if ((v = V("pages"))) {
+      piece(out, cap, &ls, " \xc2\xb7 ", "%lld page%s", v->n,
+            v->n == 1 ? "" : "s");
+    }
+    newline(out, cap, &ls);
+    if ((v = V("tag"))) {
+      piece(out, cap, &ls, "", "%s: %s",
+            !strcmp(r->kind, "markdown") ? "tags" : "keywords", v->s);
+    }
+    trim_card(out);
+    return;
+  }
+  int video = !strcmp(r->kind, "video");
+  if (video) {
+    if ((v = V("title"))) {
+      piece(out, cap, &ls, "", "%s", v->s);
+    }
+    if ((v = V("year"))) {
+      piece(out, cap, &ls, " ", "(%lld)", v->n);
+    }
+    newline(out, cap, &ls);
+    if ((v = V("length"))) {
+      duration(out, cap, &ls, v->n);
+    }
+    if ((v = V("width")) && (w = V("height"))) {
+      piece(out, cap, &ls, " \xc2\xb7 ", "%lld \xc3\x97 %lld", v->n, w->n);
+    }
+    if ((v = V("vcodec"))) {
+      piece(out, cap, &ls, " \xc2\xb7 ", "%s", v->s);
+    }
+    if ((v = V("fps"))) {
+      piece(out, cap, &ls, " ", "%lld fps", v->n);
+    }
+    newline(out, cap, &ls);
+  }
+  if ((v = V("artist"))) {
+    piece(out, cap, &ls, "", "%s", v->s);
+  }
+  if (!video && (v = V("title"))) {
+    piece(out, cap, &ls, " \xe2\x80\x93 ", "%s", v->s);
+  }
+  newline(out, cap, &ls);
+  if ((v = V("album"))) {
+    piece(out, cap, &ls, "", "%s", v->s);
+  }
+  if (!video && (v = V("year"))) {
+    piece(out, cap, &ls, " ", "(%lld)", v->n);
+  }
+  if ((v = V("track"))) {
+    piece(out, cap, &ls, " \xc2\xb7 ", "track %lld", v->n);
+  }
+  if ((v = V("disc"))) {
+    piece(out, cap, &ls, " \xc2\xb7 ", "disc %lld", v->n);
+  }
+  newline(out, cap, &ls);
+  if ((v = V("genre"))) {
+    piece(out, cap, &ls, "", "%s", v->s);
+  }
+  if ((v = V("composer"))) {
+    piece(out, cap, &ls, " \xc2\xb7 ", "by %s", v->s);
+  }
+  newline(out, cap, &ls);
+  if (!video && (v = V("length"))) {
+    duration(out, cap, &ls, v->n);
+  }
+  if ((v = V("codec"))) {
+    piece(out, cap, &ls, video ? "" : " \xc2\xb7 ", "%s%s",
+          video ? "sound: " : "", v->s);
+  }
+  if ((v = V("bits"))) {
+    piece(out, cap, &ls, " ", "%lld-bit", v->n);
+  }
+  if ((v = V("samplerate"))) {
+    if (v->n % 1000) {
+      piece(out, cap, &ls, " ", "%.1f kHz", v->n / 1000.0);
+    } else {
+      piece(out, cap, &ls, " ", "%lld kHz", v->n / 1000);
+    }
+  }
+  if ((v = V("channels"))) {
+    if (v->n == 1 || v->n == 2) {
+      piece(out, cap, &ls, " ", "%s", v->n == 1 ? "mono" : "stereo");
+    } else {
+      piece(out, cap, &ls, " ", "%lld ch", v->n);
+    }
+  }
+  if ((v = V("bitrate"))) {
+    piece(out, cap, &ls, " \xc2\xb7 ", "%lld kbit/s", v->n);
+  }
+#undef V
+  trim_card(out);
+}
+
+const CTUI_WM_META_OPS *ctui_wm_files_meta(void) {
+  /* once per process, like the loader's own list: a failed load isn't
+   * tried (and logged) again on every keypress */
+  static int tried;
+  static const CTUI_WM_META_OPS *meta;
+  if (!tried) {
+    tried = 1;
+    char err[512];
+    const CTUI_WM_PLUGIN *p =
+        ctui_wm_plugin_load("meta", NULL, err, sizeof err);
+    meta = p ? p->meta : NULL;
+    if (!meta) {
+      ctui_logf(E_WRN, "[CTUI_WM:FILES] - no file fields: %s @ tick %d\n",
+                p ? "no meta slot" : err, ctui_tick_advance());
+    }
+  }
+  return meta;
+}
+
+int ctui_wm_files_filter_compile(const char *filter,
+                                 const CTUI_WM_FILES_FIELDS *ff,
+                                 CTUI_QUERY **out, char *err, size_t cap) {
+  return ctui_query_compile(ff ? &ff->schema : &ctui_wm_files_schema, filter,
                             (long long)time(NULL), out, err, cap);
 }

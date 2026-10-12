@@ -198,7 +198,9 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   start a session on a wlroots compositor
 - `src/base/plugin.c`: loads plugins (`plugins/NAME.so`, installed in
   `~/.local/lib/ctui-wm/`) with dlopen: a vtable per plugin, a NULL slot
-  = not implemented, so their libraries stay out of every other process
+  = not implemented, so their libraries stay out of every other process.
+  A plugin may use others (its `uses` slot: names, required or optional):
+  they're loaded first and handed over through `bind` before its `init`
 - `plugins/lock/`: the lock screen plugin (`ctui-wm lock`): `lock.c`
   (ext-session-lock, a surface per output, xkbcommon keys), `lockview.c`
   draws it, `raster.c` turns its cells into pixels (freetype + fontconfig,
@@ -219,6 +221,21 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   it (TIFF, PSD, JPEG XL, RAW); ctui-files makes its picture thumbnails
   with it (`ctui-files --thumb`, in a child) and shows a photo's camera
   line
+- `plugins/meta/`: what a file says about itself, for ctui-files' search,
+  columns and preview (the `meta` slot; notes/files-search.md f2, f3): our
+  own readers, no codec libraries (zlib only) -- `id3.c` (ID3v2.2-2.4,
+  ID3v1, MPEG frames and Xing/VBRI), `vorbis.c` (Vorbis comments, FLAC's
+  blocks, Ogg's header packets), `mp4.c` (the sound and video tracks,
+  ilst, covr, fragments), `mkv.c` (Matroska / WebM), `riff.c` (WAV,
+  AIFF, AVI), `asf.c` (WMA, WMV), `ape.c` (APEv2, Monkey's Audio,
+  WavPack), `image.c` (a picture's size; its EXIF through pix, which it
+  `uses`), `markdown.c` (front matter), `pdf.c`, `font.c` (sfnt, WOFF),
+  `office.c` (OOXML, OpenDocument, EPUB), `torrent.c`, `meta.c` the
+  fields and the record.
+  Fuzzed (tools/fuzz/meta.c); `tools/meta_sweep.py` checks it against
+  ffprobe on real libraries. ctui-files keeps what it read in a cache
+  (`apps/files/metacache.c`, over ctui's `json/record.h`; fuzzed by
+  tools/fuzz/jsonrec.c)
 - `plugins/photo/`: ctui-photo's engine through Rust (with ctui-rs, like
   pix): `plugin.c` is the vtable over `libctuirs_photo.a` (lightcraft's
   develop and codecs, photocraft's filters, adjustments, selections and

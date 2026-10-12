@@ -63,7 +63,11 @@ script, run, timers fired, the result laid out; the page's text read as
 an integrity= value too), devices (a WiZ light's UDP replies, a HID++
 mouse's reports, DPI lists and uevents, the Apex keyboard's reports and
 uevents), archive (an archive listed, its paths tidied, its members
-taken out: nothing may land beside the folder).
+taken out: nothing may land beside the folder), meta (plugins/meta's
+readers: ID3v2/v1, MPEG frames, FLAC, Ogg, MP4, WAV/AIFF, APE and a
+picture's size, videos, notes' front matter, PDFs, fonts, office
+documents, torrents; text checked as UTF-8), jsonrec (ctui's record
+reader against json.c's parser, ctui-files' fields cache read from it).
 """
 import argparse
 import concurrent.futures
@@ -118,6 +122,16 @@ def seeds(name):
         return [example, b'{"cmd":"notify","id":3,"a":[1,2.5e3,-0,true,null]}',
                 b'["\\u00e9\\ud83d\\ude00", {"k": "v\\n"}, 1e-7]',
                 b"// comment\n{\"a\": /* c */ 1,}\n"]
+    if name == "jsonrec":
+        # cache lines as ctui-files writes them, and the reader's corners
+        return [b'{"path":"/a/b.flac","size":1,"mtime_ns":0,"kind":"audio",'
+                b'"title":"T\\u00e9","year":1999,"cover":true,"length":90}\n'
+                b'{"path":"/x","size":2,"mtime_ns":0}\n',
+                b'{"path":"\\ud83d\\ude00","artist":"a\\"b","size":-0,'
+                b'"gain":1.5e-3,"on":false,"skip":{"a":[1,{"b":null}]}}',
+                b'{"size":99999999999999999999,"gain":-0.0,"path":"\\/\\n"}',
+                b'{"path":"/","size":0,"mtime_ns":0,"kind":"x","title":5}\n'
+                b'junk\n{"path":"/","size":0,"mtime_ns":0}']
     if name == "query":
         recs = ["Speak to Me.flac\tPink Floyd\t1973", "Dir\t\t0",
                 "ΣΟΦΙΑ.mp3\tBand\t2001", "x.tar.gz\tÄrger\t-5",
@@ -509,6 +523,55 @@ def seeds(name):
                 ti.type, ti.mode = tarfile.DIRTYPE, 0
                 f.addfile(ti)
             out.append(t.getvalue())
+        return out
+    if name == "meta":
+        import io
+        import zipfile
+        # tests/data/meta's files, each as what it is (fuzz/meta.c's table)
+        # and with covers asked for
+        sel = {"mp3": 0, "flac": 1, "ogg": 2, "opus": 3, "m4a": 4, "wav": 5,
+               "aiff": 6, "aifc": 6, "ape": 7, "jpg": 9, "png": 10,
+               "webp": 11, "bmp": 13, "mp4": 16, "mkv": 17, "webm": 18,
+               "mka": 19, "avi": 20, "pdf": 22, "wmv": 29}
+        out = []
+        for f in sorted(glob.glob(os.path.join(ROOT, "tests", "data", "meta",
+                                               "*"))):
+            k = sel.get(f.rsplit(".", 1)[-1])
+            if k is not None:
+                out.append(bytes([k | 0x80]) + read(f, 1 << 20))
+        # markdown's front matter: YAML's lists and scalars, TOML's tables
+        out += [b"\x15---\ntitle: \"a: b\"\ntags: [x, 'y, z']\ncategories:\n"
+                b"  - c\n- d\ntext: >\n  - no\nmap:\n  k: v\n---\n# H\n",
+                b"\x15\xef\xbb\xbf+++\r\ntitle = \"T\"\r\n[t]\r\nauthor = 1"
+                b"\r\n+++\r\n",
+                b"\x15intro\n```\n# no\n```\nTitle\n===\n## x ##\n"]
+        # fonts: the system's smallest few, as TrueType and as WOFF
+        fonts = sorted(glob.glob("/usr/share/fonts/**/*.ttf", recursive=True),
+                       key=os.path.getsize)[:3]
+        out += [bytes([23]) + read(f, 1 << 20) for f in fonts]
+        woffs = sorted(glob.glob("/usr/share/**/*.woff", recursive=True),
+                       key=os.path.getsize)[:2]
+        out += [bytes([24]) + read(f, 1 << 20) for f in woffs]
+        # a torrent; a docx, an odt, an epub (zips, a member deflated)
+        out.append(b"\x19d8:announce20:udp://t.example:1/a4:infod5:filesld6:"
+                   b"lengthi10e4:pathl1:aeee4:name1:x12:piece lengthi1e6:"
+                   b"pieces0:ee")
+        for sel_byte, members in (
+                (26, {"docProps/core.xml": "<cp:coreProperties><dc:title>T"
+                      "</dc:title><dc:creator>A</dc:creator></cp:coreProperties>",
+                      "docProps/app.xml": "<Properties><Pages>3</Pages>"
+                      "</Properties>"}),
+                (27, {"mimetype": "application/vnd.oasis.opendocument.text",
+                      "meta.xml": "<office:meta><dc:title>T</dc:title>"
+                      "<meta:document-statistic meta:page-count=\"2\"/>"
+                      "</office:meta>"}),
+                (28, {"META-INF/container.xml": "<rootfile full-path=\"c.opf\"/>",
+                      "c.opf": "<metadata><dc:title>B</dc:title></metadata>"})):
+            z = io.BytesIO()
+            with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as f:
+                for k, v in members.items():
+                    f.writestr(k, v)
+            out.append(bytes([sel_byte]) + z.getvalue())
         return out
     if name == "png":
         cases = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "png",

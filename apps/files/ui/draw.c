@@ -102,14 +102,15 @@ static void table_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = ui->ih - 2 - tab_rows(ui);
 }
 
-/* rows above the body: name, the info's lines (two, or three with a
- * photo's camera line), a blank */
+/* rows above the body: name, the info's lines (two; a photo's camera
+ * line, a song's or a picture's card from plugins/meta after them: seven
+ * at most), a blank */
 static int pv_info(FILES_UI *ui) {
   int lines = 1;
   for (const char *s = ui->pv.info; *s; s++) {
     lines += *s == '\n';
   }
-  return 2 + (lines < 2 ? 2 : lines > 3 ? 3 : lines);
+  return 2 + (lines < 2 ? 2 : lines > 7 ? 7 : lines);
 }
 
 static void pv_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -516,6 +517,15 @@ static const char *cell(void *ctx, int row, int col, char *scratch,
     if (col == 1) {
       snprintf(scratch, cap, "%.*s", slash ? (int)(slash - f->name) : 0,
                f->name);
+      return scratch;
+    }
+    if (col >= 4) { /* the search's fields */
+      const char *s = f->cols ? f->cols : "";
+      for (int k = col - 4; k > 0 && *s; k--) {
+        const char *sep = strchr(s, '\x1f');
+        s = sep ? sep + 1 : s + strlen(s);
+      }
+      snprintf(scratch, cap, "%.*s", (int)strcspn(s, "\x1f"), s);
       return scratch;
     }
     col--;

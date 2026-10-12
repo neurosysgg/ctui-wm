@@ -12,7 +12,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#define MAX_PLUGINS 8
+#define MAX_PLUGINS 16
 
 typedef struct {
   void *handle;
@@ -49,6 +49,11 @@ int ctui_wm_plugin_validate(const CTUI_WM_PLUGIN *p, size_t size,
   }
   if (!p->init) {
     snprintf(err, err_cap, "%s: has no init", name);
+    return -1;
+  }
+  if (size >= offsetof(CTUI_WM_PLUGIN, bind) + sizeof p->bind && p->uses &&
+      !p->bind) {
+    snprintf(err, err_cap, "%s: uses plugins but has no bind", name);
     return -1;
   }
   return 0;
@@ -93,19 +98,67 @@ static int find(const char *name, char *out, size_t cap) {
   return candidate(dir, strlen(dir), name, out, cap) ? 0 : -1;
 }
 
-const CTUI_WM_PLUGIN *ctui_wm_plugin_load(const char *name,
-                                          const CTUI_WM_CONFIG *cfg, char *err,
-                                          size_t err_cap) {
+/* err = "name -> " + err: a used plugin's failure as its user's */
+static void blame(const char *name, char *err, size_t err_cap) {
+  char why[512];
+  snprintf(why, sizeof why, "%s", err);
+  snprintf(err, err_cap, "%s -> %s", name, why);
+}
+
+/* plugin name loaded with what it uses; chain[0..depth) its users being
+ * loaded above it, *cycle set when one of them comes round again */
+static const CTUI_WM_PLUGIN *load(const char *name, const CTUI_WM_CONFIG *cfg,
+                                  const char **chain, int depth, int *cycle,
+                                  char *err, size_t err_cap);
+
+/* the plugins p uses, each loaded (depth first) into used[] in its order:
+ * 0, or -1 with why in err */
+static int load_uses(const CTUI_WM_PLUGIN *p, const CTUI_WM_CONFIG *cfg,
+                     const char **chain, int depth, int *cycle,
+                     const CTUI_WM_PLUGIN **used, char *err, size_t err_cap) {
+  for (int i = 0; p->uses[i].name; i++) {
+    if (i == MAX_PLUGINS) {
+      snprintf(err, err_cap, "%s: uses more than %d plugins", p->name,
+               MAX_PLUGINS);
+      return -1;
+    }
+    const CTUI_WM_PLUGIN_USE *u = &p->uses[i];
+    used[i] = load(u->name, cfg, chain, depth + 1, cycle, err, err_cap);
+    if (used[i]) {
+      continue;
+    }
+    if (u->required || *cycle) {
+      blame(p->name, err, err_cap);
+      return -1;
+    }
+    ctui_logf(E_INF, "[CTUI_WM:PLUGIN] - %s: without %s (%s) @ tick %d\n",
+              p->name, u->name, err, ctui_tick_advance());
+    err[0] = '\0';
+  }
+  return 0;
+}
+
+static const CTUI_WM_PLUGIN *load(const char *name, const CTUI_WM_CONFIG *cfg,
+                                  const char **chain, int depth, int *cycle,
+                                  char *err, size_t err_cap) {
   for (int i = 0; i < g_count; i++) {
     if (strcmp(g_loaded[i].vt.name, name) == 0) {
       return &g_loaded[i].vt;
     }
   }
-  char path[PATH_MAX + 64];
-  if (g_count == MAX_PLUGINS) {
+  for (int i = 0; i < depth; i++) {
+    if (strcmp(chain[i], name) == 0) {
+      snprintf(err, err_cap, "%s: a cycle", name);
+      *cycle = 1;
+      return NULL;
+    }
+  }
+  if (depth > MAX_PLUGINS || g_count == MAX_PLUGINS) {
     snprintf(err, err_cap, "%s: too many plugins loaded", name);
     return NULL;
   }
+  chain[depth] = name;
+  char path[PATH_MAX + 64];
   if (find(name, path, sizeof path) != 0) {
     snprintf(err, err_cap, "%s: no %s.so (make install?)", name, name);
     return NULL;
@@ -125,19 +178,41 @@ const CTUI_WM_PLUGIN *ctui_wm_plugin_load(const char *name,
     dlclose(handle);
     return NULL;
   }
-  LOADED *l = &g_loaded[g_count];
-  memset(&l->vt, 0, sizeof l->vt);
-  memcpy(&l->vt, raw, raw->size < sizeof l->vt ? raw->size : sizeof l->vt);
-  l->handle = handle;
-  if (l->vt.init(cfg) != 0) {
+  CTUI_WM_PLUGIN vt;
+  memset(&vt, 0, sizeof vt);
+  memcpy(&vt, raw, raw->size < sizeof vt ? raw->size : sizeof vt);
+  if (vt.uses) {
+    const CTUI_WM_PLUGIN *used[MAX_PLUGINS] = {0};
+    if (load_uses(&vt, cfg, chain, depth, cycle, used, err, err_cap) != 0) {
+      dlclose(handle);
+      return NULL;
+    }
+    if (g_count == MAX_PLUGINS) {
+      snprintf(err, err_cap, "%s: too many plugins loaded", name);
+      dlclose(handle);
+      return NULL;
+    }
+    vt.bind(used);
+  }
+  if (vt.init(cfg) != 0) {
     snprintf(err, err_cap, "%s: init failed", name);
     dlclose(handle);
     return NULL;
   }
-  g_count++;
+  LOADED *l = &g_loaded[g_count++];
+  l->vt = vt;
+  l->handle = handle;
   ctui_logf(E_INF, "[CTUI_WM:PLUGIN] - %s from %s @ tick %d\n", name, path,
             ctui_tick_advance());
   return &l->vt;
+}
+
+const CTUI_WM_PLUGIN *ctui_wm_plugin_load(const char *name,
+                                          const CTUI_WM_CONFIG *cfg, char *err,
+                                          size_t err_cap) {
+  const char *chain[MAX_PLUGINS + 1];
+  int cycle = 0;
+  return load(name, cfg, chain, 0, &cycle, err, err_cap);
 }
 
 void ctui_wm_plugin_unload_all(void) {

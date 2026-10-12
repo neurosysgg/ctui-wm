@@ -77,6 +77,7 @@ int ctui_wm_files_join(const CTUI_WM_FILES_DIR *d, const char *name, char *out,
 static void free_entries(CTUI_WM_FILES_DIR *d) {
   for (int i = 0; i < d->all_count; i++) {
     free(d->all[i].name);
+    free(d->all[i].cols);
   }
   free(d->all);
   free(d->shown);
@@ -253,6 +254,26 @@ static int results_cmp(const CTUI_WM_FILE *a, const CTUI_WM_FILE *b,
   return c ? c : strcmp(a->name, b->name);
 }
 
+/* cols' k-th text (its length in *n); "" past them */
+static const char *col_of(const CTUI_WM_FILE *f, int k, size_t *n) {
+  const char *s = f->cols ? f->cols : "";
+  for (; k > 0 && *s; k--) {
+    const char *sep = strchr(s, '\x1f');
+    s = sep ? sep + 1 : s + strlen(s);
+  }
+  *n = strcspn(s, "\x1f");
+  return s;
+}
+
+static int column_cmp(const CTUI_WM_FILE *a, const CTUI_WM_FILE *b, int k) {
+  size_t na, nb;
+  const char *sa = col_of(a, k, &na), *sb = col_of(b, k, &nb);
+  char ta[256], tb[256];
+  snprintf(ta, sizeof ta, "%.*s", (int)na, sa);
+  snprintf(tb, sizeof tb, "%.*s", (int)nb, sb);
+  return ctui_wm_files_natcmp(ta, tb);
+}
+
 static int cmp(const void *pa, const void *pb, void *d) {
   const CTUI_WM_FILES_DIR *dir = d;
   const CTUI_WM_FILE *a = &dir->all[*(const int *)pa];
@@ -265,6 +286,14 @@ static int cmp(const void *pa, const void *pb, void *d) {
     c = (a->size > b->size) - (a->size < b->size);
   } else if (dir->sort == CTUI_WM_FILES_BY_TIME) {
     c = (a->mtime > b->mtime) - (a->mtime < b->mtime);
+  } else if (dir->sort == CTUI_WM_FILES_BY_COLUMN) {
+    size_t na, nb;
+    col_of(a, dir->sort_column, &na);
+    col_of(b, dir->sort_column, &nb);
+    if (!na != !nb) {
+      return na ? -1 : 1; /* the ones without one last, either way */
+    }
+    c = column_cmp(a, b, dir->sort_column);
   }
   if (c) {
     return dir->desc ? -c : c;
@@ -301,7 +330,10 @@ int ctui_wm_files_add(CTUI_WM_FILES_DIR *d, const CTUI_WM_FILE *f) {
   }
   d->all[d->all_count] = *f;
   d->all[d->all_count].name = strdup(f->name);
-  if (!d->all[d->all_count].name) {
+  d->all[d->all_count].cols = f->cols ? strdup(f->cols) : NULL;
+  if (!d->all[d->all_count].name || (f->cols && !d->all[d->all_count].cols)) {
+    free(d->all[d->all_count].name);
+    free(d->all[d->all_count].cols);
     return -1;
   }
   d->all_count++;
@@ -316,8 +348,11 @@ void ctui_wm_files_view(CTUI_WM_FILES_DIR *d) {
   /* compiled again on each view (microseconds): nothing held in d */
   CTUI_QUERY *q = NULL;
   char err[CTUI_QUERY_ERR_MAX];
-  if (d->filter[0] &&
-      ctui_wm_files_filter_compile(d->filter, &q, err, sizeof err) != 0) {
+  if (d->fields) {
+    snprintf(d->fields->root, sizeof d->fields->root, "%s", d->path);
+  }
+  if (d->filter[0] && ctui_wm_files_filter_compile(d->filter, d->fields, &q,
+                                                   err, sizeof err) != 0) {
     q = NULL;
   }
   for (int i = 0; i < d->all_count; i++) {

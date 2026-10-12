@@ -10,6 +10,8 @@
 
 #include "files_internal.h"
 
+#include "xdg/mime.h"
+
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,9 +49,41 @@ static void usage(FILE *f) {
           "       ctui-files --search [OPTIONS] QUERY [DIR...]  (--search "
           "--help)\n"
           "       ctui-files --fields\n"
+          "       ctui-files --meta FILE...\n"
           "A file manager: the directory (default: the current one) as a "
           "table,\na preview of the selection, places on the left; a "
           "FILE opens its folder\nwith it selected. See docs/files.md.\n");
+}
+
+/* a song's thumbnail: the picture inside it (plugins/meta) through pix.
+ * 0 made, 1 failed, -1 not a song */
+static int cover_child(const char *path, time_t mtime, const char *target) {
+  char mime[256];
+  const char *slash = strrchr(path, '/');
+  if (ctui_wm_mime_type_of_name(slash ? slash + 1 : path, mime, sizeof mime) !=
+          0 ||
+      ctui_wm_files_thumb_kind(mime) != 'a') {
+    return -1;
+  }
+  static CTUI_WM_FILES_FIELDS ff;
+  ctui_wm_files_fields_init(&ff, ctui_wm_files_meta(), "");
+  CTUI_WM_FILE f = {.name = (char *)path};
+  const CTUI_WM_META_REC *r =
+      ctui_wm_files_fields_read(&ff, &f, CTUI_WM_META_COVER);
+  char err[512] = "no picture inside";
+  const CTUI_WM_PLUGIN *p =
+      r && r->cover ? ctui_wm_plugin_load("pix", NULL, err, sizeof err) : NULL;
+  int rc = p && p->pix &&
+                   ctui_wm_files_thumb_make_data(p->pix, r->cover, r->cover_len,
+                                                 path, mtime, target, err,
+                                                 sizeof err) == 0
+               ? 0
+               : 1;
+  if (rc) {
+    fprintf(stderr, "ctui-files: %s: %s\n", path, err);
+  }
+  ctui_wm_files_fields_fini(&ff);
+  return rc;
 }
 
 /* `ctui-files --thumb PATH TARGET MTIME`: a picture's thumbnail, in the
@@ -59,6 +93,10 @@ static void usage(FILE *f) {
 static int thumb_child(char **argv) {
   time_t mtime = (time_t)strtoll(argv[4], NULL, 10);
   char err[512] = "";
+  int cover = cover_child(argv[2], mtime, argv[3]);
+  if (cover >= 0) {
+    return cover;
+  }
   const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("pix", NULL, err, sizeof err);
   if (p && p->pix && p->pix->thumb && p->pix->png &&
       ctui_wm_files_thumb_make(p->pix, argv[2], mtime, argv[3], err,
@@ -128,6 +166,9 @@ int main(int argc, char **argv) {
   /* the search as a command: no terminal, nothing of the screen */
   if (argc > 1 && !strcmp(argv[1], "--search")) {
     return ctui_wm_files_search_main(argc - 1, argv + 1, stdout, stderr);
+  }
+  if (argc > 1 && !strcmp(argv[1], "--meta")) {
+    return ctui_wm_files_meta_main(argc - 1, argv + 1, stdout, stderr);
   }
   if (argc == 2 && !strcmp(argv[1], "--fields")) {
     return ctui_wm_files_fields_main(stdout);
