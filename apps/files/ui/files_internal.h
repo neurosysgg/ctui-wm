@@ -12,6 +12,7 @@
 #include "dir.h"
 #include "dnd.h"
 #include "fields.h"
+#include "fileindex.h"
 #include "formquery.h"
 #include "goto.h"
 #include "ops.h"

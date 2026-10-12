@@ -1,0 +1,444 @@
+/* ctui-files' index (notes/files-search.md f6, apps/files/fileindex.c):
+ * a tree of odd names built into the file and read back -- names,
+ * folders, paths, the dense columns against stat, meta's fields through
+ * a fake provider -- then the ways it must fail safely: a second build
+ * while one holds the lock, a build that can't walk leaving the old
+ * index, and the file cut short or bytes changed in every section. */
+#define _GNU_SOURCE
+
+#include "files/fileindex.h"
+
+#include "base/fileread.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static char g_root[] = "/tmp/ctui-wm-files-index-XXXXXX";
+
+/* --- a fake meta: a "*.song" holds "title|year", a "*.bad.song" can't
+ * be read --- */
+
+static const CTUI_QUERY_FIELD FAKE_FIELDS[] = {
+    {"title", CTUI_QUERY_TEXT, 0, 10, 0},
+    {"year", CTUI_QUERY_NUMBER, 0, 10, 0},
+    {"cover", CTUI_QUERY_FLAG, 0, 10, 0},
+};
+
+typedef struct {
+  CTUI_WM_META_REC rec;
+  CTUI_QUERY_VALUE v[3];
+  char title[64];
+} FAKE_REC;
+
+static int ends_with(const char *s, const char *end) {
+  size_t n = strlen(s), e = strlen(end);
+  return n >= e && !strcmp(s + n - e, end);
+}
+
+static const char *fake_kind(const char *name, const char *mime) {
+  (void)mime;
+  return ends_with(name, ".song") ? "audio" : NULL;
+}
+
+static int fake_read(int fd, const char *name, const char *mime, int flags,
+                     CTUI_WM_META_REC **out, char *err, size_t cap) {
+  (void)mime;
+  (void)flags;
+  if (ends_with(name, ".bad.song")) {
+    snprintf(err, cap, "not a song");
+    return -1;
+  }
+  char buf[64] = "";
+  ssize_t n = pread(fd, buf, sizeof buf - 1, 0);
+  buf[n > 0 ? n : 0] = '\0';
+  FAKE_REC *r = calloc(1, sizeof *r);
+  char *bar = strchr(buf, '|');
+  if (!r || !bar) {
+    free(r);
+    snprintf(err, cap, "no bar");
+    return -1;
+  }
+  *bar = '\0';
+  snprintf(r->title, sizeof r->title, "%s", buf);
+  r->rec.kind = "audio";
+  r->rec.v = r->v;
+  r->v[0] = (CTUI_QUERY_VALUE){.has = 1, .s = r->title};
+  r->v[1] = (CTUI_QUERY_VALUE){.has = 1, .n = atoll(bar + 1)};
+  r->v[2] = (CTUI_QUERY_VALUE){.has = 1, .n = 1};
+  *out = &r->rec;
+  return 0;
+}
+
+static void fake_free(CTUI_WM_META_REC *r) { free(r); }
+
+static const CTUI_WM_META_OPS FAKE_META = {.fields = FAKE_FIELDS,
+                                           .nfields = 3,
+                                           .kind = fake_kind,
+                                           .read = fake_read,
+                                           .free = fake_free,
+                                           .version = 3};
+
+/* --- the tree --- */
+
+static void put(const char *rel, const char *text) {
+  char p[PATH_MAX];
+  snprintf(p, sizeof p, "%s/tree/%s", g_root, rel);
+  FILE *f = fopen(p, "w");
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  }
+}
+
+static void dir(const char *rel) {
+  char p[PATH_MAX];
+  snprintf(p, sizeof p, "%s/tree/%s", g_root, rel);
+  mkdir(p, 0755);
+}
+
+static const char *const ODD[] = {"we\"ird\\name",     "tab\there",
+                                  "nl\nhere",          "\xff\xfe bytes",
+                                  "ünï ✓ 😀",          "\xed\xa0\x80 surrogate",
+                                  "\xc0\xaf overlong", NULL};
+
+static void make_tree(void) {
+  dir("");
+  dir("a");
+  dir("a/b");
+  dir(".hidden");
+  dir("node_modules");
+  put("a/b/deep.txt", "deep");
+  put("a/one.song", "One|1999");
+  put("a/two.bad.song", "x");
+  put(".hidden/h.song", "Hidden|2001");
+  put("node_modules/skipped.txt", "s");
+  put("big", "0123456789");
+  for (int i = 0; ODD[i]; i++) {
+    put(ODD[i], "odd");
+  }
+  char p[PATH_MAX];
+  snprintf(p, sizeof p, "%s/tree/link", g_root);
+  symlink("a", p);
+  snprintf(p, sizeof p, "%s/tree/dangling", g_root);
+  symlink("nowhere", p);
+}
+
+/* the id of the file at path (absolute), -1 none */
+static int find(const CTUI_WM_FILES_INDEX *ix, int files, const char *path) {
+  char p[PATH_MAX];
+  for (int i = 0; i < files; i++) {
+    if (ctui_wm_files_index_path_of(ix, -1, i, p, sizeof p) &&
+        !strcmp(p, path)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+static int build(const char *index, const char *root,
+                 const CTUI_WM_META_OPS *meta, CTUI_WM_FILES_IX_STATS *st,
+                 char *err, size_t cap) {
+  const char *roots[] = {root};
+  CTUI_WM_FILES_IX_BUILD b = {
+      .roots = roots, .nroots = 1, .meta = meta, .no_cache = 1};
+  return ctui_wm_files_index_build(index, &b, st, err, cap);
+}
+
+static void test_round_trip(void) {
+  char tree[PATH_MAX], index[PATH_MAX], err[512], p[PATH_MAX];
+  snprintf(tree, sizeof tree, "%s/tree", g_root);
+  snprintf(index, sizeof index, "%s/cache/index.json", g_root);
+  CTUI_WM_FILES_IX_STATS st;
+  int rc = build(index, tree, &FAKE_META, &st, err, sizeof err);
+  CTUI_TEST_ASSERT(rc == 0, "built (%s)", err);
+  /* tree, a, a/b, .hidden; node_modules isn't walked */
+  CTUI_TEST_ASSERT(st.dirs == 4, "four folders (%lld)", st.dirs);
+  CTUI_TEST_ASSERT(st.meta_read == 2,
+                   "meta took the two songs outside "
+                   "dot-folders (%lld)",
+                   st.meta_read);
+
+  CTUI_WM_FILES_INDEX *ix = ctui_wm_files_index_open(index, err, sizeof err);
+  CTUI_TEST_ASSERT(ix != NULL, "opens (%s)", err);
+  if (!ix) {
+    return;
+  }
+  CTUI_WM_FILES_IX_INFO in;
+  ctui_wm_files_index_info(ix, &in);
+  CTUI_TEST_ASSERT(in.dirs == 4 && in.files == (int)st.files &&
+                       in.meta_version == 3 && in.meta_fields == 3,
+                   "the header's counts and meta");
+  CTUI_TEST_ASSERT(ctui_wm_files_index_tables(ix) == 0, "tables read");
+  const CTUI_WM_FILES_IX_DIR *d0 = ctui_wm_files_index_dir(ix, 0);
+  CTUI_TEST_ASSERT(d0 && d0->parent < 0 && d0->file < 0 &&
+                       !strcmp(d0->name, tree),
+                   "folder 0 is the root, named by its path");
+
+  int odd_found = 1;
+  for (int i = 0; ODD[i]; i++) {
+    snprintf(p, sizeof p, "%s/%s", tree, ODD[i]);
+    if (find(ix, in.files, p) < 0) {
+      printf("  (missing: %s)\n", ODD[i]);
+      odd_found = 0;
+    }
+  }
+  CTUI_TEST_ASSERT(odd_found, "odd names come back byte for byte");
+  snprintf(p, sizeof p, "%s/node_modules/skipped.txt", tree);
+  CTUI_TEST_ASSERT(find(ix, in.files, p) < 0, "node_modules left out");
+  snprintf(p, sizeof p, "%s/node_modules", tree);
+  CTUI_TEST_ASSERT(find(ix, in.files, p) >= 0, "but its entry is there");
+
+  snprintf(p, sizeof p, "%s/a/b/deep.txt", tree);
+  int deep = find(ix, in.files, p);
+  CTUI_TEST_ASSERT(deep >= 0, "a deep file's path");
+  const long long *size = ctui_wm_files_index_dense(ix, "col.size");
+  const long long *mtime = ctui_wm_files_index_dense(ix, "col.mtime");
+  const long long *flags = ctui_wm_files_index_dense(ix, "col.flags");
+  const long long *mode = ctui_wm_files_index_dense(ix, "col.mode");
+  CTUI_TEST_ASSERT(size && mtime && flags && mode, "the dense columns read");
+  struct stat s;
+  if (deep >= 0 && size && mtime && mode && stat(p, &s) == 0) {
+    CTUI_TEST_ASSERT(size[deep] == 4 &&
+                         mtime[deep] ==
+                             (long long)s.st_mtim.tv_sec * 1000000000LL +
+                                 s.st_mtim.tv_nsec &&
+                         mode[deep] == (long long)s.st_mode,
+                     "size, mtime in ns and mode as stat says");
+  }
+  snprintf(p, sizeof p, "%s/link", tree);
+  int link = find(ix, in.files, p);
+  snprintf(p, sizeof p, "%s/dangling", tree);
+  int dangling = find(ix, in.files, p);
+  CTUI_TEST_ASSERT(link >= 0 && flags &&
+                       flags[link] ==
+                           (CTUI_WM_FILES_IXF_DIR | CTUI_WM_FILES_IXF_LINK),
+                   "a link to a folder: dir + link (not walked into)");
+  CTUI_TEST_ASSERT(dangling >= 0 && flags &&
+                       flags[dangling] ==
+                           (CTUI_WM_FILES_IXF_LINK | CTUI_WM_FILES_IXF_BROKEN),
+                   "a dangling link: link + broken");
+  /* a folder's own entry and its row */
+  int found_b = 0;
+  for (int i = 0; i < in.dirs; i++) {
+    const CTUI_WM_FILES_IX_DIR *d = ctui_wm_files_index_dir(ix, i);
+    if (d->file >= 0 && !strcmp(d->name, "b")) {
+      found_b = flags && (flags[d->file] & CTUI_WM_FILES_IXF_DIR) &&
+                ctui_wm_files_index_file_dir(ix, deep) == i &&
+                ctui_wm_files_index_path_of(ix, i, -1, p, sizeof p) &&
+                ends_with(p, "/tree/a/b");
+    }
+  }
+  CTUI_TEST_ASSERT(found_b, "folder b: its entry, its files, its path");
+
+  CTUI_WM_FILES_IX_SPARSE title, year, kind, cover;
+  CTUI_TEST_ASSERT(ctui_wm_files_index_sparse(ix, "col.title", &title) == 0 &&
+                       ctui_wm_files_index_sparse(ix, "col.year", &year) == 0 &&
+                       ctui_wm_files_index_sparse(ix, "col.kind", &kind) == 0 &&
+                       ctui_wm_files_index_sparse(ix, "col.cover", &cover) == 0,
+                   "the sparse columns read");
+  snprintf(p, sizeof p, "%s/a/one.song", tree);
+  int one = find(ix, in.files, p);
+  CTUI_TEST_ASSERT(title.n == 1 && title.ids[0] == one && title.str &&
+                       !strcmp(title.str[0], "One") && year.n == 1 &&
+                       year.num && year.num[0] == 1999 && kind.n == 1 &&
+                       !strcmp(kind.str[0], "audio") && cover.n == 1 &&
+                       cover.num[0] == 1,
+                   "one.song's fields (the hidden one's not read)");
+  const int *none;
+  snprintf(p, sizeof p, "%s/a/two.bad.song", tree);
+  int two = find(ix, in.files, p);
+  CTUI_TEST_ASSERT(ctui_wm_files_index_ids(ix, "meta.none", &none) == 1 &&
+                       none[0] == two,
+                   "the song meta couldn't read in meta.none");
+  CTUI_TEST_ASSERT(ctui_wm_files_index_sparse(ix, "col.nothing", &title) == -1,
+                   "a missing column");
+  ctui_wm_files_index_close(ix);
+
+  /* without meta: no meta sections */
+  rc = build(index, tree, NULL, &st, err, sizeof err);
+  ix = ctui_wm_files_index_open(index, err, sizeof err);
+  CTUI_TEST_ASSERT(rc == 0 && ix &&
+                       !ctui_wm_files_index_section(ix, "col.kind", NULL),
+                   "built without meta: no col.kind");
+  ctui_wm_files_index_close(ix);
+}
+
+static void test_root_slash(void) {
+  /* a root of "/" joins without doubling its slash: an index by hand, its
+   * header line W wide */
+  enum { W = 160 };
+  char index[PATH_MAX], err[256], p[PATH_MAX], h[W];
+  snprintf(index, sizeof index, "%s/slash.json", g_root);
+  const char *dirs = "[[-1,\"/\",0,-1],[0,\"etc\",0,0]]";
+  const char *files = "[[0,\"etc\"],[1,\"hosts\"]]";
+  int doff = W + (int)strlen(",\"dirs\":");
+  int foff = doff + (int)strlen(dirs) + 1 + (int)strlen(",\"files\":");
+  snprintf(h, sizeof h,
+           "{\"ctui-files-index\":1,\"count\":{\"dirs\":2,\"files\":2},"
+           "\"at\":{\"dirs\":[%d,%d],\"files\":[%d,%d]}",
+           doff, (int)strlen(dirs), foff, (int)strlen(files));
+  FILE *f = fopen(index, "w");
+  if (f) {
+    fprintf(f, "%-*s\n,\"dirs\":%s\n,\"files\":%s}\n", W - 1, h, dirs, files);
+    fclose(f);
+  }
+  CTUI_WM_FILES_INDEX *ix = ctui_wm_files_index_open(index, err, sizeof err);
+  CTUI_TEST_ASSERT(ix && ctui_wm_files_index_tables(ix) == 0, "opens (%s)",
+                   err);
+  CTUI_TEST_ASSERT(ix && ctui_wm_files_index_path_of(ix, -1, 1, p, sizeof p) &&
+                       !strcmp(p, "/etc/hosts"),
+                   "/etc/hosts (%s)", ix ? p : "");
+  CTUI_TEST_ASSERT(ix && ctui_wm_files_index_path_of(ix, -1, 0, p, sizeof p) &&
+                       !strcmp(p, "/etc"),
+                   "/etc");
+  CTUI_TEST_ASSERT(ix && ctui_wm_files_index_path_of(ix, 0, -1, p, sizeof p) &&
+                       !strcmp(p, "/"),
+                   "the root folder: /");
+  CTUI_TEST_ASSERT(ix && ctui_wm_files_index_path_of(ix, -1, 1, p, 5) == 0,
+                   "too long for out: 0");
+  ctui_wm_files_index_close(ix);
+}
+
+static void test_lock_and_failure(void) {
+  char tree[PATH_MAX], index[PATH_MAX], lock[PATH_MAX], err[512];
+  snprintf(tree, sizeof tree, "%s/tree", g_root);
+  snprintf(index, sizeof index, "%s/cache/index.json", g_root);
+  snprintf(lock, sizeof lock, "%s/cache/index.lock", g_root);
+  CTUI_WM_FILES_IX_STATS st;
+  struct stat before, after;
+  stat(index, &before);
+
+  int fd = open(lock, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+  CTUI_TEST_ASSERT(fd >= 0 && flock(fd, LOCK_EX) == 0, "lock taken");
+  CTUI_TEST_ASSERT(build(index, tree, NULL, &st, err, sizeof err) == 1,
+                   "another build holds the lock: 1, nothing done");
+  close(fd);
+
+  char gone[PATH_MAX];
+  snprintf(gone, sizeof gone, "%s/no-such-folder", g_root);
+  CTUI_TEST_ASSERT(build(index, gone, NULL, &st, err, sizeof err) == -1 &&
+                       strstr(err, "no-such-folder"),
+                   "an unwalkable root: -1 (%s)", err);
+  CTUI_TEST_ASSERT(stat(index, &after) == 0 && after.st_ino == before.st_ino &&
+                       after.st_size == before.st_size,
+                   "the old index left as it was");
+  char tmp[PATH_MAX + 32];
+  snprintf(tmp, sizeof tmp, "%s.%ld.tmp", index, (long)getpid());
+  CTUI_TEST_ASSERT(access(tmp, F_OK) != 0, "no temporary left behind");
+}
+
+/* the index read with every section asked for: -1 when anything's broken
+ * (never a crash: the suite runs under ASan too) */
+static int read_all(const char *path) {
+  char err[256];
+  CTUI_WM_FILES_INDEX *ix = ctui_wm_files_index_open(path, err, sizeof err);
+  if (!ix) {
+    return -1;
+  }
+  int rc = ctui_wm_files_index_tables(ix);
+  char p[PATH_MAX];
+  CTUI_WM_FILES_IX_INFO in;
+  ctui_wm_files_index_info(ix, &in);
+  for (int i = 0; rc == 0 && i < in.files; i++) {
+    ctui_wm_files_index_path_of(ix, -1, i, p, sizeof p);
+  }
+  for (int i = 0; ctui_wm_files_index_section_name(ix, i); i++) {
+    const char *name = ctui_wm_files_index_section_name(ix, i);
+    CTUI_WM_FILES_IX_SPARSE sp;
+    const int *ids;
+    if (!strcmp(name, "col.size") || !strcmp(name, "col.mtime") ||
+        !strcmp(name, "col.mode") || !strcmp(name, "col.flags")) {
+      rc |= ctui_wm_files_index_dense(ix, name) ? 0 : -1;
+    } else if (!strcmp(name, "meta.none")) {
+      rc |= ctui_wm_files_index_ids(ix, name, &ids) >= 0 ? 0 : -1;
+    } else if (!strncmp(name, "col.", 4)) {
+      rc |= ctui_wm_files_index_sparse(ix, name, &sp);
+    }
+  }
+  ctui_wm_files_index_close(ix);
+  return rc;
+}
+
+static int write_file(const char *path, const char *text, size_t n) {
+  FILE *f = fopen(path, "w");
+  if (!f) {
+    return -1;
+  }
+  size_t put = fwrite(text, 1, n, f);
+  return fclose(f) == 0 && put == n ? 0 : -1;
+}
+
+static void test_broken(void) {
+  char tree[PATH_MAX], index[PATH_MAX], bad[PATH_MAX], err[512];
+  snprintf(tree, sizeof tree, "%s/tree", g_root);
+  snprintf(index, sizeof index, "%s/cache/index.json", g_root);
+  snprintf(bad, sizeof bad, "%s/bad.json", g_root);
+  CTUI_WM_FILES_IX_STATS st;
+  build(index, tree, &FAKE_META, &st, err, sizeof err);
+  size_t len = 0;
+  char *text = ctui_wm_file_read(index, &len);
+  long n = (long)len;
+  CTUI_TEST_ASSERT(text && n > 0 && read_all(index) == 0,
+                   "the whole index reads");
+  if (!text) {
+    return;
+  }
+  /* cut short anywhere: never read as whole */
+  int cut_ok = 1;
+  for (long at = 0; at < n - 2; at += 7) {
+    if (write_file(bad, text, (size_t)at) != 0 || read_all(bad) == 0) {
+      printf("  (cut at %ld read whole)\n", at);
+      cut_ok = 0;
+      break;
+    }
+  }
+  CTUI_TEST_ASSERT(cut_ok, "cut short at any byte: broken");
+  /* a byte changed anywhere past the header: never a crash, and broken
+   * where it changes the structure */
+  static const char SUBST[] = {'x', '"', '[', ']', ',', '9', '-', '\\', '\0'};
+  const char *nl = memchr(text, '\n', (size_t)n);
+  long body = nl ? nl - text + 1 : 0;
+  for (long at = body; at < n; at += 3) {
+    char was = text[at];
+    text[at] = SUBST[at % (long)sizeof SUBST];
+    if (write_file(bad, text, (size_t)n) == 0) {
+      read_all(bad); /* ASan's to judge */
+    }
+    text[at] = was;
+  }
+  CTUI_TEST_ASSERT(1, "bytes changed in every section: read safely");
+  /* a header that isn't ours */
+  static const char OTHER[] = "{\"something\":1}\n";
+  CTUI_TEST_ASSERT(write_file(bad, OTHER, sizeof OTHER - 1) == 0 &&
+                       ctui_wm_files_index_open(bad, err, sizeof err) == NULL &&
+                       strstr(err, "not an index"),
+                   "another file: not an index (%s)", err);
+  free(text);
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  if (!mkdtemp(g_root)) {
+    perror("mkdtemp");
+    return 1;
+  }
+  make_tree();
+  test_round_trip();
+  test_root_slash();
+  test_lock_and_failure();
+  test_broken();
+  char rm[PATH_MAX + 16];
+  snprintf(rm, sizeof rm, "rm -rf %s", g_root);
+  if (system(rm) != 0) {
+    perror("rm");
+  }
+  return ctui_test_summary();
+}

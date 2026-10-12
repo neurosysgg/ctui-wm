@@ -7,6 +7,7 @@
 #include "query/query.h"
 
 #include <stdio.h>
+#include <sys/stat.h>
 
 /* ctui-files' search (notes/files-search.md f1): a walk below a folder,
  * each entry matched against a query over fields.h's fields. A command
@@ -33,6 +34,13 @@ typedef struct {
   /* now and then (every 64 folders, or progress_ms), and at the end */
   void (*progress)(void *ud, const CTUI_WM_FILES_WALK_STATS *st);
   int progress_ms; /* 0: by folders only */
+  /* optional: each folder as it's opened, before its entries -- rel its
+   * path from the start ("" the start itself), id its place in the walk
+   * (0 the start; one counted for every folder queued, so an unreadable
+   * one takes an id it's never called with), parent the id of the folder
+   * holding it (-1 for the start), st its fstat. Nonzero stops the walk */
+  int (*folder)(void *ud, const char *rel, int id, int parent,
+                const struct stat *st);
   void *ud;
 } CTUI_WM_FILES_WALK;
 

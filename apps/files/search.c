@@ -45,23 +45,31 @@ static int has_component(const char *path, const char *name) {
 
 typedef struct {
   char **v;
+  int *parent; /* the folder that queued each */
   size_t head, n, cap;
 } QUEUE;
 
-static int queue_push(QUEUE *q, const char *rel) {
+static int queue_push(QUEUE *q, const char *rel, int parent) {
   if (q->n == q->cap) {
     size_t cap = q->cap ? q->cap * 2 : 64;
     char **grown = realloc(q->v, cap * sizeof *grown);
-    if (!grown) {
+    if (grown) {
+      q->v = grown;
+    }
+    int *grown_parent = realloc(q->parent, cap * sizeof *grown_parent);
+    if (grown_parent) {
+      q->parent = grown_parent;
+    }
+    if (!grown || !grown_parent) {
       return -1;
     }
-    q->v = grown;
     q->cap = cap;
   }
   q->v[q->n] = strdup(rel);
   if (!q->v[q->n]) {
     return -1;
   }
+  q->parent[q->n] = parent;
   q->n++;
   return 0;
 }
@@ -85,10 +93,11 @@ int ctui_wm_files_walk(const char *root, const CTUI_QUERY *q,
     pruned[i] = !has_component(root, PRUNED[i]);
   }
   QUEUE queue = {0};
-  int rc = queue_push(&queue, "") == 0 ? 0 : -1;
+  int rc = queue_push(&queue, "", -1) == 0 ? 0 : -1;
   long long last = now_ms();
   char rel[PATH_MAX];
   while (rc == 0 && queue.head < queue.n) {
+    int id = (int)queue.head;
     char *folder = queue.v[queue.head];
     queue.v[queue.head++] = NULL;
     int fd = folder[0] ? openat(rootfd, folder,
@@ -104,6 +113,11 @@ int ctui_wm_files_walk(const char *root, const CTUI_QUERY *q,
       continue;
     }
     st->folders++;
+    struct stat fst;
+    if (w->folder && fstat(dirfd(d), &fst) == 0 &&
+        w->folder(w->ud, folder, id, queue.parent[id], &fst)) {
+      rc = 1;
+    }
     struct dirent *de;
     while (rc == 0 && (de = readdir(d)) != NULL) {
       const char *name = de->d_name;
@@ -127,7 +141,7 @@ int ctui_wm_files_walk(const char *root, const CTUI_QUERY *q,
         }
         struct stat dst;
         if (!skip && fstatat(fd, name, &dst, AT_SYMLINK_NOFOLLOW) == 0 &&
-            dst.st_dev == rst.st_dev && queue_push(&queue, rel) != 0) {
+            dst.st_dev == rst.st_dev && queue_push(&queue, rel, id) != 0) {
           rc = -1;
           errno = ENOMEM;
         }
@@ -152,6 +166,7 @@ int ctui_wm_files_walk(const char *root, const CTUI_QUERY *q,
     free(queue.v[i]);
   }
   free(queue.v);
+  free(queue.parent);
   close(rootfd);
   if (w->progress) {
     w->progress(w->ud, st);

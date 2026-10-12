@@ -212,6 +212,28 @@ new keys may be added, none renamed. The exit status is
 grep's: 0 found, 1 nothing, 2 an error (a query's mistake says its
 column on stderr).
 
+### The index
+
+`ctui-files --index-rebuild [DIR...]` writes every entry below the
+folders given (default: the ones indexed last time, else `$HOME`) into
+`~/.cache/ctui-files/index.json` (`$XDG_CACHE_HOME`): names, folders,
+sizes, dates, modes, and meta's fields for the files outside
+dot-folders (through the fields cache above). Hidden entries are in;
+`node_modules` and `.git` aren't. `--no-meta` leaves the fields out,
+`--no-cache` reads every file's. `ctui-files --index-info` says what's
+in it and how long reading each part takes.
+
+```sh
+ctui-files --index-rebuild ~ /run/media/me/drive
+ctui-files --index-info
+jq '.dirs[] | select(.[0] == -1) | .[1]' ~/.cache/ctui-files/index.json  # the roots
+```
+
+Searches don't use it yet (notes/files-search.md f6). It's JSON in
+sections (the first line says where each starts), rewritten whole by a
+rebuild: a new file beside the old one, read back and checked, then
+renamed over it; two rebuilds at once: the second says so and stops.
+
 ## Filtering
 
 The filter (ctrl+f) takes a query over the folder's entries; plain words

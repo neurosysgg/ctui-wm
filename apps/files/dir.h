@@ -21,6 +21,7 @@ typedef struct {
                * reload through ctui_wm_files_marks_carry()) */
   long long size;
   time_t mtime;
+  long mtime_nsec; /* the nanoseconds past mtime */
   mode_t mode;
   /* a search result's extra columns (its fields as texts, \x1f between),
    * owned like name; NULL: none */

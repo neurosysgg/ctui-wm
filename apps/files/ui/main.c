@@ -49,6 +49,8 @@ static void usage(FILE *f) {
           "--help)\n"
           "       ctui-files --fields\n"
           "       ctui-files --meta FILE...\n"
+          "       ctui-files --index-rebuild [DIR...]  (--help)\n"
+          "       ctui-files --index-info\n"
           "A file manager: the directory (default: the current one) as a "
           "table,\na preview of the selection, places on the left; a "
           "FILE opens its folder\nwith it selected. See docs/files.md.\n");
@@ -172,6 +174,12 @@ int main(int argc, char **argv) {
   }
   if (argc == 2 && !strcmp(argv[1], "--fields")) {
     return ctui_wm_files_fields_main(stdout, stderr);
+  }
+  if (argc > 1 && !strcmp(argv[1], "--index-rebuild")) {
+    return ctui_wm_files_index_rebuild_main(argc - 1, argv + 1, stdout, stderr);
+  }
+  if (argc == 2 && !strcmp(argv[1], "--index-info")) {
+    return ctui_wm_files_index_info_main(stdout, stderr);
   }
   if (ctui_wm_appshell_init(&ui->sh, "files", &argc, argv) != 0) {
     return 2;

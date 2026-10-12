@@ -89,7 +89,8 @@ cache (a warm search over the drive 23 s -> 1.2 s). Session 203:
 plugins/meta.so missing from `make install` (the user's report: the
 media fields didn't show) fixed and said when missing; f2-f4 committed;
 f5 -- the search form (`F`), saved searches in the side panel, the
-search in the chooser.
+search in the chooser. Session 204: f6's step 1 -- the index's format, writer and
+reader (`ctui-files --index-rebuild`, `--index-info`).
 
 ## Next
 
@@ -102,8 +103,11 @@ next bumps its ctui. f2-f4 are tried
 and committed (2257ea7). Then **f6** (an index of our own): its three risks
 settled with the user in session 203 (notes/files-search.md "The risks,
 settled": a change file read with the index, rebuilds next to it then a
-rename, never from `--search`, no /tmp); ready to start with its first
-step, the format, its writer and the reader. Small
+rename, never from `--search`, no /tmp). Step 1, the format, its writer
+and the reader: built in session 204, not committed (the user hasn't
+asked); next, step 2: the planner -- `--search` answered from the index
+over its sections (notes/files-search.md "Step 1 built" lists what it
+left for later). Small
 leftovers from f3/f4 (notes/files-search.md): WOFF2 not read; `.otf`'s MIME tie in mime.c; typing names by globs2 is half a
 warm search's time.
 

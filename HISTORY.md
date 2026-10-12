@@ -1914,6 +1914,25 @@ Estimate: a session each.
 
 ## Session log
 
+Session 204 (2026-10-12): **rich search f6, step 1** -- the index's
+format, its writer and its reader (notes/files-search.md "Step 1 built"):
+- apps/files/fileindex.c: `~/.cache/ctui-files/index.json`, sections
+  jumped to through the header's offsets, written beside the old one,
+  read back, renamed over it under `index.lock`; mmap'd and parsed a
+  section at a time by its own scalar reader (names decoded into one
+  buffer, columns into arrays). `ctui-files --index-rebuild [DIR...]`,
+  `--index-info`; docs/files.md "The index". Searches don't use it yet.
+- The search's walk got a `folder` hook (id, parent, fstat), and
+  `CTUI_WM_FILE` an `mtime_nsec`.
+- Home + the drive: 1.24M entries, 88.9 MB, a warm rebuild 3.2 s, the
+  tables back in 44 ms, a column 7-15 ms.
+- tests/files_index_test.c (35), tools/fuzz/fileindex.c: its first run
+  "found" 4178 crashes that were its own -fork workers cutting a shared
+  scratch file under each other's map (a file each now; the real index
+  is only ever renamed over); then 5 min clean. A file cut just before
+  its closing brace read as whole: the reader now wants the brace after
+  the last section.
+
 Session 203 (2026-10-12): the user tried f2-f4 live: "ctui-files
 --fields only returns the normal ones". **`make install` never installed
 plugins/meta.so** (f2 added the plugin, not its install line); without it

@@ -161,6 +161,7 @@ int ctui_wm_files_stat_at(int dirfd, const char *name, CTUI_WM_FILE *f) {
   f->exec = S_ISREG(st.st_mode) && (st.st_mode & 0111);
   f->size = (long long)st.st_size;
   f->mtime = st.st_mtime;
+  f->mtime_nsec = st.st_mtim.tv_nsec;
   f->mode = st.st_mode;
   return 0;
 }

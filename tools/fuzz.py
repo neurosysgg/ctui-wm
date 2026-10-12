@@ -67,7 +67,9 @@ taken out: nothing may land beside the folder), meta (plugins/meta's
 readers: ID3v2/v1, MPEG frames, FLAC, Ogg, MP4, WAV/AIFF, APE and a
 picture's size, videos, notes' front matter, PDFs, fonts, office
 documents, torrents; text checked as UTF-8), jsonrec (ctui's record
-reader against json.c's parser, ctui-files' fields cache read from it).
+reader against json.c's parser, ctui-files' fields cache read from it),
+fileindex (ctui-files' index: its sections' values laid out as an index,
+then the input as the file itself).
 """
 import argparse
 import concurrent.futures
@@ -132,6 +134,18 @@ def seeds(name):
                 b'{"size":99999999999999999999,"gain":-0.0,"path":"\\/\\n"}',
                 b'{"path":"/","size":0,"mtime_ns":0,"kind":"x","title":5}\n'
                 b'junk\n{"path":"/","size":0,"mtime_ns":0}']
+    if name == "fileindex":
+        # counts (dirs, files), then dirs, files, col.size, col.title,
+        # meta.none: what ctui-files writes, and its strings' corners
+        return [j(b"\x02\x03", '[[-1,"/r",5,-1],\n[0,"a",6,0]]',
+                  '[[0,"a"],\n[1,"b \\"q\\" \\udcff"],\n[0,"\u00fc"]]',
+                  "[1,2,\n3]", '{"ids":[0,2],\n"vals":["T","\\ud83d\\ude00"]}',
+                  "[1]"),
+                j(b"\x01\x01", '[[-1,"/",0,-1]]', '[[0,"x"]]', "[-5]",
+                  '{"ids":[0],"vals":[7]}', "[]"),
+                j(b"\x02\x02", '[[-1,"/r",0,-1],[1,"a",0,0]]',
+                  '[[0,"a"],[0,"a"]]', "[1,99999999999999999999]",
+                  '{"vals":[],"ids":[]}', "[0,0]")]
     if name == "query":
         recs = ["Speak to Me.flac\tPink Floyd\t1973", "Dir\t\t0",
                 "ΣΟΦΙΑ.mp3\tBand\t2001", "x.tar.gz\tÄrger\t-5",

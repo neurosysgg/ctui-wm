@@ -1,0 +1,108 @@
+/* ctui-files' index reader (apps/files/fileindex.c): the input cut at NULs
+ * into the sections' values -- dirs, files, a dense column, a sparse one,
+ * an id list -- and laid out as an index around them (a header whose
+ * offsets fit, its counts from the input's first part), then every
+ * section asked for and every path built; then the input whole as the
+ * file, its header from the fuzzer too. Nothing may read past a section,
+ * and a path never outgrows its buffer. */
+#include "fuzz.h"
+
+#include "files/fileindex.h"
+
+#include <limits.h>
+#include <stdio.h>
+#include <unistd.h>
+
+static void read_all(const char *path) {
+  char err[256];
+  CTUI_WM_FILES_INDEX *ix = ctui_wm_files_index_open(path, err, sizeof err);
+  if (!ix) {
+    return;
+  }
+  CTUI_WM_FILES_IX_INFO in;
+  ctui_wm_files_index_info(ix, &in);
+  if (ctui_wm_files_index_tables(ix) == 0) {
+    char p[PATH_MAX];
+    for (int i = 0; i < in.files; i++) {
+      size_t n = ctui_wm_files_index_path_of(ix, -1, i, p, sizeof p);
+      FUZZ_CHECK(n < sizeof p && strlen(p) == (n ? n : strlen(p)),
+                 "a path's length");
+      FUZZ_CHECK(ctui_wm_files_index_name(ix, i) != NULL, "a file's name");
+    }
+    for (int i = 0; i < in.dirs; i++) {
+      const CTUI_WM_FILES_IX_DIR *d = ctui_wm_files_index_dir(ix, i);
+      FUZZ_CHECK(d && d->parent < i, "a folder after its parent");
+      ctui_wm_files_index_path_of(ix, i, -1, p, sizeof p);
+    }
+  }
+  for (int i = 0; ctui_wm_files_index_section_name(ix, i); i++) {
+    const char *name = ctui_wm_files_index_section_name(ix, i);
+    CTUI_WM_FILES_IX_SPARSE sp;
+    const int *ids;
+    if (!strcmp(name, "col.size")) {
+      ctui_wm_files_index_dense(ix, name);
+    } else if (!strcmp(name, "meta.none")) {
+      int n = ctui_wm_files_index_ids(ix, name, &ids);
+      for (int k = 1; k < n; k++) {
+        FUZZ_CHECK(ids[k - 1] < ids[k] && ids[k] < in.files, "ids ascending");
+      }
+    } else if (!strcmp(name, "col.title") &&
+               ctui_wm_files_index_sparse(ix, name, &sp) == 0) {
+      for (int k = 0; k < sp.n; k++) {
+        FUZZ_CHECK(sp.ids[k] < in.files && (sp.num || sp.str[k]),
+                   "a sparse value");
+      }
+    }
+  }
+  ctui_wm_files_index_close(ix);
+}
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
+  enum { N = 6 };
+  char *part[N];
+  fuzz_split(data, size, part, N);
+  static const char *const NAMES[] = {"dirs", "files", "col.size", "col.title",
+                                      "meta.none"};
+  int dirs = part[0][0] ? (unsigned char)part[0][0] % 16 : 0;
+  int files = part[0][0] && part[0][1] ? (unsigned char)part[0][1] % 32 : 0;
+  /* the header W wide, then ,"name":VALUE\n for each */
+  enum { W = 512 };
+  char head[W];
+  int at = W, n = snprintf(head, sizeof head,
+                           "{\"ctui-files-index\":1,\"count\":{\"dirs\":%d,"
+                           "\"files\":%d},\"at\":{",
+                           dirs, files);
+  for (int i = 0; i < 5; i++) {
+    at += (int)strlen(NAMES[i]) + 4;
+    n += snprintf(head + n, sizeof head - (size_t)n, "%s\"%s\":[%d,%zu]",
+                  i ? "," : "", NAMES[i], at, strlen(part[i + 1]));
+    at += (int)strlen(part[i + 1]) + 1;
+  }
+  snprintf(head + n, sizeof head - (size_t)n, "}");
+  /* a file per process: -fork's workers share the folder, and one cutting
+   * the file under another's map is a SIGBUS (the real index is replaced
+   * by a rename, never cut) */
+  char file[64];
+  snprintf(file, sizeof file, "fuzz-index.%ld.json", (long)getpid());
+  FILE *f = fopen(file, "w");
+  if (f) {
+    fprintf(f, "%-*s\n", W - 1, head);
+    for (int i = 0; i < 5; i++) {
+      fprintf(f, ",\"%s\":%s\n", NAMES[i], part[i + 1]);
+    }
+    fputs("}\n", f);
+    fclose(f);
+    read_all(file);
+  }
+  for (int i = 0; i < N; i++) {
+    free(part[i]);
+  }
+  /* the input as the file itself */
+  f = fopen(file, "w");
+  if (f) {
+    fwrite(data, 1, size, f);
+    fclose(f);
+    read_all(file);
+  }
+  return 0;
+}

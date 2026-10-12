@@ -738,6 +738,56 @@ questions answered):
 - Robustness throughout: a fuzz target on the reader, a broken index
   rebuilt.
 
+**Step 1 built** (session 204): apps/files/fileindex.c, the writer and
+the mmap reader; `ctui-files --index-rebuild [DIR...]` and
+`--index-info`; searches don't read it yet (step 2).
+- The layout as planned, with what building it settled:
+  - The header's first line: `{"ctui-files-index":1,"built":T,"meta":
+    {"version":V,"fields":N},"count":{"dirs":D,"files":F},"at":{...}`,
+    padded to its longest (every offset as 19 digits) so it's written
+    last, over the room left for it.
+  - `dirs` rows are `[parent,"name",mtime_ns,file]`: `file` the
+    folder's own entry in `files` (-1 for a root, whose name is its
+    path). `files` rows `[dir,"name"]`, every entry, folders too.
+  - Dense: `col.size`, `col.mtime` (ns: the fields cache's key),
+    `col.mode`, `col.flags` (dir 1, link 2, broken 4, exec 8: a link's
+    mode is its target's). Sparse: `col.kind` and a `col.<field>` per
+    meta field. `meta.none`: the files meta took and couldn't read.
+  - Strings: UTF-8 as it is (a name search can scan the bytes), a byte
+    that isn't UTF-8 as `\udcXX` (Python's surrogateescape: names are
+    bytes); jq shows those as U+FFFD.
+  - Everything's in, hidden entries too; node_modules and .git aren't
+    (the walk's rule). Meta's fields only outside dot-folders (~/.cache's
+    thumbnails would be most of the reads): a `--hidden` query on a
+    meta field reads those files itself (step 2).
+- The walk is the search's own (a `folder` hook added: each folder's id,
+  parent and fstat, in queue order); a folder's entry is matched to its
+  row by the order the walk queues them.
+- Written to `index.json.PID.tmp` beside it, fsync'd, read back whole
+  (every section, every name and folder against what went in), renamed
+  over; `index.lock` flock'd for the whole build (a second build: exit
+  1, "another rebuild is under way"). The change file waits for step 3.
+- The reader refuses rather than guesses: a section's ids ascending and
+  in range, a folder after its parent, a folder's name its entry's, the
+  closing brace after the last section (a file cut short can hold every
+  section yet), counts as the header says. tests/files_index_test.c
+  (35: odd names byte for byte, links, a root of `/`, the lock, a failed
+  build keeping the old index, the file cut at every 7th byte and a
+  byte changed at every 3rd), tools/fuzz/fileindex.c (its seeds laid out
+  as an index; 5 min, 0 crashes after the workers got a file each).
+- **Measured** (home + the drive: 88 896 folders, 1 238 220 entries,
+  65 466 meta files; warm):
+  | | |
+  |---|---|
+  | file | 88.9 MB (83.8 without meta): files 42.5, col.mtime 24.6, col.mode 7.5, col.size 6.3, dirs 4.3, flags 2.5, meta ~6 |
+  | rebuild | walk 2.3 s (3.2 with meta through the fields cache), write 0.4 s, check 0.1 s; the first, cold: walk 15 s |
+  | reading | dirs + files 44 ms; a dense column 7-15 ms; a meta column 0-1 ms |
+- Left for later steps: `col.mtime` as 19-digit ns is a quarter of the
+  file (seconds + a nanoseconds column would halve it); the walk stats
+  every entry (2.3 s for 1.24M, where `find` walked the drive alone in
+  0.6 s); a name with an escape in it (`"`, `\`, a control byte, a
+  stray byte) doesn't match a byte scan of the section as typed.
+
 ## Deferred (decision 3)
 
 **Content search**, until something needs it:
