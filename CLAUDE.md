@@ -67,7 +67,10 @@ engine moved to ctui; f0-f5, then f6 an index of our own with arbitrary
 tags; session 197; f0-f1 built in 198: ctui's `src/query/`, ctrl+f, `/` and `ctui-files --search`; f2 in 201, f3-f4 in 202: plugins/meta's providers, the fields cache over ctui's `json/record.h`), `qjs-engine.md` QuickJS-ng taken apart
 (its map, splitting it along boundaries under its MIT notice, SIMD in
 the built-ins vs QuickJS and V8; a repo of its own, q0-q6, nothing
-built, session 199).
+built, session 199), `c-harness.md` the screens in C (a pty harness
+in ctui with a VT parser into `CTUI_CELL`s, condition waits instead of
+sleeps, cases as struct arrays; libtcc weighed and left for a REPL;
+t0-t4, nothing built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
