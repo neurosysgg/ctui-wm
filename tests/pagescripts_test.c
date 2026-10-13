@@ -315,6 +315,16 @@ static int net_http_one(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
       body = FILES[i].body;
     }
   }
+  if (!strcmp(req->url, SITE "/out")) {
+    /* a redirect to the blocked site, asked of the hook as net.c does */
+    char to[256] = "";
+    if (req->hop && req->hop(req->hop_ctx, "https://blocked.example.test/", to,
+                             sizeof to, err, cap) != 0) {
+      return -1;
+    }
+    snprintf(err, cap, "followed");
+    return -1;
+  }
   if (!strcmp(req->url, SITE "/big.js")) {
     type = "text/javascript";
     body = g_big;
@@ -1184,7 +1194,9 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
   snprintf(path, sizeof path, "%s/state/filters2", g_dir);
   FILE *fp = fopen(path, "w");
   if (fp) {
-    fputs("||ads.example.test^\n||blocked.example.test^\n##.ad-box\n", fp);
+    fputs("||ads.example.test^\n||blocked.example.test^\n##.ad-box\n"
+          "$removeparam=ref,domain=www.example.test\n",
+          fp);
     fclose(fp);
   }
   ctui_wm_filter_open(&g_fa, path);
@@ -1209,6 +1221,18 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
                    "a sheet and a picture blocked, never asked, each once in "
                    "the Network with its rule (%d %d %d %d)",
                    g_ads_asked, p->filtered, rows, rules);
+  p->img = &NO_DECODER;
+  const CTUI_WM_PAGE_PIC *sc = ctui_wm_page_standin(p, 0, 40, 20);
+  const unsigned char *px = sc ? sc->rgba : NULL;
+  CTUI_TEST_ASSERT(sc && sc->blocked == 1 && sc->w == 40 && sc->h == 20 &&
+                       px[3] == 255 && px[(1 * 40 + 5) * 4 + 3] == 0 &&
+                       px[(10 * 40 + 20) * 4 + 3] == 255 &&
+                       !ctui_wm_page_picture(p, 0) &&
+                       ctui_wm_page_standin(p, 0, 40, 20)->rgba == px,
+                   "the blocked picture kept as such: a stand-in at its "
+                   "box's pixels (a frame, clear inside, its mark), made "
+                   "once a size; no picture of it to save");
+  p->img = img;
   ctui_wm_page_open(p, "https://blocked.example.test/");
   pump(p, NULL);
   CTUI_TEST_ASSERT(g_ads_asked == 0 && p->shows_blocked &&
@@ -1248,6 +1272,21 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
                            "test%2F") != 0 &&
           g_ads_asked == 1,
       "the link from any other page: refused");
+  ctui_wm_page_open(p, SITE "/out");
+  pump(p, NULL);
+  CTUI_TEST_ASSERT(g_ads_asked == 1 && p->shows_blocked &&
+                       has_line(p, "This page was blocked") &&
+                       has_line(p, SITE "/out redirected to it") &&
+                       p->cur.url &&
+                       !strcmp(p->cur.url, "https://blocked.example.test/"),
+                   "a redirect to a blocked page: not followed, the blocked "
+                   "page at the hop's address, saying who sent it there");
+  ctui_wm_page_open(p,
+                    "about:blocked?go=https%3A%2F%2Fblocked.example.test%2F");
+  pump(p, NULL);
+  CTUI_TEST_ASSERT(g_ads_asked == 2 && !p->shows_blocked &&
+                       has_line(p, "the blocked site's page itself"),
+                   "... and its go-there link: fetched this once");
   ctui_wm_page_set_reader(p, 0);
   ctui_wm_page_open(p, SITE "/hidepage");
   pump(p, NULL);
@@ -1256,6 +1295,27 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
                        p->hidden == 1,
                    "element hiding: over the page's own !important (the "
                    "user's origin)");
+  /* a frame's address cleaned as its top page's: www's rule holds on
+   * static's frame inside www's page, not on static's page alone */
+  CTUI_WM_PAGE fr;
+  for (int framed = 0; framed < 2; framed++) {
+    ctui_wm_page_init(&fr, p->fx);
+    fr.filters = &g_fa;
+    if (framed) {
+      snprintf(fr.party, sizeof fr.party, "example.test");
+      fr.top = strdup(SITE "/");
+    }
+    ctui_wm_page_open(&fr, STATIC "/frame?ref=www&x=1");
+    CTUI_TEST_ASSERT(fr.want &&
+                         !strcmp(fr.want, framed ? STATIC "/frame?x=1"
+                                                 : STATIC "/frame?ref=www&x=1"),
+                     "a frame's $removeparam judged by its top page (the "
+                     "same address as a page of its own: kept) %d",
+                     framed);
+    ctui_wm_page_stop(&fr);
+    ctui_wm_page_free(&fr);
+  }
+
   /* the blocked page's "Trust this site" (the app's hook; by site: all
    * of example.test from now on) */
   g_trust_path = path;
@@ -1266,7 +1326,7 @@ static void test_filtered_fetches(CTUI_WM_PAGE *p) {
   ctui_wm_page_open(p, "about:blocked?trust=https%3A%2F%2Fblocked.example."
                        "test%2F");
   pump(p, NULL);
-  CTUI_TEST_ASSERT(offered && g_ads_asked == 2 && !p->shows_blocked &&
+  CTUI_TEST_ASSERT(offered && g_ads_asked == 3 && !p->shows_blocked &&
                        has_line(p, "the blocked site's page itself") &&
                        ctui_wm_filter_trusted(ctui_wm_filter_app(&g_fa),
                                               "https://blocked.example."
@@ -1566,13 +1626,13 @@ static void test_dom(CTUI_WM_PAGE *p) {
   int t = 0;
   ctui_wm_scripts_slot_tick(&slot, p, 1LL << 41, &t);
   show(p);
-  CTUI_TEST_ASSERT(has_line(p, "w 640 true false io true 1 ro 640"),
-                   "the viewport as @media sees it; everything intersects; "
-                   "a size told at the start");
+  CTUI_TEST_ASSERT(has_line(p, "w 600 true false io true 1 ro 600"),
+                   "the viewport as @media sees it, in 100 px steps; "
+                   "everything intersects; a size told at the start");
   ctui_wm_markup_set_viewport(120, 25, 0);
   ctui_wm_scripts_slot_resized(&slot);
   show(p);
-  CTUI_TEST_ASSERT(has_line(p, "resize 960 mq false ro 960"),
+  CTUI_TEST_ASSERT(has_line(p, "resize 900 mq false ro 900"),
                    "resized: the window told, the query that changed, the "
                    "ResizeObserver");
   ctui_wm_markup_set_viewport(80, 25, 0);
@@ -1773,12 +1833,18 @@ static void test_libraries(CTUI_WM_PAGE *p) {
       " sh.compareDocumentPosition(sh));"
       "sh.insertAdjacentElement('afterend', document.createElement('hr'));"
       "r.push(sh.nextSibling.localName, getComputedStyle(sh).width,"
-      " typeof performance.now(), typeof PerformanceObserver, navigator.platform);"
+      " typeof performance.now(), typeof PerformanceObserver, navigator.platform,"
+      " navigator.userAgent.startsWith('Mozilla/5.0 (X11; Linux x86_64; rv:'),"
+      " navigator.language, screen.width, screen.height, innerWidth, outerHeight,"
+      " matchMedia('(min-width: 601px)').matches);"
       "document.getElementById('out').textContent = 'layout ' + r.join(' '); }";
   run_on(p, &slot, LAYOUT);
   CTUI_TEST_ASSERT(has_line(p, "layout 0 0 true 1 16 0 4 2 20 10 0 hr auto "
-                               "number function Linux x86_64"),
-                   "shown or not, where nodes stand, the rest");
+                               "number function Linux x86_64 true en-US 1920 "
+                               "1080 600 400 false"),
+                   "shown or not, where nodes stand, the rest; a common "
+                   "Firefox on a common screen, the window in 100 px steps "
+                   "(matchMedia too)");
   static const char MORE[] =
       "{ const r = [], box = document.getElementById('box');"
       /* jQuery's find('> p') */

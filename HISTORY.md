@@ -1914,6 +1914,58 @@ Estimate: a session each.
 
 ## Session log
 
+Session 210 (2026-10-13): **ctui-web's privacy after v1** (the pile's
+next; PLAN.md's item, now notes/web-privacy.md pv7-pv11; docs/web.md
+"Filters", "What pages see of you"). Surveyed first, then the user's
+calls (all as recommended): a Firefox on Linux for the User-Agent, a
+fixed common screen with the window in 100 px steps, the real time zone
+with Accept-Language en, quiet marked stand-ins. Built, in order:
+pv7 -- only a page's requests (`ctui_wm_fetch_as()`, ctui-web's own
+`ctui_wm_web_ask()`) send `CTUI_WM_HTTP_BROWSER` (rv:157, the Gecko of
+the user's Zen; the user said "ESR" -- told) and `Accept-Language:
+en-US,en;q=0.5`, through `CTUI_WM_HTTP_REQ.agent`; the weather, mail,
+feeds, Qobuz and the lists' updates still say `ctui-wm`. A caller's own
+Accept went out beside http.c's `*/*` (fixed: one). The qjs host table's
+`agent`; navigator as Firefox's; `screen` 1920x1080 (or the next common
+size the window wouldn't fit in); scripts.c's `script_media()` puts
+inner/outer sizes, matchMedia and ResizeObserver on 100 px steps. pv8 --
+redirects judged: `CTUI_WM_HTTP_REQ.hop` asked by net.c before each
+redirect is followed (refuse, or rewrite), `ctui_wm_fetch_judged()` with
+the lists held (`ctui_wm_filter_ref()`: the filter refcounted, so a
+worker keeps the one it was judged under while the app reads them anew),
+`CTUI_WM_FETCHED.blocked`; every page fetch through
+`ctui_wm_page_fetch()`; a document stopped so shows the blocked page at
+the hop's address with "(X redirected to it)". fetch_take() didn't hand
+`blocked` over at first (a double free in web_test, fixed in both
+takes). pv9 -- `CTUI_WM_PAGE.top`: a frame's address cleaned (and its
+redirects judged) as its top page's. pv10 -- a blocked picture kept as
+such (judged again when another page asks; one blocked at a redirect
+kept so, else it'd be fetched each pass) and drawn by
+`ctui_wm_page_standin()` at its box's pixels (grey frame, hatching, a
+"no" mark; opaque on clear: the web filter's 1-bit alpha); a blocked
+iframe / pane one grey line, `ctui_wm_page_frame_blocked()`, its "Load
+it this once" the go-there pass. pv11 -- measured with a scratch bench
+(the user's four lists, a 5090-element page, 483 hiding rules): the
+sheet 0.6 ms made and parsed, the cascade +11.8 ms -- 256 rules keyed by
+`a` (228 `a[href^="https://host/"]`), 94 by nothing. cascade.c's
+`value_keys()` keys `[NAME^=v]` / `[NAME=v]` by scheme+host (v naming it
+whole) or v's first 16 bytes, an element looking up its attributes'
+(and "[NAME" for attribute-only rules): +11.8 -> +1.5 ms, the plain
+cascade 3.2 -> 3.4 ms. Checks: net 130 (hop refused / rewritten, the
+agent, one Accept), web 94 (judged fetches: a blocked hop, a cleaned
+one with the app's lists freed meanwhile, fetch_get's own agent),
+pagescripts 120 (navigator / screen / 100 px steps, a redirect to the
+blocked site and its go-there, a frame cleaned by its top page, the
+picture stand-in), iframes 19 (a blocked frame's line, its link), css
+437 (13 value-key cases: a host cut short, `=`, `i`, attribute-only,
+...); 6212/0 x3, lint 0 new (an analyzer null-deref false positive
+reworded), TSAN caught the iframes test's own counter (atomic now);
+screens web vs HEAD: only the engine's 678 -> 680 KB (the prelude);
+tools/css_site.py: no FAIL; fuzz css 150 s, dom 150 s. Live
+(`ctui-web dump`, a local server): Firefox's agent and language seen,
+a redirect to a blocked 127.0.0.2 never asked (the blocked page naming
+it), `utm_source` gone from a hop before it was asked.
+
 Session 209 (2026-10-13): **ctui-web's tabs after v1** (the pile's
 next; docs/web.md "Tabs"). The user's calls: the tabs always reopened
 (a URL given opens in a new tab after them); the link menu Netscape 3's

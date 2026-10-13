@@ -6,6 +6,7 @@
 #include "web/cache.h"
 #include "web/cookies.h"
 #include "web/feed.h"
+#include "web/filter.h"
 
 #include "json/buf.h"
 
@@ -51,6 +52,12 @@ struct JOB {
    * and whether one went or came (then it isn't cached) */
   char *party;
   int cookied;
+  int browser; /* a page's or its parts' (fetch_as()): said as a browser */
+  /* fetch_judged()'s: the lists held, the page (NULL: each hop its own),
+   * the type */
+  CTUI_WM_FILTER *judge;
+  char *judge_page;
+  int judge_type;
   /* a work job's (ctui_wm_fetch_work()): its arg is res.work */
   void (*run)(void *arg);
 };
@@ -89,6 +96,8 @@ static void job_free(JOB *j) {
   free(j->body);
   free(j->path);
   free(j->party);
+  free(j->judge_page);
+  ctui_wm_filter_free(j->judge);
   for (char **h = j->headers; h && *h; h++) {
     free(*h);
   }
@@ -577,6 +586,29 @@ static void job_replied(void *ctx, const char *url, const char *h, size_t n) {
                            h, n, (long long)time(NULL)) > 0;
 }
 
+/* a judged job's redirect: the lists' word on url (a document's own
+ * page, else the job's), then its tracking parameters taken off */
+static int job_hop(void *ctx, const char *url, char *out, size_t cap, char *why,
+                   size_t why_cap) {
+  JOB *j = ((GOT *)ctx)->j;
+  const char *page = j->judge_page ? j->judge_page : url;
+  char rule[sizeof j->res.blocked_why];
+  if (ctui_wm_filter_match(j->judge, url, page, j->judge_type, rule,
+                           sizeof rule)) {
+    free(j->res.blocked);
+    j->res.blocked = strdup(url);
+    memcpy(j->res.blocked_why, rule, sizeof rule);
+    snprintf(why, why_cap, "redirected to %.120s: blocked (filter %.60s)", url,
+             rule);
+    return -1;
+  }
+  if (ctui_wm_filter_clean(j->judge, url, page, j->judge_type, out, cap, NULL,
+                           0) <= 0) {
+    out[0] = '\0';
+  }
+  return 0;
+}
+
 static void got_more(void *ctx, size_t got, size_t total) {
   GOT *g = ctx;
   pthread_mutex_lock(&g->f->mu);
@@ -604,7 +636,7 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
   while (j->headers && j->headers[nh]) {
     nh++;
   }
-  const char **hs = calloc(nh + 3, sizeof *hs);
+  const char **hs = calloc(nh + 4, sizeof *hs);
   char inm[160], ims[96];
   if (!hs) {
     snprintf(r->err, sizeof r->err, "out of memory");
@@ -612,6 +644,9 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
   }
   if (nh) {
     memcpy(hs, j->headers, nh * sizeof *hs);
+  }
+  if (j->browser) {
+    hs[nh++] = "Accept-Language: " CTUI_WM_HTTP_LANGUAGE;
   }
   if (have && c->etag[0]) {
     snprintf(inm, sizeof inm, "If-None-Match: %s", c->etag);
@@ -628,7 +663,8 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
                           .body_len = j->body_len,
                           .headers = hs,
                           .timeout_ms = j->timeout_ms,
-                          .max = j->max};
+                          .max = j->max,
+                          .agent = j->browser ? CTUI_WM_HTTP_BROWSER : NULL};
   GOT g = {f, j};
   req.progress = got_more;
   req.progress_ctx = &g;
@@ -637,12 +673,16 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
     req.replied = job_replied;
     req.cookie_ctx = &g;
   }
+  if (j->judge) {
+    req.hop = job_hop;
+    req.hop_ctx = &g;
+  }
   CTUI_WM_HTTP_REPLY rep;
   int rc = f->net->http(&req, &rep, r->err, sizeof r->err);
   free(hs);
   if (rc != 0) {
     ctui_logf(E_INF, "[CTUI_WM:WEB] - %s: %s\n", j->url, r->err);
-    if (have) {
+    if (have && !r->blocked) {
       answer_cached(r, c, CTUI_WM_FETCH_STALE);
     }
     return;
@@ -1015,10 +1055,11 @@ void ctui_wm_fetch_free(CTUI_WM_FETCH *f) {
 
 static char *dup_or_null(const char *s) { return s ? strdup(s) : NULL; }
 
-/* req queued as a job (path: a download's file, taken over; party as
- * ctui_wm_fetch_as()) */
+/* req queued as a job (path: a download's file, taken over; party and
+ * browser as ctui_wm_fetch_as()) */
 static unsigned queue(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req, int cache,
-                      void *ctx, char *path, const char *party) {
+                      void *ctx, char *path, const char *party, int browser,
+                      const CTUI_WM_FETCH_JUDGE *judge) {
   JOB *j = calloc(1, sizeof *j);
   if (!j) {
     return 0;
@@ -1042,8 +1083,15 @@ static unsigned queue(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req, int cache,
     j->host[0] = '\0';
   }
   j->party = dup_or_null(party);
+  j->browser = browser;
+  if (judge && judge->filter) {
+    j->judge = ctui_wm_filter_ref(judge->filter);
+    j->judge_page = dup_or_null(judge->page);
+    j->judge_type = judge->type;
+  }
   int oom = !j->url || !j->headers || (req->method && !j->method) ||
-            (req->content_type && !j->content_type) || (party && !j->party);
+            (req->content_type && !j->content_type) || (party && !j->party) ||
+            (j->judge && judge && judge->page && !j->judge_page);
   for (size_t i = 0; !oom && i < nh; i++) {
     oom = !(j->headers[i] = strdup(req->headers[i]));
   }
@@ -1077,12 +1125,18 @@ static unsigned queue(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req, int cache,
 
 unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
                            int cache, void *ctx) {
-  return queue(f, req, cache, ctx, NULL, NULL);
+  return queue(f, req, cache, ctx, NULL, NULL, 0, NULL);
 }
 
 unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
                           int cache, const char *party, void *ctx) {
-  return queue(f, req, cache, ctx, NULL, party);
+  return queue(f, req, cache, ctx, NULL, party, 1, NULL);
+}
+
+unsigned ctui_wm_fetch_judged(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+                              int cache, const char *party,
+                              const CTUI_WM_FETCH_JUDGE *judge, void *ctx) {
+  return queue(f, req, cache, ctx, NULL, party, 1, judge);
 }
 
 CTUI_WM_COOKIES *ctui_wm_fetch_jar(const CTUI_WM_FETCH *f) {
@@ -1112,7 +1166,7 @@ unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
   get.body = NULL;
   get.body_len = 0;
   get.max = 0;
-  unsigned id = queue(f, &get, 0, ctx, p, NULL);
+  unsigned id = queue(f, &get, 0, ctx, p, NULL, 0, NULL);
   if (!id) {
     free(p);
   }
@@ -1233,6 +1287,7 @@ int ctui_wm_fetch_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *out) {
   j->res.url = NULL;
   j->res.headers = NULL;
   j->res.work = NULL;
+  j->res.blocked = NULL;
   job_free(j);
   return 1;
 }
@@ -1264,11 +1319,14 @@ int ctui_wm_fetch_wait(CTUI_WM_FETCH *f, unsigned id, int ms,
   j->res.url = NULL;
   j->res.headers = NULL;
   j->res.work = NULL;
+  j->res.blocked = NULL;
   job_free(j);
   return 1;
 }
 
 void ctui_wm_fetched_free(CTUI_WM_FETCHED *r) {
+  free(r->blocked);
+  r->blocked = NULL;
   free(r->body);
   free(r->url);
   free(r->headers);

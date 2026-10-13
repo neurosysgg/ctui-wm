@@ -63,9 +63,28 @@ void ctui_wm_page_req_done(CTUI_WM_PAGE *p, const CTUI_WM_FETCHED *r) {
       q->len = r->body ? r->len : 0;
       q->ms = ctui_wm_page_now_ms() - q->t0;
       snprintf(q->type, sizeof q->type, "%s", r->type);
+      /* stopped at a redirect the lists block: that hop's row beside */
+      if (r->blocked &&
+          ctui_wm_page_blocked_req(p, q->kind, r->blocked, r->blocked_why)) {
+        ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO,
+                         "%.200s: redirected to %.200s, blocked (filter %s)",
+                         p->reqs[i].url ? p->reqs[i].url : "", r->blocked,
+                         r->blocked_why);
+      }
       return;
     }
   }
+}
+
+unsigned ctui_wm_page_fetch(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req,
+                            int cache, const char *party, int type) {
+  const char *page = p->cur.url ? p->cur.url : p->want;
+  int doc =
+      type == CTUI_WM_FILTER_DOCUMENT || type == CTUI_WM_FILTER_SUBDOCUMENT;
+  CTUI_WM_FETCH_JUDGE j = {.filter = ctui_wm_filter_app(p->filters),
+                           .page = doc ? p->top : page,
+                           .type = type};
+  return ctui_wm_fetch_judged(p->fx, req, cache, party, &j, p);
 }
 
 int ctui_wm_page_blocked_req(CTUI_WM_PAGE *p, char kind, const char *url,
@@ -89,9 +108,14 @@ int ctui_wm_page_blocked_req(CTUI_WM_PAGE *p, char kind, const char *url,
 int ctui_wm_page_filtered(CTUI_WM_PAGE *p, char kind, const char *url,
                           int type) {
   char why[256];
+  return ctui_wm_page_filtered_why(p, kind, url, type, why, sizeof why);
+}
+
+int ctui_wm_page_filtered_why(CTUI_WM_PAGE *p, char kind, const char *url,
+                              int type, char *why, size_t cap) {
   const char *page = p->cur.url ? p->cur.url : p->want;
   if (!type || !ctui_wm_filter_match(ctui_wm_filter_app(p->filters), url, page,
-                                     type, why, sizeof why)) {
+                                     type, why, cap)) {
     return 0;
   }
   if (ctui_wm_page_blocked_req(p, kind, url, why)) {

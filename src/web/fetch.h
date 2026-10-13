@@ -63,6 +63,10 @@ typedef struct {
    * Taken by setting it NULL, else fetched_free() hands it to drop */
   void *work;
   void (*drop)(void *work);
+  /* a judged request (fetch_judged()) stopped at a redirect the lists
+   * block: that hop's address (malloc'd) and the rule; NULL: none */
+  char *blocked;
+  char blocked_why[256];
 } CTUI_WM_FETCHED;
 
 /* a fetcher on net (the net plugin's slot, or the client linked in) with
@@ -89,9 +93,25 @@ unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
  * ctui_wm_fetch_cookies()): a site (the page's own, for its sheets and
  * pictures), "" (a page: each hop's own site), NULL (none: fetch_get()).
  * One carrying a cookie, or taking one, isn't answered from the cache nor
- * kept in it. */
+ * kept in it. Said as a browser (CTUI_WM_HTTP_BROWSER, Accept-Language),
+ * party NULL too: a page's requests; fetch_get()'s say "ctui-wm". */
 unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
                           int cache, const char *party, void *ctx);
+/* a page's request's redirects judged by its ad lists (filter.h) */
+typedef struct CTUI_WM_FILTER CTUI_WM_FILTER;
+typedef struct {
+  const CTUI_WM_FILTER *filter; /* held while the request lasts; NULL:
+                                 * nothing judged */
+  const char *page;             /* the page it's for; NULL: a document, each hop
+                                 * judged as a page of its own */
+  int type;                     /* CTUI_WM_FILTER_* */
+} CTUI_WM_FETCH_JUDGE;
+/* fetch_as(), each redirect asked of judge's lists before it's followed:
+ * one they block ends the request there (CTUI_WM_FETCHED.blocked), one
+ * they clean ($removeparam) is asked for cleaned. judge NULL: fetch_as() */
+unsigned ctui_wm_fetch_judged(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+                              int cache, const char *party,
+                              const CTUI_WM_FETCH_JUDGE *judge, void *ctx);
 /* the cookie jar the requests made with fetch_as() use (taken over: freed,
  * saved, with the fetcher once its last request has finished); set it
  * before the first request */

@@ -129,7 +129,22 @@ typedef struct {
   size_t (*cookie)(void *ctx, const char *url, char *out, size_t cap);
   void (*replied)(void *ctx, const char *url, const char *headers, size_t len);
   void *cookie_ctx;
+  const char *agent; /* the User-Agent; NULL: "ctui-wm" */
+  /* each redirect's next address, before it's asked (ctui-web's lists),
+   * on the calling thread: 0 follows it -- as it is, or as rewritten into
+   * out (cap bytes; left "" = as it is); non-zero stops there, the
+   * request failing with why (why_cap bytes). NULL: all followed */
+  int (*hop)(void *ctx, const char *url, char *out, size_t cap, char *why,
+             size_t why_cap);
+  void *hop_ctx;
 } CTUI_WM_HTTP_REQ;
+
+/* what ctui-web's requests and its pages' scripts say they are: the
+ * Firefox of the day on Linux (the crowd's string, not a rare one of our
+ * own; bump it with Firefox's releases), and the language it asks for */
+#define CTUI_WM_HTTP_BROWSER                                                   \
+  "Mozilla/5.0 (X11; Linux x86_64; rv:157.0) Gecko/20100101 Firefox/157.0"
+#define CTUI_WM_HTTP_LANGUAGE "en-US,en;q=0.5"
 
 typedef struct {
   int status; /* the last reply's (after redirects) */

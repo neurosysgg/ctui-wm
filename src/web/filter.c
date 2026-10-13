@@ -119,8 +119,17 @@ CTUI_WM_FILTER *ctui_wm_filter_new(void) {
   if (f) {
     f->hides.any = -1;
     f->rp_other = -1;
+    atomic_init(&f->refs, 1);
   }
   return f;
+}
+
+CTUI_WM_FILTER *ctui_wm_filter_ref(const CTUI_WM_FILTER *f) {
+  CTUI_WM_FILTER *m = (CTUI_WM_FILTER *)f;
+  if (m) {
+    atomic_fetch_add_explicit(&m->refs, 1, memory_order_relaxed);
+  }
+  return m;
 }
 
 static void regex_free(regex_t *re) {
@@ -131,7 +140,7 @@ static void regex_free(regex_t *re) {
 }
 
 void ctui_wm_filter_free(CTUI_WM_FILTER *f) {
-  if (!f) {
+  if (!f || atomic_fetch_sub_explicit(&f->refs, 1, memory_order_acq_rel) > 1) {
     return;
   }
   for (int i = 0; i < f->n; i++) {

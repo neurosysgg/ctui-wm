@@ -41,6 +41,13 @@ int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *p, const char *url) {
 }
 
 int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url, int type) {
+  char rule[256];
+  return ctui_wm_page_may_load_why(p, url, type, rule, sizeof rule);
+}
+
+int ctui_wm_page_may_load_why(CTUI_WM_PAGE *p, const char *url, int type,
+                              char *rule, size_t cap) {
+  rule[0] = '\0';
   if (!ctui_wm_page_may_fetch(p, url)) {
     return 0;
   }
@@ -49,9 +56,13 @@ int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url, int type) {
               : type == CTUI_WM_FILTER_SCRIPT      ? 'j'
               : type == CTUI_WM_FILTER_SUBDOCUMENT ? 'f'
                                                    : 'o';
-  if (ctui_wm_page_filtered(p, kind, url, type)) {
+  if (ctui_wm_page_filtered_why(p, kind, url, type, rule, cap)) {
+    if (!rule[0] && cap > 1) {
+      snprintf(rule, cap, "?");
+    }
     return 0;
   }
+  rule[0] = '\0';
   if (p->may && !p->may(p->may_ctx, url)) {
     p->blocked += p->counting;
     return 0;
@@ -144,6 +155,8 @@ void ctui_wm_page_free(CTUI_WM_PAGE *p) {
   p->hide_css = (CTUI_BUF){0};
   free(p->pass);
   p->pass = NULL;
+  free(p->top);
+  p->top = NULL;
   ctui_wm_page_requests_free(p);
   ctui_wm_page_computed_free(p);
   ctui_wm_page_post_drop(p);
@@ -563,9 +576,10 @@ static void escaped(CTUI_BUF *b, const char *s) {
 #define TRUST_SITE "about:blocked?trust="
 
 /* the page itself kept from loading by rule (why): a page saying so
- * shown at url, with a link to go there this once */
-static int show_blocked(CTUI_WM_PAGE *p, const char *url, const char *why,
-                        int push_cur) {
+ * shown at url, with a link to go there this once (from: the address that
+ * redirected to it, NULL: none) */
+static int show_blocked(CTUI_WM_PAGE *p, const char *url, const char *from,
+                        const char *why, int push_cur) {
   CTUI_BUF b = {0};
   ctui_buf_printf(&b, "%s",
                   "<!doctype html><title>Blocked</title>"
@@ -574,7 +588,13 @@ static int show_blocked(CTUI_WM_PAGE *p, const char *url, const char *why,
   escaped(&b, url);
   ctui_buf_printf(&b, "%s", "</b> from loading, by the rule</p><pre>");
   escaped(&b, why);
-  ctui_buf_printf(&b, "%s", "</pre><p><a href=\"" GO_ANYWAY);
+  ctui_buf_printf(&b, "%s", "</pre>");
+  if (from) {
+    ctui_buf_printf(&b, "%s", "<p>(<b>");
+    escaped(&b, from);
+    ctui_buf_printf(&b, "%s", "</b> redirected to it)</p>");
+  }
+  ctui_buf_printf(&b, "%s", "<p><a href=\"" GO_ANYWAY);
   for (const unsigned char *s = (const unsigned char *)url; *s; s++) {
     if (isalnum(*s) || strchr("-._~", *s)) {
       ctui_buf_add(&b, (const char *)s, 1);
@@ -604,6 +624,37 @@ static int show_blocked(CTUI_WM_PAGE *p, const char *url, const char *why,
   }
   p->shows_blocked = 1;
   ctui_wm_page_filtered(p, 'd', url, CTUI_WM_FILTER_DOCUMENT);
+  return 0;
+}
+
+int ctui_wm_page_frame_blocked(CTUI_WM_PAGE *p, const char *url,
+                               const char *rule) {
+  /* a quiet line in its box: its top page counted it */
+  ctui_wm_page_stop(p);
+  char host[256];
+  if (ctui_wm_fetch_host(url, host, sizeof host) != 0) {
+    snprintf(host, sizeof host, "%s", url);
+  }
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "%s",
+                  "<!doctype html><title>Blocked</title>"
+                  "<p style=\"color:gray\">Blocked: <b>");
+  escaped(&b, host);
+  ctui_buf_printf(&b, "%s", "</b> (filter <code>");
+  escaped(&b, rule);
+  ctui_buf_printf(&b, "%s", "</code>) &middot; <a href=\"" GO_ANYWAY);
+  for (const unsigned char *s = (const unsigned char *)url; *s; s++) {
+    if (isalnum(*s) || strchr("-._~", *s)) {
+      ctui_buf_add(&b, (const char *)s, 1);
+    } else {
+      ctui_buf_printf(&b, "%%%02X", *s);
+    }
+  }
+  ctui_buf_printf(&b, "%s", "\">Load it this once</a></p>");
+  if (show_html(p, url, b, 0) != 0) {
+    return -1;
+  }
+  p->shows_blocked = 1;
   return 0;
 }
 
@@ -669,10 +720,10 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
    * them */
   char clean[4096], gone[256] = "";
   if (!body &&
-      ctui_wm_filter_clean(ctui_wm_filter_app(p->filters), doc, doc,
-                           p->party[0] ? CTUI_WM_FILTER_SUBDOCUMENT
-                                       : CTUI_WM_FILTER_DOCUMENT,
-                           clean, sizeof clean, gone, sizeof gone) > 0) {
+      ctui_wm_filter_clean(
+          ctui_wm_filter_app(p->filters), doc, p->top ? p->top : doc,
+          p->party[0] ? CTUI_WM_FILTER_SUBDOCUMENT : CTUI_WM_FILTER_DOCUMENT,
+          clean, sizeof clean, gone, sizeof gone) > 0) {
     const char *frag = strchr(want, '#');
     char *w = malloc(strlen(clean) + (frag ? strlen(frag) : 0) + 1);
     if (w) {
@@ -693,7 +744,7 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
   if (!p->party[0] && !passed &&
       ctui_wm_filter_match(ctui_wm_filter_app(p->filters), doc, doc,
                            CTUI_WM_FILTER_DOCUMENT, why, sizeof why)) {
-    int r = show_blocked(p, want, why, push_cur);
+    int r = show_blocked(p, want, NULL, why, push_cur);
     free(want);
     return r;
   }
@@ -709,7 +760,9 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
     req.content_type = type;
     cache = 0;
   }
-  p->job = ctui_wm_fetch_as(p->fx, &req, cache, p->party, p);
+  p->job = ctui_wm_page_fetch(p, &req, cache, p->party,
+                              p->party[0] ? CTUI_WM_FILTER_SUBDOCUMENT
+                                          : CTUI_WM_FILTER_DOCUMENT);
   if (!p->job) {
     free(want);
     return -1;
@@ -1090,6 +1143,15 @@ int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
   ctui_wm_page_req_done(p, r);
   char *want = p->want;
   p->want = NULL;
+  if (r->blocked) {
+    /* stopped at a redirect the lists block: that hop's blocked page */
+    char from[4096];
+    snprintf(from, sizeof from, "%.*s", (int)ctui_wm_page_no_frag(want), want);
+    show_blocked(p, r->blocked, from, r->blocked_why, p->want_push);
+    ctui_wm_fetched_free(r);
+    free(want);
+    return 1;
+  }
   if (r->status != 200 || !r->body) {
     if (r->status) {
       snprintf(p->err, sizeof p->err, "%s: HTTP %d", want, r->status);

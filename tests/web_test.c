@@ -17,6 +17,7 @@
 #include "web/cache.h"
 #include "web/feed.h"
 #include "web/fetch.h"
+#include "web/filter.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -552,6 +553,25 @@ static void reply(int c, const char *req) {
     snprintf(r, sizeof r,
              "HTTP/1.1 429 Too Many\r\nRetry-After: 7\r\n"
              "Content-Length: 0\r\n\r\n");
+  } else if (!strncmp(req, "GET /hop ", 9)) {
+    snprintf(r, sizeof r,
+             "HTTP/1.1 302 Found\r\nLocation: /track?id=1\r\n"
+             "Content-Length: 0\r\n\r\n");
+  } else if (!strncmp(req, "GET /go ", 8)) {
+    snprintf(r, sizeof r,
+             "HTTP/1.1 302 Found\r\nLocation: /land?utm_source=x&k=1\r\n"
+             "Content-Length: 0\r\n\r\n");
+  } else if (!strncmp(req, "GET /track", 10)) {
+    snprintf(r, sizeof r,
+             "HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\ntracked");
+  } else if (!strncmp(req, "GET /land", 9)) {
+    /* the address it was asked as, then what the request said it was */
+    const char *ua = strstr(req, "\r\nUser-Agent: ");
+    const char *al = strstr(req, "\r\nAccept-Language: ");
+    snprintf(r, sizeof r, "HTTP/1.1 200 OK\r\n\r\n%.*s|%.*s|%.*s",
+             (int)strcspn(req + 4, " "), req + 4,
+             ua ? (int)strcspn(ua + 14, "\r") : 0, ua ? ua + 14 : "",
+             al ? (int)strcspn(al + 19, "\r") : 0, al ? al + 19 : "");
   } else if (!strncmp(req, "POST /echo ", 11)) {
     const char *b = strstr(req, "\r\n\r\n");
     snprintf(r, sizeof r, "HTTP/1.1 200 OK\r\n\r\n%s", b ? b + 4 : "");
@@ -615,6 +635,58 @@ static int fetch1(CTUI_WM_FETCH *f, const char *url, int cache,
 
 static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
                                     .header = ctui_wm_http_reply_header};
+
+/* a page's requests (fetch_judged()): said as a browser, each redirect
+ * judged by the lists it was asked under */
+static void test_judged(int port) {
+  CTUI_WM_FETCH *f = ctui_wm_fetch_new(&NET, 2, NULL);
+  CTUI_WM_FILTER *lists = ctui_wm_filter_new();
+  static const char RULES[] = "/track^\n$removeparam=utm_source\n";
+  ctui_wm_filter_add(lists, RULES, sizeof RULES - 1, "test", NULL);
+  char url[128], want[128], page[64];
+  snprintf(page, sizeof page, "http://127.0.0.1:%d/", port);
+  CTUI_WM_FETCH_JUDGE j = {
+      .filter = lists, .page = page, .type = CTUI_WM_FILTER_IMAGE};
+  CTUI_WM_HTTP_REQ req = {.url = url, .timeout_ms = 3000};
+  CTUI_WM_FETCHED r = {0};
+
+  snprintf(url, sizeof url, "http://127.0.0.1:%d/hop", port);
+  snprintf(want, sizeof want, "http://127.0.0.1:%d/track?id=1", port);
+  unsigned id = ctui_wm_fetch_judged(f, &req, 0, NULL, &j, NULL);
+  CTUI_TEST_ASSERT(
+      id && wait_take(f, &r, 4000) && r.id == id && r.status == 0 && !r.body &&
+          r.blocked && !strcmp(r.blocked, want) &&
+          strstr(r.blocked_why, "/track^") && strstr(r.err, "blocked"),
+      "a redirect to a blocked address: not followed, the hop "
+      "and its rule said");
+  ctui_wm_fetched_free(&r);
+
+  /* the app reads its lists anew meanwhile: the request keeps its own */
+  snprintf(url, sizeof url, "http://127.0.0.1:%d/go", port);
+  j.type = CTUI_WM_FILTER_DOCUMENT;
+  j.page = NULL;
+  id = ctui_wm_fetch_judged(f, &req, 0, "", &j, NULL);
+  ctui_wm_filter_free(lists);
+  CTUI_TEST_ASSERT(
+      id && wait_take(f, &r, 4000) && r.id == id && r.status == 200 &&
+          !r.blocked && r.body &&
+          !strncmp(r.body, "/land?k=1|Mozilla/5.0 (X11; Linux", 33) &&
+          strstr(r.body, "|en-US,en;q=0.5"),
+      "a redirect's tracking parameters taken off before it's "
+      "asked; a browser's agent and language, the lists held "
+      "past the app's");
+  ctui_wm_fetched_free(&r);
+
+  CTUI_WM_HTTP_REQ own = {.url = url, .timeout_ms = 3000};
+  id = ctui_wm_fetch_get(f, &own, 0, NULL);
+  CTUI_TEST_ASSERT(id && wait_take(f, &r, 4000) && r.status == 200 && r.body &&
+                       strstr(r.body, "utm_source=x") &&
+                       strstr(r.body, "|ctui-wm|") &&
+                       !strcmp(r.body + strlen(r.body) - 1, "|"),
+                   "fetch_get(): ours -- no judge, our agent, no language");
+  ctui_wm_fetched_free(&r);
+  ctui_wm_fetch_free(f);
+}
 
 static void test_fetch(void) {
   int ls = socket(AF_INET, SOCK_STREAM, 0);
@@ -762,6 +834,7 @@ static void test_fetch(void) {
                    "a URL's host: lower case, the port kept, userinfo gone");
   ctui_wm_fetch_pace(f, host, 0);
 
+  test_judged(port);
   /* the server gone: the cached one still answers, marked stale */
   kill(pid, SIGKILL);
   waitpid(pid, NULL, 0);

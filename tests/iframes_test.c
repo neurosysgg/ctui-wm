@@ -8,6 +8,7 @@
 
 #include "markup/view.h"
 #include "web/fetch.h"
+#include "web/filter.h"
 #include "web/page.h"
 #include "webview/iframes.h"
 #include "webview/webview.h"
@@ -16,6 +17,7 @@
 #include "ctui_test.h"
 
 #include <poll.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,10 +50,18 @@ static const char TINY[] = "<title>Player</title><p>needs its script</p>";
 static const char LINKED[] =
     "<title>Linked</title><p>plain words</p><p><a href=\"#x\">a link</a></p>";
 
+/* a page with an advert's frame; how often the advert's host was asked */
+static const char ADFRAME[] =
+    "<title>Ad</title><p>top</p><iframe src=\"https://ads.test/x\" "
+    "width=400 height=64></iframe><p>after</p>";
+static atomic_int g_ads; /* the fetch workers count it */
+
 static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
                     char *err, size_t cap) {
   memset(rep, 0, sizeof *rep);
-  const char *body = !strcmp(req->url, "https://a.test/top")      ? TOP
+  g_ads += !strncmp(req->url, "https://ads.test/", 17);
+  const char *body = !strcmp(req->url, "https://a.test/adframe")  ? ADFRAME
+                     : !strcmp(req->url, "https://a.test/top")    ? TOP
                      : !strcmp(req->url, "https://a.test/narrow") ? NARROW
                      : !strcmp(req->url, BLOCK)                   ? g_block
                      : !strcmp(req->url, "https://a.test/plain")  ? g_block
@@ -370,6 +380,51 @@ int main(void) {
                        strcmp(ctui_pointer_current(), "default") == 0,
                    "off it: the arrow (%s)", ctui_pointer_current());
   ctui_wm_page_free(&lv.page);
+
+  /* a frame the lists block: its stand-in in the box, never asked for;
+   * its link loads it this once */
+  CTUI_WM_FILTER_APP fa = {.f = ctui_wm_filter_new()};
+  ctui_wm_filter_add(fa.f, "||ads.test^\n", 12, "test", NULL);
+  CTUI_WM_IFRAMES af;
+  ctui_wm_iframes_init(&af, &(CTUI_WM_PANES_OPS){.fx = fx});
+  g_fr = &af;
+  CTUI_WM_PAGE ad;
+  ctui_wm_page_init(&ad, fx);
+  ad.filters = &fa;
+  ad.reader = 0;
+  ad.iframes = 1;
+  ad.view.controls = 1;
+  ctui_wm_page_open(&ad, "https://a.test/adframe");
+  for (int i = 0; i < 3; i++) {
+    draw(&ad, fx);
+  }
+  CTUI_WM_PAGE *bp = NULL;
+  for (int r = 0; r < g_w.h && !bp; r++) {
+    for (int c = 0; c < g_w.w && !bp; c++) {
+      bp = ctui_wm_iframes_at(g_fr, r, c, &fw, 0);
+    }
+  }
+  int said = 0;
+  for (int i = 0; bp && i < bp->view.lines.nlines; i++) {
+    const CTUI_WM_MARKUP_LINE *ln = &bp->view.lines.lines[i];
+    for (uint32_t k = ln->run; k < ln->run + ln->nrun; k++) {
+      said |= !strncmp(bp->view.lines.text + bp->view.lines.runs[k].off,
+                       "ads.test", 8);
+    }
+  }
+  CTUI_TEST_ASSERT(bp && bp->shows_blocked && said && g_ads == 0 &&
+                       bp->view.lines.nlinks == 1 && ad.filtered == 1,
+                   "a blocked frame: a line naming its host in its box, "
+                   "a link to load it, nothing asked (%d %d)",
+                   said, g_ads);
+  if (bp) {
+    ctui_wm_page_open(bp, bp->view.lines.links[0]);
+    draw(&ad, fx);
+  }
+  CTUI_TEST_ASSERT(g_ads == 1, "its link: asked this once");
+  ctui_wm_iframes_free(&af);
+  ctui_wm_page_free(&ad);
+  ctui_wm_filter_close(&fa);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

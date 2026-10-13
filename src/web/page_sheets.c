@@ -72,8 +72,10 @@ static CTUI_WM_PAGE_SHEET *linked(CTUI_WM_PAGE *p, CTUI_WM_PAGE_SHEET **a,
   CTUI_WM_HTTP_REQ req = {
       .url = url, .timeout_ms = SHEET_TIMEOUT_MS, .max = max};
   char party[256];
-  if (!h.url || !(h.job = ctui_wm_fetch_as(
-                      p->fx, &req, 1, ctui_wm_page_sub_party(p, party), p))) {
+  if (!h.url ||
+      !(h.job = ctui_wm_page_fetch(p, &req, 1, ctui_wm_page_sub_party(p, party),
+                                   kind == 'j' ? CTUI_WM_FILTER_SCRIPT
+                                               : CTUI_WM_FILTER_STYLESHEET))) {
     free(h.url);
     return NULL;
   }

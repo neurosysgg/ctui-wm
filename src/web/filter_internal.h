@@ -9,6 +9,7 @@
 #include "web/filter.h"
 
 #include <regex.h>
+#include <stdatomic.h>
 #include <stdint.h>
 
 /* what a rule does: the table it's indexed in */
@@ -130,6 +131,7 @@ struct CTUI_WM_FILTER {
   char **bad; /* $badfilter rules' texts without it */
   int nbad;
   FILTER_HIDES hides;
+  atomic_int refs; /* the app's and each request judged by it (fetch.h) */
 };
 
 /* uBlock Origin's !#if / !#else / !#endif, nested (an expression of

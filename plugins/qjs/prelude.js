@@ -1507,9 +1507,12 @@
       };
     })(),
     navigator: {
-      userAgent: "ctui-web", language: "en", languages: ["en"], onLine: true,
-      cookieEnabled: true, platform: "Linux x86_64", vendor: "", appName: "Netscape",
-      appCodeName: "Mozilla", appVersion: "5.0", product: "Gecko", productSub: "20100101",
+      // the Firefox the requests say this is (its User-Agent and
+      // Accept-Language): one browser in a crowd, not a rare one of our own
+      userAgent: H.agent, language: "en-US", languages: ["en-US", "en"], onLine: true,
+      cookieEnabled: true, platform: "Linux x86_64", oscpu: "Linux x86_64", vendor: "",
+      appName: "Netscape", appCodeName: "Mozilla", appVersion: "5.0 (X11)",
+      product: "Gecko", productSub: "20100101", buildID: "20181001000000",
       hardwareConcurrency: 1, maxTouchPoints: 0, plugins: [], mimeTypes: [],
       javaEnabled: () => false,
       // onto the user's clipboard, only while their click or key is heard
@@ -1540,13 +1543,20 @@
   for (const [k, v] of Object.entries(props)) {
     Object.defineProperty(win, k, { value: v, writable: true, configurable: true, enumerable: true });
   }
-  // the viewport, as @media sees it
+  // the viewport, as matchMedia sees it (in 100 px steps, the host's)
   for (const [k, i] of [["innerWidth", 0], ["innerHeight", 1], ["outerWidth", 0], ["outerHeight", 1]]) {
     Object.defineProperty(win, k, { get: () => H.viewport()[i], configurable: true, enumerable: true });
   }
-  const screen = { get width() { return H.viewport()[0]; }, get height() { return H.viewport()[1]; },
-    get availWidth() { return H.viewport()[0]; }, get availHeight() { return H.viewport()[1]; },
-    colorDepth: 24, pixelDepth: 24 };
+  // a common screen, not this one: 1920x1080, or the next common size
+  // the window wouldn't fit in
+  const common = (i) => {
+    const v = H.viewport();
+    const s = [[1920, 1080], [2560, 1440], [3840, 2160]].find((s) => v[0] <= s[0] && v[1] <= s[1]);
+    return s ? s[i] : v[i];
+  };
+  const screen = { get width() { return common(0); }, get height() { return common(1); },
+    get availWidth() { return common(0); }, get availHeight() { return common(1); },
+    availLeft: 0, availTop: 0, colorDepth: 24, pixelDepth: 24 };
   Object.defineProperty(win, "screen", { value: screen, writable: true, configurable: true });
   // the window's own listeners (load, DOMContentLoaded) live in the
   // script: the host's tree has no window

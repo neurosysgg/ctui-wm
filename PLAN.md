@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-13, session 209)
+## State (2026-10-13, session 210)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -107,6 +107,13 @@ work thread (`ctui_wm_fetch_work()`); the heavy page's UI thread 470 ->
 209: ctui-web's tabs after v1 -- reopened at the next start
 (`apps/web/opentabs.c`), a right click's menus, tabs dragged to their
 place, a hidden tab's frames and iframes kept (docs/web.md "Tabs").
+Session 210: ctui-web's privacy after v1 (notes/web-privacy.md pv7-pv11):
+a Firefox's User-Agent and language on its requests, a common screen,
+the window in 100 px steps to scripts; redirects judged by the lists
+before they're followed (a blocked hop's blocked page, each hop
+cleaned); a frame cleaned as its top page's; blocked pictures and frames
+as quiet stand-ins; the lists' hiding 11.8 -> 1.5 ms a cascade (the
+cascade's rules keyed by attribute values).
 
 ## Next
 
@@ -160,9 +167,9 @@ river or an upstream `-xwayland-lazy` flag -- the user's pick).
 
 The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
-**ctui-web pile** (sessions 208-209, the user's call): picture speed's
-p5 and the tabs after v1 built; next in the pile's order, ctui-web
-privacy after v1.
+**ctui-web pile** (sessions 208-210, the user's call): picture speed's
+p5, the tabs after v1 and the privacy after v1 (pv7-pv11, session 210)
+built; the pile's next by its order is the user's pick.
 `tools/compat_mus.sh`'s last step still runs ctui-mus's
 `tools/screens.sh`, gone since session 206 (its screens are
 `tools/screens.c` now): point it at ctui-mus's screens.py.
@@ -1577,17 +1584,6 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   notes/js-subset.md); left: ts-engine's s3 (an engine of our own,
   notes/ts-engine.md). Passwords done (session 148, ctui-web fills from
   Zen); the system-wide manager is notes/password-manager.md's pw3.
-
-- **ctui-web privacy, after v1** (privacy-v1 done, session 169,
-  HISTORY.md; not planned): a redirect hop to a blocked host (the
-  fetcher follows it inside, unjudged); the keyless generic hiding
-  selectors cost the cascade 7-24 ms a page (index them by tag /
-  attribute, or keep the parsed sheet across restyles); `$removeparam`
-  on a frame judged by its own address, not its top page's; stand-ins
-  for pictures / frames (blocked now, the same on screen); a view
-  listing the trusted sites (done: the Sites window, session 172); the HTTP
-  User-Agent (`ctui-wm`) vs the scripts' `ctui-web`, `screen` = the
-  viewport (fingerprinting).
 
 - **Qobuz** (moved up, the user, session 129: they have a subscription
   now; **parked by the user**, session 133): notes/music-streaming.md

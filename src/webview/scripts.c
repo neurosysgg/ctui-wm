@@ -848,16 +848,26 @@ static int h_set_address(void *ctx, const char *url) {
   return 0;
 }
 
+/* the media as scripts see them: the viewport in 100 px steps (down, 100
+ * at least), its size and matchMedia() alike -- a window's exact size
+ * tells it from the crowd's; the page's own @media rules see it whole */
+static CTUI_WM_CSS_MEDIA script_media(void) {
+  CTUI_WM_CSS_MEDIA m = ctui_wm_markup_media();
+  m.width = m.width < 200 ? 100 : m.width / 100 * 100;
+  m.height = m.height < 200 ? 100 : m.height / 100 * 100;
+  return m;
+}
+
 static void h_viewport(void *ctx, int *w, int *h) {
   (void)ctx;
-  CTUI_WM_CSS_MEDIA m = ctui_wm_markup_media();
+  CTUI_WM_CSS_MEDIA m = script_media();
   *w = m.width;
   *h = m.height;
 }
 
 static int h_media(void *ctx, const char *query) {
   (void)ctx;
-  CTUI_WM_CSS_MEDIA m = ctui_wm_markup_media();
+  CTUI_WM_CSS_MEDIA m = script_media();
   return ctui_wm_css_media_match(query, strlen(query), &m);
 }
 

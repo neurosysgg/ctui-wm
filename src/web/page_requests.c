@@ -29,8 +29,8 @@ unsigned ctui_wm_page_request(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req) {
   r.timeout_ms = r.timeout_ms ? r.timeout_ms : SHEET_TIMEOUT_MS;
   r.max = MAX_ANSWER;
   char party[256];
-  unsigned job =
-      ctui_wm_fetch_as(p->fx, &r, 0, ctui_wm_page_sub_party(p, party), p);
+  unsigned job = ctui_wm_page_fetch(p, &r, 0, ctui_wm_page_sub_party(p, party),
+                                    CTUI_WM_FILTER_XHR);
   if (!job) {
     return 0;
   }

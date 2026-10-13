@@ -493,7 +493,16 @@ where you've said so.
   Edit > Filters Off for This Site; an `@@||site^$document` line in your
   file, uBlock Origin's way -- gets nothing blocked, hidden, cleaned or
   stood in for (the status line: "filters off here (F)"); `F` again
-  turns them on.
+  turns them on. **Redirects** are judged before they're followed: one
+  to a blocked address stops there -- a page gets the blocked page at
+  that address, saying which address sent it there; a picture, sheet or
+  script request is blocked in the Network beside the one that
+  redirected --, and each hop's tracking parameters come off too. A
+  frame is judged as its top page's request (blocked, cleaned).
+  **Blocked pictures and frames** show as such: a picture with a size
+  as a quiet box at it (a frame, sparse hatching, a "no" mark; one
+  without a size keeps its alt text), a frame as a line naming its host
+  (and the rule) with **Load it this once**.
   The lists: uBlock Origin's defaults, subscribed (uBlock filters and
   uBlock Privacy -- their `!#include` files in, their `!#if` blocks for
   other browsers left out --, EasyList, EasyPrivacy, Peter Lowe's), a
@@ -524,8 +533,8 @@ where you've said so.
   `noop.json`, scripts standing in for Google Analytics, Tag Manager,
   AdSense, Publisher Tag and comScore (a page calling `ga()` or
   `googletag.cmd.push()` goes on) --, marked "a stand-in" in the
-  Network; a picture or frame with one stays blocked (it would show
-  nothing anyway). A rule with an option not known is left out. **Element
+  Network; a picture or frame with one stays blocked (its own stand-in,
+  above). A rule with an option not known is left out. **Element
   hiding** (uBlock Origin's `##` rules): `example.com##.ad-box` hides
   what the selector names on that site (`~site` excluded, `google.*`
   for every Google), `##.ad-box` on every page (one starting with a
@@ -580,7 +589,14 @@ with the site's cookies when it may keep them, the replies' headers
 ctui-web until it's answered (10 s at most, as a browser's tab does);
 `URL`, `URLSearchParams`, `FormData` (sent as multipart, a `Blob` /
 `File` of text as a file part), `AbortController`;
-`navigator.sendBeacon` is dropped. `form.submit()` sends a POST form
+`navigator.sendBeacon` is dropped. **What pages see of you**: a
+Firefox on Linux, one of a crowd -- the User-Agent (`Mozilla/5.0 (X11;
+Linux x86_64; rv:157.0) Gecko/20100101 Firefox/157.0`, on ctui-web's
+requests only: the other apps' say `ctui-wm`), `Accept-Language:
+en-US,en;q=0.5`, `navigator` the same; a 1920 x 1080 screen (or the next
+common size the window wouldn't fit in); the window's size in 100 px
+steps (`innerWidth`, `matchMedia()`, `ResizeObserver`; the page's own
+`@media` rules see it whole, for the layout); your real time zone. `form.submit()` sends a POST form
 too (its own site's only), asked about as yours is.
 `history.pushState()` / `replaceState()` change the address (shown,
 reloaded, what links resolve against) without loading; Back goes

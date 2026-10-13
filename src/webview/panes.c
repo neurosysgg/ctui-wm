@@ -117,9 +117,14 @@ int ctui_wm_panes_sync(CTUI_WM_PANES *pn, CTUI_WM_PAGE *top) {
     p->page.aim_ctx = p;
     char url[4096];
     const char *src = ctui_wm_frames_str(&pn->frames, pn->frames.f[i].src);
-    if (src[0] && ctui_wm_page_resolve(top, src, url, sizeof url) == 0 &&
-        ctui_wm_page_may_load(top, url, CTUI_WM_FILTER_SUBDOCUMENT)) {
-      ctui_wm_page_open(&p->page, url);
+    char rule[256] = "";
+    if (src[0] && ctui_wm_page_resolve(top, src, url, sizeof url) == 0) {
+      if (ctui_wm_page_may_load_why(top, url, CTUI_WM_FILTER_SUBDOCUMENT, rule,
+                                    sizeof rule)) {
+        ctui_wm_page_open(&p->page, url);
+      } else if (rule[0]) {
+        ctui_wm_page_frame_blocked(&p->page, url, rule);
+      }
     }
   }
   /* the keys to the largest, the content frame more often than not */

@@ -683,6 +683,8 @@ static const JSCFunctionListEntry HOST[] = {
     JS_CFUNC_DEF("load", 3, h_load),
     JS_CFUNC_DEF("focus", 1, h_focus),
     JS_CFUNC_DEF("open", 1, h_open),
+    /* the browser the requests say this is (plugin.h) */
+    JS_PROP_STRING_DEF("agent", CTUI_WM_HTTP_BROWSER, 0),
 };
 
 /* --- running code --- */

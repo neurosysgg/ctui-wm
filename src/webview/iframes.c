@@ -200,9 +200,19 @@ int ctui_wm_iframes_sync(CTUI_WM_IFRAMES *fr, CTUI_WM_PAGE *top) {
       const char *src = im[i].src;
       f->src = src ? strdup(src) : NULL;
       f->same = same_before(top->view.doc, i);
-      if (ctui_wm_page_resolve(top, src, url, sizeof url) != 0 ||
-          !ctui_wm_page_may_load(top, url, CTUI_WM_FILTER_SUBDOCUMENT) ||
-          ctui_wm_page_open(&f->page, url) != 0) {
+      /* one the lists block: its stand-in in the box */
+      char rule[256] = "";
+      int shown = -1;
+      if (ctui_wm_page_resolve(top, src, url, sizeof url) == 0) {
+        if (ctui_wm_page_may_load_why(top, url, CTUI_WM_FILTER_SUBDOCUMENT,
+                                      rule, sizeof rule)) {
+          shown = ctui_wm_page_open(&f->page, url);
+        } else if (rule[0]) {
+          shown = ctui_wm_page_frame_blocked(&f->page, url, rule);
+          f->loaded = !shown; /* shown at once, nothing to wait for */
+        }
+      }
+      if (shown != 0) {
         f->loaded = f->text = 1;
       }
     }

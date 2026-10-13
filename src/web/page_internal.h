@@ -49,6 +49,16 @@ typedef struct {
 /* --- page.c --- */
 long long ctui_wm_page_now_ms(void);
 const char *ctui_wm_page_sub_party(const CTUI_WM_PAGE *p, char *buf);
+/* req fetched for p (ctui_wm_fetch_as() with party), each redirect judged
+ * by p's lists as type: a part's for the shown page, a document's
+ * (DOCUMENT, SUBDOCUMENT) each hop as a page of its own -- a frame's for
+ * its top page (p->top). A hop they block
+ * ends it (CTUI_WM_FETCHED.blocked: logged by ctui_wm_page_req_done()) */
+/* ctui_wm_page_filtered() with the rule into why (cap bytes) */
+int ctui_wm_page_filtered_why(CTUI_WM_PAGE *p, char kind, const char *url,
+                              int type, char *why, size_t cap);
+unsigned ctui_wm_page_fetch(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req,
+                            int cache, const char *party, int type);
 size_t ctui_wm_page_no_frag(const char *url);
 int ctui_wm_page_type_is(const char *type, const char *what);
 int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel);

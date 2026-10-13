@@ -149,7 +149,8 @@ unsigned ctui_wm_web_ask(CTUI_WM_FETCH *fx, const char *url,
                           .headers = accept ? hs : NULL,
                           .timeout_ms = CTUI_WM_WEB_TIMEOUT_MS,
                           .max = 4u << 20};
-  return ctui_wm_fetch_get(fx, &req, 0, NULL);
+  /* as a browser, without cookies */
+  return ctui_wm_fetch_as(fx, &req, 0, NULL, NULL);
 }
 
 int ctui_wm_web_get(CTUI_WM_FETCH *fx, const char *url, const char *accept,

@@ -74,7 +74,12 @@ typedef struct {
 extern const char CTUI_WM_FILTER_DEFAULT[];
 
 CTUI_WM_FILTER *ctui_wm_filter_new(void);
+/* f's last holder gone: freed (one each new() and ref()). Read-only once
+ * built, so any thread may match with it while it's held */
 void ctui_wm_filter_free(CTUI_WM_FILTER *f);
+/* f held once more (a request judged by it on a worker, while the app
+ * may read its lists anew): f (NULL: NULL) */
+CTUI_WM_FILTER *ctui_wm_filter_ref(const CTUI_WM_FILTER *f);
 /* a list's text (n bytes) added, its rules named after source in why()
  * ("default", a path): the counts of what it held into *c (NULL: not
  * wanted). 0, or -1 without memory (the rules before it kept) */

@@ -66,7 +66,13 @@ static const CTUI_WM_IMAGE_OPS *more_ops(void *ctx) {
 static unsigned picture(void *ctx, int img, int cols, int rows) {
   CTUI_WM_PAGE *pp = ctx;
   CTUI_WM_WEBVIEWS *all = pp->decoders_ctx;
-  const CTUI_WM_PAGE_PIC *c = ctui_wm_page_picture(pp, img);
+  /* one the filter lists blocked: its stand-in, at the box's pixels */
+  int cw = 0, ch = 0;
+  const CTUI_WM_PAGE_PIC *c =
+      ctui_drawn_cell_px(&cw, &ch) == 0
+          ? ctui_wm_page_standin(pp, img, cols * cw, rows * ch)
+          : NULL;
+  c = c ? c : ctui_wm_page_picture(pp, img);
   if (!c) {
     return 0;
   }
@@ -302,6 +308,8 @@ void ctui_wm_webview_setup(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p) {
       ctui_wm_cookies_url_site(w->page.cur.url, p->party, sizeof p->party)) {
     snprintf(p->party, sizeof p->party, "-");
   }
+  free(p->top);
+  p->top = w->page.cur.url ? strdup(w->page.cur.url) : NULL;
   colours(w, p);
   p->visited = w->page.visited;
   p->img = w->page.img;

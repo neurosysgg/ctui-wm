@@ -77,6 +77,10 @@ typedef struct {
   int nw, nh; /* its own size */
   unsigned job;
   int failed;
+  /* the filter lists blocked it (1; judged again for each page asking)
+   * or a redirect of it (2: kept so): rgba its stand-in
+   * (ctui_wm_page_standin()) */
+  int blocked;
   unsigned used; /* the last show() that asked for it */
 } CTUI_WM_PAGE_PIC;
 
@@ -251,6 +255,10 @@ typedef struct {
    * page's own (each hop's), the shown page's site for its sheets and
    * pictures; a frame's page is given its top page's by the app */
   char party[256];
+  /* a frame's page: its top page's address (malloc'd, set by the app with
+   * party), what the lists judge its own address and redirects by, as
+   * they judged the frame; NULL: a top page */
+  char *top;
   /* a form sent by POST, waiting for the app's word (PAGE_POST): where to,
    * what (post_len bytes), its Content-Type */
   char *post_url, *post_body;
@@ -376,6 +384,10 @@ int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
 /* the shown document's picture img (its markup's images) as it is kept:
  * NULL while it comes, when it failed or isn't asked for */
 const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *p, int img);
+/* picture img's stand-in when the filter lists blocked it: a quiet box
+ * drawn at pw x ph px (made again when that changes), else NULL */
+const CTUI_WM_PAGE_PIC *ctui_wm_page_standin(CTUI_WM_PAGE *p, int img, int pw,
+                                             int ph);
 
 /* a request the shown document's scripts make (XMLHttpRequest, fetch():
  * scripts.h), req's url absolute: sent like its sheets (its site's
@@ -424,6 +436,15 @@ int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *p, const char *url);
  * filter lists' word on it (ctui_wm_page_filtered()) and the app's (p->may;
  * counted in p->blocked when it says no) */
 int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url, int type);
+/* the same, saying why not into rule (cap bytes): the filter lists'
+ * rule, "" when the app or the address said no */
+int ctui_wm_page_may_load_why(CTUI_WM_PAGE *p, const char *url, int type,
+                              char *rule, size_t cap);
+/* p, a frame's page (its party set) whose url the lists block by rule:
+ * its stand-in shown, a quiet line naming the host with a link loading
+ * it this once. 0, or -1 */
+int ctui_wm_page_frame_blocked(CTUI_WM_PAGE *p, const char *url,
+                               const char *rule);
 /* url (absolute) fetched as type (CTUI_WM_FILTER_*) for the shown
  * document blocked by the app's filter lists: 1, logged once (the
  * Network's kind -- 'p', 's', 'j', 'x', 'f' a frame --, the console),

@@ -265,21 +265,40 @@ static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, char *body,
 }
 
 /* url's picture kept, or a new one (decoded at once from a data: URI or
- * the app's own bytes, else fetched); NULL: no memory, or the app said
- * no (not kept: asked again once it may say yes) */
+ * the app's own bytes, else fetched; one the filter lists block kept as
+ * such, its stand-in drawn); NULL: no memory, or the app said no (not
+ * kept: asked again once it may say yes) */
 static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
+  char rule[256] = "";
   for (int i = 0; i < p->npics; i++) {
-    if (!strcmp(p->pics[i].url, url)) {
-      return &p->pics[i];
+    CTUI_WM_PAGE_PIC *c = &p->pics[i];
+    if (strcmp(c->url, url)) {
+      continue;
     }
+    /* blocked for the page it was asked for: this one may let it in (an
+     * exception of its own, the site trusted since) */
+    if (c->blocked != 1 || c->job ||
+        (!ctui_wm_page_may_load_why(p, url, CTUI_WM_FILTER_IMAGE, rule,
+                                    sizeof rule) &&
+         rule[0])) {
+      return c;
+    }
+    free(c->url);
+    free(c->rgba);
+    ctui_wm_page_pic_frames_free(c);
+    p->pics[i] = p->pics[--p->npics];
+    break;
   }
   const char *own = NULL;
   size_t olen = 0;
   int is_own = strncasecmp(url, "data:", 5) && p->bytes &&
                p->bytes(p->bytes_ctx, url, &own, &olen) == 0;
+  rule[0] = '\0';
   if (!is_own && strncasecmp(url, "data:", 5) &&
       ctui_wm_page_may_fetch(p, url) &&
-      !ctui_wm_page_may_load(p, url, CTUI_WM_FILTER_IMAGE)) {
+      !ctui_wm_page_may_load_why(p, url, CTUI_WM_FILTER_IMAGE, rule,
+                                 sizeof rule) &&
+      !rule[0]) {
     return NULL;
   }
   if (p->npics == p->cappics) {
@@ -295,7 +314,9 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
   if (!c.url) {
     return NULL;
   }
-  if (is_own) {
+  if (rule[0]) {
+    c.blocked = 1;
+  } else if (is_own) {
     char *mine = malloc(olen ? olen : 1);
     if (mine) {
       memcpy(mine, own, olen);
@@ -316,8 +337,9 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
         .url = url, .timeout_ms = PIC_TIMEOUT_MS, .max = MAX_PIC};
     char party[256];
     if (!ctui_wm_page_may_fetch(p, url) ||
-        !(c.job = ctui_wm_fetch_as(p->fx, &req, 1,
-                                   ctui_wm_page_sub_party(p, party), p))) {
+        !(c.job =
+              ctui_wm_page_fetch(p, &req, 1, ctui_wm_page_sub_party(p, party),
+                                 CTUI_WM_FILTER_IMAGE))) {
       c.failed = 1;
       ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "picture %.200s: not fetched",
                        url);
@@ -367,7 +389,71 @@ const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *p, int img) {
   }
   const CTUI_WM_PAGE_PIC *c = pic_find(p, url);
   free(url);
-  return c && c->rgba ? c : NULL;
+  return c && c->rgba && !c->blocked ? c : NULL;
+}
+
+/* a stand-in's grey, opaque: the web filter cuts alpha to a mask */
+static void standin_dot(unsigned char *px, int pw, int x, int y) {
+  unsigned char *d = px + ((size_t)y * (size_t)pw + (size_t)x) * 4;
+  d[0] = d[1] = d[2] = 0x99;
+  d[3] = 0xff;
+}
+
+/* a blocked picture's stand-in at pw x ph: a frame, sparse hatching, a
+ * circle with a stroke through it in the middle (a "no" sign); the rest
+ * clear, the page showing through */
+static unsigned char *standin_draw(int pw, int ph) {
+  unsigned char *px = calloc((size_t)pw * (size_t)ph, 4);
+  if (!px) {
+    return NULL;
+  }
+  int r = (pw < ph ? pw : ph) / 4;
+  r = r > 12 ? 12 : r;
+  int cx = pw / 2, cy = ph / 2;
+  for (int y = 0; y < ph; y++) {
+    for (int x = 0; x < pw; x++) {
+      int dx = x - cx, dy = y - cy, d2 = dx * dx + dy * dy;
+      int edge = !x || !y || x == pw - 1 || y == ph - 1;
+      int hatch = (x + y) % 16 == 0;
+      int ring = r >= 4 && d2 <= r * r && d2 >= (r - 2) * (r - 2);
+      int stroke = r >= 4 && d2 < r * r && abs(dx + dy) <= 1;
+      int inside = r >= 4 && d2 < (r + 3) * (r + 3);
+      if (edge || ring || stroke || (hatch && !inside)) {
+        standin_dot(px, pw, x, y);
+      }
+    }
+  }
+  return px;
+}
+
+const CTUI_WM_PAGE_PIC *ctui_wm_page_standin(CTUI_WM_PAGE *p, int img, int pw,
+                                             int ph) {
+  enum { CAP = 1 << 16 };
+  if (pw <= 0 || ph <= 0 || pw > 4096 || ph > 4096 || !p->img) {
+    return NULL;
+  }
+  char *url = malloc(CAP);
+  CTUI_WM_PAGE_PIC *c = NULL;
+  if (url && pic_url(p, img, url, CAP) == 0) {
+    for (int i = 0; i < p->npics && !c; i++) {
+      c = !strcmp(p->pics[i].url, url) ? &p->pics[i] : NULL;
+    }
+  }
+  free(url);
+  if (!c || !c->blocked) {
+    return NULL;
+  }
+  if (!c->rgba || c->w != pw || c->h != ph) {
+    unsigned char *px = standin_draw(pw, ph);
+    if (!px) {
+      return NULL;
+    }
+    free(c->rgba);
+    c->rgba = px;
+    c->w = pw;
+    c->h = ph;
+  }
+  return c;
 }
 
 /* the shown document's pictures: those kept give it their sizes, the
@@ -421,6 +507,8 @@ int ctui_wm_page_pic_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
       char *body = r->body;
       r->body = NULL;
       pic_decode(p, c, body, r->len);
+    } else if (r->blocked) {
+      c->blocked = 2; /* a redirect of it: logged by req_done() */
     } else {
       c->failed = 1;
       char why[200];
