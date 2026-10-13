@@ -97,7 +97,10 @@ screens in C (notes/c-harness.md t0-t4): ctui's pty harness, the text
 apps' cases in `tools/screens/*.c` with styles beside the text, 1.5 min
 instead of 8. Session 206: ctui-mus's screens on the C harness too
 (its `tools/screens.c`); ctui's flush writes nothing for an unchanged
-frame, the harness waits for an app's end.
+frame, the harness waits for an app's end. Session 207: the -kitty
+screen scripts on a shared `tools/screens/kitty.zsh`, shots when the
+screen settles instead of sleeps, `vptr ... click`, run beside the
+rest: `tools/screens.py` ~8 -> 3.5 min.
 
 ## Next
 
@@ -138,7 +141,10 @@ ctui-mus moved too (session 206, notes/c-harness.md "ctui-mus"). Its
 open question left: a live view of the grid while a case runs (not
 wanted yet). ctui bumped here to 4c00ad0 (session 206): every app's
 screens "same" against the revision before, mail's after a wait for
-Junk's count.
+Junk's count. Session 207: the -kitty scripts settle-waited and run
+beside the rest; open: wm-kitty's 18-title-double-click shows nothing
+though the clicks are now a real double click (a floated tiled window
+keeping its box, or a lost press?).
 
 **Mullvad in the shell: done** (notes/vpn.md, v0-v2; v2 measured in
 session 205: no mullvad process at idle, was ~125 MB). Left out of v1: a hover tooltip (zone widgets have

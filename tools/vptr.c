@@ -2,8 +2,9 @@
  * testing what needs a real pointer (drag and drop, a click at a spot):
  * `vptr W H x1 y1 x2 y2 [steps] [ms]` moves to (x1,y1) (W x H: the output's
  * extents), presses, moves to (x2,y2) in steps ms apart, releases. The
- * same spot twice is a click. Needs zwlr_virtual_pointer_v1 (sway, river,
- * most wlroots compositors). */
+ * same spot twice is a click; `vptr W H click x y [n]` is n clicks there
+ * (2: a double click), without the drag's pauses. Needs
+ * zwlr_virtual_pointer_v1 (sway, river, most wlroots compositors). */
 #define _POSIX_C_SOURCE 200809L
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
 #include <linux/input-event-codes.h>
@@ -42,13 +43,16 @@ static void nap(int ms) {
 }
 
 int main(int argc, char **argv) {
-  if (argc < 7) {
-    fprintf(stderr, "usage: vptr W H x1 y1 x2 y2 [steps] [ms]\n");
+  int click = argc > 3 && !strcmp(argv[3], "click");
+  if (argc < (click ? 6 : 7)) {
+    fprintf(stderr, "usage: vptr W H x1 y1 x2 y2 [steps] [ms]\n"
+                    "       vptr W H click x y [n]\n");
     return 2;
   }
   unsigned W = atoi(argv[1]), H = atoi(argv[2]);
-  int x1 = atoi(argv[3]), y1 = atoi(argv[4]), x2 = atoi(argv[5]),
-      y2 = atoi(argv[6]);
+  int x1 = atoi(argv[3 + click]), y1 = atoi(argv[4 + click]);
+  int x2 = click ? x1 : atoi(argv[5]), y2 = click ? y1 : atoi(argv[6]);
+  int clicks = click ? (argc > 6 ? atoi(argv[6]) : 1) : 0;
   int steps = argc > 7 ? atoi(argv[7]) : 20, ms = argc > 8 ? atoi(argv[8]) : 30;
   struct wl_display *d = wl_display_connect(NULL);
   if (!d) {
@@ -71,11 +75,31 @@ int main(int argc, char **argv) {
     wl_display_flush(d);                                                       \
   } while (0)
   MOVE(x1 - 8, y1);
-  nap(150);
+  nap(click ? 50 : 150);
   wl_display_roundtrip(d);
   MOVE(x1, y1);
-  nap(400);
+  nap(click ? 150 : 400);
   wl_display_roundtrip(d);
+  if (click) {
+    /* 100 ms apart: well inside a double click's time (the WM's 400) */
+    for (int i = 0; i < clicks; i++) {
+      if (i)
+        nap(100);
+      zwlr_virtual_pointer_v1_button(p, now(), BTN_LEFT,
+                                     WL_POINTER_BUTTON_STATE_PRESSED);
+      zwlr_virtual_pointer_v1_frame(p);
+      wl_display_roundtrip(d);
+      nap(30);
+      zwlr_virtual_pointer_v1_button(p, now(), BTN_LEFT,
+                                     WL_POINTER_BUTTON_STATE_RELEASED);
+      zwlr_virtual_pointer_v1_frame(p);
+      wl_display_roundtrip(d);
+    }
+    nap(100);
+    zwlr_virtual_pointer_v1_destroy(p);
+    wl_display_roundtrip(d);
+    return 0;
+  }
   zwlr_virtual_pointer_v1_button(p, now(), BTN_LEFT,
                                  WL_POINTER_BUTTON_STATE_PRESSED);
   zwlr_virtual_pointer_v1_frame(p);

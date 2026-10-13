@@ -164,6 +164,39 @@ generally.
   was the `.sh`'s too; top's `/` line reads the real filesystem's use
   (the fixture can't hold it), so it can differ between runs.
 
+## The -kitty scripts (session 207)
+
+What stayed shell, made shorter and faster rather than moved:
+- `tools/screens/kitty.zsh`, sourced by the four: the run dir, the
+  headless sway (`ks_sway WxH [CMD]`) or river (`ks_river INIT`), `W`,
+  `ks_until CMD` (a condition every 50 ms, 10 s at most), `ks_end`
+  (waits for the kitty on `$K` to go first: it outlived its compositor
+  and made `$K` again, an empty /tmp/ctui-screens-* per run, before).
+- `shot NAME [QUIET]` waits instead of sleeping: grim every 100 ms
+  (15 ms a frame at 1280x800) until the screen differs from the last
+  shot (2 s at most: a step may change nothing), then until it stayed
+  the same for QUIET seconds (0.3; 0.6-2 where an app works between two
+  frames: a filter applied, a RAW decoded, a window starting). 20 s
+  without settling says so on stderr (script.err). The start waits on
+  something real: kitty's text (`get-text`) for audio/photo, the
+  zones in the shared kitty (`kitten @ ls`) for the WM.
+- `tools/vptr W H click x y [n]`: a click without the drag's pauses and
+  20 moves (0.45 s instead of 1.7), n of them 100 ms apart.
+- screens.py runs the -kitty apps in threads beside the rest.
+- One side: audio 19 -> 10 s, photo 32 -> 18, lock 14 -> 11, wm 63 ->
+  32; a whole `tools/screens.py` 3.5 min (the C apps' time; the kitty
+  ones finish inside it) instead of ~8. Every screenshot byte for byte
+  the sleeps' on the same build, every app "same" against HEAD, twice.
+- Steps whose shot is the one before's: audio's 08-drag (SGR pixels to
+  an app reading cells -- only photo and top ask for pixels: now cells,
+  and the drag selects), lock's two Escapes (meant: nothing to
+  clear), wm's 11-move-left (one output: nothing to move to) and
+  18-title-double-click -- now a real double click (100 ms apart, the
+  WM's DOUBLE_MS 400) and still the same picture: a tiled window
+  floated keeps its box, or the press is lost; not looked into.
+- `feeds-watcher.sh` left as it was: its sleeps cover a check that
+  logs no end (~2 s to win).
+
 ## ctui-mus (session 206)
 
 - `tools/screens.sh` -> `tools/screens.c`, one file (one app, three

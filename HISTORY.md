@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 207 (2026-10-13): **the -kitty screen scripts cleaned up and
+sped up** (the user's ask; notes/c-harness.md "The -kitty scripts").
+`tools/screens/kitty.zsh` holds what audio/photo/lock/wm-kitty.sh
+repeated (the run dir, the headless sway or river, `W`, `ks_end`), and
+`shot` waits for the screen to change and settle (grim every 100 ms)
+instead of a sleep per step; the starts wait on kitty's text or the
+zones in `kitten @ ls`. `tools/vptr W H click x y [n]`: clicks without
+the drag's 1.3 s of pauses, n 100 ms apart. screens.py runs the -kitty
+apps in threads beside the rest. Their one side 128 -> 71 s; a whole
+`tools/screens.py` ~8 -> 3.5 min. Every screenshot byte for byte the
+sleeps', every app "same" against HEAD in two full runs. Found: five
+steps whose shot equals the one before; audio's drag sent pixel
+coordinates to an app reading cells (now cells), wm's double click was
+two clicks 1.7 s apart (now a real one; its picture still unchanged:
+open), move-left on one output and lock's Escapes are no-ops by design. Every
+run left an empty /tmp/ctui-screens-* (kitty outliving its compositor
+made the run dir again): ks_end waits for it.
+
 Session 206 (2026-10-13): **ctui-mus's screens on the C harness** (the
 user's ask; notes/c-harness.md "ctui-mus"). Its `tools/screens.sh`
 (three cases on pty_harness.py, ~80 s with sleeps) became

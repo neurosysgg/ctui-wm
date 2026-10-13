@@ -12,7 +12,8 @@ attributes) or tools/screens/APP.sh (the -kitty ones in a headless sway
 or river with kitty, screenshots as PPM; feeds-watcher on a private
 bus). It diffs what the two showed: REV's (default HEAD, built in a worktree of its own,
 build/screens/wt/, kept between runs so only what changed recompiles) and
-the checkout's (built first). A refactor that should change nothing shows
+the checkout's (built first). The -kitty apps run alongside the rest
+(each in a compositor of its own), their reports at the end. A refactor that should change nothing shows
 "same" for every app; what differs is printed as a diff (text) or a count
 of pixels (PPM: tools/screens/ppm2png.py to look).
 
@@ -36,6 +37,7 @@ build, no worktree, nothing compared): `make COV=1 coverage SCREENS=1`
 counts what the screens reach that way.
 """
 import argparse
+import concurrent.futures
 import difflib
 import glob
 import os
@@ -200,6 +202,30 @@ def compare(old, new):
     return out
 
 
+def run_app(app, env, just):
+    """(differs, what to print) for one app"""
+    old = os.path.join(WORK, "out", "old", app)
+    new = os.path.join(WORK, "out", "new", app)
+    if just:
+        t = run_side(app, ROOT, new, env)
+        err = os.path.exists(os.path.join(new, "script.err"))
+        return 0, f"{app}: ran ({t:.0f} s{', script.err' if err else ''})"
+    t = run_side(app, WT, old, env) + run_side(app, ROOT, new, env)
+    diffs = compare(old, new)
+    n = len(glob.glob(os.path.join(new, "*")))
+    if not diffs:
+        return 0, f"{app}: same ({n} files, {t:.0f} s)"
+    lines = [f"{app}: {len(diffs)} of {n} files differ ({t:.0f} s)"]
+    for f, r in diffs:
+        lines.append(f"  {f}: " + (r if "\n" not in r else "\n" + r))
+    return 1, "\n".join(lines)
+
+
+def report(differs, text):
+    print(text, flush=True)
+    return differs
+
+
 def main():
     apps = sorted({os.path.basename(p)[:-3]
                    for p in glob.glob(os.path.join(HERE, "*.sh"))
@@ -248,26 +274,16 @@ def main():
                            env=env, capture_output=True, text=True)
         if p.returncode != 0:
             sys.exit(f"fixtures failed:\n{p.stdout}{p.stderr}")
-        for app in todo:
-            old = os.path.join(WORK, "out", "old", app)
-            new = os.path.join(WORK, "out", "new", app)
-            if args.just:
-                t = run_side(app, ROOT, new, env)
-                err = os.path.exists(os.path.join(new, "script.err"))
-                print(f"{app}: ran ({t:.0f} s{', script.err' if err else ''})",
-                      flush=True)
-                continue
-            t = run_side(app, WT, old, env) + run_side(app, ROOT, new, env)
-            diffs = compare(old, new)
-            n = len(glob.glob(os.path.join(new, "*")))
-            if not diffs:
-                print(f"{app}: same ({n} files, {t:.0f} s)", flush=True)
-                continue
-            differ += 1
-            print(f"{app}: {len(diffs)} of {n} files differ ({t:.0f} s)")
-            for f, report in diffs:
-                print(f"  {f}: " + (report if "\n" not in report
-                                     else "\n" + report))
+        # the -kitty apps alongside the rest: each has a compositor and a
+        # run dir of its own and only reads the fixtures
+        kitty = [a for a in todo if a.endswith("-kitty")]
+        with concurrent.futures.ThreadPoolExecutor(max(1, len(kitty))) as ex:
+            later = [ex.submit(run_app, a, env, args.just) for a in kitty]
+            for app in todo:
+                if app not in kitty:
+                    differ += report(*run_app(app, env, args.just))
+            for f in concurrent.futures.as_completed(later):
+                differ += report(*f.result())
     finally:
         for pid in servers_in(scratch):
             os.kill(pid, signal.SIGTERM)
