@@ -51,6 +51,8 @@ struct JOB {
    * and whether one went or came (then it isn't cached) */
   char *party;
   int cookied;
+  /* a work job's (ctui_wm_fetch_work()): its arg is res.work */
+  void (*run)(void *arg);
 };
 
 /* a host's pacing */
@@ -67,6 +69,8 @@ struct CTUI_WM_FETCH {
   pthread_mutex_t mu;
   pthread_cond_t cv;
   JOB *queue, *running, *done; /* queue and done oldest first */
+  JOB *works;                  /* work jobs queued, oldest first */
+  int worker;                  /* the work thread started */
   int refs;                    /* the owner's and each worker's */
   int quit, pending;
   int rfd, wfd;
@@ -779,6 +783,18 @@ static void wait_work(CTUI_WM_FETCH *f, long long wake) {
   pthread_cond_timedwait(&f->cv, &f->mu, &ts);
 }
 
+/* a result in: anyone waiting for it hears so, the owner's fd is readable
+ * (a byte per result). Under the lock */
+static void done(CTUI_WM_FETCH *f, JOB *j) {
+  push(&f->done, j);
+  /* one waiting for it (ctui_wm_fetch_wait()) hears so */
+  pthread_cond_broadcast(&f->cv);
+  ssize_t w;
+  do {
+    w = write(f->wfd, "r", 1);
+  } while (w < 0 && errno == EINTR);
+}
+
 static void *worker(void *arg) {
   CTUI_WM_FETCH *f = arg;
   pthread_mutex_lock(&f->mu);
@@ -827,14 +843,39 @@ static void *worker(void *arg) {
       job_free(j);
       continue;
     }
-    push(&f->done, j);
-    /* one waiting for it (ctui_wm_fetch_wait()) hears so */
-    pthread_cond_broadcast(&f->cv);
-    /* a byte per result: the owner's fd is readable while any wait */
-    ssize_t w;
-    do {
-      w = write(f->wfd, "r", 1);
-    } while (w < 0 && errno == EINTR);
+    done(f, j);
+  }
+  int last = --f->refs == 0;
+  pthread_mutex_unlock(&f->mu);
+  if (last) {
+    destroy(f);
+  }
+  return NULL;
+}
+
+/* the work thread: the work jobs one by one, oldest first */
+static void *work_thread(void *arg) {
+  CTUI_WM_FETCH *f = arg;
+  pthread_mutex_lock(&f->mu);
+  for (;;) {
+    while (!f->quit && !f->works) {
+      pthread_cond_wait(&f->cv, &f->mu);
+    }
+    if (f->quit) {
+      break;
+    }
+    JOB *j = f->works;
+    f->works = j->next;
+    push(&f->running, j);
+    pthread_mutex_unlock(&f->mu);
+    j->run(j->res.work);
+    pthread_mutex_lock(&f->mu);
+    unlink_job(&f->running, j);
+    if (j->canceled || f->quit) {
+      job_free(j); /* its drop() under the lock: a free, an unlink */
+      continue;
+    }
+    done(f, j);
   }
   int last = --f->refs == 0;
   pthread_mutex_unlock(&f->mu);
@@ -959,7 +1000,11 @@ void ctui_wm_fetch_free(CTUI_WM_FETCH *f) {
     next = j->next;
     job_free(j);
   }
-  f->queue = f->done = NULL;
+  for (JOB *j = f->works, *next; j; j = next) {
+    next = j->next;
+    job_free(j);
+  }
+  f->queue = f->done = f->works = NULL;
   pthread_cond_broadcast(&f->cv);
   int last = --f->refs == 0;
   pthread_mutex_unlock(&f->mu);
@@ -1074,11 +1119,55 @@ unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
   return id;
 }
 
+unsigned ctui_wm_fetch_work(CTUI_WM_FETCH *f, void (*run)(void *arg),
+                            void (*drop)(void *arg), void *arg, void *ctx) {
+  JOB *j = calloc(1, sizeof *j);
+  if (!j) {
+    return 0;
+  }
+  j->run = run;
+  j->ctx = j->res.ctx = ctx;
+  j->res.status = 200;
+  pthread_mutex_lock(&f->mu);
+  if (!f->worker) {
+    /* signals stay the owner's, as the workers' */
+    sigset_t all, old;
+    sigfillset(&all);
+    pthread_sigmask(SIG_SETMASK, &all, &old);
+    pthread_t t;
+    int rc = pthread_create(&t, NULL, work_thread, f);
+    pthread_sigmask(SIG_SETMASK, &old, NULL);
+    if (rc != 0) {
+      pthread_mutex_unlock(&f->mu);
+      ctui_logf(E_ERR, "[CTUI_WM:WEB] - fetch: no work thread: %s\n",
+                strerror(rc));
+      free(j);
+      return 0;
+    }
+    pthread_detach(t);
+    f->refs++;
+    f->worker = 1;
+  }
+  /* taken now that it can't fail */
+  j->res.work = arg;
+  j->res.drop = drop;
+  if (++f->next_id == 0) {
+    f->next_id = 1;
+  }
+  j->id = j->res.id = f->next_id;
+  push(&f->works, j);
+  f->pending++;
+  pthread_cond_broadcast(&f->cv);
+  unsigned id = j->id;
+  pthread_mutex_unlock(&f->mu);
+  return id;
+}
+
 int ctui_wm_fetch_progress(CTUI_WM_FETCH *f, unsigned id, long long *got,
                            long long *total) {
   pthread_mutex_lock(&f->mu);
   JOB *j = by_id(f->running, id);
-  int queued = !j && by_id(f->queue, id);
+  int queued = !j && (by_id(f->queue, id) || by_id(f->works, id));
   if (j) {
     *got = j->got;
     *total = j->total;
@@ -1092,6 +1181,10 @@ int ctui_wm_fetch_progress(CTUI_WM_FETCH *f, unsigned id, long long *got,
 void ctui_wm_fetch_cancel(CTUI_WM_FETCH *f, unsigned id) {
   pthread_mutex_lock(&f->mu);
   JOB **list = &f->queue, *j = by_id(f->queue, id);
+  if (!j) {
+    list = &f->works;
+    j = by_id(f->works, id);
+  }
   if (!j) {
     list = &f->done;
     j = by_id(f->done, id);
@@ -1139,6 +1232,7 @@ int ctui_wm_fetch_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *out) {
   j->res.body = NULL;
   j->res.url = NULL;
   j->res.headers = NULL;
+  j->res.work = NULL;
   job_free(j);
   return 1;
 }
@@ -1155,7 +1249,8 @@ int ctui_wm_fetch_wait(CTUI_WM_FETCH *f, unsigned id, int ms,
       break;
     }
     JOB *r = by_id(f->running, id);
-    int there = by_id(f->queue, id) || (r && !r->canceled);
+    int there =
+        by_id(f->queue, id) || by_id(f->works, id) || (r && !r->canceled);
     if (!there || mono_ms() >= until) {
       pthread_mutex_unlock(&f->mu);
       return there ? 0 : -1;
@@ -1168,6 +1263,7 @@ int ctui_wm_fetch_wait(CTUI_WM_FETCH *f, unsigned id, int ms,
   j->res.body = NULL;
   j->res.url = NULL;
   j->res.headers = NULL;
+  j->res.work = NULL;
   job_free(j);
   return 1;
 }
@@ -1176,7 +1272,11 @@ void ctui_wm_fetched_free(CTUI_WM_FETCHED *r) {
   free(r->body);
   free(r->url);
   free(r->headers);
+  if (r->work) {
+    (r->drop ? r->drop : free)(r->work);
+  }
   r->body = NULL;
   r->url = NULL;
   r->headers = NULL;
+  r->work = NULL;
 }

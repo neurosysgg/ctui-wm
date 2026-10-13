@@ -116,6 +116,10 @@ void ctui_wm_webview_init(CTUI_WM_WEBVIEW *w, CTUI_WM_WEBVIEWS *all,
   }
   ctui_wm_page_init(&w->page, fx);
   w->page.decoders_ctx = all;
+  /* the program's pictures made on its fetcher's work thread */
+  if (!all->pics.fx) {
+    all->pics.fx = fx;
+  }
   colours(w, &w->page);
   if (!all->shown) {
     all->shown = w;
@@ -479,7 +483,9 @@ int ctui_wm_webview_hover(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
 }
 
 int ctui_wm_webview_take(CTUI_WM_WEBVIEW *w, CTUI_WM_FETCHED *r) {
-  if (ctui_wm_page_take(&w->page, r)) {
+  /* a picture's files made: drawn by the next draw */
+  if (ctui_wm_pagectl_take(&w->all->pics, r) ||
+      ctui_wm_page_take(&w->page, r)) {
     return 1;
   }
   return framed(w) && (ctui_wm_panes_take(&w->all->panes, r) ||

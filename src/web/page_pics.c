@@ -141,15 +141,104 @@ void ctui_wm_page_pic_frames_free(CTUI_WM_PAGE_PIC *c) {
   c->nmore = 0;
 }
 
-/* body (len bytes) decoded into c, or c failed */
-static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
-                       size_t len) {
+/* a picture's decoding: what decodes it chosen on the page's thread, the
+ * decoding itself on either (the fetcher's work thread for a big one),
+ * its result then put in the picture */
+typedef struct {
+  const CTUI_WM_IMAGE_OPS *ops;
+  int kind;   /* ops->kind()'s: 'g', 'w' an animation's maybe */
+  char *body; /* owned */
+  size_t len;
+  /* the result: as CTUI_WM_PAGE_PIC's, or failed with why */
+  unsigned char *rgba;
+  int w, h, nw, nh, gap0, nmore;
+  CTUI_WM_IMAGE_FRAME *more;
+  int failed;
   char err[256];
+} PIC_WORK;
+
+/* pictures this many bytes or fewer decode at once (well under a ms: an
+ * icon, a button), bigger ones on the fetcher's work thread */
+#define PIC_AT_ONCE (32u << 10)
+
+static void pic_work_free(void *arg) {
+  PIC_WORK *d = arg;
+  free(d->body);
+  free(d->rgba);
+  for (int i = 0; i < d->nmore; i++) {
+    free(d->more[i].rgba);
+  }
+  free(d->more);
+  free(d);
+}
+
+/* d decoded (any thread: the decoders are reentrant, d its own) */
+static void pic_work_run(void *arg) {
+  PIC_WORK *d = arg;
+  const CTUI_WM_IMAGE_OPS *ops = d->ops;
+  CTUI_WM_IMAGE_FRAME *fr = NULL;
+  int n = 0;
+  if (ops->frames && (d->kind == 'g' || d->kind == 'w') &&
+      ops->frames(d->body, d->len, ANIM_MAX, ANIM_FRAMES, ANIM_BYTES, &fr, &n,
+                  &d->w, &d->h, &d->nw, &d->nh, d->err, sizeof d->err) == 0 &&
+      n > 1) {
+    d->rgba = fr[0].rgba;
+    d->gap0 = fr[0].gap_ms;
+    d->more = malloc((size_t)(n - 1) * sizeof *d->more);
+    if (d->more) {
+      memcpy(d->more, fr + 1, (size_t)(n - 1) * sizeof *d->more);
+      d->nmore = n - 1;
+    } else {
+      for (int i = 1; i < n; i++) {
+        free(fr[i].rgba);
+      }
+    }
+    free(fr);
+    return;
+  }
+  for (int i = 0; i < n; i++) {
+    free(fr[i].rgba);
+  }
+  free(fr);
+  if (ops->decode(d->body, d->len, CTUI_WM_PAGE_PIC_MAX, &d->rgba, &d->w, &d->h,
+                  &d->nw, &d->nh, d->err, sizeof d->err) != 0) {
+    d->rgba = NULL;
+    d->failed = 1;
+  }
+}
+
+/* d's result into c (d's pixels taken over) */
+static void pic_work_put(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, PIC_WORK *d) {
+  if (d->failed) {
+    c->failed = 1;
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "picture %.200s: %s", c->url,
+                     d->err);
+    return;
+  }
+  c->rgba = d->rgba;
+  c->w = d->w;
+  c->h = d->h;
+  c->nw = d->nw;
+  c->nh = d->nh;
+  c->gap0 = d->gap0;
+  c->more = d->more;
+  c->nmore = d->nmore;
+  d->rgba = NULL;
+  d->more = NULL;
+  d->nmore = 0;
+}
+
+/* body (len bytes; owned: taken over) decoded into c -- at once, or for
+ * a big one on the fetcher's work thread (c->job its job then) -- or c
+ * failed */
+static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, char *body,
+                       size_t len) {
   const CTUI_WM_IMAGE_OPS *ops = p->img;
   if (svg_like(body, len) && !(ops = p->svg ? p->svg(p->decoders_ctx) : NULL)) {
     c->failed = 1;
     ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN,
                      "picture %.200s: an SVG, no decoder for it", c->url);
+    free(body);
     return;
   }
   /* an animation: its frames, smaller (a still GIF decoded as one) */
@@ -159,37 +248,20 @@ static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
       more->kind(body, len)) {
     ops = more; /* TIFF, PSD, JPEG XL, RAW, ...: no frames */
   }
-  CTUI_WM_IMAGE_FRAME *fr = NULL;
-  int n = 0;
-  if (ops->frames && (kind == 'g' || kind == 'w') &&
-      ops->frames(body, len, ANIM_MAX, ANIM_FRAMES, ANIM_BYTES, &fr, &n, &c->w,
-                  &c->h, &c->nw, &c->nh, err, sizeof err) == 0 &&
-      n > 1) {
-    c->rgba = fr[0].rgba;
-    c->gap0 = fr[0].gap_ms;
-    c->nmore = n - 1;
-    c->more = malloc((size_t)c->nmore * sizeof *c->more);
-    if (c->more) {
-      memcpy(c->more, fr + 1, (size_t)c->nmore * sizeof *c->more);
-    } else {
-      for (int i = 1; i < n; i++) {
-        free(fr[i].rgba);
-      }
-      c->nmore = 0;
-    }
-    free(fr);
+  PIC_WORK *d = calloc(1, sizeof *d);
+  if (!d) {
+    c->failed = 1;
+    free(body);
     return;
   }
-  for (int i = 0; i < n; i++) {
-    free(fr[i].rgba);
+  *d = (PIC_WORK){.ops = ops, .kind = kind, .body = body, .len = len};
+  if (len > PIC_AT_ONCE && p->fx &&
+      (c->job = ctui_wm_fetch_work(p->fx, pic_work_run, pic_work_free, d, p))) {
+    return;
   }
-  free(fr);
-  if (ops->decode(body, len, CTUI_WM_PAGE_PIC_MAX, &c->rgba, &c->w, &c->h,
-                  &c->nw, &c->nh, err, sizeof err) != 0) {
-    c->rgba = NULL;
-    c->failed = 1;
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "picture %.200s: %s", c->url, err);
-  }
+  pic_work_run(d);
+  pic_work_put(p, c, d);
+  pic_work_free(d);
 }
 
 /* url's picture kept, or a new one (decoded at once from a data: URI or
@@ -224,15 +296,21 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
     return NULL;
   }
   if (is_own) {
-    pic_decode(p, &c, own, olen);
+    char *mine = malloc(olen ? olen : 1);
+    if (mine) {
+      memcpy(mine, own, olen);
+      pic_decode(p, &c, mine, olen);
+    } else {
+      c.failed = 1;
+    }
   } else if (!strncasecmp(url, "data:", 5)) {
     CTUI_BUF b = {0};
     if (data_uri(url, &b) == 0) {
       pic_decode(p, &c, b.s, b.len);
     } else {
       c.failed = 1;
+      free(b.s);
     }
-    free(b.s);
   } else {
     CTUI_WM_HTTP_REQ req = {
         .url = url, .timeout_ms = PIC_TIMEOUT_MS, .max = MAX_PIC};
@@ -323,8 +401,9 @@ int ctui_wm_page_pics_ask(CTUI_WM_PAGE *p) {
   return sized;
 }
 
-/* a picture's fetch result: decoded and kept, the shown page laid out
- * again with its size. 1 if it was one */
+/* a picture's fetch result: decoded and kept (or on its way: its
+ * decoding's result comes the same way), the shown page laid out again
+ * with its size. 1 if it was one */
 int ctui_wm_page_pic_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
   CTUI_WM_PAGE_PIC *c = NULL;
   for (int i = 0; r->id && i < p->npics && !c; i++) {
@@ -334,20 +413,29 @@ int ctui_wm_page_pic_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
     return 0;
   }
   c->job = 0;
-  ctui_wm_page_req_done(p, r);
-  if (r->status == 200 && r->body) {
-    pic_decode(p, c, r->body, r->len);
+  if (r->work) {
+    pic_work_put(p, c, r->work);
   } else {
-    c->failed = 1;
-    char why[200];
-    if (r->status) {
-      snprintf(why, sizeof why, "HTTP %d", r->status);
+    ctui_wm_page_req_done(p, r);
+    if (r->status == 200 && r->body) {
+      char *body = r->body;
+      r->body = NULL;
+      pic_decode(p, c, body, r->len);
     } else {
-      snprintf(why, sizeof why, "%s", r->err[0] ? r->err : "failed");
+      c->failed = 1;
+      char why[200];
+      if (r->status) {
+        snprintf(why, sizeof why, "HTTP %d", r->status);
+      } else {
+        snprintf(why, sizeof why, "%s", r->err[0] ? r->err : "failed");
+      }
+      ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "picture %.200s: %s", c->url, why);
     }
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "picture %.200s: %s", c->url, why);
   }
   ctui_wm_fetched_free(r);
+  if (c->job) {
+    return 1; /* decoding */
+  }
   if (c->used == p->shows && ctui_wm_page_pics_ask(p)) {
     ctui_wm_markup_view_relayout(&p->view);
   }

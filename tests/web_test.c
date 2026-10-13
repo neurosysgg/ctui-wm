@@ -26,7 +26,9 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1072,6 +1074,116 @@ static void test_download(void) {
   waitpid(pid, NULL, 0);
 }
 
+/* --- work jobs --- */
+
+/* a net whose requests wait until g_held opens (a worker kept busy) */
+static int g_held[2];
+static int held_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+                     char *err, size_t err_cap) {
+  (void)req;
+  (void)rep;
+  char c;
+  struct pollfd p = {.fd = g_held[0], .events = POLLIN};
+  poll(&p, 1, 3000);
+  (void)!read(g_held[0], &c, 1);
+  snprintf(err, err_cap, "held");
+  return -1;
+}
+static const CTUI_WM_NET_OPS HELD = {.http = held_http};
+
+static atomic_int g_dropped;
+static void work_double(void *arg) { *(long *)arg *= 2; }
+static void work_slow(void *arg) {
+  (void)arg;
+  struct timespec ts = {0, 200 * 1000000};
+  nanosleep(&ts, NULL);
+}
+static void work_drop(void *arg) {
+  atomic_fetch_add(&g_dropped, 1);
+  free(arg);
+}
+
+static long *num(long v) {
+  long *n = malloc(sizeof *n);
+  *n = v;
+  return n;
+}
+
+/* a job run on the work thread, its result taken like a request's, in
+ * order; not held up by a busy net worker; one not taken dropped */
+static void test_work(void) {
+  CTUI_TEST_ASSERT(pipe(g_held) == 0, "a pipe");
+  CTUI_WM_FETCH *f = ctui_wm_fetch_new(&HELD, 1, NULL);
+  CTUI_WM_HTTP_REQ req = {.url = "http://held.test/", .timeout_ms = 3000};
+  unsigned net = ctui_wm_fetch_get(f, &req, 0, NULL);
+  unsigned id[3];
+  for (long i = 0; i < 3; i++) {
+    id[i] = ctui_wm_fetch_work(f, work_double, work_drop, num(i + 1),
+                               (void *)(i + 10));
+  }
+  long got[3] = {0};
+  int order = 1, n = 0;
+  CTUI_WM_FETCHED r;
+  for (; n < 3 && wait_take(f, &r, 2000); n++) {
+    order &= r.id == id[n] && r.ctx == (void *)(long)(n + 10) &&
+             r.status == 200 && r.work;
+    got[n] = r.work ? *(long *)r.work : 0;
+    ctui_wm_fetched_free(&r); /* not taken: dropped */
+  }
+  CTUI_TEST_ASSERT(net && n == 3 && order && got[0] == 2 && got[1] == 4 &&
+                       got[2] == 6 && atomic_load(&g_dropped) == 3,
+                   "three jobs run (2 4 6), back in order with their ctx "
+                   "while the net worker is held; each one's arg dropped "
+                   "by fetched_free (%d)",
+                   atomic_load(&g_dropped));
+  (void)!write(g_held[1], "x", 1);
+  CTUI_TEST_ASSERT(wait_take(f, &r, 3000) && r.id == net && !r.work,
+                   "the request after, without a job's arg");
+  ctui_wm_fetched_free(&r);
+
+  /* taken: the arg the taker's */
+  long *mine = num(5);
+  unsigned k = ctui_wm_fetch_work(f, work_double, work_drop, mine, NULL);
+  CTUI_TEST_ASSERT(k && wait_take(f, &r, 2000) && r.work == mine && *mine == 10,
+                   "a result's arg taken");
+  r.work = NULL;
+  ctui_wm_fetched_free(&r);
+  CTUI_TEST_ASSERT(atomic_load(&g_dropped) == 3, "taken: not dropped");
+  free(mine);
+
+  /* one running, one queued, both cancelled: neither comes, both dropped */
+  atomic_store(&g_dropped, 0);
+  unsigned a = ctui_wm_fetch_work(f, work_slow, work_drop, num(0), NULL);
+  unsigned b = ctui_wm_fetch_work(f, work_slow, work_drop, num(0), NULL);
+  struct timespec ts = {0, 50 * 1000000};
+  nanosleep(&ts, NULL);
+  long long g = -1, t = -1;
+  int queued = ctui_wm_fetch_progress(f, b, &g, &t);
+  ctui_wm_fetch_cancel(f, a);
+  ctui_wm_fetch_cancel(f, b);
+  CTUI_TEST_ASSERT(queued && g == 0 && ctui_wm_fetch_pending(f) == 0 &&
+                       !wait_take(f, &r, 500) && atomic_load(&g_dropped) == 2,
+                   "cancelled while running and while queued: no result, "
+                   "both dropped (%d)",
+                   atomic_load(&g_dropped));
+
+  /* freed with one running and one queued: both dropped, the running one
+   * once it's done */
+  atomic_store(&g_dropped, 0);
+  ctui_wm_fetch_work(f, work_slow, work_drop, num(0), NULL);
+  ctui_wm_fetch_work(f, work_slow, work_drop, num(0), NULL);
+  nanosleep(&ts, NULL);
+  ctui_wm_fetch_free(f);
+  for (int i = 0; i < 100 && atomic_load(&g_dropped) < 2; i++) {
+    nanosleep(&ts, NULL);
+  }
+  CTUI_TEST_ASSERT(atomic_load(&g_dropped) == 2,
+                   "the fetcher freed: both dropped (%d)",
+                   atomic_load(&g_dropped));
+  close(g_held[0]);
+  close(g_held[1]);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
   snprintf(g_dir, sizeof g_dir, "/tmp/ctui-web-test-XXXXXX");
@@ -1088,6 +1200,7 @@ int main(void) {
   test_fetch();
   test_keep_newest();
   test_download();
+  test_work();
   char cache[128];
   snprintf(cache, sizeof cache, "%s/cache", g_dir);
   rmdir(cache);

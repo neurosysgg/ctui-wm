@@ -202,7 +202,10 @@ void ctui_wm_page_clear(CTUI_WM_PAGE *p) {
    * next one's may have the same names */
   for (int i = p->npics - 1; i >= 0; i--) {
     CTUI_WM_PAGE_PIC *c = &p->pics[i];
-    if (!is_web(c->url) && strncasecmp(c->url, "data:", 5) && !c->job) {
+    if (!is_web(c->url) && strncasecmp(c->url, "data:", 5)) {
+      if (c->job) {
+        ctui_wm_fetch_cancel(p->fx, c->job); /* its decoding */
+      }
       free(c->url);
       free(c->rgba);
       ctui_wm_page_pic_frames_free(c);

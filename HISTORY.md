@@ -1914,6 +1914,32 @@ Estimate: a session each.
 
 ## Session log
 
+Session 208 (2026-10-13): **ctui-web's pile started: picture speed
+p5** (the user's pick; notes/image-perf.md). Re-measured first: since
+p1-p3 a picture still holds the UI thread 10-30 ms (decode 2-12 ms,
+a fit 10-19 ms). p5 on the fetcher: `ctui_wm_fetch_work()` (one work
+thread per fetcher, started with the first job; results through the
+same fd and take(), `CTUI_WM_FETCHED.work` / `drop`, cancel and free
+dropping a job's arg). page_pics: a picture past 32 KB decoded as a
+job (`PIC_WORK`; its decoder chosen on the UI thread), the rest at
+once; `ctui_wm_page_clear()` cancels an own picture's decoding (the next
+mail's cid: names may match). pagectl: a picture's files past 128x128
+px made as a job from copies of its frames (`MAKING`), 0 meanwhile,
+`ctui_wm_pagectl_take()` from `ctui_wm_webview_take()`, files unlinked
+by a dropped job, a failure said by the next draw; the web view's
+fetcher is its pictures' (`pics.fx`). ctui (its own commit): the web
+filter's table as relaxed atomics (entry + 1, a zeroed table starts
+it), the palette made per call, the PNG writer's CRC table per file and
+a temporary name per call. Tests: web_test's work jobs (order, a held
+net worker, taken / cancelled / freed), page_test's big picture (loading
+while it decodes, freed mid-decode), pagectl_test's made-later (copies,
+cleared mid-job, a failure said once); TSAN loops of the three clean
+(the test decoder's counter made atomic). Live (headless sway, the
+heavy page): UI thread 470 -> 120 ms loading, 510 -> 50 ms scrolling,
+the pictures drawn. make check clean against ../ctui, screens of web /
+mail / feeds / git "same"; ctui-mus builds and passes against ../ctui
+(compat_mus.sh's screens step runs a script ctui-mus no longer has).
+
 Session 207 (2026-10-13): **the -kitty screen scripts cleaned up and
 sped up** (the user's ask; notes/c-harness.md "The -kitty scripts").
 `tools/screens/kitty.zsh` holds what audio/photo/lock/wm-kitty.sh

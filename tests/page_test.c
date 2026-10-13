@@ -18,6 +18,7 @@
 
 #include <poll.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +31,8 @@ static char g_last[256];
 
 /* a long page: a heading far down to scroll to */
 static char g_long[8192];
+/* a picture past what decodes at once: "PIC 640 480", blanks after */
+static char g_big[40000];
 
 static const struct {
   const char *url, *type, *body, *moved; /* moved: where a redirect led */
@@ -110,6 +113,10 @@ static const struct {
     {"https://a.test/img/one.png", "image/png", "PIC 320 160", NULL},
     {"https://a.test/img/two.gif", "image/gif", "PIC 16 16", NULL},
     {"https://a.test/img/bad.png", "image/png", "garbage", NULL},
+    {"https://a.test/bigpic", "text/html",
+     "<p><img src=\"img/big.png\" alt=big> <img src=\"img/two.gif\" "
+     "alt=small></p>",
+     NULL},
     /* SVGs to the SVG decoder, an HTML page given as a picture not */
     {"https://a.test/svgs", "text/html",
      "<p><img src=\"logo.svg\" alt=logo> <img src=\"notsvg\" alt=page> "
@@ -215,6 +222,9 @@ static int net_http_one(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
   } else if (!strcmp(req->url, "https://a.test/long")) {
     type = "text/html";
     body = g_long;
+  } else if (!strcmp(req->url, "https://a.test/img/big.png")) {
+    type = "image/png";
+    body = g_big;
   }
   for (size_t i = 0; i < sizeof PAGES / sizeof *PAGES && !body; i++) {
     if (!strcmp(req->url, PAGES[i].url)) {
@@ -300,7 +310,8 @@ static int sheets_busy(const CTUI_WM_PAGE *p) {
 
 /* the pictures' decoder: "PIC w h" is a w x h grey picture, the rest an
  * error */
-static int g_decoded;
+/* bumped by the work thread too (a big picture) */
+static _Atomic int g_decoded;
 static int fake_decode(const void *data, size_t len, int max,
                        unsigned char **rgba, int *w, int *h, int *nw, int *nh,
                        char *err, size_t err_cap) {
@@ -474,6 +485,86 @@ static void test_more(CTUI_WM_FETCH *fx) {
 }
 
 static int settle(CTUI_WM_PAGE *p);
+
+/* p5: a big picture decoded on the fetcher's work thread -- its fetch
+ * done, it's still loading (its decoding the picture's job) and its size
+ * comes with the job's result; a small one decoded at once */
+static void test_big_picture(CTUI_WM_FETCH *fx) {
+  memset(g_big, ' ', sizeof g_big - 1);
+  memcpy(g_big, "PIC 640 480", 11);
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.img = &IMG;
+  ctui_wm_page_open(&p, "https://a.test/bigpic");
+  struct pollfd pf = {.fd = ctui_wm_fetch_fd(fx), .events = POLLIN};
+  unsigned fetch = 0;
+  int decoding = 0, small_at_once = 0;
+  for (int i = 0; i < 200 && (p.job || sheets_busy(&p) || !fetch); i++) {
+    CTUI_WM_FETCHED r;
+    if (!ctui_wm_fetch_take(fx, &r)) {
+      poll(&pf, 1, 20);
+      continue;
+    }
+    if (!ctui_wm_page_take(&p, &r)) {
+      ctui_wm_fetched_free(&r);
+    }
+    for (int k = 0; k < p.npics; k++) {
+      const CTUI_WM_PAGE_PIC *c = &p.pics[k];
+      int big = strstr(c->url, "big.png") != NULL;
+      long long got, total;
+      fetch = big && !fetch ? c->job : fetch;
+      decoding |= big && c->job && c->job != fetch && !c->rgba &&
+                  ctui_wm_page_loading(&p, &got, &total) > 0;
+      small_at_once |= !big && !c->job && c->rgba;
+    }
+  }
+  settle(&p);
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = ctui_wm_markup_images(p.view.doc, &im);
+  const CTUI_WM_PAGE_PIC *big = ctui_wm_page_picture(&p, 0);
+  long long got, total;
+  CTUI_TEST_ASSERT(fetch && decoding && small_at_once && n == 2 &&
+                       im[0].nw == 640 && im[0].nh == 480 && big && big->rgba &&
+                       big->w == 640 && im[1].nw == 16 &&
+                       !ctui_wm_page_loading(&p, &got, &total),
+                   "the big one decoded as a job of its own after its "
+                   "fetch (%d), loading meanwhile; its size given when it "
+                   "came; the small one at once (%d)",
+                   decoding, small_at_once);
+  /* gone while it decodes: the job cancelled, nothing comes for it */
+  ctui_wm_page_free(&p);
+  ctui_wm_page_init(&p, fx);
+  p.img = &IMG;
+  ctui_wm_page_open(&p, "https://a.test/bigpic");
+  int left = 0;
+  for (int i = 0; i < 200 && !left; i++) {
+    CTUI_WM_FETCHED r;
+    if (!ctui_wm_fetch_take(fx, &r)) {
+      poll(&pf, 1, 20);
+      continue;
+    }
+    if (!ctui_wm_page_take(&p, &r)) {
+      ctui_wm_fetched_free(&r);
+    }
+    for (int k = 0; k < p.npics; k++) {
+      left |= strstr(p.pics[k].url, "big.png") && p.pics[k].job &&
+              !p.pics[k].rgba &&
+              !ctui_wm_fetch_progress(fx, fetch, &got, &total);
+    }
+  }
+  ctui_wm_page_free(&p);
+  CTUI_WM_FETCHED r;
+  int more = 0;
+  for (int i = 0; i < 10; i++) {
+    if (ctui_wm_fetch_take(fx, &r)) {
+      more++;
+      ctui_wm_fetched_free(&r);
+    }
+    poll(&pf, 1, 20);
+  }
+  CTUI_TEST_ASSERT(left && more == 0 && ctui_wm_fetch_pending(fx) == 0,
+                   "freed while decoding: its job cancelled (%d after)", more);
+}
 
 /* n5: a page's pictures fetched once each by URL (relative ones
  * resolved, a fragment dropped, a data: URI decoded at once), their sizes
@@ -2021,6 +2112,7 @@ int main(void) {
   ctui_wm_page_free(&p);
   test_visited(fx);
   test_pictures(fx);
+  test_big_picture(fx);
   test_svgs(fx);
   test_animation(fx);
   test_more(fx);

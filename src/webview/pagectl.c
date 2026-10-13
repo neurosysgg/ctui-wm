@@ -192,6 +192,14 @@ const char *ctui_wm_pagectl_failed(const CTUI_WM_PAGECTL_PICS *pf) {
 }
 
 void ctui_wm_pagectl_pictures_clear(CTUI_WM_PAGECTL_PICS *pf) {
+  /* those being made: their files unlinked by their job's drop */
+  for (int i = 0; i < pf->nmaking; i++) {
+    ctui_wm_fetch_cancel(pf->fx, pf->making_job[i]);
+    free(pf->making[i]);
+  }
+  pf->nmaking = 0;
+  free(pf->unsaid);
+  pf->unsaid = NULL;
   for (int i = 0; i < pf->n; i++) {
     unlink(pf->files[i]);
     free(pf->files[i]);
@@ -265,11 +273,9 @@ static int fitted(const unsigned char *rgba, int w, int h, int fit, int pw,
   return 0;
 }
 
-/* frame (0: the picture) of rgba as a file at the cells' pixels pw x ph,
- * fitted as fit says, its path into path: 0, -1 */
-static int picture_file(CTUI_WM_PAGECTL_PICS *pf, const unsigned char *rgba,
-                        int w, int h, uint64_t key, int frame, int fit, long pw,
-                        long ph, char *path, size_t cap) {
+/* frame (0: the picture)'s file at the cells' pixels pw x ph into path */
+static void picture_path(uint64_t key, int frame, long pw, long ph, char *path,
+                         size_t cap) {
   if (frame) {
     snprintf(path, cap, "%s/pic-%016" PRIx64 "-%ldx%ld-%d.png",
              ctui_wm_runtime_dir(), key, pw, ph, frame);
@@ -277,6 +283,32 @@ static int picture_file(CTUI_WM_PAGECTL_PICS *pf, const unsigned char *rgba,
     snprintf(path, cap, "%s/pic-%016" PRIx64 "-%ldx%ld.png",
              ctui_wm_runtime_dir(), key, pw, ph);
   }
+}
+
+/* rgba fitted as fit says into the file path, at pw x ph: 0, -1 (any
+ * thread: the filter and the PNG writer are reentrant) */
+static int picture_make(const unsigned char *rgba, int w, int h, int fit,
+                        long pw, long ph, const char *path) {
+  unsigned char *out = malloc((size_t)pw * (size_t)ph * 4);
+  int rc = out ? fitted(rgba, w, h, fit, (int)pw, (int)ph, out) : -1;
+  rc = rc ? rc : ctui_look_png_write(path, out, (int)pw, (int)ph);
+  free(out);
+  return rc;
+}
+
+static void make_failed(CTUI_WM_PAGECTL_PICS *pf, const char *path, int w,
+                        int h, long pw, long ph) {
+  ctui_logf(E_WRN, "[CTUI_WM:PAGECTL] - can't make %s (%dx%d px at %ldx%ld)\n",
+            path, w, h, pw, ph);
+  fail_note(pf, path);
+}
+
+/* frame (0: the picture) of rgba as a file at the cells' pixels pw x ph,
+ * fitted as fit says, its path into path: 0, -1 */
+static int picture_file(CTUI_WM_PAGECTL_PICS *pf, const unsigned char *rgba,
+                        int w, int h, uint64_t key, int frame, int fit, long pw,
+                        long ph, char *path, size_t cap) {
+  picture_path(key, frame, pw, ph, path, cap);
   if (access(path, R_OK) == 0) {
     return 0;
   }
@@ -284,19 +316,139 @@ static int picture_file(CTUI_WM_PAGECTL_PICS *pf, const unsigned char *rgba,
     return -1;
   }
   mkdir(ctui_wm_runtime_dir(), 0700);
-  unsigned char *out = malloc((size_t)pw * (size_t)ph * 4);
-  int rc = out ? fitted(rgba, w, h, fit, (int)pw, (int)ph, out) : -1;
-  rc = rc ? rc : ctui_look_png_write(path, out, (int)pw, (int)ph);
-  free(out);
-  if (rc != 0) {
-    ctui_logf(E_WRN,
-              "[CTUI_WM:PAGECTL] - can't make %s (%dx%d px at %ldx%ld)\n", path,
-              w, h, pw, ph);
-    fail_note(pf, path);
+  if (picture_make(rgba, w, h, fit, pw, ph, path) != 0) {
+    make_failed(pf, path, w, h, pw, ph);
     return -1;
   }
   pics_note(pf, path);
   return 0;
+}
+
+/* --- made on the work thread --- */
+
+/* pictures this many pixels or fewer (the picture's and the box's) are
+ * made at once (a ms or so), bigger ones on the work thread */
+#define MAKE_AT_ONCE (128 * 128)
+
+/* a picture's files being made: its frames copied (the page may drop
+ * its own meanwhile), each one's path; made says how many were */
+typedef struct {
+  unsigned char **rgba;
+  char **paths;
+  int n, w, h, fit;
+  long pw, ph;
+  int made;
+} MAKING;
+
+static void making_free(void *arg) {
+  MAKING *m = arg;
+  for (int i = 0; i < m->n; i++) {
+    free(m->rgba ? m->rgba[i] : NULL);
+    if (m->paths && m->paths[i]) {
+      /* a result never taken: its files with it (not noted anywhere) */
+      if (i < m->made) {
+        unlink(m->paths[i]);
+      }
+      free(m->paths[i]);
+    }
+  }
+  free(m->rgba);
+  free(m->paths);
+  free(m);
+}
+
+static void making_run(void *arg) {
+  MAKING *m = arg;
+  while (m->made < m->n && picture_make(m->rgba[m->made], m->w, m->h, m->fit,
+                                        m->pw, m->ph, m->paths[m->made]) == 0) {
+    free(m->rgba[m->made]);
+    m->rgba[m->made++] = NULL;
+  }
+}
+
+static int making_at(const CTUI_WM_PAGECTL_PICS *pf, const char *path) {
+  for (int i = 0; i < pf->nmaking; i++) {
+    if (!strcmp(pf->making[i], path)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* the picture's files (frame 0's path0, its frames') made on the work
+ * thread: 1 if it took them, 0 to make them at once */
+static int make_later(CTUI_WM_PAGECTL_PICS *pf, const unsigned char *rgba,
+                      int w, int h, const CTUI_WM_IMAGE_FRAME *more, int nmore,
+                      int fit, uint64_t key, long pw, long ph,
+                      const char *path0) {
+  if (!pf->fx || pf->nmaking == CTUI_WM_PAGECTL_MAKING ||
+      (long)w * h + pw * ph <= MAKE_AT_ONCE) {
+    return 0;
+  }
+  mkdir(ctui_wm_runtime_dir(), 0700);
+  MAKING *m = calloc(1, sizeof *m);
+  char *mine = strdup(path0);
+  int n = 1 + (nmore > 0 ? nmore : 0), ok = m && mine;
+  if (ok) {
+    *m = (MAKING){.n = n, .w = w, .h = h, .fit = fit, .pw = pw, .ph = ph};
+    m->rgba = calloc((size_t)n, sizeof *m->rgba);
+    m->paths = calloc((size_t)n, sizeof *m->paths);
+    ok = m->rgba && m->paths;
+  }
+  size_t bytes = (size_t)w * (size_t)h * 4;
+  for (int i = 0; ok && i < n; i++) {
+    char path[4096];
+    picture_path(key, i, pw, ph, path, sizeof path);
+    m->paths[i] = strdup(path);
+    m->rgba[i] = malloc(bytes);
+    ok = m->paths[i] && m->rgba[i];
+    if (ok) {
+      memcpy(m->rgba[i], i ? more[i - 1].rgba : rgba, bytes);
+    }
+  }
+  unsigned job =
+      ok ? ctui_wm_fetch_work(pf->fx, making_run, making_free, m, NULL) : 0;
+  if (!job) {
+    if (m) {
+      making_free(m);
+    }
+    free(mine);
+    return 0;
+  }
+  pf->making[pf->nmaking] = mine;
+  pf->making_job[pf->nmaking++] = job;
+  return 1;
+}
+
+int ctui_wm_pagectl_take(CTUI_WM_PAGECTL_PICS *pf, CTUI_WM_FETCHED *r) {
+  int i = 0;
+  while (i < pf->nmaking && pf->making_job[i] != r->id) {
+    i++;
+  }
+  if (!r->id || i == pf->nmaking || !r->work) {
+    return 0;
+  }
+  MAKING *m = r->work;
+  for (int k = 0; k < m->made; k++) {
+    pics_note(pf, m->paths[k]);
+  }
+  if (m->made < m->n) {
+    /* frame 0's failing says so; a later one's: the frames stop there */
+    make_failed(pf, m->paths[m->made], m->w, m->h, m->pw, m->ph);
+    if (!m->made) {
+      free(pf->unsaid);
+      pf->unsaid = strdup(m->paths[0]);
+    }
+  }
+  m->made = 0; /* kept: noted now */
+  free(pf->making[i]);
+  pf->nmaking--;
+  memmove(pf->making + i, pf->making + i + 1,
+          (size_t)(pf->nmaking - i) * sizeof *pf->making);
+  memmove(pf->making_job + i, pf->making_job + i + 1,
+          (size_t)(pf->nmaking - i) * sizeof *pf->making_job);
+  ctui_wm_fetched_free(r);
+  return 1;
 }
 
 unsigned ctui_wm_pagectl_animation(CTUI_WM_PAGECTL_PICS *pf,
@@ -317,6 +469,21 @@ unsigned ctui_wm_pagectl_animation(CTUI_WM_PAGECTL_PICS *pf,
     return 0;
   }
   char path[4096];
+  picture_path(key, 0, pw, ph, path, sizeof path);
+  if (making_at(pf, path) >= 0) {
+    return 0; /* the box meanwhile */
+  }
+  if (pf->unsaid && !strcmp(pf->unsaid, path)) {
+    /* the work thread couldn't: said now, by this caller */
+    snprintf(pf->failed, sizeof pf->failed, "%s", path);
+    free(pf->unsaid);
+    pf->unsaid = NULL;
+    return 0;
+  }
+  if (access(path, R_OK) != 0 && !failed_before(pf, path) &&
+      make_later(pf, rgba, w, h, more, nmore, fit, key, pw, ph, path)) {
+    return 0;
+  }
   if (picture_file(pf, rgba, w, h, key, 0, fit, pw, ph, path, sizeof path) !=
       0) {
     return 0;

@@ -17,10 +17,12 @@
 #include "ctui_test.h"
 
 #include <inttypes.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 static const char PAGE[] =
     "<p>Find: <input placeholder=x size=2> <button>Go</button></p>"
@@ -555,6 +557,106 @@ static void test_big_and_failed(void) {
   drawn_end();
 }
 
+/* the work thread's results handed to pf (the app's loop): 1 if one
+ * of its files came */
+static int made(CTUI_WM_FETCH *fx, int ms) {
+  struct pollfd p = {.fd = ctui_wm_fetch_fd(fx), .events = POLLIN};
+  for (int i = 0; i < ms / 10; i++) {
+    CTUI_WM_FETCHED r;
+    if (ctui_wm_fetch_take(fx, &r)) {
+      if (ctui_wm_pagectl_take(&g_pics, &r)) {
+        return 1;
+      }
+      ctui_wm_fetched_free(&r);
+    }
+    poll(&p, 1, 10);
+  }
+  return 0;
+}
+
+/* p5: with a fetcher, a big picture's files are made on its work thread
+ * -- 0 (the box) until they come, from a copy of the frames (the page's
+ * may change meanwhile), then drawn; dropped with their files when
+ * cleared first; a failure said by the draw after it */
+static void test_made_later(void) {
+  drawn_begin();
+  CTUI_WM_FETCH *fx = ctui_wm_fetch_new(NULL, 1, NULL);
+  g_pics.fx = fx;
+  enum { S = 200 };
+  static unsigned char a[S * S * 4], b[S * S * 4];
+  for (int i = 0; i < S * S; i++) {
+    memcpy(a + i * 4, "\xff\x00\x00\xff", 4); /* red */
+    memcpy(b + i * 4, "\x00\x00\xff\xff", 4); /* blue */
+  }
+  CTUI_WM_IMAGE_FRAME more[1] = {{.rgba = b, .gap_ms = 50}};
+  char p0[512], p1[512];
+  snprintf(p0, sizeof p0, "%s/ctui-wm/pic-%016x-90x100.png", g_drawn_root,
+           0x91);
+  snprintf(p1, sizeof p1, "%s/ctui-wm/pic-%016x-90x100-1.png", g_drawn_root,
+           0x91);
+  unsigned id = ctui_wm_pagectl_animation(&g_pics, a, S, S, 30, more, 1,
+                                          CTUI_WM_CSS_FIT_FILL, 0x91, 10, 5);
+  unsigned again = ctui_wm_pagectl_animation(&g_pics, a, S, S, 30, more, 1,
+                                             CTUI_WM_CSS_FIT_FILL, 0x91, 10, 5);
+  /* the page's pixels changed under it: the files still the copy's */
+  memset(a, 0, sizeof a);
+  memset(b, 0, sizeof b);
+  int came = made(fx, 3000);
+  unsigned char *px = NULL, *px1 = NULL;
+  int w = 0, h = 0, w1 = 0, h1 = 0;
+  int ok = ctui_wm_png_load(p0, &px, &w, &h) == 0 &&
+           ctui_wm_png_load(p1, &px1, &w1, &h1) == 0 && w == 90 && h == 100 &&
+           px[0] == 255 && px[2] == 0 && px1[0] == 0 && px1[2] == 255;
+  free(px);
+  free(px1);
+  for (int i = 0; i < S * S; i++) {
+    memcpy(a + i * 4, "\xff\x00\x00\xff", 4);
+  }
+  unsigned now = ctui_wm_pagectl_animation(&g_pics, a, S, S, 30, more, 1,
+                                           CTUI_WM_CSS_FIT_FILL, 0x91, 10, 5);
+  CTUI_TEST_ASSERT(!id && !again && !ctui_wm_pagectl_failed(&g_pics) && came &&
+                       ok && now,
+                   "made on the work thread: 0 meanwhile (twice: one job), "
+                   "its frames' files from their copies (red, blue), then "
+                   "drawn (id %u)",
+                   now);
+  /* cleared while it's made: dropped, its files with it */
+  char q0[512];
+  snprintf(q0, sizeof q0, "%s/ctui-wm/pic-%016x-90x100.png", g_drawn_root,
+           0x92);
+  ctui_wm_pagectl_animation(&g_pics, a, S, S, 0, NULL, 0, CTUI_WM_CSS_FIT_FILL,
+                            0x92, 10, 5);
+  ctui_wm_pagectl_pictures_clear(&g_pics);
+  for (int i = 0; i < 300 && ctui_wm_fetch_pending(fx); i++) {
+    poll(NULL, 0, 10);
+  }
+  CTUI_TEST_ASSERT(!ctui_wm_fetch_pending(fx) && access(q0, F_OK) != 0 &&
+                       access(p0, F_OK) != 0 && !made(fx, 100),
+                   "cleared while it's made: no result, no file");
+  /* one the work thread can't write: said by the next draw, once */
+  char dir[512];
+  snprintf(dir, sizeof dir, "%s/ctui-wm", g_drawn_root);
+  chmod(dir, 0500);
+  unsigned bad = ctui_wm_pagectl_animation(&g_pics, a, S, S, 0, NULL, 0,
+                                           CTUI_WM_CSS_FIT_FILL, 0x93, 10, 5);
+  int failed = made(fx, 3000);
+  chmod(dir, 0700);
+  int zero = !ctui_wm_pagectl_animation(&g_pics, a, S, S, 0, NULL, 0,
+                                        CTUI_WM_CSS_FIT_FILL, 0x93, 10, 5);
+  const char *f = ctui_wm_pagectl_failed(&g_pics);
+  int said = f && strstr(f, "pic-0000000000000093-90x100.png");
+  int quiet = !ctui_wm_pagectl_animation(&g_pics, a, S, S, 0, NULL, 0,
+                                         CTUI_WM_CSS_FIT_FILL, 0x93, 10, 5) &&
+              !ctui_wm_pagectl_failed(&g_pics);
+  CTUI_TEST_ASSERT(!bad && failed && zero && said && quiet,
+                   "can't be written there: said by the draw after, not "
+                   "tried again");
+  ctui_wm_pagectl_pictures_clear(&g_pics);
+  g_pics.fx = NULL;
+  ctui_wm_fetch_free(fx);
+  drawn_end();
+}
+
 /* big pictures' files (stored, ~720 KB at 450 x 400 px) kept to 64 MB in
  * all: the oldest go, the newest stay */
 static void test_pics_bytes(void) {
@@ -706,6 +808,7 @@ int main(void) {
   test_pictures();
   test_animation();
   test_big_and_failed();
+  test_made_later();
   test_pics_bytes();
   test_fit();
   ctui_wm_markup_view_free(&g_v);

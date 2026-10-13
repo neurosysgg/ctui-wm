@@ -27,6 +27,11 @@
  * file (YouTube's Takeout) sync from. Only the URL asked for: redirects
  * are the net client's and stay on http(s).
  *
+ * Work (ctui_wm_fetch_work()): a job of the caller's own run on a thread
+ * of its own (started with the first), its result coming back the same
+ * way -- what's too slow for the caller's loop (a picture decoded) off
+ * it, with no other fd to watch.
+ *
  * Freeing the fetcher doesn't wait: requests still running finish on
  * their own (up to their timeout) and are dropped. */
 
@@ -54,6 +59,10 @@ typedef struct {
    * CRLF or LF; malloc'd), NULL: not from the net (the cache's, a file's,
    * a failure) */
   char *headers;
+  /* a work job's (ctui_wm_fetch_work()): its arg, run; NULL otherwise.
+   * Taken by setting it NULL, else fetched_free() hands it to drop */
+  void *work;
+  void (*drop)(void *work);
 } CTUI_WM_FETCHED;
 
 /* a fetcher on net (the net plugin's slot, or the client linked in) with
@@ -104,6 +113,16 @@ unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
  * else 0. A download counts what a resumed one had already. */
 int ctui_wm_fetch_progress(CTUI_WM_FETCH *f, unsigned id, long long *got,
                            long long *total);
+
+/* run(arg) on the fetcher's work thread (one, in order; started now if
+ * not yet), its result then taken like a request's: status 200, work =
+ * arg, ctx. arg is the job's own until then: run() must reach nothing
+ * the caller may change or free meanwhile. A result never taken
+ * (cancelled, the fetcher freed, fetched_free()) has drop(arg) called
+ * (NULL: free()), on whichever thread lets it go. Its id, or 0 (no
+ * memory, no thread: arg not taken) */
+unsigned ctui_wm_fetch_work(CTUI_WM_FETCH *f, void (*run)(void *arg),
+                            void (*drop)(void *arg), void *arg, void *ctx);
 
 /* the request's result never comes back (a running one still runs out;
  * a running download stops at its next piece, its .part kept) */

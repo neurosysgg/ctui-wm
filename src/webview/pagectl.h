@@ -4,6 +4,7 @@
 #include "base/plugin.h"
 #include "look/drawn.h"
 #include "markup/view.h"
+#include "web/fetch.h"
 
 #include "ctui.h"
 
@@ -45,10 +46,21 @@ CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
 /* the picture files a program made ($XDG_RUNTIME_DIR/ctui-wm/pic-*.png,
  * oldest first, the oldest dropped past CTUI_WM_PAGECTL_PICS_KEPT or 64
  * MB) and those that couldn't be (not tried again); zeroed to start,
- * ctui_wm_pagectl_pictures_clear() at the end */
+ * ctui_wm_pagectl_pictures_clear() at the end. With fx set, a big
+ * picture's files are made on its work thread (fetch.h) while the box
+ * is drawn without it; their result goes through
+ * ctui_wm_pagectl_take(), and the next draw shows them */
 #define CTUI_WM_PAGECTL_PICS_KEPT 256
 #define CTUI_WM_PAGECTL_FAILS_KEPT 64
+#define CTUI_WM_PAGECTL_MAKING 32
 typedef struct {
+  CTUI_WM_FETCH *fx; /* NULL: every file made at once, while drawing */
+  /* the files being made (frame 0's path) and their jobs */
+  char *making[CTUI_WM_PAGECTL_MAKING];
+  unsigned making_job[CTUI_WM_PAGECTL_MAKING];
+  int nmaking;
+  /* the one that couldn't be made on the work thread, not said yet */
+  char *unsaid;
   char *files[CTUI_WM_PAGECTL_PICS_KEPT];
   long bytes[CTUI_WM_PAGECTL_PICS_KEPT];
   int n;
@@ -64,7 +76,8 @@ typedef struct {
  * showed it (look/filter.h: the web colours, dithered) at the cells'
  * pixels into a PNG named by key (the picture's: its URL's hash) and the
  * size, which kitty loads (made again when gone; kept in pf); 0 when
- * controls aren't drawn or the cell size isn't known */
+ * controls aren't drawn or the cell size isn't known, or while its file
+ * is being made */
 unsigned ctui_wm_pagectl_picture(CTUI_WM_PAGECTL_PICS *pf,
                                  const unsigned char *rgba, int w, int h,
                                  uint64_t key, int cols, int rows);
@@ -81,8 +94,11 @@ unsigned ctui_wm_pagectl_animation(CTUI_WM_PAGECTL_PICS *pf,
  * first time it couldn't (later calls skip it: 0 without trying), else
  * NULL: what a caller says once */
 const char *ctui_wm_pagectl_failed(const CTUI_WM_PAGECTL_PICS *pf);
+/* a fetch result: 1 if it was one of pf's files made (noted, or failed:
+ * said by the next draw asking for it; the caller draws again) */
+int ctui_wm_pagectl_take(CTUI_WM_PAGECTL_PICS *pf, CTUI_WM_FETCHED *r);
 /* the picture files pf made removed (at exit), the failed ones
- * forgotten */
+ * forgotten, those being made dropped */
 void ctui_wm_pagectl_pictures_clear(CTUI_WM_PAGECTL_PICS *pf);
 
 /* the colours a page's backgrounds are painted in, on paper, by their

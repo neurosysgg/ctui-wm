@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-13, session 206)
+## State (2026-10-13, session 208)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -100,7 +100,10 @@ instead of 8. Session 206: ctui-mus's screens on the C harness too
 frame, the harness waits for an app's end. Session 207: the -kitty
 screen scripts on a shared `tools/screens/kitty.zsh`, shots when the
 screen settles instead of sleeps, `vptr ... click`, run beside the
-rest: `tools/screens.py` ~8 -> 3.5 min.
+rest: `tools/screens.py` ~8 -> 3.5 min. Session 208: ctui-web's picture
+speed p5 -- big pictures decoded, fitted and written on the fetcher's
+work thread (`ctui_wm_fetch_work()`); the heavy page's UI thread 470 ->
+120 ms loading, 510 -> 50 ms scrolling (notes/image-perf.md).
 
 ## Next
 
@@ -154,6 +157,12 @@ river or an upstream `-xwayland-lazy` flag -- the user's pick).
 
 The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
+**ctui-web pile started** (session 208, the user's call): picture speed's
+p5 built; next in the pile's order, ctui-web tabs after v1.
+`tools/compat_mus.sh`'s last step still runs ctui-mus's
+`tools/screens.sh`, gone since session 206 (its screens are
+`tools/screens.c` now): point it at ctui-mus's screens.py.
+
 **Next: the code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl
 build, the lint baseline, clang-tidy -- done (sessions 187-189); idle
@@ -1552,12 +1561,12 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   their order, then the rest of the pile.
 
 - **ctui-web picture speed** (session 142, notes/image-perf.md
-  "Proposed steps"; p1-p3 built, session 147; p4's coalesced draws
-  built in session 144, its "box already sized" skip not): p1-p3 small (JPEG at turbojpeg's fast
-  factors, a separable fixed-point resampler, the palette table at build
-  time), p4-p6 bigger (coalesced layouts, a decode worker, kitty's raw
-  pixels). The user (session 142): the lag felt while scrolling went
-  with the big-picture fix; the one-time costs are fine for now.
+  "Proposed steps"): p1-p3 built (session 147), p4's coalesced draws
+  (session 144), p5 the work thread (session 208: the heavy page's UI
+  thread 470 -> 120 ms loading, 510 -> 50 ms scrolling). Left, each
+  small next to p5 and not needed now: p6 (kitty's raw pixels, ctui
+  work: no PNG written here or decoded in kitty), p4's "box already
+  sized" skip, an integer dither (~3 ms a fit, off the UI thread now).
 
 - **ctui-web after v1** (user, session 140): the JavaScript engine is
   built (j0-j3 over QuickJS, `plugins/qjs`, sessions 144-152;

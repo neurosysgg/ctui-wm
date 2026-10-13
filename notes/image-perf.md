@@ -127,6 +127,36 @@ What's left of a fit: the Floyd-Steinberg pass (`quantize`, in floats)
 about a third, the resampler about a quarter; the palette search 4 %.
 A dither in integers would be the next cheap step if it's still felt.
 
+**p5 built** (session 208), on the fetcher rather than a pool of its own:
+`ctui_wm_fetch_work(f, run, drop, arg, ctx)` runs a job on one work thread
+per fetcher (started with the first job), its result back through the
+same fd and `take()` (status 200, `work` = arg) -- no app's loop changed.
+A fetched picture past 32 KB (a mail's own one too) is decoded as a job
+(`PIC_WORK`: the decoder chosen on the UI thread, the SVG / pix plugins
+loaded there), smaller ones and data: URIs at once; the picture keeps
+its `job` (loading) until the decoding's result comes. A picture whose
+file at a box's size is missing and past 128x128 px (the picture's plus
+the box's) has its fit + PNG made as a job (`MAKING`: its frames copied,
+the page may drop them meanwhile); the box shows without it until
+`ctui_wm_pagectl_take()` (in `ctui_wm_webview_take()`) notes the files
+and the app draws again. Cleared or cancelled, a job's files go with it;
+one that can't be written is said by the draw after. ctui: the web
+filter's palette table and the PNG writer made safe from two threads
+(relaxed atomics, a CRC table per file, a temporary name per call).
+
+Measured (headless sway 1600x1000, kitty, win95's look, the "heavy"
+page of 10 JPEG 3000x2000 + 10 PNG 800x600 + 10 WebP 1200x800 from a
+local server; the UI thread's CPU from /proc/PID/task/PID/stat, three
+runs each, the installed HEAD build beside):
+
+| | UI thread, 8 s of loading | UI thread, 40 pages scrolled | the process |
+|---|---|---|---|
+| HEAD | 470-480 ms | 500-520 ms | 560 + 510 ms |
+| p5 | 120 ms | 40-50 ms | 590 + 550 ms |
+
+The work moved, it didn't shrink: decoding and fitting now never hold
+up input, whatever a picture's size.
+
 ## Also seen
 
 - A killed ctui-web (its kitty killed) leaves its `pic-*.png` in the
