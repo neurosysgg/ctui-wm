@@ -128,17 +128,8 @@ built (session 196), then h4 and h5 too: done but for the leftovers
 in notes/hover.md "Built" (not planned now). Tried live by the user
 ("confirmed working on the easy ones", session 196).
 
-**Next feature: Mullvad in the shell** (notes/vpn.md, agreed with the
-user in session 193). v0, the service, built (session 194); v1, the
-`vpn` widget, built and tried live by the user on DP-1 against the real
-daemon (session 195: the shield in the look, the popup, the countries;
-session 196: the popup in cards, a Connect button, countries and cities
-opening to their servers, a search, hover and the keys, a scrollbar;
-confirmed by the user, committed).
-v2 under way: the widget is in the user's top bars, the daemon disabled
-at boot (session 195, by the user). **Next: measure it** after their
-next reboot (`tools/memprobe.py snapshot`; the daemon was ~125 MB RSS,
-root) and note it in HISTORY, then v2 is done. Left out of v1: a hover tooltip (zone widgets have
+**Mullvad in the shell: done** (notes/vpn.md, v0-v2; v2 measured in
+session 205: no mullvad process at idle, was ~125 MB). Left out of v1: a hover tooltip (zone widgets have
 none; the bar shows the city or the state instead), the connecting
 blink, and an SNI item in the `tray` widget. After it: Xwayland started lazily (river 0.4.8 starts it
 eagerly, `Server.zig`'s `Xwayland.create(..., false)`; idea: a patched

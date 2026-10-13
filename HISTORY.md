@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 205 (2026-10-13): **VPN v2 measured** (notes/vpn.md) -- after
+the user's reboot (17:36) with `mullvad-daemon` and
+`mullvad-early-boot-blocking` disabled: no mullvad process at all
+(before: the daemon's ~125 MB RSS, root, from boot); the supervisor
+6.2 MB RSS; `tools/memprobe.py snapshot`: 2 kitties 200.2 MB, 8
+zone/strip processes 14.7 MB, 3 shells 7.5 MB, 260 MB VRAM, 2312.8 MB
+PSS in all. The daemon now only runs when the `vpn` widget starts it.
+**v2 done**, and with it the VPN feature (v0-v2).
+
 Session 204 (2026-10-12): **rich search f6, step 1** -- the index's
 format, its writer and its reader (notes/files-search.md "Step 1 built"):
 - apps/files/fileindex.c: `~/.cache/ctui-files/index.json`, sections

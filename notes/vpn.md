@@ -170,7 +170,9 @@ Drawn by the look's controls (gui_overhaul.md), like the network popup.
   server's provider or "Mullvad-owned", a scrollbar; the popup 44x20.
 - **v2: the daemon off at boot** -- `sudo systemctl disable
   mullvad-daemon.service`, the user's to run. Then measure: idle RSS / processes before vs after
-  (`tools/memprobe.py snapshot`).
+  (`tools/memprobe.py snapshot`). **Done** (session 205, after the
+  user's reboot): no mullvad process at idle (was ~125 MB RSS, root);
+  numbers in HISTORY.md's session log.
 - Later, not planned: auto-connect when the daemon starts (a config
   key), DAITA / quantum toggles, split tunnelling per app (Mullvad's
   `split-tunnel` on Linux is per-pid; a launcher option could use it).
