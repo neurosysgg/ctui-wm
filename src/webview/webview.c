@@ -15,10 +15,8 @@
 #include <string.h>
 #include <time.h>
 
-/* w is shown and draws frames: the panes and iframes are its */
-static int framed(const CTUI_WM_WEBVIEW *w) {
-  return (w->flags & CTUI_WM_WEBVIEW_FRAMES) && w == w->all->shown;
-}
+/* w draws frames: its panes and iframes are set up */
+static int framed(const CTUI_WM_WEBVIEW *w) { return w->framed; }
 
 static long long now_ms(void) {
   struct timespec ts;
@@ -126,29 +124,26 @@ void ctui_wm_webview_init(CTUI_WM_WEBVIEW *w, CTUI_WM_WEBVIEWS *all,
   }
 }
 
-/* the frames' hooks: ctx is the program's views, the frames the shown
- * one's. A frame's page made like the page's own */
+/* the frames' hooks: ctx is their view. A frame's page made like the
+ * page's own */
 static void frame_setup(void *ctx, CTUI_WM_PAGE *p) {
-  CTUI_WM_WEBVIEWS *all = ctx;
-  if (all->shown) {
-    ctui_wm_webview_setup(all->shown, p);
-  }
+  ctui_wm_webview_setup(ctx, p);
 }
 
 /* a frame's link aimed at the top (_top, a name no frame has): the
  * page's own */
 static void frame_top(void *ctx, const char *url) {
-  CTUI_WM_WEBVIEWS *all = ctx;
-  if (all->shown && ctui_wm_page_open(&all->shown->page, url) != 0) {
+  CTUI_WM_WEBVIEW *w = ctx;
+  if (ctui_wm_page_open(&w->page, url) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:WEBVIEW] - can't open %s\n", url);
   }
 }
 
 /* one aimed at _blank: the app's new window, else the top */
 static void frame_blank(void *ctx, const char *url) {
-  CTUI_WM_WEBVIEWS *all = ctx;
-  if (all->shown && all->shown->blank) {
-    all->shown->blank(all->shown->blank_ctx, url);
+  CTUI_WM_WEBVIEW *w = ctx;
+  if (w->blank) {
+    w->blank(w->blank_ctx, url);
   } else {
     frame_top(ctx, url);
   }
@@ -181,21 +176,15 @@ void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows) {
       ctui_logf(E_WRN, "[CTUI_WM:WEBVIEW] - no pictures: %s\n", err);
     }
   }
-  if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
+  if ((w->flags & CTUI_WM_WEBVIEW_FRAMES) && !w->framed) {
     CTUI_WM_PANES_OPS ops = {.fx = w->page.fx,
                              .setup = frame_setup,
                              .top = frame_top,
                              .blank = frame_blank,
-                             .ctx = w->all};
-    if (!w->all->framed) {
-      w->all->framed = 1;
-      ctui_wm_panes_init(&w->all->panes, &ops);
-      ctui_wm_iframes_init(&w->all->iframes, &ops);
-    } else {
-      /* another view's: its fetches the last one started's, as before */
-      w->all->panes.ops = ops;
-      w->all->iframes.ops = ops;
-    }
+                             .ctx = w};
+    w->framed = 1;
+    ctui_wm_panes_init(&w->panes, &ops);
+    ctui_wm_iframes_init(&w->iframes, &ops);
   }
   ctui_wm_webview_layout(w);
 }
@@ -222,8 +211,8 @@ static int resize_settled(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   ctui_wm_markup_set_viewport(w->vp_cols, w->vp_rows, w->vp_dark);
   ctui_wm_page_restyle(&w->page);
   if (framed(w)) {
-    ctui_wm_panes_restyle(&w->all->panes);
-    ctui_wm_iframes_restyle(&w->all->iframes);
+    ctui_wm_panes_restyle(&w->panes);
+    ctui_wm_iframes_restyle(&w->iframes);
   }
   ctui_logf(E_DBG, "[CTUI_WM:WEBVIEW] - resized to %dx%d: restyled\n",
             w->vp_cols, w->vp_rows);
@@ -259,8 +248,8 @@ void ctui_wm_webview_free(CTUI_WM_WEBVIEW *w) {
   CTUI_WM_WEBVIEWS *all = w->all;
   int shown = w == all->shown;
   if (framed(w)) {
-    ctui_wm_panes_free(&all->panes);
-    ctui_wm_iframes_free(&all->iframes);
+    ctui_wm_panes_free(&w->panes);
+    ctui_wm_iframes_free(&w->iframes);
   }
   ctui_wm_page_free(&w->page);
   /* the pictures' files are the program's: gone with the view shown,
@@ -295,6 +284,10 @@ void ctui_wm_webview_show(CTUI_WM_WEBVIEWS *all, CTUI_WM_WEBVIEW *w) {
     w->vp_cols = was->vp_cols;
     w->vp_rows = was->vp_rows;
     ctui_wm_page_restyle(&w->page);
+    if (framed(w)) {
+      ctui_wm_panes_restyle(&w->panes);
+      ctui_wm_iframes_restyle(&w->iframes);
+    }
   }
   ctui_wm_webview_layout(w);
 }
@@ -346,10 +339,10 @@ int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
   long long now = now_ms();
   resized(w, comp);
   int frames = framed(w);
-  if (frames && ctui_wm_panes_sync(&w->all->panes, &w->page)) {
+  if (frames && ctui_wm_panes_sync(&w->panes, &w->page)) {
     ctui_wm_webview_unhover(w);
   }
-  if (frames && ctui_wm_panes_count(&w->all->panes)) {
+  if (frames && ctui_wm_panes_count(&w->panes)) {
     /* a frameset: its frames in panes, the lines between */
     ctui_drawn_under_clear(&w->under);
     const CTUI_STYLE *st = &w->sh->style;
@@ -357,8 +350,7 @@ int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
                              : (CTUI_CELL){.fg = st->dim_fg, .bg = st->bg};
     CTUI_CELL focus = w->look ? ctui_wm_pagelook_cell(w->accent, w->face, 0)
                               : (CTUI_CELL){.fg = st->title_fg, .bg = st->bg};
-    ctui_wm_panes_draw(&w->all->panes, self, comp, w->paper, &line, &focus,
-                       now);
+    ctui_wm_panes_draw(&w->panes, self, comp, w->paper, &line, &focus, now);
     return 1;
   }
   if (!w->page.view.doc) {
@@ -366,13 +358,13 @@ int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
     return 0;
   }
   ctui_wm_page_settle(&w->page);
-  if (frames && ctui_wm_iframes_sync(&w->all->iframes, &w->page)) {
+  if (frames && ctui_wm_iframes_sync(&w->iframes, &w->page)) {
     ctui_wm_webview_unhover(w);
   }
   w->page.view.clock_ms = now;
   ctui_wm_pagectl_draw(&w->page.view, self, comp, &w->under, w->paper);
   if (frames) {
-    ctui_wm_iframes_draw(&w->all->iframes, &w->page, self, comp, w->paper, now);
+    ctui_wm_iframes_draw(&w->iframes, &w->page, self, comp, w->paper, now);
   }
   return 1;
 }
@@ -389,22 +381,21 @@ void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p,
 void ctui_wm_webview_hide(CTUI_WM_WEBVIEW *w) {
   ctui_drawn_under_clear(&w->under);
   if (framed(w)) {
-    /* made again (with their own unders) when the page is drawn next */
-    ctui_wm_iframes_free(&w->all->iframes);
-    ctui_wm_panes_free(&w->all->panes);
+    ctui_wm_iframes_hide(&w->iframes);
+    ctui_wm_panes_hide(&w->panes);
   }
 }
 
 CTUI_WM_PAGE *ctui_wm_webview_at(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self, int row,
                                  int col, CTUI_WIDGET **pw, int focus) {
   if (framed(w)) {
-    if (ctui_wm_panes_count(&w->all->panes)) {
-      CTUI_WM_PAGE *p = ctui_wm_panes_at(&w->all->panes, row, col, pw, focus);
+    if (ctui_wm_panes_count(&w->panes)) {
+      CTUI_WM_PAGE *p = ctui_wm_panes_at(&w->panes, row, col, pw, focus);
       if (p) {
         return p;
       }
     }
-    CTUI_WM_PAGE *f = ctui_wm_iframes_at(&w->all->iframes, row, col, pw, focus);
+    CTUI_WM_PAGE *f = ctui_wm_iframes_at(&w->iframes, row, col, pw, focus);
     if (f) {
       return f;
     }
@@ -421,7 +412,7 @@ int ctui_wm_webview_mouse(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
       (m->action == CTUI_MOUSE_SCROLL_UP ||
        m->action == CTUI_MOUSE_SCROLL_DOWN) &&
       framed(w) &&
-      ctui_wm_iframes_at(&w->all->iframes, m->row, m->col, NULL, 0) == *p) {
+      ctui_wm_iframes_at(&w->iframes, m->row, m->col, NULL, 0) == *p) {
     *p = &w->page;
     what = ctui_wm_page_mouse(*p, self, m);
   }
@@ -430,8 +421,8 @@ int ctui_wm_webview_mouse(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
 
 CTUI_WM_PAGE *ctui_wm_webview_focus(CTUI_WM_WEBVIEW *w, CTUI_WIDGET **pw) {
   if (framed(w)) {
-    CTUI_WM_PAGE *f = ctui_wm_panes_focus(&w->all->panes, pw);
-    f = f ? f : ctui_wm_iframes_focus(&w->all->iframes, pw);
+    CTUI_WM_PAGE *f = ctui_wm_panes_focus(&w->panes, pw);
+    f = f ? f : ctui_wm_iframes_focus(&w->iframes, pw);
     if (f) {
       return f;
     }
@@ -488,30 +479,30 @@ int ctui_wm_webview_take(CTUI_WM_WEBVIEW *w, CTUI_WM_FETCHED *r) {
       ctui_wm_page_take(&w->page, r)) {
     return 1;
   }
-  return framed(w) && (ctui_wm_panes_take(&w->all->panes, r) ||
-                       ctui_wm_iframes_take(&w->all->iframes, r));
+  return framed(w) && (ctui_wm_panes_take(&w->panes, r) ||
+                       ctui_wm_iframes_take(&w->iframes, r));
 }
 
 int ctui_wm_webview_loading(CTUI_WM_WEBVIEW *w, long long *got,
                             long long *total) {
   int n = ctui_wm_page_loading(&w->page, got, total);
   if (framed(w)) {
-    n += ctui_wm_panes_loading(&w->all->panes, got, total);
-    n += ctui_wm_iframes_loading(&w->all->iframes, got, total);
+    n += ctui_wm_panes_loading(&w->panes, got, total);
+    n += ctui_wm_iframes_loading(&w->iframes, got, total);
   }
   return n;
 }
 
 int ctui_wm_webview_moving(const CTUI_WM_WEBVIEW *w) {
   return w->page.view.moving ||
-         (framed(w) && (ctui_wm_panes_moving(&w->all->panes) ||
-                        ctui_wm_iframes_moving(&w->all->iframes)));
+         (framed(w) && (ctui_wm_panes_moving(&w->panes) ||
+                        ctui_wm_iframes_moving(&w->iframes)));
 }
 
 void ctui_wm_webview_stop(CTUI_WM_WEBVIEW *w) {
   ctui_wm_page_stop_all(&w->page);
   if (framed(w)) {
-    ctui_wm_panes_stop(&w->all->panes);
-    ctui_wm_iframes_stop(&w->all->iframes);
+    ctui_wm_panes_stop(&w->panes);
+    ctui_wm_iframes_stop(&w->iframes);
   }
 }

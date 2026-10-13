@@ -6,6 +6,7 @@
 #include "browser_internal.h"
 
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 /* --- the menus (n6) --- */
@@ -124,8 +125,11 @@ void ctui_wm_web_br_menu_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   } else {
     x = page ? ui->pm_col : ctui_wm_web_menu_col(ui->menus.open);
     y = page ? ui->pm_row : MENU_ROWS;
-    if (page && y + h > comp->rows - 1 && ui->pm_row - 1 - h >= MENU_ROWS) {
-      y = ui->pm_row - 1 - h; /* no room under the link: above it */
+    if (page && y + h > comp->rows - 1) {
+      /* no room under the link: above it, else as high as it fits */
+      y = ui->pm_row - 1 - h >= MENU_ROWS ? ui->pm_row - 1 - h
+                                          : comp->rows - 1 - h;
+      y = y < MENU_ROWS ? MENU_ROWS : y;
     }
   }
   x = x + w > comp->cols ? comp->cols - w : x;
@@ -343,6 +347,25 @@ int ctui_wm_web_br_logins_menu(WEB_UI *ui, int link, const char *const *labels,
   return ui->menus.open >= 0;
 }
 
+void ctui_wm_web_br_context_menu(WEB_UI *ui, int link, int row, int col) {
+  CTUI_WM_PAGE *p = ctui_wm_web_br_pg(ui);
+  const char *u =
+      link >= 0 ? ctui_wm_markup_view_link_url(&p->view, link) : NULL;
+  /* a link that goes somewhere: not a form control, "#", javascript: */
+  int is_link = u && *u && u[0] != '#' && strncasecmp(u, "javascript:", 11) &&
+                ctui_wm_markup_control(p->view.doc, link) < 0;
+  if (is_link) {
+    p->view.sel = link;
+  }
+  CTUI_WM_WEB_STATE st = menu_state(ui);
+  ui->pm_link = -1;
+  ui->pm_logins = 0;
+  ui->pm_row = row + 1;
+  ui->pm_col = col;
+  ctui_wm_web_menus_open_context(&ui->menus, is_link, &st);
+  menus_changed(ui);
+}
+
 /* what a menu's item does */
 void ctui_wm_web_br_menu_act(WEB_UI *ui, int act, int arg) {
   char url[4096];
@@ -455,6 +478,26 @@ void ctui_wm_web_br_menu_act(WEB_UI *ui, int act, int arg) {
   case CTUI_WM_WEB_ACT_ABOUT:
     ctui_wm_page_open(&ui->wv->page, "about:ctui-web");
     break;
+  case CTUI_WM_WEB_ACT_LINK_OPEN:
+    ctui_wm_web_br_did(ui, ctui_wm_page_follow(ctui_wm_web_br_pg(ui)));
+    break;
+  case CTUI_WM_WEB_ACT_LINK_TAB:
+    ctui_wm_web_br_link_tab(ui, ctui_wm_web_br_pg(ui),
+                            ctui_wm_web_br_pg(ui)->view.sel, arg);
+    break;
+  case CTUI_WM_WEB_ACT_LINK_BOOKMARK: {
+    CTUI_WM_PAGE *p = ctui_wm_web_br_pg(ui);
+    const char *t = ctui_wm_markup_view_link_title(&p->view, p->view.sel);
+    if (ctui_wm_page_link(p, url, sizeof url) == 0) {
+      int rc = ctui_wm_bookmarks_add(&ui->bookmarks, url, t && *t ? t : url);
+      ctui_wm_web_br_status(ui, rc < 0,
+                            rc > 0    ? "bookmarked: %s"
+                            : rc == 0 ? "already bookmarked: %s"
+                                      : "couldn't save the bookmarks (%s)",
+                            rc < 0 ? ui->bookmarks.path : url);
+    }
+    break;
+  }
   case CTUI_WM_WEB_ACT_PAGE_ITEM: {
     if (ui->pm_logins) {
       ui->pm_logins = 0;

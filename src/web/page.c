@@ -967,6 +967,32 @@ int ctui_wm_page_go(CTUI_WM_PAGE *p, int delta) {
   return 1;
 }
 
+int ctui_wm_page_history_add(CTUI_WM_PAGE *p, int fwd, const char *url,
+                             const char *title, int top, int sel) {
+  CTUI_WM_PAGE_STOP s = {.url = strdup(url), .top = top, .sel = sel};
+  if (!s.url) {
+    return -1;
+  }
+  snprintf(s.title, sizeof s.title, "%s", title ? title : "");
+  if (fwd ? push(&p->fwd, &p->nfwd, &p->capfwd, &s)
+          : push(&p->back, &p->nback, &p->capback, &s)) {
+    free(s.url);
+    return -1;
+  }
+  return 0;
+}
+
+int ctui_wm_page_resume(CTUI_WM_PAGE *p, const char *url, int top, int sel) {
+  CTUI_WM_PAGE_STOP s = {.url = strdup(url), .top = top, .sel = sel};
+  if (!s.url) {
+    return -1;
+  }
+  p->refreshes = 0;
+  go_to(p, &s);
+  stop_free(&s);
+  return 0;
+}
+
 int ctui_wm_page_back(CTUI_WM_PAGE *p) {
   return step(p, p->back, &p->nback, &p->fwd, &p->nfwd, &p->capfwd);
 }

@@ -638,6 +638,7 @@ rule; pictures aren't fetched there).
 | ctrl+PgDn / ctrl+PgUp | the next / previous tab (the wheel over the tabs' row too) |
 | alt+1 .. alt+8, alt+9 | the first eight tabs, the last one |
 | middle click, ctrl+click | the link in a new tab, behind |
+| right click | a link's menu (open it, in a new tab, behind, copy its address, bookmark it); elsewhere on the page Back, Forward, Reload, View Source |
 | F10, alt+f / e / v / g / b / w / h | the menus |
 | q | quit |
 
@@ -648,7 +649,8 @@ pictures, its scripts -- and one is shown. With two or more, a row
 under the toolbar shows them: Windows 95's property-sheet tabs where
 controls are drawn (the shown one raised, open to the page), else a row
 of titles with the shown one in the selection's colours. A click shows
-one, a middle click closes it. Window lists them too (numbered, a dot on
+one, a middle click closes it, one held and dragged along the row moves
+there. Window lists them too (numbered, a dot on
 the shown one), as Netscape's Window menu listed its windows; File has
 New Tab and Close Tab.
 
@@ -658,9 +660,23 @@ and goes on in it after. A page's `window.open()` opens a tab too, but
 only while a click or key of yours is being heard -- else it's a pop-up,
 refused, and the dev console says so. A tab that isn't shown goes on
 loading; its scripts wait (their timers fire once it's shown again),
-and its frames and iframes are made again from its page when it is (a
-frame's own Back history is gone then). At most 32 tabs; nothing is
-reopened at the next start.
+and its frames and iframes stay as they are -- a frame's Back history,
+an iframe's scripts. At most 32 tabs.
+
+A right click on a link opens Netscape's link menu: Open Link, Open in
+New Tab, Open in Background Tab, Copy Link Address, Bookmark This Link
+(its `title=`, else its address). Anywhere else on the page the menu
+has Back, Forward, Reload and View Source.
+
+The tabs open are reopened at the next start, in their order, the one
+shown last shown again: each tab's page and its history both ways (50
+pages each way), each page where it was scrolled. Only the addresses are
+kept, so a tab's page is fetched again the first time it's shown (until
+then its tab shows the title it had). `ctui-web URL` reopens them too,
+the URL in a new tab after them. They're in
+`~/.local/state/ctui-web/tabs`, written whenever they change (looked at
+every two seconds, and at the end); with two ctui-webs running, the last
+to write wins.
 
 ## Looking inside a page
 

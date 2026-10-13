@@ -958,6 +958,37 @@ static void test_aim(CTUI_WM_FETCH *fx) {
   ctui_wm_page_free(&p);
 }
 
+/* ctui-web's tabs reopened: a page resumed at its place (fetched, put
+ * back where it was once it came, nothing behind it), its history put
+ * back without fetching -- gone to, each page fetched */
+static void test_resume(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  int asked = g_asked;
+  CTUI_TEST_ASSERT(ctui_wm_page_history_add(&p, 0, "https://a.test/start",
+                                            "Start", -1, -1) == 0 &&
+                       ctui_wm_page_history_add(&p, 1, "https://a.test/readme",
+                                                "Readme", -1, -1) == 0 &&
+                       p.nback == 1 && p.nfwd == 1 && g_asked == asked &&
+                       !strcmp(p.back[0].title, "Start") && !p.back[0].body,
+                   "the history put back: nothing fetched");
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_resume(&p, "https://a.test/long", 12, -1) == 0 && p.job &&
+          settle(&p) && p.view.top == 12 && p.nback == 1 && p.nfwd == 1 &&
+          g_asked == asked + 1,
+      "resumed: fetched, at its place (top %d), nothing pushed", p.view.top);
+  CTUI_TEST_ASSERT(ctui_wm_page_back(&p) && settle(&p) &&
+                       !strcmp(p.cur.url, "https://a.test/start") &&
+                       !strcmp(p.title, "Start") && p.nfwd == 2 &&
+                       g_asked == asked + 2,
+                   "back: its page fetched");
+  CTUI_TEST_ASSERT(ctui_wm_page_go(&p, 2) && settle(&p) &&
+                       !strcmp(p.cur.url, "https://a.test/readme") &&
+                       p.nback == 2 && p.nfwd == 0,
+                   "forward past the resumed one: the page put ahead");
+  ctui_wm_page_free(&p);
+}
+
 /* n6: several pages back or forward at once (Go's list), the titles the
  * history keeps, the source shown, an own page under about: */
 static void test_go(CTUI_WM_FETCH *fx) {
@@ -2117,6 +2148,7 @@ int main(void) {
   test_animation(fx);
   test_more(fx);
   test_go(fx);
+  test_resume(fx);
   test_aim(fx);
   test_form(fx);
   test_login(fx);

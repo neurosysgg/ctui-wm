@@ -26,10 +26,10 @@
  * frameset's frames in panes (webview/panes.h) and iframes in their boxes
  * (webview/iframes.h). Elsewhere the page is its text, as before.
  *
- * Several web views a program (a browser's tabs), one of them shown: the
- * panes and iframes are the program's (CTUI_WM_WEBVIEWS), the shown
- * view's alone (made again from its page when it's shown again). The
- * first one made is shown. */
+ * Several web views a program (a browser's tabs), one of them shown; each
+ * keeps its own panes and iframes -- their history, their scripts -- while
+ * it's hidden (session 209), only its pictures taken away. The first one
+ * made is shown. */
 
 enum {
   /* framesets as panes, iframes drawn in their boxes (the browser's, a
@@ -37,16 +37,12 @@ enum {
   CTUI_WM_WEBVIEW_FRAMES = 1,
 };
 
-/* a program's web views: the one shown and what's its alone -- a
- * frameset's panes, the iframes -- and what all of them share: the
+/* a program's web views: the one shown and what all of them share: the
  * picture files made (gone with the last view), the decoders loaded the
  * first time a page needs one. Zeroed to start, the app's (one a
  * program); the views point to it */
 typedef struct {
   struct CTUI_WM_WEBVIEW *shown;
-  int framed; /* panes and iframes set up (a FRAMES view started) */
-  CTUI_WM_PANES panes;
-  CTUI_WM_IFRAMES iframes;
   CTUI_WM_PAGECTL_PICS pics;
   /* plugins/svg's and plugins/pix's decoders, NULL when they can't be
    * loaded; each tried once */
@@ -60,6 +56,11 @@ typedef struct CTUI_WM_WEBVIEW {
                           * bytes, visited, reader) are the app's to set */
   const CTUI_WM_APPSHELL *sh;
   int flags;
+  /* a frameset's panes, the page's iframes (FRAMES; set up once it's
+   * started: framed) */
+  int framed;
+  CTUI_WM_PANES panes;
+  CTUI_WM_IFRAMES iframes;
   int look; /* colours from the look */
   CTUI_CELL roles[CTUI_WM_MARKUP_ROLES];
   /* the look's: the page's paper (its sunken field), the face round it,
@@ -103,8 +104,8 @@ void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows);
 void ctui_wm_webview_free(CTUI_WM_WEBVIEW *w);
 
 /* w the view shown from now on (of all's): the one before hidden (its
- * pictures taken away, its frames dropped), w laid out for the terminal
- * as it is now. Its frames are made at its next draw. NULL: none shown */
+ * pictures taken away, its frames kept), w laid out for the terminal as
+ * it is now. NULL: none shown */
 void ctui_wm_webview_show(CTUI_WM_WEBVIEWS *all, CTUI_WM_WEBVIEW *w);
 /* 1 if w is the view shown */
 int ctui_wm_webview_shown(const CTUI_WM_WEBVIEW *w);

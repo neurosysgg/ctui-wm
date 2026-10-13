@@ -1914,6 +1914,39 @@ Estimate: a session each.
 
 ## Session log
 
+Session 209 (2026-10-13): **ctui-web's tabs after v1** (the pile's
+next; docs/web.md "Tabs"). The user's calls: the tabs always reopened
+(a URL given opens in a new tab after them); the link menu Netscape 3's
+set, the page's Back / Forward / Reload / View Source; all four parts,
+in the order built. Built: (1) `apps/web/opentabs.c` -- the file
+`$XDG_STATE_HOME/ctui-web/tabs` ("ctui-web tabs 1", a `tab` line then
+`back` / `here` / `fwd` lines: place, URL, title), at most 32 tabs and
+50 pages each way, written atomically 0600 when its text changed (looked
+at every 16 ticks, ~2 s, and at the end); page.c's
+`ctui_wm_page_history_add()` (body-less stops, fetched when gone to) and
+`ctui_wm_page_resume()` (go_to's path: fetched, put back at its place,
+nothing pushed); a reopened tab waits (`lazy`: its saved title on the
+row) until it's first shown, so 20 tabs don't all load at start.
+(2) A right click on the page: `ctui_wm_web_menus_open_context()` as a
+page's own menu (CTUI_WM_WEB_MENU_PAGE: at the pointer, Left / Right
+close it), new acts LINK_OPEN / LINK_TAB (arg: shown) / LINK_BOOKMARK
+on the selected link; a menu with no room under the pointer goes above
+it, else as high as it fits (was: cut). (3) A tab held on the row and
+dragged moves to the tab under the pointer (`ctui_wm_web_br_tab_move()`);
+no key for it -- kitty keeps Ctrl+Shift+PgUp/PgDn. (4) The panes and
+iframes moved from `CTUI_WM_WEBVIEWS` into each `CTUI_WM_WEBVIEW` (their
+hooks' ctx the view): hiding one takes their pictures away
+(`ctui_wm_panes_hide()`, `ctui_wm_iframes_hide()`) and keeps them, so a
+frame's Back history and an iframe's scripts survive a switch; a hidden
+tab's frames take their fetch results, their scripts wait as its top
+page's. Checked: webopentabs 10, page_test's resume, webmenus' context,
+iframes_test's kept frames (same pages, `made` unchanged); live under
+the pty harness (file:// pages): quit and restart (history, Back
+fetched, a never-shown tab written back unchanged, `ctui-web URL` a new
+tab after), the link and page menus, Open in New Tab, a drag reordering
+(and saved so), a frameset's frame followed, a tab switch and back,
+Back stepping the frame.
+
 Session 208 (2026-10-13): **ctui-web's pile started: picture speed
 p5** (the user's pick; notes/image-perf.md). Re-measured first: since
 p1-p3 a picture still holds the UI thread 10-30 ms (decode 2-12 ms,

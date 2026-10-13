@@ -174,21 +174,21 @@ CTUI_WIDGET *ctui_wm_web_br_pg_w(WEB_UI *ui) {
  * the page's scripts pushed (back only: popstate), then the page's */
 int ctui_wm_web_br_can_back(WEB_UI *ui) {
   return ui->wv->page.nback > 0 || ui->wv->page.job ||
-         ctui_wm_panes_can_back(&ui->views.panes) ||
+         ctui_wm_panes_can_back(&ui->wv->panes) ||
          ctui_wm_web_br_scripts_can_back(ui);
 }
 
 int ctui_wm_web_br_can_forward(WEB_UI *ui) {
-  return ui->wv->page.nfwd > 0 || ctui_wm_panes_can_forward(&ui->views.panes);
+  return ui->wv->page.nfwd > 0 || ctui_wm_panes_can_forward(&ui->wv->panes);
 }
 
 int ctui_wm_web_br_page_back(WEB_UI *ui) {
-  return ctui_wm_panes_back(&ui->views.panes) ||
+  return ctui_wm_panes_back(&ui->wv->panes) ||
          ctui_wm_web_br_scripts_back(ui) || ctui_wm_page_back(&ui->wv->page);
 }
 
 int ctui_wm_web_br_page_forward(WEB_UI *ui) {
-  return ctui_wm_panes_forward(&ui->views.panes) ||
+  return ctui_wm_panes_forward(&ui->wv->panes) ||
          ctui_wm_page_forward(&ui->wv->page);
 }
 
@@ -455,6 +455,7 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   changed |= ctui_wm_web_br_logins_tick(ui);
   /* tabs a frame's link or a script asked for */
   changed |= ctui_wm_web_br_tabs_pending(ui);
+  ctui_wm_web_br_tabs_keep(ui, 0);
   /* a <blink> or <marquee> shown: on with them */
   return changed || ctui_wm_webview_moving(ui->wv);
 }
@@ -644,15 +645,22 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   ctui_timer_register(TICK_MS, &ui->status_w, on_tick);
   /* the pointer's link named in the status line */
   ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY);
+  /* the tabs open at the last run's end again (the user's call, session
+   * 209: always); an address given in a new one after them */
+  int had = ctui_wm_web_br_tabs_restore(ui, !(start && start[0]));
   if (start && start[0]) {
+    if (had) {
+      ctui_wm_web_br_tab_open(ui, NULL, 1, "");
+    }
     ctui_wm_web_br_go(ui, start);
-  } else {
+  } else if (!had) {
     ctui_wm_web_br_go_home(ui);
   }
   ctui_wm_web_br_title(ui);
 
   ctui_app_run(&ui->app, screen, 0);
 
+  ctui_wm_web_br_tabs_keep(ui, 1);
   ctui_wm_inspector_free(&ui->ins);
   ctui_wm_web_br_tabs_free(ui);
   ctui_wm_web_br_scripts_free(ui);

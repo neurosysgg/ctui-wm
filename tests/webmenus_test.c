@@ -311,6 +311,43 @@ static void test_page_menu(void) {
   CTUI_TEST_ASSERT(mb.open < 0, "no items: nothing opens");
 }
 
+/* a right click's menu: a link's (open it here or in a tab, copy, bookmark;
+ * chosen by its letter), else the page's (back greyed with nothing before,
+ * its source checked); Left closes it as a page's menu */
+static void test_context(void) {
+  CTUI_WM_WEB_MENUBAR mb;
+  ctui_wm_web_menus_init(&mb);
+  CTUI_WM_WEB_STATE st = {.shown = 1, .fwd = 1, .source = 1};
+  ctui_wm_web_menus_open_context(&mb, 1, &st);
+  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_PAGE && mb.n == 6 &&
+                       mb.sel == 0 &&
+                       mb.items[0].act == CTUI_WM_WEB_ACT_LINK_OPEN &&
+                       mb.items[4].act == CTUI_WM_WEB_ACT_COPY &&
+                       mb.items[5].act == CTUI_WM_WEB_ACT_LINK_BOOKMARK,
+                   "a link's menu (%d items)", mb.n);
+  int act, arg;
+  CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_CHAR, 0, 'k');
+  int rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(rc == 2 && act == CTUI_WM_WEB_ACT_LINK_TAB && arg == 0 &&
+                       mb.open < 0,
+                   "k: in a background tab");
+  ctui_wm_web_menus_open_context(&mb, 1, &st);
+  k = key(CTUI_KEY_CHAR, 0, 't');
+  rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(rc == 2 && act == CTUI_WM_WEB_ACT_LINK_TAB && arg == 1,
+                   "t: in a new tab, shown");
+  ctui_wm_web_menus_open_context(&mb, 0, &st);
+  CTUI_TEST_ASSERT(mb.n == 5 && mb.items[0].act == CTUI_WM_WEB_ACT_BACK &&
+                       (mb.items[0].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       mb.sel == 1 &&
+                       (mb.items[4].flags & CTUI_WM_WEB_ITEM_CHECKED),
+                   "the page's: back greyed, the cursor on forward, the "
+                   "source checked");
+  k = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.open < 0, "Left closes it");
+}
+
 /* Bookmarks' folders cascaded: Right / Enter / a letter on one opens
  * its submenu beside it (the keys go there), a folder in it one more,
  * Left or Esc closes one level; an empty one says so */
@@ -390,6 +427,7 @@ static void test_folders(void) {
 int main(void) {
   test_folders();
   test_page_menu();
+  test_context();
   ctui_log_init(E_ALL);
   test_bar();
   test_menus();

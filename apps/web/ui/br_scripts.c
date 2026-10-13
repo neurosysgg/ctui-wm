@@ -73,7 +73,7 @@ static void clock_at(WEB_UI *ui, long ms) {
 static void clock_set(WEB_UI *ui) {
   long long now = now_ms();
   long a = ctui_wm_scripts_slot_next_ms(&ui->tab->scripts, now);
-  long b = ctui_wm_iframes_scripts_next_ms(&ui->views.iframes, now);
+  long b = ctui_wm_iframes_scripts_next_ms(&ui->wv->iframes, now);
   long next = a < 0 ? b : b < 0 || a < b ? a : b;
   if (next >= 0) {
     clock_at(ui, next);
@@ -82,7 +82,7 @@ static void clock_set(WEB_UI *ui) {
 
 void ctui_wm_web_br_scripts_fetched(WEB_UI *ui) {
   if (ctui_wm_scripts_slot_running(&ui->tab->scripts) ||
-      ctui_wm_iframes_scripts_running(&ui->views.iframes)) {
+      ctui_wm_iframes_scripts_running(&ui->wv->iframes)) {
     clock_at(ui, 0);
   }
 }
@@ -214,7 +214,7 @@ static void decide(WEB_UI *ui, const char *site, int yes) {
       real_page(ui);
     }
   }
-  ctui_wm_iframes_scripts_decide(&ui->views.iframes, site[0] ? site : NULL, yes,
+  ctui_wm_iframes_scripts_decide(&ui->wv->iframes, site[0] ? site : NULL, yes,
                                  ops, &ui->sc.ui);
 }
 
@@ -324,12 +324,12 @@ int ctui_wm_web_br_scripts_tick(WEB_UI *ui) {
       return 1;
     }
   }
-  int n = ctui_wm_iframes_scripts_waiting(&ui->views.iframes, &ui->sc.sites) +
+  int n = ctui_wm_iframes_scripts_waiting(&ui->wv->iframes, &ui->sc.sites) +
           ctui_wm_scripts_slot_judge(&ui->tab->scripts, &ui->wv->page, NULL,
                                      &ui->sc.sites);
   int changed = 0;
   if (ctui_wm_scripts_slot_allowed(&ui->tab->scripts) ||
-      ctui_wm_iframes_scripts_allowed(&ui->views.iframes)) {
+      ctui_wm_iframes_scripts_allowed(&ui->wv->iframes)) {
     /* their site's decided already: run without a word (the top page's
      * first, which shows it whole: its frames are made again) */
     const CTUI_WM_SCRIPT_OPS *ops = engine(ui);
@@ -341,12 +341,12 @@ int ctui_wm_web_br_scripts_tick(WEB_UI *ui) {
         real_page(ui);
       }
     }
-    ctui_wm_iframes_scripts_start(&ui->views.iframes, ops, &ui->sc.ui);
+    ctui_wm_iframes_scripts_start(&ui->wv->iframes, ops, &ui->sc.ui);
     changed = 1;
   }
   if (n && !ui->dlg.open && !ui->editing) {
     const char *site = ctui_wm_scripts_slot_asks(&ui->tab->scripts);
-    site = site ? site : ctui_wm_iframes_scripts_asks(&ui->views.iframes);
+    site = site ? site : ctui_wm_iframes_scripts_asks(&ui->wv->iframes);
     ask(ui, site ? site : "", n);
     return 1;
   }
@@ -357,13 +357,13 @@ int ctui_wm_web_br_scripts_tick(WEB_UI *ui) {
     ui->sc.vp_rows = ui->wv->vp_rows;
     if (was) {
       ctui_wm_scripts_slot_resized(&ui->tab->scripts);
-      ctui_wm_iframes_scripts_resized(&ui->views.iframes);
+      ctui_wm_iframes_scripts_resized(&ui->wv->iframes);
     }
   }
   int fired = 0, ran, refused;
   long long now = now_ms();
   ctui_wm_scripts_slot_tick(&ui->tab->scripts, &ui->wv->page, now, &fired);
-  ctui_wm_iframes_scripts_tick(&ui->views.iframes, now, &fired);
+  ctui_wm_iframes_scripts_tick(&ui->wv->iframes, now, &fired);
   if (ctui_wm_scripts_slot_done(&ui->tab->scripts, &ran, &refused)) {
     ctui_wm_web_br_status(ui, 0, "scripts: %d run, %d refused%s", ran, refused,
                           refused ? " (F12: which)" : "");

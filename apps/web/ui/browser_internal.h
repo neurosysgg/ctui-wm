@@ -13,6 +13,7 @@
 #include "home.h"
 #include "inspector.h"
 #include "menus.h"
+#include "opentabs.h"
 #include "recent.h"
 #include "results.h"
 
@@ -75,6 +76,10 @@ typedef struct {
   CTUI_WM_WEBVIEW wv;
   CTUI_WM_SCRIPTS_SLOT scripts;
   char name[64];
+  /* reopened from the last run (opentabs.h) and not shown since: the
+   * page it opens when it is, at its place (NULL: none waits) */
+  char *lazy, lazy_title[160];
+  int lazy_top, lazy_sel;
 } CTUI_WM_WEB_TAB;
 #define CTUI_WM_WEB_TABS 32
 
@@ -162,6 +167,7 @@ struct WEB_UI {
     /* where the last draw put each tab: its first column and width in
      * the row (w 0: not shown, the row scrolled past it) */
     int at[CTUI_WM_WEB_TABS], w[CTUI_WM_WEB_TABS];
+    CTUI_WM_WEB_TAB *drag; /* the tab held by the pointer, moved with it */
     /* tabs asked for from inside a page's callbacks (a frame's link, a
      * script's window.open), opened once the event is done */
     struct WEB_LATER {
@@ -170,6 +176,10 @@ struct WEB_UI {
       char name[64];
     } later[WEB_TABS_LATER];
     int nlater;
+    /* the open tabs as last written for the next start (opentabs.h), the
+     * ticks till they're looked at again */
+    CTUI_BUF kept;
+    int keep_in;
   } tb;
   /* saved logins (br_logins.c) */
   struct {
@@ -283,11 +293,20 @@ int ctui_wm_web_br_tabs_init(WEB_UI *ui);
 /* every tab gone, the one shown last */
 void ctui_wm_web_br_tabs_free(WEB_UI *ui);
 /* a new tab after the shown one, url opened in it ("" the home page),
- * shown (show) or behind; name: the window name it's for (target=), ""
- * none. Never from inside a page's own callbacks (a frame's link, a
- * script): ctui_wm_web_br_tab_later() then. Its index, -1 if it can't */
+ * shown (show) or behind (url NULL: nothing opened, the caller's to);
+ * name: the window name it's for (target=), "" none. Never from inside a page's
+ * own callbacks (a frame's link, a script): ctui_wm_web_br_tab_later() then.
+ * Its index, -1 if it can't */
 int ctui_wm_web_br_tab_open(WEB_UI *ui, const char *url, int show,
                             const char *name);
+/* the tabs open at the last run's end (opentabs.h) opened again after
+ * the first (which takes the first of them), each loading once it's
+ * shown; the one shown then shown again -- and loading if wake. 1 if
+ * there were any */
+int ctui_wm_web_br_tabs_restore(WEB_UI *ui, int wake);
+/* the open tabs written for the next start when they changed since the
+ * last time (now: whenever; else once in a while, from the tick) */
+void ctui_wm_web_br_tabs_keep(WEB_UI *ui, int now);
 /* the same once the event being handled is done (the next run of
  * ctui_wm_web_br_tabs_pending()) */
 void ctui_wm_web_br_tab_later(WEB_UI *ui, const char *url, int show,
@@ -308,7 +327,10 @@ int ctui_wm_web_br_tab_named(WEB_UI *ui, const char *name);
 int ctui_wm_web_br_tabs_take(WEB_UI *ui, CTUI_WM_FETCHED *r);
 void ctui_wm_web_br_tabs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_tabs_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-/* a click on the row: 1 if taken */
+/* tab from moved to to (the others between moved over by one) */
+void ctui_wm_web_br_tab_move(WEB_UI *ui, int from, int to);
+/* a click on the row (a tab held and dragged along it moves): 1 if
+ * taken */
 int ctui_wm_web_br_tabs_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
 /* the rows the row takes (0 with one tab) */
 int ctui_wm_web_br_tabs_rows(WEB_UI *ui);
@@ -345,11 +367,17 @@ int ctui_wm_web_br_page_menu(WEB_UI *ui, int link);
  * or 0 if it can't show */
 int ctui_wm_web_br_logins_menu(WEB_UI *ui, int link, const char *const *labels,
                                int n);
+/* the menu a right click opens at the screen cell (row, col) of the page
+ * with the keys: link's (selected; one that opens), else the page's */
+void ctui_wm_web_br_context_menu(WEB_UI *ui, int link, int row, int col);
 void ctui_wm_web_br_menu_act(WEB_UI *ui, int act, int arg);
 int ctui_wm_web_br_menu_key(WEB_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_web_br_menu_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m);
 
 /* --- br_input.c --- */
+/* link of p (on its page) in a new tab, shown or behind: 1, or 0 if it
+ * isn't one that opens (a form control, "#name", javascript:) */
+int ctui_wm_web_br_link_tab(WEB_UI *ui, CTUI_WM_PAGE *p, int link, int show);
 void ctui_wm_web_br_field_edit(WEB_UI *ui,
                                const CTUI_KEYPRESS_EVENT_DATA *first);
 /* the field typed into in place gone or another since the page's scripts

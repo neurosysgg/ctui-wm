@@ -329,6 +329,36 @@ void ctui_wm_web_menus_open_page(CTUI_WM_WEB_MENUBAR *mb,
   move(mb, 1);
 }
 
+void ctui_wm_web_menus_open_context(CTUI_WM_WEB_MENUBAR *mb, int link,
+                                    const CTUI_WM_WEB_STATE *st) {
+  const int off = CTUI_WM_WEB_ITEM_OFF, chk = CTUI_WM_WEB_ITEM_CHECK;
+  mb->n = 0;
+  if (link) {
+    /* Netscape 3's link menu, its new window a tab */
+    item(mb, "&Open Link", "Enter", CTUI_WM_WEB_ACT_LINK_OPEN, 0, 0);
+    item(mb, "Open in New &Tab", "", CTUI_WM_WEB_ACT_LINK_TAB, 1, 0);
+    item(mb, "Open in Bac&kground Tab", "Ctrl+click", CTUI_WM_WEB_ACT_LINK_TAB,
+         0, 0);
+    sep(mb);
+    item(mb, "&Copy Link Address", "y", CTUI_WM_WEB_ACT_COPY, 0, 0);
+    item(mb, "Book&mark This Link", "", CTUI_WM_WEB_ACT_LINK_BOOKMARK, 0, 0);
+  } else {
+    item(mb, "&Back", "Alt+Left", CTUI_WM_WEB_ACT_BACK, 0, st->back ? 0 : off);
+    item(mb, "&Forward", "Alt+Right", CTUI_WM_WEB_ACT_FORWARD, 0,
+         st->fwd ? 0 : off);
+    item(mb, "&Reload", "Ctrl+R", CTUI_WM_WEB_ACT_RELOAD, 0,
+         st->shown ? 0 : off);
+    sep(mb);
+    item(mb, "View &Source", "", CTUI_WM_WEB_ACT_SOURCE, 0,
+         chk | (st->source ? CTUI_WM_WEB_ITEM_CHECKED : 0) |
+             (st->shown ? 0 : off));
+  }
+  mb->open = CTUI_WM_WEB_MENU_PAGE;
+  mb->nsub = 0;
+  mb->sel = -1;
+  move(mb, 1);
+}
+
 CTUI_WM_WEB_ITEM *ctui_wm_web_menus_level(CTUI_WM_WEB_MENUBAR *mb, int level,
                                           int *n, int **sel) {
   if (mb->open < 0 || level < 0 || level > mb->nsub) {

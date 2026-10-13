@@ -63,6 +63,11 @@ enum {
   CTUI_WM_WEB_ACT_CLOSE_TAB,
   CTUI_WM_WEB_ACT_NEXT_TAB, /* arg 1 the next, -1 the previous */
   CTUI_WM_WEB_ACT_TAB,      /* arg its index: shown */
+  /* the link menu's (the page's selected link): followed here, in a new
+   * tab (arg 1 shown, 0 behind), bookmarked */
+  CTUI_WM_WEB_ACT_LINK_OPEN,
+  CTUI_WM_WEB_ACT_LINK_TAB,
+  CTUI_WM_WEB_ACT_LINK_BOOKMARK,
 };
 
 /* an item's flags */
@@ -158,6 +163,13 @@ CTUI_WM_WEB_ITEM *ctui_wm_web_menus_level(CTUI_WM_WEB_MENUBAR *mb, int level,
  * CTUI_WM_WEB_ACT_PAGE_ITEM with its index; Left / Right close it */
 void ctui_wm_web_menus_open_page(CTUI_WM_WEB_MENUBAR *mb,
                                  const char *const *labels, int n);
+
+/* the menu a right click opens where it was (as CTUI_WM_WEB_MENU_PAGE: Left
+ * / Right close it): a link's (link 1: open it here or in a tab, copy its
+ * address, bookmark it -- the acts on the page's selected link), else
+ * the page's (back, forward, reload, its source) */
+void ctui_wm_web_menus_open_context(CTUI_WM_WEB_MENUBAR *mb, int link,
+                                    const CTUI_WM_WEB_STATE *st);
 
 /* a key, the menus open or not: 0 not theirs, 1 taken, 2 an item chosen
  * (*act, *arg filled; the menus closed) */

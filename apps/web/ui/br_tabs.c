@@ -5,7 +5,9 @@
  * the others behind the sheet's edge, their titles dimmed), else a row of
  * titles with the shown one in the selection's colours. A tab not shown goes on
  * loading; its scripts wait (their timers fire once it's shown again), its
- * frames and iframes are made again from its page when it is. */
+ * frames and iframes are kept as they are -- their pages, history and
+ * scripts. The tabs open are kept for the next start (opentabs.h); a tab
+ * held by the pointer is dragged along the row to its place. */
 #define _GNU_SOURCE
 
 #include "browser_internal.h"
@@ -62,6 +64,10 @@ int ctui_wm_web_br_tabs_init(WEB_UI *ui) {
 }
 
 static void tab_free(CTUI_WM_WEB_TAB *t) {
+  if (!t) {
+    return;
+  }
+  free(t->lazy);
   ctui_wm_scripts_slot_drop(&t->scripts);
   ctui_wm_webview_free(&t->wv);
   free(t);
@@ -83,13 +89,26 @@ void ctui_wm_web_br_tabs_free(WEB_UI *ui) {
     free(ui->tb.later[i].url);
   }
   ui->tb.nlater = 0;
+  free(ui->tb.kept.s);
+  ui->tb.kept = (CTUI_BUF){0};
   ctui_drawn_under_clear(&ui->tb.under);
   free(ui->tb.under.put);
   free(ui->tb.under.next);
   ui->tb.under = (CTUI_DRAWN_UNDER){0};
 }
 
-void ctui_wm_web_br_tab_show(WEB_UI *ui, int i) {
+/* a reopened tab's page opened, at its place, the first time it's shown */
+static void wake(CTUI_WM_WEB_TAB *t) {
+  if (!t->lazy) {
+    return;
+  }
+  ctui_wm_page_resume(&t->wv.page, t->lazy, t->lazy_top, t->lazy_sel);
+  free(t->lazy);
+  t->lazy = NULL;
+}
+
+/* tab i shown; its page opened if it waits (woken) */
+static void show(WEB_UI *ui, int i, int woken) {
   if (i < 0 || i >= ui->ntabs || ui->tabs[i] == ui->tab || ui->dlg.open) {
     return;
   }
@@ -100,11 +119,16 @@ void ctui_wm_web_br_tab_show(WEB_UI *ui, int i) {
   ui->tab = ui->tabs[i];
   ui->wv = &ui->tab->wv;
   ctui_wm_webview_show(&ui->views, ui->wv);
+  if (woken) {
+    wake(ui->tab);
+  }
   ctui_wm_inspector_page(&ui->ins, &ui->wv->page);
   ctui_wm_web_br_status(ui, 0, "");
   ctui_wm_web_br_addr_follow(ui);
   ctui_wm_web_br_title(ui);
 }
+
+void ctui_wm_web_br_tab_show(WEB_UI *ui, int i) { show(ui, i, 1); }
 
 int ctui_wm_web_br_tab_open(WEB_UI *ui, const char *url, int show,
                             const char *name) {
@@ -126,7 +150,7 @@ int ctui_wm_web_br_tab_open(WEB_UI *ui, const char *url, int show,
   ui->tabs[at] = t;
   ui->ntabs++;
   row_changed(ui, had);
-  if (ctui_wm_page_open(&t->wv.page, url && *url ? url : "about:home") != 0) {
+  if (url && ctui_wm_page_open(&t->wv.page, *url ? url : "about:home") != 0) {
     ctui_wm_web_br_status(ui, 1, "can't open %s", url);
   }
   if (show) {
@@ -177,6 +201,9 @@ void ctui_wm_web_br_tab_close(WEB_UI *ui, int i) {
   if (t == ui->tab) {
     ctui_wm_web_br_tab_show(ui, i + 1 < ui->ntabs ? i + 1 : i - 1);
   }
+  if (t == ui->tb.drag) {
+    ui->tb.drag = NULL;
+  }
   int had = ctui_wm_web_br_tabs_rows(ui);
   memmove(&ui->tabs[i], &ui->tabs[i + 1],
           (size_t)(ui->ntabs - i - 1) * sizeof *ui->tabs);
@@ -184,6 +211,22 @@ void ctui_wm_web_br_tab_close(WEB_UI *ui, int i) {
   ui->tabs[ui->ntabs] = NULL;
   tab_free(t);
   row_changed(ui, had);
+}
+
+void ctui_wm_web_br_tab_move(WEB_UI *ui, int from, int to) {
+  if (from < 0 || from >= ui->ntabs || to < 0 || to >= ui->ntabs ||
+      from == to) {
+    return;
+  }
+  CTUI_WM_WEB_TAB *t = ui->tabs[from];
+  if (from < to) {
+    memmove(&ui->tabs[from], &ui->tabs[from + 1],
+            (size_t)(to - from) * sizeof *ui->tabs);
+  } else {
+    memmove(&ui->tabs[to + 1], &ui->tabs[to],
+            (size_t)(from - to) * sizeof *ui->tabs);
+  }
+  ui->tabs[to] = t;
 }
 
 int ctui_wm_web_br_tab_named(WEB_UI *ui, const char *name) {
@@ -204,6 +247,117 @@ int ctui_wm_web_br_tabs_take(WEB_UI *ui, CTUI_WM_FETCHED *r) {
   return 0;
 }
 
+/* --- kept for the next start (opentabs.h) --- */
+
+/* the ticks between looks at whether the tabs changed (~2 s) */
+#define KEEP_TICKS 16
+
+/* tab t's pages as the file's lines: those back (the nearest of them),
+ * the one it shows -- or is going to -- and those forward */
+static void keep_tab(CTUI_BUF *b, const CTUI_WM_WEB_TAB *t, int shown) {
+  const CTUI_WM_PAGE *p = &t->wv.page;
+  ctui_wm_web_opentabs_tab(b, shown, t->name);
+  int max = CTUI_WM_WEB_OPENTABS_STOPS;
+  for (int i = p->nback > max ? p->nback - max : 0; i < p->nback; i++) {
+    const CTUI_WM_PAGE_STOP *s = &p->back[i];
+    ctui_wm_web_opentabs_page(b, -1, s->url, s->title, s->top, s->sel);
+  }
+  if (t->lazy) {
+    ctui_wm_web_opentabs_page(b, 0, t->lazy, t->lazy_title, t->lazy_top,
+                              t->lazy_sel);
+  } else if (p->want && p->want_push && p->cur.url) {
+    /* a link followed, its page still coming: the one shown goes back */
+    ctui_wm_web_opentabs_page(b, -1, p->cur.url, p->title, p->view.top,
+                              p->view.sel);
+    ctui_wm_web_opentabs_page(b, 0, p->want, "", -1, -1);
+  } else if (p->cur.url) {
+    ctui_wm_web_opentabs_page(b, 0, p->cur.url,
+                              p->cur.body ? p->title : p->cur.title,
+                              p->cur.body ? p->view.top : p->cur.top,
+                              p->cur.body ? p->view.sel : p->cur.sel);
+  } else {
+    ctui_wm_web_opentabs_page(b, 0, p->want ? p->want : "about:home", "", -1,
+                              -1);
+  }
+  for (int i = p->nfwd > max ? p->nfwd - max : 0; i < p->nfwd; i++) {
+    const CTUI_WM_PAGE_STOP *s = &p->fwd[i];
+    ctui_wm_web_opentabs_page(b, 1, s->url, s->title, s->top, s->sel);
+  }
+}
+
+void ctui_wm_web_br_tabs_keep(WEB_UI *ui, int now) {
+  if (!now && --ui->tb.keep_in > 0) {
+    return;
+  }
+  ui->tb.keep_in = KEEP_TICKS;
+  char path[4096];
+  if (!ui->ntabs || ctui_wm_web_opentabs_path(path, sizeof path) != 0) {
+    return;
+  }
+  CTUI_BUF b = {0};
+  ctui_wm_web_opentabs_begin(&b);
+  for (int i = 0; i < ui->ntabs; i++) {
+    keep_tab(&b, ui->tabs[i], ui->tabs[i] == ui->tab);
+  }
+  if (!b.s || (ui->tb.kept.s && ui->tb.kept.len == b.len &&
+               !memcmp(ui->tb.kept.s, b.s, b.len))) {
+    free(b.s);
+    return;
+  }
+  if (ctui_wm_web_opentabs_save(path, b.s, b.len) != 0) {
+    free(b.s); /* tried again next time */
+    return;
+  }
+  free(ui->tb.kept.s);
+  ui->tb.kept = b;
+}
+
+/* the reopened tab o's pages put into t: those back and forward its
+ * history, the one it showed waiting to be shown */
+static void reopen(CTUI_WM_WEB_TAB *t, const CTUI_WM_WEB_OPENTAB *o) {
+  snprintf(t->name, sizeof t->name, "%s", o->name);
+  for (int i = 0; i < o->n; i++) {
+    const CTUI_WM_WEB_OPENPAGE *g = &o->pages[i];
+    if (i != o->here) {
+      ctui_wm_page_history_add(&t->wv.page, i > o->here, g->url, g->title,
+                               g->top, g->sel);
+    }
+  }
+  free(t->lazy);
+  t->lazy = strdup(o->pages[o->here].url);
+  snprintf(t->lazy_title, sizeof t->lazy_title, "%s", o->pages[o->here].title);
+  t->lazy_top = o->pages[o->here].top;
+  t->lazy_sel = o->pages[o->here].sel;
+}
+
+int ctui_wm_web_br_tabs_restore(WEB_UI *ui, int woken) {
+  char path[4096];
+  CTUI_WM_WEB_OPENTABS o = {0};
+  ctui_wm_web_opentabs_load(
+      &o, ctui_wm_web_opentabs_path(path, sizeof path) == 0 ? path : NULL);
+  if (!o.n) {
+    return 0;
+  }
+  reopen(ui->tab, &o.tabs[0]);
+  /* each opened after the first: the last first */
+  for (int i = o.n - 1; i > 0; i--) {
+    int at = ctui_wm_web_br_tab_open(ui, NULL, 0, o.tabs[i].name);
+    if (at < 0) {
+      break;
+    }
+    reopen(ui->tabs[at], &o.tabs[i]);
+  }
+  ctui_wm_web_br_status(ui, 0, "");
+  if (o.shown > 0 && o.shown < ui->ntabs) {
+    show(ui, o.shown, woken);
+  } else if (woken) {
+    wake(ui->tab);
+    ctui_wm_web_br_addr_follow(ui);
+  }
+  ctui_wm_web_opentabs_free(&o);
+  return 1;
+}
+
 /* --- the row --- */
 
 void ctui_wm_web_br_tabs_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -217,6 +371,9 @@ void ctui_wm_web_br_tabs_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* what a tab is called: its page's title, else what it's loading */
 static const char *label(const CTUI_WM_WEB_TAB *t) {
   const CTUI_WM_PAGE *p = &t->wv.page;
+  if (t->lazy) {
+    return t->lazy_title[0] ? t->lazy_title : t->lazy;
+  }
   if (!p->cur.url && p->want && !strncasecmp(p->want, "about:home", 10)) {
     return "New Tab";
   }
@@ -324,8 +481,36 @@ void ctui_wm_web_br_tabs_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
+/* the tab drawn at the row's column col, -1 none */
+static int tab_at(WEB_UI *ui, int col) {
+  for (int i = 0; i < ui->ntabs; i++) {
+    if (ui->tb.w[i] && col >= ui->tb.at[i] &&
+        col < ui->tb.at[i] + ui->tb.w[i]) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 int ctui_wm_web_br_tabs_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
-  if (!ui->tabs_w.h || !ctui_widget_contains(&ui->tabs_w, m->row, m->col)) {
+  int in = ui->tabs_w.h && ctui_widget_contains(&ui->tabs_w, m->row, m->col);
+  if (ui->tb.drag) {
+    /* held: over another tab it takes that one's place; let go, dropped
+     * (wherever the pointer is: the drag's alone) */
+    if (m->action == CTUI_MOUSE_RELEASE || m->button != 0) {
+      ui->tb.drag = NULL;
+      return 1;
+    }
+    int to = in ? tab_at(ui, m->col - ui->tabs_w.x) : -1;
+    for (int i = 0; to >= 0 && i < ui->ntabs; i++) {
+      if (ui->tabs[i] == ui->tb.drag) {
+        ctui_wm_web_br_tab_move(ui, i, to);
+        break;
+      }
+    }
+    return 1;
+  }
+  if (!in) {
     return 0;
   }
   int cur = ctui_wm_web_br_tab_index(ui);
@@ -338,17 +523,12 @@ int ctui_wm_web_br_tabs_mouse(WEB_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   if (m->action != CTUI_MOUSE_PRESS) {
     return 1;
   }
-  int col = m->col - ui->tabs_w.x;
-  for (int i = 0; i < ui->ntabs; i++) {
-    if (ui->tb.w[i] && col >= ui->tb.at[i] &&
-        col < ui->tb.at[i] + ui->tb.w[i]) {
-      if (m->button == 1) {
-        ctui_wm_web_br_tab_close(ui, i);
-      } else if (m->button == 0) {
-        ctui_wm_web_br_tab_show(ui, i);
-      }
-      break;
-    }
+  int i = tab_at(ui, m->col - ui->tabs_w.x);
+  if (i >= 0 && m->button == 1) {
+    ctui_wm_web_br_tab_close(ui, i);
+  } else if (i >= 0 && m->button == 0) {
+    ctui_wm_web_br_tab_show(ui, i);
+    ui->tb.drag = ui->tabs[i]; /* moved while it's held */
   }
   return 1;
 }

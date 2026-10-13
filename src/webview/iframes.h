@@ -40,6 +40,10 @@ typedef struct {
  * again) */
 void ctui_wm_iframes_init(CTUI_WM_IFRAMES *fr, const CTUI_WM_PANES_OPS *ops);
 void ctui_wm_iframes_free(CTUI_WM_IFRAMES *fr);
+/* what's drawn under the iframes (their pictures, controls) taken away,
+ * the frames and their scripts kept: their view is hidden (another tab
+ * shown) */
+void ctui_wm_iframes_hide(CTUI_WM_IFRAMES *fr);
 /* each iframe's page restyled (ctui_wm_page_restyle(): @media changed) */
 void ctui_wm_iframes_restyle(CTUI_WM_IFRAMES *fr);
 

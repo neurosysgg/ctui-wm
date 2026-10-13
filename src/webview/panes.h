@@ -48,6 +48,9 @@ typedef struct {
 void ctui_wm_panes_init(CTUI_WM_PANES *pn, const CTUI_WM_PANES_OPS *ops);
 void ctui_wm_panes_free(CTUI_WM_PANES *pn);
 
+/* what's drawn under the panes (their pictures, controls) taken away,
+ * the panes kept: their view is hidden (another tab shown) */
+void ctui_wm_panes_hide(CTUI_WM_PANES *pn);
 /* the panes made for top's document when it's a frameset, none when it
  * isn't -- done again only when top shows another document: 1 if they
  * changed */

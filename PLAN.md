@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-13, session 208)
+## State (2026-10-13, session 209)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -103,7 +103,10 @@ screen settles instead of sleeps, `vptr ... click`, run beside the
 rest: `tools/screens.py` ~8 -> 3.5 min. Session 208: ctui-web's picture
 speed p5 -- big pictures decoded, fitted and written on the fetcher's
 work thread (`ctui_wm_fetch_work()`); the heavy page's UI thread 470 ->
-120 ms loading, 510 -> 50 ms scrolling (notes/image-perf.md).
+120 ms loading, 510 -> 50 ms scrolling (notes/image-perf.md). Session
+209: ctui-web's tabs after v1 -- reopened at the next start
+(`apps/web/opentabs.c`), a right click's menus, tabs dragged to their
+place, a hidden tab's frames and iframes kept (docs/web.md "Tabs").
 
 ## Next
 
@@ -157,8 +160,9 @@ river or an upstream `-xwayland-lazy` flag -- the user's pick).
 
 The big files' splits (session 185): the five worth it done; what's left
 past ~1000 lines was judged not worth splitting ("Code quality").
-**ctui-web pile started** (session 208, the user's call): picture speed's
-p5 built; next in the pile's order, ctui-web tabs after v1.
+**ctui-web pile** (sessions 208-209, the user's call): picture speed's
+p5 and the tabs after v1 built; next in the pile's order, ctui-web
+privacy after v1.
 `tools/compat_mus.sh`'s last step still runs ctui-mus's
 `tools/screens.sh`, gone since session 206 (its screens are
 `tools/screens.c` now): point it at ctui-mus's screens.py.
@@ -1573,12 +1577,6 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   notes/js-subset.md); left: ts-engine's s3 (an engine of our own,
   notes/ts-engine.md). Passwords done (session 148, ctui-web fills from
   Zen); the system-wide manager is notes/password-manager.md's pw3.
-
-- **ctui-web tabs, after v1** (session 167): the open tabs reopened at
-  the next start (the user: not in v1), a frame's Back history and an
-  iframe's scripts kept across a tab switch (made again from the page
-  today), a link's own menu with "Open in New Tab", dragging tabs to
-  reorder them.
 
 - **ctui-web privacy, after v1** (privacy-v1 done, session 169,
   HISTORY.md; not planned): a redirect hop to a blocked host (the

@@ -178,7 +178,7 @@ static int tab_key(WEB_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *kp) {
 
 /* a link opened in a new tab (a middle click, Ctrl+click): link on p
  * resolved, a page's address (not a control, a #fragment, a script) */
-static int link_tab(WEB_UI *ui, CTUI_WM_PAGE *p, int link) {
+int ctui_wm_web_br_link_tab(WEB_UI *ui, CTUI_WM_PAGE *p, int link, int show) {
   const char *l =
       link >= 0 ? ctui_wm_markup_view_link_url(&p->view, link) : NULL;
   char url[4096];
@@ -187,7 +187,7 @@ static int link_tab(WEB_UI *ui, CTUI_WM_PAGE *p, int link) {
       ctui_wm_page_resolve(p, l, url, sizeof url) != 0) {
     return 0;
   }
-  ctui_wm_web_br_tab_open(ui, url, 0, "");
+  ctui_wm_web_br_tab_open(ui, url, show, "");
   return 1;
 }
 
@@ -307,10 +307,10 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   char url[4096];
   CTUI_WM_PAGE *p = ctui_wm_web_br_pg(ui);
   if (is_char(kp, 'w') || is_char(kp, 'W')) {
-    if (ctui_wm_panes_count(&ui->views.panes)) {
-      ctui_wm_panes_cycle(&ui->views.panes, kp->ch == 'W' ? -1 : 1);
+    if (ctui_wm_panes_count(&ui->wv->panes)) {
+      ctui_wm_panes_cycle(&ui->wv->panes, kp->ch == 'W' ? -1 : 1);
     } else {
-      ctui_wm_iframes_cycle(&ui->views.iframes, kp->ch == 'W' ? -1 : 1);
+      ctui_wm_iframes_cycle(&ui->wv->iframes, kp->ch == 'W' ? -1 : 1);
     }
     ctui_wm_web_br_status(ui, 0, "");
     return 1;
@@ -460,7 +460,7 @@ int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (ctui_wm_web_br_siteprefs_mouse(ui, m)) {
     return 1;
   }
-  ctui_wm_panes_sync(&ui->views.panes, &ui->wv->page);
+  ctui_wm_panes_sync(&ui->wv->panes, &ui->wv->page);
   /* the mouse's own back / forward, anywhere in the window */
   if (m->button == CTUI_MOUSE_BUTTON_BACK ||
       m->button == CTUI_MOUSE_BUTTON_FORWARD) {
@@ -555,8 +555,17 @@ int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   /* a middle click or Ctrl+click on a link: in a new tab, behind */
   if (m->action == CTUI_MOUSE_PRESS &&
       (m->button == 1 || (m->button == 0 && (m->mods & CTUI_MOD_CTRL))) &&
-      link_tab(ui, p,
-               ctui_wm_markup_view_link_at(&p->view, pw, m->row, m->col))) {
+      ctui_wm_web_br_link_tab(
+          ui, p, ctui_wm_markup_view_link_at(&p->view, pw, m->row, m->col),
+          0)) {
+    return 1;
+  }
+  /* a right click: the link's menu there, else the page's */
+  if (m->action == CTUI_MOUSE_PRESS && m->button == 2 &&
+      ctui_widget_contains(&ui->page_w, m->row, m->col)) {
+    ctui_wm_web_br_context_menu(
+        ui, ctui_wm_markup_view_link_at(&p->view, pw, m->row, m->col), m->row,
+        m->col);
     return 1;
   }
   if (m->action == CTUI_MOUSE_PRESS && m->button == 0 &&

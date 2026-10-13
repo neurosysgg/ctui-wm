@@ -47,6 +47,12 @@ static void drop(CTUI_WM_PANES *pn) {
   ctui_wm_frames_free(&pn->frames);
 }
 
+void ctui_wm_panes_hide(CTUI_WM_PANES *pn) {
+  for (int i = 0; i < pn->n; i++) {
+    ctui_drawn_under_clear(&pn->panes[i].under);
+  }
+}
+
 void ctui_wm_panes_free(CTUI_WM_PANES *pn) {
   drop(pn);
   pn->of_body = pn->of_url = NULL;

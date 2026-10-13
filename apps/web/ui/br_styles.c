@@ -15,8 +15,8 @@
 static void restyle_all(WEB_UI *ui) {
   ctui_wm_userstyles_refresh(&ui->styles);
   ctui_wm_page_restyle(&ui->wv->page);
-  ctui_wm_panes_restyle(&ui->views.panes);
-  ctui_wm_iframes_restyle(&ui->views.iframes);
+  ctui_wm_panes_restyle(&ui->wv->panes);
+  ctui_wm_iframes_restyle(&ui->wv->iframes);
 }
 
 void ctui_wm_web_br_style_edit(WEB_UI *ui) {

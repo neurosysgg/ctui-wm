@@ -333,6 +333,16 @@ int ctui_wm_page_forward(CTUI_WM_PAGE *p);
 /* delta pages back (negative) or forward at once (Go's list): 1, or 0
  * if there aren't that many that way */
 int ctui_wm_page_go(CTUI_WM_PAGE *p, int delta);
+/* a page's history made again (ctui-web's tabs reopened): url, titled
+ * title, put behind (fwd 0: the oldest first) or ahead of the shown page
+ * (fwd 1: the farthest first), its place top / sel -- fetched when it's
+ * gone to. 0, or -1 (no memory) */
+int ctui_wm_page_history_add(CTUI_WM_PAGE *p, int fwd, const char *url,
+                             const char *title, int top, int sel);
+/* url shown as a page gone back to is: fetched, put back at top / sel
+ * (-1: its top) once it comes, nothing put on the back stack. 0, or -1
+ * (no memory) */
+int ctui_wm_page_resume(CTUI_WM_PAGE *p, const char *url, int top, int sel);
 /* html (the app's own page: Help's) shown under url ("about:keys"), the
  * page shown going onto the back stack: 0, or -1 without memory */
 int ctui_wm_page_show_html(CTUI_WM_PAGE *p, const char *url, const char *html);

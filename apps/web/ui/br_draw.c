@@ -461,8 +461,8 @@ static int status_what(WEB_UI *ui, char *what, size_t cap, int netscape) {
   const char *found = ctui_wm_inspector_status(&ui->ins);
   long long got, total;
   int left = ctui_wm_page_loading(&ui->wv->page, &got, &total);
-  left += ctui_wm_panes_loading(&ui->views.panes, &got, &total);
-  left += ctui_wm_iframes_loading(&ui->views.iframes, &got, &total);
+  left += ctui_wm_panes_loading(&ui->wv->panes, &got, &total);
+  left += ctui_wm_iframes_loading(&ui->wv->iframes, &got, &total);
   const char *err =
       ui->wv->page.err[0] ? ui->wv->page.err : ctui_wm_web_br_pg(ui)->err;
   if (ui->status[0]) {
@@ -506,14 +506,14 @@ static int status_what(WEB_UI *ui, char *what, size_t cap, int netscape) {
     snprintf(what, cap, "%s%s%s%s", netscape ? "" : "→ ",
              ctui_wm_web_br_title ? ctui_wm_web_br_title : "",
              ctui_wm_web_br_title ? " — " : "", abs);
-  } else if (ctui_wm_iframes_name(&ui->views.iframes)[0]) {
+  } else if (ctui_wm_iframes_name(&ui->wv->iframes)[0]) {
     snprintf(what, cap, "%s — in the frame: %s  (w: the next one)",
-             ui->wv->page.title, ctui_wm_iframes_name(&ui->views.iframes));
+             ui->wv->page.title, ctui_wm_iframes_name(&ui->wv->iframes));
   } else if (ui->wv->page.cur.url && netscape) {
     snprintf(what, cap, "Document: Done%s", blocked);
-  } else if (ctui_wm_panes_count(&ui->views.panes)) {
+  } else if (ctui_wm_panes_count(&ui->wv->panes)) {
     snprintf(what, cap, "%s — frame: %s  (w: the next frame)",
-             ui->wv->page.title, ctui_wm_panes_name(&ui->views.panes));
+             ui->wv->page.title, ctui_wm_panes_name(&ui->wv->panes));
 
   } else if (ui->wv->page.cur.url && ui->wv->page.app) {
     snprintf(what, cap, "%s — an app: it needs JavaScript", ui->wv->page.title);
@@ -580,8 +580,8 @@ static void status_render_chrome(WEB_UI *ui, CTUI_WIDGET *self,
    * their sizes aren't known */
   long long got, total;
   int left = ctui_wm_page_loading(&ui->wv->page, &got, &total);
-  left += ctui_wm_panes_loading(&ui->views.panes, &got, &total);
-  left += ctui_wm_iframes_loading(&ui->views.iframes, &got, &total);
+  left += ctui_wm_panes_loading(&ui->wv->panes, &got, &total);
+  left += ctui_wm_iframes_loading(&ui->wv->iframes, &got, &total);
   CTUI_LOOK_CONTROL bar = {.kind = CTUI_LOOK_CTL_LEVEL, .max = 1};
   if (left && total > got) {
     bar.value = (int)(got * 1000 / total);

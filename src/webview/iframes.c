@@ -62,6 +62,12 @@ static void drop(CTUI_WM_IFRAMES *fr) {
   fr->made++;
 }
 
+void ctui_wm_iframes_hide(CTUI_WM_IFRAMES *fr) {
+  for (int i = 0; i < fr->n; i++) {
+    ctui_drawn_under_clear(&fr->f[i].under);
+  }
+}
+
 void ctui_wm_iframes_free(CTUI_WM_IFRAMES *fr) {
   drop(fr);
   fr->of_body = fr->of_url = NULL;
