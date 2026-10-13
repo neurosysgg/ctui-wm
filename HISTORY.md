@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 206 (2026-10-13): **ctui-mus's screens on the C harness** (the
+user's ask; notes/c-harness.md "ctui-mus"). Its `tools/screens.sh`
+(three cases on pty_harness.py, ~80 s with sleeps) became
+`tools/screens.c` -> `build/bin/screens [-o DIR] [BINARY [CASE...]]`
+(the sandbox, the WAVs and both configs made in C, CASE.style beside
+the text), its screens.py running it for both builds (~45 s, ~20 s of
+it the cases). Found on the way, in ctui: `ctui_screen_flush()` wrote a
+lone `\e[0m` for every unchanged frame, so ctui-mus (redrawing at ~60
+fps, its visualisers at rest) never went quiet -- and woke the terminal
+60 times a second for nothing; an unchanged frame now writes nothing.
+And `ctui_pty_until_ended()` / `CTUI_HS_ENDED`: ESC quits ctui-mus,
+whose screen goes (the alternate screen left) before it exits, so a
+close in between raced it under load. The C cases match the .sh's dumps
+byte for byte but the last (the app quit: `-- exited 0 --` instead of
+the frame pty_harness.py kept), three runs alike, two more with every
+core busy; ctui-mus's make check clean against ../ctui. Committed: ctui
+98f5a0a + 4c00ad0 (pushed), ctui-mus 2d6db58 (local).
+
 Session 205 (2026-10-13): **VPN v2 measured** (notes/vpn.md) -- after
 the user's reboot (17:36) with `mullvad-daemon` and
 `mullvad-early-boot-blocking` disabled: no mullvad process at all

@@ -164,6 +164,36 @@ generally.
   was the `.sh`'s too; top's `/` line reads the real filesystem's use
   (the fixture can't hold it), so it can differ between runs.
 
+## ctui-mus (session 206)
+
+- `tools/screens.sh` -> `tools/screens.c`, one file (one app, three
+  cases): `build/bin/screens [-o DIR] [BINARY [CASE...]]`, stdout for
+  one case (as the .sh printed, for diffing against screens-m5.txt) or
+  CASE.txt + CASE.style into DIR; built by `make` with the GUI's
+  objects and vendor/ctui's `tools/harness/`. screens.py runs it for
+  both builds and diffs the styles too.
+- Waits: `until_quiet` after keys; "(6 tracks)" before main's first
+  dump (the library's scan), the start's ReplayGain flash gone
+  ("scanned", then "Stopped.") for keys and panels, "tracks added" gone
+  in panels -- each a fixed sleep of 1.5-5 s before. The played track's
+  0.6 s stays a sleep (a 1 s WAV playing: a timer).
+- ctui-mus never went quiet: `ctui_screen_flush()` wrote `\e[0m` for
+  every frame, unchanged or not, and ctui-mus redraws at ~60 fps. Fixed
+  in ctui (an unchanged frame writes nothing): a real cost too, the
+  terminal woken 60 times a second while ctui-mus idles.
+- ESC quits ctui-mus: the alternate screen goes before the exit, so a
+  close right after raced it (under load: SIGTERMed, "-- exited 0 --"
+  missing). ctui's `ctui_pty_until_ended()` / `CTUI_HS_ENDED`.
+- Checked: the C dumps are the .sh's byte for byte but the last screen
+  (now `-- exited 0 --`, where pty_harness.py, which ignores the
+  alternate screen, kept the last frame); three runs alike, two more
+  with every core busy; screens.py HEAD vs the checkout "same"; under
+  ASan; ctui-mus's make check clean.
+- Committed: ctui 98f5a0a (flush), 4c00ad0 (ENDED), pushed; ctui-mus
+  2d6db58 (local). A screens.py run against a ctui-mus revision before
+  2d6db58 fails its waits on the old side (its ctui still writes every
+  frame): compare from 2d6db58 on.
+
 ## Later, maybe: libtcc
 
 The study began with libtcc: scripts compiled in memory by a host that
@@ -189,5 +219,5 @@ they ever show up; ~200-300 lines) belongs to µOS64, not here.
       colour regression? From t2 (session 205), in a file of their own.
 - [ ] Is a live view of the grid (drawn with ctui while a case runs)
       worth having, or is the dump on a failed wait enough?
-- [ ] ctui-mus: move it to the C harness, or leave it on
-      `pty_harness.py` for good?
+- [x] ctui-mus: move it to the C harness, or leave it on
+      `pty_harness.py` for good? Moved (session 206, the user's ask).
