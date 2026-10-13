@@ -1930,7 +1930,11 @@ close in between raced it under load. The C cases match the .sh's dumps
 byte for byte but the last (the app quit: `-- exited 0 --` instead of
 the frame pty_harness.py kept), three runs alike, two more with every
 core busy; ctui-mus's make check clean against ../ctui. Committed: ctui
-98f5a0a + 4c00ad0 (pushed), ctui-mus 2d6db58 (local).
+98f5a0a + 4c00ad0 (pushed), ctui-mus 2d6db58 (pushed). ctui bumped here
+too: every app's screens "same" against HEAD (the kitty ones included)
+but mail's, whose dumps lost Junk's unread count -- fetched in the
+background on a screen at rest, which the lone resets used to keep from
+going quiet: its READY waits for the count now. make check clean.
 
 Session 205 (2026-10-13): **VPN v2 measured** (notes/vpn.md) -- after
 the user's reboot (17:36) with `mullvad-daemon` and

@@ -5,8 +5,12 @@
 #define K(lit) CTUI_HS_KEYS(lit)
 
 /* the inbox read, nothing being sent to the server or fetched (a row not
- * read yet is blank but for an ellipsis) */
-#define READY CTUI_HS_UNTIL_MS("185 messages", 10000), SETTLED
+ * read yet is blank but for an ellipsis), the other folders' counts in
+ * (Junk's unread one: fetched in the background, on a screen otherwise
+ * at rest) */
+#define READY                                                                  \
+  CTUI_HS_UNTIL_MS("185 messages", 10000),                                     \
+      CTUI_HS_UNTIL("Junk             1"), SETTLED
 #define SETTLED                                                                \
   CTUI_HS_GONE("updating"), CTUI_HS_GONE("opening"), CTUI_HS_GONE("reading"),  \
       CTUI_HS_GONE("                          \xe2\x80\xa6"), CTUI_HS_QUIET

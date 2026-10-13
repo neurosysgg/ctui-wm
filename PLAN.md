@@ -136,9 +136,9 @@ in notes/hover.md "Built" (not planned now). Tried live by the user
 **The screens in C: done** (notes/c-harness.md t0-t4, session 205).
 ctui-mus moved too (session 206, notes/c-harness.md "ctui-mus"). Its
 open question left: a live view of the grid while a case runs (not
-wanted yet). ctui-wm's next ctui bump brings the flush fix (an
-unchanged frame writes nothing) and `CTUI_HS_ENDED`: its screens.py
-against the revision before, as for any bump.
+wanted yet). ctui bumped here to 4c00ad0 (session 206): every app's
+screens "same" against the revision before, mail's after a wait for
+Junk's count.
 
 **Mullvad in the shell: done** (notes/vpn.md, v0-v2; v2 measured in
 session 205: no mullvad process at idle, was ~125 MB). Left out of v1: a hover tooltip (zone widgets have
