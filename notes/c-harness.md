@@ -192,8 +192,13 @@ What stayed shell, made shorter and faster rather than moved:
   and the drag selects), lock's two Escapes (meant: nothing to
   clear), wm's 11-move-left (one output: nothing to move to) and
   18-title-double-click -- now a real double click (100 ms apart, the
-  WM's DOUBLE_MS 400) and still the same picture: a tiled window
-  floated keeps its box, or the press is lost; not looked into.
+  WM's DOUBLE_MS 400), which showed a WM bug: a press on a tiled
+  window's title started the move at once, and a move floats a tiled
+  window where it is -- so a click floated it unseen and the double
+  click's toggle tiled it again. Fixed in plugins/river (OP_GRAB: the
+  move waits for the pointer to pass CLICK_SLOP, as OP_CLICK does); the
+  double click now floats it, 19/20 drag and resize that floating
+  window (b stays tiled for 21's close).
 - `feeds-watcher.sh` left as it was: its sleeps cover a check that
   logs no end (~2 s to win).
 

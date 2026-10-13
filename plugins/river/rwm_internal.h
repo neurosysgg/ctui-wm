@@ -26,7 +26,7 @@
 #define LAYER_ON_DEMAND 2
 #define SWEEP_MIN 32        /* px: a smaller sweep is a slip, not a box */
 #define SWEEP_WAIT_MS 10000 /* how long a swept box waits for its window */
-#define CLICK_SLOP 4        /* px a Super+right click may move, not a drag */
+#define CLICK_SLOP 4        /* px a click (OP_CLICK, OP_GRAB) may move */
 
 typedef struct RWM RWM;
 
@@ -111,8 +111,10 @@ typedef struct {
 
 /* OP_SWEEP: Super+middle drag, a box for a new window. OP_CLICK: a
  * Super+right press, the pointer held: a resize once it moves, the window
- * menu if it's let go first */
-typedef enum { OP_NONE, OP_MOVE, OP_RESIZE, OP_SWEEP, OP_CLICK } OP;
+ * menu if it's let go first. OP_GRAB: a move's press on a tiled window:
+ * the move (floating it) once the pointer moves, nothing if let go first
+ * -- a click on the title only focuses, two are a double click */
+typedef enum { OP_NONE, OP_MOVE, OP_RESIZE, OP_SWEEP, OP_CLICK, OP_GRAB } OP;
 
 struct SEAT {
   RWM *rwm;

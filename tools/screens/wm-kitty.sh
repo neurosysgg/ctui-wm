@@ -58,8 +58,10 @@ ptr click 120 12; shot 15-tasks-click
 ptr click 44 50; shot 16-button-minimize
 ptr click 120 12; shot 17-tasks-restore
 ptr click 400 50 2; shot 18-title-double-click
-ptr 400 50 700 300 12 20; shot 19-title-drag
-ptr 297 500 200 500 10 20; shot 20-border-resize
+# a floats, centred (title from y 134, left border x 211): dragged by
+# its title, then its left edge (the ring 3 px outside); b stays tiled
+ptr 400 146 700 396 12 20; shot 19-title-drag
+ptr 508 500 411 500 10 20; shot 20-border-resize
 ptr click 16 50; shot 21-button-close
 # the WM's keys
 win d; shot 22-keys-window 0.6

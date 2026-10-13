@@ -142,9 +142,8 @@ open question left: a live view of the grid while a case runs (not
 wanted yet). ctui bumped here to 4c00ad0 (session 206): every app's
 screens "same" against the revision before, mail's after a wait for
 Junk's count. Session 207: the -kitty scripts settle-waited and run
-beside the rest; open: wm-kitty's 18-title-double-click shows nothing
-though the clicks are now a real double click (a floated tiled window
-keeping its box, or a lost press?).
+beside the rest; a click on a tiled window's title no longer floats it
+(the double click works).
 
 **Mullvad in the shell: done** (notes/vpn.md, v0-v2; v2 measured in
 session 205: no mullvad process at idle, was ~125 MB). Left out of v1: a hover tooltip (zone widgets have

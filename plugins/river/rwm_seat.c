@@ -41,7 +41,14 @@ void ctui_wm_rwm_op_start(SEAT *s, WIN *w, OP op, uint32_t edges) {
   if (!w || s->op != OP_NONE || w->mode == MODE_FULLSCREEN) {
     return;
   }
-  op_take(s, w, op, edges);
+  if (op == OP_MOVE && w->mode == MODE_TILE) {
+    /* stays tiled until the pointer moves (op_manage) */
+    s->op = OP_GRAB;
+    s->op_win = w;
+    s->op_dx = s->op_dy = s->op_release = 0;
+  } else {
+    op_take(s, w, op, edges);
+  }
   river_seat_v1_op_start_pointer(s->obj);
 }
 
@@ -87,6 +94,22 @@ static void sweep_end(SEAT *s) {
 static void op_manage(SEAT *s) {
   if (s->op == OP_NONE) {
     return;
+  }
+  if (s->op == OP_GRAB) {
+    if (s->op_release) {
+      river_seat_v1_op_end(s->obj);
+      s->op = OP_NONE;
+      s->op_win = NULL;
+      s->op_release = 0;
+      return;
+    }
+    if (abs(s->op_dx) < CLICK_SLOP && abs(s->op_dy) < CLICK_SLOP) {
+      return;
+    }
+    /* a drag after all: floats where it is, the move from the press */
+    int dx = s->op_dx, dy = s->op_dy;
+    op_take(s, s->op_win, OP_MOVE, 0);
+    s->op_dx = dx, s->op_dy = dy;
   }
   if (s->op == OP_CLICK) {
     WIN *w = s->op_win;
