@@ -1923,6 +1923,25 @@ zone/strip processes 14.7 MB, 3 shells 7.5 MB, 260 MB VRAM, 2312.8 MB
 PSS in all. The daemon now only runs when the `vpn` widget starts it.
 **v2 done**, and with it the VPN feature (v0-v2).
 
+Then **the screens in C, t0-t4** (notes/c-harness.md "Built", the user's
+pick): ctui's `tools/harness/` (vt.c: a terminal's output into
+`CTUI_CELL`s; harness.c: the app under a pty, keys / clicks / resizes,
+waits on the screen; cases as `CTUI_HARNESS_STEP` arrays; ctui f63c9c2,
+f7e94df, 28d5f34), and here `build/bin/screens` with a `tools/screens/
+APP.c` per text app (audio, feeds, files, git, mail, settings, top, vms,
+web), run by `tools/screens.py`; their `.sh` scripts gone. Each app was
+checked against its `.sh` on one set of fixtures, twice: every file the
+same (vms' snapshot name, made from the clock, now masked). The text
+apps' screens take 1.5 min instead of 8; a `CASE.style` beside each
+dump shows colours and attributes (git's moved selection, invisible in
+the text, shows there). `tools/fuzz/vt.c`'s first run found
+`ctui_utf8_cluster()` reading past its n (fixed in ctui, 5e01bdf). Still
+shell: the -kitty scripts, feeds-watcher, fixtures.sh; ctui-mus keeps
+pty_harness.py (its call). On the way: screens.py left every run's
+scratch dir in /tmp (rmtree can't empty the playground's read-only
+folder; 13 of them today, 68 KB): it makes them writable first now.
+make check, musl-check, compat_mus clean.
+
 Session 204 (2026-10-12): **rich search f6, step 1** -- the index's
 format, its writer and its reader (notes/files-search.md "Step 1 built"):
 - apps/files/fileindex.c: `~/.cache/ctui-files/index.json`, sections

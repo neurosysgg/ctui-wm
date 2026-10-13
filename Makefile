@@ -267,7 +267,7 @@ COV ?=
 ifneq ($(COV),)
 CC = clang
 # continuous (%c): the counters live in the file from the start, so a
-# process killed at the end (pty_harness SIGTERMs every app it ran) counts
+# process killed at the end (the screens' harness SIGTERMs every app it ran) counts
 CFLAGS += -fprofile-instr-generate -fcoverage-mapping -fprofile-continuous
 export LLVM_PROFILE_FILE = $(CURDIR)/build/cov/raw/%c%p-%m.profraw
 endif
@@ -300,6 +300,9 @@ $(B)/udsp/%.o: $(UDSP_DIR)/src/%.c
 	$(CC) $(OBJ_FLAGS) -c -o $@ $<
 
 CTUI_OBJ = $(call ctui_obj,$(CTUI_SRC))
+# ctui's pty harness (its tools/harness/): the screens runner and its
+# fuzzer, nothing else
+HARNESS_OBJ = $(call ctui_obj,$(wildcard $(CTUI_DIR)/tools/harness/*.c))
 UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
 
 # the JavaScript engine (plugins/qjs/, web v2 set 4): quickjs-ng, vendored
@@ -331,7 +334,7 @@ WARN = -Wstrict-prototypes -Wold-style-definition -Wpointer-arith -Wundef \
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
-	plugins/img.so plugins/svg.so plugins/qjs.so plugins/meta.so $(APP_BINS)
+	plugins/img.so plugins/svg.so plugins/qjs.so plugins/meta.so $(APP_BINS) $(BIN)/screens
 
 ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -594,7 +597,8 @@ $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/lock -Iplugins/river -Iplugins/wiz -Iplugins/hidpp -Iplugins/apex \
 	-Iplugins/archive -Iplugins/meta -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) \
-	$(MOZ_CFLAGS) $(IMG_CFLAGS) $(SVG_CFLAGS) $(QJS_CFLAGS)
+	$(MOZ_CFLAGS) $(IMG_CFLAGS) $(SVG_CFLAGS) $(QJS_CFLAGS) -I$(CTUI_DIR)/tools
+$(BIN)/fuzz-vt: $(HARNESS_OBJ)
 $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
@@ -603,6 +607,13 @@ $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 		$(IMG_LIBS) $(SVG_LIBS) $(AUDIO_LIBS)
 
 fuzz: $(FUZZ_BIN)
+
+# the apps' screens as C cases (tools/screens/*.c, run by tools/screens.py)
+SCREENS_SRC = $(wildcard tools/screens/*.c)
+$(B)/tools/screens/%.o: OBJ_CFLAGS = -I$(CTUI_DIR)/tools
+$(BIN)/screens: $(call obj,$(SCREENS_SRC)) $(HARNESS_OBJ) $(CTUI_OBJ)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -o $@ $^ -lm
 
 .PHONY: fuzz
 

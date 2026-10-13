@@ -40,7 +40,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SOURCES = ['src/*.[ch]', 'src/*/*.[ch]', 'apps/*/*.[ch]', 'apps/*/ui/*.[ch]',
-           'plugins/*/*.[ch]', 'tests/*.[ch]', 'tools/*.c', 'tools/fuzz/*.c']
+           'plugins/*/*.[ch]', 'tests/*.[ch]', 'tools/*.c', 'tools/fuzz/*.c',
+           'tools/screens/*.[ch]']
 OUTSIDE = {'ctui', 'c-udsp', 'quickjs', 'gen'}
 EXEMPT = {'tests', 'tools'}
 # headers of other repos found through -I, which may not be there at all

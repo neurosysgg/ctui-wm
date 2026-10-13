@@ -2,7 +2,7 @@
 
 Oct 12, 2026 · @Niclas Ahl. Started as "ctui Test Harness: C Scripts via
 libtcc"; reworked after reading it against the tree (what follows).
-Nothing built.
+t0-t4 built in session 205 ("Built", below).
 
 ## Where it stands
 
@@ -119,6 +119,51 @@ generally.
 - **t4**: the `.sh` text scripts removed; ctui-mus told (its own
   move is its call).
 
+## Built (session 205, 2026-10-13)
+
+- **t0** (ctui f63c9c2, f7e94df): `ctui/tools/harness/` -- `vt.c` (the
+  output into `CTUI_CELL`s: CUP and the cursor moves, ED / EL, SGR into
+  colours and attributes, text by cluster at ctui's widths, the
+  alternate screen, the deferred wrap; strings and the rest swallowed;
+  chunks cut anywhere) and `harness.c` (`posix_openpt`, no `-lutil`;
+  env set / unset, cwd; keys, clicks, the wheel, resizes; `until_text`,
+  `until_gone`, `until_quiet`, `wait`; steps as `CTUI_HARNESS_STEP`
+  arrays). ctui's harness_test: `ctui_screen_flush()` read back cell for
+  cell over six frames, three examples' captured output against
+  pty_harness.py's grid, /bin/sh for the pty side. By hand: six of our
+  apps' output gave the same grid in both parsers. Here: `tools/fuzz/vt.c`
+  (whole vs in pieces, wide pairs kept); its first run found
+  `ctui_utf8_cluster()` reading past its n (a character cut at n,
+  continuation-looking bytes after it): fixed in ctui (5e01bdf), then
+  5 min clean.
+- **t1**: `build/bin/screens` (in `all`): `tools/screens/run.c`, one
+  `APP.c` per app (its cases, its fixture and environment as the `.sh`
+  had them), `screens.h`; `screens.py` runs an app's `.c` where there is
+  one (`--sh` the script, while both existed). git first: the 14 files
+  byte for byte the `.sh`'s, 6 s instead of 47 s, five runs alike (two
+  with every core busy), HEAD vs the checkout "same".
+- **t2** (ctui 28d5f34): `CASE.style` beside each `CASE.txt`: a line per
+  row that isn't plain, `ROW: COL FG/BG+BDIUS ...` where the style
+  changes (a blank's fg and bold left out: unseen). `screens.py` diffs it
+  like any output.
+- **t3**: audio, feeds, files, mail, settings, top, vms, web -- the
+  `.sh` steps converted, every `wait:` after keys an `until_quiet`, then
+  text waits where an app works in the background, found by diffing
+  against the `.sh` output on one set of fixtures: vms' stats panel
+  (a second sample), web's link followed (still loading), mail's every
+  server round trip ("updating…", "opening…", rows still "…"), settings'
+  delayed save ("Saved;"). Two rounds on shared fixtures: every file the
+  `.sh`'s but vms' snapshot name (made from the clock). The text apps'
+  screens in 1.5 min instead of 8.
+- **t4**: the `.sh` text scripts gone; `--sh` with them. What stays
+  shell: the -kitty ones (a compositor, kitty, grim), `feeds-watcher.sh`
+  (busctl on a private bus, no pty), `fixtures.sh`. ctui-mus keeps
+  `pty_harness.py` (its `tools/screens.sh`); moving is its call.
+- Found on the way, as they were: git's `github` case never reaches the
+  GitHub page (Shift+Tab from the log goes back to Repos) -- kept, it
+  was the `.sh`'s too; top's `/` line reads the real filesystem's use
+  (the fixture can't hold it), so it can differ between runs.
+
 ## Later, maybe: libtcc
 
 The study began with libtcc: scripts compiled in memory by a host that
@@ -140,8 +185,8 @@ they ever show up; ~200-300 lines) belongs to µOS64, not here.
 
 ## Open questions
 
-- [ ] Attributes in the dump from t2, or only once a case misses a
-      colour regression?
+- [x] Attributes in the dump from t2, or only once a case misses a
+      colour regression? From t2 (session 205), in a file of their own.
 - [ ] Is a live view of the grid (drawn with ctui while a case runs)
       worth having, or is the dump on a failed wait enough?
 - [ ] ctui-mus: move it to the C harness, or leave it on

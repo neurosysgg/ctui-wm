@@ -69,7 +69,8 @@ picture's size, videos, notes' front matter, PDFs, fonts, office
 documents, torrents; text checked as UTF-8), jsonrec (ctui's record
 reader against json.c's parser, ctui-files' fields cache read from it),
 fileindex (ctui-files' index: its sections' values laid out as an index,
-then the input as the file itself).
+then the input as the file itself), vt (ctui's VT parser, which the
+screens runner reads the apps' output with: fed whole and in pieces).
 """
 import argparse
 import concurrent.futures
@@ -781,6 +782,14 @@ def seeds(name):
                         0xd0, 6, 7, 4, 0x53, 2, 8, 5, 0xc1, 7, 9, 6]) +
                  b"<div><p><a href=x>a</a><b>b</b></p><ul><li>1<li>2</ul>"
                  b"</div>"])
+    if name == "vt":
+        # apps' output as ctui's examples wrote it, and the parser's corners
+        caps = sorted(glob.glob(os.path.join(ROOT, "ctui", "tests", "data",
+                                             "harness", "*.out")))
+        return ([bytes([29, 99, 7]) + read(f) for f in caps] +
+                [bytes([3, 9, 1]) + "ab\x1b[2;4Hc\u4f60d\x1b[0;1;38;2;1;2;3"
+                 ";48;5;9me\u0301\U0001f1e9\U0001f1ea\x1b]0;t\x07\x1b_Ga=q,"
+                 "i=3,t=s;x\x1b\\\x1b[?1049h\x1b[K\x1b[1J\r\n\tz".encode()])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

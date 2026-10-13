@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-12, session 203)
+## State (2026-10-13, session 205)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -92,7 +92,10 @@ f5 -- the search form (`F`), saved searches in the side panel, the
 search in the chooser. Session 204: f6 whole -- the index (`ctui-files --index-rebuild`,
 `--index-info`), searches answered from it, kept fresh (folders'
 mtimes, the change file, rebuilds from the window, `I`), tags / rating
-/ comment in xattrs (`t`).
+/ comment in xattrs (`t`). Session 205: VPN v2 measured (done); the
+screens in C (notes/c-harness.md t0-t4): ctui's pty harness, the text
+apps' cases in `tools/screens/*.c` with styles beside the text, 1.5 min
+instead of 8.
 
 ## Next
 
@@ -127,6 +130,10 @@ too, buttons lit, a faint hover bar in tables, h5 this round). h0-h3
 built (session 196), then h4 and h5 too: done but for the leftovers
 in notes/hover.md "Built" (not planned now). Tried live by the user
 ("confirmed working on the easy ones", session 196).
+
+**The screens in C: done** (notes/c-harness.md t0-t4, session 205).
+Its open questions left: a live view of the grid while a case runs (not
+wanted yet), ctui-mus on the C harness (its call).
 
 **Mullvad in the shell: done** (notes/vpn.md, v0-v2; v2 measured in
 session 205: no mullvad process at idle, was ~125 MB). Left out of v1: a hover tooltip (zone widgets have

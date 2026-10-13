@@ -4,10 +4,13 @@
   tools/screens.py [--rev REV] [--only CASES] [--no-kitty] [--keep] [APP...]
   tools/screens.py --just [--no-kitty] [APP...]
 
-Runs tools/screens/APP.sh (scripted keys and mouse under
-ctui/tools/pty_harness.py; the -kitty ones in a headless sway with kitty,
-screenshots as PPM) against two builds of the app and diffs what they
-showed: REV's (default HEAD, built in a worktree of its own,
+Runs an app's cases against two builds of it: tools/screens/APP.c (the
+text apps: C cases on ctui's pty harness, ctui/tools/harness/, waiting on
+what the screen shows; run by build/bin/screens -- the checkout's, for
+both sides -- into CASE.txt, the dumps, and CASE.style, their colours and
+attributes) or tools/screens/APP.sh (the -kitty ones in a headless sway
+or river with kitty, screenshots as PPM; feeds-watcher on a private
+bus). It diffs what the two showed: REV's (default HEAD, built in a worktree of its own,
 build/screens/wt/, kept between runs so only what changed recompiles) and
 the checkout's (built first). A refactor that should change nothing shows
 "same" for every app; what differs is printed as a diff (text) or a count
@@ -18,14 +21,15 @@ APP: audio, audio-kitty, feeds, feeds-watcher, files, git, lock-kitty
 photo-kitty, settings, top, vms (libvirt's test driver), web, wm-kitty
 (the window manager in a headless river) (default all; --no-kitty
 leaves out the ones needing sway or river, kitty and grim). --only "a b" runs only those cases
-of each app (the names in its script's C[...] table).
+of each app (the names in its .c's cases table or its script's C[...]).
 
 The fixtures (tools/screens/fixtures.sh: feeds and web sites on
 127.0.0.1:8791-8792, git repos, a mail profile, ...) go to a scratch dir
 under /tmp (RAM here), removed afterwards unless --keep. Both sides run
-the checkout's scripts and fixtures; each side's plugins are its own
-(CTUI_WM_PLUGIN_PATH beside the binary). Clocks (HH:MM[:SS]) and
-mkdtemp() suffixes (ctui-choose.XXXXXX) are masked before comparing; the outputs stay in build/screens/out/{old,new}/.
+the checkout's cases, scripts and fixtures; each side's plugins are its own
+(CTUI_WM_PLUGIN_PATH beside the binary). Clocks (HH:MM[:SS]), names
+made from the time (YYYY-MM-DD_HH-MM-SS) and mkdtemp() suffixes
+(ctui-choose.XXXXXX) are masked before comparing; the outputs stay in build/screens/out/{old,new}/.
 
 --just runs the scripts once on the checkout's binaries as they are (no
 build, no worktree, nothing compared): `make COV=1 coverage SCREENS=1`
@@ -47,8 +51,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.join(ROOT, "tools", "screens")
 WORK = os.path.join(ROOT, "build", "screens")
 WT = os.path.join(WORK, "wt")
-# what differs run to run: clocks, mkdtemp()'s suffixes
+# what differs run to run: clocks, mkdtemp()'s suffixes, names made from
+# the time (ctui-vms' snapshots)
 MASKS = [(re.compile(rb"\b\d{1,2}:\d{2}(:\d{2})?\b"), b"HH:MM"),
+         (re.compile(rb"\b\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\b"),
+          b"YYYY-MM-DD_HH-MM-SS"),
          (re.compile(rb"\b(ctui-[a-z]+)\.[A-Za-z0-9]{6}\b"), rb"\1.XXXXXX")]
 
 
@@ -113,6 +120,15 @@ def servers_in(scratch):
     return pids
 
 
+RUNNER = os.path.join(ROOT, "build", "bin", "screens")
+
+
+def c_apps():
+    """the apps with C cases (tools/screens/APP.c, but the runner's own)"""
+    return {os.path.basename(p)[:-2]
+            for p in glob.glob(os.path.join(HERE, "*.c"))} - {"run"}
+
+
 def app_binary(root, app):
     name = app.split("-")[0]
     # the lock screen is ctui-wm's (`ctui-wm lock`)
@@ -123,8 +139,10 @@ def run_side(app, root, out, env):
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
     t0 = time.monotonic()
-    p = subprocess.run(["zsh", os.path.join(HERE, app + ".sh"), out,
-                        app_binary(root, app)], env=env,
+    argv = ["zsh", os.path.join(HERE, app + ".sh")]
+    if app in c_apps():
+        argv = [RUNNER, app]
+    p = subprocess.run(argv + [out, app_binary(root, app)], env=env,
                        capture_output=True, text=True, errors="replace")
     if p.returncode != 0 or p.stderr.strip():
         with open(os.path.join(out, "script.err"), "w") as f:
@@ -183,9 +201,9 @@ def compare(old, new):
 
 
 def main():
-    apps = sorted(os.path.basename(p)[:-3]
-                  for p in glob.glob(os.path.join(HERE, "*.sh"))
-                  if not p.endswith("fixtures.sh"))
+    apps = sorted({os.path.basename(p)[:-3]
+                   for p in glob.glob(os.path.join(HERE, "*.sh"))
+                   if not p.endswith("fixtures.sh")} | c_apps())
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("apps", nargs="*", metavar="APP")
     ap.add_argument("--rev", default="HEAD")
@@ -198,7 +216,7 @@ def main():
                          if not (args.no_kitty and a.endswith("-kitty"))]
     for a in todo:
         if a not in apps:
-            sys.exit(f"no tools/screens/{a}.sh (apps: {' '.join(apps)})")
+            sys.exit(f"no cases for {a} (apps: {' '.join(apps)})")
     if any(a.endswith("-kitty") for a in todo):
         need = ["kitty", "grim"]
         need += ["sway"] if any(a.endswith("-kitty") and a != "wm-kitty"
@@ -213,6 +231,12 @@ def main():
         print(f"old: {args.rev} ({sha[:9]}) in {os.path.relpath(WT, ROOT)}/")
         build(WT, "old")
         build(ROOT, "new")
+
+    if args.just and set(todo) & c_apps():
+        p = subprocess.run(["make", "-s", "build/bin/screens"], cwd=ROOT,
+                           capture_output=True, text=True)
+        if p.returncode != 0:
+            sys.exit(f"the screens runner: build failed\n{p.stderr[-3000:]}")
 
     scratch = tempfile.mkdtemp(prefix="ctui-screens-", dir="/tmp")
     env = dict(os.environ, SCRATCH=scratch)
@@ -250,6 +274,8 @@ def main():
         if args.keep:
             print(f"fixtures kept in {scratch}")
         else:
+            # the playground's read-only folder (fixtures.sh) first
+            subprocess.run(["chmod", "-R", "u+w", scratch])
             shutil.rmtree(scratch, ignore_errors=True)
     print(f"outputs in {os.path.relpath(WORK, ROOT)}/out/")
     return 1 if differ else 0

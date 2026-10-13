@@ -70,7 +70,8 @@ the built-ins vs QuickJS and V8; a repo of its own, q0-q6, nothing
 built, session 199), `c-harness.md` the screens in C (a pty harness
 in ctui with a VT parser into `CTUI_CELL`s, condition waits instead of
 sleeps, cases as struct arrays; libtcc weighed and left for a REPL;
-t0-t4, nothing built).
+t0-t4 built, session 205: ctui's `tools/harness/`, `tools/screens/*.c`,
+`build/bin/screens`).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
@@ -160,7 +161,8 @@ make format                            # clang-format -i our sources (.clang-for
 tools/fuzz.py [NAME] --time S          # libFuzzer on the parsers (tools/fuzz/NAME.c); --triage groups crashes;
                                        # --replay every corpus input once, --merge shrinks the corpora
                                        # (state in ~/.cache/ctui-wm/fuzz/, outside build/)
-tools/screens.py [--rev REV] [APP...]  # the apps' screens scripted (tools/screens/*.sh), REV's build
+tools/screens.py [--rev REV] [APP...]  # the apps' screens: C cases (tools/screens/APP.c, build/bin/screens:
+                                       # text + .style) or the -kitty scripts (*.sh), REV's build
                                        # (a worktree in build/screens/wt/) vs the checkout's, diffed
 tools/compat_mus.sh                    # ctui-mus vs ../ctui: builds clean, suites, screens diffed
 make compile_commands.json             # clangd's database (gitignored; lint makes it too)
