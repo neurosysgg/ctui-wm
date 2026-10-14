@@ -55,8 +55,10 @@ in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
 (`ctui-top`: /proc + /sys collectors, NVML for the GPU, the look's
 GRAPH; c0-c5, nothing built), `cider.md` Cider 4's local API (v2,
-scopes, run-v3, socket.io) and driving it from ctui-mus (c0-c4,
-nothing built), `vpn.md` Mullvad in the shell (the daemon started on
+scopes, run-v3, socket.io, lyrics, playlist writes) and driving it from
+ctui-mus, fully (the user's calls, session 212: mixed playlists, Apple
+playlist edits, lyrics, the visualizers; c0-c6, c1-c3 built in 212,
+c4-c5 in 213, ctui-mus 8d1713f; c6 next, talked through first), `vpn.md` Mullvad in the shell (the daemon started on
 demand through systemd + polkit, its state from the CLI; v0-v2,
 nothing built, session 193), `hover.md` hover, pointer shapes and
 scrollbars across the apps and widgets (h0-h5, nothing built, session

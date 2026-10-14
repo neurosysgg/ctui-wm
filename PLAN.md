@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-14, session 211)
+## State (2026-10-14, session 213)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -116,7 +116,16 @@ as quiet stand-ins; the lists' hiding 11.8 -> 1.5 ms a cascade (the
 cascade's rules keyed by attribute values). Session 211:
 `tools/compat_mus.sh` on ctui-mus's C screens runner again; ctui-mus's
 formats steps 7-9 -- WebM / Matroska (`plugins/mkv`), lyrics (an `.lrc`
-or the tags, the `lyrics` panel), playlist import (`I`).
+or the tags, the `lyrics` panel), playlist import (`I`). Session 212:
+**Cider in ctui-mus, fully** (the user's goal; notes/cider.md "The
+user's calls" and "Steps": c1-c6) -- c1 built (the client), then the
+user's call that remote players are plugins (`MUS_REMOTE`, "Remote
+players as plugins") and c2 on it (the front: Cider's track in every
+panel, the transport, Connect; confirmed live by the user), then c3
+(the library / search / queue panels over `MUS_REMOTE`'s list slots).
+Session 213: c4, mixed playlists (`cider:` entries in ctui-mus
+playlists, handed to Cider and back by player-core's external entries;
+confirmed live), then c5 (Apple playlist edits from the Cider panel).
 
 ## Next
 
@@ -174,12 +183,24 @@ past ~1000 lines was judged not worth splitting ("Code quality").
 p5, the tabs after v1 and the privacy after v1 (pv7-pv11, session 210)
 built; the pile's next by its order is the user's pick.
 
-**Next: the code-quality round** ("Code quality", agreed with the user
+**Next: Cider in ctui-mus** (notes/cider.md, the user's pick in session
+212: "(reasonably) full integration"): c1 (the client, `src/remote/`)
+and c2 (`MUS_REMOTE`, the user's call: remote players as plugins; the
+GUI's front; `tools/cider_fake.py`) built in session 212, c2 confirmed
+live, then c3 (the panels); c4 (mixed playlists, confirmed live) and
+c5 (Apple playlist edits, confirmed live) in session 213; committed
+in ctui-mus 8d1713f (local: ctui-mus pushes only when asked). Left from
+c4: `describe()` (rows' tags refreshed from the catalogue),
+the hand-over's gap measured on the real Cider. Next c6 the visualizers (talk the architecture through with the user
+first: "I have ideas"). Cider runs here (4.0.9.1); the token
+(`~/.local/state/ctui-mus/cider.token`) has the lyrics scope since 212.
+Commands against the real Cider play audio: only with the user.
+
+**The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl
 build, the lint baseline, clang-tidy -- done (sessions 187-189); idle
 fuzzing left for later, the user's call in session 189). Next, the
-user's pick -- Cider c1 (notes/cider.md), the pile's ctui-web items in
-their order, ctui-parts p0.
+user's pick -- the pile's ctui-web items in their order, ctui-parts p0.
 ctui-mus's formats: all six steps built (session 191: APE); steps 7-9
 -- `.webm`, lyrics, playlist import -- built in session 211 (ctui-mus,
 committed dc47484, local; mus_overhaul.md "Formats"). To try:

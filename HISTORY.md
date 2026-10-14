@@ -1914,6 +1914,82 @@ Estimate: a session each.
 
 ## Session log
 
+Session 213 (2026-10-14): **Cider c4, mixed playlists**, in ctui-mus
+(on top of c1-c3): player-core's external entries
+(`MUS_TRACK_EXTERNAL`, `mus_player_cmd_external_done()`, a registered
+scheme), the front's hand-over to Cider and back (`mus_handover_step()`:
+done / left / failed), the tags kept in playlist files (`#EXTINF` length
+and "Artist - Title", `#EXTART`, `#EXTALB`), the Cider panel's `i` /
+"Add to playlist" (an album's or playlist's songs gathered page by page).
+The fake's play-id now plays a song alone. Checked headless against the
+fake: a WAV -> a Cider song -> a WAV, next / stop mid-song, Cider down
+skipping. make check clean (1948 a flavour), lint after one cppcheck
+fix, 2 min of fuzz `radio`. Details in notes/cider.md "c4 built". Not
+run against the real Cider (it plays audio): the user's to try. The user
+tried c4 live: "confirmed working". Then **c5, Apple playlist edits**
+(notes/cider.md "c5 built"): the API's bodies and limits read from the
+code Cider serves (10 writes a minute, catalogue songs need
+`allowLibraryImport`), `MUS_REMOTE`'s `pl_*` slots, writes never folded
+in the sender, the panel's `d` / `K` / `J` (moves batched into one
+write), Add to Apple playlist / New / Rename / History + restore, Send
+to Apple playlist from ctui-mus's playlists. ctui-mus's README brought
+up to date for c4 too (`i` had changed). Checked headless against the
+fake (moves, history + restore, an add). The user tried c5 live:
+"confirmed". Committed on their word: ctui-mus 8d1713f (c1-c5 and the
+panel notices in one; not pushed). c6 (the visualizers) in a new
+session, its architecture talked through with the user first.
+
+Session 212 (2026-10-14): session 211's ctui-mus work committed on the
+user's word (ctui-mus dc47484, ctui-wm a6c4029). Then **Cider in
+ctui-mus**, the user's pick, with the goal "(reasonably) full
+integration": their four calls (notes/cider.md "The user's calls") --
+mixed playlists (`cider:` entries in ctui-mus playlists, played through
+Cider by a player-core hand-over), Apple playlist edits, lyrics in the
+`lyrics` panel, the visualizers (architecture to be talked through with
+them first). The steps revised to c1-c6. Cider unchanged since c0
+(4.0.9.1, `events/catalog` identical); a new token approved with the
+`lyrics` scope (the first request timed out at the dialog). The lyrics
+routes read from the code Cider serves itself (cached under
+`~/.config/sh.cider.genten/Cache/`, not in `app.asar`): line-timed
+lines, and every call resets Cider's own lyrics view, so only the
+current track's are asked for. **c1 built** in ctui-mus `src/remote/`
+(eio, cider_parse, cider, cider_live; uncommitted): checked read-only
+against the real Cider (two fixes: `/playback` says `stopped` for a
+paused track, library entries carry no type), `tests/gui/cider_test.c`
+(106, a loopback Cider; stable under SAN / TSAN), fuzz case `cider`
+(4 min, none). The tests' replies are made up in the recordings' shapes:
+the recordings are the user's library and ctui-mus is pushed. Then the
+user's call: **remote players as plugins**, like the decoder plugins
+("to make integrating other sources like YT Music easier"; callbacks for
+the media info, playback and seeking, the visualizer's left for c6) --
+`MUS_REMOTE` (notes/cider.md "Remote players as plugins"), and **c2**
+on it: `cider_remote.c`, the GUI's front (`gui/front.c`, the pure part
+in `front_map.c`), Connect, `tools/cider_fake.py`. Checked headless
+against the fake (every panel, the transport, both switching directions,
+Connect from no token); tests 137 in cider_test (the remote, the front's
+mapping), ctxmenu's Connect, properties' Location; screens the same but
+`keys` (the help's new line). Not run against the real Cider: its
+commands play audio. The user tried c2 live ("confirmed working, nice
+work, lets continue"). **c3**: list slots on `MUS_REMOTE`
+(`cider_lists.c`), the `remote` (library tree + catalogue search) and
+`remote_queue` panels, both in the default layout's library tabs, their
+menus (play next / later, refresh, love / dislike / in the library,
+the queue's edits). Every list shape checked read-only against the
+real Cider; headless against the fake (now with a library, a catalogue
+and a live queue). Tests: remote_view_test (a stub remote: 28),
+cider_test 149, ctxmenu's remote menus; screens the same but `keys`.
+The user couldn't find the panels: their own config.json (Oct 7) has
+its own layout, which never gains new panels. Edited on their word
+(`config.json.bak-212` kept): the library view as tabs folders / remote
+/ remote_queue, lyrics beside properties; confirmed working. Then, the
+user's ask, **one-time "new panels" notices** (ctui-mus
+`config/panels_seen.c`): the panels a layout leaves out that
+`$XDG_STATE_HOME/ctui-mus/panels-seen` doesn't list, said in the status
+row until the first key or click, every panel then written as seen; with
+no file the panels from before session 212 count as known (only lyrics
+and the remote's are news). The screens' sandbox writes the file
+(returning user). panels_seen_test (10).
+
 Session 211 (2026-10-13/14): `tools/compat_mus.sh` back in working order
 -- its last step ran ctui-mus's `tools/screens.sh`, gone since session
 206: now ctui-mus's own C runner (`build/bin/screens -o DIR BINARY`, the

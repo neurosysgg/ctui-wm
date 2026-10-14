@@ -1,4 +1,4 @@
-# Cider's API, and Cider in ctui-mus (study, session 178)
+# Cider's API, and Cider in ctui-mus (study, session 178; the user's calls and steps, session 212)
 
 What Cider 4.0.9 exposes over its local REST API (its "MusicKit route",
 `/api/v1/amapi/run-v3`, among the rest), and what driving it from
@@ -16,6 +16,258 @@ Cider ships its own reference for the v2 API inside the bundle and
 serves it at `GET /api/v2/events/catalog`: scopes, the token request,
 every socket event and its payload. Of everything here, that's the part
 most likely to stay current.
+
+## The user's calls (session 212): full integration
+
+"Ideally the end-goal here is (reasonably) full integration into
+ctui-mus." The four open questions answered:
+
+- **Mixed playlists**: a `cider:` entry sits in any ctui-mus playlist
+  beside local files and plays through Cider when the sequence reaches
+  it (below, c4). Not the study's separate-panels-only plan.
+- **Apple playlist edits**: yes, through `/api/v2/playlists` (c5).
+- **Lyrics**: yes, into session 211's `lyrics` panel. A new token was
+  approved with the scope (`playback queue library audio lyrics`; the
+  old one kept as `cider.token.old`).
+- **Visualizers (c6)**: wanted, but "let's discuss the architecture of
+  this once we get there, I have ideas": nothing designed before that
+  talk.
+
+Checked again this session: still Cider 4.0.9.1, `events/catalog`
+identical to c0's recording, the old token still good.
+
+**Lyrics, from Cider's runtime code** (the routes aren't in the
+catalogue; Cider serves its newer code itself, cached under
+`~/.config/sh.cider.genten/Cache/`, not in `app.asar`):
+`GET /api/v2/lyrics/current?words=&ttml=`, `/lyrics/:id` (+
+`provider=apple-music|musixmatch|netease|user`), `/lyrics/:id/
+variations[/:n]` (community ones), `/lyrics/:id/translations?language=`,
+`/lyrics/languages`. A reply is `{id, source: {provider, timingType
+(Line|Word|...), language, contributorName?}, writers[], lines: [{start,
+end (seconds), text, empty, songPart, isDuet, isBackground, words?}]}`;
+errors 404 `LYRICS_NOT_FOUND` / `NO_CURRENT_TRACK`, 504
+`LYRICS_TIMEOUT`. Times: a catalogue song 0.8 s (cached after: 5 ms);
+`current` on a paused, not yet rendered track 9 s for a 404. **Every
+lyrics call resets Cider's own lyrics engine** (`lyricsList = []`, then
+loads the asked song): asking for another song's would change what
+Cider's window shows, so ctui-mus only ever asks for the current one.
+Recorded: `~/.cache/ctui-mus/cider-c0/v2_lyrics_*.json`.
+
+**Mixed playlists, how**: player-core owns the sequence (order, queue,
+stop-after: `sequence.c`), so the hand-over goes there, Cider-blind: an
+**external entry** is one whose path has a scheme the GUI registered
+(`cider:`). The core doesn't open it: it reports the entry (a state of
+its own, `list_index` set, the output idle) and waits; the GUI's front
+plays it in Cider (`play-id`, Cider's autoplay off while it does so its
+queue doesn't run on), watches the events until it ends (or the user
+skips), then tells the core it's done (or "next" / "prev" / a seek
+target); the core advances by its own order as for a local track.
+Shuffle, the queue, stop-after and repeat stay one implementation.
+Apple entries in a playlist carry their title / artist / album /
+duration (the library can't read tags from them), refreshed from the
+catalogue when seen. The gap at a hand-over: Cider's start latency
+(~0.3-1 s), measured in c4.
+
+## Remote players as plugins (the user's call, session 212)
+
+"A similar idea to our existing plugin system on this, to make
+integrating other sources like YT Music etc. easier down the line": the
+GUI and player-core never talk to Cider, only to **`MUS_REMOTE`**
+(ctui-mus `src/remote/remote.h`), a vtable Cider fills first. Its rules
+are the decoder plugins' (`src/player/plugin.h`): one vtable per
+player, a NULL slot = not implemented, slots only ever appended.
+
+- **A remote player is something else that plays** (Cider; later MPRIS
+  in general: one plugin would drive spotifyd, a browser tab, ...). A
+  service whose audio ctui-mus decodes itself is a `MUS_SOURCE`
+  instead (its search gives URLs player-core plays: the DSP and the
+  visualizers for free). Which one YT Music would be depends on how it's
+  played; the streaming line (DRM, ToS) applies either way.
+- **Commands + a status, never a blocking getter**: a remote is
+  event-driven and its commands return before they're done. The slots
+  queue and return; `status()` is a cheap copy (link, state, position,
+  the current item's info, volume, shuffle / repeat, generations, the
+  last error) read every GUI tick.
+- **A remote claims a URI scheme** (`cider:`; `cider:songs/1440871397`,
+  `cider:library-songs/i.abc`): playlist files stay lists of URIs, and
+  c4's external entries in player-core only see "a registered scheme".
+- **The slots** (required: `start`, `stop`, `status`, `play`, `pause`,
+  `resume`, `stop_playing`, `seek`; optional, NULL when not had):
+  - general media info: `status()`'s current item (title, artist,
+    album, length, track / disc, its URI and artwork URL); `cover()` the
+    current item's picture bytes (fetched by the plugin, 1 here / 0
+    coming / -1 none); `describe(uri)` an item that isn't playing
+    (c4's playlist rows; same 1 / 0 / -1);
+  - playback: `play(uri)` an item (c3 / c4), `pause`, `resume`,
+    `stop_playing`, `seek`, `volume`, `next` / `prev` (the remote's own
+    queue: Cider started from its own window), `order` (shuffle on / off,
+    repeat none / one / all);
+  - `lyrics()` the current item's (1 / 0 / -1, the lyrics panel's);
+    `connect()` asks for access (Cider: its approve dialog), the result
+    in the status's link;
+  - appended later: browse / search (c3's panels for any remote that has
+    them), the remote's queue, playlist writes (c5), and **the
+    visualizer's slots, decided in c6**.
+- **In-tree first, a `.so` later**: Cider's code reads JSON with ctui's
+  parser, and a plugin `.so` links none of ctui-mus's core, so the dlopen
+  form waits until a second remote brings heavy libraries of its own;
+  the vtable is the same either way.
+- **The GUI's front** (`src/gui/front.c`): the active player is the one
+  that last started playing (local or a remote); starting one pauses the
+  other, Cider started from its own window included. The toolbar,
+  status panels, window title, now playing, art, properties and lyrics
+  read the front's `MUS_PLAYER_STATUS` (the remote's filled in: `output`
+  its name, `path` its URI); the playlist's "follow the playing row"
+  stays player-core's.
+
+## Steps (revised, session 212)
+
+| Step | What | Size |
+|---|---|---|
+| c1 | `src/remote/cider.c`: the v2 calls (playback, queue, audio, library, amapi search / catalog, playlists, lyrics), the token request, replies into structs; the engine.io poller and its packet parser; `tools/cider_fake.py` from the recordings; tests; a fuzz case for the packets | ~1 |
+| c2 | `MUS_REMOTE` (above) with Cider as its first; the front: the active player behind the GUI's one face (now playing, transport, seek, volume, shuffle / repeat, cover); "not running" / access states, Connect; Cider's lyrics into the `lyrics` panel; `tools/cider_fake.py` | ~1.25 |
+| c3 | Panels: the Apple library tree, catalogue search, Cider's queue; love / dislike / add to library | ~1 |
+| c4 | Mixed playlists: player-core's external entries, `cider:` entries (from the panels by drag / menu, kept in playlist files with their tags), the hand-over both ways | ~1 |
+| c5 | Apple playlist edits through `/api/v2/playlists` (create, rename, add / remove / move, history + restore) -- built, session 213 | ~0.5 |
+| c6 | The visualizers on Cider's audio: the architecture talked through with the user first | ? |
+
+About 5 sessions to c5.
+
+**c1 built** (session 212, ctui-mus `src/remote/`): `eio.c` (engine.io
+packets, socket.io's namespace / ack id taken off), `cider_parse.c`
+(what's playing, pages of the library / queue / search, lyrics, error
+replies, the events; library entries' types from their id prefixes,
+artwork templates sized to 600), `cider.c` (the calls, bodies with ids
+checked before they go into a path or JSON, the token request and file),
+`cider_live.c` (the event poller + the command sender). Checked
+read-only against the real Cider (what's playing, a library page, the
+queue, a search, the live link); found on the way: `/playback`'s
+`state` is `stopped` for a paused track (the seed asks
+`/playback/state` too), library entries carry no `type`. Tests
+`tests/gui/cider_test.c` (a loopback Cider), fuzz case `cider`.
+`tools/cider_fake.py` moved to c2, where a running ctui-mus needs a
+Cider to talk to headless.
+
+**c2 built** (session 212): `src/remote/remote.h` (the vtable above),
+`cider_remote.c` (Cider behind it: the cover and lyrics fetched when
+first asked for, connect() on a thread of its own), `src/gui/front.c` +
+`front_map.c` (the active player; the toolbar, status panels, title, now
+playing, art, properties and lyrics read the front), the action
+`remote_connect` (no key; "Connect to Cider..." in the right-click menu
+while Cider refuses us; a flash once when that starts), properties'
+"Location" row for an item that isn't a file, `tools/cider_fake.py` (a
+stand-in Cider: v2, engine.io, art, lyrics, the token request).
+Decisions on the way: a Cider that hasn't let us in never becomes the
+active player (it couldn't be paused, so its track changes would keep
+pausing ours); `/playback`'s "stopped" with an item counts as paused;
+the order cycles through the four a remote has. Checked headless
+against the fake: Cider's track shown in every panel, pause / next /
+order sent, a local file played pausing Cider and Cider's own play
+pausing ours, Connect from no token to up. Not tried against the real
+Cider (its commands play audio: with the user). The user tried it live:
+"confirmed working".
+
+**c3 built** (session 212): `MUS_REMOTE` grew the list slots (`list`,
+`queue`, the queue's edits, `rate`, `keep`; `in_library`, `rating`, the
+queue / library generations in the status), filled by
+`src/remote/cider_lists.c` (`cider_remote.c` split: `_internal.h`). Two
+panels over them, nothing of Cider in either: `remote` (the library as a
+tree -- Playlists, Albums, Artists, Songs, Recently added -- pages of
+100 taken in a tick at a time, `/` a catalogue search on top, Enter /
+`i` / the menu) and `remote_queue` (Cider's queue, the playing one
+marked; Enter, `d`, `K` / `J`, clear). Both in the default layout's
+library tabs (the "every panel placed" rule). Where things open: a
+library album / playlist its `/songs`, an artist its `/albums`; a
+catalogue album / playlist `amapi/catalog/TYPE/ID`'s
+`relationships.tracks` (one call, its tracks at once); a catalogue
+artist `amapi/raw/v1/catalog/$STOREFRONT/artists/ID/albums` (Cider puts
+the storefront in). Checked read-only against the real Cider (every
+list shape: 9 playlists, 2024 songs paged, 320 artists, a search of 41,
+a catalogue album's 13, an artist's 38, the queue's 13 at 10) and
+headless against the fake (browsing, search, play, the queue's edits).
+Panels for an existing config: a config's own layout never gains new
+panels, so ctui-mus now says once which ones a layout leaves out
+(`config/panels_seen.c`, session 212). Not done: a catalogue playlist's
+tracks past Apple's first page (its
+`relationships.tracks.next`), playing a song from inside an album in
+the album's context (Cider's API plays the song alone).
+
+**c4 built** (session 213): player-core's **external entries** -- a
+scheme registered before it starts (`mus_player_external_scheme()`,
+the front's: `cider`) makes an entry of it a state of its own,
+`MUS_TRACK_EXTERNAL`: nothing opened, the output played out and closed,
+`path` / `list_index` / a track start of its own in the status; the core
+waits for `mus_player_cmd_external_done(serial)` (a stale serial
+ignored) and goes on by its order, queue and stop-after as after a track
+of its own (`advance()`); next / prev / a pick move on from it as from
+any track, pause and seek don't apply. **The hand-over** (`gui/front.c`;
+its rules pure in `front_map.c`, `mus_handover_step()`): the front sees
+`EXTERNAL`, sets the remote's repeat to none if it wasn't (the list
+repeats, not Cider), plays the URI there; each tick decides: **done**
+(it stopped at its end, paused at or back to 0 after being within 3 s of
+it, another item after its end -- autoplay -- or round again from its
+end), **left** (another item halfway, stopped halfway, the link gone: the
+user took Cider over, the list stops), **failed** (no start within 10 s,
+an error before it started, Cider down: flashed and skipped, the list
+stopped once as many failed in a row as it has entries). While ours
+plays, the toolbar / now playing show Cider's status with the list's
+place, order and queue; next / prev / the order go to the list, stop to
+both. **Playlist files** keep the tags (`MUS_PLAYLIST_ENTRY.artist /
+album / duration`): `#EXTINF:LEN,Artist - Title`, `#EXTART:`, `#EXTALB:`
+(other players read them), read back with the title unprefixed; the rows,
+grouping and the `/` filter use them. **Adding**: `i` (and the menu's
+"Add to playlist") in the Cider panel puts the cursor's song in the
+shown playlist, or an album's / a playlist's songs once all their pages
+came (gathered over the ticks, shown or not); `i` was "play later"
+before (that stays in the menu). Not done: `describe()` (a row's tags
+refreshed from the catalogue: the stored ones are shown), the gap at a
+hand-over not measured against the real Cider. Checked headless against
+the fake (play-id now plays a song alone and stops at its end, as Cider
+with autoplay off): a WAV, the Cider song, a WAV played through; next
+and stop during the Cider song; Cider down skips it. Tests: player_test
+(external entries), cider_test (the hand-over's step), plstore_test /
+playlist_test (the tags both ways), remote_view_test (add); fuzz case
+`radio` takes the `#EXTINF` length. Not tried against the real Cider.
+
+**c5 built** (session 213): the playlist writes, read from the code
+Cider serves itself (`Cache_Data`, its zod schemas): `POST /playlists
+{name, tracks[<=100], allowLibraryImport}`, `PATCH /:id {name}`, `POST
+/:id/tracks {tracks, allowLibraryImport}`, `DELETE /:id/tracks {indices}`,
+`POST /:id/tracks/move {from, to}`, `GET /:id/history` (`{entries:
+[{timestamp, trackCount, tracks}]}`), `POST /:id/history/restore
+{timestamp}`; track refs `{id, type}` of `songs` / `library-songs` /
+`music-videos` / `library-music-videos`, a catalogue one only with
+`allowLibraryImport` (it goes into the library: we always pass it, as
+Apple Music's own default); `canEdit` false 403, smart 409, a stale
+count 409, the Time Machine 10 versions, **10 writes a minute** per
+token (429 with Retry-After). `MUS_REMOTE` grew `pl_create / pl_rename
+/ pl_add / pl_remove / pl_move / pl_restore`, `MUS_REMOTE_ENTRY.editable`
+and `.version`, the kind `VERSION`, and two `where`s: `"playlists"` (the
+remote's own, remote-neutral) and `"history:URI"` (newest first: we sort,
+Cider's order isn't said). Writes go through `mus_cider_live_write()`
+(never folded into a waiting command of the same path, as volume and
+seeks are). The panel: `d` / `K` / `J` on a song of an editable
+playlist (shown at once; a run of moves sent as one move when the keys
+rest 1.2 s, before a removal, or before a rebuild), the menu's **Add to
+Apple playlist ▸** (the editable ones, listed by the panel on its own
+whenever the library generation moves; then **New playlist...**: the
+cursor's songs as its first, an empty one from a section), **Rename the
+playlist...**, **History** (a "History: NAME" node on top like the
+search's; Enter on a version restores it), and the playlist's **Send to
+Apple playlist ▸** for `cider:` entries in a ctui-mus playlist. Checked
+headless against the fake (now with the writes, the history, the rate
+limit, a read-only "Favourite Songs"): a move sent as one, the history
+opened and a version restored, a read-only playlist's songs added to
+Mix. Tests: cider_test (every write's path and body, two adds both
+sent, a catalogue playlist never written, the history sorted and
+titled), remote_view_test (a stub with playlists: moves, removal by the
+moved place, adds, new, rename, history, restore), ctxmenu_test; fuzz
+`cider` takes the history (3 min). Not run against the real Cider: its
+writes change the user's Apple library.
+
+The rest of this note is the study as written
+(session 178) and c0; where they disagree with the above, the above
+wins.
 
 ## c0: checked live (session 180, Cider 4.0.9.1)
 
