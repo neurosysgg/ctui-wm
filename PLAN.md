@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-14, session 214)
+## State (2026-10-14, session 215)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -127,6 +127,13 @@ Session 213: c4, mixed playlists (`cider:` entries in ctui-mus
 playlists, handed to Cider and back by player-core's external entries;
 confirmed live), then c5 (Apple playlist edits from the Cider panel). Session 214: c6, the visualizers on Cider's
 audio (a passive PipeWire capture of its stream).
+Session 215: **a DAW of our own, d0** (ctui-daw's notes/daw.md; the user's calls:
+own code on c-µdsp's vectors, ctui-daw the Linux version and µOS's
+DAW's study, the DSP in c-µdsp, Ableton's groups and racks from the
+start) -- c-µdsp's synthesis half (427f161) and `~/Projects/ctui-daw`
+(024e284): the engine's tree, the plan, the offline render, µOS's
+`.utrk` songs rendered bit-identical to its export. Its next step (d1,
+realtime) is in ctui-daw's PLAN.md.
 
 ## Next
 

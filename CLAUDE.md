@@ -49,8 +49,9 @@ danger; p0-p3, nothing built), `rust-bridge.md` Rust crates behind
 the plugin ABI (storytold's Craft apps: what's worth taking, the
 bridge's rules from a measured prototype; r0-r4, nothing built),
 `daw.md` a DAW of our own (`ctui-daw`, its own repo: what exists here,
-in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6,
-nothing built), `decorations.md` the river WM's window frames drawn
+in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6; session
+215: the user's calls, Ableton's groups / racks / macros, d0 built --
+`~/Projects/ctui-daw` and c-µdsp's synthesis half), `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
 (`ctui-top`: /proc + /sys collectors, NVML for the GPU, the look's

@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 215 (2026-10-14): **a DAW of our own, d0** (ctui-daw's notes/daw.md).
+The user's question first: what we have for a DAW like Ableton's
+Arrangement view with its grouping and rack philosophy, VSTs later --
+answered from ctui-daw's notes/daw.md (session 170) checked against the trees
+(c-µdsp still analysis only, no KNOB / vertical fader in the look yet,
+`../flp2bitwig` new: `.dawproject`, now d3's import). Not in the study
+yet and added (ctui-daw's notes/daw.md "Groups, racks, macros"): group tracks as a
+tree of buses, racks of parallel chains with zones and the chain
+selector, nesting, macros; the model compiled into a plan. The user's
+calls: own code (resampling, stretch, sounds) on c-µdsp's vector work;
+ctui-daw the Linux version and µOS's DAW's study; the DSP blocks in
+c-µdsp; the order as written. Built: c-µdsp's synthesis half (427f161,
+not pushed: µOS's oscillators, sampler voice, ramp, SVF, delay, soft
+clip, gain / pan, exact pitch; vectorised, benched: oscillators 2.5-5.7x
+with AVX2) and `~/Projects/ctui-daw` (024e284, local: the model, the
+device ABI, the plan, exact tempo, the offline render, `.utrk` import,
+`ctui-daw render / tree`). The first golden -- µOS's fixture songs
+against its independent numpy reference -- matched all 276000 samples
+on the first run, in every build. Details: ctui-daw's notes/daw.md "d0 built",
+ctui-daw's HISTORY.md.
+
 Session 214 (2026-10-14): **Cider c6, the visualizers on Cider's
 audio**. Talked through with the user first: their idea, Cider's stream
 spliced into ctui-mus from PipeWire (not pw-cat), plumbing that follows
