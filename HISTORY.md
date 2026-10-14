@@ -1914,6 +1914,28 @@ Estimate: a session each.
 
 ## Session log
 
+Session 211 (2026-10-13/14): `tools/compat_mus.sh` back in working order
+-- its last step ran ctui-mus's `tools/screens.sh`, gone since session
+206: now ctui-mus's own C runner (`build/bin/screens -o DIR BINARY`, the
+second clone's, on the ctui being checked) drives both binaries through
+every case, text and styles diffed (clean: 3 cases identical, ~15 s).
+Then **ctui-mus's formats after step 6** (mus_overhaul.md "Formats",
+steps 7-9; the user's calls: `.webm` + `.mka`, a video's audio played;
+lyrics as a panel, `.lrc` first then the tags; import as a menu item
+making a playlist of their own, foreign paths matched in the library;
+that order). All in ctui-mus (dc47484, the user's word next morning): step
+7 `plugins/mkv` (our Matroska demuxer + libopus / libvorbis; all 8 of
+the user's files = ffmpeg's lengths, Opus bit-exact against libopus'
+floats, seeks exact for Opus by snapping ffmpeg's twice-rounded
+timestamps to the frame grid, a 400 ms pre-roll; fuzz found a bitrate
+overflow), step 8 lyrics (`player/lyrics.c`, a `get_lyrics` decoder slot
+= plugin ABI 3, the `lyrics` panel; fuzz found two reads past the end),
+step 9 import (`library/plimport.c`, `I`; the user's foobar2000 export
+1451 of 1514). On the way: ctui-mus's Makefile never rebuilt the plugin
+suites' objects on a header change (their `.d` files weren't included),
+FLAC's failed open kept its picture. Screens cases `lyrics` and
+`import` added; the old three unchanged against HEAD.
+
 Session 210 (2026-10-13): **ctui-web's privacy after v1** (the pile's
 next; PLAN.md's item, now notes/web-privacy.md pv7-pv11; docs/web.md
 "Filters", "What pages see of you"). Surveyed first, then the user's

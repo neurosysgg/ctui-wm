@@ -133,7 +133,8 @@ Differences specific to this repo:
   older commit -- after any ctui API change, re-run the compatibility
   check before calling it done: `tools/compat_mus.sh` (a scratch copy of
   ctui-mus built against `../ctui`: warning-free, its suites pass, its
-  tools/screens.sh dumps identical to its pinned ctui's; ~30 s).
+  screens (tools/screens.c's cases, text and styles) identical to its
+  pinned ctui's; ~15 s).
 
 ## Build / test
 

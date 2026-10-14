@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-13, session 210)
+## State (2026-10-14, session 211)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -113,7 +113,10 @@ the window in 100 px steps to scripts; redirects judged by the lists
 before they're followed (a blocked hop's blocked page, each hop
 cleaned); a frame cleaned as its top page's; blocked pictures and frames
 as quiet stand-ins; the lists' hiding 11.8 -> 1.5 ms a cascade (the
-cascade's rules keyed by attribute values).
+cascade's rules keyed by attribute values). Session 211:
+`tools/compat_mus.sh` on ctui-mus's C screens runner again; ctui-mus's
+formats steps 7-9 -- WebM / Matroska (`plugins/mkv`), lyrics (an `.lrc`
+or the tags, the `lyrics` panel), playlist import (`I`).
 
 ## Next
 
@@ -170,9 +173,6 @@ past ~1000 lines was judged not worth splitting ("Code quality").
 **ctui-web pile** (sessions 208-210, the user's call): picture speed's
 p5, the tabs after v1 and the privacy after v1 (pv7-pv11, session 210)
 built; the pile's next by its order is the user's pick.
-`tools/compat_mus.sh`'s last step still runs ctui-mus's
-`tools/screens.sh`, gone since session 206 (its screens are
-`tools/screens.c` now): point it at ctui-mus's screens.py.
 
 **Next: the code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl
@@ -180,9 +180,12 @@ build, the lint baseline, clang-tidy -- done (sessions 187-189); idle
 fuzzing left for later, the user's call in session 189). Next, the
 user's pick -- Cider c1 (notes/cider.md), the pile's ctui-web items in
 their order, ctui-parts p0.
-ctui-mus's formats: all six steps built (session 191: APE); what's
-left of them -- `.webm` (Matroska), `.lrc` lyrics, `.m3u` import --
-waits for the user (mus_overhaul.md "Formats").
+ctui-mus's formats: all six steps built (session 191: APE); steps 7-9
+-- `.webm`, lyrics, playlist import -- built in session 211 (ctui-mus,
+committed dc47484, local; mus_overhaul.md "Formats"). To try:
+`make install` in ctui-mus (the plugins' ABI went to 3: binary and
+plugins together), the `lyrics` panel added to their own layout (right
+click > Add), `I` for an import.
 
 ## ctui-web as a 90s browser (the user's end-goal, session 123)
 

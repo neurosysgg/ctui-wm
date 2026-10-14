@@ -4,9 +4,11 @@
 # ~/Projects/ctui-mus, its committed HEAD) is cloned twice into a scratch
 # dir: one built with its pinned vendor/ctui, one with CTUI_DIR (default
 # ../ctui, the standalone checkout). The second must build without a
-# warning and pass its suites; then ctui-mus's own tools/screens.sh (its
-# sandbox: WAVs with non-ASCII names, the text tier, one key script) runs
-# both binaries and the dumps are diffed. Exits 1 on a warning, a failed
+# warning and pass its suites; then ctui-mus's own screens runner
+# (tools/screens.c, built by the second clone as build/bin/screens: a
+# sandbox with WAVs of non-ASCII names, the text tier, its key scripts)
+# runs both binaries through every case and the dumps, text and styles,
+# are diffed. Exits 1 on a warning, a failed
 # suite or a screen that differs (the diff is printed: a deliberate ctui
 # change can explain it). The scratch dir (in RAM here) goes afterwards.
 set -eu
@@ -55,10 +57,17 @@ else
 	rc=1
 fi
 
-(cd "$sb" && sh "$sb/new/tools/screens.sh" "$sb/pinned/ctui-mus") > "$sb/pinned.txt"
-(cd "$sb" && sh "$sb/new/tools/screens.sh" "$sb/new/ctui-mus") > "$sb/new.txt"
-if diff -u "$sb/pinned.txt" "$sb/new.txt" > "$sb/screens.diff"; then
-	echo "screens: identical ($(wc -l < "$sb/new.txt") lines)"
+# the second clone's runner (on CTUI_DIR's harness) drives both binaries,
+# as ctui-mus's tools/screens.py does; ctui.log into the scratch dir
+mkdir "$sb/out-pinned" "$sb/out-new"
+cd "$sb"
+"$sb/new/build/bin/screens" -o "$sb/out-pinned" "$sb/pinned/ctui-mus" 2> "$sb/pinned.err" ||
+	{ cat "$sb/pinned.err"; echo "screens: pinned run failed"; rc=1; }
+"$sb/new/build/bin/screens" -o "$sb/out-new" "$sb/new/ctui-mus" 2> "$sb/new.err" ||
+	{ cat "$sb/new.err"; echo "screens: new run failed"; rc=1; }
+if diff -ru "$sb/out-pinned" "$sb/out-new" > "$sb/screens.diff"; then
+	echo "screens: identical ($(cat "$sb"/out-new/*.txt | wc -l) lines," \
+		"$(ls "$sb"/out-new/*.txt | wc -l) cases)"
 else
 	head -80 "$sb/screens.diff"
 	echo "screens: differ (pinned vs new above)"

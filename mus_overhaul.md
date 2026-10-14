@@ -1067,6 +1067,80 @@ given as decoded. Measured:
   clean); `make check` clean (one analyzer finding on the way: the
   range coder's per-channel state now set for all 32).
 
+**After step 6** (session 211, the user's calls): `.webm`, `.lrc`
+lyrics and `.m3u` import, in that order. The scan: 8 `.webm` (5 audio
+only -- 4 DJ sets of 1-1.5 h, one track -- and 3 small clips with VP8 /
+VP9 video; Opus or Vorbis; YouTube's muxer and ffmpeg's, one
+non-seekable ffmpeg file whose Info duration is a placeholder), 47
+`.lrc` (all line-synced, CRLF, none word-timed), embedded lyrics in ~5 %
+of the files (MP3 `USLT`, FLAC `LYRICS`; all plain text), 14 `.m3u`
+(release lists, a foobar2000 export of 1514 relative `\` paths, one of
+Windows `D:\` paths). **Decided:** WebM as `.webm` + `.mka` (`.weba`
+too), a video's audio track played; lyrics as a layout panel, the
+`.lrc` beside the track first, else the tags; import as a menu item
+making a playlist of the user's own (paths resolved, foreign absolute
+ones matched in the library by their tail).
+
+**Step 7 built** (session 211): `plugins/mkv/` -- `mkv.c` (our
+Matroska / WebM demuxer: EBML, SeekHead, Info, Tracks, Tags with their
+targets, Cues, Attachments; SimpleBlocks and BlockGroups, Xiph / EBML /
+fixed lacing, DiscardPadding; clusters of unknown size walked by their
+children; no Cues: the clusters' timestamps as seek points; no
+duration: the track's `DURATION` tag, else the last packet's time) and
+`mka.c` (libopus' multistream decoder with the header's gain and
+mapping, libvorbis' synthesis; the codec delay and DiscardPadding
+trimmed). Found on the way: ffmpeg rounds Opus block timestamps twice
+(played time, then the delay: blocks at 0, 21, 41 ms), so a seek's
+place comes from the timestamp snapped to the Opus frame grid (exact),
+Vorbis within the 1 ms unit (as ffmpeg and mpv); Opus's 80 ms pre-roll
+left seeks off by up to 0.27 in a 24 kb/s file, 400 ms gets 1e-6.
+Against the library: all 8 files open, lengths = ffmpeg's to the frame,
+Opus bit-exact against libopus' float output (ffmpeg's s16 path
+soft-clips: not a reference), Vorbis = ffmpeg's within 5e-7; seeks
+exact for Opus (YouTube's 1.5 h sets too), Vorbis within half a ms.
+`tests/plugins/mkv_test.c` (38 cases over 6 fixtures, ~55 KB: lengths,
+seeks, a live file, a video's audio, tags and cover, refusals, the
+fixtures' packets written again in every lacing, BlockGroups and
+unknown-size clusters -- bit-identical decodes -- a file cut short),
+fuzz target `mkv`.
+
+**Step 8 built** (session 211): lyrics. `src/player/lyrics.c` (LRC:
+several times a line, `[offset:]`, enhanced word times stripped, ID tags
+and untimed lines out, in time order; else plain lines; a line that
+isn't UTF-8 read as Windows-1252), `lyrics_load.c` (an `.lrc` beside the
+track, its extension in any case, else the decoder's), a new optional
+`MUS_DECODER.get_lyrics` (plugin ABI 3): ID3's `USLT` in any encoding
+(and the `TXXX` "lyrics-eng" ffmpeg writes -- it writes no USLT; found
+through a miss in the survey), FLAC's and Ogg's `LYRICS` /
+`UNSYNCEDLYRICS`, M4A's `\251lyr`, APEv2's `Lyrics`; not Matroska's (its
+tag values are capped short) nor a CUE track's. The `lyrics` panel
+(`src/gui/widgets/lyrics_view.c`): wrapped and centred lines, the sung
+one in the middle in bold, the wheel scrolling until the next line, a
+click seeking; in the default layout as a tab beside `properties` in
+`info`. Against the library: all 47 `.lrc` load synced; a 2000-file
+sample agrees with ffprobe on embedded lyrics but for three empty `USLT`
+frames (none is right). Found on the way: the plugin suites' objects
+never rebuilt on a header change (their `.d` files weren't included --
+fixed in the Makefile); FLAC's failed open after its tags kept the
+picture (freed now). Fuzz `lyrics` found an empty input's memmove from
+NULL and `[offset:` read by strtoll past the end of text that isn't
+NUL-terminated (a tag's isn't): both fixed, a regression case each.
+
+**Step 9 built** (session 211): import. `src/library/plimport.c`: `.m3u`
+/ `.m3u8` / `.pls` / `.xspf` (by extension, else content), each entry
+found as written, relative to the file with `\` as `/` and components
+matched in any case, a `file://` URI decoded, a stream kept, or -- another
+machine's path -- the library's track ending alike (the folder and the
+file; the file alone only when unique); what the player doesn't take
+(an HLS list's `.ts`) left out. `I` (and the tabs' menu) asks for the
+path, `~` expanded, a dropped path's quotes / `file://` taken off; a new
+playlist named after the file, the status row saying what wasn't found.
+Against the user's 14: the foobar2000 export 1451 of 1514 (32 through
+the library; the 63 left aren't on disk under any name that matches),
+the `D:\` one 4 of 4 through the library, every release list whole, the
+HLS lists nothing (their segments aren't tracks). `tests/plimport_test.c`,
+fuzz target `plimport`, screens case `import` (and `lyrics`).
+
 ## Open (user)
 
 - m8's next provider (deferred until one is needed): Subsonic /
