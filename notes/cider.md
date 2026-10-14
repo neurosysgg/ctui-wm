@@ -31,7 +31,13 @@ ctui-mus." The four open questions answered:
   old one kept as `cider.token.old`).
 - **Visualizers (c6)**: wanted, but "let's discuss the architecture of
   this once we get there, I have ideas": nothing designed before that
-  talk.
+  talk. Talked through in session 214: their idea was to splice Cider's
+  stream into ctui-mus directly (taken from PipeWire, not pw-cat, the
+  plumbing following source changes), with ctui-mus's own DSP on top
+  (crossfade, mix, EQ) later. Split in two at their word: the **tap**
+  now (a passive capture into the visualizers), the **insert** (Cider's
+  stream moved to a sink of ours, through a mixer + the DSP chain, out
+  our output) later. RAM only, both: never a file, socket or log.
 
 Checked again this session: still Cider 4.0.9.1, `events/catalog`
 identical to c0's recording, the old token still good.
@@ -107,7 +113,7 @@ player, a NULL slot = not implemented, slots only ever appended.
     in the status's link;
   - appended later: browse / search (c3's panels for any remote that has
     them), the remote's queue, playlist writes (c5), and **the
-    visualizer's slots, decided in c6**.
+    visualizers' slot, `audio()` (c6: the stream to capture)**.
 - **In-tree first, a `.so` later**: Cider's code reads JSON with ctui's
   parser, and a plugin `.so` links none of ctui-mus's core, so the dlopen
   form waits until a second remote brings heavy libraries of its own;
@@ -129,7 +135,8 @@ player, a NULL slot = not implemented, slots only ever appended.
 | c3 | Panels: the Apple library tree, catalogue search, Cider's queue; love / dislike / add to library | ~1 |
 | c4 | Mixed playlists: player-core's external entries, `cider:` entries (from the panels by drag / menu, kept in playlist files with their tags), the hand-over both ways | ~1 |
 | c5 | Apple playlist edits through `/api/v2/playlists` (create, rename, add / remove / move, history + restore) -- built, session 213 | ~0.5 |
-| c6 | The visualizers on Cider's audio: the architecture talked through with the user first | ? |
+| c6 | The visualizers on Cider's audio: the tap (a passive PipeWire capture of Cider's stream into audiovis-core), the user's call in session 214 -- built, session 214 | ~1 |
+| c7 | The insert: Cider's stream through ctui-mus's DSP (crossfade with local tracks, EQ) -- deferred by the user (session 214) to a set of tasks of its own, not designed | ? |
 
 About 5 sessions to c5.
 
@@ -264,6 +271,47 @@ titled), remote_view_test (a stub with playlists: moves, removal by the
 moved place, adds, new, rename, history, restore), ctxmenu_test; fuzz
 `cider` takes the history (3 min). Not run against the real Cider: its
 writes change the user's Apple library.
+
+**c6 built** (session 214, the tap). Facts first, from the live graph:
+Cider's stream is a pipewire-pulse client node, `application.name` and
+`application.process.binary` "Cider", `node.name` "Cider", 48 kHz,
+`target.object` pinned to the Focusrite by WirePlumber (it matters for
+c7's move); the registry's global props carry `application.name`,
+`node.name`, `media.class` and the serial (no bind needed). Chromium
+drops the stream after an idle and makes a new node on the next play
+(seen: gone at a song's end). `pw-record --target SERIAL` with
+`node.passive` captures it (a pipe, measured, nothing kept). **Cider's
+volume (MusicKit's, 0.02 here) is applied before the stream**: the
+node's own PipeWire volume is 1.0, the capture's peak was -56 dBFS on a
+mastered track's outro; scaled back by 1 / volume (linear: an
+HTMLMediaElement's volume is) -- not yet checked at a second volume.
+
+Built in ctui-mus: **capture-core** (`src/capture/`, headless, no
+ctui): a pw_thread_loop of its own, the registry's `Stream/Output/Audio`
+nodes, `mus_capture_pick()` (the newest matching serial), one capture
+stream (`target.object` = the serial, `node.passive`,
+`node.dont-reconnect` so it never lands on a mic, F32 stereo at the
+stream's rate), remade when the picked node changes, dropped when the
+front stops following; a PipeWire restart retried every 3 s; a status
+through a seqlock snapshot (nothing on stderr: the TUI owns it).
+**audiovis-core's inputs**: two SPSC rings (player-core's router sink,
+the capture's), `mus_audiovis_select()` (a switch drops the new one's
+backlog: `mus_ring_discard()`), a gain per input. `MUS_REMOTE` grew
+`audio()` (`MUS_REMOTE_AUDIO`: a capture match, `volume_before`);
+Cider's says "Cider", a test's Cider none unless
+`CTUI_MUS_CIDER_AUDIO` (a fake never listens to the real one). **The
+front** (`audio_tick()`): while the remote is the active player and has
+a stream, the capture follows it (started the first time only), the
+visualizers read the capture input, its gain `mus_front_capture_gain()`
+(1 / volume, at most x1000); otherwise player-core's input. Checked:
+tests capture_test (pick; no PipeWire; under `tools/pw-private.sh` a
+player of its own captured, gone, a new node captured again, unfollowed:
+also under ASan + TSan), audiovis_test (inputs, backlog, gain),
+ring_buffer_test, cider_test; end to end on the private PipeWire:
+ctui-mus vs the fake Cider (playing) and a stand-in "FakeCider" stream
+(`pw-play`), the log saying "capturing FakeCider's mus-test-player" and
+the FFTs running on. make check clean, screens same. The user tried it on the real Cider:
+"confirmed".
 
 The rest of this note is the study as written
 (session 178) and c0; where they disagree with the above, the above

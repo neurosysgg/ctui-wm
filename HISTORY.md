@@ -1914,6 +1914,26 @@ Estimate: a session each.
 
 ## Session log
 
+Session 214 (2026-10-14): **Cider c6, the visualizers on Cider's
+audio**. Talked through with the user first: their idea, Cider's stream
+spliced into ctui-mus from PipeWire (not pw-cat), plumbing that follows
+source changes, ctui-mus's own DSP on it later. Their call: the tap now,
+the insert (DSP) later as c7; RAM only. Read from the live graph:
+Cider's node (pipewire-pulse, `application.name` "Cider"), its churn (a
+new node after an idle), a passive `pw-record --target` capture working
+-- and Cider's volume applied before the stream (0.02 here: -56 dBFS
+peaks), so the capture is scaled back by 1 / volume. Built in ctui-mus:
+capture-core (`src/capture/`), audiovis-core's two inputs (select, a
+backlog dropped on a switch, a gain), `mus_ring_discard()`,
+`MUS_REMOTE.audio()` (+ Cider's), the front's `audio_tick()`. Tests
+capture_test (its PipeWire case under `tools/pw-private.sh`, now
+linking a test player; ASan + TSan clean), audiovis_test,
+ring_buffer_test, cider_test; e2e on the private PipeWire against the
+fake Cider and a stand-in stream. make check clean, screens same.
+Details in notes/cider.md "c6 built". The user tried it on the real
+Cider: "confirmed"; committed on their word. c7 (the DSP) deferred to
+a set of tasks of its own.
+
 Session 213 (2026-10-14): **Cider c4, mixed playlists**, in ctui-mus
 (on top of c1-c3): player-core's external entries
 (`MUS_TRACK_EXTERNAL`, `mus_player_cmd_external_done()`, a registered

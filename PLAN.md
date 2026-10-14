@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-14, session 213)
+## State (2026-10-14, session 214)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -125,7 +125,8 @@ panel, the transport, Connect; confirmed live by the user), then c3
 (the library / search / queue panels over `MUS_REMOTE`'s list slots).
 Session 213: c4, mixed playlists (`cider:` entries in ctui-mus
 playlists, handed to Cider and back by player-core's external entries;
-confirmed live), then c5 (Apple playlist edits from the Cider panel).
+confirmed live), then c5 (Apple playlist edits from the Cider panel). Session 214: c6, the visualizers on Cider's
+audio (a passive PipeWire capture of its stream).
 
 ## Next
 
@@ -191,8 +192,12 @@ live, then c3 (the panels); c4 (mixed playlists, confirmed live) and
 c5 (Apple playlist edits, confirmed live) in session 213; committed
 in ctui-mus 8d1713f (local: ctui-mus pushes only when asked). Left from
 c4: `describe()` (rows' tags refreshed from the catalogue),
-the hand-over's gap measured on the real Cider. Next c6 the visualizers (talk the architecture through with the user
-first: "I have ideas"). Cider runs here (4.0.9.1); the token
+the hand-over's gap measured on the real Cider. c6 the visualizers'
+tap built in session 214 (the user's call: Cider's PipeWire stream
+captured into audiovis-core, RAM only; notes/cider.md "c6 built"),
+confirmed live by the user, committed. c7 (ctui-mus's own DSP on
+Cider's audio: the insert, crossfade, EQ) deferred by the user to a set
+of tasks of its own, talked through first. Cider runs here (4.0.9.1); the token
 (`~/.local/state/ctui-mus/cider.token`) has the lyrics scope since 212.
 Commands against the real Cider play audio: only with the user.
 
