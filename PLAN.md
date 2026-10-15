@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-14, session 215)
+## State (2026-10-15, session 216)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -132,8 +132,18 @@ own code on c-µdsp's vectors, ctui-daw the Linux version and µOS's
 DAW's study, the DSP in c-µdsp, Ableton's groups and racks from the
 start) -- c-µdsp's synthesis half (427f161) and `~/Projects/ctui-daw`
 (024e284): the engine's tree, the plan, the offline render, µOS's
-`.utrk` songs rendered bit-identical to its export. Its next step (d1,
-realtime) is in ctui-daw's PLAN.md.
+`.utrk` songs rendered bit-identical to its export. Session 216: its
+d1, realtime (ctui-daw, uncommitted): the engine playing live through a
+PipeWire stream (a small quantum only while playing; a `pw_filter`
+first, which WirePlumber never linked: the user's first try was silent), songs
+swapped by pointer with device instances kept across edits, transport /
+loop / metronome / meters, the tempo map, `ctui-daw play`; a song plays
+live to the offline render's bits, edits swapped in mid-play included.
+Then d2a on the user's calls (the screen early, own code only, the synth
+first, the API close to VST): the device ABI shaped after VST3's
+processor, the parameter model, devices smoothing their own parameters
+(c-µdsp's new smooth.h, uncommitted), a live parameter command. d2b
+(the screen: KNOB in ctui, the device chain) next, in ctui-daw's PLAN.md.
 
 ## Next
 

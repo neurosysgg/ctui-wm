@@ -51,7 +51,8 @@ bridge's rules from a measured prototype; r0-r4, nothing built),
 `daw.md` a DAW of our own (`ctui-daw`, its own repo: what exists here,
 in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6; session
 215: the user's calls, Ableton's groups / racks / macros, d0 built --
-`~/Projects/ctui-daw` and c-µdsp's synthesis half), `decorations.md` the river WM's window frames drawn
+`~/Projects/ctui-daw` and c-µdsp's synthesis half; d1, realtime, in
+216), `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
 (`ctui-top`: /proc + /sys collectors, NVML for the GPU, the look's
@@ -74,7 +75,10 @@ built, session 199), `c-harness.md` the screens in C (a pty harness
 in ctui with a VT parser into `CTUI_CELL`s, condition waits instead of
 sleeps, cases as struct arrays; libtcc weighed and left for a REPL;
 t0-t4 built, session 205: ctui's `tools/harness/`, `tools/screens/*.c`,
-`build/bin/screens`).
+`build/bin/screens`), `self-improving.md` search-based optimization
+(a verifier loop, sweeps before LLM/evolutionary variants; ctui's flush
+first: snprintf -> a hand formatter measured ~18x on escapes, fewer
+bytes; c-µdsp's kernels; s0-s5, nothing built, session 217).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,

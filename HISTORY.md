@@ -1914,6 +1914,34 @@ Estimate: a session each.
 
 ## Session log
 
+Session 216 (2026-10-15): **the DAW's d1, realtime** (ctui-daw's
+HISTORY.md session 2; ctui-daw's notes/daw.md "d1 built"). The tempo map
+(segments of exact rationals, a meter each); the score shared by the
+offline render and a new realtime engine (songs handed over through an
+SPSC ring and back to be freed, instances kept across edits by device
+id, held notes carried by track id, play / stop / locate / loop /
+metronome, meters, a seqlock state); the driver interface with a null
+and a PipeWire driver (node.latency 256 while playing and 1024 when
+idle -- checked on a PipeWire of the test's own; a `pw_filter` first,
+silent on the user's try: WirePlumber never links one, "no usable
+format found", so it's a playback `pw_stream`, checked on the real
+graph with a probe writing zeros); `ctui-daw
+play`. The engine plays µOS's goldens bit for bit live, with the project
+re-installed every 7th cycle too; the realtime side runs guarded in the
+suites (wrapped allocator and mutexes: zero calls); TSan found the old
+song handed back before the switch was done reading it (fixed). Not
+committed. The user's first `play` was silent -- the `pw_filter` never
+linked (above); fixed as a pw_stream, then confirmed playing by the
+user. Then d2a on their calls (ctui-daw's notes/daw.md "The user's calls (session
+216, d2)": the screen early, own code only -- no fluidsynth --, the
+synth first, the core API close to VST): the device ABI after VST3's
+processor (events and parameter changes at their offsets in
+process(), the transport context, latency / tail), the parameter model
+(ids, scales, normalized at the edge, text both ways), smoothing in the
+devices over c-µdsp's new smooth.h, `daw_engine_param`. Goldens still
+bit-identical; all builds (SAN, TSAN, clang, AVX2, scalar) pass. Nothing
+committed (ctui-daw, c-µdsp, these docs).
+
 Session 215 (2026-10-14): **a DAW of our own, d0** (ctui-daw's notes/daw.md).
 The user's question first: what we have for a DAW like Ableton's
 Arrangement view with its grouping and rack philosophy, VSTs later --
