@@ -5,7 +5,7 @@ superoptimization) applied to ctui and its satellites. Moved here from
 the untracked `../ctui/ctui-self-improving-code.md` (its `.gitignore`'s
 `ctui-*`, meant for the binaries, hid it), corrected against the code in
 session 217. Steps s0-s5; s0's first measurement (the formatter) taken,
-s1 built in session 218 (ctui, not committed yet).
+s1 and s2 built in session 218 (ctui 5c14611, f475e2e; the tools a98c5d9).
 
 ## Core idea
 
@@ -116,6 +116,50 @@ next costs are s2's bytes and s3's compare. ctui suites pass (screen_test
 under ASan+UBSan too); `tools/compat_mus.sh`: ctui-mus warning-free,
 60 suites, screens identical.
 
+## s2 as built (session 218)
+
+**The verifier.** Fewer bytes means "the same screen", not "the same
+bytes", so first the means to check that on real frames (ctui a98c5d9):
+the pty harness records an app's output under `CTUI_PTY_RECORD=DIR`
+(sizes as APC marks), `make flushbench` (ctui `tools/flushbench.c`)
+replays a recording into a VT, takes the grid at each frame's closing
+`\e[0m`, flushes it again with the build's flush (bytes, best-of-N time
+against the frame before) and replays those bytes into a second VT,
+whose cells must match exactly; `tools/check_flush_kitty.py` compares
+the two streams in kitty's own Screen after every frame. The corpus:
+`CTUI_PTY_RECORD=DIR tools/screens.py --just --no-kitty` here, 90 runs
+of the C screens, 1933 frames, 1.5 MB. Planted bugs fail both (a colour
+digit off; kitty: 4 frames differ). In ctui's suites, harness_test keeps
+the s1 reference (the old snprintf loop) and checks flush against it on
+random frames of runs and gaps: the same VT screen, never more bytes.
+
+**What flush does now** (ctui f475e2e), each measured on the corpus:
+
+| | bytes | |
+|---|---|---|
+| s1 (every move a CUP, whole SGRs) | 1 465 374 | |
+| A: shortest move: nothing after the last column (the pending wrap), CR LF, the unchanged cells between written again in the current colours, CUF, CUP | 1 339 584 | -8.6 % |
+| B: SGR deltas: only the fg / bg that changed, attributes off one by one (22/23/24/29), a reset only when both colours change anyway | 1 251 358 | -6.6 % |
+| C: REP for a run of one glyph in one style, up to its last changed cell (one-column codepoints only) | 604 968 | -52 % |
+
+What's left: text 40 %, SGR 32 % (7.1 bytes each), CUP 13 %, REP 11 %.
+
+**Time.** Flush on the corpus 20.8 -> 18.6 ms (fewer bytes to write
+out); the synthetic worst case (every other cell, random colours)
+0.12 -> 0.17 ms (gcc; clang 0.10 -> 0.14): the choices cost a few ns a
+changed cell where nothing can be saved. **kitty's parser** (its own
+Screen, `test_parse_written_data`, best of 7) takes the same time on
+both: 17.0 ms for s1's 1.47 MB, 17.5 for s2's 0.60. Its cost is per cell
+drawn, not per byte, so the guess above ("kitty parsing the bytes likely
+costs more than ctui making them") doesn't hold for its parser: about
+equal to flush, and REP doesn't make it cheaper. What s2 buys is bytes
+through the pty (a 4 KiB pty buffer: fewer wakeups for a big frame) and
+flush itself; not kitty's CPU.
+
+Left out: ECH (erased cells lose underline/strike: a space with them
+looks different, and the cursor stays), a space's invisible fg (would
+change the cells kitty holds; the checks compare them exactly).
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
@@ -182,7 +226,8 @@ Satellites:
   tests, PROGRESS.md; screens unchanged byte for byte, `compat_mus.sh`).
   **Built** (session 218, see "s1 as built").
 - **s2** fewer bytes: gap fill, SGR deltas, REP/ECH; verified through
-  the harness's VT parser; bytes per frame before/after.
+  the harness's VT parser; bytes per frame before/after. **Built**
+  (session 218, see "s2 as built"; ECH left out).
 - **s3** canonical cells + a swept wide compare, if s0 shows the compare.
 - **s4** c-µdsp: a ULP checker next to `make bench`, sweeps per kernel.
 - **s5** per kernel: is LLM/evolutionary or STOKE-style search worth it
