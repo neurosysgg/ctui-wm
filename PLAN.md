@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-15, session 220)
+## State (2026-10-15, session 221)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -252,9 +252,12 @@ startup measured"); a ctui-mus visualiser recorded for flushbench
 (`tools/mus_viz_record.py`; "A ctui-mus visualiser for flushbench"),
 s0 done; from it, in ctui-mus: its ctui bumped and `audiovis.c` on
 c-µdsp's planned spectrum (its visualiser CPU 4.0 -> 1.9 % of a core).
-**Next**: s4 in c-µdsp (a ULP checker
-beside `make bench`, sweeps per kernel; commit/push there only when
-asked), s5 judged after. Found on the way: kitty's parser costs the same
+Session 221: s4 built in c-µdsp (notes/self-improving.md "s4 as
+built": `bench/ulp.c` + `ulp.py` (`make ulp`, in test-variants) and
+`bench/sweep.py`; the hand-picked knobs confirmed, FMA stays off, clang
+contracts by default; uncommitted in ../c-µdsp until the user asks).
+**Next**: s5 judged (likely not worth it: the slow kernels left are
+serial recurrences). Found on the way: kitty's parser costs the same
 for s1's bytes and s2's (per cell, not per byte).
 
 **The code-quality round** ("Code quality", agreed with the user

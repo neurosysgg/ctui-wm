@@ -549,6 +549,61 @@ while visualising, mus_viz_record.py, three runs each:
 Its make check clean (2003 x3, lint 0 new), its screens the same as
 HEAD's.
 
+## s4 as built (session 221, c-µdsp)
+
+A ULP checker and knob sweeps beside c-µdsp's `make bench`
+(../c-µdsp's bench/README.md "ULPs" and "Sweeps" have the tables):
+
+- `bench/ulp.c`: every kernel over a corpus (the bench's music, silence,
+  DC, an impulse, Nyquist, a full-scale square, noise, -120 dB, +60 dB, a
+  chirp) against a double reference (an n^2 DFT from an exact twiddle
+  table, the K-weighting as textbook DF-I biquads, ...), the error in ULPs
+  of a scale per kernel (the value; the input sample for windows; the
+  largest output for transforms; sum |x| for a sum; exact for peak,
+  min/max and the stereo average) and a tolerance written down per
+  kernel; the synthesis half's recurrences and the scope by a hash of
+  their bits only. One line per kernel, exit 1 over a tolerance.
+- `bench/ulp.py` (`make ulp`): every build in one table, `!` over the
+  tolerance, `*` bits unlike the plain-C build's; ~8 s for 11 builds.
+  `make test-variants` runs ulp.c in each variant too (+2-6 s each).
+- `bench/sweep.py KNOB`: every value of a knob per build, the candidates
+  ulp.c passes timed like matrix.py (pinned, medians); knobs `acc`
+  (`UDSP_ACC`), `unroll` (`UDSP_NO_UNROLL`), `chunk` (`RMS_CHUNK`),
+  `contract` (`-ffp-contract`). The source only made the first three
+  overridable (`#ifndef`); matrix.py's `build()` takes extra flags.
+
+What it found:
+
+- The table FFTs are within 1.3-2.7 ULPs of the largest bin up to 8192
+  points; the old `udsp_fft_forward()` 40 (its twiddle recurrence).
+  Power, magnitude 1.1, softclip 2.9, rms 0.6, the exact ones exact.
+- **clang contracts by default** (`-ffp-contract=on`, `-std=c11` or
+  not): its AVX2 builds' bits differ from every other build's, the
+  synthesis half's too; within the tolerances. ctui-daw passes
+  `-ffp-contract=off` already; ctui-mus and ctui-wm build with cc (gcc
+  here; clang only in their sanitizer flavours, no -O2 -march there).
+- rms's error is the combine, not the lanes: the accumulators are added
+  in float (`acc[0] += acc[a]`, `udsp_vsum`). `UDSP_ACC=16` on SSE2 goes
+  over the 1-ULP tolerance (1.19 on noise), 1 too (2.26: 512-term lanes)
+  -- the verifier turning faster-but-worse candidates away, as meant.
+  Combining in double would be under 0.5; left (every pinned test value
+  would move for a rounding's worth).
+- The sweeps confirm the hand-picked values: ACC=8 best or within noise
+  in every build; the unroll pragma 1.3-2.7x on gcc, nothing on clang;
+  RMS_CHUNK 16384 saves 6 us per million samples on SSE2 only. FMA with
+  AVX2: svf -14 %, osc_sine -12 %, the 8k bars -10 %, but gcc's lufs +13
+  % and mix_add +40 %, and the synthesis half's bits change (µOS's
+  renders): stays off.
+- Noise: a kernel moves up to ~4 % run to run (clang's block_fused
+  1289-1424 ns); sweep.py's winner threshold is 5 % and a winner should
+  repeat.
+
+So s4's sweeps have no win to take; the checker stays as the gate any
+c-µdsp speed change passes (its CLAUDE.md "Speed"). For s5: the kernels
+left are serial recurrences (SVF, delay, the LUFS biquads), where search
+over C variants has little room; voices in lanes (ctui-daw d2) is
+layout, not search.
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
@@ -628,5 +683,6 @@ Satellites:
 - **s3** canonical cells + a swept wide compare, if s0 shows the compare.
   **Built** without canonical cells (session 218, see "s3 as built").
 - **s4** c-µdsp: a ULP checker next to `make bench`, sweeps per kernel.
+  **Built** (session 221, see "s4 as built"; no knob worth changing).
 - **s5** per kernel: is LLM/evolutionary or STOKE-style search worth it
   over what the sweeps found.

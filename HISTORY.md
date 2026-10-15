@@ -1914,6 +1914,23 @@ Estimate: a session each.
 
 ## Session log
 
+Session 221 (2026-10-15): **s4, c-µdsp's ULP checker and sweeps**
+(notes/self-improving.md "s4 as built"). In ../c-µdsp: `bench/ulp.c`
+holds every kernel to a double reference over a corpus of ten signals,
+in ULPs of a per-kernel scale, against tolerances written down per
+kernel (the synthesis half by its bits' hash); `bench/ulp.py` (`make
+ulp`) shows every build, `make test-variants` runs it in each variant;
+`bench/sweep.py` builds every value of a knob (`UDSP_ACC`, the unroll
+pragma, `RMS_CHUNK`, `-ffp-contract`; the first three made overridable),
+times only the candidates within tolerance. Found: table FFTs 1.3-2.7
+ULPs, the old fft 40; clang contracts by default (its AVX2 bits differ,
+the synthesis half's too); rms's error is the float combine of the
+accumulators (ACC=16 or 1 go over 1 ULP); the hand-picked knobs are
+right in every build; FMA helps svf/osc/bars 10-14 % with AVX2 but costs
+gcc's lufs and mix and the bits, so stays off. bench/README.md "ULPs"
+and "Sweeps", c-µdsp's CLAUDE.md "Speed" rule. Suites + test-variants
+clean. Not committed (c-µdsp: only when asked).
+
 Session 220 (2026-10-15): **single putcs** (notes/self-improving.md
 "Single putcs as built"). ctui-top draws its boxes, bars and graphs a
 cell at a time, which session 219's puts run path never reached:
