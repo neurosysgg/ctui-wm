@@ -1944,7 +1944,17 @@ binding libvirt's 58-library graph (21k relocations, every library
 BIND_NOW; callgrind 37 of `--help`'s 39 M instructions; LD_DEBUG's
 statistics undercount). The only lever, libvirt dlopen'd after the first
 frame, would show the frame ~6 ms sooner and the list no sooner: the
-user's call, not built.
+user's call, not built. Then a ctui-mus visualiser as flushbench's corpus
+(notes/self-improving.md "A ctui-mus visualiser for flushbench"):
+`tools/mus_viz_record.py` records ctui-mus playing a generated track
+through its private PipeWire (a null sink), kitty variables dropped so
+it draws cells. 752 frames in 15 s, 343k changed cells, 2.6 MB through
+today's flush (3.6 with ctui-mus's pinned ctui), the same in kitty's
+parser. ctui-mus's CPU while visualising: 4.0 -> 2.9 % of a core built
+on today's ctui. Callgrind: the DSP about half -- the legacy spectrum
+recomputes its Hann window with cosf per sample on every FFT; c-µdsp's
+planned path is 17x faster but newer than ctui-mus's pinned c-µdsp.
+Both bumps are ctui-mus's, left for the user.
 
 Session 219 (2026-10-15): **search-based optimization: s0 over the
 whole apps, then the UTF-8 path and the compositor's clear**

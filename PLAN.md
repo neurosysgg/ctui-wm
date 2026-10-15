@@ -162,7 +162,8 @@ instructions over the session.
 Session 220: single putcs (ctui-top's boxes and graphs) through an
 inline narrow-glyph fast path, the style by value: a putc frame 108 ->
 58 us, ctui-top's screens -18 % instructions (ctui 0f401b9). ctui-vms's
-startup measured, not worth a lazy libvirt.
+startup measured, not worth a lazy libvirt. A ctui-mus visualiser
+recorded for flushbench (tools/mus_viz_record.py).
 
 ## Next
 
@@ -247,8 +248,12 @@ bumped). Session 220: single putcs built (ctui e473698; notes/self-improving.md
 value -- a failed store-to-load forward was the real cost; a putc frame
 108 -> 58 us); ctui-vms's startup measured and left (ld.so ~6 ms of a
 16 ms start, a lazy libvirt would only move the first frame; "ctui-vms's
-startup measured"). **Next**: a ctui-mus
-visualiser recorded as flushbench's corpus; s4 in c-µdsp (a ULP checker
+startup measured"); a ctui-mus visualiser recorded for flushbench
+(`tools/mus_viz_record.py`; "A ctui-mus visualiser for flushbench"),
+s0 done. **Open, the user's call** (ctui-mus's repo): bump ctui-mus's
+ctui (its visualiser CPU 4.0 -> 2.9 % of a core) and its c-µdsp,
+moving `audiovis.c` to the planned spectrum (17x on the spectrum,
+~1 % of a core). **Next**: s4 in c-µdsp (a ULP checker
 beside `make bench`, sweeps per kernel; commit/push there only when
 asked), s5 judged after. Found on the way: kitty's parser costs the same
 for s1's bytes and s2's (per cell, not per byte).

@@ -180,6 +180,8 @@ tools/screens.py [--rev REV] [APP...]  # the apps' screens: C cases (tools/scree
                                        # text + .style) or the -kitty scripts (*.sh), REV's build
                                        # (a worktree in build/screens/wt/) vs the checkout's, diffed
 tools/compat_mus.sh                    # ctui-mus vs ../ctui: builds clean, suites, screens diffed
+tools/mus_viz_record.py OUT.vt         # ctui-mus's visualisers recorded for ctui's flushbench (its
+                                       # private PipeWire, a null sink; prints its CPU over the run)
 make compile_commands.json             # clangd's database (gitignored; lint makes it too)
 make BUS=basu                          # sd-bus from basu, no libsystemd (HISTORY.md "Phase 8: basu")
 ./ctui-wm check -c config.example.json # validate config, print panel argv

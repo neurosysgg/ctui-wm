@@ -483,6 +483,53 @@ and connecting are still in series before it. 16 ms to the list is
 already about one 60 Hz frame, under opening a kitty window and well
 under a cold virtqemud.
 
+## A ctui-mus visualiser for flushbench (session 220)
+
+`tools/mus_viz_record.py OUT.vt` (ctui-wm): a generated track (chords
+with harmonics, bass, kicks, hats, a wobbling lead, noise) played by
+ctui-mus with a layout of mostly its four visualisers, 60x200 in a pty,
+recorded in the pty harness's format. Sound goes through ctui-mus's
+`tools/pw-private.sh` (its own PipeWire, a null sink; the output forced
+to "pipewire", so a failed open falls to null, never ALSA), and the
+kitty variables are dropped -- inside kitty, the visualisers otherwise
+negotiate graphics and the recording is pixel payloads, which flushbench
+can't replay. Traps on the way: flush writes only what changed, so a
+marker like "1 track" never shows whole in the stream (the keys go at a
+fixed 3 s, after the library scan); and a stale sandbox state (saved
+playlists) changes the first screen.
+
+15 s of playback, flushbench at today's ctui:
+
+| | |
+|---|---|
+| frames | 752 (~50/s) |
+| cells changed | 343k (~456 a frame: the spectrogram scrolling ~100x50 cells, the spectrum's background bars) |
+| bytes, ctui-mus's pinned ctui (4c00ad0) | 3.61 MB |
+| bytes, today's flush | 2.60 MB (7.6 a changed cell: short runs of basic background colours) |
+| flush | 20.9 ms (28 us a frame, 61 ns a changed cell); the compare alone 2.1 ms |
+
+The same cells in flushbench's VT and in kitty's own parser
+(check_flush_kitty.py, 753 frames). Against the text screens corpus
+(1933 frames, 0.60 MB) this one is colour-bound: twice the bytes per
+changed cell.
+
+**ctui-mus end to end** (its CPU over the 15 s, three runs each): its
+pinned ctui 3.9-4.1 % of a core, built against today's ctui 2.9 %
+(-27 %), 3.6 -> 2.6 MB written. Callgrind of the latter (valgrind's
+single core, 629 frames): c-µdsp's FFT 31 %, `cosf` 11 % (6.8 M calls),
+loudness 8 %, scope 6 %, Hann 2 %, R128 2 % -- the DSP about half;
+`ctui_widget_putc` 11 %, flush and its compare ~5.5 %, PCM decode 4 %,
+the spectrogram's render 2 %. The `cosf`s are the legacy spectrum
+(`udsp_spectrum_magnitude`: the Hann window computed per sample on
+every FFT, a complex 8192-point FFT); c-µdsp's planned path (window
+table with the 2/n folded in, real FFT, power) exists since, but
+ctui-mus's pinned c-µdsp (faf4da0) predates it. c-µdsp's bench:
+`bars128_old8k` 176 us, `bars128_planned8k` 10.4 us (17x); at ~55
+spectra a second, ~1 % of a core -> ~0.06 %, about a third of ctui-mus's
+visualiser CPU. Both are ctui-mus changes (bump its ctui; bump its
+c-µdsp and move `audiovis.c` to the plan, the bars and the spectrogram
+checked against the old path), its own repo: the user's call.
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
@@ -549,8 +596,10 @@ Satellites:
   ctui-web's CA bundle, masked log calls and the puts run **built** (see
   "The CA bundle", "Masked logs and the puts run"; ctui 5a0f580,
   000662d). Single putcs **built** in 220 (see "Single putcs as built").
-  ctui-vms's startup measured in 220 (see "ctui-vms's startup measured").
-  Next: a ctui-mus visualiser for flushbench.
+  ctui-vms's startup measured in 220 (see "ctui-vms's startup measured");
+  a ctui-mus visualiser recorded in 220 (see "A ctui-mus visualiser for
+  flushbench"). s0 done. Open from it: ctui-mus's ctui and c-µdsp
+  bumps (its spectrum on the plan), the user's call.
 - **s1** the hand formatter in ctui's flush (ctui work: `../ctui`, its
   tests, PROGRESS.md; screens unchanged byte for byte, `compat_mus.sh`).
   **Built** (session 218, see "s1 as built").
