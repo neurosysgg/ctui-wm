@@ -1,0 +1,189 @@
+# Self-improving code: search-based optimization for ctui
+
+Search-based optimization (parameter sweeps, LLM/evolutionary variants,
+superoptimization) applied to ctui and its satellites. Moved here from
+the untracked `../ctui/ctui-self-improving-code.md` (its `.gitignore`'s
+`ctui-*`, meant for the binaries, hid it), corrected against the code in
+session 217. Steps s0-s5; s0's first measurement (the formatter) taken,
+s1 built in session 218 (ctui, not committed yet).
+
+## Core idea
+
+"Self-improving" here means a **search loop around a verifier**, not code
+rewriting itself at runtime:
+
+1. Keep a trusted, simple **reference implementation**.
+2. Generate **candidate variants** (sweeps, evolutionary mutation, LLM
+   proposals).
+3. **Verify** each against the reference (byte-exact where possible).
+4. **Measure** on a fixed workload and keep winners.
+5. Commit the winner as ordinary, reviewable C behind a stable signature,
+   with a comment saying what was searched and what the reference is.
+
+The shipped binary never mutates itself; the loop runs offline, per
+target CPU. A good candidate is hot, small, pure and verifiable -- and
+**measured hot first**: nothing below has a profile behind it yet except
+where it says so.
+
+## What ctui actually has (checked in session 217)
+
+- **Flush** (`ctui/src/core/screen.c`, `ctui_screen_flush()`): a per-mode
+  field compare against the shadow buffer, then per changed cell a
+  `CSI r;c H` (when not contiguous), an SGR escape (when colour/attr
+  changed vs the last emitted cell), the encoded codepoint. Every escape
+  went through `snprintf` -- see "The formatter" below.
+- **Cell equality is per mode, not bytewise**: `CTUI_CELL`'s unused
+  fields (`fg_r..` in BASIC, `bg` in RGB, padding) may differ between
+  equal cells. A `memcmp`/SIMD compare needs cells canonicalised on write
+  first; a verifier that doesn't feed such cells is gameable.
+- **The terminal is kitty, always**: no RGB -> 256 quantization for
+  terminals exists. The per-pixel quantizer is `quantize()` in
+  `ctui/src/look/filter.c` (the look's palettes, dithering).
+- **Width** is a table lookup in the generated `utf8_props.h`;
+  `ctui/tools/check_widths.py` already verifies it against kitty.
+- **Compositing** is ctui's `src/core/compositor.c` (ctui-wm itself
+  composites through kitty and river).
+- **c-µdsp** already has the measuring half: `src/simd.h`, `make bench`
+  (`bench/matrix.py`, per compiler/flags, `bench/README.md`).
+- **Instrumentation**: `ctui/src/core/profile.h` (`ctui_profile_begin/
+  end/dump`, cheap enough to stay compiled in); `tools/memprobe.py bench`
+  for whole-process CPU.
+
+## The formatter (measured, session 217)
+
+The escapes were `snprintf` calls: `"\x1b[%d;%dH"`, `"\x1b["`, `"0;"`,
+`"%s"` per attribute, then one of `"%d;%dm"`, `"38;5;%d;48;5;%dm"`,
+`"38;2;%d;%d;%d;%dm"`, `"38;2;%d;%d;%d;48;2;%d;%d;%dm"`; `"\x1b[0m"` at
+the end. glibc's `snprintf` is the whole vfprintf machinery per call
+(format parsing, a string FILE, locale) for 1-3 digit numbers.
+
+Hand-rolled: constant parts `memcpy`'d from literals (`sizeof s - 1`,
+the length known at compile time), every 0..255 value from a 256-entry
+table of `{char s[4]; n}` (always copy 4 bytes, advance n -- the flush
+buffer's per-cell slack covers the overrun, the next write overwrites
+it), a short loop only for rows/cols above 255. No bounds checks per
+write: flush already guarantees `128 + CTUI_CLUSTER_MAX * 4` bytes
+before each cell, which `ctui_cell_encode()` relies on too.
+
+Scratch benchmark (worst case: 240x60 cells, every cell a cursor move
+plus an SGR, modes mixed, a quarter with attributes; output checked
+byte-identical, 441 603 bytes both ways):
+
+| | per cell | full frame |
+|---|---|---|
+| snprintf (gcc -O2) | ~167 ns | ~2.4 ms |
+| hand (gcc -O2) | ~9 ns | ~0.13 ms |
+| hand (clang -O2) | ~7 ns | ~0.09 ms |
+
+~18-25x. A 60 fps full-redraw visualiser spends ~14 % of a core on
+formatting alone with snprintf, <1 % without. Real frames emit fewer
+escapes (runs of one colour, contiguous cells), so the absolute gain is
+smaller -- s0 measures it on real apps -- but the per-escape cost is
+the clear one. Not a search result: plain engineering, step s1.
+
+## s1 as built (session 218)
+
+`ctui/src/core/screen.c`: `PUT_LIT` (a literal `memcpy`'d, its length
+from `sizeof`), `put_uint` (0..255 from a constant 256-entry table of
+digits padded to 4 bytes, built by macros; a loop past 255: rows,
+columns, a BASIC colour's code out of the 8), `put_rgb`, `emit_color`
+returning the write pointer. No snprintf left in flush.
+
+The verifier is the reference the core idea asks for: screen_test's
+`ref_flush()` is the old snprintf loop, kept slow and simple, and flush
+must match it byte for byte on 24 random frames (every colour mode,
+attributes, out-of-range BASIC colours, wide glyphs, clusters, kitty
+placeholders with rows, 12x300 and 270x4 screens past the table). It
+passes against HEAD's snprintf flush, and fails on two planted bugs (a
+wrong digit past 255, a wrong digit in the table). The cell-equality
+pitfall doesn't reach it: the reference compares per mode the same way.
+
+Measured whole flush (compare + format + memcpy + `write` to /dev/null;
+scratch bench, 240x60, best of 400):
+
+| | worst (every other cell, modes mixed) | text (runs of one colour) |
+|---|---|---|
+| snprintf, gcc -O2 | 1.22 ms (85 ns/cell) | 0.20 ms |
+| branchy put_uint, gcc | 0.21 ms | 0.11 ms |
+| table put_uint, gcc | 0.12 ms (8 ns/cell) | 0.11 ms |
+| snprintf, clang -O2 | 1.21 ms | 0.19 ms |
+| table put_uint, clang | 0.10 ms | 0.10 ms |
+
+The table was the one variant swept (the doc's sketch, against plain
+branches): worth ~40 % on the worst case, nothing on text, where the
+rest of flush (the compare, `ctui_cell_encode`) dominates now -- the
+next costs are s2's bytes and s3's compare. ctui suites pass (screen_test
+under ASan+UBSan too); `tools/compat_mus.sh`: ctui-mus warning-free,
+60 suites, screens identical.
+
+## Candidate areas
+
+1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
+   (kitty parsing the bytes likely costs more than ctui making them).
+   Verifier: identical bytes where the encoding doesn't change; where it
+   does, the same terminal state through `tools/harness/`'s VT parser
+   (and kitty's, `check_kitty_protocol.py`-style). The wins are design,
+   not search:
+   - the formatter above (s1);
+   - a gap of 1-2 unchanged cells written out instead of a `CSI H`
+     (shorter: `CSI H` is 6-9 bytes);
+   - SGR deltas (only the fields that changed) instead of `0;` resets;
+   - `REP`/`ECH` for runs of one character / blanks.
+   Only then the compare: canonicalised cells, then a wide compare
+   (SIMD width, run skipping) is a sweep.
+2. **UTF-8 decode / width**: verifier exhaustive over all codepoints plus
+   an invalid-sequence corpus; ASCII fast paths, table layout. Only if it
+   shows in a profile.
+3. **Picture quantization** (`look/filter.c`'s `quantize()`): exhaustive
+   over 2^24 against the reference nearest colour, or a written-down
+   tolerance (a looser "nearest" buys cheaper code). Ties into
+   `image-perf.md` (where ctui-web's picture time goes).
+4. **Compositor** (`ctui/src/core/compositor.c`): integer arithmetic,
+   exactly checkable.
+5. **Damage tracking**: branchy, lowest priority.
+
+Satellites:
+- **c-µdsp**: the most natural fit (cycles, ULP vs reference, small
+  spaces): biquads, FFT butterflies, resampling, mixing, windows. Add a
+  ULP checker beside `make bench`; the rest exists.
+- **ctui-mus**: a visualiser frame end to end (audio block in, bytes out)
+  as the realistic benchmark for 1.
+- **ctui-wm**: a busy zone's frame emission as the whole-pipeline one.
+
+## Harness sketch (for s3+)
+
+- `ref/` trusted references (never auto-modified); `cand/` candidates, a
+  drop-in per signature; `verify/` differential tests (random, edge,
+  corpus; exact or a written ULP/tolerance; candidates under ASan/UBSan);
+  `bench/` pinned core, warmup, many reps, median and spread; `results/`
+  per-CPU winners with numbers and the commit measured at.
+- Search, by effort: parameter sweeps (unroll, block size, layout, flags:
+  cheap, usually most of the win); LLM/evolutionary C variants in the
+  loop; STOKE-style superoptimization only for the tiniest kernels
+  (exhaustive tops out around 10-15 instructions).
+
+## Pitfalls
+
+- **Gameable verifier**: a search exploits weak tests (cell equality
+  above). Exhaustive where the input space allows, adversarial corpora.
+- **Microbenchmark vs pipeline**: re-measure end to end, inlined.
+- **Floats**: an explicit ULP tolerance per kernel, written down.
+- **One CPU**: keep a portable fallback; dispatch at compile or run time
+  (musl too).
+- **Maintainability**: winners readable, searched space recorded.
+
+## Steps
+
+- **s0** measure: `ctui_profile_*` spans around flush (compare / format /
+  write), `ctui_utf8_cluster`, the compositor; `memprobe.py bench
+  widgets` plus a ctui-mus visualiser; record ns and bytes per frame.
+  The formatter's worst case is measured (above).
+- **s1** the hand formatter in ctui's flush (ctui work: `../ctui`, its
+  tests, PROGRESS.md; screens unchanged byte for byte, `compat_mus.sh`).
+  **Built** (session 218, see "s1 as built").
+- **s2** fewer bytes: gap fill, SGR deltas, REP/ECH; verified through
+  the harness's VT parser; bytes per frame before/after.
+- **s3** canonical cells + a swept wide compare, if s0 shows the compare.
+- **s4** c-µdsp: a ULP checker next to `make bench`, sweeps per kernel.
+- **s5** per kernel: is LLM/evolutionary or STOKE-style search worth it
+  over what the sweeps found.
