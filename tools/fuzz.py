@@ -292,7 +292,13 @@ def seeds(name):
                 b"Set-Cookie: s=1; HttpOnly\r\nX-Powered-By: PHP\r\n\r\n<p>",
                 b"\x05Status: 404 Not Found\nLocation: /x\nConnection: "
                 b"close\nContent-Length: 3\n\nabc",
-                b"\x05Location: /there\r\n\n"]
+                b"\x05Location: /there\r\n\n",
+                # CA bundles' PEM: the test CA, padding, a broken block
+                b"\x06" + open(os.path.join(ROOT, "tests/data/pki/ca.crt"),
+                                "rb").read(),
+                b"\x06x\n-----BEGIN CERTIFICATE-----\r\nAQ  \r\nI=\r\n-----END "
+                b"CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nAQ=D\n"
+                b"-----END CERTIFICATE-----\n"]
     if name == "mail":
         # made up, shaped like Thunderbird's (never the user's own files:
         # addresses)
