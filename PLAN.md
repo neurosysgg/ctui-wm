@@ -250,10 +250,9 @@ value -- a failed store-to-load forward was the real cost; a putc frame
 16 ms start, a lazy libvirt would only move the first frame; "ctui-vms's
 startup measured"); a ctui-mus visualiser recorded for flushbench
 (`tools/mus_viz_record.py`; "A ctui-mus visualiser for flushbench"),
-s0 done. **Open, the user's call** (ctui-mus's repo): bump ctui-mus's
-ctui (its visualiser CPU 4.0 -> 2.9 % of a core) and its c-µdsp,
-moving `audiovis.c` to the planned spectrum (17x on the spectrum,
-~1 % of a core). **Next**: s4 in c-µdsp (a ULP checker
+s0 done; from it, in ctui-mus: its ctui bumped and `audiovis.c` on
+c-µdsp's planned spectrum (its visualiser CPU 4.0 -> 1.9 % of a core).
+**Next**: s4 in c-µdsp (a ULP checker
 beside `make bench`, sweeps per kernel; commit/push there only when
 asked), s5 judged after. Found on the way: kitty's parser costs the same
 for s1's bytes and s2's (per cell, not per byte).

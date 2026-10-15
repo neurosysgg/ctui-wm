@@ -1953,8 +1953,14 @@ today's flush (3.6 with ctui-mus's pinned ctui), the same in kitty's
 parser. ctui-mus's CPU while visualising: 4.0 -> 2.9 % of a core built
 on today's ctui. Callgrind: the DSP about half -- the legacy spectrum
 recomputes its Hann window with cosf per sample on every FFT; c-µdsp's
-planned path is 17x faster but newer than ctui-mus's pinned c-µdsp.
-Both bumps are ctui-mus's, left for the user.
+planned path is 17x faster (and already in ctui-mus's pinned c-µdsp:
+an earlier grep of mine said otherwise, wrongly). On the user's word, in
+ctui-mus: its ctui bumped to 0f401b9 and audiovis.c on the plan (per
+sample rate; the spectrogram fed sqrt(power) x n/2, no new c-µdsp API),
+checked against the legacy path (bars within 0.006 dB, 19 of 537 600
+spectrogram bytes off by one), a rate-change test (a plan made once
+fails it): ctui-mus while visualising 4.0 -> 1.9 % of a core, its make
+check clean, screens the same.
 
 Session 219 (2026-10-15): **search-based optimization: s0 over the
 whole apps, then the UTF-8 path and the compositor's clear**

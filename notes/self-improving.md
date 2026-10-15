@@ -522,13 +522,32 @@ loudness 8 %, scope 6 %, Hann 2 %, R128 2 % -- the DSP about half;
 the spectrogram's render 2 %. The `cosf`s are the legacy spectrum
 (`udsp_spectrum_magnitude`: the Hann window computed per sample on
 every FFT, a complex 8192-point FFT); c-µdsp's planned path (window
-table with the 2/n folded in, real FFT, power) exists since, but
-ctui-mus's pinned c-µdsp (faf4da0) predates it. c-µdsp's bench:
+table with the 2/n folded in, real FFT, power) is already in ctui-mus's
+pinned c-µdsp (3ff0120 < faf4da0), only unused. c-µdsp's bench:
 `bars128_old8k` 176 us, `bars128_planned8k` 10.4 us (17x); at ~55
-spectra a second, ~1 % of a core -> ~0.06 %, about a third of ctui-mus's
-visualiser CPU. Both are ctui-mus changes (bump its ctui; bump its
-c-µdsp and move `audiovis.c` to the plan, the bars and the spectrogram
-checked against the old path), its own repo: the user's call.
+spectra a second, ~1 % of a core -> ~0.06 %.
+
+**Done in ctui-mus (session 220)**: its ctui bumped to 0f401b9, and
+`audiovis.c` on the plan -- planned per sample rate (made again when
+the rate changes), one power pass for the bars
+(`udsp_spectrum_bin_planned`) and the spectrogram (`push_mag` on
+sqrt(power) x n/2: |X| back from the plan's (2/n)^2-scaled power, so no
+new c-µdsp API). Checked against the legacy path on 2800 windows (sines,
+noise, a chirp, silence, DC, clipping, harmonics; 44.1 and 48 kHz): bars
+within 0.006 dB, spectrogram bytes the same but 19 of 537 600 off by
+one at a quantization step. audiovis_test: a tone whose band differs
+between the 44.1 and 48 kHz plans at both rates peaks in the right bar
+before and after a rate change (a plan made once fails it). ctui-mus
+while visualising, mus_viz_record.py, three runs each:
+
+| ctui-mus | CPU, 15 s of visualisers | bytes |
+|---|---|---|
+| HEAD (ctui 4c00ad0, legacy spectrum) | 3.9-4.1 % of a core | 3.6 MB |
+| ctui bumped | 2.9 % | 2.6 MB |
+| + the planned spectrum | **1.9 %** | 2.6 MB |
+
+Its make check clean (2003 x3, lint 0 new), its screens the same as
+HEAD's.
 
 ## Candidate areas
 
@@ -598,8 +617,8 @@ Satellites:
   000662d). Single putcs **built** in 220 (see "Single putcs as built").
   ctui-vms's startup measured in 220 (see "ctui-vms's startup measured");
   a ctui-mus visualiser recorded in 220 (see "A ctui-mus visualiser for
-  flushbench"). s0 done. Open from it: ctui-mus's ctui and c-µdsp
-  bumps (its spectrum on the plan), the user's call.
+  flushbench"). s0 done. From it, in ctui-mus: its ctui bumped and its
+  spectrum on c-µdsp's plan (4.0 -> 1.9 % of a core while visualising).
 - **s1** the hand formatter in ctui's flush (ctui work: `../ctui`, its
   tests, PROGRESS.md; screens unchanged byte for byte, `compat_mus.sh`).
   **Built** (session 218, see "s1 as built").
