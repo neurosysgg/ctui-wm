@@ -450,6 +450,6 @@ int ctui_wm_outputs_watch_dispatch(CTUI_WM_OUTPUTS_WATCH *w,
   }
   ctui_logf(E_INF, "[CTUI_WM:OUTPUTS] - outputs changed: %s -> %s @ tick %d\n",
             w->reported, now, ctui_tick_advance());
-  memcpy(w->reported, now, sizeof now);
+  memcpy(w->reported, now, strlen(now) + 1); /* the string, not the rest */
   return 1;
 }

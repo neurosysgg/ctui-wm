@@ -9,7 +9,10 @@ s1-s3 built in session 218 (ctui 5c14611, f475e2e, 46bd156; the tools
 a98c5d9): flush on real frames 20.8 -> 8.4 ms and 1.47 -> 0.60 MB.
 Session 219: the whole apps under callgrind (s0), then the UTF-8 path
 (25 -> 3.1 ns per byte of screen text; ctui-git -51 % instructions) and
-the compositor's clear.
+the compositor's clear; then the CA bundle read without mbedtls's
+constant-time base64 (2.6 -> 0.4 ms per process); masked log calls
+evaluating nothing and puts writing ASCII runs straight in (a text frame
+186 -> 45 us; ctui-git's screens -64 % instructions over the session).
 
 ## Core idea
 
@@ -292,6 +295,112 @@ a macro, would make them free). Outside
 the frame: ctui-web's startup decoding the whole system CA bundle and
 ctui-vms's dynamic linking.
 
+## The CA bundle (session 219)
+
+ctui-web's screens spent 72 % of their instructions in mbedtls reading
+the system CA bundle -- once per process, at the first https request
+(plugins/net/tls.c), so a first page load's latency in ctui-web,
+ctui-mail, ctui-feeds. In time: 121 certificates, 2.6-8 ms (the CPU's
+clock decides). Nearly all of it is mbedtls's base64, which is constant
+time (each character scanned against every range: right for secret keys,
+pointless for public certificates). Now tls.c decodes the PEM itself
+(`ctui_wm_tls_pem_next()`) and hands mbedtls DER
+(`mbedtls_x509_crt_parse_der`); a file with no PEM blocks (one DER
+certificate) still goes to `mbedtls_x509_crt_parse_file`.
+
+| variant (same run, -O2) | 121 certificates |
+|---|---|
+| `mbedtls_x509_crt_parse_file` | 2.58 ms |
+| prototype: table decoder, whitespace skipped anywhere | 0.33 |
+| mbedtls's whitespace rules, a branchy decoder | 0.91 |
+| mbedtls's rules, one table classing every byte | **0.40** |
+
+The rules are mbedtls's own (line breaks `\n` / `\r\n`, spaces only
+before one or at the end, `=` only at the end): the first fuzz run found
+the prototype more lenient than mbedtls (a space inside a line, a lone
+CR), which changed nothing in the DER but made the reference check noisy,
+so it follows mbedtls exactly. **The verifier**: net_test reads the test
+PKI and the system bundle both ways and compares the certificate chains
+byte for byte (121 the same), plus edge cases (padding, stray characters,
+a broken block skipped and the next one read); `tools/fuzz/http.c` case
+6 checks every block it takes against `mbedtls_base64_decode`
+(10 minutes, clean after the fix; a harness bug on the way: it looked for
+the body after a stray END line). Planted bugs (a symbol after '=', a
+decoding slip) fail the tests. ctui-web's screens run 74.1 -> 24.2 M
+instructions.
+
+## Masked logs and the puts run (session 219)
+
+After the UTF-8 path, `widget_put` led the frames (top 19 %, git 11 %)
+and `ctui_logf` 4-5 %. Benchmark: a 240x60 widget, 60 lines through
+`ctui_widget_puts` plus 4800 single `ctui_widget_putc`, best of 300,
+logging at WRN|ERR as the apps do.
+
+| | frame | |
+|---|---|---|
+| before | 186 us | |
+| `ctui_logf` a macro checking the level first | 143 us | -23 % (-19 % instructions) |
+| + the puts family's ASCII run path | **45 us** | |
+
+**The log macro**: each putc made an E_DBG `ctui_logf` call, and its
+arguments -- `ctui_tick_advance()`, a `strlen()` for puts -- were
+evaluated before the function's level check returned. Now `ctui_logf`
+is a macro over `ctui_g_log_verbosity`; masked, nothing is evaluated.
+`level` is evaluated twice: every call site's (~1000 in ctui, here and
+ctui-mus) is a constant or a plain conditional. The tick counter numbers
+logged lines only (it was only ever printed).
+
+**The run path**: `widget_put` costs ~70 instructions a cell (the bounds
+checks, the spills, a `ctui_cell_set_ch` call, the copy). The puts
+variants now share `widget_put_str()`: a run of lone printable ASCII
+(each followed by ASCII or the end) inside the widget is written straight
+into the row with one bounds check, and the wide glyphs it cuts are
+mended only at its two edges -- `ctui_cell_set_ch` per cell comes to
+that, each write having already blanked the CONT to its right. Addressed
+from the widget's slice like `widget_put` (a group's members share the
+first member's). **Verifier**: widget_test puts random strings (wide,
+combining, emoji, controls, VS16, ZWSP, cut by n) over rows of wide
+glyphs, at the edges and outside the widget and the compositor, for a
+group member too, through the run path and cluster by cluster through
+`widget_put()`, and compares every cell and the returned width (30000
+runs). Planted: either edge's mending dropped, the slice's addressing
+replaced by `comp->cells`, a run joined by a following combining mark --
+each fails.
+
+A trap on the way: `make CTUI_DIR=../ctui` after a plain build reuses
+the plain build's ctui objects (same paths, newer than the checkout's
+edits) and the dependency files name the submodule's headers -- so a
+header change in ../ctui doesn't recompile anything here. `rm -rf
+build/systemd-O2` before building against ../ctui (the first comparison
+this round ran mostly on the old ctui and showed nothing; redone).
+
+ctui-wm's screens runs (instructions, startup included) since the UTF-8
+step: git 14.1 -> 10.2 M (-27 %), top 5.72 -> 5.13 (-10 %), mail
+26.0 -> 23.9, feeds 3.75 -> 3.46, files 1.45 -> 1.34 (-8 %); from the
+session's start git 28.8 -> 10.2 M (-64 %).
+
+## Next: single putcs, ctui-vms's startup (noted in session 219)
+
+1. **Single putcs.** ctui-top draws its boxes and graphs a cell at a time
+   (`ctui_widget_putc`), so the puts run doesn't reach it: `widget_put` is
+   19 % of its screens instructions, `ctui_cell_set_ch` 8 %. Per cell ~70
+   instructions: the bounds checks against widget and compositor, spills,
+   the `ctui_cell_set_ch` call (its `ctui_cell_width` lookup, the CONT
+   checks on both sides), the style copy. Candidates: a fast path inside
+   `widget_put` for a narrow codepoint (width 1 known without the call,
+   the neighbours' CONT checks inline); or a call writing a run of cells
+   (a graph row) at once. Verifier as for the puts run: widget_test's
+   random rows of wide glyphs, the old per-cell `widget_put` kept as the
+   reference, every cell compared. Measure on ctui-top's screens
+   (callgrind) and a putc-only frame.
+2. **ctui-vms's startup.** 65 % of its screens instructions are ld.so,
+   but `LD_DEBUG=statistics ./ctui-vms --help`: ~2.8 M cycles (~1 ms), 58
+   libraries (libvirt's graph), 21k relocations. Small in time; worth it
+   only if a start matters (ctui-vms opened from the shell). Idea to
+   measure first: libvirt behind a plugin dlopen'd at first use (the
+   screen up before libvirt loads), or prelinking flags
+   (`-z now` vs lazy binding, `--as-needed`). Decide on numbers.
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
@@ -354,9 +463,11 @@ Satellites:
   bytes, time, the compare alone; the whole apps under callgrind in
   session 219, see "s0: whole apps"; a ctui-mus visualiser recorded as
   flushbench's corpus not yet). Out of it in 219: the UTF-8 path and the
-  compositor's clear, **built** (see "The UTF-8 path as built"). Next by
-  the profile: `widget_put` / `ctui_cell_set_ch`, masked log calls
-  (their varargs prologue); ctui-web's CA bundle and ctui-vms's linking at startup.
+  compositor's clear, **built** (see "The UTF-8 path as built");
+  ctui-web's CA bundle, masked log calls and the puts run **built** (see
+  "The CA bundle", "Masked logs and the puts run"; ctui 5a0f580,
+  000662d). Next: "Next: single putcs, ctui-vms's startup", then a
+  ctui-mus visualiser for flushbench.
 - **s1** the hand formatter in ctui's flush (ctui work: `../ctui`, its
   tests, PROGRESS.md; screens unchanged byte for byte, `compat_mus.sh`).
   **Built** (session 218, see "s1 as built").

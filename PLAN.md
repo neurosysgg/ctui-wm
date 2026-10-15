@@ -153,7 +153,12 @@ kitty's own parser (ctui's new `CTUI_PTY_RECORD`, flushbench,
 check_flush_kitty.py). Session 219: the whole apps under callgrind,
 then ctui's UTF-8 path (a two-stage property table, a lone-codepoint
 fast path: 25 -> 3.1 ns per byte of screen text, ctui-git -51 %
-instructions) and the compositor's clear (a row copied down); ctui b5cf88e, b1221a4.
+instructions) and the compositor's clear (a row copied down); ctui b5cf88e, b1221a4. The CA bundle read
+without mbedtls's constant-time base64 (2.6 -> 0.4 ms at the first https
+request; ctui-web's screens -67 % instructions). Masked log calls
+evaluating nothing and puts writing ASCII runs straight in (ctui
+5a0f580, 000662d): a text frame 186 -> 45 us, ctui-git's screens -64 %
+instructions over the session.
 
 ## Next
 
@@ -231,10 +236,18 @@ Commands against the real Cider play audio: only with the user.
 **Search-based optimization** (notes/self-improving.md): s1-s3 built
 (session 218, ctui 46bd156). Session 219: s0 over the whole apps
 (callgrind on the C screens), the UTF-8 path and the compositor's clear
-built (ctui b5cf88e, b1221a4). Next by the profile:
-`widget_put` / `ctui_cell_set_ch`, masked log calls' varargs prologue;
-outside the frame ctui-web's startup decoding the whole CA bundle (72 %
-of its instructions) and ctui-vms's dynamic linking (65 %); a ctui-mus
+built (ctui b5cf88e, b1221a4); the CA bundle (plugins/net),
+masked log calls and the puts run built too (ctui 5a0f580, 000662d;
+bumped). **Next session, the two noted** (notes/self-improving.md "Next:
+single putcs, ctui-vms's startup"): (1) single putcs -- ctui-top draws
+cell by cell, so `widget_put` (~70 instructions a cell: bounds, spills,
+a `ctui_cell_set_ch` call) is still 19 % of it; a narrow-codepoint fast
+path in `widget_put` itself, or a cell-run call for the graphs, verified
+like the puts run against the per-cell reference; (2) ctui-vms's dynamic
+linking -- 65 % of its screens instructions, but in time ~1 ms a start
+(58 libraries, 21k relocations, `LD_DEBUG=statistics`): measure whether
+loading libvirt lazily (a plugin, dlopen'd on first use) is worth it
+before building anything. Then: a ctui-mus
 visualiser recorded as flushbench's corpus; s4 in c-µdsp (a ULP checker
 beside `make bench`, sweeps per kernel; commit/push there only when
 asked), s5 judged after. Found on the way: kitty's parser costs the same

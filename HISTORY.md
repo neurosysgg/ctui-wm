@@ -1940,7 +1940,29 @@ whole CA bundle (72 % of its instructions), ctui-vms's dynamic linking
 (65 %), masked E_DBG log calls paying their varargs prologue (top 5 %).
 ctui's suites 1131/1131 (utf8/screen/widget/textview/harness under
 ASan+UBSan too), ctui-wm's 6212 against ../ctui, compat_mus identical,
-screens the same but live data.
+screens the same but live data. The user said commit: ctui b5cf88e,
+b1221a4, 67b7f85 (pushed), bumped here (ca2f982). Then the CA bundle
+(notes/self-improving.md "The CA bundle"): plugins/net/tls.c decodes the
+PEM itself by mbedtls's own rules and hands mbedtls DER, instead of
+mbedtls's constant-time base64 -- 121 certificates 2.6 -> 0.4 ms per
+process (the first https request), ctui-web's screens 74.1 -> 24.2 M
+instructions. net_test compares the chains with mbedtls's own reading
+(the test PKI, the system bundle), fuzz http case 6 every block with
+mbedtls_base64_decode (it found the first version more lenient about
+spaces than mbedtls: now the same rules). Then in ../ctui: `ctui_logf` a macro
+checking the level before evaluating its arguments (a masked E_DBG per
+putc had evaluated `ctui_tick_advance()` and a strlen), and the puts
+family's shared `widget_put_str()` writing runs of lone ASCII straight
+into the row, the cut wide glyphs mended at the run's edges: a 240x60
+text frame 186 -> 143 -> 45 us; ctui-git's screens 14.1 -> 10.2 M
+instructions (28.8 at the session's start). widget_test compares the
+run path with widget_put() cell by cell on random strings over wide
+glyphs (four planted bugs fail it). Found: `make CTUI_DIR=../ctui` after
+a plain build reuses stale ctui objects and doesn't see ../ctui's
+headers -- `rm -rf build/systemd-O2` first (noted in the study and
+CLAUDE.md). Committed on the user's word: ctui 5a0f580, 000662d, 4be01d5
+(pushed), the CA bundle and the bump here. Noted for next session:
+single putcs (ctui-top) and ctui-vms's startup linking (~1 ms).
 
 Session 218 (2026-10-15): **search-based optimization, s1-s3, in
 ctui's flush** (notes/self-improving.md, written in session 217 and

@@ -122,7 +122,11 @@ Differences specific to this repo:
   checkout `../ctui` with its tests, `PROGRESS.md` entry and docs, as
   their own commits; push them (`origin`, branch `main`); then bump the
   submodule here (`git -C ctui pull origin main`, rebuild + `make test`,
-  commit the new `ctui` pointer with what uses it). ctui-wm itself is a
+  commit the new `ctui` pointer with what uses it). Trying ctui-wm
+  against the checkout first: `rm -rf build/systemd-O2`, then `make
+  CTUI_DIR=../ctui` -- the objects share paths and the dependency files
+  name the submodule's headers, so after a plain build it silently
+  reuses the old ctui (session 219). ctui-wm itself is a
   local-only repo for now; a fresh clone needs
   `git submodule update --init`.
 - c-µdsp (the viz plugin's DSP) is vendored the same way as `c-udsp/`
