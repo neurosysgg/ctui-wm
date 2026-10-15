@@ -381,7 +381,8 @@ session's start git 28.8 -> 10.2 M (-64 %).
 
 ## Next: single putcs, ctui-vms's startup (noted in session 219)
 
-1. **Single putcs.** ctui-top draws its boxes and graphs a cell at a time
+1. **Single putcs.** (**Built** in session 220, see "Single putcs as
+   built" below.) ctui-top draws its boxes and graphs a cell at a time
    (`ctui_widget_putc`), so the puts run doesn't reach it: `widget_put` is
    19 % of its screens instructions, `ctui_cell_set_ch` 8 %. Per cell ~70
    instructions: the bounds checks against widget and compositor, spills,
@@ -400,6 +401,55 @@ session's start git 28.8 -> 10.2 M (-64 %).
    measure first: libvirt behind a plugin dlopen'd at first use (the
    screen up before libvirt loads), or prelinking flags
    (`-z now` vs lazy binding, `--as-needed`). Decide on numbers.
+
+## Single putcs as built (session 220)
+
+Benchmark: a 240x60 widget filled by single `ctui_widget_putc`s, best of
+20000 pinned to one core (300 runs moved with the clock), ASCII only and
+a ctui-top mix (spaces, box drawing, braille, `█░`, letters), logging at
+WRN|ERR. Instructions from callgrind.
+
+Instructions a put: callgrind's total less the benchmark's own loop,
+over the frame's 14400 puts x 5. Frames pinned, gcc -O2, ASCII / mix;
+"-" = not timed pinned.
+
+| step | instructions a put | frame |
+|---|---|---|
+| before: `widget_put` 80, `ctui_cell_set_ch` 32, `ctui_cell_width` 17, the wrapper 16 | 147 | 108 / 110 us |
+| a fast path in `widget_put` (narrow glyph inside both: write + the two CONT mends) | 103 | - |
+| the rest moved to `widget_put_any()`, `noinline` (its calls' register saves were on every put) | 96 | - |
+| unsigned bounds; ASCII, box drawing, blocks, braille known narrow inline | 67 | - |
+| `widget_put` inline into the wrappers | 60 | 108 / 109 us |
+| **the style by value**, to `widget_put_any()` too | 70 | **58 / 62 us** |
+
+The instructions went first and bought nothing: the wrappers build their
+style on the stack in pieces (a 4-byte, an 8-byte and a 1-byte store)
+and the copy into the cell read it back as one 16-byte load -- a failed
+store-to-load forward, ~30 cycles a put whatever else it did.
+`putc_cell` with a style built long before ran the same fast path in
+46 us, which showed it. Passed by value with no address taken, gcc keeps
+the style in registers (a few more instructions packing its bytes, half
+the time). Clang still stages it (ASCII 93 -> 91 us); it only
+builds the sanitizer flavours here. A field-by-field copy was ruled out:
+it leaves the cell's padding byte stale, and flush compares rows with
+memcmp.
+
+**Verifier**: widget_test's `ref_putc()` is the old general path from
+public pieces (widget_cell_at's bounds, `ctui_cell_set_ch`, the style
+over what it wrote); the puts check now uses it too. 40000 random puts
+through putc, putc_cell, _256, _rgb and _rgb_fg -- narrow, wide, zero
+width, controls, a CONT, clusters of both widths, U+25FD and U+2614 (wide
+neighbours of the inline ranges) -- onto rows of wide glyphs, at the
+edges and outside the widget and the compositor, a group member too, the
+last 2000 with E_DBG on (the general way); every cell bytewise and
+putc_cell's width compared. Every codepoint of the inline ranges is
+checked narrow against the table. Planted: either mend dropped, the box
+range widened to U+26FF, the compositor's addressing instead of the
+slice's, the widget's right bound off by one -- each fails.
+
+ctui-top's screens run: 5.06 -> 4.15 M instructions (-18 %), its screens
+identical to the old build's run back to back (the `/` usage line is
+live statfs and drifts between runs).
 
 ## Candidate areas
 
@@ -466,8 +516,9 @@ Satellites:
   compositor's clear, **built** (see "The UTF-8 path as built");
   ctui-web's CA bundle, masked log calls and the puts run **built** (see
   "The CA bundle", "Masked logs and the puts run"; ctui 5a0f580,
-  000662d). Next: "Next: single putcs, ctui-vms's startup", then a
-  ctui-mus visualiser for flushbench.
+  000662d). Single putcs **built** in 220 (see "Single putcs as built").
+  Next: ctui-vms's startup (measure first), then a ctui-mus visualiser
+  for flushbench.
 - **s1** the hand formatter in ctui's flush (ctui work: `../ctui`, its
   tests, PROGRESS.md; screens unchanged byte for byte, `compat_mus.sh`).
   **Built** (session 218, see "s1 as built").

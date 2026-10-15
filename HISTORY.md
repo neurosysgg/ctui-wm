@@ -1914,6 +1914,31 @@ Estimate: a session each.
 
 ## Session log
 
+Session 220 (2026-10-15): **single putcs** (notes/self-improving.md
+"Single putcs as built"). ctui-top draws its boxes, bars and graphs a
+cell at a time, which session 219's puts run path never reached:
+`widget_put` + `ctui_cell_set_ch` were 27 % of its screens run, 147
+instructions a put. In ../ctui: `widget_put()` an inline fast path for a
+narrow glyph inside the widget and the compositor (one unsigned compare
+per bound, the two CONT mends, the cell written; ASCII, box drawing,
+blocks and braille known narrow without the table), the rest -- and
+putcs logged at E_DBG -- through `widget_put_any()`, the old path kept
+out of line. Cutting instructions (147 -> 60) changed nothing in time:
+the putc wrappers built their style on the stack in pieces and the copy
+read it back whole, a failed store-to-load forward (~30 cycles a put);
+`putc_cell` with a style built long before showed it. The style by
+value, no address taken: a 240x60 putc frame 108 -> 58 us with gcc
+(clang, only the sanitizer flavours here, still stages it). ctui-top's
+screens 5.06 -> 4.15 M instructions, identical screens. widget_test's
+`ref_putc()` is the old path from public pieces (the puts check uses it
+too): 40000 random puts through every putc variant onto rows of wide
+glyphs, edges, outside, a group member, the last 2000 at E_DBG; the
+inline ranges checked against the table for every codepoint; five
+planted bugs fail it. ctui's suites 1134/1134, ctui-wm's 6216 against
+../ctui, every app's screens the same as HEAD's (kitty ones too),
+compat_mus identical. Not committed (the user hasn't
+asked). Next: ctui-vms's startup, measured first.
+
 Session 219 (2026-10-15): **search-based optimization: s0 over the
 whole apps, then the UTF-8 path and the compositor's clear**
 (notes/self-improving.md "s0: whole apps", "The UTF-8 path as built").

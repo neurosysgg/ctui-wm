@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-15, session 219)
+## State (2026-10-15, session 220)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -159,6 +159,9 @@ request; ctui-web's screens -67 % instructions). Masked log calls
 evaluating nothing and puts writing ASCII runs straight in (ctui
 5a0f580, 000662d): a text frame 186 -> 45 us, ctui-git's screens -64 %
 instructions over the session.
+Session 220: single putcs (ctui-top's boxes and graphs) through an
+inline narrow-glyph fast path, the style by value: a putc frame 108 ->
+58 us, ctui-top's screens -18 % instructions (in ../ctui, uncommitted).
 
 ## Next
 
@@ -238,14 +241,14 @@ Commands against the real Cider play audio: only with the user.
 (callgrind on the C screens), the UTF-8 path and the compositor's clear
 built (ctui b5cf88e, b1221a4); the CA bundle (plugins/net),
 masked log calls and the puts run built too (ctui 5a0f580, 000662d;
-bumped). **Next session, the two noted** (notes/self-improving.md "Next:
-single putcs, ctui-vms's startup"): (1) single putcs -- ctui-top draws
-cell by cell, so `widget_put` (~70 instructions a cell: bounds, spills,
-a `ctui_cell_set_ch` call) is still 19 % of it; a narrow-codepoint fast
-path in `widget_put` itself, or a cell-run call for the graphs, verified
-like the puts run against the per-cell reference; (2) ctui-vms's dynamic
-linking -- 65 % of its screens instructions, but in time ~1 ms a start
-(58 libraries, 21k relocations, `LD_DEBUG=statistics`): measure whether
+bumped). Session 220: single putcs built in ../ctui, **not committed
+yet** (notes/self-improving.md "Single putcs as built": an inline
+narrow-glyph fast path in `widget_put`, the style by value -- a failed
+store-to-load forward was the real cost; a putc frame 108 -> 58 us,
+ctui-top's screens -18 % instructions). To finish: ctui commit + push,
+bump the submodule, commit here. **Next**: ctui-vms's dynamic linking
+-- 65 % of its screens instructions, but in time ~1 ms a start (58
+libraries, 21k relocations, `LD_DEBUG=statistics`): measure whether
 loading libvirt lazily (a plugin, dlopen'd on first use) is worth it
 before building anything. Then: a ctui-mus
 visualiser recorded as flushbench's corpus; s4 in c-µdsp (a ULP checker
