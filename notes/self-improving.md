@@ -7,6 +7,9 @@ the untracked `../ctui/ctui-self-improving-code.md` (its `.gitignore`'s
 session 217. Steps s0-s5; s0's first measurement (the formatter) taken,
 s1-s3 built in session 218 (ctui 5c14611, f475e2e, 46bd156; the tools
 a98c5d9): flush on real frames 20.8 -> 8.4 ms and 1.47 -> 0.60 MB.
+Session 219: the whole apps under callgrind (s0), then the UTF-8 path
+(25 -> 3.1 ns per byte of screen text; ctui-git -51 % instructions) and
+the compositor's clear.
 
 ## Core idea
 
@@ -189,6 +192,106 @@ cells only loses the fast path for those cells, not correctness.
 Where flush's 8.4 ms goes now: ~1.5 the compare, the rest the ~711k
 changed cells (12 ns each: choosing the encoding, the glyph, the bytes).
 
+## s0: whole apps under callgrind (session 219)
+
+Past flush, where a whole app's instructions go: every app's C screens
+(tools/screens/*.c, `build/bin/screens APP OUT BIN`) run with BIN a
+wrapper script (`exec valgrind -q --tool=callgrind --dump-instr=no
+--callgrind-out-file=DIR/APP.%p.cg /path/ctui-APP "$@"`, next to a
+`plugins` symlink: the cases take `CTUI_WM_PLUGIN_PATH` from BIN's
+directory), fixtures from `SCRATCH=DIR zsh tools/screens/fixtures.sh`
+(`chmod -R u+w` before removing them: the read-only folder), then
+`callgrind_annotate DIR/APP.*.cg`. Deterministic counts, so a change is
+compared run for run; the cases' waits held under valgrind's slowdown
+(web's `page` once). Instructions, not time: memcpy is cheap per
+instruction, so a copy reads bigger than it is (the compositor below).
+
+| app | instructions | the UTF-8 path | what else leads |
+|---|---|---|---|
+| git | 28.8 M | **56 %** | the compositor's clear + blit 34 % |
+| mail | 37.9 M | 37 % | ld.so (startup) 15 % |
+| feeds | 5.3 M | 32 % | ld.so 31 % |
+| files | 2.0 M | 36 % | |
+| top | 7.2 M | 33 % | `widget_put` 15 %, `ctui_logf` 4 % |
+| settings | 3.9 M | 17 % | JSON `skip_ws` 9 % |
+| audio | 23.7 M | 9 % | the waveform (`wave_seg` 21 %, summary 15 %), c-µdsp's FFT 21 % |
+| web | 76.0 M | 3 % | **mbedtls decoding the CA bundle: 72 %** (base64 + the parse, at startup) |
+| vms | 52.1 M | 2 % | **ld.so: 65 %** (libvirt's libraries, at startup) |
+
+(the UTF-8 path: `cp_props`, `ctui_utf8_cluster`, `seg_step`,
+`sendable`, `ctui_cell_set_ch`, `ctui_utf8_decode`.) The text apps spend
+a third to a half of everything measuring text. Not on the list: a
+ctui-mus visualiser recorded for flushbench (still open).
+
+## The UTF-8 path as built (session 219)
+
+Every codepoint, ASCII too, went through a binary search over the 980
+property ranges (~10 branchy steps) and the whole UAX #29 state machine.
+Benchmark: `ctui_utf8_width` per line over 0.9 MB of the screens' own
+text (box drawing and half blocks are most of its non-ASCII: `▀` 64k,
+`─` 22k, `│` 11k) and a CJK/emoji/Indic mix, best of 30, gcc -O2.
+
+| variant | screen text | mix | all codepoints |
+|---|---|---|---|
+| v0 binary search + segmentation | 25.0 ns/B | 12.3 | 9.5 ms |
+| two-stage table, byte index -> 3-byte struct | 15.4 | 7.8 | 1.4 |
+| two-stage table, packed 16-bit per codepoint | 12.8 | 6.4 | 1.2 |
+| two-stage table, byte index -> packed 16-bit | 19.0 | 9.4 | 1.4 |
+| packed + printable ASCII then ASCII: alone | 4.4 | 6.0 | |
+| packed + any Other not followed by a joiner: alone | **3.1** | **3.5** | 1.2 |
+
+Block shift swept 6-9: the same speed (everything stays in cache); 7 is
+the packed table's smallest (~55 KB, the ranges were ~12 KB). Taken: the
+packed table and `cluster_lone()` (a codepoint of class Other is a
+cluster of one unless the next is Extend, ZWJ, SpacingMark or zero
+width; nothing else joins after Other). clang -O2: 3.6 / 4.5.
+
+**The verifier** (ctui's tests/utf8_test.c): the old code is the
+reference (`tests/utf8_ref.h`, the ranges now generated into
+`tests/utf8_ref_props.h` beside the table). The table against the ranges
+for every codepoint; the cluster for every codepoint alone and cut
+short; a first and a last codepoint of each class (properties, encoded
+length, replaced or not, each control and variation selector alone)
+next to each class, both ways and cut; runs of three of 40 probes;
+random strings cut at every byte with broken bytes. 0.5 s at -O0.
+Planted bugs fail it (SpacingMark or zero width not checked, one table
+value off); a fourth "bug" passed and turned out equivalent (a C1 control
+after the codepoint is U+FFFD by then, which joins nothing), so its check
+went. `check_widths.py`: every codepoint and 20 716 clusters agree with
+kitty 0.49.2. ASan+UBSan clean, compat_mus clean, screens the same.
+
+End to end (the same screens runs, instructions with startup):
+
+| app | before | after | |
+|---|---|---|---|
+| git | 28.8 M | 14.1 M | -51 % |
+| mail | 37.9 M | 26.0 M | -31 % |
+| feeds | 5.33 M | 3.75 M | -30 % |
+| files | 2.02 M | 1.45 M | -28 % |
+| top | 7.22 M | 5.72 M | -21 % |
+| settings | 3.88 M | 3.35 M | -14 % |
+| web, audio, vms | | | -2 % |
+
+**The compositor** (`ctui_compositor_clear`, then `ctui_compositor_blit`
+copying the frame into the screen): 34 % of git's instructions, but in
+time small -- 240x60 clear 6.0 us, blit 3.2 us; 400x100 16.7 / 10.1 us.
+The clear now writes one blank row whole and memcpys it down (2.2 / 6.6
+us); whole blanks also zero the fields a mode doesn't use, so an
+unchanged cell stays bytewise equal for s3's row memcmp. Writing a whole
+cell per cell measured the same as field by field (6.0): the copy is
+what's faster. The blit is left: avoiding it means the widgets drawing
+into the screen's own cells (their slices point into the compositor),
+for ~3 us a frame.
+
+What leads now: git -- the blit's memcpy 22 %, the clear 12 % (before
+the row copy), `widget_put` 11 %, `ctui_utf8_cluster` 10 %; top --
+`widget_put` 19 %, `ctui_cell_set_ch` 8 %, `ctui_logf` 5 % (masked
+calls, nothing formatted: per putc an E_DBG call that pays the varargs
+prologue before its level check returns -- a check inline at the call,
+a macro, would make them free). Outside
+the frame: ctui-web's startup decoding the whole system CA bundle and
+ctui-vms's dynamic linking.
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
@@ -248,11 +351,12 @@ Satellites:
 ## Steps
 
 - **s0** measure (flush's part done in session 218 with flushbench:
-  bytes, time, the compare alone; the compositor, utf8 and a ctui-mus
-  visualiser not yet): `ctui_profile_*` spans around flush (compare / format /
-  write), `ctui_utf8_cluster`, the compositor; `memprobe.py bench
-  widgets` plus a ctui-mus visualiser; record ns and bytes per frame.
-  The formatter's worst case is measured (above).
+  bytes, time, the compare alone; the whole apps under callgrind in
+  session 219, see "s0: whole apps"; a ctui-mus visualiser recorded as
+  flushbench's corpus not yet). Out of it in 219: the UTF-8 path and the
+  compositor's clear, **built** (see "The UTF-8 path as built"). Next by
+  the profile: `widget_put` / `ctui_cell_set_ch`, masked log calls
+  (their varargs prologue); ctui-web's CA bundle and ctui-vms's linking at startup.
 - **s1** the hand formatter in ctui's flush (ctui work: `../ctui`, its
   tests, PROGRESS.md; screens unchanged byte for byte, `compat_mus.sh`).
   **Built** (session 218, see "s1 as built").

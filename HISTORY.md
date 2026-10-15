@@ -1914,6 +1914,34 @@ Estimate: a session each.
 
 ## Session log
 
+Session 219 (2026-10-15): **search-based optimization: s0 over the
+whole apps, then the UTF-8 path and the compositor's clear**
+(notes/self-improving.md "s0: whole apps", "The UTF-8 path as built").
+Every app's C screens under callgrind (a wrapper script as BIN): the
+text apps spent a third to a half of their instructions measuring text
+(ctui-git 56 %) -- every codepoint, ASCII too, through a binary search
+over 980 ranges and the whole UAX #29 machine. In ctui (b5cf88e,
+b1221a4): the properties from a two-stage table (the generator
+writes it, block shift swept 6-9, packed 16-bit values beat a byte index
+into the 30 distinct ones) and `cluster_lone()` ahead of the
+segmentation (an Other codepoint no joiner follows is a cluster of one):
+`ctui_utf8_width` 25.0 -> 3.1 ns per byte of screen text, whole screens
+runs ctui-git -51 %, mail -31 %, feeds -30 %, files -28 %, top -21 %.
+The verifier keeps the old code as reference (tests/utf8_ref.h, the
+ranges generated beside the table): the table for every codepoint,
+every codepoint alone, each class next to each class, random strings;
+planted bugs fail it, one "bug" passed and was a redundant check
+(removed); check_widths.py agrees with kitty on everything. The
+compositor's clear: a blank row copied down (240x60 6.0 -> 2.2 us),
+whole blanks keeping unchanged cells bytewise equal for flush's row
+compare; in time the compositor was small (callgrind's counts overstate
+memcpy). Found and noted, not done: ctui-web's startup decoding the
+whole CA bundle (72 % of its instructions), ctui-vms's dynamic linking
+(65 %), masked E_DBG log calls paying their varargs prologue (top 5 %).
+ctui's suites 1131/1131 (utf8/screen/widget/textview/harness under
+ASan+UBSan too), ctui-wm's 6212 against ../ctui, compat_mus identical,
+screens the same but live data.
+
 Session 218 (2026-10-15): **search-based optimization, s1-s3, in
 ctui's flush** (notes/self-improving.md, written in session 217 and
 committed now). s1 (ctui 5c14611): the escapes by hand -- literals

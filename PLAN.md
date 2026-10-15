@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-15, session 218)
+## State (2026-10-15, session 219)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -150,7 +150,10 @@ snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
 compared by memcmp first; on ctui-wm's recorded screens flush 20.8 ->
 8.4 ms and 1.47 -> 0.60 MB, every frame the same cells in a VT and in
 kitty's own parser (ctui's new `CTUI_PTY_RECORD`, flushbench,
-check_flush_kitty.py).
+check_flush_kitty.py). Session 219: the whole apps under callgrind,
+then ctui's UTF-8 path (a two-stage property table, a lone-codepoint
+fast path: 25 -> 3.1 ns per byte of screen text, ctui-git -51 %
+instructions) and the compositor's clear (a row copied down); ctui b5cf88e, b1221a4.
 
 ## Next
 
@@ -226,12 +229,16 @@ of tasks of its own, talked through first. Cider runs here (4.0.9.1); the token
 Commands against the real Cider play audio: only with the user.
 
 **Search-based optimization** (notes/self-improving.md): s1-s3 built
-(session 218, ctui 46bd156). Next by its steps: the rest of s0 (the
-compositor, utf8, a ctui-mus visualiser recorded as flushbench's corpus),
-s4 in c-µdsp (a ULP checker beside `make bench`, sweeps per kernel;
-commit/push there only when asked), s5 judged after. Found on the way:
-kitty's parser costs the same for s1's bytes and s2's (per cell, not
-per byte).
+(session 218, ctui 46bd156). Session 219: s0 over the whole apps
+(callgrind on the C screens), the UTF-8 path and the compositor's clear
+built (ctui b5cf88e, b1221a4). Next by the profile:
+`widget_put` / `ctui_cell_set_ch`, masked log calls' varargs prologue;
+outside the frame ctui-web's startup decoding the whole CA bundle (72 %
+of its instructions) and ctui-vms's dynamic linking (65 %); a ctui-mus
+visualiser recorded as flushbench's corpus; s4 in c-µdsp (a ULP checker
+beside `make bench`, sweeps per kernel; commit/push there only when
+asked), s5 judged after. Found on the way: kitty's parser costs the same
+for s1's bytes and s2's (per cell, not per byte).
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl
