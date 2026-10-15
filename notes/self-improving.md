@@ -451,6 +451,38 @@ ctui-top's screens run: 5.06 -> 4.15 M instructions (-18 %), its screens
 identical to the old build's run back to back (the `/` usage line is
 live statfs and drifts between runs).
 
+## ctui-vms's startup measured (session 220)
+
+| | time |
+|---|---|
+| `ctui-vms --help` (whole process) | 7.8 ms (ctui-git 0.95, ctui-top 0.63, `/bin/true` 0.36) |
+| first byte in a pty, `-c test:///default` | 8.2 ms; the list at 9.8 ms |
+| first byte, qemu:///system, virtqemud warm | 8.8 ms; the list at 16.0 ms |
+| a cold virtqemud (socket activation): systemd alone | 17 ms, before the daemon's own setup |
+
+(medians of 20-200 runs; first byte and list from fork, in a pty.)
+
+Where `--help`'s time goes: callgrind 39.1 M instructions, 37.3 M of them
+in ld.so -- symbol lookups. `LD_DEBUG=statistics` reports only ~2.6 M
+cycles and undercounts; the wall time agrees with callgrind. 58 libraries
+(libvirt's graph: gnutls, curl, ssh, krb5, ICU, glib/gio, systemd,
+libstdc++ ...), 21k relocations, and every one of them is linked
+`BIND_NOW` (Arch's default), so all of them are bound at start, each
+lookup walking up to 58 objects' hash tables. Bindings by object:
+libvirt 4437, libstdc++ 2653, gnutls 1204, gio 1006, leancrypto 958,
+libxml2 923 ... Nothing in our link line changes that: `--as-needed`
+leaves libvirt's own NEEDED, lazy binding is off in the libraries
+themselves, prelink is gone.
+
+The one lever: libvirt dlopen'd after the first frame. `apps/vms/virt.c`
+is already the boundary (132 of the app's libvirt calls, 88 functions;
+virtev.c one, plus libxml2 for the XML), so a `plugins/virt.so` behind
+virt.h's API is a contained refactor. What it would buy: the frame (the
+header, "connecting") ~6 ms sooner; the list no sooner, since loading
+and connecting are still in series before it. 16 ms to the list is
+already about one 60 Hz frame, under opening a kitty window and well
+under a cold virtqemud.
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
@@ -517,8 +549,8 @@ Satellites:
   ctui-web's CA bundle, masked log calls and the puts run **built** (see
   "The CA bundle", "Masked logs and the puts run"; ctui 5a0f580,
   000662d). Single putcs **built** in 220 (see "Single putcs as built").
-  Next: ctui-vms's startup (measure first), then a ctui-mus visualiser
-  for flushbench.
+  ctui-vms's startup measured in 220 (see "ctui-vms's startup measured").
+  Next: a ctui-mus visualiser for flushbench.
 - **s1** the hand formatter in ctui's flush (ctui work: `../ctui`, its
   tests, PROGRESS.md; screens unchanged byte for byte, `compat_mus.sh`).
   **Built** (session 218, see "s1 as built").

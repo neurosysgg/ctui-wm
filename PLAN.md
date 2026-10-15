@@ -161,7 +161,8 @@ evaluating nothing and puts writing ASCII runs straight in (ctui
 instructions over the session.
 Session 220: single putcs (ctui-top's boxes and graphs) through an
 inline narrow-glyph fast path, the style by value: a putc frame 108 ->
-58 us, ctui-top's screens -18 % instructions (in ../ctui, uncommitted).
+58 us, ctui-top's screens -18 % instructions (ctui 0f401b9). ctui-vms's
+startup measured, not worth a lazy libvirt.
 
 ## Next
 
@@ -241,16 +242,12 @@ Commands against the real Cider play audio: only with the user.
 (callgrind on the C screens), the UTF-8 path and the compositor's clear
 built (ctui b5cf88e, b1221a4); the CA bundle (plugins/net),
 masked log calls and the puts run built too (ctui 5a0f580, 000662d;
-bumped). Session 220: single putcs built in ../ctui, **not committed
-yet** (notes/self-improving.md "Single putcs as built": an inline
-narrow-glyph fast path in `widget_put`, the style by value -- a failed
-store-to-load forward was the real cost; a putc frame 108 -> 58 us,
-ctui-top's screens -18 % instructions). To finish: ctui commit + push,
-bump the submodule, commit here. **Next**: ctui-vms's dynamic linking
--- 65 % of its screens instructions, but in time ~1 ms a start (58
-libraries, 21k relocations, `LD_DEBUG=statistics`): measure whether
-loading libvirt lazily (a plugin, dlopen'd on first use) is worth it
-before building anything. Then: a ctui-mus
+bumped). Session 220: single putcs built (ctui e473698; notes/self-improving.md
+"Single putcs as built": an inline narrow-glyph fast path, the style by
+value -- a failed store-to-load forward was the real cost; a putc frame
+108 -> 58 us); ctui-vms's startup measured and left (ld.so ~6 ms of a
+16 ms start, a lazy libvirt would only move the first frame; "ctui-vms's
+startup measured"). **Next**: a ctui-mus
 visualiser recorded as flushbench's corpus; s4 in c-µdsp (a ULP checker
 beside `make bench`, sweeps per kernel; commit/push there only when
 asked), s5 judged after. Found on the way: kitty's parser costs the same

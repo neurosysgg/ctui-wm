@@ -1936,8 +1936,15 @@ glyphs, edges, outside, a group member, the last 2000 at E_DBG; the
 inline ranges checked against the table for every codepoint; five
 planted bugs fail it. ctui's suites 1134/1134, ctui-wm's 6216 against
 ../ctui, every app's screens the same as HEAD's (kitty ones too),
-compat_mus identical. Not committed (the user hasn't
-asked). Next: ctui-vms's startup, measured first.
+compat_mus identical. Committed on the user's word: ctui e473698,
+0f401b9 (pushed), bumped here (bf771b6), installed. Then ctui-vms's
+startup measured (notes/self-improving.md "ctui-vms's startup
+measured"): the list at 16 ms on a warm virtqemud, ~6-7 ms of it ld.so
+binding libvirt's 58-library graph (21k relocations, every library
+BIND_NOW; callgrind 37 of `--help`'s 39 M instructions; LD_DEBUG's
+statistics undercount). The only lever, libvirt dlopen'd after the first
+frame, would show the frame ~6 ms sooner and the list no sooner: the
+user's call, not built.
 
 Session 219 (2026-10-15): **search-based optimization: s0 over the
 whole apps, then the UTF-8 path and the compositor's clear**
