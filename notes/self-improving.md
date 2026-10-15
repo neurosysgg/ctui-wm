@@ -5,7 +5,8 @@ superoptimization) applied to ctui and its satellites. Moved here from
 the untracked `../ctui/ctui-self-improving-code.md` (its `.gitignore`'s
 `ctui-*`, meant for the binaries, hid it), corrected against the code in
 session 217. Steps s0-s5; s0's first measurement (the formatter) taken,
-s1 and s2 built in session 218 (ctui 5c14611, f475e2e; the tools a98c5d9).
+s1-s3 built in session 218 (ctui 5c14611, f475e2e, 46bd156; the tools
+a98c5d9): flush on real frames 20.8 -> 8.4 ms and 1.47 -> 0.60 MB.
 
 ## Core idea
 
@@ -160,6 +161,34 @@ Left out: ECH (erased cells lose underline/strike: a space with them
 looks different, and the cursor stays), a space's invisible fg (would
 change the cells kitty holds; the checks compare them exactly).
 
+## s3 as built (session 218)
+
+s0's question for the compare, answered with flushbench's "unchanged"
+column (each recorded frame flushed again against itself: the compare
+alone, nothing written): **13.6 of flush's 18.6 ms** on the corpus.
+No canonical cells were needed: equal bytes are certainly the same cell,
+and the shadow buffer is a memcpy of the last frame's cells, so unchanged
+cells mostly are bytewise equal; a byte mismatch falls back to the
+per-mode compare (exact, so nothing to verify beyond the old tests plus
+one: unused fields and the padding changed write nothing -- it fails on
+a bytes-only compare). The sweep (gcc -O2, best of 40, two rounds):
+
+| variant | flush | the compare alone | synthetic worst / text |
+|---|---|---|---|
+| v0 per-mode compare | 18.6 ms | 13.6 ms | 0.168 / 0.127 ms |
+| v1 16 bytes first, per cell | 10.6 | 4.8 | 0.153 / 0.128 |
+| v2 rows by memcmp, then v1 | **8.4** | **1.45** | 0.156 / 0.129 |
+| v3 rows by memcmp only | 9.7 | 1.5 | 0.172 / 0.128 |
+
+v2 taken (ctui 46bd156), the sink path's compare too (one memcmp of the
+frame). glibc's memcmp is vectorised already: a hand SIMD compare isn't
+worth a sweep of its own now. The corpus's cells come from the VT, whose
+unused fields are consistent; an app leaving stale channels in BASIC
+cells only loses the fast path for those cells, not correctness.
+
+Where flush's 8.4 ms goes now: ~1.5 the compare, the rest the ~711k
+changed cells (12 ns each: choosing the encoding, the glyph, the bytes).
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
@@ -218,7 +247,9 @@ Satellites:
 
 ## Steps
 
-- **s0** measure: `ctui_profile_*` spans around flush (compare / format /
+- **s0** measure (flush's part done in session 218 with flushbench:
+  bytes, time, the compare alone; the compositor, utf8 and a ctui-mus
+  visualiser not yet): `ctui_profile_*` spans around flush (compare / format /
   write), `ctui_utf8_cluster`, the compositor; `memprobe.py bench
   widgets` plus a ctui-mus visualiser; record ns and bytes per frame.
   The formatter's worst case is measured (above).
@@ -229,6 +260,7 @@ Satellites:
   the harness's VT parser; bytes per frame before/after. **Built**
   (session 218, see "s2 as built"; ECH left out).
 - **s3** canonical cells + a swept wide compare, if s0 shows the compare.
+  **Built** without canonical cells (session 218, see "s3 as built").
 - **s4** c-µdsp: a ULP checker next to `make bench`, sweeps per kernel.
 - **s5** per kernel: is LLM/evolutionary or STOKE-style search worth it
   over what the sweeps found.

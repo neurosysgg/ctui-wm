@@ -1914,6 +1914,32 @@ Estimate: a session each.
 
 ## Session log
 
+Session 218 (2026-10-15): **search-based optimization, s1-s3, in
+ctui's flush** (notes/self-improving.md, written in session 217 and
+committed now). s1 (ctui 5c14611): the escapes by hand -- literals
+memcpy'd, 0..255 from a 4-byte digit table (swept against branches:
+-40 % on the worst case) -- a 240x60 worst-case frame 1.22 -> 0.12 ms,
+the bytes identical (a reference test keeps the old snprintf loop). For
+s2 a verifier on real frames first (ctui a98c5d9): the pty harness
+records apps' output under `CTUI_PTY_RECORD`, `make flushbench` replays
+a recording frame by frame through flush into a second VT (the same
+cells, bytes, time), `tools/check_flush_kitty.py` compares in kitty's
+own Screen; the corpus is this repo's C screens (90 runs, 1933 frames;
+`CTUI_PTY_RECORD=DIR tools/screens.py --just --no-kitty`). s2 (ctui
+f475e2e): the shortest cursor move (the pending wrap, CR LF, unchanged
+cells written again, CUF, CUP), SGR deltas (off codes 22/23/24/29), REP
+for runs -- 1.47 -> 0.60 MB, REP alone half; the harness VT learned
+REP. kitty's parser takes the same time on both (17.0 vs 17.5 ms): its
+cost is per cell, so the study's guess that its parsing outweighs
+ctui's formatting didn't hold. s3 (ctui 46bd156): the compare was 13.6
+of flush's 18.6 ms; rows by memcmp, equal bytes settling a cell, the
+per-mode compare only on a mismatch (swept four ways): flush 18.6 ->
+8.4 ms, no canonical cells needed. Every step: planted bugs fail the
+tests, screens.py same against HEAD (the kitty screenshots too),
+compat_mus identical, make check clean. The user asked whether the
+screens scripts had moved to C: the cases did (session 205), screens.py
+stays the driver.
+
 Session 216 (2026-10-15): **the DAW's d1, realtime** (ctui-daw's
 HISTORY.md session 2; ctui-daw's notes/daw.md "d1 built"). The tempo map
 (segments of exact rationals, a meter each); the score shared by the

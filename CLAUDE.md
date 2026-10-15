@@ -78,7 +78,10 @@ t0-t4 built, session 205: ctui's `tools/harness/`, `tools/screens/*.c`,
 `build/bin/screens`), `self-improving.md` search-based optimization
 (a verifier loop, sweeps before LLM/evolutionary variants; ctui's flush
 first: snprintf -> a hand formatter measured ~18x on escapes, fewer
-bytes; c-µdsp's kernels; s0-s5, nothing built, session 217).
+bytes; c-µdsp's kernels; s0-s5, session 217; s1-s3 built in 218: the
+formatter, fewer bytes, the compare -- flush 20.8 -> 8.4 ms on recorded
+screens, checked by ctui's `CTUI_PTY_RECORD` + flushbench +
+check_flush_kitty.py).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
