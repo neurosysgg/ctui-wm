@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 225 (2026-10-16): **DAW d2f, the effects and sidechains**
+(ctui-daw's notes/daw.md "d2f built", ctui-daw's HISTORY.md session 7), on the
+user's calls. In ../c-µdsp (uncommitted): eq.c, dyn.c, line.c, fdn.c and
+shape.c's curves, with suites, ulp.c and bench.c rows (a ramp on the EQ's
+coefficients after the first glide zippered). In ../ctui-daw
+(uncommitted; built with UDSP_DIR=../c-µdsp until the bump): EQ Eight,
+Compressor, Gate, Limiter, Delay, Chorus, Saturator, Reverb; the device
+ABI's buses after VST3's (checked against the SDK's headers) and
+sidechain routes in the model, the plan building keyed tracks ahead of
+their devices; the screen adding (`a`), removing (`x`) and keying (`k`,
+`K`) effects. tests/fx_test.c (43), plan_test and ui_test cases; every
+suite under SAN, TSAN, AVX2 and clang; the screen through ctui's C
+harness. Tried by the user ("confirmed working") and committed:
+c-µdsp 73a35cd (not pushed), ctui-daw 467f985. Next session: d2g
+(macros, presets, MIDI learn).
+
 Session 224 (2026-10-16): **ctui-daw's keys' help** (ctui-daw's
 HISTORY.md session 5), ctui-mus's `?`: a popup over the screen listing
 the keys by section in two columns (one when it fits the height),

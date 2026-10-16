@@ -54,7 +54,9 @@ in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6; session
 `~/Projects/ctui-daw` and c-µdsp's synthesis half; d1, realtime, in
 216; d2b, the screen (ctui's KNOB, fader and key releases), and d2c,
 MIDI in through PipeWire, in 222; d2d, the synth, in 223; the keys' help, `?`, and d2e -- the sampler,
-SFZ, streaming, the drum rack, the browser -- in 224), `decorations.md` the river WM's window frames drawn
+SFZ, streaming, the drum rack, the browser -- in 224; d2f, the effects
+(EQ Eight, dynamics, delay, chorus, saturator, an FDN reverb) and
+sidechains through VST3-like buses, in 225), `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
 (`ctui-top`: /proc + /sys collectors, NVML for the GPU, the look's

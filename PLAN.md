@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-16, session 224)
+## State (2026-10-16, session 225)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -160,7 +160,11 @@ ctui-daw's `?` help, then d2e: the sampler (SFZ, folders by name with
 YIN's roots, streaming from disk), the drum rack, the browser pane --
 on ctui-mus's decoders and c-µdsp's new cubic resampler and YIN
 (notes/daw.md "d2e built"; ctui-daw aeab024, c-µdsp a1951ac pushed).
-Next session: d2f (the effects): ctui-daw's PLAN.md has the brief.
+Session 225: d2f, the effects (notes/daw.md "d2f built"): EQ Eight,
+compressor / gate / limiter, delay, chorus, saturator, an FDN reverb;
+sidechains through device buses after VST3's; the screen adds, removes
+and keys effects. Confirmed by the user; committed (c-µdsp 73a35cd,
+ctui-daw 467f985). Next session: d2g (macros, presets, MIDI learn).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
