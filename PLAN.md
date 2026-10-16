@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-15, session 221)
+## State (2026-10-16, session 222)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -142,8 +142,16 @@ live to the offline render's bits, edits swapped in mid-play included.
 Then d2a on the user's calls (the screen early, own code only, the synth
 first, the API close to VST): the device ABI shaped after VST3's
 processor, the parameter model, devices smoothing their own parameters
-(c-µdsp's new smooth.h, uncommitted), a live parameter command. d2b
-(the screen: KNOB in ctui, the device chain) next, in ctui-daw's PLAN.md.
+(c-µdsp's new smooth.h, uncommitted), a live parameter command.
+Session 222: d2b, the screen (ctui-daw's notes/daw.md "d2b built"; ctui 6794322 /
+4d89722, ctui-daw a7c95ab): ctui's KNOB (the user's pick: cap + arc), the
+slider upright as a fader, kitty's key events (releases, repeats, the
+key's US-layout place); `ctui-daw [SONG]` shows the tracks, the chain
+as knobs, racks Ableton's way, the track's mixer, the computer keyboard
+played by place. Then d2c, MIDI in (the user's MPK Mini Mk II): a
+PipeWire MIDI port linking itself to the system's keyboards, notes at
+their frames into the selected track, sustain. d2d (the synth) next, in
+ctui-daw's PLAN.md (a fresh session, the user's call).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

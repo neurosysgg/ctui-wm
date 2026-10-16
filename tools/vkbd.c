@@ -3,6 +3,8 @@
  *   super+shift+Left   a chord: its modifiers down, the key pressed and
  *                      released, the modifiers up (xkb keysym names)
  *   hold:alt           modifiers down until the end (or "--")
+ *   down:s, up:s       a key pressed, let go (a held note: down:a
+ *                      sleep:800 up:a)
  *   sleep:MS           a pause
  *   -- CMD...          runs CMD with what's held down, then lets go
  *                      (`vkbd hold:super -- vptr ...`: a Super+drag)
@@ -145,8 +147,9 @@ static int parse(const char *spec, xkb_keycode_t *mods, int *n,
 
 int main(int argc, char **argv) {
   if (argc < 2) {
-    fprintf(stderr, "usage: vkbd [CHORD | hold:MODS | sleep:MS]... "
-                    "[-- CMD...]\n");
+    fprintf(stderr,
+            "usage: vkbd [CHORD | hold:MODS | down:KEY | up:KEY | sleep:MS]... "
+            "[-- CMD...]\n");
     return 2;
   }
   dpy = wl_display_connect(NULL);
@@ -200,6 +203,13 @@ int main(int argc, char **argv) {
       break;
     } else if (!strncmp(argv[i], "sleep:", 6)) {
       nap(atoi(argv[i] + 6));
+    } else if (!strncmp(argv[i], "down:", 5) || !strncmp(argv[i], "up:", 3)) {
+      int down = argv[i][0] == 'd';
+      if (parse(argv[i] + (down ? 5 : 3), mods, &n, &code, 1) != 0 || n) {
+        rc = 2;
+        break;
+      }
+      key(code, down);
     } else if (!strncmp(argv[i], "hold:", 5)) {
       if (parse(argv[i] + 5, mods, &n, &code, 0) != 0) {
         rc = 2;

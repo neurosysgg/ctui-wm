@@ -1914,6 +1914,34 @@ Estimate: a session each.
 
 ## Session log
 
+Session 222 (2026-10-16): the last batch committed on the user's word
+(c-µdsp 3fa6e10: the SVF and r128 two channels at a time; ctui-wm
+b7cc46e), then pushed and bumped: c-µdsp pushed (4 commits), its
+consumers on 3fa6e10 -- ctui-daw d4741a9, ctui-mus 01d9292 (pushed),
+ctui-wm 12a945b (c-udsp; viz_test and the suites clean). Then **DAW
+d2b, the screen** (ctui-daw's notes/daw.md "d2b built", ctui-daw's HISTORY.md
+session 3). In ../ctui: `CTUI_LOOK_CTL_KNOB` (the user's pick of three:
+cap + arc) and the slider upright when taller than wide; kitty's key
+events (`ctui_kitty_keys_enable_events()`, `CTUI_KEYRELEASE_EVENT`,
+`repeat`, `base`: the user's German layout plays by place); look_test
+and input_test pin them (ctui 1160 + the new). In ctui-daw:
+`src/ui/` (keys, layout: no ctui, tests/ui_test.c) and
+`src/ui/screen/` (the screen), `ctui-daw [SONG.utrk]` with a starter
+project. tools/vkbd: `down:KEY` / `up:KEY` (a held key and its release,
+for kitty's key events). Checked in kitty in a headless sway by
+screenshots, a release end to end through the virtual keyboard, the
+binary under ASan; ctui-wm's suites and ctui-mus's compat run against
+../ctui. The user tried it ("everything works"), plugged in their MIDI
+keyboard (an MPK Mini Mk II) and asked to carry on: **d2c, MIDI in**
+(ctui-daw's notes/daw.md "d2c built"): a PipeWire MIDI filter linking itself to
+the keyboards, live notes at their frames into the selected track,
+sustain, MIDI 1.0 and UMP; tests/midi_test.c, live_test.c, a private
+PipeWire case with a keyboard of the test's own (`make test-pw`, under
+ASan and TSan too). The user confirmed it and said commit and push:
+ctui 6794322 (KNOB, fader) and 4d89722 (key events), pushed; ctui-daw
+a7c95ab (d2b + d2c, vendor/ctui bumped; no remote); here the ctui
+pointer, tools/vkbd and these docs. d2d (the synth) in a fresh session.
+
 Session 221 (2026-10-15): **s4, c-µdsp's ULP checker and sweeps**
 (notes/self-improving.md "s4 as built"). In ../c-µdsp: `bench/ulp.c`
 holds every kernel to a double reference over a corpus of ten signals,

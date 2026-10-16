@@ -52,7 +52,8 @@ bridge's rules from a measured prototype; r0-r4, nothing built),
 in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6; session
 215: the user's calls, Ableton's groups / racks / macros, d0 built --
 `~/Projects/ctui-daw` and c-µdsp's synthesis half; d1, realtime, in
-216), `decorations.md` the river WM's window frames drawn
+216; d2b, the screen (ctui's KNOB, fader and key releases), and d2c,
+MIDI in through PipeWire, in 222), `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
 (`ctui-top`: /proc + /sys collectors, NVML for the GPU, the look's
@@ -248,7 +249,8 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   compositor's virtual pointer (sway, river), `vptr W H click x y [n]`
   clicks n times (2: a double click). Keys: `make tools/vkbd`,
   `vkbd super+f alt+F3 hold:alt Tab sleep:900 -- CMD` (chords, held
-  modifiers, CMD run while they're held; a popup it opened closes when
+  modifiers, CMD run while they're held; `down:a sleep:800 up:a` a key
+  held, its release too: kitty's key events; a popup it opened closes when
   vkbd exits -- its keyboard going is a focus loss).
   tools/screens/wm-kitty.sh drives the WM in a headless river with both. For the user's setup nest
   river in the headless sway (`WLR_BACKENDS=wayland river -c "ctui-wm -c
