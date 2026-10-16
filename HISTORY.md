@@ -1914,6 +1914,16 @@ Estimate: a session each.
 
 ## Session log
 
+Session 224 (2026-10-16): **ctui-daw's keys' help** (ctui-daw's
+HISTORY.md session 5), ctui-mus's `?`: a popup over the screen listing
+the keys by section in two columns (one when it fits the height),
+scrolled when even two don't fit, closed by `?`, Esc or a click.
+ctui-daw's src/ui/help.c (headless, in ui_test: the lines, the split
+evening the columns, the box, the scroll) and screen.c's drawing; the
+bottom row down to "? help". ctui-mus's modal stays its own (its menu
+proxy, keymap and look frame; promoting it waits for a third app).
+Checked through ctui's C harness. Next: d2e.
+
 Session 223 (2026-10-16): **DAW d2d, the synth** (ctui-daw's notes/daw.md "d2d
 built", ctui-daw's HISTORY.md session 4). In ../c-µdsp (uncommitted):
 udsp_exp2 / udsp_note_inc, udsp_osc_render_pm (FM), UDSP_LFO, UDSP_ADSR,

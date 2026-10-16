@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-16, session 223)
+## State (2026-10-16, session 224)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -155,9 +155,9 @@ synth (notes/daw.md "d2d built"; ctui-daw d5e0099, c-µdsp d1140c3):
 `daw.synth` -- 16 voices / mono / legato, glide, 2-op FM, a ZDF filter,
 two envelopes, two LFOs (tempo sync), a modulation matrix, bend / mod
 wheel / pressure as its parameters (VST3's IMidiMapping); c-µdsp's lfo,
-adsr, zdf, FM and udsp_exp2. Played and liked by the user. Next a help
-menu ala ctui-mus, then d2e (the sampler, the drum rack): ctui-daw's
-PLAN.md.
+adsr, zdf, FM and udsp_exp2. Played and liked by the user. Session 224:
+ctui-daw's `?` help (ctui-mus's: the keys by section, two columns).
+Next d2e (the sampler, the drum rack): ctui-daw's PLAN.md.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
