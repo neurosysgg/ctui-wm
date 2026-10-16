@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-16, session 225)
+## State (2026-10-16, session 226)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -164,7 +164,12 @@ Session 225: d2f, the effects (notes/daw.md "d2f built"): EQ Eight,
 compressor / gate / limiter, delay, chorus, saturator, an FDN reverb;
 sidechains through device buses after VST3's; the screen adds, removes
 and keys effects. Confirmed by the user; committed (c-µdsp 73a35cd,
-ctui-daw 467f985). Next session: d2g (macros, presets, MIDI learn).
+ctui-daw 467f985). Session 226: d2g (notes/daw.md "d2g built"): macros
+on racks (nested, onto the selector), MIDI learn (CCs, 14-bit pairs,
+notes; consumed before the instruments), presets of devices and racks
+as JSON by parameter id, a device grouped into a rack; committed
+(ctui-daw 65ccf75). Next session: d3 (the Arrangement view, the project
+file, undo, .dawproject import).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 226 (2026-10-16): **DAW d2g, macros, MIDI learn and presets**
+(ctui-daw's notes/daw.md "d2g planned" / "d2g built", ctui-daw's HISTORY.md
+session 8). The user's calls asked first (all four the recommended
+ones: macros on racks only, presets as JSON by parameter id, device
+and rack presets, learn on any knob from CCs and notes). In
+../ctui-daw (uncommitted): the racks' eight macros and their mappings,
+learned controllers in the project, control.c's shared arithmetic, the
+plan's tables (a macro fanning out on the realtime side, a learned
+controller consumed before the instruments), the UI mirroring the same
+events; presets over ctui's JSON (the suites link ctui as an archive);
+grouping a device into a rack; the screen's keys (`g`, `1`-`8`, `l`,
+`r`, `w`, the browser's Presets). A NULL qsort in daw_folder_load fixed
+on the way (UBSan). tests/control_test.c (27), preset_test.c (19),
+ui_test (153); every suite under SAN, TSAN, AVX2 and clang; the screen
+through ctui's C harness. Committed on the user's word: ctui-daw
+65ccf75 (MIDI learn not yet played from their keyboard); c-µdsp
+untouched (73a35cd still unpushed). Next session: d3.
+
 Session 225 (2026-10-16): **DAW d2f, the effects and sidechains**
 (ctui-daw's notes/daw.md "d2f built", ctui-daw's HISTORY.md session 7), on the
 user's calls. In ../c-µdsp (uncommitted): eq.c, dyn.c, line.c, fdn.c and
