@@ -159,7 +159,7 @@ adsr, zdf, FM and udsp_exp2. Played and liked by the user. Session 224:
 ctui-daw's `?` help, then d2e: the sampler (SFZ, folders by name with
 YIN's roots, streaming from disk), the drum rack, the browser pane --
 on ctui-mus's decoders and c-µdsp's new cubic resampler and YIN
-(notes/daw.md "d2e built"; ctui-daw aeab024, c-µdsp a1951ac unpushed).
+(notes/daw.md "d2e built"; ctui-daw aeab024, c-µdsp a1951ac pushed).
 Next session: d2f (the effects): ctui-daw's PLAN.md has the brief.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of

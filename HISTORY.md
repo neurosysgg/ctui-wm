@@ -1935,7 +1935,8 @@ disk (slots and rings, DAW_SETUP.host, the device's fini; streamed
 renders the same bits as whole), the drum rack (play notes, chokes),
 the browser pane with previews and the pad grid. 16 suites under SAN,
 TSAN, AVX2, clang. Tried by the user ("confirmed working") and
-committed: c-µdsp a1951ac (not pushed), ctui-daw aeab024. Next session:
+committed: c-µdsp a1951ac (pushed), ctui-daw aeab024. The user's
+calls for d2f taken down (ctui-daw's notes/daw.md "d2e built"). Next session:
 d2f, the effects (ctui-daw's PLAN.md has the brief).
 
 Session 223 (2026-10-16): **DAW d2d, the synth** (ctui-daw's notes/daw.md "d2d
