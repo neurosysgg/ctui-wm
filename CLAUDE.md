@@ -53,7 +53,8 @@ in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6; session
 215: the user's calls, Ableton's groups / racks / macros, d0 built --
 `~/Projects/ctui-daw` and c-µdsp's synthesis half; d1, realtime, in
 216; d2b, the screen (ctui's KNOB, fader and key releases), and d2c,
-MIDI in through PipeWire, in 222; d2d, the synth, in 223; the keys' help, `?`, in 224), `decorations.md` the river WM's window frames drawn
+MIDI in through PipeWire, in 222; d2d, the synth, in 223; the keys' help, `?`, and d2e -- the sampler,
+SFZ, streaming, the drum rack, the browser -- in 224), `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
 (`ctui-top`: /proc + /sys collectors, NVML for the GPU, the look's

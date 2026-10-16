@@ -1922,7 +1922,21 @@ ctui-daw's src/ui/help.c (headless, in ui_test: the lines, the split
 evening the columns, the box, the scroll) and screen.c's drawing; the
 bottom row down to "? help". ctui-mus's modal stays its own (its menu
 proxy, keymap and look frame; promoting it waits for a third app).
-Checked through ctui's C harness. Next: d2e.
+Checked through ctui's C harness. Committed (ctui-daw 30aa990, ctui-wm
+93f2f1f). Then **DAW d2e, the sampler and the drum rack** (ctui-daw's notes/daw.md
+"d2e planned" with the user's calls -- SFZ and folders, streaming now,
+ctui-mus's decoders, a browser -- and "d2e built"; ctui-daw's
+HISTORY.md session 6): ctui-mus's decoders lifted into ctui-daw (+ the
+smpl chunk, Vorbis in WAV for FL Studio's packs), c-µdsp's cubic
+resampler and YIN (uncommitted there), `daw.sampler`, the SFZ parser
+(its first fuzz case: a hang and an include blow-up found and fixed)
+and the folder mapper (checked on the user's FL packs), streaming from
+disk (slots and rings, DAW_SETUP.host, the device's fini; streamed
+renders the same bits as whole), the drum rack (play notes, chokes),
+the browser pane with previews and the pad grid. 16 suites under SAN,
+TSAN, AVX2, clang. Tried by the user ("confirmed working") and
+committed: c-µdsp a1951ac (not pushed), ctui-daw aeab024. Next session:
+d2f, the effects (ctui-daw's PLAN.md has the brief).
 
 Session 223 (2026-10-16): **DAW d2d, the synth** (ctui-daw's notes/daw.md "d2d
 built", ctui-daw's HISTORY.md session 4). In ../c-µdsp (uncommitted):
