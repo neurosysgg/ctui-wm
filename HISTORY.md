@@ -1914,6 +1914,28 @@ Estimate: a session each.
 
 ## Session log
 
+Session 223 (2026-10-16): **DAW d2d, the synth** (ctui-daw's notes/daw.md "d2d
+built", ctui-daw's HISTORY.md session 4). In ../c-µdsp (uncommitted):
+udsp_exp2 / udsp_note_inc, udsp_osc_render_pm (FM), UDSP_LFO, UDSP_ADSR,
+UDSP_ZDF (Simper's SVF: the Chamberlin one stops at fs / 4), with
+suites, ulp.c bits rows, bench.c kernels; test-variants and ulp.py
+clean. In ../ctui-daw (uncommitted; built with UDSP_DIR=../c-µdsp until
+the bump): the device ABI's parameter groups / short names and
+`midi_param()` (live bend, pressure, CCs -> an instrument's parameters,
+`daw_plan_controller`); `daw.synth` (src/engine/synth.c: 52 parameters
+in ten groups); the screen's groups (a column each, named in the
+border) and up to three knob rows; the starter project on the synth.
+tests/synth_test.c (26: pitch, bend, voices and stealing, mono /
+legato / glide, FM against Bessel's values, the filter and its
+envelope, a synced LFO on the beat, the same bits at blocks of 1024 /
+256 / 37 / 1 and one hash on gcc / clang / SSE2 / AVX2 / scalar, bend
+and the mod wheel through the engine under rt_guard); every suite under
+SAN, TSAN, AVX2, clang. 16 voices with FM: ~1 % of a core. The screen
+seen through ctui's C harness (text). The user played it ("a lot of fun
+with the classic dual sine FM sound") and said commit: c-µdsp d1140c3
+(not pushed), ctui-daw d5e0099 (vendor/c-µdsp bumped, built and tested
+from the pin), these docs. Next noted: a help menu ala ctui-mus.
+
 Session 222 (2026-10-16): the last batch committed on the user's word
 (c-µdsp 3fa6e10: the SVF and r128 two channels at a time; ctui-wm
 b7cc46e), then pushed and bumped: c-µdsp pushed (4 commits), its
