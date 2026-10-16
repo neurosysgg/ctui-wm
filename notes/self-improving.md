@@ -604,6 +604,56 @@ left are serial recurrences (SVF, delay, the LUFS biquads), where search
 over C variants has little room; voices in lanes (ctui-daw d2) is
 layout, not search.
 
+## s5 recon (session 221)
+
+Is LLM/evolutionary or STOKE-style search worth it on c-µdsp? Cycles
+per sample (gcc -O2 -march=x86-64-v3, 4.7 GHz, bench.c's sizes):
+
+| kind | kernels | cyc/sample | headroom |
+|---|---|---:|---|
+| reductions, elementwise | rms, peak, sum, minmax, mix_add, gain, softclip, power | 0.08-0.5 | at the two-loads-a-cycle roof; none |
+| transforms | fft_real 2048, block_fused, bars128_planned8k | 2.6-4.8 | ~1.4x in theory (2048 real: ~0.4 us at AVX2 peak, ~0.8 achievable; 1.14 now) |
+| serial recurrences | svf 20, lufs/r128 12, osc_noise 6, delay 3.3 | 3-20 | latency-bound per chain; see below |
+| oscillators | sine, saw, square, triangle | 0.6-3.2 | divps-bound (bench/README.md); bits fixed by µOS |
+| analysis per frame | scope 35 (15 us), dbfs28 | - | algorithmic (an FFT correlation) or nothing |
+
+What it costs the consumers: ctui-mus's spectrum ~8 us x 55/s = 0.05 % of
+a core, the scope 15 us x 60/s = 0.09 %, an SVF 0.02 % per instance.
+
+- **The win is layout, not search.** `udsp_svf_stereo()` runs channel 0's
+  1024 frames, then channel 1's: one serial chain at a time (sub, mul,
+  add, clamp, mul, add, clamp: ~20 cycles, exactly what it measures).
+  Both channels in one loop -- the same operations per channel, so the
+  same bits -- measured in a scratch prototype (all three modes,
+  memcmp'd after 50 blocks): gcc -O2 9.6 -> 5.4 us, gcc -v3 8.7 -> 4.8,
+  clang -v3 8.8 -> 5.8 (1.5-1.8x). `r128.c`'s `channel_sumsq()` is the
+  same shape (one channel's K-weighting at a time): the same change
+  should near-halve a ReplayGain scan. ctui-daw's polyphony (voices in
+  lanes, d2) is this idea at width 8.
+- **The FFT's ~1.4x** is what FFTW's planner searches for (radices, stage
+  fusion, codelets); worth ~0.02 % of a core to ctui-mus. Not worth it.
+- **osc_noise** (xorshift32, 6 dependent ops = 6 cycles) is a STOKE-sized
+  kernel with a bit-exact spec, but a jump-ahead is a GF(2) matrix (no
+  cheaper than the steps) and it costs 0.01 %. Not worth it.
+- Bit-exactness to µOS fixes the synthesis half's arithmetic: a search
+  could only reorder, never re-associate; the analysis half is near its
+  roof or tiny in absolute terms.
+
+Verdict: s5 not taken up. Out of it, two plain changes worth making in
+c-µdsp when wanted: the SVF's channels interleaved and r128's, each
+checked bit for bit (ulp.c's hash, ctui-daw's goldens).
+
+**Built** the same session (c-µdsp): `udsp_svf_stereo()` both channels
+in one loop through an inline `svf_step()`; r128's `channel_sumsq()`
+two weighted channels at a time (an inline `kweight_step()`, their sums
+added to the block in channel order as before). ulp.c got an `r128`
+bits case (stereo, and 5.1 with its LFE skipped); hashes before and
+after identical in gcc/clang, SSE2/AVX2, scalar; ctui-daw's µOS goldens
+pass against the checkout. SVF 1.75-1.82x (9687 -> 5532 ns gcc -O2,
+4166 clang -v3); r128 1.5-1.8x (gcc -O2 2.76 -> 1.85 ms, clang -O2 5.39
+-> 2.99), except clang -v3 with its default contraction (3.28 -> 3.45:
+fused chains, latency either way; no consumer builds so).
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
@@ -686,3 +736,5 @@ Satellites:
   **Built** (session 221, see "s4 as built"; no knob worth changing).
 - **s5** per kernel: is LLM/evolutionary or STOKE-style search worth it
   over what the sweeps found.
+  **Judged** (session 221, see "s5 recon"): no; the SVF's and r128's
+  channels interleaved instead (1.5-1.8x, same bits), built.

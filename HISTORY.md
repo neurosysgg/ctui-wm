@@ -1929,7 +1929,18 @@ accumulators (ACC=16 or 1 go over 1 ULP); the hand-picked knobs are
 right in every build; FMA helps svf/osc/bars 10-14 % with AVX2 but costs
 gcc's lufs and mix and the bits, so stays off. bench/README.md "ULPs"
 and "Sweeps", c-µdsp's CLAUDE.md "Speed" rule. Suites + test-variants
-clean. Not committed (c-µdsp: only when asked).
+clean. Committed on the user's word: c-µdsp b624b50 (not pushed),
+ctui-wm 98bc201. Then **s5's recon** (notes/self-improving.md "s5
+recon"): cycles per sample per kernel -- the reductions at their roof,
+the FFT ~1.4x from peak but 0.05 % of a core in use, the synthesis
+half's bits fixed by µOS -- so no search. The one real find is layout:
+the SVF runs one channel's whole block, then the other's; both in one
+loop is 1.5-1.8x with the same bits (a scratch prototype), r128's
+channel_sumsq the same shape. Then built on the user's word: both
+channels in one loop in svf.c, r128's weighted channels two at a time
+(ulp.c's new `r128` bits case: hashes identical before and after in
+every build; ctui-daw's goldens pass against the checkout): SVF
+1.75-1.82x, r128 1.5-1.8x (clang -v3 contracting no faster).
 
 Session 220 (2026-10-15): **single putcs** (notes/self-improving.md
 "Single putcs as built"). ctui-top draws its boxes, bars and graphs a
