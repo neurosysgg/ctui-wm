@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 235 (2026-10-17): **DAW d5's calls; d5a, the Mixer**. d5's
+four calls asked (ctui-daw's notes/daw.md "d5: the calls"; the first option of
+each: a Mixer view of its own, Ableton's returns with pre / post sends,
+Ableton's envelopes, Ableton's export with stems), d5 split d5a-d5d.
+d5a in ../ctui-daw (its HISTORY.md session 17; ctui-daw's notes/daw.md "d5a
+built"; the user tried it: ctui-daw ccdc41a): the plan's track and
+master gains live (gain slots the ops read, gliding 20 ms when
+`daw_engine_mixer` moves them; goldens' bits kept), ui/mixer.c's
+strips (order, folding, scroll, parts, hits, the held peak), the
+screen's mixer_view.c (Tab; F6 the devices). In ctui (09de9c7, pushed):
+`CTUI_LOOK_CTL_ZONED` (an upright meter in the level meter's zones,
+the held peak, the clip) and `CTUI_CELL.kitty_col` -- a stereo pair of
+meters drew one, kitty taking a placeholder's column from the cell to
+its left: each run's first cell now names its column (the padding
+byte; still 16 bytes). Checked: ctui's suites (look, screen, widget),
+ctui-daw's plan / ui suites, a screens case "mixer", the others
+identical to HEAD, SAN, TSAN, boundary; drawn in kitty in a headless
+sway (screenshots). Against the checkout: ctui-wm builds warning-free,
+117 suites / 6207 assertions pass; tools/compat_mus.sh clean (no
+warnings, 60 suites, screens identical).
+
 Session 234 (2026-10-17): **DAW d4c committed; d4d, take lanes**. The
 user tried d4c: ctui-daw 18dbf3a, ctui-wm 3f1cb32. d4d in ../ctui-daw
 (its HISTORY.md session 16; ctui-daw's notes/daw.md "d4d built"; not committed,

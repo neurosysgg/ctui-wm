@@ -201,7 +201,13 @@ input in the piano roll; the user tried it, committed (ctui-daw
 loop's passes and takes over clips on lanes under the track, comping
 by take, grid step or range; the user tried it, committed (ctui-daw
 2492d4e).
-d4 is whole. Next: d5, the mixer (its calls first).
+d4 is whole. Session 235: d5's calls (ctui-daw's notes/daw.md "d5: the calls", the
+first option of each; d5 split into d5a-d5d) and d5a, the Mixer
+(ctui-daw's notes/daw.md "d5a built"): a view of its own (Tab), track and master
+faders / pans live in the engine (20 ms glides, no new song), held
+peaks; ctui's zoned upright METER and `kitty_col` (the same image side
+by side drew once). The user tried it, committed (ctui 09de9c7 pushed,
+ctui-daw ccdc41a). Next: d5b, returns and sends.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

@@ -65,7 +65,7 @@ promoted from here --, in 230; d4's calls and d4a -- audio inputs,
 the PipeWire driver duplex -- in 231; d4b, audio recording -- a capture
 protocol, a writer thread, the latency measured -- in 232; d4c, MIDI
 recording -- overdub, step input -- in 233; d4d, take lanes and comping,
-in 234),
+in 234; d5's calls and d5a -- the Mixer, faders live -- in 235),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
