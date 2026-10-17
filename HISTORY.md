@@ -1927,6 +1927,16 @@ plain/SAN/TSAN suites, its screens case on kitty's form (dumps the
 same), compat_mus identical. Only ctui-daw turns key events on, so
 ctui-wm's own pointer stays. Committed: ctui-daw 7217913 (d3a-d3c),
 1e7cba0 (the bump); c-µdsp 73a35cd pushed.
+Then **DAW d3d, audio clips** (ctui-daw's notes/daw.md "d3d built"; ctui-daw's
+HISTORY.md session 11), on the user's calls asked first (all five the
+recommended option): c-µdsp's src/sinc.c (a windowed-sinc resampler,
+the same bits on every build); in ../ctui-daw audio tracks, clips
+converted at import into a cache, streamed with their slots claimed
+ahead, edited with their offsets, saved and loaded, drawn as waveforms,
+their gain and fades; ctrl+T now an audio track (ctrl+shift+T MIDI).
+25 suites / 845 assertions plain, SAN, TSAN, AVX2, clang; c-µdsp's
+variants clean. The user tried it and confirmed; committed (c-µdsp
+b71792d, vendored into ctui-daw from the local checkout; not pushed).
 
 Session 228 (2026-10-17): **DAW d3b, the Arrangement view, and d3c, the
 piano roll**

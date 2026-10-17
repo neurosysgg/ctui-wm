@@ -178,9 +178,10 @@ folded, the devices under it -- and a screens runner for ctui-daw;
 uncommitted too; then d3c (ctui-daw's notes/daw.md "d3c built"): the piano roll,
 uncommitted. Session 229: the user tried d3a-d3c; ctrl+shift+M (and
 Z, S) lost its shift in kitty -- fixed in ctui (4d5d702) -- and all
-committed (ctui-daw 7217913, 1e7cba0; c-µdsp 73a35cd pushed). Next:
-d3d, audio clips -- its five calls in notes/daw.md "d3d: the calls to
-make", asked first.
+committed (ctui-daw 7217913, 1e7cba0; c-µdsp 73a35cd pushed). Then
+d3d, audio clips, on the user's five calls (ctui-daw's notes/daw.md "d3d built");
+the user tried it and it's committed (ctui-daw, c-µdsp b71792d vendored
+there, unpushed). Next: d3e, `.dawproject` import.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
