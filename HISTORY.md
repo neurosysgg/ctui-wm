@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 236 (2026-10-17): **refinements before d6, round 1** (the
+user's; ctui-daw's notes/daw.md "Refinements, round 1": their four calls asked
+first). In ../ctui-daw (its HISTORY.md session 22) and ../ctui (the
+knob's modulation sweep, `CTUI_LOOK_CONTROL.mod_lo / mod_hi`): a
+right-click menu on knobs, faders and sends (reset, add / show /
+re-enable / delete automation; shift+F10), the synth's matrix at 16 rows
+onto 40 destinations (every continuous knob, the rows' amounts) with
+per-voice offsets, LFOs' and Env 2's views and Serum's drag onto a knob,
+the rows as a table, the ring and the lane dot. On the way, an
+uninitialized read in ctui-daw's drags (`ctui_cell_px`'s outputs
+unset without a pixel size). Checked: synth_test (new targets, the hash
+unchanged), ui_test, ctui's look_test, a screens case "modulation",
+screens vs HEAD, the ring seen in kitty headless, SAN, TSAN, AVX2,
+clang, compat_mus. The user tried it; committed (ctui 9e50359 pushed,
+ctui-daw 05334c7).
+
 Session 235, d5d (2026-10-17): **d5c3-4 committed (ctui-daw 5a697b7,
 ctui-wm 83c7a4f); d5d, export**. In ../ctui-daw (its HISTORY.md session
 21; the user tried it: ctui-daw 0080293) and ../c-µdsp (dither.h,

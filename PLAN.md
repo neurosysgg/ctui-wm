@@ -222,7 +222,14 @@ export (ctui-daw's notes/daw.md "d5d built"): one render for the master and ever
 stem, WAV / FLAC, 16 / 24 (TPDF, c-µdsp's new dither) / 32 float,
 another rate, normalized to a peak or LUFS, `ctui-daw export` and an
 Export Audio dialog; the user tried it, committed (ctui-daw 0080293,
-c-µdsp b8a261e, unpushed). d5 is whole. Next: d6+ (its calls first: the VST3 bridge's hosting).
+c-µdsp b8a261e, unpushed). d5 is whole. Session 236: refinements
+before d6, round 1 (ctui-daw's notes/daw.md "Refinements, round 1"): the knobs'
+right-click menu (reset, automation lane), the synth's matrix at 16
+rows onto nearly any knob with Serum's drag from its LFOs' / Env 2's
+views, the modulation ring (ctui's knob) and the lane dot; committed
+(ctui 9e50359, ctui-daw 05334c7). Next: the user's next refinements (an LFO editor from the
+automation lane's), then d6+ (its calls first: the VST3 bridge's
+hosting).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
