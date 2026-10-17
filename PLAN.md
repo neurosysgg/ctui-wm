@@ -214,8 +214,11 @@ Mixer's return strips and send rows, `.dawproject` effect tracks and
 sends; the user tried it, committed (ctui-daw b71c83e). Then d5c split
 d5c1-4 and d5c1-2 built (ctui-daw's notes/daw.md "d5c: the steps"): automation
 lanes in the model and the engine, the Arrangement's automation mode;
-the user tried them, committed. Next: d5c3 recording moves,
-d5c4 a .dawproject's automation.
+the user tried them, committed (ctui-daw ea4a7a0). Then d5c3-4
+(ctui-daw's notes/daw.md "d5c3-4 built"): recording moves (Automation Arm, touch,
+learned controllers too), a .dawproject's mixer automation; the
+user tried them, committed (ctui-daw 5a697b7). d5c is whole. Next: d5d,
+export.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

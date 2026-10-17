@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 235, d5c3-4 (2026-10-17): **d5c1-2 committed (ctui-daw ea4a7a0,
+ctui-wm c00b95b); d5c3-4**. In ../ctui-daw (its HISTORY.md session 20;
+the user tried it: ctui-daw 5a697b7): Automation Arm, moves recorded
+into lanes as Ableton's touch (a stretch replacing what was there, the
+lane back to its old line after, thinned, one undo a gesture),
+MIDI-learned controllers recorded too, automation alone with nothing
+armed; a .dawproject's volume / pan / send automation as lanes.
+Checked: ui and dawproject suites, the screens case "automation", 3
+minutes of fuzz-dawproject, SAN, TSAN, boundary; recording tried in
+kitty headless. d5c is whole.
+
 Session 235, later still (2026-10-17): **d5b committed (ctui-daw
 b71c83e, ctui-wm 6efc62b); d5c1-2, automation**. d5c split into d5c1-4
 (ctui-daw's notes/daw.md "d5c: the steps"). In ../ctui-daw (its HISTORY.md session
