@@ -211,8 +211,11 @@ ctui-daw ccdc41a). Then d5b, returns and sends (notes/daw.md "d5b
 built"): return tracks (ctrl+alt+T) fed by twelve sends a mixer, pre /
 post per return, live like the faders, a drum rack's own returns, the
 Mixer's return strips and send rows, `.dawproject` effect tracks and
-sends; the user tried it, committed (ctui-daw b71c83e). Next: d5c,
-automation.
+sends; the user tried it, committed (ctui-daw b71c83e). Then d5c split
+d5c1-4 and d5c1-2 built (ctui-daw's notes/daw.md "d5c: the steps"): automation
+lanes in the model and the engine, the Arrangement's automation mode;
+the user tried them, committed. Next: d5c3 recording moves,
+d5c4 a .dawproject's automation.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

@@ -1914,6 +1914,21 @@ Estimate: a session each.
 
 ## Session log
 
+Session 235, later still (2026-10-17): **d5b committed (ctui-daw
+b71c83e, ctui-wm 6efc62b); d5c1-2, automation**. d5c split into d5c1-4
+(ctui-daw's notes/daw.md "d5c: the steps"). In ../ctui-daw (its HISTORY.md session
+19; the user tried it, committed): lanes on a track (a
+device's parameter or its mixer's; points 0..1 of the travel, curved
+segments), compiled into the plan and evaluated each process (device
+parameters queued, fader gains gliding, the first jumping), a hand
+move overriding a lane and R putting them back, saved; Ableton's
+automation mode in the Arrangement (A: each track's lane over its
+clips, E / a focused knob / the Mixer's pick choosing it, points by
+keys and mouse, bends, thinning), knobs and the Mixer following their
+lanes. Checked: plan, project, ui suites, a screens case "automation",
+the others identical to HEAD but the help popup, SAN, TSAN, boundary;
+drawn in kitty headless.
+
 Session 235, later (2026-10-17): **d5a committed (ctui 09de9c7 pushed,
 ctui-daw ccdc41a, ctui-wm 95e3b5f); d5b, returns and sends**. In
 ../ctui-daw (its HISTORY.md session 18; ctui-daw's notes/daw.md "d5b built"; the
