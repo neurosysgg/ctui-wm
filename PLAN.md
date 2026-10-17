@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-16, session 226)
+## State (2026-10-17, session 228)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -168,8 +168,19 @@ ctui-daw 467f985). Session 226: d2g (notes/daw.md "d2g built"): macros
 on racks (nested, onto the selector), MIDI learn (CCs, 14-bit pairs,
 notes; consumed before the instruments), presets of devices and racks
 as JSON by parameter id, a device grouped into a rack; committed
-(ctui-daw 65ccf75). Next session: d3 (the Arrangement view, the project
-file, undo, .dawproject import).
+(ctui-daw 65ccf75). Session 227: d3's calls (the foundation first, a
+JSON folder, reversible commands, Arrangement only) and d3a
+(ctui-daw's notes/daw.md "d3a built"): the project folder (project.json, samples/
+collected) and undo in ctui-daw, uncommitted until the user tries it.
+Session 228: d3b (ctui-daw's notes/daw.md "d3b built"): the Arrangement view --
+clips moved, trimmed, split, duplicated, pasted, tracks grouped and
+folded, the devices under it -- and a screens runner for ctui-daw;
+uncommitted too; then d3c (ctui-daw's notes/daw.md "d3c built"): the piano roll,
+uncommitted. Session 229: the user tried d3a-d3c; ctrl+shift+M (and
+Z, S) lost its shift in kitty -- fixed in ctui (4d5d702) -- and all
+committed (ctui-daw 7217913, 1e7cba0; c-µdsp 73a35cd pushed). Next:
+d3d, audio clips -- its five calls in notes/daw.md "d3d: the calls to
+make", asked first.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

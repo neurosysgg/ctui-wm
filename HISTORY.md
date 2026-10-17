@@ -1914,6 +1914,65 @@ Estimate: a session each.
 
 ## Session log
 
+Session 229 (2026-10-17): **ctrl+shift+M in ctui-daw; d3a-d3c
+committed**. The user found ctrl+shift+M (a new clip) doing nothing.
+Under ctui_kitty_keys_enable_events()'s flags 15 kitty reports it as
+"109:77;6u"; ctui took the shifted "M" and dropped shift, then ctrl
+folded it to 0x0d -- ctrl+M. ctrl+shift+Z / S were as broken; ctui's
+input_test pinned the wrong decode and ctui-daw's screens case sent
+"109;6u", the form that always worked. ctui 4d5d702 (pushed): with ctrl
+on a letter the shifted key isn't taken. Checked live (kitty in a
+headless sway, `kitten @ send-key`), the user confirmed it; ctui-daw
+plain/SAN/TSAN suites, its screens case on kitty's form (dumps the
+same), compat_mus identical. Only ctui-daw turns key events on, so
+ctui-wm's own pointer stays. Committed: ctui-daw 7217913 (d3a-d3c),
+1e7cba0 (the bump); c-µdsp 73a35cd pushed.
+
+Session 228 (2026-10-17): **DAW d3b, the Arrangement view, and d3c, the
+piano roll**
+(ctui-daw's notes/daw.md "d3b built", ctui-daw's HISTORY.md session 10), built
+overnight on the user's word ("do as much of the ctui-daw work you'd
+like"), on d3a's uncommitted tree. In ../ctui-daw (uncommitted): the
+screen split by concern (screen.c, chain_view.c, browser_view.c,
+screen_internal.h; screens identical across it), src/ui/arrange.c (the
+view, lanes, the adaptive grid, the ruler, hits, the clips' and tracks'
+edits as commands; tests/arrange_test.c, 85) and the screen's
+arranger.c (headers, ruler, clips as braille notes, playhead, cursor,
+loop, the clip drag's ghost; Ableton's keys; the devices under it, the
+line between them dragged); instruments for an empty track from `a`,
+the browser loading onto it; tools/screens.c + screens.py ported from
+ctui-mus (four cases). Every suite under SAN (the screen's cases under
+ASan too), TSAN and clang. A NULL clip freed (ctrl+C with an empty
+clipboard) found and fixed. Then d3c, the piano roll (ctui-daw's notes/daw.md "d3c
+built"): src/ui/roll.c (tests/roll_test.c, 41) and the screen's
+roll_view.c in place of the devices (Enter / a double click on a clip,
+shift+Tab): notes made, moved, transposed, trimmed, resized,
+duplicated, quantized, their velocities, Ableton's rule on a pitch; a
+screens case for it. 23 suites under SAN, TSAN, clang. A review agent's
+pass (an edit / undo / redo stress, ~190 seeds: the model sound) found
+seven screen-input bugs, fixed (ctui-daw HISTORY session 10). Next: the user
+tries d3a-d3c, commit when asked; then d3d, audio clips.
+
+Session 227 (2026-10-16): **DAW d3a, the project file and undo**
+(ctui-daw's notes/daw.md "d3 planned" / "d3a built", ctui-daw's HISTORY.md
+session 9). The user's calls for d3 asked first (all four the
+recommended ones: the foundation first -- d3a-d3e --, the project a
+JSON folder with its samples copied in, undo as reversible commands,
+the Arrangement view only). In ../ctui-daw (uncommitted): the undo
+history (src/engine/edit.c: data steps touched before they change,
+structure steps that detach instead of freeing, a knob's gesture
+merged, cancel, a limit of 500, the saved state), the model's detach /
+attach calls, the project folder (src/import/project.c over preset.c's
+device JSON, moved to devjson.c with hooks; files.c), `ctui-daw save`
+and project folders everywhere a song is taken, the screen's edits as
+commands, ctrl+Z / ctrl+shift+Z / ctrl+Y, ctrl+S / ctrl+shift+S, the
+unsaved dot and the quit asked once. tests/edit_test.c (29: the
+project's text as the oracle), project_test.c (31: the goldens round
+trip to the same text and bits, folders moved); every suite under SAN
+(no leaks), TSAN and clang; the screen through ctui's C harness.
+c-µdsp untouched (73a35cd still unpushed). Next: the user tries it,
+commit when asked; then d3b, the Arrangement view.
+
 Session 226 (2026-10-16): **DAW d2g, macros, MIDI learn and presets**
 (ctui-daw's notes/daw.md "d2g planned" / "d2g built", ctui-daw's HISTORY.md
 session 8). The user's calls asked first (all four the recommended

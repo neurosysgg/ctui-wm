@@ -56,7 +56,10 @@ in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6; session
 MIDI in through PipeWire, in 222; d2d, the synth, in 223; the keys' help, `?`, and d2e -- the sampler,
 SFZ, streaming, the drum rack, the browser -- in 224; d2f, the effects
 (EQ Eight, dynamics, delay, chorus, saturator, an FDN reverb) and
-sidechains through VST3-like buses, in 225), `decorations.md` the river WM's window frames drawn
+sidechains through VST3-like buses, in 225; d2g, macros, MIDI learn
+and presets, in 226; d3's calls and d3a -- the project folder and undo --
+in 227; d3b, the Arrangement view, and d3c, the piano roll, in 228),
+`decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
 (`ctui-top`: /proc + /sys collectors, NVML for the GPU, the look's
