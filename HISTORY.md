@@ -1914,6 +1914,18 @@ Estimate: a session each.
 
 ## Session log
 
+Session 235, d5d (2026-10-17): **d5c3-4 committed (ctui-daw 5a697b7,
+ctui-wm 83c7a4f); d5d, export**. In ../ctui-daw (its HISTORY.md session
+21; the user tried it: ctui-daw 0080293) and ../c-µdsp (dither.h,
+b8a261e, unpushed): stems in one render (an op beside each track's meter),
+render ranges, 24-bit and FLAC writing, io/export.c (steps, two passes
+when normalizing, the sinc streamed for another rate, TPDF dither),
+`ctui-daw export`, the Export Audio dialog (ctrl+shift+E). Checked:
+export_test (13: bit for bit against the render, stems summing, peak
+and LUFS measured back, rates, ranges), plan_test, c-µdsp's dither
+test, a screens case "export", ffmpeg's ebur128 agreeing; SAN, TSAN,
+boundary. d5 is whole.
+
 Session 235, d5c3-4 (2026-10-17): **d5c1-2 committed (ctui-daw ea4a7a0,
 ctui-wm c00b95b); d5c3-4**. In ../ctui-daw (its HISTORY.md session 20;
 the user tried it: ctui-daw 5a697b7): Automation Arm, moves recorded

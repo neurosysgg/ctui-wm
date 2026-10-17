@@ -217,8 +217,12 @@ lanes in the model and the engine, the Arrangement's automation mode;
 the user tried them, committed (ctui-daw ea4a7a0). Then d5c3-4
 (ctui-daw's notes/daw.md "d5c3-4 built"): recording moves (Automation Arm, touch,
 learned controllers too), a .dawproject's mixer automation; the
-user tried them, committed (ctui-daw 5a697b7). d5c is whole. Next: d5d,
-export.
+user tried them, committed (ctui-daw 5a697b7). d5c is whole. Then d5d,
+export (ctui-daw's notes/daw.md "d5d built"): one render for the master and every
+stem, WAV / FLAC, 16 / 24 (TPDF, c-µdsp's new dither) / 32 float,
+another rate, normalized to a peak or LUFS, `ctui-daw export` and an
+Export Audio dialog; the user tried it, committed (ctui-daw 0080293,
+c-µdsp b8a261e, unpushed). d5 is whole. Next: d6+ (its calls first: the VST3 bridge's hosting).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
