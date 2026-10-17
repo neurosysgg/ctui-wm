@@ -207,7 +207,12 @@ first option of each; d5 split into d5a-d5d) and d5a, the Mixer
 faders / pans live in the engine (20 ms glides, no new song), held
 peaks; ctui's zoned upright METER and `kitty_col` (the same image side
 by side drew once). The user tried it, committed (ctui 09de9c7 pushed,
-ctui-daw ccdc41a). Next: d5b, returns and sends.
+ctui-daw ccdc41a). Then d5b, returns and sends (notes/daw.md "d5b
+built"): return tracks (ctrl+alt+T) fed by twelve sends a mixer, pre /
+post per return, live like the faders, a drum rack's own returns, the
+Mixer's return strips and send rows, `.dawproject` effect tracks and
+sends; the user tried it, committed (ctui-daw b71c83e). Next: d5c,
+automation.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

@@ -1914,6 +1914,21 @@ Estimate: a session each.
 
 ## Session log
 
+Session 235, later (2026-10-17): **d5a committed (ctui 09de9c7 pushed,
+ctui-daw ccdc41a, ctui-wm 95e3b5f); d5b, returns and sends**. In
+../ctui-daw (its HISTORY.md session 18; ctui-daw's notes/daw.md "d5b built"; the
+user tried it: ctui-daw b71c83e): return tracks after every other,
+twelve sends a mixer (a fixed array), pre / post per return, sends
+summed into a buffer per return as the plan builds each track (post:
+the fader's gains times the send's, gliding), `daw_engine_send`; a drum
+rack's own returns; the Mixer's pinned return strips and send rows
+(alt+up / down picks what the keys move), the devices' send knobs and
+the rack's returns under its pads with a Mixer panel for the pad shown;
+ctrl+alt+T; `.dawproject` effect tracks and sends. Checked: plan,
+arrange, project, ui, dawproject suites, screens cases "returns" and
+"drumret", the others identical to HEAD but a help line, 3 minutes of
+fuzz-dawproject, SAN, TSAN, boundary; drawn in kitty headless.
+
 Session 235 (2026-10-17): **DAW d5's calls; d5a, the Mixer**. d5's
 four calls asked (ctui-daw's notes/daw.md "d5: the calls"; the first option of
 each: a Mixer view of its own, Ableton's returns with pre / post sends,
