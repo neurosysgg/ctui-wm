@@ -192,8 +192,12 @@ audio track's input / arm / monitoring; the user tried it, committed
 (ctui-daw 81b61a5). Session 232: d4b, audio recording (notes/daw.md
 "d4b built"): a capture protocol in the engine, a writer thread, takes
 placed by the reported latency plus a manual offset, F9 with a count-in
-and punch, `ctui-daw latency`; not committed (the user tries it first).
-Next: d4c, MIDI recording.
+and punch, `ctui-daw latency`; the user tried it, committed (ctui-daw
+3a84cb2). Session 233: d4c, MIDI recording (notes/daw.md "d4c built"):
+live notes recorded as heard into the clip under them or a new one
+(overdub, a loop's passes one clip, punch), MIDI tracks armed, step
+input in the piano roll; not committed (the user tries it first).
+Next: d4d, take lanes.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

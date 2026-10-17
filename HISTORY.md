@@ -1914,6 +1914,26 @@ Estimate: a session each.
 
 ## Session log
 
+Session 233 (2026-10-17): **DAW d4b committed; d4c, MIDI recording**.
+The user tried d4b: ctui-daw 3a84cb2, ctui-wm 33479d3. d4c in
+../ctui-daw (its HISTORY.md session 15; ctui-daw's notes/daw.md "d4c built"; not
+committed, the user tries it first): the capture got a list of notes
+(ons and offs in ticks; a take may have no audio lanes), the engine
+records what it plays live on the take's MIDI track as heard (the
+pedal's release, the keyboard's notes too), the out latency taken off,
+notes held cut and struck again at a loop's end / a locate / a tempo
+swap, ended at the stop; ui/record.c pairs them and puts them into the
+clip under them (overdub, the roll's rule per pitch) or a clip made
+across what was played (a loop's passes one clip), punch on the brace;
+a MIDI track arms (second header row `● All ins`; an armed one takes
+the keyboard and MIDI in, `daw_screen_route`; none armed: the selected
+one records, Ableton's auto-arm); step input in the piano roll (armed,
+stopped: a note at the cursor a grid step long, the cursor on when the
+chord's let go). Checked: tests/record_test.c (59, 16 new, under
+rt_guard), a screens case "midirec" (the take's message, then step
+input: identical over three runs; the others differ only by the MIDI
+tracks' second row), plain, SAN, TSAN, test-pw, boundary clean.
+
 Session 232 (2026-10-17): **DAW d4a committed; d4b, audio recording**.
 The user tried d4a: ctui-daw 81b61a5, ctui-wm fc2114a. d4b in
 ../ctui-daw (its HISTORY.md session 14; ctui-daw's notes/daw.md "d4b built"; not
