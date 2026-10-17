@@ -1914,6 +1914,19 @@ Estimate: a session each.
 
 ## Session log
 
+Session 234 (2026-10-17): **DAW d4c committed; d4d, take lanes**. The
+user tried d4c: ctui-daw 18dbf3a, ctui-wm 3f1cb32. d4d in ../ctui-daw
+(its HISTORY.md session 16; ctui-daw's notes/daw.md "d4d built"; not committed,
+the user tries it first): a take lane is a track held in its owner's
+`takes` (an undo step of its own, saved under the track; never in a
+plan), a loop's passes (audio and MIDI) and takes over clips go onto
+lanes (the old clips kept first), the track's own lane keeps the newest
+pass; comping by take (Enter, a click), grid step (ctrl+Enter) or
+dragged range, what the comp plays lit on the takes; ctrl+alt+U shows /
+hides them. Checked: arrange / project / record suites (each comp undone
+to the byte), a screens case "takes" (identical over three runs; the
+other cases identical to HEAD), SAN, TSAN, boundary clean. d4 is whole.
+
 Session 233 (2026-10-17): **DAW d4b committed; d4c, MIDI recording**.
 The user tried d4b: ctui-daw 3a84cb2, ctui-wm 33479d3. d4c in
 ../ctui-daw (its HISTORY.md session 15; ctui-daw's notes/daw.md "d4c built"; not

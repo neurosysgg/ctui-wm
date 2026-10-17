@@ -196,8 +196,12 @@ and punch, `ctui-daw latency`; the user tried it, committed (ctui-daw
 3a84cb2). Session 233: d4c, MIDI recording (notes/daw.md "d4c built"):
 live notes recorded as heard into the clip under them or a new one
 (overdub, a loop's passes one clip, punch), MIDI tracks armed, step
-input in the piano roll; not committed (the user tries it first).
-Next: d4d, take lanes.
+input in the piano roll; the user tried it, committed (ctui-daw
+18dbf3a). Session 234: d4d, take lanes (notes/daw.md "d4d built"): a
+loop's passes and takes over clips on lanes under the track, comping
+by take, grid step or range; the user tried it, committed (ctui-daw
+2492d4e).
+d4 is whole. Next: d5, the mixer (its calls first).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
