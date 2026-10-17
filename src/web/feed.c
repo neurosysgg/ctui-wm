@@ -4,8 +4,9 @@
 #include "web/feed.h"
 
 #include "base/charset.h"
-#include "markup/xml.h"
+#include "markup/markup.h"
 #include "json/json.h"
+#include "json/xml.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -206,13 +207,14 @@ static char *html_text(char *html) {
   if (!html) {
     return NULL;
   }
-  CTUI_WM_XML x;
+  CTUI_XML x;
   CTUI_BUF b = {0};
-  ctui_wm_xml_init(&x, html, strlen(html));
-  for (int t; (t = ctui_wm_xml_next(&x)) != CTUI_WM_XML_END;) {
-    if (t == CTUI_WM_XML_TEXT) {
-      ctui_wm_xml_unescape(x.text, x.text_len, &b);
-    } else if (t == CTUI_WM_XML_CDATA) {
+  ctui_xml_init(&x, html, strlen(html));
+  x.entity = ctui_wm_markup_entity;
+  for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
+    if (t == CTUI_XML_TEXT) {
+      ctui_xml_unescape(x.text, x.text_len, ctui_wm_markup_entity, &b);
+    } else if (t == CTUI_XML_CDATA) {
       ctui_buf_add(&b, x.text, x.text_len);
     }
   }
@@ -220,24 +222,24 @@ static char *html_text(char *html) {
   return take(&b);
 }
 
-static char *elem_text(CTUI_WM_XML *x) {
+static char *elem_text(CTUI_XML *x) {
   CTUI_BUF b = {0};
-  ctui_wm_xml_content(x, 0, &b);
+  ctui_xml_content(x, 0, &b);
   return take(&b);
 }
 
-static char *attr(const CTUI_WM_XML *x, const char *name) {
+static char *attr(const CTUI_XML *x, const char *name) {
   const char *v;
   size_t len;
-  if (!ctui_wm_xml_attr(x, name, &v, &len)) {
+  if (!ctui_xml_attr(x, name, &v, &len)) {
     return NULL;
   }
   CTUI_BUF b = {0};
-  ctui_wm_xml_unescape(v, len, &b);
+  ctui_xml_unescape(v, len, ctui_wm_markup_entity, &b);
   return take(&b);
 }
 
-static int attr_is(const CTUI_WM_XML *x, const char *name, const char *val) {
+static int attr_is(const CTUI_XML *x, const char *name, const char *val) {
   char *v = attr(x, name);
   int is = v && !strcasecmp(v, val);
   free(v);
@@ -245,21 +247,21 @@ static int attr_is(const CTUI_WM_XML *x, const char *name, const char *val) {
 }
 
 /* an Atom text construct (type text, html or xhtml) as HTML */
-static char *atom_html(CTUI_WM_XML *x) {
+static char *atom_html(CTUI_XML *x) {
   char *type = attr(x, "type");
   int html = type && strstr(type, "html");
   int xhtml = type && !strcasecmp(type, "xhtml");
   free(type);
   if (xhtml) {
     CTUI_BUF b = {0};
-    ctui_wm_xml_content(x, 1, &b);
+    ctui_xml_content(x, 1, &b);
     return take(&b);
   }
   char *t = elem_text(x);
   return html ? t : text_html(t);
 }
 
-static char *atom_text(CTUI_WM_XML *x) {
+static char *atom_text(CTUI_XML *x) {
   char *type = attr(x, "type");
   int html = type && strstr(type, "html");
   free(type);
@@ -369,17 +371,17 @@ static int finish_item(CTUI_WM_FEED_ITEM *it, long long updated) {
 
 /* the element's name as matched here: an "atom:" prefix dropped (RSS
  * borrows atom:link; an Atom feed may prefix everything), others kept */
-static int is(const CTUI_WM_XML *x, const char *name) {
+static int is(const CTUI_XML *x, const char *name) {
   if (x->name_len > 5 && !strncasecmp(x->name, "atom:", 5)) {
     size_t l = strlen(name);
     return x->name_len - 5 == l && !strncasecmp(x->name + 5, name, l);
   }
-  return ctui_wm_xml_is(x, name);
+  return ctui_xml_is(x, name);
 }
 
 /* a <link>: RSS's text, or Atom's href by its rel (an enclosure one
  * added to it). Returns the page link, or NULL */
-static char *link_elem(CTUI_WM_XML *x, CTUI_WM_FEED_ITEM *it) {
+static char *link_elem(CTUI_XML *x, CTUI_WM_FEED_ITEM *it) {
   char *href = attr(x, "href");
   if (!href) {
     return elem_text(x);
@@ -394,7 +396,7 @@ static char *link_elem(CTUI_WM_XML *x, CTUI_WM_FEED_ITEM *it) {
   }
   free(rel);
   if (!x->self) {
-    ctui_wm_xml_skip(x);
+    ctui_xml_skip(x);
   }
   if (!page) {
     free(href);
@@ -403,7 +405,7 @@ static char *link_elem(CTUI_WM_XML *x, CTUI_WM_FEED_ITEM *it) {
   return href;
 }
 
-static void item_elem(CTUI_WM_XML *x, CTUI_WM_FEED *f, CTUI_WM_FEED_ITEM *it,
+static void item_elem(CTUI_XML *x, CTUI_WM_FEED *f, CTUI_WM_FEED_ITEM *it,
                       int *in_author, long long *updated) {
   int atom = f->kind == CTUI_WM_FEED_ATOM;
   if (is(x, "title")) {
@@ -416,7 +418,7 @@ static void item_elem(CTUI_WM_XML *x, CTUI_WM_FEED *f, CTUI_WM_FEED_ITEM *it,
     keep(&it->summary, elem_text(x));
   } else if (is(x, "summary")) {
     keep(&it->summary, atom ? atom_html(x) : elem_text(x));
-  } else if (ctui_wm_xml_is(x, "content:encoded")) {
+  } else if (ctui_xml_is(x, "content:encoded")) {
     keep(&it->content, elem_text(x));
   } else if (is(x, "content")) {
     if (attr_is(x, "type", "text") || !atom) {
@@ -424,10 +426,10 @@ static void item_elem(CTUI_WM_XML *x, CTUI_WM_FEED *f, CTUI_WM_FEED_ITEM *it,
     } else {
       keep(&it->content, atom_html(x));
     }
-  } else if (ctui_wm_xml_is(x, "media:description")) {
+  } else if (ctui_xml_is(x, "media:description")) {
     keep(&it->summary, text_html(elem_text(x)));
   } else if (is(x, "pubDate") || is(x, "published") || is(x, "issued") ||
-             ctui_wm_xml_is(x, "dc:date")) {
+             ctui_xml_is(x, "dc:date")) {
     char *t = elem_text(x);
     if (!it->date) {
       it->date = ctui_wm_feed_date(t);
@@ -441,15 +443,15 @@ static void item_elem(CTUI_WM_XML *x, CTUI_WM_FEED *f, CTUI_WM_FEED_ITEM *it,
     *in_author = !x->self;
   } else if (is(x, "name") && *in_author) {
     keep(&it->author, elem_text(x));
-  } else if (is(x, "author") || ctui_wm_xml_is(x, "dc:creator") ||
-             ctui_wm_xml_is(x, "itunes:author")) {
+  } else if (is(x, "author") || ctui_xml_is(x, "dc:creator") ||
+             ctui_xml_is(x, "itunes:author")) {
     keep(&it->author, elem_text(x));
   } else if (is(x, "enclosure")) {
     char *len = attr(x, "length");
     add_enc(it, attr(x, "url"), attr(x, "type"), num(len));
     free(len);
-    ctui_wm_xml_skip(x);
-  } else if (ctui_wm_xml_is(x, "media:content")) {
+    ctui_xml_skip(x);
+  } else if (ctui_xml_is(x, "media:content")) {
     char *type = attr(x, "type"), *medium = attr(x, "medium");
     int media = (type && (!strncasecmp(type, "audio/", 6) ||
                           !strncasecmp(type, "video/", 6))) ||
@@ -464,18 +466,18 @@ static void item_elem(CTUI_WM_XML *x, CTUI_WM_FEED *f, CTUI_WM_FEED_ITEM *it,
       free(type);
     }
     /* not skipped: media:content may hold a thumbnail or description */
-  } else if (ctui_wm_xml_is(x, "media:thumbnail")) {
+  } else if (ctui_xml_is(x, "media:thumbnail")) {
     keep(&it->thumb, attr(x, "url"));
-    ctui_wm_xml_skip(x);
-  } else if (ctui_wm_xml_is(x, "itunes:image")) {
+    ctui_xml_skip(x);
+  } else if (ctui_xml_is(x, "itunes:image")) {
     keep(&it->thumb, attr(x, "href"));
-    ctui_wm_xml_skip(x);
+    ctui_xml_skip(x);
   } else if (is(x, "source") || is(x, "category") || is(x, "comments")) {
-    ctui_wm_xml_skip(x);
+    ctui_xml_skip(x);
   }
 }
 
-static void channel_elem(CTUI_WM_XML *x, CTUI_WM_FEED *f) {
+static void channel_elem(CTUI_XML *x, CTUI_WM_FEED *f) {
   if (is(x, "title")) {
     keep(&f->title,
          f->kind == CTUI_WM_FEED_ATOM ? atom_text(x) : html_text(elem_text(x)));
@@ -486,17 +488,18 @@ static void channel_elem(CTUI_WM_XML *x, CTUI_WM_FEED *f) {
   } else if (is(x, "image") || is(x, "textinput") || is(x, "author") ||
              is(x, "entry") || is(x, "item")) {
     /* an image's or author's title/link isn't the feed's */
-    ctui_wm_xml_skip(x);
+    ctui_xml_skip(x);
   }
 }
 
 static int parse_xml(CTUI_WM_FEED *f, const char *s, size_t n, int max) {
-  CTUI_WM_XML x;
-  ctui_wm_xml_init(&x, s, n);
+  CTUI_XML x;
+  ctui_xml_init(&x, s, n);
+  x.entity = ctui_wm_markup_entity;
   int item = -1, in_author = 0;
   long long updated = 0;
-  for (int t; (t = ctui_wm_xml_next(&x)) != CTUI_WM_XML_END;) {
-    if (t == CTUI_WM_XML_CLOSE) {
+  for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
+    if (t == CTUI_XML_CLOSE) {
       if (item >= 0 && (is(&x, "item") || is(&x, "entry"))) {
         if (finish_item(&f->items[item], updated) != 0) {
           return -1;
@@ -508,14 +511,14 @@ static int parse_xml(CTUI_WM_FEED *f, const char *s, size_t n, int max) {
       }
       continue;
     }
-    if (t != CTUI_WM_XML_OPEN) {
+    if (t != CTUI_XML_OPEN) {
       continue;
     }
     if (!f->kind) {
-      f->kind = is(&x, "rss")                   ? CTUI_WM_FEED_RSS
-                : is(&x, "feed")                ? CTUI_WM_FEED_ATOM
-                : ctui_wm_xml_is(&x, "rdf:RDF") ? CTUI_WM_FEED_RDF
-                                                : 0;
+      f->kind = is(&x, "rss")                ? CTUI_WM_FEED_RSS
+                : is(&x, "feed")             ? CTUI_WM_FEED_ATOM
+                : ctui_xml_is(&x, "rdf:RDF") ? CTUI_WM_FEED_RDF
+                                             : 0;
       if (!f->kind) {
         return 0; /* the first element says: not a feed */
       }
@@ -691,17 +694,18 @@ static int has_rel(const char *rel, const char *want) {
 
 int ctui_wm_feed_head_links(const char *html, size_t n, const char *rel,
                             const char *const *types, char **urls, int max) {
-  CTUI_WM_XML x;
-  ctui_wm_xml_init(&x, html, n);
+  CTUI_XML x;
+  ctui_xml_init(&x, html, n);
+  x.entity = ctui_wm_markup_entity;
   int got = 0;
-  for (int t; got < max && (t = ctui_wm_xml_next(&x)) != CTUI_WM_XML_END;) {
-    if (t != CTUI_WM_XML_OPEN) {
+  for (int t; got < max && (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
+    if (t != CTUI_XML_OPEN) {
       continue;
     }
-    if (ctui_wm_xml_is(&x, "body")) {
+    if (ctui_xml_is(&x, "body")) {
       break;
     }
-    if (!ctui_wm_xml_is(&x, "link")) {
+    if (!ctui_xml_is(&x, "link")) {
       continue;
     }
     char *r = attr(&x, "rel"), *type = attr(&x, "type");

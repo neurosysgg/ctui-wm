@@ -14,9 +14,10 @@
 #include "feeds/refresh.h"
 #include "feeds/store_internal.h"
 #include "feeds/svc.h"
-#include "markup/xml.h"
+#include "markup/markup.h"
 #include "web/feed.h"
 #include "web/url.h"
+#include "json/xml.h"
 
 static void feed(const uint8_t *data, size_t size) {
   char *buf = malloc(size ? size : 1);
@@ -54,22 +55,23 @@ static void feed(const uint8_t *data, size_t size) {
 static void xml(const uint8_t *data, size_t size) {
   char *buf = malloc(size ? size : 1);
   memcpy(buf, data, size);
-  CTUI_WM_XML x;
-  ctui_wm_xml_init(&x, buf, size);
+  CTUI_XML x;
+  ctui_xml_init(&x, buf, size);
+  x.entity = ctui_wm_markup_entity;
   size_t last = 0;
   int k = 0;
-  for (int t; (t = ctui_wm_xml_next(&x)) != CTUI_WM_XML_END;) {
-    FUZZ_CHECK(x.at > last || t == CTUI_WM_XML_END, "no progress at %zu", x.at);
+  for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
+    FUZZ_CHECK(x.at > last || t == CTUI_XML_END, "no progress at %zu", x.at);
     FUZZ_CHECK(x.at <= size, "read past the end");
     last = x.at;
-    if (t == CTUI_WM_XML_OPEN) {
+    if (t == CTUI_XML_OPEN) {
       const char *v;
       size_t len;
-      ctui_wm_xml_attr(&x, "href", &v, &len);
+      ctui_xml_attr(&x, "href", &v, &len);
       /* by turns: its content raw, as text, or looked into */
       if (++k % 3 != 0) {
         CTUI_BUF b = {0};
-        ctui_wm_xml_content(&x, k % 3 == 1, &b);
+        ctui_xml_content(&x, k % 3 == 1, &b);
         free(b.s);
         last = x.at;
       }

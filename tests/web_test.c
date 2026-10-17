@@ -1,4 +1,4 @@
-/* src/web/ and what it stands on: the XML pull reader (markup/xml.c),
+/* src/web/ and what it stands on (ctui's XML reader has its own suite):
  * charsets to UTF-8 (base/charset.c), feed dates, the feed model from
  * real feeds cut to three items (tests/data/feeds/, fetched 2026-09-29:
  * RSS, RDF in ISO-8859-1, Atom, JSON Feed; YouTube, GitHub, a podcast,
@@ -12,7 +12,6 @@
 #include "base/charset.h"
 #include "conn.h"
 #include "http.h"
-#include "markup/xml.h"
 #include "net.h"
 #include "web/cache.h"
 #include "web/feed.h"
@@ -79,68 +78,6 @@ static CTUI_WM_FEED *feed_str(const char *s, const char *charset) {
 static int eq(const char *a, const char *b) { return a && b && !strcmp(a, b); }
 
 static int has(const char *s, const char *part) { return s && strstr(s, part); }
-
-/* --- the XML reader --- */
-
-static void test_xml(void) {
-  const char *doc = "<?xml version=\"1.0\" encoding='ISO-8859-1'?>\n"
-                    "<!DOCTYPE x [<!ENTITY a \"b\">]><!-- c > d -->"
-                    "<rss a=\"1 > 2\" b='x' c=plain><t>A &amp; B &#233;</t>"
-                    "<e/><![CDATA[<raw> & ]]>1 < 2</rss>";
-  CTUI_WM_XML x;
-  ctui_wm_xml_init(&x, doc, strlen(doc));
-  int t = ctui_wm_xml_next(&x);
-  while (t == CTUI_WM_XML_TEXT) {
-    t = ctui_wm_xml_next(&x);
-  }
-  const char *v;
-  size_t len;
-  CTUI_TEST_ASSERT(t == CTUI_WM_XML_OPEN && ctui_wm_xml_is(&x, "RSS") &&
-                       !strcmp(x.encoding, "ISO-8859-1"),
-                   "declaration, doctype subset and comment skipped; its "
-                   "encoding kept");
-  CTUI_TEST_ASSERT(ctui_wm_xml_attr(&x, "a", &v, &len) && len == 5 &&
-                       !strncmp(v, "1 > 2", 5) &&
-                       ctui_wm_xml_attr(&x, "b", &v, &len) && len == 1 &&
-                       ctui_wm_xml_attr(&x, "c", &v, &len) && len == 5 &&
-                       !ctui_wm_xml_attr(&x, "d", &v, &len),
-                   "attributes: quoted (a '>' inside), single, bare");
-  ctui_wm_xml_next(&x);
-  CTUI_BUF b = {0};
-  ctui_wm_xml_content(&x, 0, &b);
-  CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "A & B \xc3\xa9"),
-                   "an element's text, entities decoded");
-  free(b.s);
-  t = ctui_wm_xml_next(&x);
-  CTUI_TEST_ASSERT(t == CTUI_WM_XML_OPEN && x.self && ctui_wm_xml_is(&x, "e"),
-                   "a self-closing element");
-  t = ctui_wm_xml_next(&x);
-  CTUI_TEST_ASSERT(t == CTUI_WM_XML_CDATA && x.text_len == 8 &&
-                       !strncmp(x.text, "<raw> & ", 8),
-                   "CDATA raw");
-  t = ctui_wm_xml_next(&x);
-  CTUI_TEST_ASSERT(t == CTUI_WM_XML_TEXT && x.text_len == 2,
-                   "text up to a '<'");
-  t = ctui_wm_xml_next(&x);
-  CTUI_TEST_ASSERT(t == CTUI_WM_XML_TEXT && !strncmp(x.text, "< 2", 3),
-                   "a '<' that starts no tag is text");
-  t = ctui_wm_xml_next(&x);
-  CTUI_TEST_ASSERT(t == CTUI_WM_XML_CLOSE && ctui_wm_xml_is(&x, "rss") &&
-                       ctui_wm_xml_next(&x) == CTUI_WM_XML_END,
-                   "the close, then the end");
-
-  const char *nest = "<c type=\"xhtml\"><div><c>in</c><br>x</div></c>after";
-  ctui_wm_xml_init(&x, nest, strlen(nest));
-  ctui_wm_xml_next(&x);
-  b = (CTUI_BUF){0};
-  ctui_wm_xml_content(&x, 1, &b);
-  CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "<div><c>in</c><br>x</div>") &&
-                       ctui_wm_xml_next(&x) == CTUI_WM_XML_TEXT &&
-                       !strncmp(x.text, "after", 5),
-                   "raw content up to its own close, the same name nested "
-                   "and a stray <br> inside");
-  free(b.s);
-}
 
 /* --- charsets --- */
 
@@ -1263,7 +1200,6 @@ int main(void) {
   if (!mkdtemp(g_dir)) {
     return 1;
   }
-  test_xml();
   test_charset();
   test_dates();
   test_real_feeds();

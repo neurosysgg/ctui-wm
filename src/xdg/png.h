@@ -5,8 +5,8 @@
 
 /* A PNG decoder for icons (the period filters, look/filter.h, and the
  * zones' pixel-exact upscale): every colour type and bit depth, tRNS,
- * Adam7, our own inflate (ctui's deflate only compresses). The files come
- * from icon themes and apps, so everything is checked: a bad or
+ * Adam7, over ctui's inflate (core/deflate.h, moved there from here). The
+ * files come from icon themes and apps, so everything is checked: a bad or
  * truncated file is an error, never a read past its end. Chunk CRCs and
  * the zlib checksum are not verified (a damaged icon draws damaged). */
 

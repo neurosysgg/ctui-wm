@@ -5,7 +5,8 @@
 
 #include "refresh.h"
 
-#include "markup/xml.h"
+#include "markup/markup.h"
+#include "json/xml.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -203,20 +204,20 @@ int ctui_wm_feeds_svc_failed(CTUI_WM_FEEDS_SVC_JOB *j,
 int ctui_wm_feeds_svc_tag(const char *html, size_t n, const char *tag,
                           const char *key, const char *val, const char *want,
                           char *out, size_t cap) {
-  CTUI_WM_XML x;
-  ctui_wm_xml_init(&x, html, n);
+  CTUI_XML x;
+  ctui_xml_init(&x, html, n);
+  x.entity = ctui_wm_markup_entity;
   size_t vn = strlen(val);
-  for (int t; (t = ctui_wm_xml_next(&x)) != CTUI_WM_XML_END;) {
+  for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
     const char *v, *w;
     size_t len, wlen;
-    if (t != CTUI_WM_XML_OPEN || !ctui_wm_xml_is(&x, tag) ||
-        !ctui_wm_xml_attr(&x, key, &v, &len) || len != vn ||
-        strncasecmp(v, val, vn) != 0 ||
-        !ctui_wm_xml_attr(&x, want, &w, &wlen)) {
+    if (t != CTUI_XML_OPEN || !ctui_xml_is(&x, tag) ||
+        !ctui_xml_attr(&x, key, &v, &len) || len != vn ||
+        strncasecmp(v, val, vn) != 0 || !ctui_xml_attr(&x, want, &w, &wlen)) {
       continue;
     }
     CTUI_BUF b = {0};
-    ctui_wm_xml_unescape(w, wlen, &b);
+    ctui_xml_unescape(w, wlen, ctui_wm_markup_entity, &b);
     int ok = b.s && b.len < cap;
     if (ok) {
       memcpy(out, b.s, b.len + 1);

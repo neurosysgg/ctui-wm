@@ -10,8 +10,9 @@
 
 #include "svc.h"
 
-#include "markup/xml.h"
+#include "markup/markup.h"
 #include "json/json.h"
+#include "json/xml.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -177,15 +178,16 @@ static int ask_asset(CTUI_WM_FEEDS_SVC_JOB *j) {
 
 /* the web app's scripts on the page, one per line into scratch */
 static void assets(CTUI_WM_FEEDS_SVC_JOB *j, const char *body, size_t len) {
-  CTUI_WM_XML x;
-  ctui_wm_xml_init(&x, body, len);
+  CTUI_XML x;
+  ctui_xml_init(&x, body, len);
+  x.entity = ctui_wm_markup_entity;
   size_t o = 0;
   j->scratch[0] = '\0';
-  for (int t; (t = ctui_wm_xml_next(&x)) != CTUI_WM_XML_END;) {
+  for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
     const char *v;
     size_t n;
-    if (t != CTUI_WM_XML_OPEN || !ctui_wm_xml_is(&x, "script") ||
-        !ctui_wm_xml_attr(&x, "src", &v, &n) || n <= strlen(ASSETS) ||
+    if (t != CTUI_XML_OPEN || !ctui_xml_is(&x, "script") ||
+        !ctui_xml_attr(&x, "src", &v, &n) || n <= strlen(ASSETS) ||
         strncmp(v, ASSETS, strlen(ASSETS)) != 0 ||
         n - strlen(ASSETS) != strspn(v + strlen(ASSETS),
                                      "abcdefghijklmnopqrstuvwxyz"

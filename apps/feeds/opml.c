@@ -1,7 +1,8 @@
 /* ctui-feeds' subscriptions as OPML, both ways (store.h) */
 #include "store_internal.h"
 
-#include "markup/xml.h"
+#include "markup/markup.h"
+#include "json/xml.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,16 +15,16 @@ typedef struct {
 } IMPORT;
 
 /* an OPEN outline's attribute, decoded, into out ("" if none) */
-static void opml_attr(const CTUI_WM_XML *x, const char *name, char *out,
+static void opml_attr(const CTUI_XML *x, const char *name, char *out,
                       size_t cap) {
   const char *v;
   size_t len;
   out[0] = '\0';
-  if (!ctui_wm_xml_attr(x, name, &v, &len)) {
+  if (!ctui_xml_attr(x, name, &v, &len)) {
     return;
   }
   CTUI_BUF b = {0};
-  ctui_wm_xml_unescape(v, len, &b);
+  ctui_xml_unescape(v, len, ctui_wm_markup_entity, &b);
   if (b.s) {
     snprintf(out, cap, "%s", b.s);
   }
@@ -32,25 +33,26 @@ static void opml_attr(const CTUI_WM_XML *x, const char *name, char *out,
 
 int ctui_wm_feeds_opml_read(const char *doc, size_t n, SUBS *l, char *err,
                             size_t err_cap) {
-  CTUI_WM_XML x;
-  ctui_wm_xml_init(&x, doc, n);
+  CTUI_XML x;
+  ctui_xml_init(&x, doc, n);
+  x.entity = ctui_wm_markup_entity;
   /* the folder: the outermost open outline without an xmlUrl, opened at
    * depth folder_at */
   int depth = 0, folder_at = -1, any = 0, added = 0;
   char folder[512] = "", url[4096], name[512];
   int t;
-  while ((t = ctui_wm_xml_next(&x)) != CTUI_WM_XML_END) {
-    if (t == CTUI_WM_XML_OPEN && ctui_wm_xml_is(&x, "opml")) {
+  while ((t = ctui_xml_next(&x)) != CTUI_XML_END) {
+    if (t == CTUI_XML_OPEN && ctui_xml_is(&x, "opml")) {
       any = 1;
     }
-    if (t == CTUI_WM_XML_CLOSE && ctui_wm_xml_is(&x, "outline")) {
+    if (t == CTUI_XML_CLOSE && ctui_xml_is(&x, "outline")) {
       if (depth > 0 && --depth == folder_at) {
         folder_at = -1;
         folder[0] = '\0';
       }
       continue;
     }
-    if (t != CTUI_WM_XML_OPEN || !ctui_wm_xml_is(&x, "outline")) {
+    if (t != CTUI_XML_OPEN || !ctui_xml_is(&x, "outline")) {
       continue;
     }
     opml_attr(&x, "xmlUrl", url, sizeof url);

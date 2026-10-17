@@ -3,8 +3,9 @@
 
 #include "opensearch.h"
 
-#include "markup/xml.h"
+#include "markup/markup.h"
 #include "json/buf.h"
+#include "json/xml.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -13,7 +14,7 @@
 #include <strings.h>
 
 /* the token's name without its prefix ("os:Url" -> "Url") is name */
-static int local_is(const CTUI_WM_XML *x, const char *name) {
+static int local_is(const CTUI_XML *x, const char *name) {
   const char *n = x->name;
   size_t len = x->name_len;
   const char *colon = memchr(n, ':', len);
@@ -25,24 +26,23 @@ static int local_is(const CTUI_WM_XML *x, const char *name) {
 }
 
 /* the OPEN token's attribute, entities decoded, into out ("" if none) */
-static void attr(const CTUI_WM_XML *x, const char *name, char *out,
-                 size_t cap) {
+static void attr(const CTUI_XML *x, const char *name, char *out, size_t cap) {
   const char *v;
   size_t len;
   out[0] = '\0';
-  if (!ctui_wm_xml_attr(x, name, &v, &len)) {
+  if (!ctui_xml_attr(x, name, &v, &len)) {
     return;
   }
   CTUI_BUF b = {0};
-  ctui_wm_xml_unescape(v, len, &b);
+  ctui_xml_unescape(v, len, ctui_wm_markup_entity, &b);
   snprintf(out, cap, "%s", b.s ? b.s : "");
   free(b.s);
 }
 
 /* the element's text, trimmed, into out */
-static void text(CTUI_WM_XML *x, char *out, size_t cap) {
+static void text(CTUI_XML *x, char *out, size_t cap) {
   CTUI_BUF b = {0};
-  ctui_wm_xml_content(x, 0, &b);
+  ctui_xml_content(x, 0, &b);
   const char *s = b.s ? b.s : "";
   while (isspace((unsigned char)*s)) {
     s++;
@@ -56,9 +56,9 @@ static void text(CTUI_WM_XML *x, char *out, size_t cap) {
 }
 
 /* the root element: 1 = OpenSearch, 2 = Mozilla's, 0 = neither */
-static int root(CTUI_WM_XML *x) {
-  for (int t; (t = ctui_wm_xml_next(x)) != CTUI_WM_XML_END;) {
-    if (t == CTUI_WM_XML_OPEN) {
+static int root(CTUI_XML *x) {
+  for (int t; (t = ctui_xml_next(x)) != CTUI_XML_END;) {
+    if (t == CTUI_XML_OPEN) {
       return local_is(x, "OpenSearchDescription") ? 1
              : local_is(x, "SearchPlugin")        ? 2
                                                   : 0;
@@ -68,8 +68,9 @@ static int root(CTUI_WM_XML *x) {
 }
 
 int ctui_wm_opensearch_is(const char *s, size_t n) {
-  CTUI_WM_XML x;
-  ctui_wm_xml_init(&x, s, n);
+  CTUI_XML x;
+  ctui_xml_init(&x, s, n);
+  x.entity = ctui_wm_markup_entity;
   return root(&x) != 0;
 }
 
@@ -140,7 +141,7 @@ int ctui_wm_opensearch_template(const char *t, char *out, size_t cap) {
 
 /* a <Url> (and, Mozilla's, its <Param>s) as a sites.h template into out:
  * 0, or -1 (a POST, a parameter it can't fill) */
-static int url_of(CTUI_WM_XML *x, int moz, char *out, size_t cap) {
+static int url_of(CTUI_XML *x, int moz, char *out, size_t cap) {
   char method[16], tmpl[2048];
   attr(x, "method", method, sizeof method);
   attr(x, "template", tmpl, sizeof tmpl);
@@ -148,12 +149,11 @@ static int url_of(CTUI_WM_XML *x, int moz, char *out, size_t cap) {
   CTUI_BUF b = {0};
   ctui_buf_add(&b, tmpl, strlen(tmpl));
   int params = strchr(tmpl, '?') != NULL;
-  for (int t, depth = 0;
-       !self && (t = ctui_wm_xml_next(x)) != CTUI_WM_XML_END;) {
-    if (t == CTUI_WM_XML_CLOSE && local_is(x, "Url") && depth-- == 0) {
+  for (int t, depth = 0; !self && (t = ctui_xml_next(x)) != CTUI_XML_END;) {
+    if (t == CTUI_XML_CLOSE && local_is(x, "Url") && depth-- == 0) {
       break;
     }
-    if (t != CTUI_WM_XML_OPEN) {
+    if (t != CTUI_XML_OPEN) {
       continue;
     }
     if (local_is(x, "Url") && !x->self) {
@@ -196,16 +196,17 @@ static int url_of(CTUI_WM_XML *x, int moz, char *out, size_t cap) {
 int ctui_wm_opensearch_parse(const char *s, size_t n, CTUI_WM_OPENSEARCH *o,
                              char *err, size_t err_cap) {
   *o = (CTUI_WM_OPENSEARCH){0};
-  CTUI_WM_XML x;
-  ctui_wm_xml_init(&x, s, n);
+  CTUI_XML x;
+  ctui_xml_init(&x, s, n);
+  x.entity = ctui_wm_markup_entity;
   int kind = root(&x);
   if (!kind) {
     snprintf(err, err_cap, "not an OpenSearch description");
     return -1;
   }
   int moz = kind == 2;
-  for (int t; (t = ctui_wm_xml_next(&x)) != CTUI_WM_XML_END;) {
-    if (t != CTUI_WM_XML_OPEN) {
+  for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
+    if (t != CTUI_XML_OPEN) {
       continue;
     }
     if (local_is(&x, "ShortName")) {
