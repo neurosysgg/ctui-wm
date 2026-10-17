@@ -60,7 +60,8 @@ sidechains through VST3-like buses, in 225; d2g, macros, MIDI learn
 and presets, in 226; d3's calls and d3a -- the project folder and undo --
 in 227; d3b, the Arrangement view, and d3c, the piano roll, in 228;
 d3d, audio clips -- c-µdsp's sinc resampler at import, streamed -- in
-229),
+229; d3e, `.dawproject` import -- ctui's XML reader and inflate,
+promoted from here --, in 230),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
@@ -313,8 +314,8 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `key:` sends any string, so `$'key:\e[13;5u'` (no commas in a step).
   The user's own accounts are theirs to run (`! ./ctui-mail`), sending
   above all.
-- ctui itself: `make test` in `../ctui` (the checkout you change; 1043 assertions across 26
-  suites as of 2026-10-11).
+- ctui itself: `make test` in `../ctui` (the checkout you change; 1186 assertions across 29
+  suites as of 2026-10-17).
 - ctui-remote headless: `tools/certs ca|server|client DIR ...` in a
   scratch dir (or tests/data/pki: server.crt/key, client-ca.crt, phone.*,
   stranger.*), a config with only a `"remote"` object (`listen`

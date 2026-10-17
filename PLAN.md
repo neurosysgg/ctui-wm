@@ -181,7 +181,11 @@ Z, S) lost its shift in kitty -- fixed in ctui (4d5d702) -- and all
 committed (ctui-daw 7217913, 1e7cba0; c-µdsp 73a35cd pushed). Then
 d3d, audio clips, on the user's five calls (ctui-daw's notes/daw.md "d3d built");
 the user tried it and it's committed (ctui-daw, c-µdsp b71792d vendored
-there, unpushed). Next: d3e, `.dawproject` import.
+there, unpushed). Session 230: d3e, `.dawproject` import, on the
+user's four calls (ctui-daw's notes/daw.md "d3e built"): ctui's XML reader and
+inflate promoted from here (ctui d9b9c67, ctui-wm e18b017), the import
+in ctui-daw, committed (79f057d); c-µdsp b71792d pushed. Next: d4, recording,
+its calls first.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

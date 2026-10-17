@@ -1914,6 +1914,38 @@ Estimate: a session each.
 
 ## Session log
 
+Session 230 (2026-10-17): **DAW d3d committed; d3e, `.dawproject`
+import**. The user confirmed d3d: c-µdsp b71792d (the sinc; local,
+not pushed), ctui-daw f97d367, ctui-wm 0e33cbb. d3e's recon:
+flp2bitwig's DawVert run on the user's riddim project in
+a scratch dir (what a converted FL project holds, and DawVert's faults:
+the tempo written 120 for 135, a signature over 0, a playStart of -9831
+beats, a clip 5898752 beats long; "hello world MIDI", an older FL,
+crashes DawVert on a 24-byte note record), Bitwig's Project.xsd.
+The user's four calls (asked as four, the first option of each;
+ctui-daw's notes/daw.md "d3e: the calls to make"). ctui d9b9c67 (pushed):
+ctui-wm's markup/xml.c as `json/xml.h` (`ctui_xml_*`, an entity hook:
+ctui-wm passes its HTML table) and xdg/png.c's inflate as
+`ctui_inflate_raw` / `_zlib`, with tests (xml_test, deflate_test's
+inflate cases; ctui 1186 assertions / 29 suites). ctui-wm e18b017:
+switched over (the reader's test moved to ctui); plain, SAN and TSAN
+suites, lint, the feed and png fuzzers 2 minutes each and every corpus
+replayed clean, feeds and web screens identical, ctui-mus compatible.
+In ../ctui-daw (committed on the user's word; its HISTORY.md session
+12): zip.c (zip64,
+stored / deflated, CRC-checked), dawproject.c (project.xml into the
+model: tempo map, groups and master, mixer, the spec's devices as ours,
+plugins as `daw.missing` placeholders with their state, clips through
+windows -- nested, looped, in beats or seconds --, audio by its first
+warp, markers, a report of what didn't come across), the browser and
+`ctui-daw import` (import.txt beside the project), markers on the
+ruler, placeholders named by their plugin; tests/dawproject_test.c
+(58), `make fuzz-dawproject` (~10 min: an int cast of 4.8e60 and a
+2-second loop unrolling, both fixed), a screens case "import" (the
+other six unchanged); every build (plain, SAN, TSAN, AVX2, clang) clean.
+On the riddim: 23 tracks, both audio clips (one converted from 44.1
+kHz), rendered.
+
 Session 229 (2026-10-17): **ctrl+shift+M in ctui-daw; d3a-d3c
 committed**. The user found ctrl+shift+M (a new clip) doing nothing.
 Under ctui_kitty_keys_enable_events()'s flags 15 kitty reports it as
