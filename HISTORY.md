@@ -1914,6 +1914,30 @@ Estimate: a session each.
 
 ## Session log
 
+Session 232 (2026-10-17): **DAW d4a committed; d4b, audio recording**.
+The user tried d4a: ctui-daw 81b61a5, ctui-wm fc2114a. d4b in
+../ctui-daw (its HISTORY.md session 14; ctui-daw's notes/daw.md "d4b built"; not
+committed, the user tries it first): engine/capture.h, the protocol
+(a lane per armed track: its slots and a 5.5 s ring; marks placing the
+frames on the timeline; a tail after the stop; `done` handing it back),
+the engine's CMD_RECORD and count-in (`daw_engine_play_count`: clicks at
+the playhead's tempo, the playhead held), `DAW_TRANSPORT.recording` set
+(Auto monitoring hears the input); io/recorder.c, the writer thread
+(32-bit float WAVs, eight lock-free slots); ui/record.c, a take's capture
+from the armed tracks and its segments placed as clips (a loop's passes
+the latest on top, punch on the loop brace); the screen's F9 /
+shift+F9 / ctrl+F9 and the transport's `▶ ● ♩` (the metronome's glyph
+moved), the take red on its lanes as it grows, one undo step;
+`ctui-daw latency` (io/latency.c: 8 clicks out, found again in an
+input; the median round trip vs the reported, the difference as
+config.json's `record_offset_ms`). Checked: tests/record_test.c (43,
+under rt_guard; the threads under TSAN), the latency over a simulated
+cable, `ctui-daw latency` on the private PipeWire with the node's
+output pw-linked into the virtual mic (8 of 8, one cycle), a screens
+case "record" (stable over three runs; the others differ by the ♩ and
+a help line), plain, SAN, TSAN, AVX2, clang, test-pw, boundary clean.
+`make format` again touched d3d's 8 unformatted files: restored.
+
 Session 231 (2026-10-17): **DAW d4's calls; d4a, audio inputs**. The
 user's four calls for recording (ctui-daw's notes/daw.md "d4: the calls", the
 first option of each: a self-linking `pw_filter` for capture, audio and

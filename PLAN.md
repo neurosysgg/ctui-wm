@@ -188,8 +188,12 @@ in ctui-daw, committed (79f057d); c-µdsp b71792d pushed. Session 231:
 d4's calls (ctui-daw's notes/daw.md "d4: the calls", the first option of each; d4
 split into d4a-d4d) and d4a, audio inputs (ctui-daw's notes/daw.md "d4a built"):
 ctui-daw's PipeWire driver now one duplex, self-linking `pw_filter`, an
-audio track's input / arm / monitoring; not committed (the user tries
-it first). Next: d4b, audio recording.
+audio track's input / arm / monitoring; the user tried it, committed
+(ctui-daw 81b61a5). Session 232: d4b, audio recording (notes/daw.md
+"d4b built"): a capture protocol in the engine, a writer thread, takes
+placed by the reported latency plus a manual offset, F9 with a count-in
+and punch, `ctui-daw latency`; not committed (the user tries it first).
+Next: d4c, MIDI recording.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
