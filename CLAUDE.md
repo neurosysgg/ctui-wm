@@ -61,7 +61,8 @@ and presets, in 226; d3's calls and d3a -- the project folder and undo --
 in 227; d3b, the Arrangement view, and d3c, the piano roll, in 228;
 d3d, audio clips -- c-µdsp's sinc resampler at import, streamed -- in
 229; d3e, `.dawproject` import -- ctui's XML reader and inflate,
-promoted from here --, in 230),
+promoted from here --, in 230; d4's calls and d4a -- audio inputs,
+the PipeWire driver duplex -- in 231),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own

@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-17, session 228)
+## State (2026-10-17, session 231)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -184,8 +184,12 @@ the user tried it and it's committed (ctui-daw, c-µdsp b71792d vendored
 there, unpushed). Session 230: d3e, `.dawproject` import, on the
 user's four calls (ctui-daw's notes/daw.md "d3e built"): ctui's XML reader and
 inflate promoted from here (ctui d9b9c67, ctui-wm e18b017), the import
-in ctui-daw, committed (79f057d); c-µdsp b71792d pushed. Next: d4, recording,
-its calls first.
+in ctui-daw, committed (79f057d); c-µdsp b71792d pushed. Session 231:
+d4's calls (ctui-daw's notes/daw.md "d4: the calls", the first option of each; d4
+split into d4a-d4d) and d4a, audio inputs (ctui-daw's notes/daw.md "d4a built"):
+ctui-daw's PipeWire driver now one duplex, self-linking `pw_filter`, an
+audio track's input / arm / monitoring; not committed (the user tries
+it first). Next: d4b, audio recording.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

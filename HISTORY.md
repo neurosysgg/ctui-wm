@@ -1914,6 +1914,30 @@ Estimate: a session each.
 
 ## Session log
 
+Session 231 (2026-10-17): **DAW d4's calls; d4a, audio inputs**. The
+user's four calls for recording (ctui-daw's notes/daw.md "d4: the calls", the
+first option of each: a self-linking `pw_filter` for capture, audio and
+MIDI with overdub and step input, Ableton 12's take lanes, In / Auto /
+Off monitoring), with defaults stated beside them (reported latency
+plus a manual offset and a loopback check, 32-bit float WAVs, a
+count-in, punch on the loop brace); d4 split into d4a-d4d. Recon on the
+live graph, read only: the Scarlett 2i2 a 2-channel source, the default
+sink in the `default` metadata. In ../ctui-daw (its HISTORY.md session
+13; not committed, the user tries it first): pw.c rewritten -- the
+playback `pw_stream` replaced by one duplex `pw_filter` (2 outputs, 16
+mono inputs) linking itself to the default sink (followed) and to the
+patched source channels; the reported latency only arrives with
+`PW_FILTER_FLAG_CUSTOM_LATENCY` (768 frames each way at quantum 256 on
+the 2i2). A silent probe on the real graph: the sink and input 1
+linked, 1024 idle / 256 active, the input's noise floor seen. An audio
+track's input / arm / monitoring (saved), monitoring in the plan
+(clips under a heard input), input meters, the header's second row
+(`● Auto 1/2 Scarlett 2i2`), ctrl+shift+R / O / I, the input picker,
+the null driver's silent source. driver_test on a private PipeWire with
+a virtual source (25), engine / project / ui suites, a screens case
+"inputs" (the others identical but for the help and audio tracks' new
+row); plain, SAN, TSAN, boundary clean.
+
 Session 230 (2026-10-17): **DAW d3d committed; d3e, `.dawproject`
 import**. The user confirmed d3d: c-µdsp b71792d (the sinc; local,
 not pushed), ctui-daw f97d367, ctui-wm 0e33cbb. d3e's recon:
