@@ -247,8 +247,9 @@ c-µdsp 05b404f: warping by a clip's tempo); d7b committed
 asked (ctui-daw's notes/daw.md "d8: the calls": Operator's shape, waveforms and
 partials, envelopes, a panel and an FM view); d8a + d8b committed
 (c-µdsp 6d4fdbf: tables, FM operator and envelope; ctui-daw 6fa0c60:
-`daw.fm`). Next: d8c (filter, LFO, pitch
-envelope, matrix, presets) and d8d (the panel, the FM view).
+`daw.fm`); d8c committed (ctui-daw a704e17: FM's
+filter, pitch envelope, LFO, matrix; factory presets). Next: d8d (the
+panel, the FM view).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

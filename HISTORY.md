@@ -1914,6 +1914,14 @@ Estimate: a session each.
 
 ## Session log
 
+Session 239, d8c: **d8a, d8b committed (c-µdsp 6d4fdbf, ctui-daw
+6fa0c60, ctui-wm 8a75b31); d8c** (notes/daw.md "d8c built"): FM's
+filter and its envelope, the pitch envelope, a per-voice LFO, an
+eight-row matrix, seven factory presets (the browser's Factory place).
+Checked: fm_test 31 (d8b's hash unchanged, d8c's pinned on gcc / AVX2 /
+clang), all suites, SAN, TSAN, screens. The user tried it; committed
+(ctui-daw a704e17).
+
 Session 239, d8: **d7c committed (ctui-daw 72010d6, ctui-wm aa1427f):
 d7 whole; d8's calls** (ctui-daw's notes/daw.md "d8: the calls": the first option
 of each -- Operator's shape, its waves and partials, its envelopes, a
