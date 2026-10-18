@@ -228,9 +228,12 @@ right-click menu (reset, automation lane), the synth's matrix at 16
 rows onto nearly any knob with Serum's drag from its LFOs' / Env 2's
 views, the modulation ring (ctui's knob) and the lane dot; committed
 (ctui 9e50359, ctui-daw 05334c7). Then the LFO editor (drawn shapes,
-32 points an LFO, under the Arrangement); committed (ctui-daw e481ac1). Next:
-the user's next refinements, then d6+ (its calls first: the VST3 bridge's
-hosting).
+32 points an LFO, under the Arrangement); committed (ctui-daw e481ac1).
+Session 237: d6+'s calls (ctui-daw's notes/daw.md: the VST3 bridge isolated per
+instance over Steinberg's C API, editors in d6; then Re-Pitch warping,
+then an FM synth); d6a committed (ctui-daw 4031bc6: the helper ctui-daw-vst3,
+scans in children, cached; `ctui-daw plugins`). Next: d6b (the
+bridge: shared blocks, futexes, a run-time device type).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

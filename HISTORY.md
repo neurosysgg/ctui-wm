@@ -1914,6 +1914,20 @@ Estimate: a session each.
 
 ## Session log
 
+Session 237 (2026-10-18): **the LFO editor committed (ctui-daw e481ac1,
+ctui-wm 3920e74); d6+'s calls; d6a** (ctui-daw's notes/daw.md "d6+: the calls",
+"d6a built"). The user's calls: the VST3 bridge (d6), then Re-Pitch
+warping (d7), then an FM synth after Operator (d8); plugins isolated, a
+helper process per instance; Steinberg's generated C API
+(vendor/vst3_c_api, BSD-3 style since 3.8: verified); editors in d6;
+Surge XT, LSP and Dexed installed for live checks. d6a in ../ctui-daw
+(its HISTORY.md session 24): `ctui-daw-vst3` (host objects, module
+loading, an instance made and connected, `scan` as JSON), the suites'
+VST3 in C, scans run as children with a silence timeout and cached,
+`ctui-daw plugins`. All four installed bundles scan. Checked: vst3_test
+(60), all suites, SAN, TSAN, clang, boundary. The user tried it;
+committed (ctui-daw 4031bc6).
+
 Session 236, later (2026-10-17): **round 1 committed (ctui 9e50359
 pushed, ctui-daw 05334c7, ctui-wm 327eb9f); the LFO editor** (the user's
 four calls asked first: ctui-daw's notes/daw.md "Refinements, round 1"). In
