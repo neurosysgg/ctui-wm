@@ -1914,6 +1914,18 @@ Estimate: a session each.
 
 ## Session log
 
+Session 238, d7: **d6e committed (ctui-daw cf7ec6a, ctui-wm 7895108;
+d6 whole); d7's calls; d7a, warping by a clip's tempo** (ctui-daw's notes/daw.md
+"d7: the calls", "d7a built"): the first option of each (tempo then
+markers, a live varispeed sinc, loops warped by default, `.dawproject`
+warps imported). Built: c-µdsp's `udsp_vsinc` (uncommitted there), a
+warped clip as a region per tempo segment with an exact position, the
+player's sliding window, the edits through the warp, a loop's BPM
+guessed, the clip view's Warp / BPM. Checked: clips_test 27 (warped,
+streamed, live around a loop: the same bits), all 31 suites, SAN, TSAN,
+AVX2, clang; c-µdsp's tests, variants, ulp. The user tried it;
+committed (c-µdsp 05b404f, not pushed; ctui-daw 5188ec7).
+
 Session 238, last: **d6d committed (ctui-daw 39cff16, ctui-wm
 c824f68); d6e, live controllers to plugins** (ctui-daw's notes/daw.md "d6e
 built"): IMidiMapping as the type's (`midi_param(t, controller)`), the
