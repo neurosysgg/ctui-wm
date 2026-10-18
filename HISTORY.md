@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 238, last: **d6d committed (ctui-daw 39cff16, ctui-wm
+c824f68); d6e, live controllers to plugins** (ctui-daw's notes/daw.md "d6e
+built"): IMidiMapping as the type's (`midi_param(t, controller)`), the
+"MIDI CC" stand-ins sent only as live controllers move them, a bend
+centred on a normalized parameter; Surge XT and Dexed map 128 CCs, the
+wheel, bend and pressure. Checked: plugins_test (49), vst3_test (63),
+all 31 suites, SAN, TSAN, clang, test-x, screens. The user tried it;
+committed (ctui-daw cf7ec6a). d6 whole.
+
 Session 238, later still: **d6c4 committed (ctui-daw 8d3621a, ctui-wm
 3ceaced); d6d, the plugins' own editors** (ctui-daw's notes/daw.md "d6d built";
 ctui-daw's HISTORY.md "Session 28, later: d6d"). The user asked whether

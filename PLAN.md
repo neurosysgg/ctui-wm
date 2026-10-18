@@ -240,10 +240,9 @@ start, a scan behind, the browser's Plugins place, added and adopted).
 d6c2 committed (ctui-daw 4d5b56c: a plugin's panel, Configure's knobs,
 the list, the plugin's own text). d6c3 committed (ctui-daw fca507a: a plugin's state in projects and
 presets, placeholders for plugins not installed, crashed / latency on
-the panel). d6c4 committed (ctui-daw 8d3621a: placeholders whose VST3 is
-installed played, a `.dawproject`'s `.vstpreset` read). d6d committed
-(ctui-daw 39cff16: the plugins' own editors, X11 through XWayland, floated
-by plugins/river's WM, edits back as knob moves). Next: d6e.
+the panel). d6d committed (ctui-daw 39cff16: the plugins' own editors). d6e
+committed (ctui-daw cf7ec6a: live MIDI controllers to plugins); d6 whole.
+Next: d7 (warping, Re-Pitch only).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
