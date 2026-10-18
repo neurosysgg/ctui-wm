@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 238 (2026-10-18): **d6c2 committed (ctui-daw 4d5b56c, ctui-wm
+ac3b6d6); d6c3, a plugin's state** (ctui-daw's notes/daw.md "d6c3 built";
+ctui-daw's HISTORY.md session 28): states kept from the live instances
+(before a save, a preset, an export, an instance going: undo of a
+removal), saved in projects as NAME/plugins/<hash>.vst3state and in
+presets inline, set back on load with the picked knobs; a plugin not
+installed kept as a placeholder with its state; the panel's latency /
+"✕ crashed" / "✕ didn't load", shift+C restarts. Checked: plugins_test
+(29), all 31 suites, SAN, clang, boundary, screens. The user tried it;
+committed (ctui-daw fca507a).
+
 Session 237 (2026-10-18): **the LFO editor committed (ctui-daw e481ac1,
 ctui-wm 3920e74); d6+'s calls; d6a** (ctui-daw's notes/daw.md "d6+: the calls",
 "d6a built"). The user's calls: the VST3 bridge (d6), then Re-Pitch
