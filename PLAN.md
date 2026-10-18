@@ -227,8 +227,9 @@ before d6, round 1 (ctui-daw's notes/daw.md "Refinements, round 1"): the knobs'
 right-click menu (reset, automation lane), the synth's matrix at 16
 rows onto nearly any knob with Serum's drag from its LFOs' / Env 2's
 views, the modulation ring (ctui's knob) and the lane dot; committed
-(ctui 9e50359, ctui-daw 05334c7). Next: the user's next refinements (an LFO editor from the
-automation lane's), then d6+ (its calls first: the VST3 bridge's
+(ctui 9e50359, ctui-daw 05334c7). Then the LFO editor (drawn shapes,
+32 points an LFO, under the Arrangement); committed (ctui-daw e481ac1). Next:
+the user's next refinements, then d6+ (its calls first: the VST3 bridge's
 hosting).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of

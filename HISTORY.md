@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 236, later (2026-10-17): **round 1 committed (ctui 9e50359
+pushed, ctui-daw 05334c7, ctui-wm 327eb9f); the LFO editor** (the user's
+four calls asked first: ctui-daw's notes/daw.md "Refinements, round 1"). In
+../ctui-daw (its HISTORY.md session 23): a "custom" LFO shape drawn by
+32 points an LFO (appended parameters off the knob grid, evaluated
+without libm), edited in the part under the Arrangement as an
+automation lane is (a click on the LFO's view or `e`). Checked:
+synth_test (a drawn square the list's bit for bit), ui_test, a screens
+case "lfo", SAN, TSAN, AVX2, clang. The user tried it; committed
+(ctui-daw e481ac1).
+
 Session 236 (2026-10-17): **refinements before d6, round 1** (the
 user's; ctui-daw's notes/daw.md "Refinements, round 1": their four calls asked
 first). In ../ctui-daw (its HISTORY.md session 22) and ../ctui (the
