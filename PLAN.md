@@ -243,8 +243,12 @@ presets, placeholders for plugins not installed, crashed / latency on
 the panel). d6 committed whole (ctui-daw cf7ec6a). d7a committed (ctui-daw 5188ec7,
 c-µdsp 05b404f: warping by a clip's tempo); d7b committed
 (ctui-daw d42ab26: warp markers); d7c committed
-(ctui-daw 72010d6: `.dawproject` warps as warped clips): d7 whole. Next:
-d8's calls (the FM synth).
+(ctui-daw 72010d6: `.dawproject` warps as warped clips): d7 whole. d8's calls
+asked (ctui-daw's notes/daw.md "d8: the calls": Operator's shape, waveforms and
+partials, envelopes, a panel and an FM view); d8a + d8b committed
+(c-µdsp 6d4fdbf: tables, FM operator and envelope; ctui-daw 6fa0c60:
+`daw.fm`). Next: d8c (filter, LFO, pitch
+envelope, matrix, presets) and d8d (the panel, the FM view).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

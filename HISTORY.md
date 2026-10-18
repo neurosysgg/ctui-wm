@@ -1914,6 +1914,16 @@ Estimate: a session each.
 
 ## Session log
 
+Session 239, d8: **d7c committed (ctui-daw 72010d6, ctui-wm aa1427f):
+d7 whole; d8's calls** (ctui-daw's notes/daw.md "d8: the calls": the first option
+of each -- Operator's shape, its waves and partials, its envelopes, a
+panel and an FM view); **d8a, d8b** (ctui-daw's notes/daw.md "d8a, d8b built"):
+c-µdsp's band-limited tables, FM operator and Operator's envelope;
+ctui-daw's `daw.fm`, four operators through eleven algorithms. Checked:
+c-µdsp's ten builds, fm_test 22 (a hash the same on gcc / AVX2 /
+clang), all suites, SAN, TSAN, screens. The user tried it;
+committed (c-µdsp 6d4fdbf, ctui-daw 6fa0c60).
+
 Session 238, d7c: **d7b committed (ctui-daw d42ab26, ctui-wm 0ab5213);
 d7c, `.dawproject` warps** (ctui-daw's notes/daw.md "d7c built"): a `<Warps>` of
 two or more warps a warped clip (its BPM; more: warp markers, at most
