@@ -242,7 +242,9 @@ the list, the plugin's own text). d6c3 committed (ctui-daw fca507a: a plugin's s
 presets, placeholders for plugins not installed, crashed / latency on
 the panel). d6 committed whole (ctui-daw cf7ec6a). d7a committed (ctui-daw 5188ec7,
 c-µdsp 05b404f: warping by a clip's tempo); d7b committed
-(ctui-daw d42ab26: warp markers). Next: d7c (`.dawproject` warps).
+(ctui-daw d42ab26: warp markers); d7c committed
+(ctui-daw 72010d6: `.dawproject` warps as warped clips): d7 whole. Next:
+d8's calls (the FM synth).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

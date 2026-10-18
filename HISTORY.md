@@ -1914,6 +1914,16 @@ Estimate: a session each.
 
 ## Session log
 
+Session 238, d7c: **d7b committed (ctui-daw d42ab26, ctui-wm 0ab5213);
+d7c, `.dawproject` warps** (ctui-daw's notes/daw.md "d7c built"): a `<Warps>` of
+two or more warps a warped clip (its BPM; more: warp markers, at most
+1024 a clip now), a stretch out of range placed unwarped and reported,
+the source's algorithm reported when it kept pitch; the fuzzer given
+silent audio files. Checked: dawproject_test 70, clips_test 32, all 31
+suites, SAN, TSAN, AVX2, clang, 4 min of fuzzing; a warped sine
+rendered at the pitches expected. The user tried it; committed
+(ctui-daw 72010d6): d7 whole.
+
 Session 238, d7b: **d7a committed (ctui-daw 5188ec7, c-µdsp 05b404f,
 ctui-wm 0dbf0ea); d7b, warp markers** (ctui-daw's notes/daw.md "d7b built"):
 markers pinning beats of a warped clip to frames of its file, the map
