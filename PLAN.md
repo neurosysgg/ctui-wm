@@ -238,10 +238,10 @@ run-time device types; `ctui-daw plugins --try`). d6c's calls asked;
 d6c1 committed (ctui-daw be80913: plugins in the DAW, registered at
 start, a scan behind, the browser's Plugins place, added and adopted).
 d6c2 committed (ctui-daw 4d5b56c: a plugin's panel, Configure's knobs,
-the list, the plugin's own text). d6c3 committed (ctui-daw fca507a: a plugin's
-state in projects and presets, set back on load, kept before an
-instance goes; placeholders for plugins not installed; crashed /
-latency on the panel, shift+C restarts). Next: d6c4 (placeholders loaded: `.dawproject`'s .vstpreset, ours).
+the list, the plugin's own text). d6c3 committed (ctui-daw fca507a: a plugin's state in projects and
+presets, placeholders for plugins not installed, crashed / latency on
+the panel). d6c4 committed (ctui-daw 8d3621a: placeholders whose VST3 is
+installed played, a `.dawproject`'s `.vstpreset` read). Next: d6d (the plugins' own editors).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

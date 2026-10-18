@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 238, later: **d6c3 committed (ctui-daw fca507a, ctui-wm
+efed242); d6c4, placeholders played** (ctui-daw's notes/daw.md "d6c4 built";
+ctui-daw's HISTORY.md "Session 28, later"): a `.vstpreset` reader
+(fuzzed), and every placeholder whose VST3 is installed played in
+place on open / import / the scan's end (while nothing's edited), its
+`.vstpreset` or `.vst3state` read, its values read back; a device never
+played saved `"fresh"`. Checked: plugins_test (41, a real .dawproject
+end to end), all 31 suites, SAN, TSAN, clang, boundary, screens (the
+"plugins" case now runs in HEAD's worktree too), fuzz. The user tried
+it; committed (ctui-daw 8d3621a).
+
 Session 238 (2026-10-18): **d6c2 committed (ctui-daw 4d5b56c, ctui-wm
 ac3b6d6); d6c3, a plugin's state** (ctui-daw's notes/daw.md "d6c3 built";
 ctui-daw's HISTORY.md session 28): states kept from the live instances
