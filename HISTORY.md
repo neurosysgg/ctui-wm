@@ -1944,6 +1944,12 @@ adopted (their own values, never the scan's), the bridge in the engine,
 export and CLI. Checked: plugins_test (9), ui_test (389), all 31 suites,
 SAN, TSAN, clang, AVX2; screens as HEAD's but the new "plugins". The
 user tried it; committed (ctui-daw be80913).
+Then d6c2 (ctui-daw's notes/daw.md "d6c2 built"; ctui-daw's HISTORY.md session 27):
+a plugin's panel -- Configure's picked knobs, the list (`c`: units,
+search, pick, values), the plugin's own text both ways. Checked: ui_test
+(402), bridge_test (38), all suites, SAN, TSAN, clang, AVX2; screens as
+HEAD's but "plugins". The user tried it; committed
+(ctui-daw 4d5b56c).
 
 Session 236, later (2026-10-17): **round 1 committed (ctui 9e50359
 pushed, ctui-daw 05334c7, ctui-wm 327eb9f); the LFO editor** (the user's

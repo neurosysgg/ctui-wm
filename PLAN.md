@@ -237,7 +237,9 @@ scans in children, cached; `ctui-daw plugins`); d6b committed
 run-time device types; `ctui-daw plugins --try`). d6c's calls asked;
 d6c1 committed (ctui-daw be80913: plugins in the DAW, registered at
 start, a scan behind, the browser's Plugins place, added and adopted).
-Next: d6c2 (the panel: Configure + a list).
+d6c2 committed (ctui-daw 4d5b56c: a plugin's panel, Configure's knobs,
+the list, the plugin's own text). Next: d6c3 (state in projects /
+presets).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
