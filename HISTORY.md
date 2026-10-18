@@ -1935,6 +1935,15 @@ loads (the scan's defaults silenced Surge and Dexed; JUCE's 2080 MIDI CC
 stand-ins hidden), `ctui-daw plugins --try`. Checked: bridge_test (36),
 vst3_test (63), all suites, SAN, TSAN, clang, AVX2. The user tried it;
 committed (ctui-daw 36fd404).
+Then d6c's calls (ctui-daw's notes/daw.md "d6c: the calls": Ableton's Configure
+plus a list; the cache now, the rest behind; a Plugins place by vendor;
+`.dawproject`'s VST3s loaded) and d6c1 (ctui-daw's notes/daw.md "d6c1 built";
+ctui-daw's HISTORY.md session 26): plugins in the DAW -- registered at
+start, scanned behind, the browser's Plugins place, put on a track and
+adopted (their own values, never the scan's), the bridge in the engine,
+export and CLI. Checked: plugins_test (9), ui_test (389), all 31 suites,
+SAN, TSAN, clang, AVX2; screens as HEAD's but the new "plugins". The
+user tried it; committed (ctui-daw be80913).
 
 Session 236, later (2026-10-17): **round 1 committed (ctui 9e50359
 pushed, ctui-daw 05334c7, ctui-wm 327eb9f); the LFO editor** (the user's

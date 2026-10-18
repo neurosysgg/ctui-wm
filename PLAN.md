@@ -234,8 +234,10 @@ instance over Steinberg's C API, editors in d6; then Re-Pitch warping,
 then an FM synth); d6a committed (ctui-daw 4031bc6: the helper ctui-daw-vst3,
 scans in children, cached; `ctui-daw plugins`); d6b committed
 (ctui-daw 36fd404: the bridge: a helper per instance on a shared block, futexes,
-run-time device types; `ctui-daw plugins --try`). Next: d6c (plugins
-in the DAW's chains).
+run-time device types; `ctui-daw plugins --try`). d6c's calls asked;
+d6c1 committed (ctui-daw be80913: plugins in the DAW, registered at
+start, a scan behind, the browser's Plugins place, added and adopted).
+Next: d6c2 (the panel: Configure + a list).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
