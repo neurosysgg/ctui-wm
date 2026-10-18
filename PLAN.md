@@ -240,10 +240,9 @@ start, a scan behind, the browser's Plugins place, added and adopted).
 d6c2 committed (ctui-daw 4d5b56c: a plugin's panel, Configure's knobs,
 the list, the plugin's own text). d6c3 committed (ctui-daw fca507a: a plugin's state in projects and
 presets, placeholders for plugins not installed, crashed / latency on
-the panel). d6 committed whole (ctui-daw cf7ec6a). d7's calls asked; d7a committed
-(ctui-daw 5188ec7, c-µdsp 05b404f: warping by a clip's tempo). Next: d7b
-(markers),
-d7c (`.dawproject` warps).
+the panel). d6 committed whole (ctui-daw cf7ec6a). d7a committed (ctui-daw 5188ec7,
+c-µdsp 05b404f: warping by a clip's tempo); d7b committed
+(ctui-daw d42ab26: warp markers). Next: d7c (`.dawproject` warps).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

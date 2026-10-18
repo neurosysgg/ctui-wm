@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 238, d7b: **d7a committed (ctui-daw 5188ec7, c-µdsp 05b404f,
+ctui-wm 0dbf0ea); d7b, warp markers** (ctui-daw's notes/daw.md "d7b built"):
+markers pinning beats of a warped clip to frames of its file, the map
+as stretches (regions per tempo segment and stretch, exact at each
+start), added / dragged / deleted in the clip view, undone, split and
+trimmed along, saved. Checked: clips_test 31, arrange_test 136, all 31
+suites, SAN, TSAN, AVX2, clang, screens. The user tried it; committed
+(ctui-daw d42ab26).
+
 Session 238, d7: **d6e committed (ctui-daw cf7ec6a, ctui-wm 7895108;
 d6 whole); d7's calls; d7a, warping by a clip's tempo** (ctui-daw's notes/daw.md
 "d7: the calls", "d7a built"): the first option of each (tempo then
