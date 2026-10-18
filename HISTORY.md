@@ -1914,6 +1914,20 @@ Estimate: a session each.
 
 ## Session log
 
+Session 238, later still: **d6c4 committed (ctui-daw 8d3621a, ctui-wm
+3ceaced); d6d, the plugins' own editors** (ctui-daw's notes/daw.md "d6d built";
+ctui-daw's HISTORY.md "Session 28, later: d6d"). The user asked whether
+the windows must be X11: VST3 3.8 has a Wayland window type, but Surge,
+Dexed and LSP draw only into X11; option 1 kept (XWayland, floating).
+Built: the helper's xcb window (mapped after attach, fixed size hints:
+plugins/river's WM floats it centred), IPlugFrame + IRunLoop, the
+controller kept up with the DAW's changes, edits back as knob moves
+(undo, automation), a plugin's own preset read back; `e` / ⧉;
+tools/x-private.sh (headless river + `ctui-wm wm`, else sway) and
+`make test-x`. Surge, Dexed, LSP drawn headless in plugins/river's
+frame; a Dexed click through tools/vptr came back as an edit. The
+user tried it with Surge live; committed (ctui-daw 39cff16).
+
 Session 238, later: **d6c3 committed (ctui-daw fca507a, ctui-wm
 efed242); d6c4, placeholders played** (ctui-daw's notes/daw.md "d6c4 built";
 ctui-daw's HISTORY.md "Session 28, later"): a `.vstpreset` reader
