@@ -252,8 +252,9 @@ filter, pitch envelope, LFO, matrix; factory presets); d8d committed
 (ctui-daw 5408b1d: FM's panel pictures and its view): d8 whole.
 Refinements round 2 committed (ctui-daw f9a2bd5; notes/daw.md
 "Refinements, round 2": menus and double clicks, grids, tempo / meter,
-the key lock). Next: the user's queued idea (next session); tempo
-automation and d9's calls (what after the FM synth) after.
+the key lock). Serum 2 hosted (ctui-daw 39e6051; notes/daw.md
+"Serum 2": the host context's run loop). Next: tempo automation and
+d9's calls (what after the FM synth).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

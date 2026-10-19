@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 241, Serum 2: the user installed Xfer's Serum 2 Linux beta;
+its host requirements looked at (ctui-daw's notes/daw.md "Serum 2"): AVX2, glibc
+2.38, X11, zenity there; ctui-daw scanned and played it, but Serum
+wants IRunLoop from the host context (setHostContext) and runs
+everything there, its editor too. Built: one run loop a helper
+process, on the context and an editor's frame, served always
+(ctui-daw `src/vst3/runloop.c`; tests: the suites' sine ticks on it, a
+unit test of the loop); the factory's vendor for a class without one.
+Checked: all suites, SAN, TSAN, test-x. The user authorized Serum in
+ctui-daw and played it; committed (ctui-daw 39e6051).
+
 Session 240, refinements round 2: **d8d committed (ctui-daw 5408b1d,
 ctui-wm 1fdda2e): d8 whole**; then the user's round 2 in ctui-daw
 (ctui-daw's notes/daw.md "Refinements, round 2"): right-click menus and double
