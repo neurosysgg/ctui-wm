@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 242, tempo automation in ctui-daw (the user's calls, ctui-daw's notes/daw.md
+"Tempo automation": fine exact steps, a global lane, drawn only): a
+point ramps to the next, the map filling it with exact steps (a 128th,
+each its middle's tempo, the frames' fraction carried: 4 bars of
+120 -> 60 a frame from the curve); the tempo lane under the ruler
+(alt+T: points made, dragged, taken out, ramped from a right click;
+saved); `.dawproject`'s linear points as ramps; a warped clip's regions
+sized by the segments under it. Checked: all suites, SAN, TSAN, AVX2,
+clang, screens (a `tempo` case; the rest the same but `menus`' new
+item), 4 min of fuzz-dawproject. Confirmed by the user, committed (ctui-daw
+7114793).
 Session 241, Serum 2: the user installed Xfer's Serum 2 Linux beta;
 its host requirements looked at (ctui-daw's notes/daw.md "Serum 2"): AVX2, glibc
 2.38, X11, zenity there; ctui-daw scanned and played it, but Serum
