@@ -1914,6 +1914,20 @@ Estimate: a session each.
 
 ## Session log
 
+Session 240, refinements round 2: **d8d committed (ctui-daw 5408b1d,
+ctui-wm 1fdda2e): d8 whole**; then the user's round 2 in ctui-daw
+(ctui-daw's notes/daw.md "Refinements, round 2"): right-click menus and double
+clicks (clips, lanes, headers, the Mixer, the ruler, the devices, the
+roll), "+" for tracks and devices; the grid per view (adaptive widths
+or fixed, triplets, snap, ctrl+1 .. 5, drawn); the tempo and meter
+editable (the transport, changes from a bar), meters with a
+denominator; the song's key with the roll locked to it, draw mode, a
+velocity drag. Checked: tempo, arrange, roll, project, dawproject and
+ui suites grown, all suites, SAN, TSAN, clang, AVX2, boundary; a new
+screens case "menus"; the fuzzer found an out-of-range cast in the new
+signature import (fixed, its regression test). The user tried it;
+committed (ctui-daw f9a2bd5).
+
 Session 239, d8d: **d8c committed (ctui-daw a704e17, ctui-wm a42d096);
 d8d** (ctui-daw's notes/daw.md "d8d built"): FM's panel draws the algorithm, the
 waves and envelopes in their groups (a type's pictures); FM's view --
