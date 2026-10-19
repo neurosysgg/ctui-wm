@@ -1914,6 +1914,14 @@ Estimate: a session each.
 
 ## Session log
 
+Later in 244: d9c confirmed by the user and committed (ctui-daw
+f7c3aad); d9d's look talked through (notes/daw.md "d9d: the look":
+Ableton's way, the user's calls; committed fd4cd83); d9e built
+(ctui-daw's notes/daw.md "d9e built"): freeze / unfreeze, the tail setting, the
+lock and the look. Checked: all suites, SAN, TSAN, AVX2, clang; screens:
+a `freeze` case, `latency` by the menu's two items, the rest the same.
+Confirmed by the user, committed (ctui-daw 17efeac).
+
 Session 244, d9c in ctui-daw (ctui-daw's notes/daw.md "d9c built"): a latency
 changing while it plays is seen on the realtime side and the song built
 again for it (delays resized keeping their newest frames); a plugin's
