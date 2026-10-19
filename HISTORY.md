@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 243, d9's calls and d9a in ctui-daw: d9 picked (delay
+compensation and a live mixer, over a session view, editing round 3
+and CC lanes) and its calls settled, the recommended option each
+(ctui-daw's notes/daw.md "d9: the calls"; the user's look for freeze / bounce to
+be talked through before d9d). d9a built (ctui-daw's notes/daw.md "d9a built"):
+nothing heard or not leaves the plan; mute, solo, the selector, a rack
+chain's mixer and sends from off are gains gliding 20 ms, worked out on
+the realtime side, no new song; settled zeros skipped, so every golden
+keeps its bits. Checked: all suites, SAN, TSAN, AVX2, clang, screens
+(all 44 cases the same). Confirmed by the user, committed (ctui-daw
+60a521e).
 Session 242, tempo automation in ctui-daw (the user's calls, ctui-daw's notes/daw.md
 "Tempo automation": fine exact steps, a global lane, drawn only): a
 point ramps to the next, the map filling it with exact steps (a 128th,
