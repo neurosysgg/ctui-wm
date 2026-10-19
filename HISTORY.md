@@ -1914,6 +1914,16 @@ Estimate: a session each.
 
 ## Session log
 
+Session 244, d9c in ctui-daw (ctui-daw's notes/daw.md "d9c built"): a latency
+changing while it plays is seen on the realtime side and the song built
+again for it (delays resized keeping their newest frames); a plugin's
+kLatencyChanged restarts its processing in the helper; Reduced latency
+when monitoring, off by default, in a track header's menu; latencies on
+the devices' panels and the Mixer. Checked: all suites, SAN, TSAN,
+AVX2, clang; screens: a new `latency` case, the others the same (the
+`plugins` case's wait fails on HEAD's build too, as before). Confirmed
+by the user, committed (ctui-daw f7c3aad).
+
 Session 243, d9's calls, d9a and d9b in ctui-daw: d9 picked (delay
 compensation and a live mixer, over a session view, editing round 3
 and CC lanes) and its calls settled, the recommended option each

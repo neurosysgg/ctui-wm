@@ -260,8 +260,9 @@ delay compensation over the whole graph, mute / solo as gains, a
 reduced-latency monitoring option, freeze and bounce at the end;
 d9a-d9d). d9a committed (ctui-daw 60a521e; notes/daw.md "d9a built": the live
 mixer). d9b committed (ctui-daw 7ab1f15; notes/daw.md "d9b built": delay
-compensation). Next: d9c in a new session, then d9d (the user's look
-for freeze / bounce talked through first).
+compensation). d9c committed (ctui-daw f7c3aad; notes/daw.md "d9c
+built": latency changing live, the monitoring option, latencies shown).
+Next: d9d (the user's look for freeze / bounce talked through first).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
