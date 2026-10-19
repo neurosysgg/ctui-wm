@@ -132,12 +132,38 @@ static const CTUI_HARNESS_STEP speed_[] = {CTUI_HS_UNTIL("1-5 boxes"),
                                            CTUI_HS_DUMP,
                                            CTUI_HS_END};
 
-static const SCREENS_CASE cases[] = {
-    {"start", start_, 40, 120, NULL},   {"nav", nav_, 40, 120, NULL},
-    {"filter", filter_, 40, 120, NULL}, {"boxes", boxes_, 40, 120, NULL},
-    {"help", help_, 40, 120, NULL},     {"menu", menu_, 40, 120, NULL},
-    {"props", props_, 40, 120, NULL},   {"resize", resize_, 40, 120, NULL},
-    {"speed", speed_, 40, 120, NULL},   {0}};
+/* the seams dragged with the mouse: the left side | the processes 20
+ * columns right, the band 5 rows down; then a resize keeps the proportions */
+static const CTUI_HARNESS_STEP seams_[] = {CTUI_HS_UNTIL("1-5 boxes"),
+                                           CTUI_HS_QUIET,
+                                           K("5"),
+                                           K("\x1b[<0;51;20M"),
+                                           K("\x1b[<32;61;20M"),
+                                           K("\x1b[<32;71;20M"),
+                                           K("\x1b[<0;71;20m"),
+                                           CTUI_HS_QUIET,
+                                           CTUI_HS_DUMP,
+                                           K("\x1b[<0;30;14M"),
+                                           K("\x1b[<32;30;19M"),
+                                           K("\x1b[<0;30;19m"),
+                                           CTUI_HS_QUIET,
+                                           CTUI_HS_DUMP,
+                                           CTUI_HS_RESIZE(30, 90),
+                                           CTUI_HS_QUIET,
+                                           CTUI_HS_DUMP,
+                                           CTUI_HS_END};
+
+static const SCREENS_CASE cases[] = {{"start", start_, 40, 120, NULL},
+                                     {"nav", nav_, 40, 120, NULL},
+                                     {"filter", filter_, 40, 120, NULL},
+                                     {"boxes", boxes_, 40, 120, NULL},
+                                     {"help", help_, 40, 120, NULL},
+                                     {"menu", menu_, 40, 120, NULL},
+                                     {"props", props_, 40, 120, NULL},
+                                     {"resize", resize_, 40, 120, NULL},
+                                     {"speed", speed_, 40, 120, NULL},
+                                     {"seams", seams_, 40, 120, NULL},
+                                     {0}};
 
 static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
   (void)c;

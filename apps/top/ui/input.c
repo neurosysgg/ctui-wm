@@ -32,7 +32,8 @@ static const char HELP[] =
     "q                      quit\n"
     "\n"
     "Graphs: the green line is the total, the red one the kernel's time "
-    "(the CPU) or what's sent (the network). A header click sorts. Signals "
+    "(the CPU) or what's sent (the network). A header click sorts; the lines "
+    "between the boxes drag. Signals "
     "and priorities only reach your own processes.";
 
 void ctui_wm_top_msg(TOP_UI *ui, int err, const char *fmt, ...) {
@@ -548,6 +549,45 @@ static int hover(TOP_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
   return 1;
 }
 
+/* the seams between the boxes: the resize arrows over their edge cells, a
+ * left press takes one, motion moves it, a release lets go. 1 when it took
+ * the report. */
+static int seam_mouse(TOP_UI *ui, const CTUI_MOUSE_EVENT_DATA *m) {
+  const CTUI_WIDGET *w = &ui->boxes_w;
+  int row = m->row - w->y, col = m->col - w->x;
+  int s = ui->seam.seam;
+  if (s < 0) {
+    s = ctui_widget_contains(w, m->row, m->col)
+            ? ctui_wm_top_seam_at(ui->box, row, col)
+            : -1;
+  }
+  if (s < 0) {
+    return 0;
+  }
+  int across = s == CTUI_WM_TOP_SEAM_GPU || s == CTUI_WM_TOP_SEAM_LEFT;
+  int at = across ? col : row;
+  ctui_pointer_shape(across ? "ew-resize" : "ns-resize");
+  if (ui->seam.seam < 0) {
+    if (m->action != CTUI_MOUSE_PRESS || m->button != 0) {
+      return 0;
+    }
+    ui->seam.seam = s;
+    ui->seam.off = ctui_wm_top_seam_line(ui->box, s) - at;
+    return 1;
+  }
+  if (m->action == CTUI_MOUSE_RELEASE || m->button < 0) {
+    ui->seam.seam = -1; /* (a release gone elsewhere: the next plain motion) */
+    return 1;
+  }
+  if (m->action == CTUI_MOUSE_MOTION &&
+      ctui_wm_top_seam_line(ui->box, s) != at + ui->seam.off) {
+    ctui_wm_top_seam_drag(&ui->sizes, ui->box, w->h, w->w, s,
+                          at + ui->seam.off);
+    ctui_wm_top_relayout(ui);
+  }
+  return 1;
+}
+
 int ctui_wm_top_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   TOP_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
@@ -567,6 +607,9 @@ int ctui_wm_top_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (ui->big.open) {
     return ctui_wm_top_big_mouse(ui, m) || moved;
+  }
+  if (seam_mouse(ui, m)) {
+    return 1;
   }
   if (ctui_wm_appshell_hovering(m)) {
     if (ctui_wm_top_graphs_at(&ui->graphs, m->row, m->col, 0)) {

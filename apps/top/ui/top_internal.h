@@ -47,6 +47,11 @@ typedef struct {
   CTUI_TIMER *tick;
   char net[32]; /* the interface the network box shows */
   CTUI_WM_TOP_RECT box[CTUI_WM_TOP_BOXES];
+  CTUI_WM_TOP_SIZES sizes; /* the seams dragged (input.c) */
+  struct {
+    int seam; /* the one held: CTUI_WM_TOP_SEAM_*, or -1 */
+    int off;  /* its line - the pointer, as pressed */
+  } seam;
   /* the histories, one sample a tick */
   CTUI_WM_TOP_RING cpu_hist, cpu_kern, mem_hist;
   CTUI_WM_TOP_RING *core_hist; /* t.cpu.ncores of them */

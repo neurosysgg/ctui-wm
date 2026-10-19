@@ -520,7 +520,7 @@ static void history(void) {
 static void arrangement(void) {
   CTUI_WM_TOP_RECT b[CTUI_WM_TOP_BOXES];
   const unsigned all = CTUI_WM_TOP_SHOW_ALL & ~(1u << CTUI_WM_TOP_BOX_GPU);
-  ctui_wm_top_layout(60, 200, all, 3, b);
+  ctui_wm_top_layout(60, 200, all, 3, NULL, b);
   const CTUI_WM_TOP_RECT *cpu = &b[CTUI_WM_TOP_BOX_CPU],
                          *mem = &b[CTUI_WM_TOP_BOX_MEM],
                          *dk = &b[CTUI_WM_TOP_BOX_DISKS],
@@ -536,24 +536,106 @@ static void arrangement(void) {
                    "network on the left, the processes on the right "
                    "(%d %d %d / %d %d)",
                    mem->rows, dk->rows, net->rows, mem->cols, pr->cols);
-  ctui_wm_top_layout(60, 200, 1u << CTUI_WM_TOP_BOX_PROCS, 3, b);
+  ctui_wm_top_layout(60, 200, 1u << CTUI_WM_TOP_BOX_PROCS, 3, NULL, b);
   CTUI_TEST_ASSERT(pr->row == 0 && pr->rows == 60 && pr->col == 0 &&
                        pr->cols == 200 && !b[CTUI_WM_TOP_BOX_CPU].rows,
                    "one box alone: the whole screen");
-  ctui_wm_top_layout(60, 200, all & ~(1u << CTUI_WM_TOP_BOX_PROCS), 3, b);
+  ctui_wm_top_layout(60, 200, all & ~(1u << CTUI_WM_TOP_BOX_PROCS), 3, NULL, b);
   CTUI_TEST_ASSERT(mem->cols == 200 && net->cols == 200 && !pr->rows,
                    "no processes: the left side takes the width");
-  ctui_wm_top_layout(60, 200, 1u << CTUI_WM_TOP_BOX_MEM, 3, b);
+  ctui_wm_top_layout(60, 200, 1u << CTUI_WM_TOP_BOX_MEM, 3, NULL, b);
   CTUI_TEST_ASSERT(mem->rows == 55 && dk->rows == 5 && !net->rows,
                    "memory without the network: it takes what the disks "
                    "don't need");
-  ctui_wm_top_layout(10, 40, CTUI_WM_TOP_SHOW_ALL, 2, b);
+  ctui_wm_top_layout(10, 40, CTUI_WM_TOP_SHOW_ALL, 2, NULL, b);
   int fits = 1;
   for (int i = 0; i < CTUI_WM_TOP_BOXES; i++) {
     fits &= !b[i].rows || (b[i].rows >= 3 && b[i].row + b[i].rows <= 10 &&
                            b[i].col + b[i].cols <= 40);
   }
   CTUI_TEST_ASSERT(fits, "a tiny window: what's shown fits, the rest gone");
+}
+
+/* the seams dragged: each follows the pointer, the rest stays put, a
+ * resize keeps the proportions, no box squeezed out */
+static void seams(void) {
+  CTUI_WM_TOP_RECT b[CTUI_WM_TOP_BOXES];
+  CTUI_WM_TOP_SIZES sz = {0};
+  const CTUI_WM_TOP_RECT *cpu = &b[CTUI_WM_TOP_BOX_CPU],
+                         *gpu = &b[CTUI_WM_TOP_BOX_GPU],
+                         *mem = &b[CTUI_WM_TOP_BOX_MEM],
+                         *dk = &b[CTUI_WM_TOP_BOX_DISKS],
+                         *net = &b[CTUI_WM_TOP_BOX_NET],
+                         *pr = &b[CTUI_WM_TOP_BOX_PROCS];
+  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL, 3, &sz, b);
+  CTUI_TEST_ASSERT(
+      cpu->rows == 21 && gpu->col == 140 && mem->cols == 88 &&
+          ctui_wm_top_seam_line(b, CTUI_WM_TOP_SEAM_BAND) == 21 &&
+          ctui_wm_top_seam_line(b, CTUI_WM_TOP_SEAM_GPU) == 140 &&
+          ctui_wm_top_seam_line(b, CTUI_WM_TOP_SEAM_LEFT) == 88 &&
+          ctui_wm_top_seam_line(b, CTUI_WM_TOP_SEAM_MEM) == 29 &&
+          ctui_wm_top_seam_line(b, CTUI_WM_TOP_SEAM_DISKS) == 34,
+      "none dragged: btop's places, the seams' lines between the boxes");
+  CTUI_TEST_ASSERT(
+      ctui_wm_top_seam_at(b, 20, 50) == CTUI_WM_TOP_SEAM_BAND &&
+          ctui_wm_top_seam_at(b, 21, 150) == CTUI_WM_TOP_SEAM_BAND &&
+          ctui_wm_top_seam_at(b, 10, 139) == CTUI_WM_TOP_SEAM_GPU &&
+          ctui_wm_top_seam_at(b, 10, 140) == CTUI_WM_TOP_SEAM_GPU &&
+          ctui_wm_top_seam_at(b, 40, 87) == CTUI_WM_TOP_SEAM_LEFT &&
+          ctui_wm_top_seam_at(b, 40, 88) == CTUI_WM_TOP_SEAM_LEFT &&
+          ctui_wm_top_seam_at(b, 28, 10) == CTUI_WM_TOP_SEAM_MEM &&
+          ctui_wm_top_seam_at(b, 29, 10) == CTUI_WM_TOP_SEAM_MEM &&
+          ctui_wm_top_seam_at(b, 34, 10) == CTUI_WM_TOP_SEAM_DISKS &&
+          ctui_wm_top_seam_at(b, 30, 10) == -1 &&
+          ctui_wm_top_seam_at(b, 28, 100) == -1 &&
+          ctui_wm_top_seam_at(b, 10, 100) == -1,
+      "a seam is the edge cells either side of it, over its own span");
+
+  ctui_wm_top_seam_drag(&sz, b, 60, 210, CTUI_WM_TOP_SEAM_BAND, 30);
+  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL, 3, &sz, b);
+  CTUI_TEST_ASSERT(
+      cpu->rows == 30 && gpu->rows == 30 && mem->row == 30 && pr->row == 30 &&
+          pr->rows == 30 && mem->rows == 8 && net->row + net->rows == 60,
+      "the band dragged down: everything below follows (%d)", cpu->rows);
+  ctui_wm_top_seam_drag(&sz, b, 60, 210, CTUI_WM_TOP_SEAM_GPU, 105);
+  ctui_wm_top_seam_drag(&sz, b, 60, 210, CTUI_WM_TOP_SEAM_LEFT, 120);
+  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL, 3, &sz, b);
+  CTUI_TEST_ASSERT(cpu->cols == 105 && gpu->col == 105 && gpu->cols == 105 &&
+                       mem->cols == 120 && net->cols == 120 && pr->col == 120 &&
+                       pr->cols == 90,
+                   "the CPU | GPU and the left side | processes dragged");
+  ctui_wm_top_seam_drag(&sz, b, 60, 210, CTUI_WM_TOP_SEAM_MEM, 42);
+  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL, 3, &sz, b);
+  CTUI_TEST_ASSERT(mem->rows == 12 && dk->row == 42 && dk->rows == 5 &&
+                       net->row == 47,
+                   "memory taller: the disks keep theirs, the network gives");
+  ctui_wm_top_seam_drag(&sz, b, 60, 210, CTUI_WM_TOP_SEAM_DISKS, 50);
+  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL, 3, &sz, b);
+  CTUI_TEST_ASSERT(dk->rows == 8 && net->row == 50 && net->rows == 10,
+                   "the disks dragged taller than they need");
+
+  ctui_wm_top_layout(120, 420, CTUI_WM_TOP_SHOW_ALL, 3, &sz, b);
+  CTUI_TEST_ASSERT(cpu->rows == 60 && gpu->col == 210 && pr->col == 240,
+                   "a resize: the same proportions (%d %d %d)", cpu->rows,
+                   gpu->col, pr->col);
+
+  ctui_wm_top_seam_drag(&sz, b, 120, 420, CTUI_WM_TOP_SEAM_BAND, 119);
+  ctui_wm_top_seam_drag(&sz, b, 120, 420, CTUI_WM_TOP_SEAM_LEFT, 0);
+  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL, 3, &sz, b);
+  int fits = 1;
+  for (int i = 0; i < CTUI_WM_TOP_BOXES; i++) {
+    fits &= b[i].row + b[i].rows <= 60 && b[i].col + b[i].cols <= 210;
+  }
+  CTUI_TEST_ASSERT(fits && pr->rows >= 3 && net->rows >= 3 && net->cols >= 8,
+                   "dragged to an edge: the other side keeps a box");
+
+  ctui_wm_top_layout(60, 210, 1u << CTUI_WM_TOP_BOX_PROCS, 3, &sz, b);
+  int none = 1;
+  for (int s = 0; s < CTUI_WM_TOP_SEAMS; s++) {
+    none &= ctui_wm_top_seam_line(b, s) < 0;
+  }
+  CTUI_TEST_ASSERT(none && pr->rows == 60 && pr->cols == 210,
+                   "one box alone: no seams, the drags don't matter");
 }
 
 static const char *fake_user(unsigned uid, void *ctx) {
@@ -1065,14 +1147,14 @@ static void gpus(void) {
 
   /* the GPU box beside the CPU, a third */
   CTUI_WM_TOP_RECT b[CTUI_WM_TOP_BOXES];
-  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL, 3, b);
+  ctui_wm_top_layout(60, 210, CTUI_WM_TOP_SHOW_ALL, 3, NULL, b);
   CTUI_TEST_ASSERT(
       b[CTUI_WM_TOP_BOX_CPU].cols == 140 && b[CTUI_WM_TOP_BOX_GPU].col == 140 &&
           b[CTUI_WM_TOP_BOX_GPU].cols == 70 &&
           b[CTUI_WM_TOP_BOX_GPU].rows == b[CTUI_WM_TOP_BOX_CPU].rows,
       "the GPU beside the CPU: a third of the top band");
-  ctui_wm_top_layout(60, 210,
-                     CTUI_WM_TOP_SHOW_ALL & ~(1u << CTUI_WM_TOP_BOX_CPU), 3, b);
+  ctui_wm_top_layout(
+      60, 210, CTUI_WM_TOP_SHOW_ALL & ~(1u << CTUI_WM_TOP_BOX_CPU), 3, NULL, b);
   CTUI_TEST_ASSERT(!b[CTUI_WM_TOP_BOX_CPU].rows &&
                        b[CTUI_WM_TOP_BOX_GPU].col == 0 &&
                        b[CTUI_WM_TOP_BOX_GPU].cols == 210,
@@ -1165,6 +1247,7 @@ int main(void) {
   parsers();
   history();
   arrangement();
+  seams();
   process_rows();
   tree_rows();
   test_graphs();

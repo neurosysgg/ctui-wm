@@ -134,7 +134,8 @@ static void boxes_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = comp->rows > 1 ? comp->rows - 1 : 0;
   unsigned shown =
       ui->t.gpus.n ? ui->shown : ui->shown & ~(1u << CTUI_WM_TOP_BOX_GPU);
-  ctui_wm_top_layout(self->h, self->w, shown, ui->t.ndisks, ui->box);
+  ctui_wm_top_layout(self->h, self->w, shown, ui->t.ndisks, &ui->sizes,
+                     ui->box);
 }
 
 static void status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -323,6 +324,7 @@ static void dump(TOP_UI *ui, const CTUI_WM_TOP *t, int nprocs) {
 static void ui_init(TOP_UI *ui) {
   ui->shown = CTUI_WM_TOP_SHOW_ALL;
   ui->every_ms = 2000;
+  ui->seam.seam = -1;
   ui->table = (CTUI_TABLE){
       .columns = ui->shown_cols, .header = 1, .sort_col = -1, .ctx = ui};
   ui->filter =

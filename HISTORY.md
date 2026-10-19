@@ -1914,6 +1914,19 @@ Estimate: a session each.
 
 ## Session log
 
+Beside session 245 (d10a), ctui-top's seams drag (the user: "draggable borders ala
+ctui-mus"): the lines between the boxes -- the band's height, CPU | GPU,
+the left side | the processes, memory / disks, disks / network -- taken
+by a left press on the edge cell either side (no gutter: the sunken
+panels' faces already sit there), the resize arrows over them; where a
+line went kept for the session in thousandths of what it divides
+(`CTUI_WM_TOP_SIZES`, arrange.c), so a resize keeps the proportions and
+each side keeps a box. Not saved across runs, like the apps' appshell
+splitters. Checked: top 132 (9 new: lines, hit cells, each drag, resize,
+clamps), a `seams` screen case (two drags and a resize, the rest of
+top's screens the same, help's one line longer), make check clean;
+the drawn tier not seen (the hit cells are the same there). docs/top.md.
+
 Later in 244: d9e confirmed and committed (ctui-daw 17efeac); d9f built
 (ctui-daw's notes/daw.md "d9f built"): flatten and bounce, the file laid out as
 clips on the original clips' ticks; d9 whole. Checked: all suites, SAN,

@@ -102,6 +102,15 @@ history across it (8 minutes at the 2 s tick), the scale at the left
 under it; pointing works there too. Esc, Enter or a click outside
 closes it.
 
+The lines between the boxes drag, like ctui-mus's splitters: the CPU
+and GPU band's height, the CPU | GPU, the left side | the processes,
+memory over the disks and the disks over the network. Grab the edge on
+either side of the line (the pointer turns into resize arrows), and
+the boxes beside it follow; the rest stay put. Where a line went is
+kept as a share of the window for the session, so a resize keeps the
+proportions, and a box is never dragged smaller than its edges and a
+line.
+
 ## Keys
 
 | Key | Does |
