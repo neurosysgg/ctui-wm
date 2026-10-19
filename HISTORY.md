@@ -1914,6 +1914,14 @@ Estimate: a session each.
 
 ## Session log
 
+Session 239, d8d: **d8c committed (ctui-daw a704e17, ctui-wm a42d096);
+d8d** (ctui-daw's notes/daw.md "d8d built"): FM's panel draws the algorithm, the
+waves and envelopes in their groups (a type's pictures); FM's view --
+the algorithm as boxes, an operator picked, its envelope's corners
+dragged, its 64 partials painted. Checked: ui_test 432, all suites,
+SAN, TSAN, clang, screens (only fm differs). The user tried it;
+committed (ctui-daw 5408b1d): d8 whole.
+
 Session 239, d8c: **d8a, d8b committed (c-µdsp 6d4fdbf, ctui-daw
 6fa0c60, ctui-wm 8a75b31); d8c** (notes/daw.md "d8c built"): FM's
 filter and its envelope, the pitch envelope, a per-voice LFO, an

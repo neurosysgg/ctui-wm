@@ -248,8 +248,10 @@ asked (ctui-daw's notes/daw.md "d8: the calls": Operator's shape, waveforms and
 partials, envelopes, a panel and an FM view); d8a + d8b committed
 (c-µdsp 6d4fdbf: tables, FM operator and envelope; ctui-daw 6fa0c60:
 `daw.fm`); d8c committed (ctui-daw a704e17: FM's
-filter, pitch envelope, LFO, matrix; factory presets). Next: d8d (the
-panel, the FM view).
+filter, pitch envelope, LFO, matrix; factory presets); d8d committed
+(ctui-daw 5408b1d: FM's panel pictures and its view): d8 whole. Next:
+refinements round 2 (mouse actions, grids, tempo / meter, key lock);
+then d9's calls (what after the FM synth).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
