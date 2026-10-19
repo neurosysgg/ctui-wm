@@ -255,7 +255,10 @@ Refinements round 2 committed (ctui-daw f9a2bd5; notes/daw.md
 the key lock). Serum 2 hosted (ctui-daw 39e6051; notes/daw.md
 "Serum 2": the host context's run loop). Tempo automation committed
 (ctui-daw 7114793; notes/daw.md "Tempo automation": ramps, the tempo
-lane). Next: d9's calls (what after the FM synth), a new session.
+lane). d9's calls settled (session 243; notes/daw.md "d9: the calls":
+delay compensation over the whole graph, mute / solo as gains, a
+reduced-latency monitoring option, freeze and bounce at the end;
+d9a-d9d). Next: d9a, the live mixer.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
