@@ -1914,7 +1914,7 @@ Estimate: a session each.
 
 ## Session log
 
-Session 243, d9's calls and d9a in ctui-daw: d9 picked (delay
+Session 243, d9's calls, d9a and d9b in ctui-daw: d9 picked (delay
 compensation and a live mixer, over a session view, editing round 3
 and CC lanes) and its calls settled, the recommended option each
 (ctui-daw's notes/daw.md "d9: the calls"; the user's look for freeze / bounce to
@@ -1925,6 +1925,13 @@ the realtime side, no new song; settled zeros skipped, so every golden
 keeps its bits. Checked: all suites, SAN, TSAN, AVX2, clang, screens
 (all 44 cases the same). Confirmed by the user, committed (ctui-daw
 60a521e).
+Then d9b (ctui-daw's notes/daw.md "d9b built"): delay compensation over the whole
+graph -- a pass delays the earlier path where two meet, delay lines
+kept across edits, the render dropping the latency, the heard playhead,
+the click and takes lined up, lanes read at their target's input.
+Checked: all suites, SAN, TSAN, AVX2, clang, screens (all the same).
+Confirmed by the user, committed (ctui-daw 7ab1f15).
+
 Session 242, tempo automation in ctui-daw (the user's calls, ctui-daw's notes/daw.md
 "Tempo automation": fine exact steps, a global lane, drawn only): a
 point ramps to the next, the map filling it with exact steps (a 128th,
