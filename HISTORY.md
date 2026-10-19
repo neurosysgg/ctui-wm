@@ -1914,6 +1914,13 @@ Estimate: a session each.
 
 ## Session log
 
+Later in 244: d9e confirmed and committed (ctui-daw 17efeac); d9f built
+(ctui-daw's notes/daw.md "d9f built"): flatten and bounce, the file laid out as
+clips on the original clips' ticks; d9 whole. Checked: all suites, SAN,
+TSAN, AVX2, clang; screens: a `bounce` case, `latency` and `freeze` by
+the menu's items. Confirmed by the user, committed (ctui-daw 9ae72f0). Next
+session: the user's wishlist for d10+.
+
 Later in 244: d9c confirmed by the user and committed (ctui-daw
 f7c3aad); d9d's look talked through (notes/daw.md "d9d: the look":
 Ableton's way, the user's calls; committed fd4cd83); d9e built

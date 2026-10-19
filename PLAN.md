@@ -263,7 +263,8 @@ mixer). d9b committed (ctui-daw 7ab1f15; notes/daw.md "d9b built": delay
 compensation). d9c committed (ctui-daw f7c3aad; notes/daw.md "d9c
 built": latency changing live, the monitoring option, latencies shown).
 d9d's look settled (notes/daw.md "d9d: the look"); d9e committed (ctui-daw 17efeac; notes/daw.md "d9e built": freeze / unfreeze).
-Next: d9f (flatten, bounce).
+d9f committed (ctui-daw 9ae72f0; notes/daw.md "d9f built": flatten,
+bounce): d9 whole. Next session: the user's wishlist for d10+.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
