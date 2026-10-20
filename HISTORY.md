@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 249 (2026-10-20): d12b and a stretch. The user asked for the
+zero-latency head and a stretch like Kilohearts' Convolver's (theirs
+resamples, length and pitch together: d12a's `size` already was that),
+with a separate pitch; their call: `size` renamed `stretch` (25-400 %)
+and `pitch` (+-24 st) keeping the length. Built and committed after the user tried it
+(ctui-daw 9a1f079, c-µdsp 89d148c, pushed): c-µdsp's
+direct head (conv.c) and a phase vocoder (stretch.c, its own trig: the
+same bits on every libc); ctui-daw's convolver without latency (64 taps
+direct, partitions of 64, then 512), DAW_SETUP.params sizing an instance
+from its knobs (ctui-daw's notes/daw.md "d12b built").
+
 Session 248 (2026-10-20): the convolver. The user's calls (ctui-daw's notes/daw.md
 "d12: the calls": uniform partitions first with their latency, the
 zero-latency head next; mono, stereo, true stereo; the factory IRs

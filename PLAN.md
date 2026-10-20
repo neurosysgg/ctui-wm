@@ -274,8 +274,10 @@ d11a committed (ctui-daw 910cbdc; notes/daw.md "d11a built": the MIDI
 effects). d11b committed (ctui-daw 6698693; notes/daw.md "d11b built": the MIDI
 Effect Rack): d11 whole. d12's calls settled (notes/daw.md "d12: the
 calls") and d12a committed (ctui-daw 57c0bed, c-µdsp 050c1ef;
-notes/daw.md "d12a built": the Convolver). Next: d12b the zero-latency
-head, then rack modulators, the clip generators, Hybrid Reverb.
+notes/daw.md "d12a built": the Convolver). d12b committed (ctui-daw 9a1f079,
+c-µdsp 89d148c; notes/daw.md "d12b built": no latency; size -> stretch,
+a pitch that keeps the length -- c-µdsp's phase vocoder). Next:
+rack modulators, the clip generators, Hybrid Reverb.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
