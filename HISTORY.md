@@ -1920,7 +1920,8 @@ Effect Rack later, the clip generators later) and d11a built and
 committed after the user tried it (ctui-daw 910cbdc): a MIDI role in ctui-daw's device
 ABI, the plan's MIDI stage, the Arpeggiator and the six others, the
 picker placing them ahead of the instrument (ctui-daw's notes/daw.md "d11a
-built").
+built"). Then d11b, the MIDI Effect Rack, built and committed after the user
+tried it (ctui-daw 6698693; notes/daw.md "d11b built"): d11 whole.
 
 Session 246 (2026-10-20): d10b and d10c committed after the user tried
 them (ctui-daw 11e9849, c-µdsp aa11832 -- not pushed): the Disperser (up

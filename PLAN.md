@@ -271,8 +271,9 @@ Disperser, Multiband Dynamics + OTT). d10d's calls settled and d10d
 committed (ctui-daw b85a16e; notes/daw.md "d10d built": an effect
 rack's split). d11's calls settled (notes/daw.md "d11: the calls") and
 d11a committed (ctui-daw 910cbdc; notes/daw.md "d11a built": the MIDI
-effects). Next: a MIDI Effect Rack, the convolver, rack modulators, the
-clip generators.
+effects). d11b committed (ctui-daw 6698693; notes/daw.md "d11b built": the MIDI
+Effect Rack): d11 whole. Next session: the convolver (its calls first),
+then rack modulators, the clip generators.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
