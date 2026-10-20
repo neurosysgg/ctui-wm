@@ -1921,7 +1921,10 @@ random, monophonic, up to eight in a strip, a drag making a route).
 d13a built and committed (ctui-daw 6db146d; nothing on the screen yet,
 the user found everything as before): the engine -- the
 modulators as rack parameters, routes, a 32-frame tick with offsets,
-state kept across rebuilds, saved (notes/daw.md "d13a built").
+state kept across rebuilds, saved (ctui-daw's notes/daw.md "d13a built"). Then
+d13b's screen (ctui-daw 264b4ed: "+ Mod", a column per modulator, drag
+✥ onto a knob, the knob's menu for depth; tried and confirmed by the
+user).
 
 Session 249 (2026-10-20): d12b and a stretch. The user asked for the
 zero-latency head and a stretch like Kilohearts' Convolver's (theirs

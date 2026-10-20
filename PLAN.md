@@ -279,9 +279,10 @@ c-µdsp 89d148c; notes/daw.md "d12b built": no latency; size -> stretch,
 a pitch that keeps the length -- c-µdsp's phase vocoder). Next:
 rack modulators (d13; its calls settled, session 250: ctui-daw's notes/daw.md
 "d13: the calls"; d13a, the engine, committed: ctui-daw 6db146d,
-notes/daw.md "d13a built"), then d13b (the note
-envelope, the strip on the rack's panel), the clip generators, Hybrid
-Reverb.
+notes/daw.md "d13a built"); d13b's strip on the rack's panel
+committed (ctui-daw 264b4ed, notes/daw.md "d13b's screen built"; later:
+a live dot on modulated knobs, alt+drag of a depth); next the
+note-triggered envelope, then the clip generators, Hybrid Reverb.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
