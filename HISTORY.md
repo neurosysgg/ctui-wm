@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 250 (2026-10-20): rack modulators. The user picked them over the
+clip generators, Hybrid Reverb and a mouse round, with the recommended
+calls (ctui-daw's notes/daw.md "d13: the calls": on racks, LFO + note envelope +
+random, monophonic, up to eight in a strip, a drag making a route).
+d13a built and committed (ctui-daw 6db146d; nothing on the screen yet,
+the user found everything as before): the engine -- the
+modulators as rack parameters, routes, a 32-frame tick with offsets,
+state kept across rebuilds, saved (notes/daw.md "d13a built").
+
 Session 249 (2026-10-20): d12b and a stretch. The user asked for the
 zero-latency head and a stretch like Kilohearts' Convolver's (theirs
 resamples, length and pitch together: d12a's `size` already was that),
