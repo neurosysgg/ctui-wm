@@ -1914,6 +1914,18 @@ Estimate: a session each.
 
 ## Session log
 
+Session 248 (2026-10-20): the convolver. The user's calls (ctui-daw's notes/daw.md
+"d12: the calls": uniform partitions first with their latency, the
+zero-latency head next; mono, stereo, true stereo; the factory IRs
+generated as files in ~/Documents/ctui-daw/Impulses, Serum 2's way,
+the user's own beside them; a Convolver now, Hybrid Reverb later) and
+d12a built and committed after the user tried it (ctui-daw 57c0bed,
+c-µdsp 050c1ef, pushed): c-µdsp's inverse real FFT and partitioned
+convolution (conv.c), ctui-daw's daw.convolver, 17 generated
+responses, the browser and the panel's picture (ctui-daw's notes/daw.md "d12a
+built"). Serum 2's factory IRs copied into Impulses/User beside the
+user's Kilohearts ones.
+
 Session 247 (2026-10-20): MIDI effects. The user's calls (ctui-daw's notes/daw.md
 "d11: the calls": all seven of Ableton's, chains first with a MIDI
 Effect Rack later, the clip generators later) and d11a built and
