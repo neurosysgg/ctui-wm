@@ -1924,7 +1924,8 @@ modulators as rack parameters, routes, a 32-frame tick with offsets,
 state kept across rebuilds, saved (ctui-daw's notes/daw.md "d13a built"). Then
 d13b's screen (ctui-daw 264b4ed: "+ Mod", a column per modulator, drag
 ✥ onto a knob, the knob's menu for depth; tried and confirmed by the
-user).
+user), and the envelopes (ctui-daw d0b22b7: ADSR from the notes a rack
+hears, Retrig, an effect rack's notes from a MIDI track): d13 whole.
 
 Session 249 (2026-10-20): d12b and a stretch. The user asked for the
 zero-latency head and a stretch like Kilohearts' Convolver's (theirs

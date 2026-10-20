@@ -281,8 +281,10 @@ rack modulators (d13; its calls settled, session 250: ctui-daw's notes/daw.md
 "d13: the calls"; d13a, the engine, committed: ctui-daw 6db146d,
 notes/daw.md "d13a built"); d13b's strip on the rack's panel
 committed (ctui-daw 264b4ed, notes/daw.md "d13b's screen built"; later:
-a live dot on modulated knobs, alt+drag of a depth); next the
-note-triggered envelope, then the clip generators, Hybrid Reverb.
+a live dot on modulated knobs, alt+drag of a depth); the envelopes
+committed (ctui-daw d0b22b7, notes/daw.md "d13b's envelopes built"):
+d13 whole. Next: the clip generators, Hybrid Reverb (or the d13
+leftovers: the live dot, alt+drag of a depth, envelope curves).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows
