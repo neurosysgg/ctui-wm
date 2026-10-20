@@ -1914,6 +1914,14 @@ Estimate: a session each.
 
 ## Session log
 
+Session 247 (2026-10-20): MIDI effects. The user's calls (ctui-daw's notes/daw.md
+"d11: the calls": all seven of Ableton's, chains first with a MIDI
+Effect Rack later, the clip generators later) and d11a built and
+committed after the user tried it (ctui-daw 910cbdc): a MIDI role in ctui-daw's device
+ABI, the plan's MIDI stage, the Arpeggiator and the six others, the
+picker placing them ahead of the instrument (ctui-daw's notes/daw.md "d11a
+built").
+
 Session 246 (2026-10-20): d10b and d10c committed after the user tried
 them (ctui-daw 11e9849, c-µdsp aa11832 -- not pushed): the Disperser (up
 to 128 allpasses: amount, frequency, pinch, spread) and Multiband
