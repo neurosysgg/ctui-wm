@@ -267,8 +267,10 @@ d9f committed (ctui-daw 9ae72f0; notes/daw.md "d9f built": flatten,
 bounce): d9 whole. Next session: the user's wishlist for d10+.
 d10a committed (ctui-daw 46597c0; folding devices and sections), d10b-c
 committed (ctui-daw 11e9849; notes/daw.md "d10b-c built": the
-Disperser, Multiband Dynamics + OTT). Next: d10d, the band split on
-racks (calls first), then MIDI effects, the convolver.
+Disperser, Multiband Dynamics + OTT). d10d's calls settled and d10d
+committed (ctui-daw b85a16e; notes/daw.md "d10d built": an effect
+rack's split). Next session: MIDI effects (their calls first), then
+the convolver, rack modulators.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

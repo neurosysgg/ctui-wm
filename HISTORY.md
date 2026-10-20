@@ -1919,7 +1919,12 @@ them (ctui-daw 11e9849, c-µdsp aa11832 -- not pushed): the Disperser (up
 to 128 allpasses: amount, frequency, pinch, spread) and Multiband
 Dynamics (three Linkwitz-Riley bands, down above / up below each, OTT a
 factory preset) over c-µdsp's new crossover, allpass chain and up / down
-compressor. notes/daw.md "d10b-c built".
+compressor. ctui-daw's notes/daw.md "d10b-c built".
+Then d10d's calls (ctui-daw's notes/daw.md "d10d: the calls": the split on our
+racks; bands up to five, mid / side, left / right; modulators later)
+and d10d built and committed after the user tried it (ctui-daw
+b85a16e): an Audio Effect Rack's split (notes/daw.md "d10d built").
+c-µdsp pushed (aa11832 and the three before it).
 
 Beside session 245 (d10a), ctui-top's seams drag (the user: "draggable borders ala
 ctui-mus"): the lines between the boxes -- the band's height, CPU | GPU,
