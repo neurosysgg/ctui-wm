@@ -283,7 +283,10 @@ notes/daw.md "d13a built"); d13b's strip on the rack's panel
 committed (ctui-daw 264b4ed, notes/daw.md "d13b's screen built"; later:
 a live dot on modulated knobs, alt+drag of a depth); the envelopes
 committed (ctui-daw d0b22b7, notes/daw.md "d13b's envelopes built"):
-d13 whole. Next: the clip generators, Hybrid Reverb (or the d13
+d13 whole. Session 251's time selection committed (ctui-daw 5efcdba);
+session 252: its loose ends built (automation and tempo with a range,
+Delete / Insert / Cut / Paste / Duplicate Time, the Mixer's wheel)
+committed (ctui-daw ac60d03, HISTORY.md "Session 48"). Next: the clip generators, Hybrid Reverb (or the d13
 leftovers: the live dot, alt+drag of a depth, envelope curves).
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of

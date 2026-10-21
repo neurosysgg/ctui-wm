@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 252 (2026-10-21): session 251's DAW work committed (ctui-daw
+5efcdba; the user tried it), then its three loose ends, the user's pick:
+a range's clipboard carries the automation (the ruler's the tempo too,
+meters staying the ruler's), cut and delete clear the lanes there;
+Delete Time, Insert Silence, Cut / Paste / Duplicate Time over every
+track (ctui-daw's src/ui/timeedit.c); the Mixer's faders, pans and sends
+take the wheel only once clicked. Committed once the user tried it
+(ctui-daw ac60d03, HISTORY.md "Session 48").
+
 Session 251 (2026-10-20): DAW refinements, the user's asks. The wheel
 turns only a focused knob (scrolling past a rack no longer turns or
 focuses what it passes), a click off the knobs or Esc lets go; a time
