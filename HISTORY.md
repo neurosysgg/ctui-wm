@@ -1914,6 +1914,14 @@ Estimate: a session each.
 
 ## Session log
 
+Session 251 (2026-10-20): DAW refinements, the user's asks. The wheel
+turns only a focused knob (scrolling past a rack no longer turns or
+focuses what it passes), a click off the knobs or Esc lets go; a time
+selection in the Arrangement (ctrl+drag on lanes, the ruler for every
+track), its menus (loop, cut, copy, delete, paste; a clip its size on a
+lane) and keys, a range clipboard pasting over as long a span. Built in
+ctui-daw (HISTORY.md "Session 47"; 5efcdba, the user tried it).
+
 Session 250 (2026-10-20): rack modulators. The user picked them over the
 clip generators, Hybrid Reverb and a mouse round, with the recommended
 calls (ctui-daw's notes/daw.md "d13: the calls": on racks, LFO + note envelope +
