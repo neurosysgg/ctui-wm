@@ -704,6 +704,189 @@ ignored header changes (fixed); `ctui-daw render` spends ~77 % of its
 instructions in the VST3 scan cache before rendering (ctui-daw's, ~10
 ms of a 45 ms run here).
 
+## s7: ctui-daw's engine on real-sized projects (session 256)
+
+The user's ask: the engine (+ what's around it) the way c-µdsp was
+done -- but a real-sized project first. s6's callgrind project was
+three tracks; an FL project of the user's runs ~50 lanes, automation
+clips included. So, before any change, baselines.
+
+**The projects** (ctui-daw `tools/genproj.c`, `make genproj`): three
+made-up songs built through the model and saved as project folders --
+dubstep (140 BPM, 5 bars), house (124, 4), drum & bass (174, 6), ~9 s
+with the tail. Each: 48 tracks (groups Drums / Bass / Synths / FX / Vox,
+returns A Reverb / B Delay / C Hall (a convolver) / D Room), 26
+automation lanes (wobbles drawn on an FM cutoff, 16th-step drawn lanes,
+ramps on a riser, the snare roll, the drum bus's low cut; volume, pan,
+send lanes), 120-176 clips, 636-804 notes. FM basses with feedback, an
+instrument rack (FM + saw) with an LFO and a random modulator and two
+macros, a three-saw supersaw rack, pads, plucks, bells, arpeggiators, a
+chord effect, a percussion drum rack with a reverb return; OTT
+(Multiband Dynamics) on the basses, a three-band split rack on the bass
+bus, six sidechains keyed by the kick, EQ Eight on almost every track
+(52 in all), a mastering chain. Audio: a drum loop warped from 128 BPM,
+a warped vocal phrase, riser, downlifter, impacts, a 20 s atmosphere;
+the one shots and loops synthesised into each project's samples/. It
+needn't sound good -- every stem was checked to make sound -- only cost
+what a real one does. Drawn from a fixed seed: the same project bytes
+and the same render bytes every run. The three share one layout (only
+tempo, patterns and names differ), so they cost alike.
+
+**The bench** (`tools/dawbench.c`, `make bench`; `BLOCK=N`): the
+project loaded whole (no streaming, no plugins), rendered a quantum at
+a time as the realtime thread plays it (`daw_render_next(r, buf,
+quantum)`: the same plan and score cuts as live), each block timed;
+best of 3. Baseline, gcc -O2, blocks of 256 (5.33 ms deadline):
+
+| project | % of a core | block median | p99 | worst |
+|---|---|---|---|---|
+| dubstep | 22.3 % | 1.19 ms | 1.61 ms | 1.74 ms |
+| house | 22.2 % | 1.18 ms | 1.59 ms | 1.73 ms |
+| dnb | 23.2 % | 1.23 ms | 1.64 ms | 1.88 ms |
+
+128-frame blocks 22.9 %, 1024 21.7 %: the plan's cost a block is small,
+the DSP is what counts. Load ~30 ms, the plan's build ~47 ms. (`ctui-daw
+render` of an empty project: 0.27 s, the VST3 scan cache and the WAV.)
+
+**The plan's clock** (`make PROFILE=1`, objects in build-prof/;
+ctui-daw `src/engine/profile.h`): `-DDAW_PROFILE` compiles in
+CLOCK_MONOTONIC reads around every instance's process() (an effect's,
+an instrument's, a MIDI effect's) and each of the plan's own steps
+(automation, MIDI delivery, modulators, glides) and buffer-op kinds
+(clear, copy, mix, scale, meter, stem, delay compensation, audio clips,
+a rack's split), summed into the plan; `daw_plan_profile` /
+`daw_plan_profile_inst` read them (zeros in a plain build). dawbench
+prints them by device type / plan step, by track and by instance. Wall
+time, caches and all -- where callgrind counts instructions. It costs
+1.7-3 % (the clock lives in profile.c, which has its own POSIX feature
+macro: musl, and glibc without pkg-config's `-D_REENTRANT`). Dubstep,
+2178 ms over 9.57 s of audio:
+
+| | instances | % of the render | % of a core |
+|---|---|---|---|
+| EQ Eight | 52 | 28.9 % | 6.57 % |
+| Reverb (FDN) | 6 | 10.8 % | 2.46 % |
+| Synth | 14 | 8.9 % | 2.02 % |
+| Multiband Dynamics | 7 | 7.3 % | 1.67 % |
+| audio clips (op) | -- | 6.2 % | 1.40 % |
+| Chorus | 7 | 5.7 % | 1.30 % |
+| Sampler | 19 | 4.3 % | 0.97 % |
+| FM | 5 | 4.2 % | 0.96 % |
+| Convolver | 2 | 4.1 % | 0.93 % |
+| Compressor | 23 | 3.7 % | 0.84 % |
+| Delay | 7 | 3.4 % | 0.77 % |
+| Saturator | 10 | 2.4 % | 0.56 % |
+| mix (op) | -- | 2.3 % | 0.53 % |
+| Disperser | 2 | 2.1 % | 0.47 % |
+| outside the plan | -- | 1.4 % | 0.31 % |
+| stems, meters, delay comp., glides | -- | 3.1 % | 0.71 % |
+| everything else | -- | < 1 % | |
+
+House and drum & bass alike (EQ Eight 29.0 / 27.7 %; their audio clips
+7.0 / 8.9 %: more loop, faster). The plan's own work -- automation 0.1
+%, modulators 0.1 %, MIDI 0.0 %, the buffer ops but the clips ~5 % -- is
+small; the
+render outside the plan (the score, the transport) 1.4 %. By instance
+the costliest are the reverbs and convolvers (~40 ms each, ~0.4-0.5 %
+of a core), the pad's synth (8 voices, long chords), the Keys' FM; by
+track the Perc Kit (four pads' EQs and a reverb), the pad, the growl
+rack.
+
+callgrind (instructions) agrees on the order: EQ Eight 33 % (all of it
+in `udsp_eq_stereo`), the warped clips' `udsp_vsinc_run` 6 %, the FDN 9
+%, plan.c's own 3.6 % plus its delay compensation 2 %, the crossover
+3.6 %, the disperser 2.3 %. s6's "the FM synth 57 %" was a
+three-track project's: in a real-sized one FM is 4 %.
+
+**Leads** (not yet looked into; the next steps' order):
+1. **EQ Eight, 29 %**: 52 instances x 6 bands on. A guess, unchecked:
+   bands on but flat (a 0 dB bell or shelf: the default's bands 2, 4,
+   7 in genproj's EQ) still filter. Skipping identity bands would
+   change no bits. Then the band cascade itself (c-µdsp's eq.c).
+2. **The reverbs, 11 %** (six FDNs, the most per instance with the
+   convolvers).
+3. **Audio clips, 6-9 %**: the warped clips' varispeed sinc.
+4. **Multiband 7 %, chorus 6 %, synth 9 %** (voices).
+5. The plan's buffer ops (~5 %: mix 2.3, stems 0.9, meters 0.9, delay
+   compensation 0.7) -- to check: a stem op with no stem wanted still
+   costs 0.9 % (its fader's ramp is worked out before the op looks).
+
+### s7, the leads taken (session 257)
+
+Every change the same bits: dawbench now prints an FNV-1a hash of the
+render (and `--dump F` its floats), the three projects' hashes at blocks
+of 256 unchanged on gcc -O2 and -march=x86-64-v3 (264649dc... /
+1dbb8c8a... / fb10ba72...); c-µdsp's ulp hashes vs before on gcc -O2,
+x86-64-v3, AVX, the scalar build; its suites in all ten variants;
+ctui-daw's 1973 assertions on gcc, -v3, clang and SAN=1.
+
+| | before | after |
+|---|---|---|
+| render, gcc -O2 (% of a core, dubstep / house / dnb) | 22.3 / 22.2 / 23.2 | 16.5 / 16.4 / 17.0 |
+| render, -march=x86-64-v3 | -- | 14.9 / 15.0 / 15.5 |
+| block median (dubstep, 256) | 1.19 ms | 0.87 ms |
+| EQ Eight (dubstep, PROFILE=1) | 630 ms | 220 ms |
+| daw.reverb | 236 ms | 136 ms |
+| the warped clips (op audio) | 134 ms | 81 ms |
+
+1. **EQ Eight**: the guess was wrong -- eq8.c already skipped flat
+   bands. Its cost was the recurrence's latency, ~17 cycles a section
+   a frame, seven sections (a 48 dB cut and three bells) one after
+   another. c-µdsp's new `udsp_eq_chain(bands, n, io, frames)`: the
+   bands' sections as one wavefront in vector lanes (disperse.c's:
+   section k in lane k, a frame behind; a ramping band on its own), the
+   same bits as udsp_eq_stereo band by band (tests: 1-8 bands, ramps,
+   calls of 1500 .. 1). Kernel (seven sections, 1024 frames): 26.2 ->
+   8.1 us gcc -O2, 26.1 -> 6.7 -v3, 24.4 -> 8.8 clang (gcc needed the
+   channel loop unrolled: 11.0 before). And eq8.c renders a whole block
+   when nothing glides (no smoother moving, no ramp: the periods'
+   updates would be no-ops) instead of 32 frames at a time.
+2. **The reverbs**: the FDN's eight lines in lanes (`fdn.c`'s
+   fdn_lanes: the read's Hermite, the damping, the Hadamard's butterflies
+   as lane swaps, the push; AVX2 gathers for the taps; the outputs' sums
+   still in line order). 78.9 -> 42.3 us gcc -O2 (1.9x; gcc needed every
+   small loop unrolled -- rolled, the state spilled and it was *slower*,
+   90.6), 74.2 -> 35.1 -v3, 2.2-2.5x clang. `-fno-strict-aliasing`
+   (pipewire's pkg-config flags, so all of ctui-daw's) measured: no
+   difference to any kernel. The device: whole blocks when settled, its
+   two wet cuts through udsp_eq_chain.
+3. **The warped clips**: vsinc's weights four taps a step in double
+   lanes (SSE2 / AVX intrinsics, AVX2 gathers for the table), a stereo
+   input's two dot products in four-float lanes. 186 -> 111 us gcc
+   -O2, 167 -> 110 -v3 (1.5-1.7x): now the conversions (double -> int ->
+   double -> float a tap) and table reads. A new test holds it to the old
+   tap-at-a-time code (kept in sinc_test.c) at speeds 0.37 .. 6, 1-3
+   channels, both window edges: exact, or within 1e-5 under clang with
+   FMA (it fuses the reference's taps by default; DESIGN.md "Bits").
+4. Not done: Multiband (10 % now; its crossover is a DAG, not a chain --
+   a wavefront needs a per-lane input shuffle), the chorus (7.6 %: its
+   voices x channels are four lanes, the FDN's recipe), the synth (12 %).
+5. The stem op's delay runs whether a stem is wanted or not on purpose
+   (plan.c: stems stay in step): left.
+
+**The two calls below, built later in session 257** (ctui-daw's notes/daw.md "The
+engine's speed: two calls"): automation every control period (renders
+the same bits at any block size; the projects' hashes now 64f24f4c... /
+bc78a894... / eed33266...), effects asleep under -90 dBFS live only
+(16.5 -> 15.8 % of a core, within -85 dB of the render).
+
+**Found: automation is sampled once a block.** The renders differ by
+block size (from frame 234 at 128 vs 256, up to 0.07): `automate()`
+(plan.c) evaluates every lane at the block's first frame. With it off
+the three projects give the same bits at blocks of 100, 128 and 256 --
+it's the one thing that does. A choice to make (the user's): lanes at
+the effects' control period (DAW_FX_STEP, 32 frames, counted from the
+song's start) would make renders block-size independent again, at a
+cost of moving every automated render's bits once.
+
+**Measured: silence.** Effects get all-zero input in ~17 % of their
+process() time (~11 % of the render; scratch instrumentation, not kept):
+71 ms of dubstep's 1392 also give zeros out (a filter at rest -- skippable
+without a bit changing, if a device can tell its state is all zeros),
+101 ms ring out tails. A tail-based skip (Ableton's sleep) would save
+more but changes bits (the user's call). These made-up projects play
+almost throughout; a real one has more gaps.
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
@@ -791,3 +974,10 @@ Satellites:
 - **s6** c-µdsp's second pass over what it grew since: **built**
   (session 255, see "s6"; 1.3-9x, the same bits but the import's sinc;
   FM feedback across voices left for later).
+- **s7** ctui-daw's engine on real-sized projects: the projects
+  (`genproj`), the bench (`dawbench`, `make bench`) and the plan's
+  clock (`make PROFILE=1`) **built** (session 256, see "s7"); the
+  baseline taken. Its leads 1-3 **built** (session 257: 22.3 -> 16.5 %
+  of a core, the same bits), then the user's two calls: automation every
+  control period, effects asleep in silence live (15.8 %). Open:
+  multiband, chorus, synth.

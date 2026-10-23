@@ -412,7 +412,16 @@ optimization round is done. Session 255: c-µdsp's second pass (s6:
 1.3-9x on its kernels, c-µdsp 80fbdd4; ctui-daw's convolver in three
 stages). Later: FM feedback across voices (several operators in one
 c-µdsp call; notes/self-improving.md "s6"). Found on the way: kitty's parser costs the same
-for s1's bytes and s2's (per cell, not per byte).
+for s1's bytes and s2's (per cell, not per byte). Session 256: ctui-daw's engine (s7):
+real-sized made-up projects (`genproj`), a quantum-at-a-time bench
+(`make bench`: 22-23 % of a core) and the plan's own clock (`make
+PROFILE=1`). Session 257: its leads 1-3 (EQ Eight, the reverbs, the
+warped clips; c-µdsp's eq chain, FDN and vsinc in lanes): 22.3 -> 16.5 %
+of a core, the same bits), then the user's two calls: automation every
+control period (renders block-size independent) and effects asleep in
+silence, live only (15.8 %); uncommitted in c-µdsp and ctui-daw.
+**Next**: multiband / chorus / synth (notes/self-improving.md "s7, the
+leads taken").
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl

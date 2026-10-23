@@ -1914,6 +1914,44 @@ Estimate: a session each.
 
 ## Session log
 
+Session 257 (2026-10-23): s7's leads in their order (notes/self-improving.md
+"s7, the leads taken"), every change the same bits (dawbench's new render
+hash; c-µdsp's ulp hashes, its ten variants; ctui-daw's suites on gcc,
+-v3, clang, SAN). c-µdsp: `udsp_eq_chain` (an EQ's sections as one
+wavefront in lanes, 3.2-3.9x), the FDN's lines in lanes (1.9-2.5x),
+vsinc's weights in double lanes (1.5-1.7x). ctui-daw: EQ Eight through
+the chain and whole blocks when settled, the reverb likewise. The three
+projects 22.3 -> 16.5 % of a core (gcc -O2), 15 % -v3; EQ Eight 630 ->
+220 ms, the reverbs 236 -> 136, the warped clips 134 -> 81. Found:
+automation is sampled at each block's start, so renders differ by block
+size (the one cause: off, blocks of 100 / 128 / 256 agree); effects get
+silence ~11 % of the render. The user's calls on both, built the same
+session (ctui-daw's notes/daw.md "The engine's speed: two calls"): lanes read every
+32 frames of their own timeline (renders block-size independent; a
+suite case), and live plans putting effects to sleep under -90 dBFS
+after their tail (a new `idle` slot keeps the chorus's sweep, the FDN's
+modulation -- c-µdsp's `udsp_fdn_idle` -- and the periods in step:
+within -85 dB of the render; 15.8 % of a core). Not committed (c-µdsp,
+ctui-daw).
+
+Session 256 (2026-10-23): ctui-daw's engine measured on real-sized
+projects before optimizing it, the user's ask (notes/self-improving.md
+"s7"). ctui-daw `tools/genproj.c`: three made-up songs (dubstep, house,
+drum & bass; 48 tracks, 26 automation lanes, racks with macros and
+modulators, six sidechains, OTT, 52 EQ Eights, warped and streamed audio
+clips; one shots synthesised), built through the model, the same bytes
+every run. `tools/dawbench.c` (`make bench`): rendered a quantum at a
+time, each block timed -- 22-23 % of a core at 256, the worst block 1.7-
+1.9 ms of 5.33. `make PROFILE=1` (`src/engine/profile.h`, `-DDAW_PROFILE`):
+the plan times every instance's process() and its own steps and ops,
+dawbench prints them by device type, track and instance (1.7-3 %
+overhead). Found: EQ Eight 29 % of the render (52 instances), the
+reverbs 11 %, the synth 9 %, Multiband 7 %, the warped clips 6-9 %; the
+plan's own work small (~5 % its buffer ops, automation and modulators
+0.1 % each); FM, s6's 57 % on a three-track project, 4 %. Leads in the
+notes, EQ Eight's flat bands first. Not committed (ctui-daw: genproj,
+dawbench, profile.[ch], plan.c/.h, Makefile, docs).
+
 Session 255 (2026-10-23): another optimization search over c-µdsp,
 the user's ask (notes/self-improving.md "s6"). Picked by a full bench
 matrix and ctui-daw's render under callgrind; every change the same
