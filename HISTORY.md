@@ -1931,8 +1931,15 @@ session (ctui-daw's notes/daw.md "The engine's speed: two calls"): lanes read ev
 suite case), and live plans putting effects to sleep under -90 dBFS
 after their tail (a new `idle` slot keeps the chorus's sweep, the FDN's
 modulation -- c-µdsp's `udsp_fdn_idle` -- and the periods in step:
-within -85 dB of the render; 15.8 % of a core). Not committed (c-µdsp,
-ctui-daw).
+within -85 dB of the render; 15.8 % of a core). Committed: c-µdsp
+c4bee89 (pushed), ctui-daw e0e42cc, ctui-wm a5caed4. Then a review of
+c4bee89 (the user's, from another Claude) found eq_test's new case
+casting a negative float to unsigned -- `make SAN=1 test` fails on it,
+c-µdsp's `make check` didn't: its sanitizer variants used gcc's
+-fsanitize=undefined, which leaves float-cast-overflow out, and check
+never runs SAN=1. Fixed, and the variants take float-cast-overflow now
+(the old line fails them): c-µdsp 8d6aace (pushed), ctui-daw 3ab934c;
+here `make check` (it hadn't run for the bump before).
 
 Session 256 (2026-10-23): ctui-daw's engine measured on real-sized
 projects before optimizing it, the user's ask (notes/self-improving.md
