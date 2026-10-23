@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 260 (2026-10-24): s7's item 1 and most of item 2
+(notes/self-improving.md "s7, the sampler, the reverb, the convolver's
+head"), every change the same bits. The sampler 94 -> 20 ms: in
+ctui-daw its idle cost (a bitmask of sounding voices, silent periods
+as zeros, the volume's and the steps' exp2 memoised, the window filled
+by runs), in c-µdsp `udsp_resample_cubic` (a step of one frame from a
+whole position a copy -- 95 % of the drum voices; the rest W outputs
+at a time through the new `udsp_vcols4`). The reverb 113 -> 101 ms:
+the FDN's pushes deferred to the end of 16-frame blocks (shorter than
+any line), then stored as runs, the sums across frames. The
+convolver's head: `udsp_conv_direct` four output chains side by side,
+2.2-2.4x -- and `udsp_vload`/`vstore` a `may_alias` dereference
+instead of memcpy (gcc -O2 had kept the four sums on the stack). The
+three projects 14.4-14.9 -> 13.3-13.8 % of a core (gcc -O2, pinned A/B),
+-v3 11.7-12.1, clang 12.8-13.2. The audio clips (`udsp_vsinc_run`)
+looked at, left for next session. Gates: c-µdsp `make check`, ulp's
+whole table = HEAD's, a mutation caught by the strengthened fdn case;
+ctui-daw test / SAN / TSAN / -v3 / clang against the checkout.
+Committed: c-µdsp c2c23dd (pushed), ctui-daw 5f94ff8
+(vendored), here the c-udsp bump after `make check`.
+
 Session 259 (2026-10-24): s7's items 1-3 (notes/self-improving.md "s7,
 items 1-3"), every change the same bits. 1: clang's renders never
 differed -- genproj drew two randoms in one call's arguments (their

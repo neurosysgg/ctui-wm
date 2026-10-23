@@ -426,9 +426,12 @@ the same bits; committed (c-µdsp ee8dca4, ctui-daw 12a2382). Session
 259: items 1-3 -- clang = gcc (genproj's argument order was the
 difference), the compressors side by side, the ADSR and the synth's
 filters: 14.2 %, the same bits; committed (c-µdsp 580763e, ctui-daw
-f5d2823). **Next**:
-notes/self-improving.md "s7, next session" -- the sampler, then the
-reverb, the convolver, the audio clips.
+f5d2823). Session 260: the sampler (94 -> 20 ms), the reverb's pushes
+deferred a block, the convolver's head (four chains; c-µdsp's loads no
+longer memcpy): 13.5 %, the same bits; committed (c-µdsp c2c23dd, ctui-daw
+5f94ff8). **Next**:
+notes/self-improving.md "s7, next session" -- the audio clips' sinc
+weights, then EQ Eight again.
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl

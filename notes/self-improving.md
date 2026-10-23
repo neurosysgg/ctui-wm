@@ -1004,18 +1004,80 @@ loops kept as references, random gates / settings / block lengths,
 it) the same as HEAD's in every build but gcc-O2-v3-fma (contraction
 moves with the code: allowed), and ctui-daw's render hashes.
 
+### s7, the sampler, the reverb, the convolver's head (session 260)
+
+Item 1 and most of item 2 of the list below as it stood, every change
+the same bits (the render hashes 64f24f4c / bc78a894 / eed33266 on gcc
+-O2, -v3 and clang; c-µdsp's whole ulp table identical to HEAD's in
+every build, `make check`'s ten variants; ctui-daw's suites on gcc,
+SAN, TSAN, -v3, clang).
+
+1. **The sampler** (94 -> 20 ms, dubstep PROFILE=1). Its 19 instances
+   are mostly silent (273 k control periods, 203 k voice-periods), so
+   first the idle cost, in ctui-daw: a bitmask of the sounding voices
+   (no 64-voice scans), a silent period written as zeros (what the
+   empty mix times the volume is: +0), the volume's exp2 memoised
+   (`DAW_MEMO`) and each voice's step only when its semitones change
+   (`step_of`), the window filled a run at a time (a libc memcpy a
+   frame was 6.4 M calls). 94 -> 30 ms. Then c-µdsp's
+   `udsp_resample_cubic`: 95 % of the calls were drums at their root
+   (step exactly one frame, fraction 0), now a copy -- what the
+   Hermite at x = 0 gives up to a zero's sign, which the mix's adds
+   lose; the rest UDSP_W outputs at a time, each lane's four points
+   one load and a transpose (`udsp_vcols4`, out of `udsp_vtaps`),
+   `udsp_vhermite`. 30 -> 20 ms. The ADSR's held fill was already
+   session 259's stage loops: nothing left there.
+2. **The reverb** (113 -> 101 ms). The FDN's lines' pushes wait for
+   the end of a 16-frame block -- a read never reaches nearer than the
+   shortest line (285 frames at 48 kHz, size 0.2), so the block reads
+   none of its own -- then go in as runs (transposed, vector stores),
+   and the two outputs' sums are taken across frames: no lane picked
+   out a frame at a time (149 M + 88 M instructions before). Below ~3.4
+   kHz a block wouldn't fit: a frame at a time, as before. ulp's fdn
+   case now runs 120 uneven calls (the rings wrap) at 48 and 3 kHz; a
+   block made too long on purpose showed up there as different bits.
+   What's left is each frame's own work (the reads' transposes, the
+   Hermite, the Hadamard, the input diffusers); reading a line across
+   frames (four a load while its whole delay holds) would mean
+   transposing back for the Hadamard -- not worth it for ~0.2 %.
+3. **The convolver's head**: `udsp_conv_direct`'s sum over 64 taps was
+   one chain of adds (latency-bound); four outputs' vectors side by
+   side, each its own chain in the taps' order, 2.2-2.4x. On the way:
+   gcc 16 -O2 kept those four sums on the stack (a store and a load a
+   tap, 1.24x slower than before) because `udsp_vload` was a memcpy --
+   it splits one into two 8-byte loads and leaves the vector in memory.
+   `udsp_vload` / `udsp_vstore` are now a `may_alias`, `aligned(4)`
+   vector dereference: no kernel slower (a full matrix vs before, the
+   outliers re-run back to back), clang's disperse64 1.10x. The
+   convolver as a device only moved ~5 %: its FFTs and spectra MACs
+   are the rest, already vector code.
+
+The three projects (`make bench`, 256, pinned to a core, 5 runs, A/B
+against HEAD's binary back to back): gcc -O2 14.4 / 14.4 / 14.9 ->
+13.3 / 13.4 / 13.8 % of a core, -v3 11.8 / 11.7 / 12.1 (12.6 after
+259), clang 12.8 / 12.9 / 13.2 (13.7). c-µdsp's bench/README.md
+"session 260" has the kernels' numbers.
+
 ### s7, next session
 
-In this order (dubstep's PROFILE=1 after session 259: EQ Eight 15 %,
-the synth 9.5 %, the reverb 8 %, Multiband 7 %, the sampler 7 %):
-1. **The sampler** (19 instances): its voices' reads (the sinc /
-   hermite per voice), the amp ADSR now a fill while held.
-2. **The reverb** (8 %), **the convolver** (6 %), **the audio clips**
-   (6 %).
+In this order (dubstep's PROFILE=1 after session 260: EQ Eight 17 %,
+the synth 10 %, the reverb 8 %, Multiband 7 %, the convolver 6.5 %,
+the chorus 6.5 %, the audio clips 6 %):
+1. **The audio clips** ("op audio", 80 ms): 93 % is c-µdsp's
+   `udsp_vsinc_run`, ~68 weights an output from the table (distances in
+   double; on SSE2 the table read 8 scalar loads a step) then the
+   dots. At speed <= 1 the scale is UDSP_VSINC_PHASES (512, a power of
+   two), so `(d - p) * scale` is exact and every tap on one side of the
+   fraction has the same `mu` -- the per-tap double math once per side,
+   the same bits (to be proven against the current loop, as the
+   others). Above speed 1 the scale isn't a power of two: per tap as
+   now.
+2. **EQ Eight** again (17 %, 52 instances): where it goes now.
 3. Smaller, if still worth it: `follow()` across rows as one 4-lane
-   vector with transposes (~15 % of udcomp3: fewer instructions, the
-   latency the same); the synth's oscillators (polyBLEP saw/square,
-   ~15 instructions a frame).
+   vector with transposes (~15 % of udcomp3); the synth's oscillators
+   (polyBLEP saw/square, ~15 instructions a frame); the convolver's
+   spectra MACs two partitions a pass over the accumulator (the same
+   order: ((acc + t0) + t1)).
 4. c-µdsp: the pre-existing `-Wmaybe-uninitialized` in disperse.c and
    eq.c under one of ulp.py's variant builds, and eq.c:299's
    `-Wduplicated-branches` under ctui-daw's flags (gcc 16).
@@ -1116,4 +1178,6 @@ Satellites:
   **built** (session 258: the synth's control code, Multiband, the
   chorus; 14.5 %); clang = gcc found genproj's, the compressors side by
   side, the ADSR and the synth's filters (session 259: 14.2 %, see "s7,
-  items 1-3"). Open: "s7, next session".
+  items 1-3"); the sampler, the reverb's pushes, the convolver's head
+  (session 260: 13.5 %, see "s7, the sampler, the reverb, the
+  convolver's head"). Open: "s7, next session".
