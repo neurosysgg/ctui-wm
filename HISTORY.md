@@ -1914,6 +1914,19 @@ Estimate: a session each.
 
 ## Session log
 
+Session 261 (2026-10-24): s7's audio clips (notes/self-improving.md
+"s7, the audio clips' weights"), the same bits. The planned shortcut
+(speed <= 1) didn't fit: the projects' loops play faster than 1. For
+any speed instead: c-µdsp's varispeed table as pairs (a point and its
+step to the next: one 8-byte load a lane, no subtraction) and the
+taps' distances stepped by 4 (exact in double); AVX2's gather left
+out (slower on Zen 3), the stereo dot fused into the weights tried and
+dropped (~3 %). `udsp_vsinc_run` 1.38x (gcc -O2), 1.45x (-v3), 1.39x
+(clang); the three projects 13.1 / 13.2 / 13.6 -> 12.9 / 13.1 / 13.2 %
+of a core. Gates: c-µdsp `make check`, ulp.py's whole table = HEAD's;
+ctui-daw's suites plain and SAN against the checkout, render hashes
+unchanged.
+
 Session 260 (2026-10-24): s7's item 1 and most of item 2
 (notes/self-improving.md "s7, the sampler, the reverb, the convolver's
 head"), every change the same bits. The sampler 94 -> 20 ms: in

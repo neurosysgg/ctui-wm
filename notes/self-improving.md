@@ -1058,27 +1058,47 @@ against HEAD's binary back to back): gcc -O2 14.4 / 14.4 / 14.9 ->
 259), clang 12.8 / 12.9 / 13.2 (13.7). c-µdsp's bench/README.md
 "session 260" has the kernels' numbers.
 
+### s7, the audio clips' weights (session 261)
+
+The note's plan (one mu a side at speed <= 1, where the scale is a
+power of two) didn't fit the projects: their loops play faster than
+1 -- dubstep 140 BPM over 128 / 120 BPM loops is 1.09 / 1.17, dnb
+1.36 / 1.45, house 0.97 / 1.03 -- and above 1 each tap's distance is
+its own rounding. So instead, for any speed (c-µdsp `udsp_vsinc_run`,
+callgrind: the weights ~66 % of its instructions, the stereo dot ~23 %):
+- the table as pairs, each point followed by its step to the next (the
+  read's t1 - t0, the same float subtraction made once at init): a lane
+  one 8-byte load and no subtraction. Twice the floats (128 KB at 32
+  zeros; `udsp_vsinc_floats` says so, ctui-daw sizes by it).
+- the distances d0 - p + t stepped by 4 instead of made per group:
+  exact in double (a few hundred frames and 32 bits of fraction), so
+  the same values.
+- AVX2's gather of the pairs: slower than the four loads on Zen 3 (85
+  vs 75 us the bench's call at -v3), left out with the old gather.
+- the stereo dot taken as the weights come (no store and reload of
+  them): ~3 %, not kept.
+
+The kernel 112 -> 82 us (gcc -O2), 110 -> 76 (-v3), 115 -> 83 (clang)
+(c-µdsp bench/README.md "session 261"). What's left is the conversions
+per four taps (to int, back, to float). The three projects (pinned, A/B
+back to back, three runs each): 13.1 / 13.2 / 13.6 -> 12.9 / 13.1 / 13.2
+% of a core, the render hashes unchanged. Gates: c-µdsp `make check`,
+ulp.py's whole table = HEAD's (ulp hashes the table's points only, so
+its hash is before's), sinc_test's tap-at-a-time reference reading the
+pairs' points; ctui-daw's suites plain and SAN against the checkout.
+
 ### s7, next session
 
 In this order (dubstep's PROFILE=1 after session 260: EQ Eight 17 %,
 the synth 10 %, the reverb 8 %, Multiband 7 %, the convolver 6.5 %,
-the chorus 6.5 %, the audio clips 6 %):
-1. **The audio clips** ("op audio", 80 ms): 93 % is c-µdsp's
-   `udsp_vsinc_run`, ~68 weights an output from the table (distances in
-   double; on SSE2 the table read 8 scalar loads a step) then the
-   dots. At speed <= 1 the scale is UDSP_VSINC_PHASES (512, a power of
-   two), so `(d - p) * scale` is exact and every tap on one side of the
-   fraction has the same `mu` -- the per-tap double math once per side,
-   the same bits (to be proven against the current loop, as the
-   others). Above speed 1 the scale isn't a power of two: per tap as
-   now.
-2. **EQ Eight** again (17 %, 52 instances): where it goes now.
-3. Smaller, if still worth it: `follow()` across rows as one 4-lane
+the chorus 6.5 %; the audio clips 6 % before session 261's 1.4x):
+1. **EQ Eight** again (17 %, 52 instances): where it goes now.
+2. Smaller, if still worth it: `follow()` across rows as one 4-lane
    vector with transposes (~15 % of udcomp3); the synth's oscillators
    (polyBLEP saw/square, ~15 instructions a frame); the convolver's
    spectra MACs two partitions a pass over the accumulator (the same
    order: ((acc + t0) + t1)).
-4. c-µdsp: the pre-existing `-Wmaybe-uninitialized` in disperse.c and
+3. c-µdsp: the pre-existing `-Wmaybe-uninitialized` in disperse.c and
    eq.c under one of ulp.py's variant builds, and eq.c:299's
    `-Wduplicated-branches` under ctui-daw's flags (gcc 16).
 
@@ -1180,4 +1200,6 @@ Satellites:
   side, the ADSR and the synth's filters (session 259: 14.2 %, see "s7,
   items 1-3"); the sampler, the reverb's pushes, the convolver's head
   (session 260: 13.5 %, see "s7, the sampler, the reverb, the
-  convolver's head"). Open: "s7, next session".
+  convolver's head"); the audio clips' sinc weights (session 261:
+  12.9-13.2 %, see "s7, the audio clips' weights"). Open: "s7, next
+  session".
