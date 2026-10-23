@@ -1914,6 +1914,25 @@ Estimate: a session each.
 
 ## Session log
 
+Session 259 (2026-10-24): s7's items 1-3 (notes/self-improving.md "s7,
+items 1-3"), every change the same bits. 1: clang's renders never
+differed -- genproj drew two randoms in one call's arguments (their
+order the compiler's), so each compiler made its own projects; drawn in
+gcc's order now, the hashes as written. 2: c-µdsp `udsp_udcomp_gains`
+(Multiband's bands' recurrences side by side, scalar: the chains
+overlap), exp2 / log2 unrolled at -O2, the keys' peak and squares in
+lanes (`udsp_vlr`): Multiband 114 -> 96 ms, the Compressor 79 -> 72.
+Runs of frames to overlap a compressor's one chain with its vector
+passes: slower, dropped (instruction-bound). 3: the ADSR a loop per
+stage + `udsp_adsr_skip` (env 2), the ZDF's mode hoisted and
+`udsp_zdf_monos` (voices' filters side by side, 3.1-3.3x for four;
+`UDSP_NO_SLP`: gcc packed ic1 / ic2 once the mode left the loop): the
+synth 141 -> 132 ms. The three projects 14.5 -> 14.2 % of a core (gcc
+-O2), 12.6 % -v3, 13.7 % clang. Gates: c-µdsp `make check` (lint
+baseline + 5 bit-exact memcmps), ctui-daw test / SAN / TSAN / -v3 /
+clang. Committed: c-µdsp 580763e (pushed), ctui-daw f5d2823
+(vendored), here the c-udsp bump after `make check`.
+
 Session 258 (2026-10-23): s7's lead 4 (notes/self-improving.md "s7, the
 next leads"), every change the same bits (the render hashes on gcc,
 -v3 and clang; c-µdsp's ulp hashes vs HEAD; ctui-daw's suites on gcc,

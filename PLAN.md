@@ -422,10 +422,13 @@ control period (renders block-size independent) and effects asleep in
 silence, live only (15.8 %); committed. Session 258: lead 4 -- the
 synth's and FM's control code, Multiband (c-µdsp's crossover wavefront),
 the chorus (runs of reads), the FDN's taps: 16.8 -> 14.5 % (gcc -O2),
-the same bits; committed (c-µdsp ee8dca4, ctui-daw 12a2382). **Next**:
-notes/self-improving.md "s7, next session" -- clang's render bits vs
-gcc's first, then the compressors side by side, the synth's audio half,
-the sampler.
+the same bits; committed (c-µdsp ee8dca4, ctui-daw 12a2382). Session
+259: items 1-3 -- clang = gcc (genproj's argument order was the
+difference), the compressors side by side, the ADSR and the synth's
+filters: 14.2 %, the same bits; committed (c-µdsp 580763e, ctui-daw
+f5d2823). **Next**:
+notes/self-improving.md "s7, next session" -- the sampler, then the
+reverb, the convolver, the audio clips.
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl

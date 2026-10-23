@@ -952,30 +952,73 @@ wavefront already: 52 instances), the synth 10 %, the reverb and
 Multiband 8 % each, the sampler 7 %, the convolver, the chorus, the
 audio clips, the compressor (23 instances) 6 % each.
 
+### s7, items 1-3 (session 259)
+
+1. **clang vs gcc**: not the engine. Projects made by the same genproj
+   render the same bits under both (64f24f4c / bc78a894 / eed33266);
+   the difference was genproj's: the hats' `note(..., 36 + (int)(rnd()
+   * 4), (float)rnd_in(0.4, 1))` drew its two randoms in the compiler's
+   argument order (gcc right to left, clang left to right), so each
+   compiler made its own projects from track 13 on. The velocity is now
+   drawn first, as gcc did: the projects, and every hash written down,
+   stay as they were; clang's genproj writes the same files.
+2. **The compressors side by side**: c-µdsp `udsp_udcomp_gains` (n <= 4
+   up / down compressors, Multiband's bands), their RMS and smoother
+   recurrences (both `s = x + a (s - x)`, RMS's with a = its pole) frame
+   by frame together in scalar code -- `follow()`, no lanes or
+   transposes: the CPU overlaps the chains. gcc -O2 needed `UDSP_UNROLL`
+   on the rows (else the states stay in memory). Three bands 23.6 ->
+   16.1 us per 1024 frames (gcc -O2), then instruction-bound: ~82
+   instructions a band-frame at IPC ~4 -- runs of 16-128 frames, to
+   overlap a run's smoother with the next run's vector passes, were
+   slower at every length and dropped. So fewer instructions: exp2's and
+   log2's Horner loops unrolled (`UDSP_UNROLL`: the counter and table
+   loads were as many as the arithmetic at -O2), the key's peak and
+   squares in lanes (`udsp_vlr`: W stereo frames into two vectors; vabs
+   loses only -0's sign and a NaN's, which the floor and log2 never
+   see), the floors folded into the log pass. comp 6.2 -> 5.4 us, udcomp3
+   16.1 -> 15.2 (gcc -O2; v3 8.9). Multiband 113.8 -> 96 ms, the
+   Compressor 79 -> 72 (dubstep, PROFILE=1). The Compressor's one chain
+   a device (peak, by default and in genproj) leaves nothing to overlap.
+3. **The synth's audio half**: the ADSR as a loop per stage (the
+   switch's operations a frame, in order; a held sustain or idle a
+   fill) and `udsp_adsr_skip` (env 2 is only read at the periods'
+   starts); the ZDF's mode out of the loop, and `udsp_zdf_monos`: the
+   sounding voices' filters side by side, as the compressors (four 3.1x
+   on gcc, 3.3x clang). Both under `UDSP_NO_SLP`: hoisting the mode let
+   gcc's SLP pack ic1 / ic2 into one vector (shuffles on the chain, 6.9
+   -> 11.0 us); clang packs them too when the one filter is zdf_rows()'s
+   first row, so a single filter keeps a function and loop of its own.
+   The synth 141 -> 132 ms: its voices rarely overlap (a voice or two
+   at a time, session 258), so the filters gain least where most of
+   the synths are.
+
+The three projects (`make bench`, 256): gcc -O2 14.0 / 14.2 / 14.5 %
+of a core (14.5 average after 258), -v3 12.6 / 12.5 / 12.8, clang
+13.4 / 13.5 / 14.2 -- the same hashes on all three.
+
+Each of them is held to the code before it by a test (dyn_test:
+three side by side vs one at a time; adsr_test and zdf_test: the old
+loops kept as references, random gates / settings / block lengths,
+1-6 filters of mixed modes), c-µdsp's ulp `dyn` hash (udcomp added to
+it) the same as HEAD's in every build but gcc-O2-v3-fma (contraction
+moves with the code: allowed), and ctui-daw's render hashes.
+
 ### s7, next session
 
-In this order (dubstep's PROFILE=1 shares after session 258):
-1. **clang's renders differ from gcc's** (a4e43941... vs 64f24f4c... at
-   256; HEAD before 258 the same), though ctui-daw builds with
-   `-ffp-contract=off` and its CLAUDE.md promises the same bits on every
-   compiler. Bisect by device: `dawbench --dump F` under each, the
-   first differing frame, then the stems (or a project with one device
-   type at a time) -- suspects: a libm call somewhere (clang folds or
-   vectorises it differently), clang's own vectorised reductions, an
-   int/float conversion's rounding, `-ffp-contract` not reaching a
-   file. A fix may move gcc's bits too: then the user's call.
-2. **The compressors side by side** (Multiband 8 %: its three bands'
-   detector and ballistics recurrences one band after another, ~40 % of
-   it; the Compressor 6 %, 23 instances). c-µdsp dyn.c: a call over n
-   compressors' keys and gains (n <= 4), each recurrence in a lane --
-   the same bits per compressor; Multiband's three first.
-3. **The synth's audio half** (10 %): per voice two oscillators, the
-   ZDF, two envelopes on 32 frames; the cutoff's exp2 every period
-   while env 2 moves (the memo can't help). Voices' ZDFs in lanes
-   measured no faster (session 258); look at the oscillators' render
-   (polyBLEP saw/square: ~15 instructions a frame) and the envelopes.
-4. **The sampler** (7 %, 19 instances), then the reverb (8 %), the
-   convolver (6 %), the audio clips (6 %).
+In this order (dubstep's PROFILE=1 after session 259: EQ Eight 15 %,
+the synth 9.5 %, the reverb 8 %, Multiband 7 %, the sampler 7 %):
+1. **The sampler** (19 instances): its voices' reads (the sinc /
+   hermite per voice), the amp ADSR now a fill while held.
+2. **The reverb** (8 %), **the convolver** (6 %), **the audio clips**
+   (6 %).
+3. Smaller, if still worth it: `follow()` across rows as one 4-lane
+   vector with transposes (~15 % of udcomp3: fewer instructions, the
+   latency the same); the synth's oscillators (polyBLEP saw/square,
+   ~15 instructions a frame).
+4. c-µdsp: the pre-existing `-Wmaybe-uninitialized` in disperse.c and
+   eq.c under one of ulp.py's variant builds, and eq.c:299's
+   `-Wduplicated-branches` under ctui-daw's flags (gcc 16).
 
 ## Candidate areas
 
@@ -1069,5 +1112,8 @@ Satellites:
   clock (`make PROFILE=1`) **built** (session 256, see "s7"); the
   baseline taken. Its leads 1-3 **built** (session 257: 22.3 -> 16.5 %
   of a core, the same bits), then the user's two calls: automation every
-  control period, effects asleep in silence live (15.8 %). Open:
-  multiband, chorus, synth.
+  control period, effects asleep in silence live (15.8 %). Lead 4
+  **built** (session 258: the synth's control code, Multiband, the
+  chorus; 14.5 %); clang = gcc found genproj's, the compressors side by
+  side, the ADSR and the synth's filters (session 259: 14.2 %, see "s7,
+  items 1-3"). Open: "s7, next session".
