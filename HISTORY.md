@@ -1914,6 +1914,23 @@ Estimate: a session each.
 
 ## Session log
 
+Session 254 (2026-10-23): c-µdsp brought up to this repo's standards,
+the user's ask. Its src/ in directories -- base/ (simd, fft),
+analysis/, synth/, fx/, offline/ (its DESIGN.md "Layout"), headers by
+path ("analysis/spectrum.h") --, and this repo's tooling, by way of
+ctui-mus's copies: objects and libudsp.a per flavour in build/, the
+suites side by side (tools/run_tests.sh), SAN=1, test-valgrind, COV=1
+coverage, test-variants incremental, lint (tools/lint.py: 25 findings
+triaged, none real), a tools/deps.py of its own (the directories'
+layering; src/'s system headers: no allocation, I/O or threads),
+clang-format, ruff, shellcheck, `make check`. The -O2 objects
+disassemble the same as before. Pushed (c-µdsp 2df2832 clang-format,
+69b9ba7 the rest); ctui-daw bumped (2d6bb0e), this repo too
+(Makefile: src/*/*.c, the viz plugin's, ctui-audio's and wavebench's
+includes). ctui-mus stays on its older pin. Note: c-µdsp's "base/"
+sits beside our src/base/ under the same name; deps.py's shadowing
+check catches a real clash.
+
 Session 253 (2026-10-23): the DAW's remaining polish, the user's ask --
 d13's leftovers and session 252's open items (ctui-daw's notes/daw.md "d13's
 leftovers and the polish built"): a live dot on a modulated knob (ctui's

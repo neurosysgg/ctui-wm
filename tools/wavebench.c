@@ -29,9 +29,9 @@
 #include "core/gfx.h"
 #include "core/log.h"
 
-#include "analyze.h"
-#include "fft.h"
-#include "spectrum.h"
+#include "analysis/analyze.h"
+#include "analysis/spectrum.h"
+#include "base/fft.h"
 
 #include <math.h>
 #include <poll.h>

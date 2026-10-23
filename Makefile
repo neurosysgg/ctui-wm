@@ -30,13 +30,13 @@ LOCK_LIBS = -lpam $(shell pkg-config --libs $(LOCK_PKGS))
 # (a submodule like ctui, ASCII name; changes go to ../c-µdsp first) for
 # the FFT and the rest. Only it links them.
 UDSP_DIR = c-udsp
-ifeq ($(wildcard $(UDSP_DIR)/src/fft.h),)
+ifeq ($(wildcard $(UDSP_DIR)/src/base/fft.h),)
 $(error $(UDSP_DIR)/ is empty: run `git submodule update --init`)
 endif
 VIZ_PKGS = libpipewire-0.3
 VIZ_CFLAGS = -Iplugins/viz -I$(UDSP_DIR)/src $(shell pkg-config --cflags $(VIZ_PKGS))
 VIZ_LIBS = $(shell pkg-config --libs $(VIZ_PKGS))
-UDSP_SRC = $(wildcard $(UDSP_DIR)/src/*.c)
+UDSP_SRC = $(wildcard $(UDSP_DIR)/src/*/*.c)
 
 # the river plugin (plugins/river/): ctui-wm as river 0.4's window manager
 # (`ctui-wm wm`); xkbcommon names its keys, and its window frames are
@@ -46,7 +46,7 @@ UDSP_SRC = $(wildcard $(UDSP_DIR)/src/*.c)
 RIVER_PKGS = freetype2 fontconfig xkbcommon
 RIVER_CFLAGS = -Iplugins/river -Iplugins/lock $(shell pkg-config --cflags $(RIVER_PKGS))
 RIVER_LIBS = $(shell pkg-config --libs $(RIVER_PKGS))
-UDSP_HDR = $(wildcard $(UDSP_DIR)/src/*.h)
+UDSP_HDR = $(wildcard $(UDSP_DIR)/src/*/*.h)
 
 # ctui-vms (apps/vms/): libvirt's client, and libxml2 for a domain's XML
 # (libvirt loads it anyway). Without them it's left out, its test too.

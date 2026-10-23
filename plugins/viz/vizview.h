@@ -5,9 +5,9 @@
 
 #include "look/drawn.h"
 
+#include "analysis/scope.h"
+#include "analysis/spectrum.h"
 #include "ctui.h"
-#include "scope.h"
-#include "spectrum.h"
 
 /* `"widget": "viz"`: what's playing, as spectrum bars, a waveform or a
  * level meter. Kitty pixels when the zone negotiated kitty graphics (an

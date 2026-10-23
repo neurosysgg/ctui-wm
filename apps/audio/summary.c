@@ -1,8 +1,8 @@
 /* ctui-audio's block summaries: min/max/RMS and band energies per block */
 #include "summary.h"
 
-#include "analyze.h"
-#include "spectrum.h"
+#include "analysis/analyze.h"
+#include "analysis/spectrum.h"
 
 #include <math.h>
 #include <stdint.h>

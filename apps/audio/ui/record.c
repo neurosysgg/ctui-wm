@@ -7,7 +7,7 @@
 
 #include "look/drawn.h"
 
-#include "ballistics.h"
+#include "analysis/ballistics.h"
 
 #include <math.h>
 #include <stdio.h>

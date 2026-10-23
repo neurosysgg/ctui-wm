@@ -4,8 +4,8 @@
 
 #include "vizview.h"
 
-#include "analyze.h"
-#include "ballistics.h"
+#include "analysis/analyze.h"
+#include "analysis/ballistics.h"
 #include "widgets/runtime.h"
 
 #include <limits.h>
