@@ -2116,9 +2116,12 @@ Also:
 
 ## Outside this repo
 
-- ctui-mus: its `vendor/c-µdsp` is bumped (65eb0e6); left: its
-  spectrum / spectrogram onto `UDSP_SPECTRUM_PLAN` (8192 points: 180 -> 10 µs per
-  spectrum, c-µdsp bench/README.md). Its own repo, its own session.
+- ctui-mus: its `vendor/c-µdsp` stays at 3fa6e10 (the user's call,
+  session 255): it uses only the analysis half, unchanged since but for
+  formatting and the move into directories. Bump it when it's relevant
+  (a c-µdsp change to what it calls, or it wants a newer kernel): its
+  Makefile onto `src/*/*.c`, includes by path (`"analysis/spectrum.h"`),
+  its suites and screens checked (its own repo, its own session).
 
 - `../ctui-sh`: its Makefile lacks `-lm` (ctui's border widget needs
   it), and its prompt reads `ev_data->ch` into a `char` (non-ASCII
