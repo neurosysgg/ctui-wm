@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 255 (2026-10-23): another optimization search over c-µdsp,
+the user's ask (notes/self-improving.md "s6"). Picked by a full bench
+matrix and ctui-daw's render under callgrind; every change the same
+bits (ulp.c's hashes vs the commit before in five builds, ctui-daw's
+suites and µOS's goldens, a project's render byte for byte) but one.
+gcc -O2: a table FM operator without feedback 5x, the compressors /
+gate in passes with log2 / exp2 in lanes 2-3.3x, the operator envelope
+2.5x, EQ and crossover 1.6-1.8x (gcc's SLP packing a stereo pair, a
+movq on the chain: `UDSP_NO_SLP`), vsinc 1.6x. Then the user's three
+picks: the disperser as a wavefront of stages in vector lanes (2.5x,
+6.5x AVX2, 8.9x clang -v3; same bits), the import's sinc with four
+accumulators (1.9x; new bits, the same on every build: the user's
+call), ctui-daw's convolver in three stages 64 / 512 / 4096 (a 4 s
+response 1.4 -> 0.46 % of a core, true stereo 2.7 -> 0.71 %). Tried and
+dropped: the convolver's accumulator in registers (slower), the FDN on
+locals. c-µdsp's test-variants directories lost their `=` (the -march
+variants ignored header changes). Later: FM feedback across voices (an
+API taking several operators). Committed: c-µdsp 80fbdd4 (pushed),
+ctui-daw bab60eb, this repo's c-udsp bump. ctui-mus stays on 3fa6e10
+(it uses only the analysis half, which this pass didn't change).
+
 Session 254 (2026-10-23): c-µdsp brought up to this repo's standards,
 the user's ask. Its src/ in directories -- base/ (simd, fft),
 analysis/, synth/, fx/, offline/ (its DESIGN.md "Layout"), headers by

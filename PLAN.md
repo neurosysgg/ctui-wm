@@ -408,7 +408,10 @@ s5 judged the same session (notes/self-improving.md "s5 recon"): search
 not worth it; instead c-µdsp's SVF and r128 run two channels in one loop
 (1.5-1.8x, the same bits), built (c-µdsp 3fa6e10, not pushed). Consumers pick it up on their next
 c-µdsp bump (ctui-daw, ctui-mus's ReplayGain scan). The search-based
-optimization round is done. Found on the way: kitty's parser costs the same
+optimization round is done. Session 255: c-µdsp's second pass (s6:
+1.3-9x on its kernels, c-µdsp 80fbdd4; ctui-daw's convolver in three
+stages). Later: FM feedback across voices (several operators in one
+c-µdsp call; notes/self-improving.md "s6"). Found on the way: kitty's parser costs the same
 for s1's bytes and s2's (per cell, not per byte).
 
 **The code-quality round** ("Code quality", agreed with the user

@@ -654,6 +654,56 @@ pass against the checkout. SVF 1.75-1.82x (9687 -> 5532 ns gcc -O2,
 -> 2.99), except clang -v3 with its default contraction (3.28 -> 3.45:
 fused chains, latency either way; no consumer builds so).
 
+## s6: c-µdsp's second pass (session 255)
+
+The user's ask: c-µdsp had doubled since s4/s5 (effects, the FM
+operator, bands, convolution, the sincs), so another search. A matrix
+over every kernel (c-µdsp's bench/results/s255-before.tsv), ctui-daw's
+offline render of a project under callgrind (the FM synth 57 % of the
+DSP), then the kernels by cost, each change holding the bits (ulp.c's
+hashes vs the commit before, five builds; ctui-daw's suites with µOS's
+goldens; the project's render the same bytes). c-µdsp's bench/README.md
+"The second pass" has the table and the reasoning. gcc -O2:
+
+- `fmop_table` 5.0x: a table operator without feedback ran the
+  feedback's chain anyway (0 times the last outputs).
+- `comp` 3.3x, `udcomp` 2.7x, the gate 2.0x: the dynamics in passes
+  over the gain buffer -- the level, log2 / the curve / exp2 in lanes
+  (their scalar operations in order), the smoother alone serial.
+- `openv` 2.5x: a segment's frames in one loop over locals.
+- `eq` / `eq48` 1.8x, `xover3` 1.6x: **gcc's SLP vectoriser packs a
+  stereo pair's two chains into 2-lane vectors and clears the upper
+  lanes after every op (a movq on the chain)** -- the chain doubles.
+  `UDSP_NO_SLP` (simd.h) on those functions; clang was unaffected.
+- `vsinc` 1.6x (bounds tests off a window inside the input), the
+  disperser 1.3x (four stages a frame: eight chains in flight), the FM
+  feedback 1.04x (the sine inline: it's ~70 cycles of latency).
+
+Not taken: the convolver's accumulator in registers (1.3x slower: the
+spectra are L3 bandwidth, strided slices defeat the prefetcher), the
+FDN on locals (no change). Of what was left, the user's calls (same
+session): **built** -- the disperser as a wavefront in vector lanes
+(stage k in lane k, a frame behind: 2.5x gcc -O2 on top, 6.5x AVX2,
+8.9x clang -v3 over the start; the same bits, a test of blocks 1 ..
+250 frames), the fixed sinc's four accumulators with its branches out
+of the loop (1.9x; new bits, the same on every build), ctui-daw's
+convolver in three stages 64 / 512 / 4096 (a 4 s response 1.4 -> 0.46
+% of a core, true stereo 2.7 -> 0.71 %, its worst block lower too:
+811 -> 404 us; 8192 or four stages measured worse). **Later**: FM
+feedback across voices in lanes -- several `UDSP_FMOP` in one call
+(the same bits per operator), ctui-daw's FM rendering an operator of
+all its voices (or both sides) at once instead of voice by voice; its
+feedback chain (~70 cycles a sample) is the FM synth's cost now. In absolute terms the project rendered 7.9 s in ~34 ms
+before and ~33 after: its FM is mostly the feedback chain; the gains
+land on EQ Eight, the compressors, multiband, warped clips and table
+operators.
+
+Found on the way: c-µdsp's test-variants directories kept `=` from
+`-march=...`, so their `.d` rules read as assignments and those variants
+ignored header changes (fixed); `ctui-daw render` spends ~77 % of its
+instructions in the VST3 scan cache before rendering (ctui-daw's, ~10
+ms of a 45 ms run here).
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
@@ -738,3 +788,6 @@ Satellites:
   over what the sweeps found.
   **Judged** (session 221, see "s5 recon"): no; the SVF's and r128's
   channels interleaved instead (1.5-1.8x, same bits), built.
+- **s6** c-µdsp's second pass over what it grew since: **built**
+  (session 255, see "s6"; 1.3-9x, the same bits but the import's sinc;
+  FM feedback across voices left for later).
