@@ -419,9 +419,13 @@ PROFILE=1`). Session 257: its leads 1-3 (EQ Eight, the reverbs, the
 warped clips; c-µdsp's eq chain, FDN and vsinc in lanes): 22.3 -> 16.5 %
 of a core, the same bits), then the user's two calls: automation every
 control period (renders block-size independent) and effects asleep in
-silence, live only (15.8 %); uncommitted in c-µdsp and ctui-daw.
-**Next**: multiband / chorus / synth (notes/self-improving.md "s7, the
-leads taken").
+silence, live only (15.8 %); committed. Session 258: lead 4 -- the
+synth's and FM's control code, Multiband (c-µdsp's crossover wavefront),
+the chorus (runs of reads), the FDN's taps: 16.8 -> 14.5 % (gcc -O2),
+the same bits; committed (c-µdsp ee8dca4, ctui-daw 12a2382). **Next**:
+notes/self-improving.md "s7, next session" -- clang's render bits vs
+gcc's first, then the compressors side by side, the synth's audio half,
+the sampler.
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl

@@ -1914,6 +1914,23 @@ Estimate: a session each.
 
 ## Session log
 
+Session 258 (2026-10-23): s7's lead 4 (notes/self-improving.md "s7, the
+next leads"), every change the same bits (the render hashes on gcc,
+-v3 and clang; c-µdsp's ulp hashes vs HEAD; ctui-daw's suites on gcc,
+SAN, TSAN, -v3, clang; c-µdsp's `make check`). ctui-daw: the synth's and
+FM's control code -- a bitset of the gliding knobs instead of a loop
+over all 282 / 427 every 32 frames, the matrix over its active rows,
+memos on the exp2s (cr.h `DAW_MEMO`): synth 192 -> 141 ms, FM 91 -> 57;
+Multiband in whole blocks; the chorus a run of 64 at a time. c-µdsp:
+the three-band crossover as one wavefront (3.8-4.3x), `udsp_vtaps` (a
+line's four taps a load a lane: the FDN 1.1-1.3x), `udsp_line_reads` /
+`udsp_line_write`, `udsp_osc_sines`. Multiband 164 -> 113 ms, the chorus
+123 -> 85, the reverb 140 -> 114; the three projects 16.8 -> 14.5 % of
+a core (gcc -O2), 12.8 % -v3, 13.7 % clang. Dropped: the synth's voices'
+filters in lanes (no faster). Found: clang's renders differ from gcc's,
+at HEAD too. Committed: c-µdsp ee8dca4 (pushed), ctui-daw 12a2382
+(vendored), here the c-udsp bump after `make check`.
+
 Session 257 (2026-10-23): s7's leads in their order (notes/self-improving.md
 "s7, the leads taken"), every change the same bits (dawbench's new render
 hash; c-µdsp's ulp hashes, its ten variants; ctui-daw's suites on gcc,

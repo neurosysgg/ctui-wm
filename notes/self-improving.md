@@ -887,6 +887,96 @@ without a bit changing, if a device can tell its state is all zeros),
 more but changes bits (the user's call). These made-up projects play
 almost throughout; a real one has more gaps.
 
+### s7, the next leads (session 258)
+
+Lead 4 -- the synth, Multiband, the chorus -- and FM and the reverb on
+the way. The same bits throughout: the render hashes at 256 unchanged
+on gcc -O2 and -v3 (64f24f4c... / bc78a894... / eed33266...) and under
+clang (a4e43941... / db021117... / 9031d885..., which HEAD gives too:
+clang's renders differ from gcc's, before this session as well -- to
+look into, ctui-daw's CLAUDE.md says they shouldn't); c-µdsp's ulp
+hashes vs HEAD in gcc -O2, -v3 and scalar; its suites in every variant;
+ctui-daw's 38 suites on gcc, SAN=1, TSAN=1, -v3, clang.
+
+| | before | after |
+|---|---|---|
+| render, gcc -O2 (% of a core, dubstep / house / dnb) | 16.8 / 16.6 / 17.3 | 14.5 / 14.5 / 14.9 |
+| render, -march=x86-64-v3 | -- | 12.8 / 12.9 / 13.3 |
+| render, clang -O2 | 16.1 / 16.1 / 16.6 | 13.7 / 13.8 / 14.4 |
+| block median (dubstep, 256) | 886 us | 769 us |
+| the synth (dubstep, PROFILE=1) | 192 ms | 141 ms |
+| Multiband | 164 ms | 113 ms |
+| the chorus | 123 ms | 85 ms |
+| FM | 91 ms | 57 ms |
+| the reverb | 140 ms | 114 ms |
+
+1. **The synth**: callgrind put 45 % of it in control(), every 32
+   frames: a loop over all 282 knobs' smoothers to find the gliding
+   ones, the matrix's 16 rows (most off) twice per voice, and per voice
+   two `udsp_note_inc`s and a cutoff `udsp_exp2` -- a chain of eleven
+   double divisions each, ~230 cycles. Now a bitset of the gliding knobs
+   (val() one load: every knob's value in its smoother), the matrix over
+   the rows with a source, and the increments and the filter's
+   coefficients only when their inputs move (ctui-daw cr.h `DAW_MEMO`,
+   the last argument and value; NaN at first). The audio half (two
+   oscillators, the ZDF, two envelopes a voice) left: the ZDFs of the
+   voices side by side in lanes measured no faster here (a voice or two
+   sound at a time; the transposes and idle lanes cost the overlap) and
+   were dropped.
+2. **FM**: the same control code (427 knobs); memos on its operators'
+   increments, levels, key gains, cutoff and filter. 91 -> 57 ms.
+3. **Multiband**: three bands are seven sections a channel in a graph
+   -- each split's first section, its low and high second, band 0's
+   allpass at split 1. c-µdsp's xover.c runs them as one wavefront: four
+   4-lane vectors (both splits' firsts, their lows, their highs, the
+   allpass + two idle lanes), each a frame behind the one feeding it, one
+   shuffle a step; the edges masked. 3.8-4.3x on the kernel; a test holds
+   it to the old section-at-a-time code (kept in xover_test.c) at calls
+   of 1 .. 256, retuned, in place. The device: whole blocks when the
+   splits settle. The three compressors (their detector and ballistics
+   recurrences one band after another) are what's left: ~40 % of it.
+4. **The chorus**: its four reads a frame (two voices x two channels;
+   three in ensemble) now a run of 64 at a time -- the delays first, the
+   sweep through c-µdsp's new `udsp_osc_sines`, then `udsp_line_reads`
+   (out[j] what `udsp_line_read` gives after j more pushes) where every
+   delay reaches back before the run, else a frame at a time; the pushes
+   after (`udsp_line_write`). The reads were no faster as gathers on
+   SSE2 (2.19 vs 2.20 ns a frame): a read's four taps lie side by side,
+   so `udsp_vtaps` loads each lane's four at once and transposes (1.21;
+   x86-64-v3 1.71 -> 0.85), gathering only where a lane wraps the ring.
+5. **The reverb**: the FDN's reads through the same `udsp_vtaps` --
+   1.3x on SSE2, 1.1x on v3 (its AVX2 gathers were most of the way).
+
+What's left, by PROFILE=1 (dubstep, 1430 ms): EQ Eight 15 % (a
+wavefront already: 52 instances), the synth 10 %, the reverb and
+Multiband 8 % each, the sampler 7 %, the convolver, the chorus, the
+audio clips, the compressor (23 instances) 6 % each.
+
+### s7, next session
+
+In this order (dubstep's PROFILE=1 shares after session 258):
+1. **clang's renders differ from gcc's** (a4e43941... vs 64f24f4c... at
+   256; HEAD before 258 the same), though ctui-daw builds with
+   `-ffp-contract=off` and its CLAUDE.md promises the same bits on every
+   compiler. Bisect by device: `dawbench --dump F` under each, the
+   first differing frame, then the stems (or a project with one device
+   type at a time) -- suspects: a libm call somewhere (clang folds or
+   vectorises it differently), clang's own vectorised reductions, an
+   int/float conversion's rounding, `-ffp-contract` not reaching a
+   file. A fix may move gcc's bits too: then the user's call.
+2. **The compressors side by side** (Multiband 8 %: its three bands'
+   detector and ballistics recurrences one band after another, ~40 % of
+   it; the Compressor 6 %, 23 instances). c-µdsp dyn.c: a call over n
+   compressors' keys and gains (n <= 4), each recurrence in a lane --
+   the same bits per compressor; Multiband's three first.
+3. **The synth's audio half** (10 %): per voice two oscillators, the
+   ZDF, two envelopes on 32 frames; the cutoff's exp2 every period
+   while env 2 moves (the memo can't help). Voices' ZDFs in lanes
+   measured no faster (session 258); look at the oscillators' render
+   (polyBLEP saw/square: ~15 instructions a frame) and the envelopes.
+4. **The sampler** (7 %, 19 instances), then the reverb (8 %), the
+   convolver (6 %), the audio clips (6 %).
+
 ## Candidate areas
 
 1. **Flush output (first)**. Metric: ns per frame *and* bytes per frame
