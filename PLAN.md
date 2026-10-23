@@ -286,8 +286,12 @@ committed (ctui-daw d0b22b7, notes/daw.md "d13b's envelopes built"):
 d13 whole. Session 251's time selection committed (ctui-daw 5efcdba);
 session 252: its loose ends built (automation and tempo with a range,
 Delete / Insert / Cut / Paste / Duplicate Time, the Mixer's wheel)
-committed (ctui-daw ac60d03, HISTORY.md "Session 48"). Next: the clip generators, Hybrid Reverb (or the d13
-leftovers: the live dot, alt+drag of a depth, envelope curves).
+committed (ctui-daw ac60d03, HISTORY.md "Session 48"). Session 253: the
+polish -- the live dot, alt+drag of a depth, envelope slopes, a rack
+LFO drawn by points, the loop brace in the project, cut curves fitted
+(ctui-daw's notes/daw.md "d13's leftovers and the polish built"; ctui-daw HISTORY.md
+"Session 49") -- committed (ctui 7f068ea, ctui-daw a33b08f). Next: the
+clip generators, Hybrid Reverb.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
 snprintf, fewer bytes (the shortest moves, SGR deltas, REP), rows

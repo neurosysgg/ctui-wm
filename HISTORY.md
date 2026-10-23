@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 253 (2026-10-23): the DAW's remaining polish, the user's ask --
+d13's leftovers and session 252's open items (ctui-daw's notes/daw.md "d13's
+leftovers and the polish built"): a live dot on a modulated knob (ctui's
+knob gets `CTUI_LOOK_CTL_MOD_AT`), alt+drag of a route's depth, envelope
+slopes, a rack LFO drawn by points in the synth's LFO editor, the loop
+brace in the project (saved, an undo step), a cut curve's bend fitted.
+Built in ctui-daw (HISTORY.md "Session 49") and ctui; the user tried it,
+committed (ctui 7f068ea pushed, ctui-daw a33b08f).
+
 Session 252 (2026-10-21): session 251's DAW work committed (ctui-daw
 5efcdba; the user tried it), then its three loose ends, the user's pick:
 a range's clipboard carries the automation (the ruler's the tempo too,
