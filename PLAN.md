@@ -436,9 +436,10 @@ pairs, the distances stepped: 1.38-1.45x on the kernel; 12.9 / 13.1 /
 registers allow, clang's setup stall gone: 1.25x / 1.64x / 1.11x on the
 kernel; 12.9-13.2 % of a core gcc, 10.8-11.1 -v3), the same bits;
 committed (c-µdsp a85bead, ctui-daw 53bcfa1).
-**Next**: notes/self-improving.md "s7, next session" -- EQ Eight on SSE
-is register-bound now; a v3 build or run-time dispatch is the user's
-call.
+Session 263: ctui-daw builds for x86-64-v3 by default (SSE2 `make
+ARCH=`; glibc refuses it on an older CPU): 10.3-10.6 % of a core, the
+same bits. **Next**: notes/self-improving.md "s7, next session" -- item 2,
+c-µdsp disperse.c's lane-at-a-time setup.
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl

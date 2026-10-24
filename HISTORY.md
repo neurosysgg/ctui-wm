@@ -1914,6 +1914,16 @@ Estimate: a session each.
 
 ## Session log
 
+Session 263 (2026-10-24): the user's call on s7's item 1 (EQ Eight
+register-bound on SSE): ctui-daw builds for x86-64-v3 by default, `make
+ARCH=` the SSE2 build (objects in build*-sse2/), the binaries linked
+`-z x86-64-v3` (glibc's loader: "CPU ISA level is lower than required"
+on an older CPU, not an illegal instruction mid-render; musl doesn't
+check). The same bits. `make bench` at 256, pinned, alternated twice:
+12.3 / 12.5 / 12.5 -> 10.3 / 10.6 / 10.5 % of a core, the blocks' p99
+~975 -> ~815 us. Suites on v3, SAN, TSAN, SSE2 and clang. ctui-daw's
+session 54.
+
 Session 262 (2026-10-24): s7's EQ Eight again (notes/self-improving.md
 "s7, EQ Eight's wavefront"), the same bits. 91 % of it was c-µdsp's
 eq chain, latency-bound on the step-to-step hand-off. The wavefront

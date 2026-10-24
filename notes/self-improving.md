@@ -1140,13 +1140,13 @@ clang.
 In this order (dubstep's PROFILE=1 after session 262: EQ Eight 15.7 %,
 the synth 10.7 %, the reverb 7.8 %, Multiband 7.4 %, the chorus 6.8 %,
 the convolver 6.2 %, the delay 5.9 %, the compressor 5.7 %):
-1. **EQ Eight on SSE**: the default build's seven sections are four
-   vectors at L = 1, register-bound (16 xmm: L = 2 spills). What's
-   left there is fewer instructions a frame (two-operand SSE's 41
-   register copies in 133) or a build that isn't baseline SSE2 -- a
-   user's call: ctui-daw built for x86-64-v3, or c-µdsp dispatching at
-   run time (target_clones / ifuncs; notes' "One CPU" pitfall: keep a
-   portable fallback, musl too). -v3 already renders 10.8-11.0 %.
+1. ~~**EQ Eight on SSE**~~ -- session 263, the user's call: ctui-daw
+   builds for x86-64-v3 by default (`make ARCH=` the SSE2 one, in
+   build*-sse2/; linked `-z x86-64-v3`, so glibc refuses it on an older
+   CPU; musl doesn't check). 12.3-12.5 -> 10.3-10.6 % of a core, the
+   same bits. SSE2's register-bound wavefront (two-operand SSE's 41
+   register copies in 133) stays as is; run-time dispatch in c-µdsp
+   (target_clones / ifuncs) only if a second CPU ever matters.
 2. c-µdsp disperse.c: the same lane-at-a-time setup as eq.c's had (its
    `-Wmaybe-uninitialized` under ulp.py's builds, and likely clang's
    per-call stall: measure the disperser in calls of 256 under clang).
