@@ -1914,6 +1914,21 @@ Estimate: a session each.
 
 ## Session log
 
+Session 275 (2026-10-24): ctui-daw's notes/vst-replace.md, the Convolver's tone --
+ctui-daw's session 68. The corpus' states probed: tone set in 766 of
+774 Kilohearts Convolvers (-1 to 1, nearly always beside feedback);
+Kilohearts' manual gives no curve ("the brightness of processed
+output"), its feedback feeds that output back, so tone sits in the
+loop. The user's call: an in-loop tilt, baked like the feedback, its
+curve a guess until FL's render. Built: daw.convolver's `tone` (two
+shelves round 1 kHz, +-6 dB, applied to the response before c-µdsp's
+irfb folds the feedback over it; 10 ms more response for their
+ringing); the Kilohearts import maps it, no longer reported. Tested:
++-12 dB tilt alone, +27.9 / -22.8 dB on a feedback comb's teeth (the
+loop compounding it). `make check`, the corpus under ASan, the khs and
+flp fuzz corpora replayed; bridge_test's plugin text empty once under
+SAN (clean after: noted in ctui-daw's PLAN).
+
 Session 274 (2026-10-24): ctui-daw's notes/vst-replace.md step 1 on -- ctui-daw's
 session 67. The corpus imported again, every project (1845 .flp / .zip)
 with the user's Kilohearts Grains folder in: no Convolver left a

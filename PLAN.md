@@ -499,9 +499,10 @@ read and reported), v3a in 273 too (Disperser, kHs Limiter, kHs
 Distortion made ours) and v3b (the Convolver: ctui-daw's convolver given
 feedback, baked -- c-µdsp's irfb); session 274 the corpus again (every
 Convolver ours) and mda Overdrive (the saturator on c-µdsp's root curve,
-a Utility for its +20 dB). **Next**: the rest of
+a Utility for its +20 dB); session 275 the Convolver's tone (ctui-daw's
+convolver given a tilt inside the feedback's loop). **Next**: the rest of
 notes/vst-replace.md -- third-party plugins replaced by ctui-daw's own:
-step 1 (the Convolver's tone, v4
+step 1 (v4
 Multipass / Snap Heap, v5 OTT, v6 LFOTool / Ozone Imager 2), step 2
 triage what's missing (Transient Shaper first), iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
