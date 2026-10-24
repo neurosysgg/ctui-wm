@@ -1162,9 +1162,37 @@ the convolver 6.2 %, the delay 5.9 %, the compressor 5.7 %):
    spectra MACs two partitions a pass over the accumulator (the same
    order: ((acc + t0) + t1)); ~~the delay~~ (session 263: a chunk at
    a time -- reads, band, pushes each at once -- 69.5 -> 39.7 ms, the
-   same bits).
+   same bits). Not on the list but next in size: ~~the Saturator~~
+   (session 263: settled blocks through c-µdsp's new udsp_shape_mix,
+   the curves in lanes: 56.5 -> 22.4 ms, the same bits).
 4. ctui-daw: tests/driver_test.c's `-Wstringop-overread` from
    PipeWire's spa/pod/builder.h (gcc 16), seen when it recompiles.
+
+### s7, for later (parked after session 263)
+
+The user's call at the end of 263: what's left goes here, for later --
+the next session is a different, bigger idea of theirs. Dubstep's
+PROFILE=1 after 263 (gcc -v3, 10.0 % of a core): EQ Eight 12.4 %, the
+synth 11.8 %, the reverb 8.7 %, the chorus 6.9 %, Multiband 6.8 %, the
+convolver 6.1 %, op audio 5.5 %, the compressor 5.4 %, op mix 5.3 %,
+FM 5.0 %, the delay 4.0 %, the Saturator ~2.2 %. Biggest first:
+- **The chorus** (69 ms, 7 instances): session 258 made its reads runs;
+  not looked at since -- whether the delay's chunking (reads, band,
+  pushes each at once) or settled blocks apply.
+- **op mix** (53 ms): the plan's own summing of tracks into buses --
+  not looked at; likely plain adds in lanes (the order of the sums is
+  the bits: keep it).
+- **The Saturator's DC blocker** (most of its 22 ms left): one
+  udsp_eq_stereo section over the block.
+- **The delay's rest** (40 ms): two smoothers stepped a frame at a time
+  in its mix loop; a settled block could take constants.
+- Item 3's leftovers: `follow()` across rows (~15 % of udcomp3), the
+  synth's oscillators (polyBLEP), the convolver's MACs two partitions a
+  pass.
+- Item 4: driver_test's `-Wstringop-overread` (PipeWire's header, gcc
+  16).
+- EQ Eight (still the largest): on -v3 its wavefront is what's left;
+  SSE2 register-bound (item 1).
 
 ## Candidate areas
 

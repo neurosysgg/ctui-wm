@@ -440,10 +440,11 @@ Session 263: ctui-daw builds for x86-64-v3 by default (SSE2 `make
 ARCH=`; glibc refuses it on an older CPU): 10.3-10.6 % of a core, the
 same bits. Then item 2: the Disperser (c-µdsp's remainder a padded
 wavefront, udsp_vsplat's -0 fixed; ctui-daw's whole blocks once
-settled: 29 -> 19 ms). **Next**: notes/self-improving.md "s7, next
-session" -- item 3 (the delay done in 263: 69.5 -> 39.7 ms; left:
-follow() across rows, the oscillators, the convolver's MACs) or item 4
-(driver_test's warning).
+settled: 29 -> 19 ms); then the delay and the Saturator (69.5 -> 39.7
+and 56.5 -> 22.4 ms). What's left of s7 is parked in
+notes/self-improving.md "s7, for later" (the chorus, op mix, ...
+biggest first). **Next session: the user's new
+idea** (bigger potential than s7's leftovers; they bring it).
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl

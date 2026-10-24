@@ -1945,6 +1945,16 @@ the band as one udsp_eq_chain, the pushes written at once. The same
 bits (a new short-time case, 1-4 ms gliding, ping-pong, pinned to the
 frame-at-a-time hash); the delay 69.5 -> 39.7 ms, dubstep 10.7 -> 10.4 %
 of a core. Committed: ctui-daw a335ec6.
+Then the Saturator (5.6 %, a sample at a time through udsp_shape1):
+c-µdsp's new udsp_shape_mix takes a settled block with the curves in
+lanes (selects of each branch; the soft curve written as one
+expression, as the scalar's, or clang -v3 fuses one and not the other);
+ctui-daw uses it once the three knobs settle. 56.5 -> 22.4 ms, dubstep
+10.4 -> 10.0 % of a core, the same bits (shape_test against a sample at
+a time, ulp.c's new row, the render hashes at three block sizes in gcc
+-v3, SSE2 and clang). Committed: c-µdsp befa6f2 (pushed), ctui-daw
+ad932a6. The rest of s7 parked for later (notes/self-improving.md "s7,
+for later"): the user has a bigger idea for the next session.
 
 Session 262 (2026-10-24): s7's EQ Eight again (notes/self-improving.md
 "s7, EQ Eight's wavefront"), the same bits. 91 % of it was c-µdsp's
