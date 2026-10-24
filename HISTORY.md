@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 276 (2026-10-24): ctui-daw's notes/vst-replace.md v4c, Kilohearts'
+Dynamics -- ctui-daw's session 69. The corpus' Dynamics probed (17
+setups, 8726 instances: ratios as slopes, expansions to 20.8, attack /
+release 0.2 nearly everywhere); the manual gives no ranges, so the
+knobs' travel came from the containers' macros -- the high ratio a
+slope of (1 - n)^2 (two designers' "Comp" macros fit it to the third
+decimal), out gain +-24 dB, the rest guessed. c-µdsp's up / down
+compressor by its slopes either side of 1 (expansion, its cut held at
+-120 dB) and a soft knee (`udsp_udcomp_set_slopes`; the old setter the
+same bits in three builds, 1-4 % slower). ctui-daw's `daw.dynamics`
+over it, the import mapping Dynamics and its ten knobs: all 5016
+placeholders inside the corpus' containers ours, their macros mapped.
+Attack / release read as ms -- for the FL VM to settle, with the
+detector and the knobs' ranges. `make check` in both repos, ulp,
+fuzz khs / flp, every corpus replayed, the FL corpus under ASan, the
+screens (the picker's new row).
 Session 275 (2026-10-24): ctui-daw's notes/vst-replace.md, the Convolver's tone --
 ctui-daw's session 68. The corpus' states probed: tone set in 766 of
 774 Kilohearts Convolvers (-1 to 1, nearly always beside feedback);

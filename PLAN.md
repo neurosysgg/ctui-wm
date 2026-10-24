@@ -500,11 +500,13 @@ Distortion made ours) and v3b (the Convolver: ctui-daw's convolver given
 feedback, baked -- c-µdsp's irfb); session 274 the corpus again (every
 Convolver ours) and mda Overdrive (the saturator on c-µdsp's root curve,
 a Utility for its +20 dB); session 275 the Convolver's tone (ctui-daw's
-convolver given a tilt inside the feedback's loop) and v4a (Multipass /
-Snap Heap as racks, the rest inside placeholders). **Next**: the rest of
+convolver given a tilt inside the feedback's loop), v4a (Multipass /
+Snap Heap as racks, the rest inside placeholders) and v4b (the racks'
+dry / wet and gain, the containers' macros); session 276 v4c (Kilohearts'
+Dynamics as daw.dynamics, c-µdsp's up / down compressor by slopes and a
+knee: all 5016 of the corpus' ours). **Next**: the rest of
 notes/vst-replace.md -- third-party plugins replaced by ctui-daw's own:
-step 1 (v4c Dynamics -- v4b's macros and the racks' dry / wet built --,
-v4d the other inner modules, v5 OTT, v6 LFOTool / Ozone Imager 2), step 2
+step 1 (v4d the other inner modules, v5 OTT, v6 LFOTool / Ozone Imager 2), step 2
 triage what's missing (Transient Shaper first), iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
