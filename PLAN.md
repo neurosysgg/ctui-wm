@@ -487,7 +487,7 @@ lanes on placeholders by FL's index, the tempo's clips onto the tempo
 map; FL's tension formula guessed; ctui-daw 6c5c3b3). fl4a built (FL's
 own effects -- Parametric EQ 2, Limiter, Reeverb 2, Delay 2 and four
 small ones -- made ours, their automation by FL's index; EQ Eight +-18
-dB with a band pass, c-µdsp 97539b3, not pushed; ctui-daw 435b805).
+dB with a band pass, c-µdsp 97539b3; ctui-daw 435b805).
 The rest of fl4 shelved (FPC, Slicex, the arp, Effector / Waveshaper /
 Maximus: unused in the user's recent projects). **Next** (new session):
 notes/vst-replace.md -- third-party plugins replaced by ctui-daw's own:

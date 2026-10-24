@@ -1941,8 +1941,7 @@ limiter's 1000 = a linear 1.0, Delay 2's 192 a beat) -- Parametric EQ 2,
 Limiter, Reeverb 2, Delay 2, Compressor, Soft Clipper, Balance, Stereo
 Enhancer, their automation onto ours (a Balance's duck onto the track's
 volume). c-µdsp got the band pass. project I' drop within 0.4 dB of FL's
-render a bar (1.4 before). ctui-daw 435b805, c-µdsp 97539b3 (not
-pushed).
+render a bar (1.4 before). ctui-daw 435b805, c-µdsp 97539b3.
 Then the user's question -- how many third-party plugins the importer
 could replace with ctui-daw's own: the FL 24+ census (OTT, Ozone Imager
 2, LFOTool, Kilohearts' line), Kilohearts' states found to be a zipped
