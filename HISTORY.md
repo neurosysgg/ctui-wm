@@ -1922,7 +1922,13 @@ hook`), `dawbench --graph` playing the blocks on paper on 2-8 threads.
 genproj's songs: 3.5-4x at most, 8 threads 3.3-3.8x; the returns on
 the critical path (every track's sends, off or not, are waited for --
 not waited for, 4.5-4.8x); a block split at every note event. The
-render hashes unchanged.
+render hashes unchanged. Committed (ctui-daw 4a77b4d, ctui-wm 07d291f).
+Then p1: every buffer its own, still one thread (68 buffers, the bench
+unchanged), the dependencies with write-after-read (p0 had missed a
+rack clearing the buffer it copied out), `daw_plan_shuffle` + `dawbench
+--shuffle` -- any order the dependencies allow gives the same bits
+(test_shuffle, genproj's hashes); what the ops share besides buffers
+listed for p2 (ctui-daw 838eda5).
 Session 263 (2026-10-24): the user's call on s7's item 1 (EQ Eight
 register-bound on SSE): ctui-daw builds for x86-64-v3 by default, `make
 ARCH=` the SSE2 build (objects in build*-sse2/), the binaries linked

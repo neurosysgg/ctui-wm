@@ -447,8 +447,8 @@ biggest first). Session 264, the user's idea: **ctui-daw on several
 cores** (ctui-daw's notes/daw-threads.md): p0 built (the plan's dependencies,
 `dawbench --graph` on paper: 3.5-4x at most on genproj's songs, the
 returns waiting for every track the path to shorten; ctui-daw 4a77b4d).
-**Next: p1** (every buffer its own, still one thread, the same bits),
-then p2 (the threads, the export first).
+p1 built (every buffer its own; any order the dependencies allow gives
+the same bits; ctui-daw 838eda5). **Next: p2** (the threads, the export first).
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl
