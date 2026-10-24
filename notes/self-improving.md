@@ -1147,9 +1147,15 @@ the convolver 6.2 %, the delay 5.9 %, the compressor 5.7 %):
    same bits. SSE2's register-bound wavefront (two-operand SSE's 41
    register copies in 133) stays as is; run-time dispatch in c-µdsp
    (target_clones / ifuncs) only if a second CPU ever matters.
-2. c-µdsp disperse.c: the same lane-at-a-time setup as eq.c's had (its
-   `-Wmaybe-uninitialized` under ulp.py's builds, and likely clang's
-   per-call stall: measure the disperser in calls of 256 under clang).
+2. ~~c-µdsp disperse.c~~ -- session 263. No clang stall to speak of
+   (the float setup alone: +-5 %); what cost was the remainder past the
+   last whole wavefront running a stage at a time (41 stages dearer
+   than 64 at -v3) -- now a padded wavefront (1.1-3x where there's
+   one; disperse64 1.37x gcc SSE2, 1.17x / 1.23x clang) -- and ctui-daw
+   calling it 32 frames at a time even settled (29 -> 19 ms in
+   dubstep). Found on the way: `udsp_vsplat` lost a -0 (+0 + -0), every
+   vector path's broadcast against the scalar build's; now a broadcast,
+   held by disperse_test's stage-at-a-time reference.
 3. Smaller, if still worth it: `follow()` across rows as one 4-lane
    vector with transposes (~15 % of udcomp3); the synth's oscillators
    (polyBLEP saw/square, ~15 instructions a frame); the convolver's

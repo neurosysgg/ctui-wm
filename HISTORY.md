@@ -1923,6 +1923,21 @@ check). The same bits. `make bench` at 256, pinned, alternated twice:
 12.3 / 12.5 / 12.5 -> 10.3 / 10.6 / 10.5 % of a core, the blocks' p99
 ~975 -> ~815 us. Suites on v3, SAN, TSAN, SSE2 and clang. ctui-daw's
 session 54.
+Then item 2, the Disperser: no clang stall worth the name; its cost was
+the remainder past the last whole wavefront run a stage at a time (41
+stages dearer than 64 at -v3) -- c-µdsp now runs it as a wavefront of
+its own, padded with stages that pass their input on (one leftover
+stage scalar under gcc: `WAVE_SCALAR`, swept) -- 1.1-3x where there's a
+remainder, disperse64 1.37x gcc SSE2 / 1.02x -v3 / 1.17x clang. Its new
+stage-at-a-time reference test (every amount 0.5-66, moving) failed on
+HEAD too: `udsp_vsplat` was `0 + x`, and +0 + -0 is +0 -- every vector
+broadcast lost a -0 the scalar build kept; now a broadcast. ulp.c's
+whole table = HEAD's in all eleven builds. ctui-daw called it 32 frames
+at a time even settled: now whole blocks (and the rack's band split):
+the Disperser 29 -> 19 ms in dubstep, the render hashes unchanged in gcc
+-v3, SSE2 and clang. Gates: c-µdsp `make check`, ctui-daw's suites on
+v3, SAN, TSAN, SSE2, clang against ../c-µdsp. Committed: c-µdsp
+9a0b241 (pushed), ctui-daw 205a2dd.
 
 Session 262 (2026-10-24): s7's EQ Eight again (notes/self-improving.md
 "s7, EQ Eight's wavefront"), the same bits. 91 % of it was c-µdsp's
