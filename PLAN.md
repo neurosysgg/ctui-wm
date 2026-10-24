@@ -465,7 +465,10 @@ bits; on 8 threads live p99 -8 %, CPU -14 %; an Arpeggiator bug fixed on
 the way; ctui-daw 3278964). u1 built in the same session (the screen's
 slow loads behind: a loader thread, placeholders filled in place, plugins
 not waited for -- five Surges 395 -> 0.7 ms on the UI thread --, a
-.dawproject import swapped in; u1e and a folder's load left; ctui-daw f74750d). **Next**:
+.dawproject import swapped in; u1e and a folder's load left; ctui-daw f74750d). Session 268:
+a code quality pass (ctui-wm's gates ported to ctui-daw, its big files
+split; ctui-daw's HISTORY.md session 59; ctui-daw 68e99bc, formatting
+18b5185). **Next**:
 the user's call (notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
 in the tree (a reopened project renders differently now; ctui-daw's

@@ -1914,6 +1914,29 @@ Estimate: a session each.
 
 ## Session log
 
+Session 268 (2026-10-24): a code quality pass on ctui-daw before its
+noted items (the user's call: the huge files split, and what ctui-wm
+does that ctui-daw didn't) -- ctui-daw's session 59, its HISTORY.md
+for the whole. Ported from ctui-mus's copy of this repo's toolchain:
+the suites side by side (11.6 -> 3 s; it showed bridge_test racing a
+helper's load, fixed by holding the test plugin's initialize() back),
+`make check` (SAN, TSAN, SSE2, clang, plain, lint; ~75 s), `make lint`
+with its baseline (176 first findings triaged by three agents: ~15 real
+bugs fixed -- a NULL inactive bus read on the realtime side, a VST3
+host crash on attrs_set_binary(NULL, n), undo's list dangling after a
+failed allocation, ui_test reading views[-1], ...; 61 baselined with
+reasons), ruff + shellcheck, tools/fuzz.py (not -fork: clang 23.1.3's
+libFuzzer fork driver segfaults in itself now and then, a toy target
+too -- this repo's and ctui-mus's fuzz.py use -fork and will meet it on
+their next rebuild), `make COV=1 coverage`. Split, mechanically and
+compiler-checked: plan.c 4531 into six files (a block's run kept in one
+for inlining; the same bits, dawbench within noise), screen.c into
+five, arranger.c, fm.c, dawproject.c, chain_view.c, arrange.c into two
+or three each; every screens case "same" (the plugins case, stale since
+d9c, fixed). Not ported: musl-check, deps.py, valgrind. Then, the user's
+call, a formatting-only commit (46 files) and clang-format's check in
+lint. ctui-daw 68e99bc, 18b5185.
+
 Session 267 (2026-10-24): ctui-daw's p5 (ctui-daw's notes/daw-threads.md), fewer
 splits -- ctui-daw's session 58. The render and the engine hand a
 block's score notes to the plan at their offsets (`daw_plan_note_at`,
