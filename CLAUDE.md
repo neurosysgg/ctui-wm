@@ -92,7 +92,8 @@ v1 -- the Utility -- built in 272, v2 -- the Kilohearts reader --,
 v3a -- Disperser, Limiter, Distortion -- and v3b -- the Convolver, its
 feedback baked (c-µdsp's irfb) -- in 273; mda Overdrive -- the
 saturator's root curve -- in 274; the Convolver's tone -- a tilt inside
-the feedback's loop -- in 275),
+the feedback's loop -- and v4a -- Multipass / Snap Heap as racks -- in
+275),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own

@@ -1928,6 +1928,17 @@ ringing); the Kilohearts import maps it, no longer reported. Tested:
 loop compounding it). `make check`, the corpus under ASan, the khs and
 flp fuzz corpora replayed; bridge_test's plugin text empty once under
 SAN (clean after: noted in ctui-daw's PLAN).
+Then v4: the corpus' containers looked at (Snap Heap's routing from
+Kilohearts' manual, Multipass' lanes 6 / 7 its pre and post lanes, the
+modulations in `globals.modulations` -- the stored values bases, the
+macros bringing them in --, Dynamics' ratios as slopes) and the user's
+calls (structure first, macros live with Kilohearts' ranges guessed,
+Dynamics a new device). v4a built (ctui-daw's session 68): Multipass
+and Snap Heap as racks of ours, lanes onto chains, nested containers
+inside their proxies, Gain a Utility, the rest placeholders inside --
+all 472 of the corpus' containers ours, 3656 snap-ins inside ours,
+11074 placeholders (Dynamics 5016); the FL import's kept states
+numbered when a name repeats.
 
 Session 274 (2026-10-24): ctui-daw's notes/vst-replace.md step 1 on -- ctui-daw's
 session 67. The corpus imported again, every project (1845 .flp / .zip)
