@@ -1914,6 +1914,25 @@ Estimate: a session each.
 
 ## Session log
 
+Session 277 (2026-10-25): ctui-daw's notes/vst-replace.md v4d, the other inner
+modules -- ctui-daw's session 70. Every snap-in state probed (83
+distinct, a few templates copied); the user's calls: daw.delay gets a
+duck and a pan of the wet, the 3-Band EQ a new EQ Three, the Phaser a
+new Phaser-Flanger (the Flanger's barberpole too), the Reverser,
+Frequency Shifter, Transient Shaper and a Pitch Shifter devices of their
+own, Carve EQ not now. Built in seven steps (v4d1-7): Filter onto EQ
+Eight, Chorus / Ensemble onto the chorus, Reverb onto the reverb, Stereo
+onto the Utility, the delay's duck (a compressor keyed by the input) and
+pan; daw.eq3, daw.phaser, daw.reverser, daw.shifter (Niemitalo's
+Hilbert pair), daw.transient, daw.pitchshift -- none with libm in its
+render, each the same bits at any block size --, the Kilohearts modules
+onto them, their knobs in the macro table (scales past mix guessed).
+The corpus: placeholders inside the containers 6058 -> 459 (456 Carve
+EQ); top-level Transient Shaper (1272), Pitch Shifter (344), Frequency
+Shifter (213), Phaser and Flanger (208 each) ours. The screens: the
+picker's new rows, and ctui-daw's latency case back on a Limiter (it
+had been adding a Gate). `make check`, fuzz khs / flp, every corpus
+replayed, the FL corpus under ASan.
 Session 276 (2026-10-24): ctui-daw's notes/vst-replace.md v4c, Kilohearts'
 Dynamics -- ctui-daw's session 69. The corpus' Dynamics probed (17
 setups, 8726 instances: ratios as slopes, expansions to 20.8, attack /

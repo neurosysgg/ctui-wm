@@ -504,10 +504,15 @@ convolver given a tilt inside the feedback's loop), v4a (Multipass /
 Snap Heap as racks, the rest inside placeholders) and v4b (the racks'
 dry / wet and gain, the containers' macros); session 276 v4c (Kilohearts'
 Dynamics as daw.dynamics, c-µdsp's up / down compressor by slopes and a
-knee: all 5016 of the corpus' ours). **Next**: the rest of
+knee: all 5016 of the corpus' ours); session 277 v4d (the other inner
+modules, the user's calls: the delay's duck and pan, onto what exists
+the rest of them, six new devices -- EQ Three, Phaser-Flanger,
+Reverser, Shifter, Transient Shaper, Pitch Shifter; placeholders inside
+6058 -> 459, Carve EQ left; the top-level kHs Transient Shaper / Pitch /
+Frequency Shifter / Phaser / Flanger ours too). **Next**: the rest of
 notes/vst-replace.md -- third-party plugins replaced by ctui-daw's own:
-step 1 (v4d the other inner modules, v5 OTT, v6 LFOTool / Ozone Imager 2), step 2
-triage what's missing (Transient Shaper first), iZotope's suite last;
+step 1 (v5 OTT, v6 LFOTool / Ozone Imager 2), step 2
+triage what's missing (Formant Filter, Resonator, Phase Plant, Carve EQ, ...), iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
