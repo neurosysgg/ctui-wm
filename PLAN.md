@@ -488,11 +488,15 @@ map; FL's tension formula guessed; ctui-daw 6c5c3b3). fl4a built (FL's
 own effects -- Parametric EQ 2, Limiter, Reeverb 2, Delay 2 and four
 small ones -- made ours, their automation by FL's index; EQ Eight +-18
 dB with a band pass, c-µdsp 97539b3, not pushed; ctui-daw 435b805).
-**Next**: the user wants the VM project as late as possible (notes/flp.md
-"fl3 built" and "fl4a built" list what it pins); before it, what needs
-no VM -- a gain device in ctui-daw (a rack chain's level, fl3's slot
-mix, the master's automation), FPC / Slicex / the arp --, unless the
-user picks otherwise (notes/daw-threads.md's leftovers, v2 later). For
+The rest of fl4 shelved (FPC, Slicex, the arp, Effector / Waveshaper /
+Maximus: unused in the user's recent projects). **Next** (new session):
+notes/vst-replace.md -- third-party plugins replaced by ctui-daw's own:
+step 1 map what ctui-daw has (v1 the Utility, v2 the Kilohearts reader,
+v3 Disperser / kHs Limiter / Distortion / Convolver / mda Overdrive, v4
+Multipass / Snap Heap, v5 OTT, v6 LFOTool / Ozone Imager 2), step 2
+triage what's missing (Transient Shaper first), iZotope's suite last;
+the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
+unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
 in the tree (a reopened project renders differently now; ctui-daw's
 PLAN.md).

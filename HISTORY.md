@@ -1943,6 +1943,13 @@ Enhancer, their automation onto ours (a Balance's duck onto the track's
 volume). c-µdsp got the band pass. project I' drop within 0.4 dB of FL's
 render a bar (1.4 before). ctui-daw 435b805, c-µdsp 97539b3 (not
 pushed).
+Then the user's question -- how many third-party plugins the importer
+could replace with ctui-daw's own: the FL 24+ census (OTT, Ozone Imager
+2, LFOTool, Kilohearts' line), Kilohearts' states found to be a zipped
+state.json in plain units (exact, no VM), OTT's and LFOTool's plain
+too, Imager's zlib; ctui-daw's notes/vst-replace.md plans it (the user's order:
+map what exists, then triage what's missing, iZotope last). The rest
+of fl4 shelved.
 
 Session 270 (2026-10-24): the user's question, how close a 1:1 FL
 Studio -> ctui-daw converter can get -- ctui-daw's notes/flp.md, ctui-daw's
