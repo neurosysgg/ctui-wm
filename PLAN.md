@@ -468,7 +468,9 @@ not waited for -- five Surges 395 -> 0.7 ms on the UI thread --, a
 .dawproject import swapped in; u1e and a folder's load left; ctui-daw f74750d). Session 268:
 a code quality pass (ctui-wm's gates ported to ctui-daw, its big files
 split; ctui-daw's HISTORY.md session 59; ctui-daw 68e99bc, formatting
-18b5185). **Next**:
+18b5185). Session 269: u1e built (a plugin's texts never waited for past
+2 ms, a hung helper one wait, a save's states asked side by side: ten
+Surges 13.4 -> 2.7 ms; ctui-daw 356eb62). **Next**:
 the user's call (notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
 in the tree (a reopened project renders differently now; ctui-daw's

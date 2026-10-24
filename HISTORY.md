@@ -1914,6 +1914,19 @@ Estimate: a session each.
 
 ## Session log
 
+Session 269 (2026-10-24): ctui-daw's u1e (ctui-daw's notes/daw-threads.md) --
+ctui-daw's session 60. Measured first (`ctui-daw plugins --try` prints
+them now): a plugin's state 0.08-1.6 ms, a text ~20 us -- small; the
+stall that mattered was a helper hung, not gone: 10 s on the UI thread
+a request, every text drawn one. The bridge's control channel keeps a
+queue of its requests in flight (the helper answers in order), so a
+text is waited for 2 ms at most (a slow one comes on a later tick, the
+last text meanwhile), a helper 250 ms behind gets no waits until it
+catches up, and a late reply is dropped instead of taken for the next
+request's. A save asks every plugin's state first, then takes each by
+one deadline: ten Surge XTs 13.4 -> 2.7 ms. Tested with a SIGSTOPped
+helper (bridge_test). ctui-daw 356eb62.
+
 Session 268 (2026-10-24): a code quality pass on ctui-daw before its
 noted items (the user's call: the huge files split, and what ctui-wm
 does that ctui-daw didn't) -- ctui-daw's session 59, its HISTORY.md

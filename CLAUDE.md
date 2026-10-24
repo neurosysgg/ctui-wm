@@ -79,7 +79,8 @@ with a per-project hint, in 265; p4 -- a plugin's round trip parked,
 idle threads on a bell -- in 266; p5 -- a part's notes inside one
 process, not a process each -- and u1 -- the screen's loads behind: a
 loader thread, placeholders, plugins not waited for (u1a-d, u1f) -- in
-267),
+267; u1e -- texts never waited for, a save's states side by side --
+in 269),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
