@@ -1927,7 +1927,15 @@ corpus: 8760 of 8766 distinct states read, every module known, 6 an
 older binary layout (reported); inside the containers Dynamics leads
 (5390), then Gain, Reverser, Delay. A fuzzer (`khs`: a state, or
 state.json alone past the zip's CRC), make check, the FL corpus under
-ASan.
+ASan. Committed (ctui-daw 2f6b04c). Then v3a (ctui-daw 3bda963) (after a power cut mid-run;
+the build trees remade clean): `khs_build.c` makes Disperser, kHs
+Limiter (ours at pre / threshold, Utilities for the rest: the same
+limiting) and kHs Distortion (the saturator's curves) ours, a module
+that's off bypassed, a made one's automation reported -- 3326 instances
+of the FL 24+ corpus. Found: the Convolver's common Metallic setups are
+a 4-40 ms sliver with feedback, a resonator -- so v3b gives ctui-daw's
+convolver feedback first; mda Overdrive's states looked at and held back
+(its output +20 dB in all 588, a curve none of ours is).
 
 Session 272 (2026-10-24): ctui-daw's notes/vst-replace.md's v1, the Utility --
 ctui-daw's session 65 (0c5a396). The user's calls first (Ableton's whole set; a
