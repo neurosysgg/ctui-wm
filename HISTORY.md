@@ -1935,7 +1935,14 @@ that's off bypassed, a made one's automation reported -- 3326 instances
 of the FL 24+ corpus. Found: the Convolver's common Metallic setups are
 a 4-40 ms sliver with feedback, a resonator -- so v3b gives ctui-daw's
 convolver feedback first; mda Overdrive's states looked at and held back
-(its output +20 dB in all 588, a curve none of ours is).
+(its output +20 dB in all 588, a curve none of ours is). Then v3b (two
+more power cuts; trees remade clean): the user's call -- the feedback
+baked into the response. c-µdsp's `udsp_irfb` (fc8d120: H / (1 - gH) over
+one FFT, its rotation from the twiddle table), ctui-daw's convolver given
+feedback and a fade out, Kilohearts' Convolver onto it -- its impulse from
+the user's Kilohearts folder or its state's own sample: 187 of 193 ours,
+the corpus' Metallic slices ringing as resonators (ctui-daw 6c56d97). The screens' convolver
+case found picking the Disperser since v1 (fixed).
 
 Session 272 (2026-10-24): ctui-daw's notes/vst-replace.md's v1, the Utility --
 ctui-daw's session 65 (0c5a396). The user's calls first (Ableton's whole set; a
