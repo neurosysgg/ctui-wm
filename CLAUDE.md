@@ -87,8 +87,9 @@ part goes; fl1-fl5, session 270; fl1-fl3 and fl4a -- FL's own effects --
 built in 270-271), `vst-replace.md` the third-party plugins FL projects
 use replaced by ctui-daw's own on import (the census, Kilohearts' states
 as zipped JSON in plain units; step 1 map what exists -- a Utility
-first --, step 2 triage what's missing, iZotope last; session 271,
-nothing built),
+first --, step 2 triage what's missing, iZotope last; session 271;
+v1 -- the Utility -- built in 272, v2 -- the Kilohearts reader -- in
+273),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own

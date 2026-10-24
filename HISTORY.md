@@ -1914,6 +1914,21 @@ Estimate: a session each.
 
 ## Session log
 
+Session 273 (2026-10-24): ctui-daw's notes/vst-replace.md's v2, the Kilohearts
+reader -- ctui-daw's session 66 (2f6b04c). The corpus probed first (scratch):
+every Kilohearts state a zip of state.json, values as strings, the
+module named by its model's `$type` -- top level and snapped in alike,
+so the table keys on that, not the class id; containers' snap-ins whole
+states again, a nested container as `main` + `proxy`. Built: ctui-daw's
+zip reader over bytes in memory, `src/import/khs.c` (the read, the
+string values, 35 modules, lanes and snap-ins), the FL import reading
+and reporting a Kilohearts plugin's state (still a placeholder). The
+corpus: 8760 of 8766 distinct states read, every module known, 6 an
+older binary layout (reported); inside the containers Dynamics leads
+(5390), then Gain, Reverser, Delay. A fuzzer (`khs`: a state, or
+state.json alone past the zip's CRC), make check, the FL corpus under
+ASan.
+
 Session 272 (2026-10-24): ctui-daw's notes/vst-replace.md's v1, the Utility --
 ctui-daw's session 65 (0c5a396). The user's calls first (Ableton's whole set; a
 Multipass / Snap Heap's unknown module a placeholder inside its rack; a

@@ -492,10 +492,12 @@ The rest of fl4 shelved (FPC, Slicex, the arp, Effector / Waveshaper /
 Maximus: unused in the user's recent projects). ctui-daw's notes/vst-replace.md's
 v1 built in session 272 (`daw.utility`, Ableton's Utility, ctui-daw 0c5a396; FL's Balance
 / Stereo Enhancer and an automated slot's on / mix through it; the
-user's calls for v4 and v3's Convolver in). **Next**: the rest of
+user's calls for v4 and v3's Convolver in); v2, the Kilohearts reader,
+in session 273 (ctui-daw's `src/import/khs.c`: state.json, the modules
+by their model's type, a container's snap-ins; FL's Kilohearts plugins
+read and reported). **Next**: the rest of
 notes/vst-replace.md -- third-party plugins replaced by ctui-daw's own:
-step 1 (v2 the Kilohearts reader,
-v3 Disperser / kHs Limiter / Distortion / Convolver / mda Overdrive, v4
+step 1 (v3 Disperser / kHs Limiter / Distortion / Convolver / mda Overdrive, v4
 Multipass / Snap Heap, v5 OTT, v6 LFOTool / Ozone Imager 2), step 2
 triage what's missing (Transient Shaper first), iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
