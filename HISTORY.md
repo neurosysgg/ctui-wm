@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 264 (2026-10-24): the user's idea -- ctui-daw on several cores,
+by the project's tree (ctui-daw's notes/daw-threads.md: p0-p5, u1, a v2 playing
+ahead). p0 built in ctui-daw (its session 55, 4a77b4d): the plan's
+dependencies (`daw_plan_op_deps`), each op timed (`daw_plan_profile_
+hook`), `dawbench --graph` playing the blocks on paper on 2-8 threads.
+genproj's songs: 3.5-4x at most, 8 threads 3.3-3.8x; the returns on
+the critical path (every track's sends, off or not, are waited for --
+not waited for, 4.5-4.8x); a block split at every note event. The
+render hashes unchanged.
 Session 263 (2026-10-24): the user's call on s7's item 1 (EQ Eight
 register-bound on SSE): ctui-daw builds for x86-64-v3 by default, `make
 ARCH=` the SSE2 build (objects in build*-sse2/), the binaries linked

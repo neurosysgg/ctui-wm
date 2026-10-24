@@ -70,6 +70,9 @@ returns and sends, a drum rack's returns -- and d5c -- automation
 lanes, Ableton's automation mode, recording moves, a .dawproject's
 mixer automation -- and d5d -- export: stems in one render, WAV / FLAC,
 dither (c-µdsp), rates, normalizing -- in 235),
+`daw-threads.md` ctui-daw on several cores (the plan's ops as a
+graph of tasks, the same bits; p0 -- dependencies, `dawbench --graph` on
+paper -- built in session 264, p1-p5 and u1 the UI thread's stalls not),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
