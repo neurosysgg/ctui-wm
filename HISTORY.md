@@ -1914,6 +1914,19 @@ Estimate: a session each.
 
 ## Session log
 
+Session 274 (2026-10-24): ctui-daw's notes/vst-replace.md step 1 on -- ctui-daw's
+session 67. The corpus imported again, every project (1845 .flp / .zip)
+with the user's Kilohearts Grains folder in: no Convolver left a
+placeholder (the 6 on Cowbell.flac ours). Then mda Overdrive's look:
+its code (drobilla's mda.lv2) confirms the output 10^(2 out - 1), so
+1.0, in all 588, is +20 dB really, and its drive a blend of the dry
+signal and sign(x) sqrt|x| -- the saturator's mix at a drive of 0 dB.
+Built: c-µdsp's root curve (4ae7b93), the saturator's fifth; the FL
+import's first VST2 made ours (`daw_flp_vst2`, by its id): mda Overdrive
+the saturator on root, its output past +12 dB in a Utility after (the
+two in a rack), muffle reported, drive and output automation mapped.
+The 449 mda Overdrives in the imported projects: all ours.
+
 Session 273 (2026-10-24): ctui-daw's notes/vst-replace.md's v2, the Kilohearts
 reader -- ctui-daw's session 66 (2f6b04c). The corpus probed first (scratch):
 every Kilohearts state a zip of state.json, values as strings, the

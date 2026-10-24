@@ -497,9 +497,11 @@ in session 273 (ctui-daw's `src/import/khs.c`: state.json, the modules
 by their model's type, a container's snap-ins; FL's Kilohearts plugins
 read and reported), v3a in 273 too (Disperser, kHs Limiter, kHs
 Distortion made ours) and v3b (the Convolver: ctui-daw's convolver given
-feedback, baked -- c-µdsp's irfb). **Next**: the rest of
+feedback, baked -- c-µdsp's irfb); session 274 the corpus again (every
+Convolver ours) and mda Overdrive (the saturator on c-µdsp's root curve,
+a Utility for its +20 dB). **Next**: the rest of
 notes/vst-replace.md -- third-party plugins replaced by ctui-daw's own:
-step 1 (mda Overdrive after a look, the Convolver's tone, v4
+step 1 (the Convolver's tone, v4
 Multipass / Snap Heap, v5 OTT, v6 LFOTool / Ozone Imager 2), step 2
 triage what's missing (Transient Shaper first), iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
