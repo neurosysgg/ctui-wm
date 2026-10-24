@@ -1940,7 +1940,11 @@ all 472 of the corpus' containers ours, 3656 snap-ins inside ours,
 11074 placeholders (Dynamics 5016); the FL import's kept states
 numbered when a name repeats. Then v4b's call (effect racks get a dry / wet
 and a gain of their own) and its racks' side built: daw.rackmix, made by
-the plan for every effect rack (ctui-daw e77377d).
+the plan for every effect rack (ctui-daw e77377d). v4b's import after: the containers' mixes on
+those knobs (a nested one's proxy: its master's mirror), their macros
+onto our racks' as mappings over the knobs' travel (unipolar, bipolar,
+inverted sources), the macros' values set; what targets placeholders
+(Dynamics above all), the modulators and macros on depths reported.
 
 Session 274 (2026-10-24): ctui-daw's notes/vst-replace.md step 1 on -- ctui-daw's
 session 67. The corpus imported again, every project (1845 .flp / .zip)
