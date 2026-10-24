@@ -450,8 +450,9 @@ returns waiting for every track the path to shorten; ctui-daw 4a77b4d).
 p1 built (every buffer its own; any order the dependencies allow gives
 the same bits; ctui-daw 838eda5). p2 built (export / freeze / render on
 a physical core each: 3.7x at 256, the same bytes). **Next: p3** (live
-on the pool). The user's call: the modulators' seed (a reopened project
-renders differently; ctui-daw's PLAN.md).
+on the pool; next session). For later, the user's call made: the
+modulators' seed from the rack's place in the tree (a reopened project
+renders differently now; ctui-daw's PLAN.md).
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl
