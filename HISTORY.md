@@ -1933,7 +1933,14 @@ built in ctui-daw: src/import/flp*.c, `ctui-daw import X.flp|X.zip`,
 the browser, 104 assertions, a fuzz harness, tools/flp_census.py.
 project I rendered against FL's own render: 0 ms apart on the intro,
 0.7-1.5 dB a bar with Serum 2 playing its FL patches, the mixer not in
-yet. ctui-daw 5f7c01a.
+yet. ctui-daw 5f7c01a. Then fl2 (the user's calls: groups + returns,
+one-channel inserts flattened, a slot's mix a rack, the curves
+provisional): an insert's name comes before its event, FL 25 writes a
+channel's insert as event 104 (DawVert sends them all to the master),
+FL 2025's mixer value targets decoded (DawVert's `unknown3`); the
+trees follow FL's routing on the user's projects; the levels can't be
+judged where FL's own or Kilohearts' plugins carry them (placeholders).
+ctui-daw d8a73b8.
 
 Session 269 (2026-10-24): ctui-daw's u1e (ctui-daw's notes/daw-threads.md) --
 ctui-daw's session 60. Measured first (`ctui-daw plugins --try` prints
