@@ -77,7 +77,9 @@ the pool, export / freeze / render on threads -- built in session 264;
 p3 live on the pool, realtime workers through rtkit, the count adaptive
 with a per-project hint, in 265; p4 -- a plugin's round trip parked,
 idle threads on a bell -- in 266; p5 -- a part's notes inside one
-process, not a process each -- in 267; u1 the UI thread's stalls not),
+process, not a process each -- and u1 -- the screen's loads behind: a
+loader thread, placeholders, plugins not waited for (u1a-d, u1f) -- in
+267),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own

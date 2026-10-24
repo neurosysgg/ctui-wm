@@ -1928,7 +1928,18 @@ frames p99 626 -> 573 us, 30.8 -> 26.4 % of a core; 64 frames p99 310
 -> 286, 44.8 -> 38.4 %; one thread the same; no xruns. Tests in
 midifx_test (the arp regression, every MIDI effect in any blocks, the
 render / engine a process a block). Suites on v3, SAN, TSAN, SSE2,
-clang, boundary, test-pw. ctui-daw 3278964. Next: u1.
+clang, boundary, test-pw. ctui-daw 3278964. Then u1 (notes/daw-threads.md):
+measured first -- a plan's rebuild per edit 0.3 ms (kept instances), so
+it stays; the stalls were plugins' loads inside it (Surge XT 148 ms, one
+after another), clip imports (1.8 s for 10 minutes at 44.1 kHz), SFZs,
+responses, a .dawproject import. The user's calls: a placeholder at
+once, a plugin silent until ready, the old project playing until the
+swap. Built: a loader thread (eventfd into ctui's loop); placeholders
+marked loading that no plan plays, filled in place (pointers kept for
+the undo history), a plugin's helper not waited for (settled from the
+tick: five Surges 395 -> 0.7 ms on the UI thread); the import behind
+(Esc stops it); ctui-daw f74750d. Left: u1e (a plugin's state at a save, its texts), a
+folder's load.
 Session 266 (2026-10-24): ctui-daw's p4 (ctui-daw's notes/daw-threads.md), the
 plugins' round trips overlapped -- ctui-daw's session 57. A task
 reaching a bridged plugin hands its block off and parks; its thread

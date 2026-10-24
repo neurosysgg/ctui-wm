@@ -462,7 +462,11 @@ killed by RLIMIT_RTTIME before; 43 LSP compressors on one thread +665
 -> +104 us a block; ctui-daw f63d633). Session 267: p5 built (a part's
 notes at their frames inside one process, not a process each; the same
 bits; on 8 threads live p99 -8 %, CPU -14 %; an Arpeggiator bug fixed on
-the way; ctui-daw 3278964). **Next: u1** (the UI thread's stalls). For
+the way; ctui-daw 3278964). u1 built in the same session (the screen's
+slow loads behind: a loader thread, placeholders filled in place, plugins
+not waited for -- five Surges 395 -> 0.7 ms on the UI thread --, a
+.dawproject import swapped in; u1e and a folder's load left; ctui-daw f74750d). **Next**:
+the user's call (notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
 in the tree (a reopened project renders differently now; ctui-daw's
 PLAN.md).
