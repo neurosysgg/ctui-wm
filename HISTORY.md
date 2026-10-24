@@ -1932,6 +1932,17 @@ chain's level is no parameter: the main volume and a slot's mix are
 reported, not the defaults first meant. The tension formula and four
 other shapes wait for the VM. 144 + 50 assertions, the corpus under
 ASan, make check, fuzz. ctui-daw 6c5c3b3.
+Then fl4a (the user's calls: the big four and the small ones, EQ Eight
+widened to +-18 dB, a band-pass shape, dry / wet racks; the VM as late
+as possible): FL's own effects made ours from their states -- DawVert's
+layouts and its dataset (each parameter's range and FL's automation
+index), the scales its or read off the projects' defaults (the
+limiter's 1000 = a linear 1.0, Delay 2's 192 a beat) -- Parametric EQ 2,
+Limiter, Reeverb 2, Delay 2, Compressor, Soft Clipper, Balance, Stereo
+Enhancer, their automation onto ours (a Balance's duck onto the track's
+volume). c-µdsp got the band pass. project I' drop within 0.4 dB of FL's
+render a bar (1.4 before). ctui-daw 435b805, c-µdsp 97539b3 (not
+pushed).
 
 Session 270 (2026-10-24): the user's question, how close a 1:1 FL
 Studio -> ctui-daw converter can get -- ctui-daw's notes/flp.md, ctui-daw's
