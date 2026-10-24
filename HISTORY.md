@@ -1914,6 +1914,23 @@ Estimate: a session each.
 
 ## Session log
 
+Session 272 (2026-10-24): ctui-daw's notes/vst-replace.md's v1, the Utility --
+ctui-daw's session 65 (0c5a396). The user's calls first (Ableton's whole set; a
+Multipass / Snap Heap's unknown module a placeholder inside its rack; a
+Convolver's missing impulse a placeholder, reported). Built:
+`daw.utility` (channels, phase, DC, width / mid-side, mono, bass mono,
+gain to +35 dB with -70 its silence, balance, mute; every stage gliding,
+the switches crossfaded, the defaults passing the input's bits). Found
+on the way: bass mono as the side minus its low-passed self leaves the
+lows in (the low pass turns their phase) -- c-µdsp's Linkwitz-Riley
+crossover instead. In the FL import: Balance / Stereo Enhancer a
+Utility (their automation off the track's volume), an automated slot's
+on switch or mix a dry / wet rack of two Utilities, one FL target two
+lanes. Not closed by it: the master's automation (no lanes on the
+master in ctui-daw). The same bits at any block size, SSE2 and clang;
+make check, the screens (the effect picker's new row), the corpus under
+ASan.
+
 Session 271 (2026-10-24): fl3, FL's automation into ctui-daw
 (ctui-daw's notes/flp.md "fl3") -- ctui-daw's session 63. The corpus measured
 first (21982 targets in 812 of 1248 files: plugin parameters 8791, then

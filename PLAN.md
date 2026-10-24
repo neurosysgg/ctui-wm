@@ -489,9 +489,12 @@ own effects -- Parametric EQ 2, Limiter, Reeverb 2, Delay 2 and four
 small ones -- made ours, their automation by FL's index; EQ Eight +-18
 dB with a band pass, c-µdsp 97539b3; ctui-daw 435b805).
 The rest of fl4 shelved (FPC, Slicex, the arp, Effector / Waveshaper /
-Maximus: unused in the user's recent projects). **Next** (new session):
+Maximus: unused in the user's recent projects). ctui-daw's notes/vst-replace.md's
+v1 built in session 272 (`daw.utility`, Ableton's Utility, ctui-daw 0c5a396; FL's Balance
+/ Stereo Enhancer and an automated slot's on / mix through it; the
+user's calls for v4 and v3's Convolver in). **Next**: the rest of
 notes/vst-replace.md -- third-party plugins replaced by ctui-daw's own:
-step 1 map what ctui-daw has (v1 the Utility, v2 the Kilohearts reader,
+step 1 (v2 the Kilohearts reader,
 v3 Disperser / kHs Limiter / Distortion / Convolver / mda Overdrive, v4
 Multipass / Snap Heap, v5 OTT, v6 LFOTool / Ozone Imager 2), step 2
 triage what's missing (Transient Shaper first), iZotope's suite last;
