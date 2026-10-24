@@ -448,7 +448,10 @@ cores** (ctui-daw's notes/daw-threads.md): p0 built (the plan's dependencies,
 `dawbench --graph` on paper: 3.5-4x at most on genproj's songs, the
 returns waiting for every track the path to shorten; ctui-daw 4a77b4d).
 p1 built (every buffer its own; any order the dependencies allow gives
-the same bits; ctui-daw 838eda5). **Next: p2** (the threads, the export first).
+the same bits; ctui-daw 838eda5). p2 built (export / freeze / render on
+a physical core each: 3.7x at 256, the same bytes). **Next: p3** (live
+on the pool). The user's call: the modulators' seed (a reopened project
+renders differently; ctui-daw's PLAN.md).
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl

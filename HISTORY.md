@@ -1929,6 +1929,13 @@ rack clearing the buffer it copied out), `daw_plan_shuffle` + `dawbench
 --shuffle` -- any order the dependencies allow gives the same bits
 (test_shuffle, genproj's hashes); what the ops share besides buffers
 listed for p2 (ctui-daw 838eda5).
+Then p2, the threads (the user's calls: a physical core each, export on
+threads by default, off sends' waits freed now; UI on the realtime
+thread's sibling: no, they share a core): ctui-daw's pool, the plan as
+tasks on it, export / freeze / render on 8 threads -- 3.7x at 256, the
+same bytes; 16 threads a 10 ms worst block (a preempted worker). Found:
+a reopened project renders differently (the modulators seeded by
+process-wide device ids; the user's call). ctui-daw ea3c9d6.
 Session 263 (2026-10-24): the user's call on s7's item 1 (EQ Eight
 register-bound on SSE): ctui-daw builds for x86-64-v3 by default, `make
 ARCH=` the SSE2 build (objects in build*-sse2/), the binaries linked
