@@ -470,8 +470,16 @@ a code quality pass (ctui-wm's gates ported to ctui-daw, its big files
 split; ctui-daw's HISTORY.md session 59; ctui-daw 68e99bc, formatting
 18b5185). Session 269: u1e built (a plugin's texts never waited for past
 2 ms, a hung helper one wait, a save's states asked side by side: ten
-Surges 13.4 -> 2.7 ms; ctui-daw 356eb62). **Next**:
-the user's call (notes/daw-threads.md's leftovers, v2 later). For
+Surges 13.4 -> 2.7 ms; ctui-daw 356eb62). Session 270, the user's
+question: **FL Studio projects into ctui-daw** (ctui-daw's notes/flp.md: the
+user's 1251 FLPs measured, our own reader, how far each part goes,
+fl1-fl5). fl1 built (the reader -- FL 25.2's 3-byte event 172 that
+loses DawVert the tempo, FL 26.1's 88-byte items --, a track per
+channel, patterns as clips, audio clips with FL's stretch as warping,
+the sampler, VST3s with their FL state as a .vstpreset: Serum 2 plays
+its patches; project I rendered within 0.7-1.5 dB of FL's own a bar,
+no mixer yet; ctui-daw 5f7c01a). **Next**: fl2, the mixer (its calls first), unless the
+user picks otherwise (notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
 in the tree (a reopened project renders differently now; ctui-daw's
 PLAN.md).

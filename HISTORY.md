@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 270 (2026-10-24): the user's question, how close a 1:1 FL
+Studio -> ctui-daw converter can get -- ctui-daw's notes/flp.md, ctui-daw's
+session 61. Measured the user's 1251 FLPs (FL 2-26.1): the container is
+a trivial event stream, the knowledge is in the layouts (DawVert's and
+PyFLP's, GPL: read as documentation). Found on the way: FL 25.2+ writes
+event 172 with 3 bytes, not 4 -- every reader trusting the size rule
+slips a byte and loses the header's tempo (why DawVert reads 120 BPM for
+all of them); FL 26.1's playlist items are 88 bytes; FL 25's audio
+stretch is an f32 (the sample spans time / 192 beats, times 2^(mult /
+10000): checked to the third digit on four clips); a VST3's FL state is
+its component's and controller's (records 3 and 2), its class id in COM
+order -- swapped, Serum 2's is the Linux build's. The verdict: exact for
+structure, notes, audio, mixing and VST3s that exist on Linux; FL's own
+plugins no. The user's calls (a track per channel, VST3s now, the
+sampler as FL plays it, muted / other arrangements reported) and fl1
+built in ctui-daw: src/import/flp*.c, `ctui-daw import X.flp|X.zip`,
+the browser, 104 assertions, a fuzz harness, tools/flp_census.py.
+project I rendered against FL's own render: 0 ms apart on the intro,
+0.7-1.5 dB a bar with Serum 2 playing its FL patches, the mixer not in
+yet. ctui-daw 5f7c01a.
+
 Session 269 (2026-10-24): ctui-daw's u1e (ctui-daw's notes/daw-threads.md) --
 ctui-daw's session 60. Measured first (`ctui-daw plugins --try` prints
 them now): a plugin's state 0.08-1.6 ms, a text ~20 us -- small; the
