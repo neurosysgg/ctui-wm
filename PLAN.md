@@ -455,9 +455,12 @@ module-rt / rtkit; the user's call: the count adaptive -- one thread
 until a cycle passes half its period, a try at one once it would fit --
 and a project's last count a hint at its load; no xruns, genproj's
 songs on one thread at 64 and 256 frames, 2-3.5x faster cycles when
-they need the pool; ctui-daw 06abab4). **Next: p4** (the VST3 round
-trips overlapped), then p5 (fewer splits), then u1 (the UI thread's
-stalls) -- the user's order, next session. For
+they need the pool; ctui-daw 06abab4). Session 266: p4 built (a task
+waiting on a plugin's helper parks, its thread taking other work; idle
+threads asleep on a bell -- live on 8 threads a song with plugins was
+killed by RLIMIT_RTTIME before; 43 LSP compressors on one thread +665
+-> +104 us a block; ctui-daw f63d633). **Next: p5** (fewer splits), then
+u1 (the UI thread's stalls) -- the user's order. For
 later, the user's call made: the modulators' seed from the rack's place
 in the tree (a reopened project renders differently now; ctui-daw's
 PLAN.md).

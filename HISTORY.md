@@ -1914,6 +1914,23 @@ Estimate: a session each.
 
 ## Session log
 
+Session 266 (2026-10-24): ctui-daw's p4 (ctui-daw's notes/daw-threads.md), the
+plugins' round trips overlapped -- ctui-daw's session 57. A task
+reaching a bridged plugin hands its block off and parks; its thread
+takes other tasks, answers first, the oldest waited for when nothing's
+left -- on one thread too (device.h's start / ready / finish). Idle
+threads in such a plan sleep on a futex bell after 5 us: spinning
+realtime workers starved the helpers (not realtime: rtkit's defaults
+allow 15 processes / 25 threads a user), and HEAD's 8-thread live run
+of a song with plugins was killed by RLIMIT_RTTIME. A parked wait is
+idle in the one-thread estimate (the count stuck on 8 otherwise).
+genproj's house with 43 LSP compressors: offline one thread p50 1210 ->
+649 us (545 without them), 8 threads p99 3148 -> 1044; live 64 frames
+one thread p50 519 -> 228, p99 935 -> 494, 8 threads 517 (killed
+before); no xruns, the same bits (bridge_test's overlap: no pool and
+2-8 threads; four 50 ms stalls in 50 ms). `dawbench --plugins`. Suites
+on v3, SAN, TSAN, SSE2, clang, test-pw. ctui-daw f63d633. Next, the
+user's order: p5, then u1.
 Session 265 (2026-10-24): ctui-daw's p3 (ctui-daw's notes/daw-threads.md), live on
 the pool -- ctui-daw's session 56. Realtime here is rtkit's (RR 20, a
 200 ms RLIMIT_RTTIME): the pool's workers made by PipeWire's module-rt
