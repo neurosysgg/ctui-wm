@@ -449,10 +449,18 @@ cores** (ctui-daw's notes/daw-threads.md): p0 built (the plan's dependencies,
 returns waiting for every track the path to shorten; ctui-daw 4a77b4d).
 p1 built (every buffer its own; any order the dependencies allow gives
 the same bits; ctui-daw 838eda5). p2 built (export / freeze / render on
-a physical core each: 3.7x at 256, the same bytes). **Next: p3** (live
-on the pool; next session). For later, the user's call made: the
-modulators' seed from the rack's place in the tree (a reopened project
-renders differently now; ctui-daw's PLAN.md).
+a physical core each: 3.7x at 256, the same bytes). Session 265: p3
+built (live on the pool, its workers realtime through PipeWire's
+module-rt / rtkit; the user's call: the count adaptive -- one thread
+until a cycle passes half its period, a try at one once it would fit --
+and a project's last count a hint at its load; no xruns, genproj's
+songs on one thread at 64 and 256 frames, 2-3.5x faster cycles when
+they need the pool; ctui-daw 06abab4). **Next: p4** (the VST3 round
+trips overlapped), then p5 (fewer splits), then u1 (the UI thread's
+stalls) -- the user's order, next session. For
+later, the user's call made: the modulators' seed from the rack's place
+in the tree (a reopened project renders differently now; ctui-daw's
+PLAN.md).
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl

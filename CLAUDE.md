@@ -73,8 +73,10 @@ dither (c-µdsp), rates, normalizing -- in 235),
 `daw-threads.md` ctui-daw on several cores (the plan's ops as a
 graph of tasks, the same bits; p0 -- dependencies, `dawbench --graph` on
 paper --, p1 -- every buffer its own, `daw_plan_shuffle` -- and p2 --
-the pool, export / freeze / render on threads -- built in session 264,
-p3-p5 and u1 the UI thread's stalls not),
+the pool, export / freeze / render on threads -- built in session 264;
+p3 live on the pool, realtime workers through rtkit, the count adaptive
+with a per-project hint, in 265; p4, p5 and u1 the UI thread's stalls
+not),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own

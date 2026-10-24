@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 265 (2026-10-24): ctui-daw's p3 (ctui-daw's notes/daw-threads.md), live on
+the pool -- ctui-daw's session 56. Realtime here is rtkit's (RR 20, a
+200 ms RLIMIT_RTTIME): the pool's workers made by PipeWire's module-rt
+(it promotes only threads it made), their policy read back from the
+kernel (module-rt says yes when rtkit refuses; glibc caches the
+policy). Woken at a cycle's start, rested at its end (8 threads at 64
+frames 90 -> 44 % of a core). Measured with fixed counts: no xruns, p50
+2-3.5x, p99 1.3-1.8x, 4 threads as good as 8 at half the CPU. The
+user's call: adaptive -- one thread until a cycle passes half its period,
+every thread then, a try at one once a window shows it would fit (the
+estimate on the pool reads ~2x one thread's), backing off -- and the
+count a project was left on, at its quantum, its hint at load
+(~/.cache/ctui-daw/live/). Tests: the goldens on a live pool with the
+count moving every 3rd cycle, the same samples; threads_test. Suites on
+v3, SAN, TSAN, SSE2, clang, test-pw. ctui-daw 06abab4. Next, the
+user's order: p4, p5, u1.
 Session 264 (2026-10-24): the user's idea -- ctui-daw on several cores,
 by the project's tree (ctui-daw's notes/daw-threads.md: p0-p5, u1, a v2 playing
 ahead). p0 built in ctui-daw (its session 55, 4a77b4d): the plan's
