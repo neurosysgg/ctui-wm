@@ -1938,7 +1938,9 @@ and Snap Heap as racks of ours, lanes onto chains, nested containers
 inside their proxies, Gain a Utility, the rest placeholders inside --
 all 472 of the corpus' containers ours, 3656 snap-ins inside ours,
 11074 placeholders (Dynamics 5016); the FL import's kept states
-numbered when a name repeats.
+numbered when a name repeats. Then v4b's call (effect racks get a dry / wet
+and a gain of their own) and its racks' side built: daw.rackmix, made by
+the plan for every effect rack (ctui-daw e77377d).
 
 Session 274 (2026-10-24): ctui-daw's notes/vst-replace.md step 1 on -- ctui-daw's
 session 67. The corpus imported again, every project (1845 .flp / .zip)
