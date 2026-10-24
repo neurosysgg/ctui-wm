@@ -1938,6 +1938,13 @@ the Disperser 29 -> 19 ms in dubstep, the render hashes unchanged in gcc
 -v3, SSE2 and clang. Gates: c-µdsp `make check`, ctui-daw's suites on
 v3, SAN, TSAN, SSE2, clang against ../c-µdsp. Committed: c-µdsp
 9a0b241 (pushed), ctui-daw 205a2dd.
+Then item 3's delay (ctui-daw only): a chunk of up to 256 frames at a
+time instead of a frame -- the glide's times first, the chunk cut to
+the longest start whose times all exceed it, both lines' reads at once,
+the band as one udsp_eq_chain, the pushes written at once. The same
+bits (a new short-time case, 1-4 ms gliding, ping-pong, pinned to the
+frame-at-a-time hash); the delay 69.5 -> 39.7 ms, dubstep 10.7 -> 10.4 %
+of a core. Committed: ctui-daw a335ec6.
 
 Session 262 (2026-10-24): s7's EQ Eight again (notes/self-improving.md
 "s7, EQ Eight's wavefront"), the same bits. 91 % of it was c-µdsp's

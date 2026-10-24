@@ -1160,7 +1160,9 @@ the convolver 6.2 %, the delay 5.9 %, the compressor 5.7 %):
    vector with transposes (~15 % of udcomp3); the synth's oscillators
    (polyBLEP saw/square, ~15 instructions a frame); the convolver's
    spectra MACs two partitions a pass over the accumulator (the same
-   order: ((acc + t0) + t1)); the delay (5.9 %, not looked at yet).
+   order: ((acc + t0) + t1)); ~~the delay~~ (session 263: a chunk at
+   a time -- reads, band, pushes each at once -- 69.5 -> 39.7 ms, the
+   same bits).
 4. ctui-daw: tests/driver_test.c's `-Wstringop-overread` from
    PipeWire's spa/pod/builder.h (gcc 16), seen when it recompiles.
 
