@@ -431,8 +431,14 @@ deferred a block, the convolver's head (four chains; c-µdsp's loads no
 longer memcpy): 13.5 %, the same bits; committed (c-µdsp c2c23dd, ctui-daw
 5f94ff8). Session 261: the audio clips' sinc weights (c-µdsp's table as
 pairs, the distances stepped: 1.38-1.45x on the kernel; 12.9 / 13.1 /
-13.2 % of a core), the same bits. **Next**: notes/self-improving.md "s7,
-next session" -- EQ Eight again.
+13.2 % of a core), the same bits. Session 262: EQ Eight's wavefront
+(c-µdsp's eq chain: channels side by side, a two-frame lag where the
+registers allow, clang's setup stall gone: 1.25x / 1.64x / 1.11x on the
+kernel; 12.9-13.2 % of a core gcc, 10.8-11.1 -v3), the same bits;
+committed (c-µdsp a85bead, ctui-daw 53bcfa1).
+**Next**: notes/self-improving.md "s7, next session" -- EQ Eight on SSE
+is register-bound now; a v3 build or run-time dispatch is the user's
+call.
 
 **The code-quality round** ("Code quality", agreed with the user
 in session 186, in its order: tests for the coverage holes, a musl

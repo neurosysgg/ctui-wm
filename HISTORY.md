@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 262 (2026-10-24): s7's EQ Eight again (notes/self-improving.md
+"s7, EQ Eight's wavefront"), the same bits. 91 % of it was c-µdsp's
+eq chain, latency-bound on the step-to-step hand-off. The wavefront
+now holds a section's two channels side by side (the hand-off one
+shuffle, the frame 8 bytes in and out), puts each section two frames
+behind the one before it where the registers allow (all of AVX; SSE
+up to three vectors -- EQ Eight's seven sections are four, so L = 1
+there), runs head, middle and tail as their own loops, and builds its
+lanes as floats (clang stalled on each per-lane-built vector, ~0.3 us
+a call, in the old kernel too). The kernel 1.25x gcc -O2, 1.64x -v3,
+1.11x clang (1.2x in calls of 256); EQ Eight 224 -> 199 ms; the three
+projects 13.1-13.4 -> 12.9-13.2 % of a core (gcc), 11.5-11.7 ->
+10.8-11.1 (-v3), 12.6-12.9 -> 12.3-12.7 (clang). Gates: c-µdsp `make
+check`, ulp.py's raw hashes = HEAD's in all eleven builds (a new
+`eq_chain` case), ctui-daw's suites on gcc, SAN, TSAN, -v3 and clang,
+render hashes unchanged. Committed: c-µdsp a85bead (pushed), ctui-daw
+53bcfa1.
+
 Session 261 (2026-10-24): s7's audio clips (notes/self-improving.md
 "s7, the audio clips' weights"), the same bits. The planned shortcut
 (speed <= 1) didn't fit: the projects' loops play faster than 1. For

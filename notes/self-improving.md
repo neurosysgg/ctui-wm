@@ -1087,20 +1087,76 @@ ulp.py's whole table = HEAD's (ulp hashes the table's points only, so
 its hash is before's), sinc_test's tap-at-a-time reference reading the
 pairs' points; ctui-daw's suites plain and SAN against the checkout.
 
+### s7, EQ Eight's wavefront (session 262)
+
+callgrind: 91 % of EQ Eight's instructions are `udsp_eq_chain`'s
+wavefront, ~143 a frame for the usual seven sections (a 48 dB cut, three
+bells). It was latency-bound: each step's input is the last step's
+output, a section's output six operations after its input (~19 cycles
+with the shift), against ~15 for one section's own recurrence and ~20
+of work per frame on SSE. c-µdsp's new wavefront (bench/README.md
+"session 262"), the same bits:
+- lanes 2j and 2j + 1 are section j's left and right: the hand-off one
+  shuffle a vector, the frame in and out one 8-byte load and store
+  (before: a channel's sections in their own vectors, the hand-off an
+  extract, a splat and a shuffle).
+- section j at frame n - 2j where the registers allow (L = 2: the
+  hand-off gets two steps). It keeps two steps' outputs, 4 G vectors
+  live, so SSE spills past three vectors and keeps L = 1 there --
+  which is the seven sections (G = 4) on the default build. AVX keeps
+  L = 2 and at G = 4 the outputs in memory on purpose (an empty asm
+  hides their address; store forwarding fits in two steps).
+- the head, middle and tail as their own loops (no per-step input or
+  output checks in the middle), each step's output buffer a constant
+  index.
+- the lanes set up as floats and loaded a vector at a time: clang kept
+  the per-lane-built vectors in memory and stalled on each load (no
+  store forwarding from four stores to one load), ~0.3 us a call from
+  two vectors up -- the old kernel too (its calls of 32 at 2x gcc's).
+  gcc's `-Wmaybe-uninitialized` in eq.c went with it.
+
+The kernel (seven sections, 1024 frames): 8.19 -> 6.53 us gcc -O2,
+6.66 -> 4.05 -v3, 8.71 -> 7.84 clang; at the device's calls of 256
+clang 9.78 -> 8.14 (before the setup fix it was slower than the old,
+10.5). Slower only at 13-16 sections in calls of 32 (L = 2's longer
+head and tail; +19-21 % on -v3, a rare mix). Tried and dropped: `2.0f
+* v` as a multiply by an opaque 2 to move adds to the idle multiply
+pipes (no change: not port-bound), lag 3 and 4 (no better than 2), the
+memory ring on SSE (no faster for gcc). Found on the way: the earlier
+old/new tables of this session ran both binaries at once on one core
+(`paste <(old) <(new)`); every number above is from runs one at a time.
+
+EQ Eight 224 -> 199 ms (dubstep, PROFILE=1). The three projects
+(pinned, A/B back to back, three runs): gcc -O2 13.1 / 13.3 / 13.4 ->
+12.9 / 13.2 / 13.2 % of a core, -v3 11.5 / 11.7 / 11.7 -> 10.8 / 11.1 /
+11.0, clang 12.6 / 12.9 / 12.9 -> 12.3 / 12.7 / 12.6; the hashes the
+same on all three. Gates: c-µdsp `make check` (ten variants), ulp.py's
+raw hashes = HEAD's in all eleven builds with a new `eq_chain` case (1-26
+sections, uneven calls); ctui-daw's 38 suites on gcc, SAN, TSAN, -v3,
+clang.
+
 ### s7, next session
 
-In this order (dubstep's PROFILE=1 after session 260: EQ Eight 17 %,
-the synth 10 %, the reverb 8 %, Multiband 7 %, the convolver 6.5 %,
-the chorus 6.5 %; the audio clips 6 % before session 261's 1.4x):
-1. **EQ Eight** again (17 %, 52 instances): where it goes now.
-2. Smaller, if still worth it: `follow()` across rows as one 4-lane
+In this order (dubstep's PROFILE=1 after session 262: EQ Eight 15.7 %,
+the synth 10.7 %, the reverb 7.8 %, Multiband 7.4 %, the chorus 6.8 %,
+the convolver 6.2 %, the delay 5.9 %, the compressor 5.7 %):
+1. **EQ Eight on SSE**: the default build's seven sections are four
+   vectors at L = 1, register-bound (16 xmm: L = 2 spills). What's
+   left there is fewer instructions a frame (two-operand SSE's 41
+   register copies in 133) or a build that isn't baseline SSE2 -- a
+   user's call: ctui-daw built for x86-64-v3, or c-µdsp dispatching at
+   run time (target_clones / ifuncs; notes' "One CPU" pitfall: keep a
+   portable fallback, musl too). -v3 already renders 10.8-11.0 %.
+2. c-µdsp disperse.c: the same lane-at-a-time setup as eq.c's had (its
+   `-Wmaybe-uninitialized` under ulp.py's builds, and likely clang's
+   per-call stall: measure the disperser in calls of 256 under clang).
+3. Smaller, if still worth it: `follow()` across rows as one 4-lane
    vector with transposes (~15 % of udcomp3); the synth's oscillators
    (polyBLEP saw/square, ~15 instructions a frame); the convolver's
    spectra MACs two partitions a pass over the accumulator (the same
-   order: ((acc + t0) + t1)).
-3. c-µdsp: the pre-existing `-Wmaybe-uninitialized` in disperse.c and
-   eq.c under one of ulp.py's variant builds, and eq.c:299's
-   `-Wduplicated-branches` under ctui-daw's flags (gcc 16).
+   order: ((acc + t0) + t1)); the delay (5.9 %, not looked at yet).
+4. ctui-daw: tests/driver_test.c's `-Wstringop-overread` from
+   PipeWire's spa/pod/builder.h (gcc 16), seen when it recompiles.
 
 ## Candidate areas
 
@@ -1201,5 +1257,6 @@ Satellites:
   items 1-3"); the sampler, the reverb's pushes, the convolver's head
   (session 260: 13.5 %, see "s7, the sampler, the reverb, the
   convolver's head"); the audio clips' sinc weights (session 261:
-  12.9-13.2 %, see "s7, the audio clips' weights"). Open: "s7, next
-  session".
+  12.9-13.2 %, see "s7, the audio clips' weights"); EQ Eight's
+  wavefront (session 262: 12.9-13.2 % gcc, 10.8-11.0 -v3, see "s7, EQ
+  Eight's wavefront"). Open: "s7, next session".
