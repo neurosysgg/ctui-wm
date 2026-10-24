@@ -1914,6 +1914,21 @@ Estimate: a session each.
 
 ## Session log
 
+Session 267 (2026-10-24): ctui-daw's p5 (ctui-daw's notes/daw-threads.md), fewer
+splits -- ctui-daw's session 58. The render and the engine hand a
+block's score notes to the plan at their offsets (`daw_plan_note_at`,
+`daw_score_take`, at most 64 a process, never cut between notes on one
+frame) instead of ending a process at each. The same bits as HEAD on
+genproj's songs and on new `genproj --humanize` ones (a played part's
+frames); on the way, a real Arpeggiator bug: a key inside a block just
+after a step of the map played the step it had missed (found by the
+humanized render's moved hash, isolated by stems per track and a
+1-frame vs 256-frame drive). Humanized house live on 8 threads: 256
+frames p99 626 -> 573 us, 30.8 -> 26.4 % of a core; 64 frames p99 310
+-> 286, 44.8 -> 38.4 %; one thread the same; no xruns. Tests in
+midifx_test (the arp regression, every MIDI effect in any blocks, the
+render / engine a process a block). Suites on v3, SAN, TSAN, SSE2,
+clang, boundary, test-pw. ctui-daw 3278964. Next: u1.
 Session 266 (2026-10-24): ctui-daw's p4 (ctui-daw's notes/daw-threads.md), the
 plugins' round trips overlapped -- ctui-daw's session 57. A task
 reaching a bridged plugin hands its block off and parks; its thread
