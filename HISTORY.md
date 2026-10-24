@@ -1914,6 +1914,25 @@ Estimate: a session each.
 
 ## Session log
 
+Session 271 (2026-10-24): fl3, FL's automation into ctui-daw
+(ctui-daw's notes/flp.md "fl3") -- ctui-daw's session 63. The corpus measured
+first (21982 targets in 812 of 1248 files: plugin parameters 8791, then
+slots, volumes, faders, the main pitch / volume; tempo 64), then the
+user's calls (shapes exact through extra points, plugin lanes kept on
+placeholders by FL's index, a folded fader's lane offset in dB, pattern
+automation onto lanes). Found: points are beats from the one before,
+an automation item's offsets f32 beats, FL's tempo automation 60 + 120
+x the value in BPM (past 1 too), remotes listed more than once. Built:
+src/import/flp_auto.c (targets decoded, values converted through fl2's
+curves, windows with held values, hold / single / double curves as
+our points, the rest sampled and thinned, the tempo onto the tempo map
+with ramps), a placeholder's lane saved by its index and moved onto the
+plugin when it loads. The master has no lanes in ctui-daw and a rack
+chain's level is no parameter: the main volume and a slot's mix are
+reported, not the defaults first meant. The tension formula and four
+other shapes wait for the VM. 144 + 50 assertions, the corpus under
+ASan, make check, fuzz. ctui-daw 6c5c3b3.
+
 Session 270 (2026-10-24): the user's question, how close a 1:1 FL
 Studio -> ctui-daw converter can get -- ctui-daw's notes/flp.md, ctui-daw's
 session 61. Measured the user's 1251 FLPs (FL 2-26.1): the container is

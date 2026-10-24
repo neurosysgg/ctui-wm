@@ -481,8 +481,13 @@ its patches; project I rendered within 0.7-1.5 dB of FL's own a bar,
 no mixer yet; ctui-daw 5f7c01a). fl2 built (the mixer: inserts as
 groups, one-channel inserts flattened, send buses as returns, slots,
 levels, sidechains; FL 25's channel insert is event 104, FL 2025's value
-targets decoded; the curves guessed; ctui-daw d8a73b8). **Next**: fl3, automation (its
-calls first), unless the user picks otherwise (notes/daw-threads.md's leftovers, v2 later). For
+targets decoded; the curves guessed; ctui-daw d8a73b8). Session 271:
+fl3 built (automation clips and patterns' values onto lanes, plugin
+lanes on placeholders by FL's index, the tempo's clips onto the tempo
+map; FL's tension formula guessed; ctui-daw 6c5c3b3). **Next**: the VM
+checks (notes/flp.md "fl3 built": the curves, tension, shapes, a VST3's
+index -- a test project from the user's FL VM), then fl4, FL's own
+devices (its calls first), unless the user picks otherwise (notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
 in the tree (a reopened project renders differently now; ctui-daw's
 PLAN.md).
