@@ -534,7 +534,11 @@ and FL's LuxeVerb / Vocodex into the winhost prefix; Ozone 11 runs
 unlicensed under wine (registry keys, a headless display); LuxeVerb /
 Vocodex placeholders (FL's licence check in the host; the user's call);
 the Distortion and the Delay measured and made Kilohearts'.
-**Next** (the user's order): the Ensemble, Reverb, Phaser and Flanger
+Session 284: the Ensemble measured (its 16.33 ms latency had inflated
+the old score) and made a device of ours, `daw.ensemble` (value-noise
+motion, mirrored pairs, the pan law; c-µdsp's smooth random LFO): 2.90
+-> 2.33 dB weighted, the plugin's own floor 2.08.
+**Next** (the user's order): the Reverb, Phaser and Flanger
 measured through the host, then a bespoke vocoder (Vocodex onto it) --
 notes/vst-replace.md "Next"; iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),

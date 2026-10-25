@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 284 (2026-10-25): ctui-daw's notes/vst-replace.md "The Ensemble,
+measured" -- ctui-daw's session 77. Kilohearts' Ensemble through
+vst3host on click trains, sines and noise: the whole output 784 frames
+late (16.33 ms; the probe's aligner looked 400 either way, so session
+283's 7.79 dB was that -- lined up, ours was 2.90); voices on delays
+wandering 12 ms either side of that centre, each side its own channel;
+added in pairs in a fixed order, a pair's second its first's mirror,
+polarities alternating, even voices right and odd left through an
+equal-power spread law (an odd count's first in the middle); every path
+one fixed wandering function run faster with detune (1 + 20 d^2), at
+detune 0 smooth noise that value noise matches (uniform targets every
+6.5 s, a smoothstep). The motion stops on silence, so a song's phase is
+anyone's: a floor measured (the plugin against itself, its motion moved
+on: 2.08 dB weighted). Built: c-µdsp's `UDSP_LFO_SMOOTH`, ctui-daw's
+`daw.ensemble` (voices, detune, spread, motion, dry / wet; the latency;
+the import Kilohearts' knobs): 2.90 -> 2.33, the 16-voice setup 6.78 ->
+4.60 against a floor of 4.22. Checks: c-µdsp `make check` + SAN;
+ctui-daw `make check` on fresh build dirs; the relevant corpus imported
+again (255 of 262, every exit as before). Next: the Reverb, Phaser,
+Flanger.
+
 Session 283 (2026-10-25): ctui-daw's notes/vst-replace.md, the FL VM's disk
 mounted by the user: Ozone 11, Ozone 11 Imager, Imager 2 (VST3),
 Trash, SerumFX and FL's LuxeVerb / Vocodex DLLs copied into ctui-daw's
