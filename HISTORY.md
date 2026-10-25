@@ -1932,8 +1932,18 @@ on: 2.08 dB weighted). Built: c-µdsp's `UDSP_LFO_SMOOTH`, ctui-daw's
 the import Kilohearts' knobs): 2.90 -> 2.33, the 16-voice setup 6.78 ->
 4.60 against a floor of 4.22. Checks: c-µdsp `make check` + SAN;
 ctui-daw `make check` on fresh build dirs; the relevant corpus imported
-again (255 of 262, every exit as before). Next: the Reverb, Phaser,
-Flanger.
+again (255 of 262, every exit as before). Committed (c-µdsp 8ec98b6,
+ctui-daw 0ace6c1, ctui-wm 0925ef1). Then the Reverb ("The Reverb,
+measured"; ctui-daw 77 too): linear and time-invariant, so measured on
+its impulse responses -- an equal-power mix (most of the old error), its
+T60 a little past the knob (a fitted law), damping a loss in dB a second
+over two first-order shelves, the onset and density by size, width mid
++ w side, early a crossfade to eight designed taps and a tail they feed;
+a floor from its own responses with their phases scrambled (3.3-4.8 dB:
+the score hears fine structure), the fit made on octave-band decay
+curves instead. Built: c-µdsp's FDN shelves, early taps, a tail gain;
+daw.reverb into reverb.c with a mix law, damping mode, shelf, diffuse,
+early. 4.39 -> 3.49. Next: the Phaser, Flanger.
 
 Session 283 (2026-10-25): ctui-daw's notes/vst-replace.md, the FL VM's disk
 mounted by the user: Ozone 11, Ozone 11 Imager, Imager 2 (VST3),
