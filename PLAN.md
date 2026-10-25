@@ -526,7 +526,10 @@ PROJECTS" the relevant corpus -- no Serum 1 there).
 A VST3 host under wine built (ctui-daw's tools/winhost/); Kilohearts
 installed by the user, the Formant Filter measured and made EQ Eight,
 Kilohearts' Dynamics measured (daw.dynamics' power detector, lookahead).
-**Next**: the rest of notes/vst-replace.md -- the Kilohearts guesses
+Session 282: the Transient Shaper measured and daw.transient made its
+model (the corpus' 59 enabled setups 0.28 dB rms off the plugin, 6.9
+before).
+**Next**: the rest of notes/vst-replace.md -- the other Kilohearts guesses
 measured through the host, FL's LuxeVerb / Vocodex, iZotope's suite
 last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),

@@ -1914,6 +1914,19 @@ Estimate: a session each.
 
 ## Session log
 
+Session 282 (2026-10-25): ctui-daw's notes/vst-replace.md, Kilohearts' Transient
+Shaper -- ctui-daw's session 75. Measured through vst3host on DC (one
+gain per sample): gains adding in dB, linear in the knobs; a fast pair
+of linear followers against a slow one (7.2 ms up, 15.5 down) on
+max(|l|, |r|), their ratio through a measured curve (1.7 .. 8.7 x, the
+cap 8 x = 18.06 dB), held 41 ms; sustain a 172 ms release of that, pump
+a 133 ms one against it (its dip at 69 ms); speed dividing the
+releases only; a -50 dB gate; the clip exact. daw.transient made that
+model (fitted to 270 traces, 0.43 dB rms; steps and ramps don't share
+one static map, so it's a compromise): the corpus' 59 enabled setups
+on drums 0.28 dB rms off the plugin, 6.9 before. Next: the other
+Kilohearts guesses.
+
 Session 281 (2026-10-25): ctui-daw's notes/vst-replace.md step 2, the triage --
 ctui-daw's session 74. The corpus imported again with every placeholder
 counted and marked heard or not (a disabled slot above it, a muted
