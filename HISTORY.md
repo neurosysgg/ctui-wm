@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 279 (2026-10-25): ctui-daw's notes/vst-replace.md v6a, Xfer's LFOTool --
+ctui-daw's session 72. The user's calls: mostly a ducking sidechain
+(MIDI-triggered, the volume 100 % by the curve, nothing else; the rest
+flagged), rates 1/4 or 1/8(t) or Hz, 100 % about 0 dB; the plugin run
+under wine (their installed copy, their go-ahead). The scratch VST2 host
+grew a chunk loader, sweeps, a chunk read back and renders with the
+transport and notes: each knob's chunk offset (FL's record 53 past 21
+bytes), the plugin's displays for all 2400 corpus states, its laws --
+linear gain 1 - a (1 - v), exponential segments k = 5 ln((1 - c) / c),
+Smooth a one-pole by the knob alone, Env one cycle then held, 440 v^4
+Hz or a 42-slot beat grid (its "1/8 t" our 1/4T); a graph ends at its
+first point at x = 1 (the count byte unreliable). ctui-daw: the rack
+LFO's retrigger off / on / once, the Utility's linear level (a tick's
+glide), `src/import/flp_lfotool.c` (the gain drawn into 32 points,
+Smooth baked in, the MIDI Out channel on its port as the rack's notes).
+Against the plugin on the 150 commonest states: rms 0.27 %. The corpus
+under ASan: 1741 ours, 1174 placeholders (filter, split, pan). Tests,
+an lfotool.flp seed, `make check`, fuzz flp, the screens.
 Session 278 (2026-10-25): ctui-daw's notes/vst-replace.md v5, Xfer's OTT --
 ctui-daw's session 71. The corpus' 6134 OTTs all the VST2's 19
 parameters (the VST3 ones Steinberg's wrapper of it). OTT measured

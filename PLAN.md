@@ -511,9 +511,13 @@ Reverser, Shifter, Transient Shaper, Pitch Shifter; placeholders inside
 6058 -> 459, Carve EQ left; the top-level kHs Transient Shaper / Pitch /
 Frequency Shifter / Phaser / Flanger ours too); session 278 v5 (Xfer's
 OTT measured under wine and made ctui-daw's Multiband Dynamics, given
-an up max and a floor: all 3972 of the corpus' ours). **Next**: the rest
-of notes/vst-replace.md -- third-party plugins replaced by ctui-daw's
-own: step 1 (v6 LFOTool / Ozone Imager 2), step 2
+an up max and a floor: all 3972 of the corpus' ours); session 279 v6a
+(Xfer's LFOTool measured through the plugin under wine, made a rack's
+drawn LFO on a Utility's new linear level, retriggered "once" by the
+FL MIDI Out channel's notes: 1741 of the importable projects' ours,
+rms 0.27 % against the plugin's renders; the filter / split ones kept).
+**Next**: the rest of notes/vst-replace.md -- third-party plugins
+replaced by ctui-daw's own: step 1 (v6b Ozone Imager 2), step 2
 triage what's missing (Formant Filter, Resonator, Phase Plant, Carve EQ, ...), iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
