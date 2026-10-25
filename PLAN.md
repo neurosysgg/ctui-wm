@@ -524,7 +524,8 @@ Session 281: step 2's triage and its first fixes (empty wrappers left
 out, Ozone Imager 1 ours, LFOTool's split and pan ours; "neuro.SYS
 PROJECTS" the relevant corpus -- no Serum 1 there).
 A VST3 host under wine built (ctui-daw's tools/winhost/); Kilohearts
-installed by the user, the Formant Filter measured and made EQ Eight.
+installed by the user, the Formant Filter measured and made EQ Eight,
+Kilohearts' Dynamics measured (daw.dynamics' power detector, lookahead).
 **Next**: the rest of notes/vst-replace.md -- the Kilohearts guesses
 measured through the host, FL's LuxeVerb / Vocodex, iZotope's suite
 last;

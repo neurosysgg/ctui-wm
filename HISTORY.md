@@ -1946,7 +1946,12 @@ Kilohearts; the Formant Filter measured through vst3host -- two
 bilinear stages, Lows / Highs on an RBJ bell of gain Q at width Q, off a
 resonant 12 dB cut -- is EQ Eight exactly (c-µdsp's bands): all 306
 corpus states within 0.008 dB, every one in the corpus ours; vst3host
-turns a .vstpreset's class id into Windows' COM layout.
+turns a .vstpreset's class id into Windows' COM layout. Then Kilohearts'
+Dynamics measured: its times are multipliers (20-500 %), not ms; its
+detector the channels' mean square with the level smoothed in dB, a
+2.9 ms lookahead, a floor holding the level -- c-µdsp's power detector
+(383af6c) and daw.dynamics' power mode and lookahead built, the import's
+laws measured: the corpus' 17 setups 5.19 -> 0.38 dB rms off the plugin.
 Session 280 (2026-10-25): ctui-daw's notes/vst-replace.md v6b, iZotope's Ozone
 Imager 2 -- ctui-daw's session 73. The corpus' 4276 instances (269
 states; 4234 the VST3, Steinberg's wrapper of the VST2, class id "VST" +
