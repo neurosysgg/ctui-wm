@@ -523,11 +523,11 @@ diffuser, the energy Ozone's, its draw our own).
 Session 281: step 2's triage and its first fixes (empty wrappers left
 out, Ozone Imager 1 ours, LFOTool's split and pan ours; "neuro.SYS
 PROJECTS" the relevant corpus -- no Serum 1 there).
-A VST3 host under wine built (ctui-daw's tools/winhost/).
-**Next**: the rest of notes/vst-replace.md -- third-party plugins
-replaced by ctui-daw's own: Kilohearts installed (the user's), the
-Formant Filter measured and built, FL's LuxeVerb / Vocodex, iZotope's
-suite last;
+A VST3 host under wine built (ctui-daw's tools/winhost/); Kilohearts
+installed by the user, the Formant Filter measured and made EQ Eight.
+**Next**: the rest of notes/vst-replace.md -- the Kilohearts guesses
+measured through the host, FL's LuxeVerb / Vocodex, iZotope's suite
+last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place

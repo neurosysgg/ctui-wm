@@ -1941,7 +1941,12 @@ the user's call, a VST3 host under wine: ctui-daw's tools/winhost/
 of module.c -- and the .vstpreset reader; the VST2 host moved in from
 scratch; run.sh's own prefix; `make winhost`, `make test-wine` on the
 suites' plugin as a Windows DLL). No 64-bit Windows VST3 here to try:
-Kilohearts and Ozone 11 are the user's to install.
+Kilohearts and Ozone 11 are the user's to install. The user installed
+Kilohearts; the Formant Filter measured through vst3host -- two
+bilinear stages, Lows / Highs on an RBJ bell of gain Q at width Q, off a
+resonant 12 dB cut -- is EQ Eight exactly (c-µdsp's bands): all 306
+corpus states within 0.008 dB, every one in the corpus ours; vst3host
+turns a .vstpreset's class id into Windows' COM layout.
 Session 280 (2026-10-25): ctui-daw's notes/vst-replace.md v6b, iZotope's Ozone
 Imager 2 -- ctui-daw's session 73. The corpus' 4276 instances (269
 states; 4234 the VST3, Steinberg's wrapper of the VST2, class id "VST" +
