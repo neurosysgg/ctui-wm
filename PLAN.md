@@ -515,9 +515,13 @@ an up max and a floor: all 3972 of the corpus' ours); session 279 v6a
 (Xfer's LFOTool measured through the plugin under wine, made a rack's
 drawn LFO on a Utility's new linear level, retriggered "once" by the
 FL MIDI Out channel's notes: 1741 of the importable projects' ours,
-rms 0.27 % against the plugin's renders; the filter / split ones kept).
+rms 0.27 % against the plugin's renders; the filter / split ones kept);
+session 280 v6b (iZotope's Ozone Imager 2 measured under wine, one band
+in every state: a Utility's width, exact, and a stereoize of the
+Utility's own -- I a delay, exact; II c-µdsp's new velvet-noise
+diffuser, the energy Ozone's, its draw our own).
 **Next**: the rest of notes/vst-replace.md -- third-party plugins
-replaced by ctui-daw's own: step 1 (v6b Ozone Imager 2), step 2
+replaced by ctui-daw's own: step 2
 triage what's missing (Formant Filter, Resonator, Phase Plant, Carve EQ, ...), iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For

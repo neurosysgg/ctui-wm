@@ -1914,6 +1914,25 @@ Estimate: a session each.
 
 ## Session log
 
+Session 280 (2026-10-25): ctui-daw's notes/vst-replace.md v6b, iZotope's Ozone
+Imager 2 -- ctui-daw's session 73. The corpus' 4276 instances (269
+states; 4234 the VST3, Steinberg's wrapper of the VST2, class id "VST" +
+"ZOI2" + the name): the state iZotope's zlib'd JSON, of which only the
+band's width and the stereoizer (switch, mode, delay) ever move, one
+band always. Measured under wine through the scratch VST2 host (a new
+"proc": stereo through the plugin): the width the side times 1 + w /
+100, the mid kept; stereoize w / 100 of the mid into the side for w > 0
+-- I one tap the delay back, II a velvet-noise decorrelator (2 + 2
+round((ms - 1) / 0.95) taps in four segments at fixed gains, its own
+draw, fixed in ms). c-µdsp: `fx/velvet` (velvet-noise filter over a
+UDSP_LINE). ctui-daw: the Utility's stereoize (off / delay / diffuse)
+and stz time, following the width past 100 % (the seed fitted to
+Ozone's 6 ms draw); `src/import/flp_imager.c`, the "?TSV" wrapped VST2s
+by their class id. Against the plugin on all 269 states: the width and
+stereoize I to float rounding, II its energy within 0.09 dB, 2.7 dB rms
+apart by third-octaves. The corpus under ASan: all 2874 ours. Tests,
+an imager.flp seed, fuzz flp, every corpus replayed, the screens (the
+Utility's stz column), `make check` in both.
 Session 279 (2026-10-25): ctui-daw's notes/vst-replace.md v6a, Xfer's LFOTool --
 ctui-daw's session 72. The user's calls: mostly a ducking sidechain
 (MIDI-triggered, the volume 100 % by the curve, nothing else; the rest
