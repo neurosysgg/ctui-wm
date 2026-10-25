@@ -520,9 +520,13 @@ session 280 v6b (iZotope's Ozone Imager 2 measured under wine, one band
 in every state: a Utility's width, exact, and a stereoize of the
 Utility's own -- I a delay, exact; II c-µdsp's new velvet-noise
 diffuser, the energy Ozone's, its draw our own).
+Session 281: step 2's triage and its first fixes (empty wrappers left
+out, Ozone Imager 1 ours, LFOTool's split and pan ours; "neuro.SYS
+PROJECTS" the relevant corpus -- no Serum 1 there).
 **Next**: the rest of notes/vst-replace.md -- third-party plugins
-replaced by ctui-daw's own: step 2
-triage what's missing (Formant Filter, Resonator, Phase Plant, Carve EQ, ...), iZotope's suite last;
+replaced by ctui-daw's own: the user's calls on its "Next" (the Formant
+Filter, a VST3 host under wine, FL's LuxeVerb / Vocodex), iZotope's
+suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place

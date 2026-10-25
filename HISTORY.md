@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 281 (2026-10-25): ctui-daw's notes/vst-replace.md step 2, the triage --
+ctui-daw's session 74. The corpus imported again with every placeholder
+counted and marked heard or not (a disabled slot above it, a muted
+chain): Serum 1 6182 (all in old backups), Imager 1 1502, LFOTool's
+leftovers 1174, Carve EQ 456, Ozone 8 / 11, Kontakt, ...; 581 nameless
+"Fruity Wrapper"s were FL 20's empty wrappers; Reaktor 6 and kHs
+Resonator never heard. The user's calls: wrappers, Imager 1, LFOTool,
+Serum in that order; the projects folder the relevant corpus. Built:
+empty wrappers left out; Imager 1 onto Imager 2's reader (Ozone 8's
+Imager under wine matching Imager 2's stereoize I to the sample);
+LFOTool's split (measured: 20 * 1000^v Hz, Linkwitz-Riley second order,
+the high inverted -- c-µdsp's `udsp_xover_set_lr2`, ctui-daw's "Bands
+at 12 dB" split) and pan (measured: a parabola through the equal-power
+law's points -- the Utility's new pan), 0.09 % / 0.71 % rms against the
+plugin; LFOTool placeholders 1174 -> 641 (heard 450 -> 20). The
+relevant corpus has no Serum 1; there LuxeVerb and Vocodex (FL's own)
+and the Formant Filter (18 heard) lead what's left; the Formant
+Filter's device is small, its measurement wants a VST3 host under wine.
+Checks: c-µdsp `make check` + SAN tests; ctui-daw `make check` on fresh
+build dirs (stale objects against the old xover.h had overflowed),
+fuzz flp, every corpus replayed, the FL corpus under ASan, screens.
 Session 280 (2026-10-25): ctui-daw's notes/vst-replace.md v6b, iZotope's Ozone
 Imager 2 -- ctui-daw's session 73. The corpus' 4276 instances (269
 states; 4234 the VST3, Steinberg's wrapper of the VST2, class id "VST" +
