@@ -1914,6 +1914,16 @@ Estimate: a session each.
 
 ## Session log
 
+Session 283 (2026-10-25): ctui-daw's notes/vst-replace.md, the FL VM's disk
+mounted by the user: Ozone 11, Ozone 11 Imager, Imager 2 (VST3),
+Trash, SerumFX and FL's LuxeVerb / Vocodex DLLs copied into ctui-daw's
+winhost prefix. iZotope's shims wanted the installer's registry keys
+(read out of the VM's hive, imported as plain strings -- wine's `reg
+import` cuts `hex(1)` ones) and a display at load (`run.sh`'s
+`WINHOST_DISPLAY`, a headless sway's Xwayland). Ozone 11 and its Imager
+run corpus states unlicensed, no demo mute. LuxeVerb and Vocodex are FL
+native plugins only (`CreatePlugInstance`): an FL native host first.
+
 Session 282 (2026-10-25): ctui-daw's notes/vst-replace.md, Kilohearts' Transient
 Shaper -- ctui-daw's session 75. Measured through vst3host on DC (one
 gain per sample): gains adding in dB, linear in the knobs; a fast pair

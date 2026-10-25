@@ -529,9 +529,12 @@ Kilohearts' Dynamics measured (daw.dynamics' power detector, lookahead).
 Session 282: the Transient Shaper measured and daw.transient made its
 model (the corpus' 59 enabled setups 0.28 dB rms off the plugin, 6.9
 before).
+Session 283: the FL VM's disk -- Ozone 11 (+ Imager), Trash, SerumFX
+and FL's LuxeVerb / Vocodex into the winhost prefix; Ozone 11 runs
+unlicensed under wine (registry keys, a headless display).
 **Next**: the rest of notes/vst-replace.md -- the other Kilohearts guesses
-measured through the host, FL's LuxeVerb / Vocodex, iZotope's suite
-last;
+measured through the host, FL's LuxeVerb / Vocodex (FL native only: a
+host for FL's plugin interface first), iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
