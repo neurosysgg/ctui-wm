@@ -1943,7 +1943,17 @@ a floor from its own responses with their phases scrambled (3.3-4.8 dB:
 the score hears fine structure), the fit made on octave-band decay
 curves instead. Built: c-µdsp's FDN shelves, early taps, a tail gain;
 daw.reverb into reverb.c with a mix law, damping mode, shelf, diffuse,
-early. 4.39 -> 3.49. Next: the Phaser, Flanger.
+early. 4.39 -> 3.49. Committed (c-µdsp b84eba6, ctui-daw fda5b5b,
+ctui-wm 3e1920a). Then the Phaser and the Flanger ("The Phaser and the
+Flanger, measured"): both were at their floors already, but their motion
+starts the same every time, so the laws and the start were matched for
+renders that follow the plugin's -- the Phaser's second-order allpasses
+(Q 1 / sqrt 2) and a triangle LFO in octaves from its bottom (4 octaves
+at depth 1), 3.86 -> 0.19; the Flanger's barberpole a frequency shift
+(the input up, its copy down, scroll / 2 Hz each, an exact two-path fit
+of its responses), 6.40 -> 0.43. Built: c-µdsp's hilbert (the Shifter's
+analytic pair, lifted), daw.phaser's stages, shape and scroll mode.
+Next: the bespoke vocoder (Vocodex onto it).
 
 Session 283 (2026-10-25): ctui-daw's notes/vst-replace.md, the FL VM's disk
 mounted by the user: Ozone 11, Ozone 11 Imager, Imager 2 (VST3),

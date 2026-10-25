@@ -539,9 +539,11 @@ the old score) and made a device of ours, `daw.ensemble` (value-noise
 motion, mirrored pairs, the pan law; c-µdsp's smooth random LFO): 2.90
 -> 2.33 dB weighted, the plugin's own floor 2.08; the Reverb measured
 on its impulse responses and daw.reverb given Kilohearts' laws (equal
-power, shelf damping in dB a second, early taps): 4.39 -> 3.49.
-**Next** (the user's order): the Phaser and Flanger
-measured through the host, then a bespoke vocoder (Vocodex onto it) --
+power, shelf damping in dB a second, early taps): 4.39 -> 3.49; the
+Phaser (second-order stages, a triangle LFO: 3.86 -> 0.19) and the
+Flanger's barberpole (a frequency shift: 6.40 -> 0.43) made the
+plugin's.
+**Next** (the user's order): a bespoke vocoder (Vocodex onto it) --
 notes/vst-replace.md "Next"; iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
