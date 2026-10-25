@@ -1914,6 +1914,28 @@ Estimate: a session each.
 
 ## Session log
 
+Session 285 (2026-10-25): ctui-daw's notes/vst-replace.md "The vocoder" -- the
+bespoke vocoder, ctui-daw's session 78. The user's calls: Ableton's
+Vocoder's layout with Vocodex's extras appended, an IIR bank. Built:
+c-µdsp's `fx/bank.c` (up to 104 band-passes side by side across the
+vector lanes, 1-4 Simper stages at unity, their responses and noise
+widths; a follower with a hold) and ctui-daw's `daw.vocoder` (noise /
+external / modulator / pitch-tracking carriers, enhance, unvoiced, 4-100
+log bands, precise / retro, gate, formant, depth, the times, mono /
+stereo / L/R; Vocodex's order, hold, freeze, unison voices, the
+passes, added noise). Found: a bank of order-2 bands summed through
+itself ripples up to 20 dB (neighbours cancel half way), every other
+carrier band flipped keeps it within 1 dB; the output scaled by the
+bank's own overlap (a sine through itself within 0.3 dB). The corpus'
+setting 3.7 % of a core. FL's Vocodex onto it (`flp_vocodex.c`): the
+state read (13 maps, 27 ints), its knobs by guessed units from the
+DLL's hints, the Soundgoodizer a limiter; the relevant corpus 255 of
+262 as before, 171 Vocodex ours, the sidechained-modulator ones (its
+default, off in "pre master" slots) placeholders. Checks: c-µdsp `make
+check` + SAN; ctui-daw `make check` against the checkout. Next: item 3
+of the user's order (LuxeVerb a placeholder until FL can render; Carve
+EQ and iZotope last).
+
 Session 284 (2026-10-25): ctui-daw's notes/vst-replace.md "The Ensemble,
 measured" -- ctui-daw's session 77. Kilohearts' Ensemble through
 vst3host on click trains, sines and noise: the whole output 784 frames
