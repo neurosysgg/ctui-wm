@@ -534,8 +534,9 @@ and FL's LuxeVerb / Vocodex into the winhost prefix; Ozone 11 runs
 unlicensed under wine (registry keys, a headless display); LuxeVerb /
 Vocodex placeholders (FL's licence check in the host; the user's call);
 the Distortion and the Delay measured and made Kilohearts'.
-**Next**: the rest of notes/vst-replace.md -- the Ensemble, Reverb,
-Phaser and Flanger measured through the host, iZotope's suite last;
+**Next** (the user's order): the Ensemble, Reverb, Phaser and Flanger
+measured through the host, then a bespoke vocoder (Vocodex onto it) --
+notes/vst-replace.md "Next"; iZotope's suite last;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
