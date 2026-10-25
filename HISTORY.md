@@ -1935,6 +1935,13 @@ Filter's device is small, its measurement wants a VST3 host under wine.
 Checks: c-µdsp `make check` + SAN tests; ctui-daw `make check` on fresh
 build dirs (stale objects against the old xover.h had overflowed),
 fuzz flp, every corpus replayed, the FL corpus under ASan, screens.
+Committed (c-µdsp 4409284, ctui-daw 4ec8180, ctui-wm 813d371). Then,
+the user's call, a VST3 host under wine: ctui-daw's tools/winhost/
+(vst3host.exe over the helper's portable half -- instance.c split out
+of module.c -- and the .vstpreset reader; the VST2 host moved in from
+scratch; run.sh's own prefix; `make winhost`, `make test-wine` on the
+suites' plugin as a Windows DLL). No 64-bit Windows VST3 here to try:
+Kilohearts and Ozone 11 are the user's to install.
 Session 280 (2026-10-25): ctui-daw's notes/vst-replace.md v6b, iZotope's Ozone
 Imager 2 -- ctui-daw's session 73. The corpus' 4276 instances (269
 states; 4234 the VST3, Steinberg's wrapper of the VST2, class id "VST" +
