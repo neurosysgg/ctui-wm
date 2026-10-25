@@ -1922,7 +1922,20 @@ winhost prefix. iZotope's shims wanted the installer's registry keys
 import` cuts `hex(1)` ones) and a display at load (`run.sh`'s
 `WINHOST_DISPLAY`, a headless sway's Xwayland). Ozone 11 and its Imager
 run corpus states unlicensed, no demo mute. LuxeVerb and Vocodex are FL
-native plugins only (`CreatePlugInstance`): an FL native host first.
+native plugins only (`CreatePlugInstance`): an FL native host tried --
+FL's SDK headers (the Rust fpsdk crate's) cross-build with mingw in
+minutes, but LuxeVerb's first call is FL's licence check through the
+host (`FHD_CheckProdCode`): not ours to answer; the user's call, both
+placeholders for now. Vocodex read off its states instead (a background
+agent: its layout, the corpus' one self-vocoding bass template; notes).
+Then the Kilohearts guesses measured through vst3host, the corpus'
+setups against the plugin (ctui-daw's session 76 646db3f, c-µdsp 55d2531): the
+Distortion (tanh / quintic curves, bias, spread, a dynamics follower, a
+30 Hz DC filter: 4.55 -> 0.55 dB) and the Delay (Kilohearts' crossed
+ping pong, a tone damping per second of delay, a duck that crossfades
+the mix to the dry: 13.26 -> 0.19); the Limiter and Filter already
+right; the Ensemble looked at (voices of drifting delays, every other
+inverted). Next: the Ensemble, Reverb, Phaser, Flanger.
 
 Session 282 (2026-10-25): ctui-daw's notes/vst-replace.md, Kilohearts' Transient
 Shaper -- ctui-daw's session 75. Measured through vst3host on DC (one
