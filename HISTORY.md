@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 278 (2026-10-25): ctui-daw's notes/vst-replace.md v5, Xfer's OTT --
+ctui-daw's session 71. The corpus' 6134 OTTs all the VST2's 19
+parameters (the VST3 ones Steinberg's wrapper of it). OTT measured
+rather than guessed: the user's installer's DLL under wine in a scratch
+prefix through a small mingw-built VST2 host -- its displays (the knobs'
+ranges), its static curves per band and knob, its crossover (88 Hz /
+2.5 kHz), its gain after level steps; fitted: a makeup, upward at ~3.6:1
+boosting at most 35 dB with no floor, downward ~20:1 to infinity, depth
+the slopes linearly and the makeup by log2(1 + d), time the releases
+only. ctui-daw's Multiband Dynamics got an `up max` and a `floor` (none
+at its bottom; the same bits at the defaults), and the FL import makes
+OTT ours, VST2 or VST3: static curves within ~1 dB rms, two of the
+user's loops within +-1 dB at the corpus' commonest settings; all 3972
+of the importable projects' OTTs ours. `make check`, fuzz flp, every
+corpus replayed, the FL corpus under ASan, the screens (the multiband's
+new Lift group).
 Session 277 (2026-10-25): ctui-daw's notes/vst-replace.md v4d, the other inner
 modules -- ctui-daw's session 70. Every snap-in state probed (83
 distinct, a few templates copied); the user's calls: daw.delay gets a
