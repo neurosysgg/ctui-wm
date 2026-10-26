@@ -96,7 +96,9 @@ the feedback's loop -- v4a -- Multipass / Snap Heap as racks -- and
 v4b -- racks' own dry / wet and gain, the containers' macros -- in 275;
 the bespoke vocoder -- daw.vocoder, FL's Vocodex onto it -- in 285;
 Carve EQ -- daw.graphiceq -- and Ozone 11 Imager -- daw.imager, linear
-phase -- in 286, Ozone 11 begun),
+phase -- in 286, Ozone 11 begun: its EQs and Dynamics -- daw.mbdynamics
+-- in 286, its Vintage Compressor -- daw.vintagecomp -- in 287, the
+Maximizer (IRC IV) next),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own

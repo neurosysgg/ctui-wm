@@ -552,9 +552,13 @@ matched bells, their gains solved; 0.003 dB off) and Ozone 11 Imager
 relevant corpus' ours; Ozone 11 a rack of ours, its EQs EQ Eights
 (0.042 dB off), and its Dynamics a device of ours (`daw.mbdynamics`,
 mid / side; the chain 0.13 dB off).
+Session 287: Ozone 11's Vintage Compressor a device of ours
+(`daw.vintagecomp`: a feedback design with a leaky analog peak
+detector, measured; 0.10 dB at +6 dB), its Maximizer found to be IRC IV
+(spectral) -- only it left a placeholder.
 **Next** (the user's order): notes/vst-replace.md "Next" item 3 --
-Ozone 11's Maximizer (IRC III) and Vintage Compressor measured into our
-rack; LuxeVerb a placeholder until FL can render;
+Ozone 11's Maximizer, IRC IV: a spectral limiter of our own design
+fitted to it; LuxeVerb a placeholder until FL can render;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place

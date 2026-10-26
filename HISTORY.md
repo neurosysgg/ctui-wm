@@ -1914,6 +1914,28 @@ Estimate: a session each.
 
 ## Session log
 
+Session 287 (2026-10-26): ctui-daw's notes/vst-replace.md "Ozone 11's Maximizer,
+first look" and "Ozone 11's Vintage Compressor, measured and built" --
+ctui-daw's session 80. The Maximizer first: one setup corpus-wide, its
+"Mode" 3 IRC IV (the only mode heeding "Spectral Shaping Style"), a
+spectral limiter -- a loud tone's neighbours cut more than the tone, a
+broad cut elsewhere, the kick's low end clipped into harmonics; a
+broadband limiter further off than gain alone. The user's call: the
+Vintage Compressor first, IRC IV after with a spectral limiter of our
+own. The Vintage Compressor measured through the plugin: a feedback
+design with an analog peak detector (charged at the attack while the
+output is above it, leaking always: a steady level settles short of the
+curve by leak / (attack + leak), the reduction waits for the detector to
+reach the threshold) -- found after a follower on |x| / x^2 / dB, gain
+smoothing and a square read 0.9 dB under its RMS had all misfit; its
+laws fitted on music (0.45 x attack, the leak 10 + 0.53 x release), its
+modes' knees, its key (a first-order high pass, an RBJ bell at half its
+gain, a shelf at twice), its auto gain two 500 ms amplitude meters
+(0.003 dB). Built c-µdsp's UDSP_VCOMP, ctui-daw's daw.vintagecomp and the
+import (mid / side racks): 0.10 dB at +6 dB alone (dry 0.65), the chain
+0.13 dB as before; all 243 Ozone 11s with only the Maximizer a
+placeholder.
+
 Session 286 (2026-10-26): ctui-daw's notes/vst-replace.md "Carve EQ, measured and
 built", "Ozone 11 Imager, measured and built", "Ozone 11 (begun)" --
 ctui-daw's session 79. The user's calls: LuxeVerb later, Carve EQ and
