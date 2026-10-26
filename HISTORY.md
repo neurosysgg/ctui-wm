@@ -1934,7 +1934,19 @@ gain, a shelf at twice), its auto gain two 500 ms amplitude meters
 (0.003 dB). Built c-µdsp's UDSP_VCOMP, ctui-daw's daw.vintagecomp and the
 import (mid / side racks): 0.10 dB at +6 dB alone (dry 0.65), the chain
 0.13 dB as before; all 243 Ozone 11s with only the Maximizer a
-placeholder.
+placeholder. Then the Maximizer ("Ozone 11's Maximizer, measured and
+built"; the user's call: dig into its structure, then build at the
+model's ~0.93 dB): on music a fast per-channel gain, partly linked, a
+soft knee under the ceiling, the lows turned down more than the highs;
+models tried from gain alone (2.42 dB) through a lookahead limiter
+(1.39), an STFT spectral limiter (1.009) to a per-channel lookahead
+limiter + tanh soft clip (0.995), its reduction weighted by band (a
+causal first-order crossover run twice: 0.933). A fit's band-split
+cache once grew past memory and the system killed it (a cache per
+crossover tried, never freed); rerun with one crossover cached, under
+a 4 GB cap. Built c-µdsp's UDSP_MAXIM, ctui-daw's daw.maximizer and the
+import: 0.933 through the engine, the template's whole chain 0.27 dB on
+the material (1.10 at +6, 2.25 at +9.5); all 243 Ozone 11s wholly ours.
 
 Session 286 (2026-10-26): ctui-daw's notes/vst-replace.md "Carve EQ, measured and
 built", "Ozone 11 Imager, measured and built", "Ozone 11 (begun)" --

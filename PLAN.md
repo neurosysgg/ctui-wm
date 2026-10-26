@@ -554,11 +554,13 @@ relevant corpus' ours; Ozone 11 a rack of ours, its EQs EQ Eights
 mid / side; the chain 0.13 dB off).
 Session 287: Ozone 11's Vintage Compressor a device of ours
 (`daw.vintagecomp`: a feedback design with a leaky analog peak
-detector, measured; 0.10 dB at +6 dB), its Maximizer found to be IRC IV
-(spectral) -- only it left a placeholder.
-**Next** (the user's order): notes/vst-replace.md "Next" item 3 --
-Ozone 11's Maximizer, IRC IV: a spectral limiter of our own design
-fitted to it; LuxeVerb a placeholder until FL can render;
+detector, measured; 0.10 dB at +6 dB) and its Maximizer
+(`daw.maximizer`: IRC IV as a fitted model -- a per-channel lookahead
+limiter weighted by band, a soft clip; 0.93 dB off on songs) -- all 243
+Ozone 11s wholly ours.
+**Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
+leftovers there (the Maximizer's: a detector per band, Character and
+Transient Shaping); LuxeVerb a placeholder until FL can render;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
