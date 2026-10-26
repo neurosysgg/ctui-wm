@@ -1934,6 +1934,20 @@ the ceiling, its attack a smoothstep over 2 ms (c-µdsp's
 UDSP_LIMITER_LEVEL, daw.limiter's "release law": 1.79 -> 0.016 dB at
 +20 dB, 5.55 -> 0.010 at a 100 ms release). The Distortion's droop
 looked at and left: a minimum-phase IIR no standard family fits.
+Later (the user's call: "advanced" tests): ctui-daw's notes/render-tests.md --
+eight of the relevant corpus' most-exported projects imported and
+rendered (all of them; 80-93 % of their devices ours, Serum 2 native)
+and compared with their best-matching exports: envelope correlation
+0.81-0.985, loudness within ~1 LU once FL's start values were read
+(event 216 over 225: the automated master faders, read at half,
+had made two renders 16 and 36 dB quiet; ctui-daw's flp.c). Renders 2-10x
+realtime at 2.6-4.1 cores; live load 16-52 % of a core at a 256 quantum
+(project A over it); Serum 2 56-88 % of the time, one heavy patch the
+critical path, so the pool's threads help only where our devices
+dominate (project B 19.6 -> 9.8 %); each plugin instance a process of ~280 MB
+(15.9 GB for 49 Serums). Patcher noted as wanted later (the growl
+chains). Next from it: Kontakt 8, Serum's cost, the master's automation,
+a bright top octave.
 
 Session 287 (2026-10-26): ctui-daw's notes/vst-replace.md "Ozone 11's Maximizer,
 first look" and "Ozone 11's Vintage Compressor, measured and built" --

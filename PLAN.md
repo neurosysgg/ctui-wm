@@ -563,7 +563,11 @@ Session 288: the LFOTools running free with no MIDI Out on their port:
 MIDI Out channel was added; a project with none) -- FL runs them free
 too, nothing to build. Then the Kilohearts leftovers: the Delay's pan and
 divisions, the Filter's band pass, the Limiter's release law (0.016 dB
-at +20, was 1.79); the Distortion's droop left.
+at +20, was 1.79); the Distortion's droop left. Then the render tests
+(ctui-daw's notes/render-tests.md): eight projects rendered and measured; FL's
+start values (216) fixed; its "What it says to do next" the candidates
+(Kontakt 8, Serum's memory and critical path, the master's automation,
+the bright top octave, Patcher) -- the user's pick.
 **Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
 leftovers there (the Maximizer's: a detector per band, Character and
 Transient Shaping); LuxeVerb a placeholder until FL can render;
