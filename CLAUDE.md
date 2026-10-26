@@ -94,7 +94,9 @@ feedback baked (c-µdsp's irfb) -- in 273; mda Overdrive -- the
 saturator's root curve -- in 274; the Convolver's tone -- a tilt inside
 the feedback's loop -- v4a -- Multipass / Snap Heap as racks -- and
 v4b -- racks' own dry / wet and gain, the containers' macros -- in 275;
-the bespoke vocoder -- daw.vocoder, FL's Vocodex onto it -- in 285),
+the bespoke vocoder -- daw.vocoder, FL's Vocodex onto it -- in 285;
+Carve EQ -- daw.graphiceq -- and Ozone 11 Imager -- daw.imager, linear
+phase -- in 286, Ozone 11 begun),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own

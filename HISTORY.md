@@ -1914,6 +1914,32 @@ Estimate: a session each.
 
 ## Session log
 
+Session 286 (2026-10-26): ctui-daw's notes/vst-replace.md "Carve EQ, measured and
+built", "Ozone 11 Imager, measured and built", "Ozone 11 (begun)" --
+ctui-daw's session 79. The user's calls: LuxeVerb later, Carve EQ and
+Ozone now; Carve EQ a device of its own; Ozone's modules a rack of ours;
+the order Carve EQ, Ozone 11 Imager, Ozone 11; then (after a rack +
+Utility version of the Imager scored 2.5 dB off: allpasses) a
+linear-phase imager device. Carve EQ measured through vst3host: 31
+matched (uncramped) bells at 1000 * 2^((i - 17) / 3) Hz, Q 2.1445, their
+gains solved so the cascade passes through the drawn points (base-2
+centres and matched bells found by the error's shape); mix a depth in
+dB. Built c-µdsp's fx/geq.c, eq.c's matched bell (EQ Eight's tenth
+shape too), base/trig.c (sinc.c's double sine shared); ctui-daw's
+daw.graphiceq and the import (all 456 ours, the template 0.003 dB off).
+Ozone 11 Imager measured (an X display of its own for iZotope; vst3host
+got RATE=): LR4 magnitudes at near-linear phase (384 frames), "Band k
+Active" picks the bands ("Num Bands" only the screen's), Imager 2's law
+per band, Recover Sides a linear-phase Hilbert of the removed side into
+the mid (1225 frames). Built c-µdsp's udsp_xover_fir / udsp_hilbert_fir,
+ctui-daw's daw.imager (partitioned convolution) and the import (all 226
+ours, 0.16 dB off). Ozone 11: its template's chain read (EQ, Dynamics,
+Maximizer, Post EQ, Vintage Compressor; every module mid/side), the
+EQ's shapes probed: its bell = c-µdsp's matched bell to 0.002-0.03 dB,
+its shelves RBJ's analog one (Q a law of its own) and a first-order one
+-- c-µdsp's matched shelves and first-order shapes built (udsp_eq_matched
+for any analog prototype), EQ Eight sixteen shapes.
+
 Session 285 (2026-10-25): ctui-daw's notes/vst-replace.md "The vocoder" -- the
 bespoke vocoder, ctui-daw's session 78. The user's calls: Ableton's
 Vocoder's layout with Vocodex's extras appended, an IIR bank. Built:

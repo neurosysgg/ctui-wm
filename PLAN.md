@@ -546,8 +546,15 @@ plugin's.
 Session 285: the bespoke vocoder, `daw.vocoder` (Ableton's Vocoder,
 Vocodex's extras; c-µdsp's band-pass bank), and FL's Vocodex onto it
 (171 in the relevant corpus ours; its units guessed).
+Session 286: Carve EQ (a graphic EQ of our own, `daw.graphiceq`: 31
+matched bells, their gains solved; 0.003 dB off) and Ozone 11 Imager
+(`daw.imager`, linear phase as Ozone's: 0.16 dB off) -- all of the
+relevant corpus' ours; Ozone 11 begun (its chain and template read, its
+EQ's bell measured: c-µdsp's matched bell).
 **Next** (the user's order): notes/vst-replace.md "Next" item 3 --
-LuxeVerb a placeholder until FL can render; iZotope's suite last;
+Ozone 11's modules (the EQ's shelves, Dynamics, the Maximizer, the
+Vintage Compressor), a rack of ours; LuxeVerb a placeholder until FL
+can render;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place
