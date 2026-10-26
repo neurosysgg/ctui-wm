@@ -1927,8 +1927,14 @@ there (20-22 kHz +14.4 -> +8.1 dB). Oversampling in daw.saturator is
 the user's call. project H's through Ozone 11's Dynamics on the
 Side and the Maximizer after it (left as found). FL's mixer EQ (the
 inserts' own three bands, "left out" in every project) built in
-ctui-daw (session 83, uncommitted): small (project D 0.974, project H
-0.988).
+ctui-daw (session 83): small (project D 0.974, project H 0.988). Then,
+the user's call, the Distortion's oversampling built: c-µdsp's fx/os
+(hiir's polyphase halfbands, 4x) and fx/sos (a fixed biquad cascade),
+daw.saturator's "oversampling" (off / 4x / Kilohearts: its filters
+fitted to the plugin's impulse response, -52 dB; latency 14), the
+import setting it: against the plugin driven -14 -> -23..-30 dB; the
+renders at 20 kHz project C +9.4 -> +5.9 dB, project E +4.6 -> -1.5 (ctui-daw
+session 84).
 
 Session 289 (2026-10-26): ctui-daw's notes/render-tests.md "Found on the way: FL's
 mute bit" -- the render tests' first item, Kontakt 8. The user's

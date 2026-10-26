@@ -574,9 +574,9 @@ seven renders closer. Open: project C's muted bass (ctui-daw's notes/render-test
 the user's call.
 Session 290 (the user away): the top end (ctui-daw's notes/render-tests.md "The
 top end, looked into"): above 16 kHz mostly kHs Distortion's
-oversampling wall, which our saturator lacks -- building oversampling
-into it is the user's call; FL's mixer EQ built in ctui-daw
-(uncommitted until the user asks).
+oversampling wall -- built (daw.saturator's Kilohearts oversampling,
+c-µdsp's fx/os and fx/sos); FL's mixer EQ built. Left there: the
+true peaks, project A above 16 kHz, the four darker at 5-12 kHz.
 **Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
 leftovers there (the Maximizer's: a detector per band, Character and
 Transient Shaping); LuxeVerb a placeholder until FL can render;
