@@ -550,10 +550,10 @@ Session 286: Carve EQ (a graphic EQ of our own, `daw.graphiceq`: 31
 matched bells, their gains solved; 0.003 dB off) and Ozone 11 Imager
 (`daw.imager`, linear phase as Ozone's: 0.16 dB off) -- all of the
 relevant corpus' ours; Ozone 11 a rack of ours, its EQs EQ Eights
-(0.042 dB off), its dynamics modules kept placeholders.
+(0.042 dB off), and its Dynamics a device of ours (`daw.mbdynamics`,
+mid / side; the chain 0.13 dB off).
 **Next** (the user's order): notes/vst-replace.md "Next" item 3 --
-Ozone 11's dynamics modules (Dynamics -- its type 2 crossover's
-bands first --, the Maximizer, the Vintage Compressor) measured into our
+Ozone 11's Maximizer (IRC III) and Vintage Compressor measured into our
 rack; LuxeVerb a placeholder until FL can render;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For

@@ -1947,7 +1947,19 @@ design -- each low pass a bilinear second-order Butterworth run forward
 and backward (0.001-0.04 dB), so c-µdsp's udsp_xover_fir now samples
 that, not the analog law (3944bdc; the Imager's score unchanged, its
 side's 0.45 dB its stereoize's low-frequency leak); its compressor's
-static curve no textbook soft knee -- the next study.
+static curve no textbook soft knee -- the next study. Then the
+Dynamics measured and built ("Ozone 11's Dynamics, measured and built";
+the user's call: a device of its own in a mid / side rack, as the EQs):
+its gain computer on DC (a quadratic knee 1.48 x the knob wide, the
+"Lim" stage a second knee), its timing on steps, sines, music and noise
+through one band at a time (the others truly neutral only at Comp and
+Lim ratio 1) -- the peak over a ~5 ms window and held, the reduction
+smoothed in dB, the Lim stage smoothed apart with a tail; the window
+was the last piece (music and noise 0.3-0.8 dB under-compressed
+without it). Built c-µdsp's UDSP_COMP appendices (second knee with its
+own smoother and tail, post one-pole, hold, a buffer-free window),
+ctui-daw's daw.mbdynamics and the import: the chain ours 0.13 dB off
+(mid 0.08, side 0.48; the dry 2.25), the Dynamics' level within 0.02 dB.
 
 Session 285 (2026-10-25): ctui-daw's notes/vst-replace.md "The vocoder" -- the
 bespoke vocoder, ctui-daw's session 78. The user's calls: Ableton's
