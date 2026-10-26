@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 288 (2026-10-26): ctui-daw's notes/vst-replace.md "Where the free-running
+LFOTools' notes come from" -- the last open item of its "Next". The
+relevant corpus (262 projects) imported again: of the whole corpus' 144
+retriggered LFOTools with no MIDI Out channel on their port, 4 are left
+in 3 projects. None is missing notes: two are autosaves of "break
+shit!" from before its `[Port 1] KICK SIDECHAIN` MIDI Out channel was
+added (the saved project imports them retriggered), the third project
+has no MIDI Out at all and no wrapper sends MIDI out (record 1's
+second int -1 everywhere). FL runs them free too: the import's
+behaviour and its report stay. Then the Kilohearts leftovers ("The
+Kilohearts leftovers", ctui-daw's session 81), each measured through
+vst3host: the Delay's pan on its lines' inputs (sqrt 2 x equal power,
+by the side a line is heard on; daw.delay's "pan law") and a division
+we lack as ms at the song's starting tempo (the state's ms was stale);
+the Filter's band pass peaking at its Q (RBJ's constant skirt: EQ
+Eight's output); the Limiter's release toward the input's level, not
+the ceiling, its attack a smoothstep over 2 ms (c-µdsp's
+UDSP_LIMITER_LEVEL, daw.limiter's "release law": 1.79 -> 0.016 dB at
++20 dB, 5.55 -> 0.010 at a 100 ms release). The Distortion's droop
+looked at and left: a minimum-phase IIR no standard family fits.
+
 Session 287 (2026-10-26): ctui-daw's notes/vst-replace.md "Ozone 11's Maximizer,
 first look" and "Ozone 11's Vintage Compressor, measured and built" --
 ctui-daw's session 80. The Maximizer first: one setup corpus-wide, its

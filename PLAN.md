@@ -558,6 +558,12 @@ detector, measured; 0.10 dB at +6 dB) and its Maximizer
 (`daw.maximizer`: IRC IV as a fitted model -- a per-channel lookahead
 limiter weighted by band, a soft clip; 0.93 dB off on songs) -- all 243
 Ozone 11s wholly ours.
+Session 288: the LFOTools running free with no MIDI Out on their port:
+4 in the relevant corpus, none missing notes (autosaves from before a
+MIDI Out channel was added; a project with none) -- FL runs them free
+too, nothing to build. Then the Kilohearts leftovers: the Delay's pan and
+divisions, the Filter's band pass, the Limiter's release law (0.016 dB
+at +20, was 1.79); the Distortion's droop left.
 **Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
 leftovers there (the Maximizer's: a detector per band, Character and
 Transient Shaping); LuxeVerb a placeholder until FL can render;
