@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 290 (2026-10-26, the user away): ctui-daw's notes/render-tests.md "The
+top end, looked into" -- the render tests' fourth item. With the mute
+bit fixed the brightness isn't common: project H +5..7 dB from 8
+kHz, project C / project A / project E only above ~16 kHz, four darker at 5-12
+kHz. Above 16 kHz it's mostly **kHs Distortion's oversampling**: its
+filters a wall on the whole output (-6.6 dB at 20 kHz, -31 at 22,
+measured through vst3host), ours without; in all eight projects;
+project C's SNARE bus through one carries nearly all of our energy above
+17 kHz, its stem filtered by the plugin's response halving the excess
+there (20-22 kHz +14.4 -> +8.1 dB). Oversampling in daw.saturator is
+the user's call. project H's through Ozone 11's Dynamics on the
+Side and the Maximizer after it (left as found). FL's mixer EQ (the
+inserts' own three bands, "left out" in every project) built in
+ctui-daw (session 83, uncommitted): small (project D 0.974, project H
+0.988).
+
 Session 289 (2026-10-26): ctui-daw's notes/render-tests.md "Found on the way: FL's
 mute bit" -- the render tests' first item, Kontakt 8. The user's
 "Kontakt is frozen" is FL's Consolidate (FL has no freeze): the part

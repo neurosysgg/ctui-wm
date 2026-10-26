@@ -572,6 +572,11 @@ Session 289: Kontakt's "freezes" are FL's Consolidate; FL's mute bit
 read right (0x2000): consolidated parts no longer play twice, five of
 seven renders closer. Open: project C's muted bass (ctui-daw's notes/render-tests.md),
 the user's call.
+Session 290 (the user away): the top end (ctui-daw's notes/render-tests.md "The
+top end, looked into"): above 16 kHz mostly kHs Distortion's
+oversampling wall, which our saturator lacks -- building oversampling
+into it is the user's call; FL's mixer EQ built in ctui-daw
+(uncommitted until the user asks).
 **Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
 leftovers there (the Maximizer's: a detector per band, Character and
 Transient Shaping); LuxeVerb a placeholder until FL can render;
