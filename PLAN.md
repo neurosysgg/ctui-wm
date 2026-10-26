@@ -549,12 +549,12 @@ Vocodex's extras; c-µdsp's band-pass bank), and FL's Vocodex onto it
 Session 286: Carve EQ (a graphic EQ of our own, `daw.graphiceq`: 31
 matched bells, their gains solved; 0.003 dB off) and Ozone 11 Imager
 (`daw.imager`, linear phase as Ozone's: 0.16 dB off) -- all of the
-relevant corpus' ours; Ozone 11 begun (its chain and template read, its
-EQ's bell measured: c-µdsp's matched bell).
+relevant corpus' ours; Ozone 11 a rack of ours, its EQs EQ Eights
+(0.042 dB off), its dynamics modules kept placeholders.
 **Next** (the user's order): notes/vst-replace.md "Next" item 3 --
-Ozone 11's modules (the EQ's shelves, Dynamics, the Maximizer, the
-Vintage Compressor), a rack of ours; LuxeVerb a placeholder until FL
-can render;
+Ozone 11's dynamics modules (Dynamics -- its type 2 crossover's
+bands first --, the Maximizer, the Vintage Compressor) measured into our
+rack; LuxeVerb a placeholder until FL can render;
 the VM project as late as possible (ctui-daw's notes/flp.md lists what it pins),
 unless the user picks otherwise (ctui-daw's notes/daw-threads.md's leftovers, v2 later). For
 later, the user's call made: the modulators' seed from the rack's place

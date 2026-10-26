@@ -1938,7 +1938,16 @@ Maximizer, Post EQ, Vintage Compressor; every module mid/side), the
 EQ's shapes probed: its bell = c-µdsp's matched bell to 0.002-0.03 dB,
 its shelves RBJ's analog one (Q a law of its own) and a first-order one
 -- c-µdsp's matched shelves and first-order shapes built (udsp_eq_matched
-for any analog prototype), EQ Eight sixteen shapes.
+for any analog prototype), EQ Eight sixteen shapes; the cuts' order
+found to be set by their Q. The Ozone 11 import (flp_ozone.c): a rack of
+its modules, its EQs EQ Eights (mid / side racks), the rest placeholders
+-- 0.042 dB off with the dynamics bypassed, all 243 ours. Its Dynamics
+looked at: one setup corpus-wide; its type 2 crossover the Imager's
+design -- each low pass a bilinear second-order Butterworth run forward
+and backward (0.001-0.04 dB), so c-µdsp's udsp_xover_fir now samples
+that, not the analog law (3944bdc; the Imager's score unchanged, its
+side's 0.45 dB its stereoize's low-frequency leak); its compressor's
+static curve no textbook soft knee -- the next study.
 
 Session 285 (2026-10-25): ctui-daw's notes/vst-replace.md "The vocoder" -- the
 bespoke vocoder, ctui-daw's session 78. The user's calls: Ableton's
