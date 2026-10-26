@@ -568,6 +568,10 @@ at +20, was 1.79); the Distortion's droop left. Then the render tests
 start values (216) fixed; its "What it says to do next" the candidates
 (Kontakt 8, Serum's memory and critical path, the master's automation,
 the bright top octave, Patcher) -- the user's pick.
+Session 289: Kontakt's "freezes" are FL's Consolidate; FL's mute bit
+read right (0x2000): consolidated parts no longer play twice, five of
+seven renders closer. Open: project C's muted bass (ctui-daw's notes/render-tests.md),
+the user's call.
 **Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
 leftovers there (the Maximizer's: a detector per band, Character and
 Transient Shaping); LuxeVerb a placeholder until FL can render;

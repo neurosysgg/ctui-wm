@@ -1914,6 +1914,23 @@ Estimate: a session each.
 
 ## Session log
 
+Session 289 (2026-10-26): ctui-daw's notes/render-tests.md "Found on the way: FL's
+mute bit" -- the render tests' first item, Kontakt 8. The user's
+"Kontakt is frozen" is FL's Consolidate (FL has no freeze): the part
+rendered to `NAME (consolidated).wav` on a `[C] NAME` track beside the
+MIDI, the MIDI's playlist items muted -- with flag 0x2000, where the
+import read 0x1000 (on clips that play: project B's whispers). 0x2000 is on
+1,393 items of the eight projects, all but 100 with an unmuted audio
+clip overlapping them nearby; in the relevant corpus 8,144 of ~41,000,
+0x1000 on 307. The renders had played every consolidated part twice
+(Serum doubled by its own render; Kontakt silent under its) and left
+project B's whispers out. Fixed in ctui-daw (FLP_ITEM_MUTED 0x2000, flp_test);
+re-rendered: closer in five of seven (project D 0.959 -> 0.971, project E 0.811
+-> 0.892, project F 0.879 -> 0.910), renders up to 4x faster; project C 0.964
+-> 0.955 -- its own muted bass MIDI with no render beside it, the
+user's call later. ctui-daw's notes/flp.md's item layout corrected. ctui-daw
+session 82.
+
 Session 288 (2026-10-26): ctui-daw's notes/vst-replace.md "Where the free-running
 LFOTools' notes come from" -- the last open item of its "Next". The
 relevant corpus (262 projects) imported again: of the whole corpus' 144
