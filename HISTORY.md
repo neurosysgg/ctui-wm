@@ -1939,6 +1939,15 @@ true peaks: no common wall in the exports, our shapes above 16 kHz
 theirs within a few dB; project A's tilt from 12 kHz up left (its
 consolidated snare, FL's own render); the peaks within ~0.5 dB but two
 (project A's top; project G's FL Limiter in compressor mode, undecoded).
+Then Kilohearts' Bitcrush (ctui-daw's notes/render-tests.md "Kilohearts'
+Bitcrush"), measured through vst3host and built as ctui-daw's
+daw.bitcrush (session 85): an alias-free hold, the steps, quantize and
+dither as the plugin's, its one elliptic-like filter fitted (as the ADC
+at the rate, at 44.1 kHz's scale on the input and output) and mapped
+matched, the hold's steps a BLEP at 4x; within 1 dB of the plugin per
+band at the corpus' settings. Not what darkens project F and project B (the same
+with it). A ctui-daw binary copied away from its build renders without
+its plugin host, silently (noted).
 
 Session 289 (2026-10-26): ctui-daw's notes/render-tests.md "Found on the way: FL's
 mute bit" -- the render tests' first item, Kontakt 8. The user's
