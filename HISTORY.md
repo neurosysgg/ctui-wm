@@ -1934,7 +1934,11 @@ daw.saturator's "oversampling" (off / 4x / Kilohearts: its filters
 fitted to the plugin's impulse response, -52 dB; latency 14), the
 import setting it: against the plugin driven -14 -> -23..-30 dB; the
 renders at 20 kHz project C +9.4 -> +5.9 dB, project E +4.6 -> -1.5 (ctui-daw
-session 84).
+session 84). Then (the user away again) what's left up there and the
+true peaks: no common wall in the exports, our shapes above 16 kHz
+theirs within a few dB; project A's tilt from 12 kHz up left (its
+consolidated snare, FL's own render); the peaks within ~0.5 dB but two
+(project A's top; project G's FL Limiter in compressor mode, undecoded).
 
 Session 289 (2026-10-26): ctui-daw's notes/render-tests.md "Found on the way: FL's
 mute bit" -- the render tests' first item, Kontakt 8. The user's

@@ -575,8 +575,10 @@ the user's call.
 Session 290 (the user away): the top end (ctui-daw's notes/render-tests.md "The
 top end, looked into"): above 16 kHz mostly kHs Distortion's
 oversampling wall -- built (daw.saturator's Kilohearts oversampling,
-c-µdsp's fx/os and fx/sos); FL's mixer EQ built. Left there: the
-true peaks, project A above 16 kHz, the four darker at 5-12 kHz.
+c-µdsp's fx/os and fx/sos); FL's mixer EQ built; the true peaks
+looked at (within ~0.5 dB but two). Left there: the four darker at
+5-12 kHz (their silent placeholders -- kHs Bitcrush, Trash, Dirt,
+Vinyl -- the likely part; Bitcrush is measurable through vst3host).
 **Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
 leftovers there (the Maximizer's: a detector per band, Character and
 Transient Shaping); LuxeVerb a placeholder until FL can render;
