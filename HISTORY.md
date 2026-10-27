@@ -1914,6 +1914,25 @@ Estimate: a session each.
 
 ## Session log
 
+Session 291 (2026-10-26): ctui-daw's notes/render-tests.md "The real plugins
+beside ours" -- the user's idea, pieces of the projects rebuilt through
+our bridge for tighter comparisons than whole songs. Built in ctui-daw
+(session 86): **Windows VST3s through the bridge under wine** (the
+helper built with mingw as ctui-daw-vst3.exe; pipes for the wakes where
+wine traps a futex; the DAW's descriptors opened as
+Z:\proc\<pid>\fd\N, since wine's server opens a program's files;
+bridge_test's cases on the Windows test plugin, `make test-wine`) and
+`ctui-daw import --keep-plugins` (the Kilohearts and iZotope VST3s as
+themselves). project B rendered both ways, stem against stem: every track
+without a replacement bit-identical; the master -6.8 dB residual, nearly
+all one bus, its Multipass (-1.35 dB, 250-500 Hz -5.4); a batch
+swapping one device at a time against the real render (Dispersers -47,
+Imager 2 exact, ...). Found on the way and fixed: a send delayed its
+own track to a later return (every track after project B's SNARE 1600+ frames
+late; a group's output hung on unrelated tracks). The VM's disk mounted
+(a mounted drive): Vinyl, Dirt, Flair, Phasis,
+Ozone 12, Kontakt 8 there, not installed yet.
+
 Session 290 (2026-10-26, the user away): ctui-daw's notes/render-tests.md "The
 top end, looked into" -- the render tests' fourth item. With the mute
 bit fixed the brightness isn't common: project H +5..7 dB from 8

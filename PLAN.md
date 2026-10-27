@@ -580,6 +580,14 @@ looked at (within ~0.5 dB but two). Left there: the four darker at
 5-12 kHz (Bitcrush built and ruled out; left: Trash and Vinyl --
 iZotope's, measurable under the winhost if installed --, Dirt, FL's
 Effector).
+Session 291: the real plugins beside ours (ctui-daw's notes/render-tests.md):
+Windows VST3s through ctui-daw's bridge under wine, `import
+--keep-plugins`, per-stem and one-device-at-a-time comparisons (project B:
+Multipass the one that's off); a send's latency bug fixed. Open there:
+the batch over the other seven projects, the VM's other plugins
+installed into the prefix, Multipass's LFO routes, iZotope's renders
+under wine not the same twice (a late latency?), whether a rack's
+modulators follow their input's lateness (the user's call).
 **Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
 leftovers there (the Maximizer's: a detector per band, Character and
 Transient Shaping); LuxeVerb a placeholder until FL can render;

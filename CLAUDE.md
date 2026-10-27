@@ -101,7 +101,9 @@ phase -- in 286, Ozone 11 begun: its EQs and Dynamics -- daw.mbdynamics
 daw.maximizer, IRC IV as a fitted model -- in 287),
 `render-tests.md` the user's own projects rendered through ctui-daw
 against their exports (what came across, realtime %, CPU, the plan's
-threads, memory; FL's start values fixed on the way; session 288),
+threads, memory; FL's start values fixed on the way; session 288; the
+real plugins beside ours through ctui-daw's bridge under wine, stem
+against stem and a device at a time, session 291),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
