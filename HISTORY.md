@@ -1931,7 +1931,13 @@ Snap Heap -0.4 -> -21.3 dB; project H's SNAREs +0.7 / -0.3 -> -3.5 /
 before it, so in context a track's devices upstream of one only measure
 with it bypassed on both sides (the SNARE's first Transient Shaper
 -10.6 dB the next). Two more Snap Heap quirks noted (an all-muted pair
-after a playing pair is silent; a switched-off snap-in still colours).
+after a playing pair is silent; a switched-off snap-in still colours). Later: the
+Transient Shaper's followers refitted on audio -- fitted on DC only
+before, they let 3-5 dB bumps on a tone fire onsets the plugin ignores;
+refitted on DC steps, tones and the snare at once (the level's fall
+0.07 -> 0.44 ms, the slow follower and the pump retuned): the SNARE's
+first one in context -10.6 -> -19.1 dB, project D's KICK, project E's inserts,
+project G's SNARE closer.
 
 Session 292 (2026-10-27): ctui-daw's notes/render-tests.md "The real side, made
 right" -- the real-plugin comparisons over all eight projects, and the

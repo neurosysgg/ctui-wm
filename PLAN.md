@@ -595,8 +595,9 @@ Session 293: the nested Snap Heap (ctui-daw's notes/render-tests.md "The nested
 Snap Heap"): a Multipass's dry its crossover's sum, Kilohearts' 3-Band
 EQ as two shelves, every Kilohearts knob range measured (project H's
 SNAREs -3.5 / -4.0, project D -14.6, project G's BASSES WET LAYER -15.3).
-Open there: project H's first SNARE Transient Shaper (-10.6 dB in
-context), the snare's Convolver lanes (-20.9), Multipass's snap-ins and
+Then the Transient Shaper's followers refitted on audio (DC alone had
+let small bumps on tones count as onsets): the SNARE's first one in
+context -10.6 -> -19.1 dB. Open there: the snare's Convolver lanes (-20.9), Multipass's snap-ins and
 LFO routes, the Pitch Shifter's level, Ozone 11 on project G; devbatch
 to bypass a Pitch Shifter after the device; Snap Heap's mutes (passing
 through, an all-muted pair after a playing one silent) once an import
