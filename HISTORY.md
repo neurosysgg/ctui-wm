@@ -1937,7 +1937,12 @@ before, they let 3-5 dB bumps on a tone fire onsets the plugin ignores;
 refitted on DC steps, tones and the snare at once (the level's fall
 0.07 -> 0.44 ms, the slow follower and the pump retuned): the SNARE's
 first one in context -10.6 -> -19.1 dB, project D's KICK, project E's inserts,
-project G's SNARE closer.
+project G's SNARE closer. Last: project G's FILL BASS (the worst
+tracks left, the same Serum 2 on both sides) bisected to the plan's
+latency -- the render's blocks had moved with it, and Serum 2's sound
+with its blocks; the render's blocks now on the song's own grid
+(ctui-daw): every Serum 2 track bit-identical, project G -6.3 -> -19.3
+dB, project A -13.6 -> -23.0.
 
 Session 292 (2026-10-27): ctui-daw's notes/render-tests.md "The real side, made
 right" -- the real-plugin comparisons over all eight projects, and the

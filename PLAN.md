@@ -597,7 +597,12 @@ EQ as two shelves, every Kilohearts knob range measured (project H's
 SNAREs -3.5 / -4.0, project D -14.6, project G's BASSES WET LAYER -15.3).
 Then the Transient Shaper's followers refitted on audio (DC alone had
 let small bumps on tones count as onsets): the SNARE's first one in
-context -10.6 -> -19.1 dB. Open there: the snare's Convolver lanes (-20.9), Multipass's snap-ins and
+context -10.6 -> -19.1 dB. Then the render's blocks on the song's grid
+(a plan's latency had moved every block: Serum 2's sound with them):
+every Serum 2 track bit-identical, project G -6.3 -> -19.3, project A
+-13.6 -> -23.0. Open there: project H's and project D's SNAREs and
+PERCUSSIONS (behind the Pitch Shifter), project A's CHOPS CONS, project F's
+[C] VOX and Serum 2 #3, the snare's Convolver lanes (-20.9), Multipass's snap-ins and
 LFO routes, the Pitch Shifter's level, Ozone 11 on project G; devbatch
 to bypass a Pitch Shifter after the device; Snap Heap's mutes (passing
 through, an all-muted pair after a playing one silent) once an import
