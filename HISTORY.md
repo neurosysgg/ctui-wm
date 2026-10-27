@@ -1914,6 +1914,25 @@ Estimate: a session each.
 
 ## Session log
 
+Session 293 (2026-10-27): ctui-daw's notes/render-tests.md "The nested Snap Heap:
+Multipass's dry, the 3-Band EQ, the knobs" -- project H's snare Snap
+Heap's third lane (a Snap Heap of seven lanes, two Multipasses, eight
+macros) taken apart against the real one, what was off measured through
+the plugins (ctui-daw session 89): **a Multipass's dry is its
+crossover's sum**, not its input (a rack's `"dry": "bands"`, set on
+every Multipass); **Kilohearts' 3-Band EQ is two RBJ shelves at Q 0.6**
+with the mid a gain over them, not Ableton's crossover (daw.eq3's
+"shelves" shape, -98 .. -138 dB on the plugin's impulses); **every
+Kilohearts knob range** a macro moves measured from the plugins' own
+texts (Gain, Filter, Delay, Reverb, 3-Band EQ were off). The snare's
+Snap Heap -0.4 -> -21.3 dB; project H's SNAREs +0.7 / -0.3 -> -3.5 /
+-4.0, project D's master -13.5 -> -14.6, project G's BASSES WET LAYER -3.5
+-> -15.3. Found: a kHs Pitch Shifter decorrelates whatever changes
+before it, so in context a track's devices upstream of one only measure
+with it bypassed on both sides (the SNARE's first Transient Shaper
+-10.6 dB the next). Two more Snap Heap quirks noted (an all-muted pair
+after a playing pair is silent; a switched-off snap-in still colours).
+
 Session 292 (2026-10-27): ctui-daw's notes/render-tests.md "The real side, made
 right" -- the real-plugin comparisons over all eight projects, and the
 reference itself fixed four times over in ctui-daw's plugin host

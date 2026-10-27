@@ -590,10 +590,17 @@ or says later compensated, the wine helper a message loop (Kilohearts'
 Convolver had no impulse); a rack's modulators follow their input's
 lateness; the batch over all eight (masters -6.1 .. -22.1 dB); then
 kHs Convolver and Frequency Shifter fitted to the plugin (project H
--7.7, project D -13.5). Open there: the nested Snap Heap of Multipasses on
-project H's snare (macro-driven mixes), Multipass's snap-ins and LFO
-routes, the Pitch Shifter's level, Ozone 11 on project G; Snap Heap's
-mutes (passing through) once an import mutes.
+-7.7, project D -13.5).
+Session 293: the nested Snap Heap (ctui-daw's notes/render-tests.md "The nested
+Snap Heap"): a Multipass's dry its crossover's sum, Kilohearts' 3-Band
+EQ as two shelves, every Kilohearts knob range measured (project H's
+SNAREs -3.5 / -4.0, project D -14.6, project G's BASSES WET LAYER -15.3).
+Open there: project H's first SNARE Transient Shaper (-10.6 dB in
+context), the snare's Convolver lanes (-20.9), Multipass's snap-ins and
+LFO routes, the Pitch Shifter's level, Ozone 11 on project G; devbatch
+to bypass a Pitch Shifter after the device; Snap Heap's mutes (passing
+through, an all-muted pair after a playing one silent) once an import
+mutes.
 **Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
 leftovers there (the Maximizer's: a detector per band, Character and
 Transient Shaping); LuxeVerb a placeholder until FL can render;
