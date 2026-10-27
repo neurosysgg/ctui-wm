@@ -582,12 +582,16 @@ iZotope's, measurable under the winhost if installed --, Dirt, FL's
 Effector).
 Session 291: the real plugins beside ours (ctui-daw's notes/render-tests.md):
 Windows VST3s through ctui-daw's bridge under wine, `import
---keep-plugins`, per-stem and one-device-at-a-time comparisons (project B:
-Multipass the one that's off); a send's latency bug fixed. Open there:
-the batch over the other seven projects, the VM's other plugins
-installed into the prefix, Multipass's LFO routes, iZotope's renders
-under wine not the same twice (a late latency?), whether a rack's
-modulators follow their input's lateness (the user's call).
+--keep-plugins`, per-stem and one-device-at-a-time comparisons; a
+send's latency bug fixed.
+Session 292: the real side made right (ctui-daw's notes/render-tests.md "The real
+side, made right"): Multipass loads (64 buses), latencies a state moves
+or says later compensated, the wine helper a message loop (Kilohearts'
+Convolver had no impulse); a rack's modulators follow their input's
+lateness; the batch over all eight (masters -6.1 .. -22.1 dB). Open
+there: Snap Heap on the snares (+1..4 dB), Multipass's snap-ins and LFO
+routes, the Convolver's tone, the Pitch Shifter's level, Ozone 11 on
+project G.
 **Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
 leftovers there (the Maximizer's: a detector per band, Character and
 Transient Shaping); LuxeVerb a placeholder until FL can render;

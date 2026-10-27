@@ -1914,6 +1914,30 @@ Estimate: a session each.
 
 ## Session log
 
+Session 292 (2026-10-27): ctui-daw's notes/render-tests.md "The real side, made
+right" -- the real-plugin comparisons over all eight projects, and the
+reference itself fixed four times over in ctui-daw's plugin host
+(session 87): **Multipass had never loaded** (6 output buses, the
+helper took 4 and played a failed plugin through, silently: session
+291's Multipass figures were ours against nothing) -- now 64 buses and
+a failure printed; measured once loaded, Multipass is our IIR LR4
+crossover behind a pure 784-frame delay (its latency; a linear-phase
+split built first from its magnitudes stays as a rack option), and a
+banded split's latency was missing from the plan. **Latencies a state
+moves** (Multipass, Snap Heap, kHs Pitch Shifter, Phase Plant) read
+before set_state's reply, Ozone's restarts no longer racing the
+render; **a latency said later** (Serum 2, from its run loop) waited
+for 50 ms offline; **under wine the helper's main thread a message
+loop** (Kilohearts load a state's sample from a posted message: the
+real Convolver had played without its impulse, vst3host's measurements
+too). Also built: a rack's modulators follow their input's lateness
+(the user's call). The VM's Ozone 12, Ozone 11 Equalizer and Vinyl
+installed into the winhost prefix. Masters now -6.1 (project H) ..
+-22.1 dB (project B; -6.8 in 291); project H's hihat, "1247 frames late,
+-5 dB", is 3 frames and -0.8 dB; the snares' lags gone. Off now, ours:
+Snap Heap on the snares, Multipass's snap-ins and LFO routes, the
+Convolver's tone, the Pitch Shifter's level, Ozone 11 on project G.
+
 Session 291 (2026-10-26): ctui-daw's notes/render-tests.md "The real plugins
 beside ours" -- the user's idea, pieces of the projects rebuilt through
 our bridge for tighter comparisons than whole songs. Built in ctui-daw
