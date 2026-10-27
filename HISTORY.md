@@ -1945,7 +1945,14 @@ with its blocks; the render's blocks now on the song's own grid
 dB, project A -13.6 -> -23.0. Then the kHs Pitch Shifter's dry / wet found equal-power
 (ours had been 1.4 dB under), built. And the Frequency Shifter's low cut found to
 go with the shift (none shifting up): project H's hihat's lows the
-plugin's; its residual the shifters' Hilbert phase, left.
+plugin's; its residual the shifters' Hilbert phase, left. project F's tops floors
+(the Ensemble's random wander, the Pitch Shifter's grains); project A's
+CHOPS CONS a stem bug in ctui-daw -- a stem's fader gain went on after
+its alignment delay, so moves came early by the latency past the track
+(the real pre master's 0.42 s) -- fixed. Where it stands: ours as close to FL's
+exports as the real plugins rendered in ctui-daw are (correlation and
+octave balance alike in all eight); masters -7.9 .. -23.0 dB against the
+real-plugin render, -17.2 .. -23.0 with the floor devices bypassed.
 
 Session 292 (2026-10-27): ctui-daw's notes/render-tests.md "The real side, made
 right" -- the real-plugin comparisons over all eight projects, and the

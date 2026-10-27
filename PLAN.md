@@ -602,7 +602,12 @@ context -10.6 -> -19.1 dB. Then the render's blocks on the song's grid
 every Serum 2 track bit-identical, project G -6.3 -> -19.3, project A
 -13.6 -> -23.0. The Pitch Shifter's blend equal-power (its level the
 plugin's); the Frequency Shifter's low cut going with the shift (the
-hihat's lows). Open there: project H's and project D's SNAREs (the
+hihat's lows); a stem's fader moves early under a late bus fixed (who
+are u's CHOPS CONS). Where it stands (ctui-daw's notes/render-tests.md "Where it
+stands"): ours as close to FL's exports as the real plugins in ctui-daw;
+the masters -7.9 .. -23.0 dB against the real-plugin render, -17.2 ..
+-23.0 with the floor devices out; next is listening (the user's call).
+Open there: project H's and project D's SNAREs (the
 Convolver on very short slices, +0.7 dB), the shifters' phase floors
 (the Frequency Shifter's Hilbert pair, the Pitch Shifter's grains), project A's CHOPS CONS, project F's
 [C] VOX and Serum 2 #3, the snare's Convolver lanes (-20.9), Multipass's snap-ins and
