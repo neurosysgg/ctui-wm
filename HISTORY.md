@@ -1943,7 +1943,9 @@ latency -- the render's blocks had moved with it, and Serum 2's sound
 with its blocks; the render's blocks now on the song's own grid
 (ctui-daw): every Serum 2 track bit-identical, project G -6.3 -> -19.3
 dB, project A -13.6 -> -23.0. Then the kHs Pitch Shifter's dry / wet found equal-power
-(ours had been 1.4 dB under), built.
+(ours had been 1.4 dB under), built. And the Frequency Shifter's low cut found to
+go with the shift (none shifting up): project H's hihat's lows the
+plugin's; its residual the shifters' Hilbert phase, left.
 
 Session 292 (2026-10-27): ctui-daw's notes/render-tests.md "The real side, made
 right" -- the real-plugin comparisons over all eight projects, and the

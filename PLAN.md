@@ -601,8 +601,10 @@ context -10.6 -> -19.1 dB. Then the render's blocks on the song's grid
 (a plan's latency had moved every block: Serum 2's sound with them):
 every Serum 2 track bit-identical, project G -6.3 -> -19.3, project A
 -13.6 -> -23.0. The Pitch Shifter's blend equal-power (its level the
-plugin's). Open there: project H's and project D's SNAREs (the Convolver
-on very short slices, +0.7 dB) and PERCUSSIONS, project A's CHOPS CONS, project F's
+plugin's); the Frequency Shifter's low cut going with the shift (the
+hihat's lows). Open there: project H's and project D's SNAREs (the
+Convolver on very short slices, +0.7 dB), the shifters' phase floors
+(the Frequency Shifter's Hilbert pair, the Pitch Shifter's grains), project A's CHOPS CONS, project F's
 [C] VOX and Serum 2 #3, the snare's Convolver lanes (-20.9), Multipass's snap-ins and
 LFO routes, the Pitch Shifter's level, Ozone 11 on project G; devbatch
 to bypass a Pitch Shifter after the device; Snap Heap's mutes (passing
