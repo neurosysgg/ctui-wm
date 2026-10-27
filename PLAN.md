@@ -588,10 +588,12 @@ Session 292: the real side made right (ctui-daw's notes/render-tests.md "The rea
 side, made right"): Multipass loads (64 buses), latencies a state moves
 or says later compensated, the wine helper a message loop (Kilohearts'
 Convolver had no impulse); a rack's modulators follow their input's
-lateness; the batch over all eight (masters -6.1 .. -22.1 dB). Open
-there: Snap Heap on the snares (+1..4 dB), Multipass's snap-ins and LFO
-routes, the Convolver's tone, the Pitch Shifter's level, Ozone 11 on
-project G.
+lateness; the batch over all eight (masters -6.1 .. -22.1 dB); then
+kHs Convolver and Frequency Shifter fitted to the plugin (project H
+-7.7, project D -13.5). Open there: the nested Snap Heap of Multipasses on
+project H's snare (macro-driven mixes), Multipass's snap-ins and LFO
+routes, the Pitch Shifter's level, Ozone 11 on project G; Snap Heap's
+mutes (passing through) once an import mutes.
 **Next** (the user's order): ctui-daw's notes/vst-replace.md "Next" -- the
 leftovers there (the Maximizer's: a detector per band, Character and
 Transient Shaping); LuxeVerb a placeholder until FL can render;

@@ -1937,6 +1937,15 @@ installed into the winhost prefix. Masters now -6.1 (project H) ..
 -5 dB", is 3 frames and -0.8 dB; the snares' lags gone. Off now, ours:
 Snap Heap on the snares, Multipass's snap-ins and LFO routes, the
 Convolver's tone, the Pitch Shifter's level, Ozone 11 on project G.
+Then (the user away, "fit it closer") ctui-daw's notes/render-tests.md "Kilohearts'
+Convolver and Frequency Shifter, fitted": project H's snare Snap Heap
+taken apart lane by lane against the real one, the two devices off
+measured knob by knob (ctui-daw session 88) -- the Convolver's tone a
+4 dB/octave minimum-phase tilt outside the loop, its feedback loop 65
+frames past the predelay, its fades' curves each made up for on its
+own, its loudness (-3.5 dB, size^-0.32); the Frequency Shifter dropping
+what goes below 0 Hz, its low cut near 0. project H -6.1 -> -7.7 dB,
+project D -12.9 -> -13.5; the snares' levels and lags in.
 
 Session 291 (2026-10-26): ctui-daw's notes/render-tests.md "The real plugins
 beside ours" -- the user's idea, pieces of the projects rebuilt through
