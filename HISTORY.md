@@ -1914,6 +1914,29 @@ Estimate: a session each.
 
 ## Session log
 
+Session 298 (2026-10-28): **frozen tracks rebuilt** in ctui-daw (its
+session 94; ctui-daw's notes/render-tests.md "Frozen tracks rebuilt", ctui-daw's notes/flp.md
+"Patcher"). FL's Patcher read (nested records: nodes with their slot
+states and ports, cables with gains) into a rack of ours -- the cables
+at 0 and dead ends dropped, a chain per way through, the inner plugins
+through the existing makers; all three growl / post patches of the
+render-test projects come across (the user's hint: Trash, OTT, EQ 2
+inside). Ozone 11's Equalizer alone ("UZAZ") through the Ozone reader.
+`ctui-daw import --live`: FL's renders "NAME (consolidated)" paired with
+the muted MIDI under them by pattern or playlist-track name (time alone
+would wake the user's own muted parts), muted while the MIDI plays; the
+muted automation moving only those parts back; their inserts' effects,
+which the user switches off after consolidating (the render routes
+back through them), on again. `tools/frozen_census.py` lists the
+placeholders on those ways: Kontakt 8, Phasis and Flair (Native
+Instruments, not Kilohearts), SerumFX (Serum 1 FX, a VST2; Serum 2 FX
+refuses its state), LuxeVerb, LFOTool's other modes, Effector, Ozone's
+Clarity / Rebalance / Stabilizer. Trash plays under wine. Live against
+the exports: project B 0.941 (renders 0.959), project A 0.907, project D 0.832
+(its Kontakt parts silent), project F 0.868, project H 0.989: `--live`
+stays a choice; the default plays FL's renders. Next: NI under wine
+with the user (Native Access's login theirs), SerumFX.
+
 Session 297, later (2026-10-28): **playing ahead** in ctui-daw
 (ctui-daw's notes/daw-threads.md "a"; ctui-daw session 93). The user's question --
 buffer the output seconds ahead, thrown away on an edit? -- answered

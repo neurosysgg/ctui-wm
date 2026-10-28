@@ -341,25 +341,26 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session (the user's, after 297): the imported projects' frozen
-tracks rebuilt from scratch** -- above all the bass and drum chains
-(Serum 2 + elaborate FX), so a consolidated `[C] NAME` render isn't what
-plays. Playing ahead (297) confirmed working by the user.
-- **The remaining gaps, found first**: what still stands between a
-  track's source (its MIDI, its chain) and its render -- a census of
-  the placeholders on the chains that were consolidated.
-- **FL's Patcher** -- the major one: project B's bass chain (project B x4, project A
-  x2; 22 in 7 projects of the corpus; render-tests.md "What it says to
-  do next" 5, vst-replace.md's 4). Its state is a whole graph of FL
-  plugins (inner effects, instruments, routing), private (flp.md): a
-  rack of ours from it, its inner plugins through the existing makers
-  -- the format to be read first.
-- **Kontakt 8, Trash, etc. through the wine bridge**: whether
-  ctui-daw-vst3.exe under wine (the winhost prefix; Trash is there
-  already) can host NI's plugins, NI's authorization included (Native
-  Access). The authorization itself -- logging in, activating -- is the
-  user's to do (the memory's rule: never click licence buttons); the
-  prefix, installers and probes are ours.
+**Frozen tracks rebuilt from scratch** (the user's, after 297; session
+298 built the first three parts -- ctui-daw's notes/render-tests.md "Frozen tracks
+rebuilt", ctui-daw's notes/flp.md "Patcher"): FL's Patcher a rack of ours, Ozone
+11's Equalizer alone ours, `ctui-daw import --live` (consolidated parts
+from their MIDI: renders paired by name, automation and the inserts'
+switched-off effects back), `tools/frozen_census.py` (the gaps on their
+way). `--live` stays a choice until the gaps close; what's left, by
+weight:
+- **Native Instruments under wine**: Kontakt 8 (project D's, project F's, who are
+  u's rebuilt strings / horns / arps: silent), and Phasis / Flair (NI's,
+  not Kilohearts': the growl Patchers). Native Access in the winhost
+  prefix, its login and activation the user's (never click licence
+  buttons) -- a session with the user at the screen.
+- **SerumFX** (Xfer's Serum 1 FX, a VST2: 2 in each growl Patcher, 16
+  in the corpus): Serum 2 FX refuses its state; a Serum 1 VST3 build in
+  the prefix (if the VM has one), else VST2 hosting in the bridge.
+- **Trash** (iZotope, in the prefix): plays under wine -- project B live with
+  it 0.941 against its exports (render-tests.md); nothing to build.
+- Then LuxeVerb (FL can't render: wait), LFOTool's other modes, Effector,
+  Ozone's Clarity / Rebalance / Stabilizer, Phase Plant, kHs Trance Gate.
 - Then a4b / a5 / a6 (daw-threads.md "a") and k6 (dsp-cache.md) as
   they come.
 
