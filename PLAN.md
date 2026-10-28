@@ -312,6 +312,8 @@ inline narrow-glyph fast path, the style by value: a putc frame 108 ->
 58 us, ctui-top's screens -18 % instructions (ctui 0f401b9). ctui-vms's
 startup measured, not worth a lazy libvirt. A ctui-mus visualiser
 recorded for flushbench (tools/mus_viz_record.py).
+Session 296: ctui-daw's cleanliness pass -- its sources in folders by
+what they are, every file over ~1100 lines split (ctui-daw 2eb6068).
 Session 295: muted clips, the FL import checked against FL's own file
 (Receive for extra routes and four more fixes), the Duck for LFOTool's
 ducks; c-µdsp's fx/onset.c (its 52740ce, vendored).

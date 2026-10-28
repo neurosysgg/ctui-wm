@@ -1914,6 +1914,18 @@ Estimate: a session each.
 
 ## Session log
 
+Session 296 (2026-10-28): a cleanliness pass over ctui-daw (its session
+92; the user's call: ctui-wm's rules re-run now that the grunt work is
+done). Sessions 90-91 committed first (ctui-daw 6a77b18, c-µdsp's onset
+52740ce). The tree into folders by what a file is (e0f3344: engine/
+plan, instruments, midifx, effects; import/ flp, khs, dawproject, sfz;
+io/plugins; ui/arrange; pure moves, includes rewritten from where they
+resolved), then every file over ~1100 lines split by concern by four
+helpers in worktrees, merged (main.c into src/cli/, project.c,
+khs_build.c, plan_build.c, engine.c, synth.c, fm.c, screen_internal.h,
+mod_view.c, roll_view.c; 0386a8b..a05d388). make check, screens against
+the pre-split revision, fuzz replay, winhost, bench hashes all the same.
+
 Session 295 (2026-10-28): the user's notes on the converted projects
 (ctui-daw session 91): **muted clips** kept (FL's muted items; `0`
 mutes one); **the FL import checked against FL's own file** --
