@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 297 (2026-10-28): ctui-daw's working set in the caches
+(ctui-daw's notes/dsp-cache.md; ctui-daw session 93). A web chat's notes on cache
+and AVX-512 design taken as outside advice and refined against the plan
+and c-µdsp: most of it there already (depth-first chains in place,
+copies at forks). Measured (ctui-daw b99ec93, dawbench's --census,
+--evict, --gap [--spin], --pin, the pool's work; blocks of the size
+asked again -- since session 89 `--block 256` had rendered 1024-frame
+blocks): a cold block +120-155 us at any size; live at 256 a cycle ~21 %
+slower than back to back, and perf (installed by the user) says mostly
+the clock waking from idle (4.58 -> 3.91 GHz), the data caches
+surviving. The buffers' stride padded: no change; a home thread per
+task (moves 86 -> 25 % on 8 threads): more work, slower; both reverted.
+The user's 35 projects: 0.1-99 MB of state, the convolver nearly all
+of it; project B's convolver does its long stage's multiply-add in one block
+every 4096 frames (p99 2.0 / worst 4.2 ms against 1.33 at 64 frames) --
+k6 proposed. Serum 2 (native, its helpers): ~4 % of a core an instance,
+L1 misses 13x ours, +38 % CPU with the L3 emptied every block.
+
 Session 296 (2026-10-28): a cleanliness pass over ctui-daw (its session
 92; the user's call: ctui-wm's rules re-run now that the grunt work is
 done). Sessions 90-91 committed first (ctui-daw 6a77b18, c-µdsp's onset

@@ -312,6 +312,16 @@ inline narrow-glyph fast path, the style by value: a putc frame 108 ->
 58 us, ctui-top's screens -18 % instructions (ctui 0f401b9). ctui-vms's
 startup measured, not worth a lazy libvirt. A ctui-mus visualiser
 recorded for flushbench (tools/mus_viz_record.py).
+Session 297: ctui-daw's caches (ctui-daw's notes/dsp-cache.md, from outside
+advice): k0-k2 measured with dawbench's new --census / --evict / --gap
+and perf (ctui-daw b99ec93) -- live the cost is the clock after idle
+more than the caches; the buffers' stride and a home per task measured
+no gain / a loss. The user's projects: convolvers up to 79 MB, and the
+long stage's whole multiply-add in one block every 4096 frames (project B:
+64-frame blocks past their deadline) -- **k6, the stages spread over
+their period, the user's call** (renders with a convolver move in their
+last bits). Later: the idle state / clock floor on the audio core
+(root's), k4-k5 (AVX-512) once the server is chosen.
 Session 296: ctui-daw's cleanliness pass -- its sources in folders by
 what they are, every file over ~1100 lines split (ctui-daw 2eb6068).
 Session 295: muted clips, the FL import checked against FL's own file

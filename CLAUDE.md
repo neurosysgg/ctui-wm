@@ -99,6 +99,12 @@ Carve EQ -- daw.graphiceq -- and Ozone 11 Imager -- daw.imager, linear
 phase -- in 286, Ozone 11 begun: its EQs and Dynamics -- daw.mbdynamics
 -- in 286, its Vintage Compressor -- daw.vintagecomp -- and its Maximizer --
 daw.maximizer, IRC IV as a fitted model -- in 287),
+`dsp-cache.md` ctui-daw's working set in the caches and AVX-512
+(outside advice checked against the plan and c-µdsp: most of it there
+already; k0-k2 measured in session 297 -- live, the cost is the core's
+CC6 flushing L2 between 256-frame cycles, ~2.5 % of a core; the stride
+and a home per task measured no gain / a loss, not taken; dawbench's
+--census / --evict / --gap; k4-k5 the Zen 5 server),
 `render-tests.md` the user's own projects rendered through ctui-daw
 against their exports (what came across, realtime %, CPU, the plan's
 threads, memory; FL's start values fixed on the way; session 288; the
