@@ -1914,6 +1914,36 @@ Estimate: a session each.
 
 ## Session log
 
+Session 295 (2026-10-28): the user's notes on the converted projects
+(ctui-daw session 91): **muted clips** kept (FL's muted items; `0`
+mutes one); **the FL import checked against FL's own file** --
+`tools/flp_verify.py`, an independent reader of FL's events held against
+`import --map` and project.json read back: project J's pre-master was
+right (its Multipass off at 0 % in FL too), but an insert's routes past
+its parent were dropped (now **Receive**, `daw.receive`), FL 26.1's
+slot index lost two plugins, sidechains into the master or into effects
+without a side input were lost, an audio clip channel played by notes
+lost its notes (ctui-daw's notes/flp.md "Checked against FL"); **the Duck**
+(`daw.duck`, c-µdsp's `fx/onset.c`): LFOTool's ducks keyed by the
+kick's audio instead of free-running (the user's call; notes/
+vst-replace.md "The Duck"). The effect picker's cap (32) had hidden its
+last effects -- the rack among them. The library re-converted.
+
+Session 294 (2026-10-27): ctui-daw for "production" use (ctui-daw
+session 90; its HISTORY.md): **packages** -- a project folder as a
+.tar.gz beside it (the user's call: FL's zipped package; our own ustar +
+gzip on ctui's deflate, members with their lengths BGZF's way; `ctui-daw
+pack` / `unpack`, a package as SONG); **the Projects view** -- ctrl+O
+and the start screen without a song: the projects folder (config.json's
+`"projects"`, ~/Music/ctui-daw) with BPM, length, tracks, size, saved,
+packed; groups; Enter opens behind (a package alone unpacked beside it),
+p packs; **FL's sample paths re-rooted** below the .flp's folders (the
+drive FL saw is mounted here); **the user's 34 FL projects** (neuro.SYS
+PROJECTS' zips and loose .flps, autosaves left out) converted by
+`tools/fl_convert.py` into ~/Music/ctui-daw: 12 GB of folders, 31
+packages, all loading. Next: the view's deep view (samples, chains,
+plugins), later.
+
 Session 293 (2026-10-27): ctui-daw's notes/render-tests.md "The nested Snap Heap:
 Multipass's dry, the 3-Band EQ, the knobs" -- project H's snare Snap
 Heap's third lane (a Snap Heap of seven lanes, two Multipasses, eight
