@@ -318,9 +318,9 @@ and perf (ctui-daw b99ec93) -- live the cost is the clock after idle
 more than the caches; the buffers' stride and a home per task measured
 no gain / a loss. The user's projects: convolvers up to 79 MB, and the
 long stage's whole multiply-add in one block every 4096 frames (project B:
-64-frame blocks past their deadline) -- **k6, the stages spread over
-their period, the user's call** (renders with a convolver move in their
-last bits). Later: the idle state / clock floor on the audio core
+64-frame blocks past their deadline) -- k6, the stages spread over
+their period, noted for later (the user, session 297; renders with a
+convolver move in their last bits). Later too: the idle state / clock floor on the audio core
 (root's), k4-k5 (AVX-512) once the server is chosen.
 Session 296: ctui-daw's cleanliness pass -- its sources in folders by
 what they are, every file over ~1100 lines split (ctui-daw 2eb6068).
