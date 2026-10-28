@@ -341,6 +341,28 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+**Next session (the user's, after 297): the imported projects' frozen
+tracks rebuilt from scratch** -- above all the bass and drum chains
+(Serum 2 + elaborate FX), so a consolidated `[C] NAME` render isn't what
+plays. Playing ahead (297) confirmed working by the user.
+- **The remaining gaps, found first**: what still stands between a
+  track's source (its MIDI, its chain) and its render -- a census of
+  the placeholders on the chains that were consolidated.
+- **FL's Patcher** -- the major one: project B's bass chain (project B x4, project A
+  x2; 22 in 7 projects of the corpus; render-tests.md "What it says to
+  do next" 5, vst-replace.md's 4). Its state is a whole graph of FL
+  plugins (inner effects, instruments, routing), private (flp.md): a
+  rack of ours from it, its inner plugins through the existing makers
+  -- the format to be read first.
+- **Kontakt 8, Trash, etc. through the wine bridge**: whether
+  ctui-daw-vst3.exe under wine (the winhost prefix; Trash is there
+  already) can host NI's plugins, NI's authorization included (Native
+  Access). The authorization itself -- logging in, activating -- is the
+  user's to do (the memory's rule: never click licence buttons); the
+  prefix, installers and probes are ours.
+- Then a4b / a5 / a6 (daw-threads.md "a") and k6 (dsp-cache.md) as
+  they come.
+
 **f5 and its follow-ups committed** (54a1ebf: the form,
 saved searches, the chooser's search, More fields, field-name
 completion, ctui's dropdowns; all tried and confirmed live by the user
