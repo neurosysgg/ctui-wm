@@ -312,6 +312,13 @@ inline narrow-glyph fast path, the style by value: a putc frame 108 ->
 58 us, ctui-top's screens -18 % instructions (ctui 0f401b9). ctui-vms's
 startup measured, not worth a lazy libvirt. A ctui-mus visualiser
 recorded for flushbench (tools/mus_viz_record.py).
+Session 297, later: **playing ahead** (ctui-daw's notes/daw-threads.md "a", the
+user's calls; ctui-daw 947a231..580e973): the tracks that can rendered
+50 ms ahead on a thread of their own, the realtime cycle mixing them in
+-- project B at 64 frames live from p99 1588 / max 4878 us (deadline 1333) to
+p99 250 / max 765, one realtime thread instead of 8. On by default.
+Next there: a4b (tracks back ahead at a stop), a5 (the ahead plan on a
+pool), a6; then dsp-cache.md's k6.
 Session 297: ctui-daw's caches (ctui-daw's notes/dsp-cache.md, from outside
 advice): k0-k2 measured with dawbench's new --census / --evict / --gap
 and perf (ctui-daw b99ec93) -- live the cost is the clock after idle

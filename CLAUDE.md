@@ -78,9 +78,10 @@ p3 live on the pool, realtime workers through rtkit, the count adaptive
 with a per-project hint, in 265; p4 -- a plugin's round trip parked,
 idle threads on a bell -- in 266; p5 -- a part's notes inside one
 process, not a process each -- and u1 -- the screen's loads behind: a
-loader thread, placeholders, plugins not waited for (u1a-d, u1f) -- in
-267; u1e -- texts never waited for, a save's states side by side --
-in 269),
+loader thread, placeholders, plugins not waited for (u1a-d, u1f) -- in 267; u1e -- texts never waited for, a save's states side by side --
+in 269; "a", playing ahead -- the tracks that can rendered a window
+ahead on a thread of their own, the transport on that side, a track
+handed over when it's played; a1-a4a built in 297, on by default),
 `flp.md` FL Studio projects into ctui-daw (an .flp reader of our own:
 the corpus measured, the format and its FL 25.2+ quirk, how far each
 part goes; fl1-fl5, session 270; fl1-fl3 and fl4a -- FL's own effects --

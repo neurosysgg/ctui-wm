@@ -1914,6 +1914,20 @@ Estimate: a session each.
 
 ## Session log
 
+Session 297, later (2026-10-28): **playing ahead** in ctui-daw
+(ctui-daw's notes/daw-threads.md "a"; ctui-daw session 93). The user's question --
+buffer the output seconds ahead, thrown away on an edit? -- answered
+with why not (a device's state can't go back; a VST3's saved state is
+its preset) and the per-track window instead (Reaper's anticipative
+FX); their calls: transport changes a window late for everything, 50
+ms, automatic. Built: a1 the project in two plans, the same bits as
+one (all 35 of the user's projects); a2 the transport on the ahead
+side, the live side replaying its records; a3 the ahead side on a
+thread; a4a a track handed over when it's played, live a window later
+(a rebuild keeping instances: ~1 ms), on by default. project B live at 64
+frames: p99 1588 -> 250 us, max 4878 -> 765 (deadline 1333), 8
+realtime threads -> 1, CPU 67 -> 20-36 %. Left: a4b, a5, a6, then k6.
+
 Session 297 (2026-10-28): ctui-daw's working set in the caches
 (ctui-daw's notes/dsp-cache.md; ctui-daw session 93). A web chat's notes on cache
 and AVX-512 design taken as outside advice and refined against the plan
