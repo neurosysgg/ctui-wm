@@ -1937,6 +1937,22 @@ the exports: project B 0.941 (renders 0.959), project A 0.907, project D 0.832
 stays a choice; the default plays FL's renders. Next: NI under wine
 with the user (Native Access's login theirs), SerumFX.
 
+Session 298, later (2026-10-29): **SerumFX and Trash looked at, SerumFX
+made ours** (ctui-daw session 94; ctui-daw's notes/vst-replace.md "SerumFX and
+Trash, looked at", "SerumFX made ours"). Every state in the corpus
+collected: Trash 6 (three patches, each heavy -- stays under wine, the
+user agreeing), SerumFX 36 (three patches). The user's call: SerumFX
+native, not a Serum 2 FX state. SerumFX's chunk decoded (zlib of its
+preset layout, a second stream, the first's length; the parameters as
+floats, the rack's order, a byte that leaves the compressor off -- set
+in all 16 compressor states, so the plugin plays them filter-only) and
+each module measured through the plugin under wine: Downsample a plain
+hold, the EQ RBJ shelves at a Q law, Flg + a Catmull-Rom comb, Formant-I
+at the corpus' setting five band-passes, Serum's mix law, a +-4 clip
+after each module. daw.serumfx and its reader: the growl chain's two
+SerumFX at -48.5 / -60.2 dB residual on project B's growl stem; 34 of the 36
+states ours. project B live 0.943, project A 0.906.
+
 Session 297, later (2026-10-28): **playing ahead** in ctui-daw
 (ctui-daw's notes/daw-threads.md "a"; ctui-daw session 93). The user's question --
 buffer the output seconds ahead, thrown away on an edit? -- answered

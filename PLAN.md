@@ -349,16 +349,17 @@ from their MIDI: renders paired by name, automation and the inserts'
 switched-off effects back), `tools/frozen_census.py` (the gaps on their
 way). `--live` stays a choice until the gaps close; what's left, by
 weight:
-- **Native Instruments under wine**: Kontakt 8 (project D's, project F's, who are
-  u's rebuilt strings / horns / arps: silent), and Phasis / Flair (NI's,
-  not Kilohearts': the growl Patchers). Native Access in the winhost
-  prefix, its login and activation the user's (never click licence
-  buttons) -- a session with the user at the screen.
-- **SerumFX** (Xfer's Serum 1 FX, a VST2: 2 in each growl Patcher, 16
-  in the corpus): Serum 2 FX refuses its state; a Serum 1 VST3 build in
-  the prefix (if the VM has one), else VST2 hosting in the bridge.
+- **SerumFX: ours** (session 298, the user's call: native;
+  ctui-daw's notes/vst-replace.md "SerumFX made ours"): daw.serumfx, 34 of the
+  corpus' 36 states.
+- **Native Instruments under wine**: deferred by the user (session
+  298). Kontakt 8 (project D's, project F's, project A's rebuilt strings / horns /
+  arps: silent), and Phasis / Flair (NI's, not Kilohearts': the growl
+  Patchers). Native Access in the winhost prefix, its login and
+  activation the user's (never click licence buttons).
 - **Trash** (iZotope, in the prefix): plays under wine -- project B live with
-  it 0.941 against its exports (render-tests.md); nothing to build.
+  it 0.941 against its exports (render-tests.md); not rebuilt (three
+  patches, each heavy: vst-replace.md).
 - Then LuxeVerb (FL can't render: wait), LFOTool's other modes, Effector,
   Ozone's Clarity / Rebalance / Stabilizer, Phase Plant, kHs Trance Gate.
 - Then a4b / a5 / a6 (daw-threads.md "a") and k6 (dsp-cache.md) as
