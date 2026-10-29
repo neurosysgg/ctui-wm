@@ -32,8 +32,8 @@ base64, URLs, chooser filters), query (ctui's query engine: ctui-files'
 filter fields and a schema of every kind, matched, run, sorted;
 case folding), vmsxml (libvirt XML), text (art, tab
 groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
-escapes), cgi (ctui-remote's CGI reply heads; the HTTP stack's own
-parsers are fuzzed in c-serve), mail
+escapes) -- the HTTP stack's parsers, ctui-remote's CGI head among
+them, are fuzzed in c-serve (c-serve/fuzz/http.c) -- mail
 (Thunderbird's prefs.js and the accounts in it, its logins.json, IMAP
 responses, OAuth2 token replies, base64; the reader's FETCH/LIST replies,
 BODYSTRUCTURE, part texts, dates, folder names), markup
@@ -263,13 +263,6 @@ def seeds(name):
                   "C\u00f4te d'Ivoire (ci)\n\tAbidjan (abj) @ 5\u00b0N\n",
                   "al", "tia"),
                 b"\x0aa\\x41\\\\ \\101"]
-    if name == "cgi":
-        # a CGI's reply head (ctui-remote)
-        return [b"Content-type: text/html; charset=UTF-8\r\n"
-                b"Set-Cookie: s=1; HttpOnly\r\nX-Powered-By: PHP\r\n\r\n<p>",
-                b"Status: 404 Not Found\nLocation: /x\nConnection: "
-                b"close\nContent-Length: 3\n\nabc",
-                b"Location: /there\r\n\n"]
     if name == "mail":
         # made up, shaped like Thunderbird's (never the user's own files:
         # addresses)

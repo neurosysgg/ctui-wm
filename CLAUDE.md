@@ -201,8 +201,10 @@ Differences specific to this repo:
   the pointer here; `make SERVE_DIR=../c-serve` builds against the
   checkout meanwhile (after `rm -rf build/systemd-O2`, as with ctui). Its
   names are `cserve_*`; plugins/net/ is only the vtable, and its request
-  and reply types are plugin.h's through `http_types.h`. Its parsers are
-  fuzzed there; `tools/fuzz/cgi.c` keeps ctui-remote's CGI head here.
+  and reply types are plugin.h's through `http_types.h`. ctui-remote's
+  static files and CGI are c-serve's `static.c`/`cgi.c` (apps/remote is
+  the config, the pinning and the device's CGI variables), so its routing
+  and CGI tests and every fuzz case of the stack live there.
 - ctui-rs (`~/Projects/ctui-rs`, notes/rust-bridge.md) holds the Rust
   crates behind plugins: pinned upstream projects as submodules, our
   interop crates exposing C headers (`include/ctuirs/`), `Cargo.lock`.

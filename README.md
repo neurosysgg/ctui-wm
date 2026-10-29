@@ -282,9 +282,9 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
 - `apps/remote/` -> `ctui-remote`: the phone's way in (docs/remote.md,
   server_remote_control.md): mutual TLS on c-serve's server side
   (`c-serve/src/`: `listen.c`, `httpd.c`, `tls.c`), a pinned device or no HTTP at all,
-  then a static file (`remote_route.c`: phpanta's `.htaccess` as code) or
-  the front controller as CGI under the user (`remote_cgi.c`), its reply
-  streamed; `src/super/super_remote.c` runs it for the config's
+  then a static file (c-serve's `static.c`: phpanta's `.htaccess` as code) or
+  the front controller as CGI under the user (c-serve's `cgi.c`), its reply
+  streamed; `remote_serve.c` is the pinning and what PHP is told of the device; `src/super/super_remote.c` runs it for the config's
   `"remote"`; `tools/certs` makes the CA, the server's certificate and a
   device's `.p12`
 - `remote/`: the pages ctui-remote runs (PHP: phpanta as a submodule,

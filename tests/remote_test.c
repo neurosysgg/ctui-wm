@@ -1,6 +1,7 @@
-/* ctui-remote (apps/remote): its config, the routing, a CGI's head and
- * environment, and the server whole -- mutual TLS with the test PKI, a
- * shell script standing in for php-cgi */
+/* ctui-remote (apps/remote): its config, what its CGI is told of the
+ * device, and the server whole -- mutual TLS with the test PKI, a shell
+ * script standing in for php-cgi. The routing and the CGI themselves are
+ * c-serve's, tested there (c-serve/tests/static_test.c, cgi_test.c). */
 /* mkdtemp/setenv/symlink are POSIX, not C11 */
 #define _GNU_SOURCE
 
@@ -112,140 +113,6 @@ static void test_conf(void) {
   }
 }
 
-static void test_route(void) {
-  char path[PATH_MAX];
-  snprintf(path, sizeof path, "%s/outside.txt", g_dir);
-  put("outside.txt", "secret");
-  put("public/app.css", "body{}");
-  put("public/index.php", "<?php");
-  put("public/.user.ini", "x=1");
-  put("public/assets/js/main.js", "go()");
-  put("public/sub/x.php", "<?php");
-  put("public/sub/page.html", "<p>");
-  char link[PATH_MAX];
-  snprintf(link, sizeof link, "%s/out.txt", g_root);
-  CTUI_TEST_ASSERT(symlink(path, link) == 0, "a symlink out of the root");
-
-  struct {
-    const char *path;
-    CTUI_WM_REMOTE_KIND kind;
-    const char *file; /* under the root */
-    int immutable;
-  } T[] = {
-      {"/app.css", CTUI_WM_REMOTE_FILE, "/app.css", 0},
-      {"//sub//page.html", CTUI_WM_REMOTE_FILE, "/sub/page.html", 0},
-      {"/assets/js/main.js", CTUI_WM_REMOTE_FILE, "/assets/js/main.js", 0},
-      {"/assets/js/v-0123abcd/main.js", CTUI_WM_REMOTE_FILE,
-       "/assets/js/main.js", 1},
-      {"/assets/js/v-0123ABCD/main.js", CTUI_WM_REMOTE_CGI, NULL, 0},
-      {"/sub/v-0123abcd/page.html", CTUI_WM_REMOTE_CGI, NULL, 0},
-      {"/", CTUI_WM_REMOTE_CGI, NULL, 0},
-      {"/sub", CTUI_WM_REMOTE_CGI, NULL, 0},
-      {"/index.php", CTUI_WM_REMOTE_CGI, NULL, 0},
-      {"/sub/x.php", CTUI_WM_REMOTE_CGI, NULL, 0},
-      {"/.user.ini", CTUI_WM_REMOTE_CGI, NULL, 0},
-      {"/out.txt", CTUI_WM_REMOTE_CGI, NULL, 0},
-      {"/media/play", CTUI_WM_REMOTE_CGI, NULL, 0},
-      {"/sub/../../outside.txt", CTUI_WM_REMOTE_BAD, NULL, 0},
-      {"/./app.css", CTUI_WM_REMOTE_BAD, NULL, 0},
-      {"app.css", CTUI_WM_REMOTE_BAD, NULL, 0},
-  };
-  for (size_t i = 0; i < sizeof T / sizeof *T; i++) {
-    CTUI_WM_REMOTE_ROUTE rt;
-    ctui_wm_remote_route(g_root, T[i].path, &rt);
-    char want[PATH_MAX] = "";
-    if (T[i].file) {
-      snprintf(want, sizeof want, "%s%s", g_root, T[i].file);
-    }
-    CTUI_TEST_ASSERT(rt.kind == T[i].kind &&
-                         (!T[i].file || !strcmp(rt.file, want)) &&
-                         rt.immutable == T[i].immutable,
-                     "%s -> %s %s", T[i].path,
-                     rt.kind == CTUI_WM_REMOTE_FILE  ? "file"
-                     : rt.kind == CTUI_WM_REMOTE_CGI ? "the CGI"
-                                                     : "refused",
-                     rt.immutable ? "(immutable)" : "");
-  }
-  CTUI_TEST_ASSERT(!strcmp(ctui_wm_remote_mime("a/b.JS"),
-                           "text/javascript; charset=utf-8") &&
-                       !strcmp(ctui_wm_remote_mime("x.woff2"), "font/woff2") &&
-                       !strcmp(ctui_wm_remote_mime("x.tar.gz"),
-                               "application/octet-stream") &&
-                       !strcmp(ctui_wm_remote_mime("dir.d/noext"),
-                               "application/octet-stream"),
-                   "types by extension");
-  CTUI_TEST_ASSERT(
-      !strcmp(ctui_wm_remote_cache("a.css", 0), "public, max-age=3600") &&
-          !strcmp(ctui_wm_remote_cache("a.js", 1),
-                  "public, max-age=31536000, immutable") &&
-          !strcmp(ctui_wm_remote_cache("a.png", 1),
-                  "public, max-age=2592000") &&
-          !strcmp(ctui_wm_remote_cache("a.html", 0), ""),
-      ".htaccess's cache tiers");
-}
-
-static long head(const char *text, CSERVE_HTTPD_REPLY *rep, char *type,
-                 char *err) {
-  memset(rep, 0, sizeof *rep);
-  return ctui_wm_remote_cgi_head(text, strlen(text), rep, type, 64, err, 160);
-}
-
-static void test_cgi_head(void) {
-  CSERVE_HTTPD_REPLY rep;
-  char type[64], err[160];
-  const char *a = "Content-type: text/html; charset=UTF-8\r\n"
-                  "X-Powered-By: PHP\r\nSet-Cookie: a=1\r\n\r\n<html>";
-  long n = head(a, &rep, type, err);
-  CTUI_TEST_ASSERT(
-      n > 0 && !strcmp(a + n, "<html>") && rep.status == 200 &&
-          !strcmp(type, "text/html; charset=UTF-8") &&
-          !strcmp(rep.headers, "X-Powered-By: PHP\r\nSet-Cookie: a=1\r\n"),
-      "a head: the type taken out, the rest kept, the body after");
-  n = head("Status: 404 Not Found\nContent-Type: text/plain\n\nnone", &rep,
-           type, err);
-  CTUI_TEST_ASSERT(n > 0 && rep.status == 404 && !strcmp(type, "text/plain"),
-                   "bare LFs; Status sets the status");
-  n = head("Location: /there\r\n\r\n", &rep, type, err);
-  CTUI_TEST_ASSERT(n > 0 && rep.status == 302 && !type[0] &&
-                       !strcmp(rep.headers, "Location: /there\r\n"),
-                   "Location alone: a 302");
-  n = head("Status: 301\r\nLocation: /x\r\nConnection: close\r\n"
-           "Content-Length: 5\r\nTransfer-Encoding: chunked\r\nServer: php"
-           "\r\n\r\n",
-           &rep, type, err);
-  CTUI_TEST_ASSERT(n > 0 && rep.status == 301 &&
-                       !strcmp(rep.headers, "Location: /x\r\n"),
-                   "Status over Location's 302; the framing's headers "
-                   "dropped");
-  CTUI_TEST_ASSERT(head("Content-Type: text/plain\r\n", &rep, type, err) == 0 &&
-                       head("", &rep, type, err) == 0,
-                   "not whole yet: 0");
-  const char *bad[] = {"no colon here\n\n", ": empty name\n\n",
-                       "Bad Name: x\n\n",   "Status: abc\n\n",
-                       "Status: 99\n\n",    "Status: 700 Odd\n\n",
-                       "Status: 2000\n\n",  "X: a\x01b\n\n"};
-  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
-    CTUI_TEST_ASSERT(head(bad[i], &rep, type, err) == -1 && strstr(err, "head"),
-                     "refused: %s", err);
-  }
-  char big[20000];
-  memset(big, 'a', sizeof big - 1);
-  big[sizeof big - 1] = '\0';
-  big[0] = 'X';
-  big[1] = ':';
-  CTUI_TEST_ASSERT(head(big, &rep, type, err) == -1 && strstr(err, "long"),
-                   "a head that never ends: refused at 16 KB");
-  char many[9000];
-  size_t k = 0;
-  for (int i = 0; i < 700; i++) {
-    k += (size_t)snprintf(many + k, sizeof many - k, "X-%d: v\n", i);
-  }
-  snprintf(many + k, sizeof many - k, "\n");
-  CTUI_TEST_ASSERT(head(many, &rep, type, err) == -1 &&
-                       strstr(err, "headers are too long"),
-                   "more headers than the reply holds: refused");
-}
-
 static int has(char **env, const char *kv) {
   for (int i = 0; env && env[i]; i++) {
     if (!strcmp(env[i], kv)) {
@@ -283,7 +150,11 @@ static void test_env(void) {
   r.peer = "[fd00::7]:51234";
   setenv("CTUI_WM_REMOTE_LEAK", "1", 1);
   setenv("XDG_RUNTIME_DIR", "/run/user/1000", 1);
-  char **env = parsed ? ctui_wm_remote_env(&peer, &r) : NULL;
+  CSERVE_CGI cgi;
+  CTUI_WM_REMOTE_EXTRA x;
+  ctui_wm_remote_cgi_of(&peer, &cgi);
+  ctui_wm_remote_extra(&peer, &x);
+  char **env = parsed ? cserve_cgi_env(&cgi, &r, x.v) : NULL;
   CTUI_TEST_ASSERT(
       env && has(env, "REQUEST_METHOD=POST") &&
           has(env, "REQUEST_URI=/media/play?x=1") &&
@@ -297,6 +168,7 @@ static void test_env(void) {
           has(env, "CONTENT_TYPE=application/json"),
       "the CGI's request variables");
   CTUI_TEST_ASSERT(env && has(env, "HTTPS=on") &&
+                       has(env, "SERVER_SOFTWARE=ctui-remote") &&
                        has(env, "SSL_CLIENT_VERIFY=SUCCESS") &&
                        has(env, "SSL_CLIENT_S_DN_CN=phone-cn") &&
                        has(env, "SSL_CLIENT_FINGERPRINT=" PHONE) &&
@@ -312,7 +184,7 @@ static void test_env(void) {
   CTUI_TEST_ASSERT(env && has(env, "XDG_RUNTIME_DIR=/run/user/1000") &&
                        !has_key(env, "CTUI_WM_REMOTE_LEAK"),
                    "ours: only the kept few");
-  ctui_wm_remote_env_free(env);
+  cserve_cgi_env_free(env);
   unsetenv("CTUI_WM_REMOTE_LEAK");
 }
 
@@ -411,6 +283,9 @@ static const char *CGI_SH =
 static int start(void) {
   char err[256], text[2048];
   put("cgi.sh", CGI_SH);
+  put("outside.txt", "secret");
+  put("public/app.css", "body{}");
+  put("public/assets/js/main.js", "go()");
   snprintf(text, sizeof text,
            "{\"listen\": \"127.0.0.1\", \"port\": 1, \"root\": \"%s\", "
            "\"certs\": \"tests/data/pki\", \"devices\": {\"phone\": \"%s\"}, "
@@ -573,6 +448,7 @@ static void test_server(void) {
 
 int main(void) {
   ctui_log_init(E_ERR);
+  ctui_wm_remote_log_hook();
   signal(SIGPIPE, SIG_IGN);
   if (!mkdtemp(g_dir)) {
     CTUI_TEST_ASSERT(0, "a scratch dir");
@@ -592,8 +468,6 @@ int main(void) {
     return 1;
   }
   test_conf();
-  test_route();
-  test_cgi_head();
   test_env();
   test_server();
   char rm[PATH_MAX + 16];

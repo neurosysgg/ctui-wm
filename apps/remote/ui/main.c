@@ -171,6 +171,7 @@ int main(int argc, char **argv) {
     return check(r);
   }
   ctui_log_init(verbosity);
+  ctui_wm_remote_log_hook();
   char err[256];
   r->tls = cserve_tls_server_new(r->conf.cert, r->conf.key, r->conf.ca, err,
                                  sizeof err);

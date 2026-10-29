@@ -1914,6 +1914,19 @@ Estimate: a session each.
 
 ## Session log
 
+c-serve c2 (2026-10-29, beside session 299): **ctui-remote's static
+files and CGI moved into c-serve** as `static.c` and `cgi.c` (with a
+`process.c` of its own, `ctui_wm_spawn`'s part a server uses -- not
+`spawn.h`, which would shadow POSIX's `<spawn.h>` on every -I -- and a
+`log.c` hook), where they serve neurosys.gg too: c-serve's new host
+(`cserve`) passes the site's conformance suite against php-cgi.
+apps/remote keeps its config, the device pinning and the SSL_CLIENT_* /
+REMOTE_USER variables (`ctui_wm_remote_cgi_of()`, `_extra()`); the
+c-serve log hook writes into ctui's log. `remote_route.c`,
+`remote_cgi.c` and `tools/fuzz/cgi.c` are gone -- their tests and the
+CGI head's fuzz mode (5) are c-serve's; remote_test keeps the config,
+the environment as remote sets it, and the server whole over mutual TLS.
+
 c-serve (2026-10-29, beside session 298): **the HTTP/TLS stack moved
 out** to its own repo, `~/Projects/c-serve` (GitHub `neurosysgg/c-serve`,
 private for now, mirrored on HiDrive), vendored back as the `c-serve/`

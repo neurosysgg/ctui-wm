@@ -445,9 +445,11 @@ NET_CFLAGS = -Iplugins/net -DCSERVE_HTTP_AGENT='"ctui-wm"' \
 NET_LIBS = $(shell pkg-config --libs $(NET_PKGS))
 NET_SRC = plugins/net/plugin.c $(SERVE_SRC)
 NET_HDR = $(wildcard $(SERVE_DIR)/src/*.h)
-# the server side (listen.c, httpd.c: tools/mailsink, ctui-remote)
-# stays out of the clients: net.so, ctui-mail, ctui-feeds
-NET_SERVE_SRC = $(SERVE_DIR)/src/listen.c $(SERVE_DIR)/src/httpd.c
+# the server side (listen.c, httpd.c: tools/mailsink; the static files
+# and the CGI with it: ctui-remote) stays out of the clients: net.so,
+# ctui-mail, ctui-feeds
+NET_SERVE_SRC = $(addprefix $(SERVE_DIR)/src/,listen.c httpd.c static.c cgi.c \
+	process.c log.c route.c)
 NET_CLIENT_SRC = $(filter-out plugins/net/plugin.c $(NET_SERVE_SRC),$(NET_SRC))
 
 $(B)/plugins/net/%.o $(B)/serve/%.o: OBJ_CFLAGS = $(NET_CFLAGS)
