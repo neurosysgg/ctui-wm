@@ -1989,6 +1989,12 @@ bound licensing: declined). The bridge is on by default now (its prefix,
 an Xvfb of its own -- NI's plugins need a display; Xvfb for the user to
 install). Library re-converted. Open: the bar-17 buildup's curve (FL's
 render rises from inside the chain; ours is flat there).
+Later: that vocoder change silenced project B's and project A's pre
+master (a sidechained modulator with nothing routed: silence) and put
+noise on project B's BASSES WET LAYER return -- the user heard it. Fixed (such
+a vocoder off, ctui-daw 3ee9820), the library re-converted and, this time,
+every project rendered and measured before saying so (all play; the two
+silent ones are silent in FL too).
 
 Session 299 (2026-10-29): **ctui-daw's screen in the look** (its
 session 95, dfb1e09 + b074032). The user's calls: groups recognizable at
