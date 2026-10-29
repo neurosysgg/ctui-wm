@@ -1978,6 +1978,14 @@ Patchers and both SerumFX ours, Chaos' fed-by-two Patcher the one
 placeholder left). A slip: the first headless sway failed (a socket path
 too long) and kitty, launched anyway, opened on the user's desktop; the
 script now refuses without the headless socket and unsets DISPLAY.
+Later the same session (ctui-daw acccc5c): project A's bass "off
+until bar 46" measured against FL's bass stem bar by bar -- 25-29 dB of
+sub missing over bars 34-45: an EQ slot FL had switched off, its mix
+automated, was made a live dry / wet rack (FL bypasses an off slot). Fixed
+in the import, reported; the library re-converted (that project and its
+loose twin changed). And imported automation made visible: automation
+mode opens on the lane that moves ("1/3" which of them), a plugin's
+automated parameters on its panel (Serum 2's Mod Wheel).
 
 Session 298, later (2026-10-29): **SerumFX and Trash looked at, SerumFX
 made ours** (ctui-daw session 94; ctui-daw's notes/vst-replace.md "SerumFX and
