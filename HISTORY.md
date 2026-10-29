@@ -1970,6 +1970,26 @@ the exports: project B 0.941 (renders 0.959), project A 0.907, project D 0.832
 stays a choice; the default plays FL's renders. Next: NI under wine
 with the user (Native Access's login theirs), SerumFX.
 
+Session 300 (2026-10-29): **project B's growls live, the vocoder's sidechain,
+NI through wine** (ctui-daw session 96, 573bc59; notes/render-tests.md
+"Growls live, measured"). project B's growl chain played live against FL's
+frozen stems, bar by bar, with Phasis / Flair / Dirt / Trash as themselves
+under the bridge: two import gaps found and closed -- the parts skipped
+the render's own insert ([C] GROWLS' EQ and multiband: +9..13 dB of low
+end), and the render clip's fades / gains were lost (both buildups
+missing); with them the growls sit within ~2 dB of FL's spectrum. Our
+Kilohearts / iZotope stand-ins were ruled out (the real ones changed
+nothing). daw.vocoder's modulator can come from the sidechain (the user's
+call: ours, not a second vocoder); Vocodex's sidechained modulators --
+22 of the library's 34 projects -- import onto it. Native Access failed
+under wine (the user's try); their Windows VM's SSD was mounted: Phasis,
+Flair and Dirt copied into the bridge's prefix (they load and process
+unactivated), NI's activation not carried over from its hives (machine-
+bound licensing: declined). The bridge is on by default now (its prefix,
+an Xvfb of its own -- NI's plugins need a display; Xvfb for the user to
+install). Library re-converted. Open: the bar-17 buildup's curve (FL's
+render rises from inside the chain; ours is flat there).
+
 Session 299 (2026-10-29): **ctui-daw's screen in the look** (its
 session 95, dfb1e09 + b074032). The user's calls: groups recognizable at
 a glance (ctui-wm's sunken look), a folded group's tracks shown slim,

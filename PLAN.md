@@ -356,7 +356,13 @@ weight:
   with both: re-run `tools/fl_convert.py --force` from
   the projects folder on the second drive whenever the import
   learns more (the user's projects there are converted, not edited).
-- **Native Instruments under wine**: deferred by the user (session
+- **Native Instruments under wine** (session 300): Phasis, Flair, Dirt
+  in the bridge's prefix (copied from the user's Windows SSD; they load
+  unactivated), the bridge on by default with an Xvfb of its own --
+  **the user installs `xorg-server-xvfb`**, then: a long render to see
+  whether NI's demo mode cuts in, Phasis / Flair measured through the
+  plugin (as SerumFX) to be made ours; Kontakt not installed. Before
+  session 300: deferred by the user (session
   298). Kontakt 8 (project D's, project F's, project A's rebuilt strings / horns /
   arps: silent), and Phasis / Flair (NI's, not Kilohearts': the growl
   Patchers). Native Access in the winhost prefix, its login and
