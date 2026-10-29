@@ -1937,6 +1937,28 @@ the exports: project B 0.941 (renders 0.959), project A 0.907, project D 0.832
 stays a choice; the default plays FL's renders. Next: NI under wine
 with the user (Native Access's login theirs), SerumFX.
 
+Session 299 (2026-10-29): **ctui-daw's screen in the look** (its
+session 95, dfb1e09 + b074032). The user's calls: groups recognizable at
+a glance (ctui-wm's sunken look), a folded group's tracks shown slim,
+then the four offered -- toggles, device frames, the divider, scrollbars
+(the devices' too: a click and a drag to a huge chain's end). Built: a
+group a raised panel (the face) holding a sunken well of its tracks,
+under the text in kitty, nested, across the lanes too (the groove alone
+is the user's kitty background, #161616: invisible); a folded group's
+tracks one-row lanes, their clips thin lines, a click there its group's;
+menus painted (kitty leaves a cell of exactly its own background clear,
+so the wells showed through); M / S / arm on latched buttons; device
+panels in the look's etched group box (2 px: 1 px is its shadow alone,
+lost on dark); the divider the look's splitter; scrollbars for the lanes
+and the chain. Checked in a headless sway (project B, project J) by zoomed
+screenshots and pointer reports. Found on the way: the user's library
+(~/Music/ctui-daw) was converted before the Patcher and SerumFX existed
+-- re-converted with `fl_convert.py --force` (34 of 34; project B's four
+Patchers and both SerumFX ours, Chaos' fed-by-two Patcher the one
+placeholder left). A slip: the first headless sway failed (a socket path
+too long) and kitty, launched anyway, opened on the user's desktop; the
+script now refuses without the headless socket and unsets DISPLAY.
+
 Session 298, later (2026-10-29): **SerumFX and Trash looked at, SerumFX
 made ours** (ctui-daw session 94; ctui-daw's notes/vst-replace.md "SerumFX and
 Trash, looked at", "SerumFX made ours"). Every state in the corpus

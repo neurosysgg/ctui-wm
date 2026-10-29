@@ -352,6 +352,10 @@ weight:
 - **SerumFX: ours** (session 298, the user's call: native;
   ctui-daw's notes/vst-replace.md "SerumFX made ours"): daw.serumfx, 34 of the
   corpus' 36 states.
+- The user's library (~/Music/ctui-daw) re-converted in session 299
+  with both: re-run `tools/fl_convert.py --force` from
+  the projects folder on the second drive whenever the import
+  learns more (the user's projects there are converted, not edited).
 - **Native Instruments under wine**: deferred by the user (session
   298). Kontakt 8 (project D's, project F's, project A's rebuilt strings / horns /
   arps: silent), and Phasis / Flair (NI's, not Kilohearts': the growl
