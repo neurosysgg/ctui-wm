@@ -45,7 +45,7 @@ static struct {
   const char *user, *pass;
   int require_tls;
   long long max_size;
-  CTUI_WM_TLS_SERVER *tls;
+  CSERVE_TLS_SERVER *tls;
   pthread_mutex_t lock;
   int next; /* the next mail's number */
 } G = {.max_size = 25 << 20, .lock = PTHREAD_MUTEX_INITIALIZER};
@@ -165,7 +165,7 @@ static int scan_next(void) {
 /* --- SMTP --- */
 
 typedef struct {
-  CTUI_WM_CONN *c;
+  CSERVE_CONN *c;
   ENVELOPE e;
   int helo, authed, errors;
   char err[256];
@@ -175,7 +175,7 @@ static int reply(SESSION *s, const char *text) {
   size_t n = strlen(text);
   char buf[1024];
   snprintf(buf, sizeof buf, "%s\r\n", text);
-  return ctui_wm_conn_write(s->c, buf, n + 2, s->err, sizeof s->err);
+  return cserve_conn_write(s->c, buf, n + 2, s->err, sizeof s->err);
 }
 
 /* the address inside "<...>" after a verb's colon ("FROM:<a@b> SIZE=1"):
@@ -207,8 +207,8 @@ static long unbase64(const char *in, char *out, size_t cap) {
 
 /* the client's next line: its length and text in *line, or -1 */
 static ssize_t next_line(SESSION *s, const char **line) {
-  ctui_wm_conn_deadline(s->c, ctui_wm_net_now() + 300000);
-  return ctui_wm_conn_line(s->c, line, LINE_MAX_SMTP, s->err, sizeof s->err);
+  cserve_conn_deadline(s->c, cserve_net_now() + 300000);
+  return cserve_conn_line(s->c, line, LINE_MAX_SMTP, s->err, sizeof s->err);
 }
 
 static int auth_check(SESSION *s, const char *user, const char *pass) {
@@ -368,11 +368,11 @@ static int ehlo(SESSION *s, const char *name) {
   ctui_buf_printf(&b, "250-SIZE %lld\r\n", G.max_size);
   ctui_buf_add(&b, "250-8BITMIME\r\n250-SMTPUTF8\r\n", 28);
   ctui_buf_add(&b, "250-ENHANCEDSTATUSCODES\r\n", 25);
-  if (G.tls && !ctui_wm_conn_tls(s->c)) {
+  if (G.tls && !cserve_conn_tls(s->c)) {
     ctui_buf_add(&b, "250-STARTTLS\r\n", 14);
   }
   ctui_buf_add(&b, "250 AUTH PLAIN LOGIN XOAUTH2\r\n", 30);
-  int r = ctui_wm_conn_write(s->c, b.s, b.len, s->err, sizeof s->err);
+  int r = cserve_conn_write(s->c, b.s, b.len, s->err, sizeof s->err);
   free(b.s);
   return r;
 }
@@ -384,7 +384,7 @@ static int command(SESSION *s, char *line) {
     *arg++ = '\0';
   }
   const char *verb = line;
-  int tls_ok = !G.require_tls || ctui_wm_conn_tls(s->c);
+  int tls_ok = !G.require_tls || cserve_conn_tls(s->c);
   if (strcasecmp(verb, "EHLO") == 0) {
     return ehlo(s, *arg ? arg : "(nobody)");
   }
@@ -412,13 +412,13 @@ static int command(SESSION *s, char *line) {
     return reply(s, "503 5.5.1 EHLO first");
   }
   if (strcasecmp(verb, "STARTTLS") == 0) {
-    if (!G.tls || ctui_wm_conn_tls(s->c)) {
+    if (!G.tls || cserve_conn_tls(s->c)) {
       return reply(s, "502 5.5.1 Not now");
     }
     if (reply(s, "220 2.0.0 Ready to start TLS") != 0) {
       return -1;
     }
-    if (ctui_wm_conn_accept_tls(s->c, G.tls, s->err, sizeof s->err) != 0) {
+    if (cserve_conn_accept_tls(s->c, G.tls, s->err, sizeof s->err) != 0) {
       say("%s STARTTLS failed: %s", s->e.peer, s->err);
       return -1;
     }
@@ -498,17 +498,17 @@ static int command(SESSION *s, char *line) {
   return reply(s, "500 5.5.2 Command not recognized");
 }
 
-static void smtp_session(CTUI_WM_CONN *c, const char *peer, int implicit) {
+static void smtp_session(CSERVE_CONN *c, const char *peer, int implicit) {
   SESSION *s = calloc(1, sizeof *s);
   if (!s) {
-    ctui_wm_conn_close(c);
+    cserve_conn_close(c);
     return;
   }
   s->c = c;
   snprintf(s->e.peer, sizeof s->e.peer, "%s", peer);
   say("%s connected (SMTP%s)", peer, implicit ? "S" : "");
   if (implicit) {
-    if (ctui_wm_conn_accept_tls(c, G.tls, s->err, sizeof s->err) != 0) {
+    if (cserve_conn_accept_tls(c, G.tls, s->err, sizeof s->err) != 0) {
       say("%s TLS failed: %s", peer, s->err);
       goto done;
     }
@@ -538,16 +538,16 @@ static void smtp_session(CTUI_WM_CONN *c, const char *peer, int implicit) {
   say("%s gone", peer);
 done:
   envelope_reset(&s->e);
-  ctui_wm_conn_close(c);
+  cserve_conn_close(c);
   free(s);
 }
 
-static void on_smtp(CTUI_WM_CONN *c, const char *peer, void *ud) {
+static void on_smtp(CSERVE_CONN *c, const char *peer, void *ud) {
   (void)ud;
   smtp_session(c, peer, 0);
 }
 
-static void on_smtps(CTUI_WM_CONN *c, const char *peer, void *ud) {
+static void on_smtps(CSERVE_CONN *c, const char *peer, void *ud) {
   (void)ud;
   smtp_session(c, peer, 1);
 }
@@ -623,7 +623,13 @@ static int cmp_desc(const void *a, const void *b) {
   return *(const int *)b - *(const int *)a;
 }
 
-static void page_list(CTUI_WM_HTTPD_REPLY *rep) {
+/* s into b, HTML-escaped (c-serve's escape, over a CTUI_BUF) */
+static void buf_add(void *b, const char *s, size_t n) { ctui_buf_add(b, s, n); }
+static void escape(CTUI_BUF *b, const char *s) {
+  cserve_httpd_escape(buf_add, b, s);
+}
+
+static void page_list(CSERVE_HTTPD_REPLY *rep) {
   int nums[4096], n = 0;
   DIR *d = opendir(G.dir);
   struct dirent *de;
@@ -645,7 +651,7 @@ static void page_list(CTUI_WM_HTTPD_REPLY *rep) {
                   "<title>mailsink (%d)</title>%s<h1>mailsink</h1>"
                   "<p class=dim>%d caught in ",
                   n, STYLE, n);
-  ctui_wm_httpd_escape(&b, G.dir);
+  escape(&b, G.dir);
   ctui_buf_add(&b, " &middot; refreshes every 5 s</p>", 33);
   if (n) {
     ctui_buf_printf(&b, "%s",
@@ -673,41 +679,41 @@ static void page_list(CTUI_WM_HTTPD_REPLY *rep) {
     strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tm);
     ctui_buf_printf(&b, "<tr><td><a href=/m/%d>%d</a><td>%s<td>", nums[i],
                     nums[i], when);
-    ctui_wm_httpd_escape(&b, ctui_json_str(ctui_json_get(j, "from"), ""));
+    escape(&b, ctui_json_str(ctui_json_get(j, "from"), ""));
     ctui_buf_add(&b, "<td>", 4);
     const CTUI_JSON *to = ctui_json_get(j, "to");
     for (int k = 0; to && k < to->count; k++) {
       if (k) {
         ctui_buf_add(&b, "<br>", 4);
       }
-      ctui_wm_httpd_escape(&b, ctui_json_str(&to->items[k], ""));
+      escape(&b, ctui_json_str(&to->items[k], ""));
     }
     ctui_buf_printf(&b, "<td><a href=/m/%d>", nums[i]);
-    ctui_wm_httpd_escape(&b, subject[0] ? subject : "(no subject)");
+    escape(&b, subject[0] ? subject : "(no subject)");
     const char *auth = ctui_json_str(ctui_json_get(j, "auth"), "");
     ctui_buf_printf(&b, "</a><td>%.0f B<td>%s%s",
                     ctui_json_num(ctui_json_get(j, "size"), 0),
                     ctui_json_bool(ctui_json_get(j, "tls"), 0) ? "TLS"
                                                                : "plain",
                     auth[0] ? ", AUTH " : "");
-    ctui_wm_httpd_escape(&b, auth);
+    escape(&b, auth);
     ctui_buf_add(&b, "</tr>", 5);
     ctui_json_free(j);
   }
   if (n) {
     ctui_buf_add(&b, "</table>", 8);
   }
-  ctui_wm_httpd_take(rep, 200, "text/html; charset=utf-8", &b);
+  cserve_httpd_take(rep, 200, "text/html; charset=utf-8", b.s, b.len);
 }
 
-static void page_mail(int num, int raw, CTUI_WM_HTTPD_REPLY *rep) {
+static void page_mail(int num, int raw, CSERVE_HTTPD_REPLY *rep) {
   char path[4200];
   snprintf(path, sizeof path, "%s/%d.eml", G.dir, num);
   size_t len = 0;
   char *mail = slurp(path, (size_t)G.max_size, &len);
   if (!mail) {
-    ctui_wm_httpd_text(rep, 404, "text/plain; charset=utf-8", "no such mail\n",
-                       13);
+    cserve_httpd_text(rep, 404, "text/plain; charset=utf-8", "no such mail\n",
+                      13);
     return;
   }
   if (raw) {
@@ -734,12 +740,12 @@ static void page_mail(int num, int raw, CTUI_WM_HTTPD_REPLY *rep) {
                   "<title>mailsink #%d</title>%s<p><a href=/>&larr; all</a>"
                   " &middot; <a href=/m/%d.eml>raw</a></p><h2>",
                   num, STYLE, num);
-  ctui_wm_httpd_escape(&b, subject[0] ? subject : "(no subject)");
+  escape(&b, subject[0] ? subject : "(no subject)");
   ctui_buf_add(&b, "</h2><table>", 12);
   static const char *const KEYS[] = {"from", "auth", "helo", "peer"};
   for (size_t k = 0; k < sizeof KEYS / sizeof *KEYS; k++) {
     ctui_buf_printf(&b, "<tr><th>envelope %s<td>", KEYS[k]);
-    ctui_wm_httpd_escape(&b, ctui_json_str(ctui_json_get(j, KEYS[k]), ""));
+    escape(&b, ctui_json_str(ctui_json_get(j, KEYS[k]), ""));
   }
   ctui_buf_add(&b, "<tr><th>envelope to<td>", 23);
   const CTUI_JSON *to = ctui_json_get(j, "to");
@@ -747,15 +753,15 @@ static void page_mail(int num, int raw, CTUI_WM_HTTPD_REPLY *rep) {
     if (k) {
       ctui_buf_add(&b, "<br>", 4);
     }
-    ctui_wm_httpd_escape(&b, ctui_json_str(&to->items[k], ""));
+    escape(&b, ctui_json_str(&to->items[k], ""));
   }
   ctui_buf_printf(&b, "<tr><th>via<td>%s</table><pre>",
                   ctui_json_bool(ctui_json_get(j, "tls"), 0) ? "TLS" : "plain");
-  ctui_wm_httpd_escape(&b, mail);
+  escape(&b, mail);
   ctui_buf_add(&b, "</pre>", 6);
   ctui_json_free(j);
   free(mail);
-  ctui_wm_httpd_take(rep, 200, "text/html; charset=utf-8", &b);
+  cserve_httpd_take(rep, 200, "text/html; charset=utf-8", b.s, b.len);
 }
 
 static void clear_all(void) {
@@ -776,8 +782,8 @@ static void clear_all(void) {
   say("cleared");
 }
 
-static void on_request(const CTUI_WM_HTTPD_REQ *r, const char *body,
-                       CTUI_WM_HTTPD_REPLY *rep, void *ud) {
+static void on_request(const CSERVE_HTTPD_REQ *r, const char *body,
+                       CSERVE_HTTPD_REPLY *rep, void *ud) {
   (void)body;
   (void)ud;
   int get = strcmp(r->method, "GET") == 0 || strcmp(r->method, "HEAD") == 0;
@@ -790,8 +796,8 @@ static void on_request(const CTUI_WM_HTTPD_REQ *r, const char *body,
     return;
   }
   if (!get) {
-    ctui_wm_httpd_text(rep, 405, "text/plain; charset=utf-8",
-                       "GET, HEAD, or POST /clear\n", 26);
+    cserve_httpd_text(rep, 405, "text/plain; charset=utf-8",
+                      "GET, HEAD, or POST /clear\n", 26);
     snprintf(rep->headers, sizeof rep->headers, "Allow: GET, HEAD, POST\r\n");
     return;
   }
@@ -801,14 +807,14 @@ static void on_request(const CTUI_WM_HTTPD_REQ *r, const char *body,
              (!tail[0] || strcmp(tail, ".eml") == 0)) {
     page_mail(num, tail[0] != '\0', rep);
   } else {
-    ctui_wm_httpd_text(rep, 404, "text/plain; charset=utf-8", "not here\n", 9);
+    cserve_httpd_text(rep, 404, "text/plain; charset=utf-8", "not here\n", 9);
   }
 }
 
-static void on_http(CTUI_WM_CONN *c, const char *peer, void *ud) {
+static void on_http(CSERVE_CONN *c, const char *peer, void *ud) {
   (void)ud;
-  CTUI_WM_HTTPD h = {.handler = on_request, .server = "mailsink"};
-  ctui_wm_httpd_serve(&h, c, peer);
+  CSERVE_HTTPD h = {.handler = on_request, .server = "mailsink"};
+  cserve_httpd_serve(&h, c, peer);
 }
 
 /* --- main --- */
@@ -878,7 +884,7 @@ int main(int argc, char **argv) {
   }
   char err[256];
   if (cert) {
-    G.tls = ctui_wm_tls_server_new(cert, key, NULL, err, sizeof err);
+    G.tls = cserve_tls_server_new(cert, key, NULL, err, sizeof err);
     if (!G.tls) {
       fprintf(stderr, "mailsink: %s\n", err);
       return 1;
@@ -898,11 +904,11 @@ int main(int argc, char **argv) {
   struct sigaction sa = {.sa_handler = on_signal};
   sigaction(SIGINT, &sa, NULL);
   sigaction(SIGTERM, &sa, NULL);
-  CTUI_WM_LISTEN *ls[3];
+  CSERVE_LISTEN *ls[3];
   int n = 0;
   struct {
     int port;
-    CTUI_WM_LISTEN_FN fn;
+    CSERVE_LISTEN_FN fn;
     const char *what;
   } want[] = {{smtp, on_smtp, "SMTP (STARTTLS when given a cert)"},
               {smtps, on_smtps, "SMTP over TLS"},
@@ -911,8 +917,8 @@ int main(int argc, char **argv) {
     if (want[i].port <= 0) {
       continue;
     }
-    ls[n] = ctui_wm_listen_new(host, want[i].port, want[i].fn, NULL, err,
-                               sizeof err);
+    ls[n] = cserve_listen_new(host, want[i].port, want[i].fn, NULL, err,
+                              sizeof err);
     if (!ls[n]) {
       fprintf(stderr, "mailsink: %s\n", err);
       return 1;
@@ -922,18 +928,18 @@ int main(int argc, char **argv) {
   }
   say("keeping mail in %s (next: %d)%s", G.dir, G.next,
       G.user ? ", AUTH required" : "");
-  int ret = ctui_wm_listen_serve(ls, n, g_stop[0], err, sizeof err);
+  int ret = cserve_listen_serve(ls, n, g_stop[0], err, sizeof err);
   if (ret != 0) {
     fprintf(stderr, "mailsink: %s\n", err);
   }
   for (int i = 0; i < n; i++) {
-    ctui_wm_listen_free(ls[i]);
+    cserve_listen_free(ls[i]);
   }
   /* connections still running have a moment to finish */
-  for (int i = 0; i < 20 && ctui_wm_listen_active() > 0; i++) {
+  for (int i = 0; i < 20 && cserve_listen_active() > 0; i++) {
     usleep(50000);
   }
-  ctui_wm_tls_server_free(G.tls);
+  cserve_tls_server_free(G.tls);
   say("stopped");
   return ret ? 1 : 0;
 }

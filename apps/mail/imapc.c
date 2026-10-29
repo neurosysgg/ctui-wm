@@ -22,14 +22,14 @@
 #define LITERAL_MAX ((long long)64 << 20)
 
 static void deadline(CTUI_WM_IMAPC *s) {
-  ctui_wm_conn_deadline(s->conn, ctui_wm_net_now() + s->timeout_ms);
+  cserve_conn_deadline(s->conn, cserve_net_now() + s->timeout_ms);
 }
 
 int ctui_wm_imapc_read(CTUI_WM_IMAPC *s, char *err, size_t err_cap) {
   s->in.len = 0;
   for (;;) {
     const char *line;
-    ssize_t n = ctui_wm_conn_line(s->conn, &line, LINE_MAX_BYTES, err, err_cap);
+    ssize_t n = cserve_conn_line(s->conn, &line, LINE_MAX_BYTES, err, err_cap);
     if (n < 0) {
       return -1;
     }
@@ -53,7 +53,7 @@ int ctui_wm_imapc_read(CTUI_WM_IMAPC *s, char *err, size_t err_cap) {
       s->in.s = grown;
       s->in.cap = at + (size_t)lit + 1;
     }
-    if (ctui_wm_conn_bytes(s->conn, s->in.s + at, (size_t)lit, err, err_cap) !=
+    if (cserve_conn_bytes(s->conn, s->in.s + at, (size_t)lit, err, err_cap) !=
         0) {
       return -1;
     }
@@ -118,7 +118,7 @@ int ctui_wm_imapc_has(const CTUI_WM_IMAPC *s, const char *cap) {
 static int send_all(CTUI_WM_IMAPC *s, const char *buf, size_t n, char *err,
                     size_t err_cap) {
   deadline(s);
-  return ctui_wm_conn_write(s->conn, buf, n, err, err_cap);
+  return cserve_conn_write(s->conn, buf, n, err, err_cap);
 }
 
 /* responses read up to tag's: 0 for OK, -1 with why in err. A "+" gets
@@ -226,13 +226,13 @@ int ctui_wm_imapc_open(CTUI_WM_IMAPC *s, const char *host, int port,
   memset(s, 0, sizeof *s);
   snprintf(s->host, sizeof s->host, "%s", host);
   s->timeout_ms = timeout_ms;
-  CTUI_WM_URL u = {.tls = tls == CTUI_WM_MAIL_TLS_ON, .path = "/"};
+  CSERVE_URL u = {.tls = tls == CTUI_WM_MAIL_TLS_ON, .path = "/"};
   if (snprintf(u.host, sizeof u.host, "%s", host) >= (int)sizeof u.host) {
     snprintf(err, err_cap, "%s: the host name is too long", host);
     return -1;
   }
   snprintf(u.port, sizeof u.port, "%d", port);
-  s->conn = ctui_wm_conn_open(&u, ctui_wm_net_now() + timeout_ms, err, err_cap);
+  s->conn = cserve_conn_open(&u, cserve_net_now() + timeout_ms, err, err_cap);
   if (!s->conn) {
     return -1;
   }
@@ -256,7 +256,7 @@ int ctui_wm_imapc_open(CTUI_WM_IMAPC *s, const char *host, int port,
   }
   if (tls == CTUI_WM_MAIL_TLS_STARTTLS) {
     if (ctui_wm_imapc_cmd(s, err, err_cap, "STARTTLS") != 0 ||
-        ctui_wm_conn_starttls(s->conn, host, err, err_cap) != 0) {
+        cserve_conn_starttls(s->conn, host, err, err_cap) != 0) {
       ctui_wm_imapc_close(s);
       return -1;
     }
@@ -1268,12 +1268,12 @@ int ctui_wm_imapc_idle_begin(CTUI_WM_IMAPC *s, char *err, size_t err_cap) {
 int ctui_wm_imapc_idle_wait(CTUI_WM_IMAPC *s, int wake_fd, long until,
                             char *err, size_t err_cap) {
   for (;;) {
-    if (!ctui_wm_conn_pending(s->conn)) {
-      long left = until - ctui_wm_net_now();
+    if (!cserve_conn_pending(s->conn)) {
+      long left = until - cserve_net_now();
       if (left <= 0) {
         return 0;
       }
-      struct pollfd p[2] = {{ctui_wm_conn_fd(s->conn), POLLIN, 0},
+      struct pollfd p[2] = {{cserve_conn_fd(s->conn), POLLIN, 0},
                             {wake_fd, POLLIN, 0}};
       int r = poll(p, wake_fd >= 0 ? 2 : 1, left > 60000 ? 60000 : (int)left);
       if (r < 0 && errno != EINTR) {
@@ -1345,7 +1345,7 @@ void ctui_wm_imapc_close(CTUI_WM_IMAPC *s) {
       finish(s, tag, NULL, err, sizeof err);
     }
     s->timeout_ms = keep;
-    ctui_wm_conn_close(s->conn);
+    cserve_conn_close(s->conn);
   }
   free(s->in.s);
   free(s->copy_src.s);

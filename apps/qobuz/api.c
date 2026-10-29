@@ -197,14 +197,14 @@ static CTUI_JSON *call(const CTUI_WM_QOBUZ *q, int post, const char *method,
   snprintf(app, sizeof app, "X-App-Id: %s", q->app_id);
   snprintf(tok, sizeof tok, "X-User-Auth-Token: %s", q->token);
   const char *hdr[] = {app, q->token[0] ? tok : NULL, NULL};
-  CTUI_WM_HTTP_REQ req = {.method = post ? "POST" : NULL,
-                          .url = url,
-                          .content_type =
-                              post ? "application/x-www-form-urlencoded" : NULL,
-                          .body = post ? "" : NULL,
-                          .headers = hdr,
-                          .timeout_ms = q->timeout_ms ? q->timeout_ms : 30000};
-  CTUI_WM_HTTP_REPLY rep = {0};
+  CSERVE_HTTP_REQ req = {.method = post ? "POST" : NULL,
+                         .url = url,
+                         .content_type =
+                             post ? "application/x-www-form-urlencoded" : NULL,
+                         .body = post ? "" : NULL,
+                         .headers = hdr,
+                         .timeout_ms = q->timeout_ms ? q->timeout_ms : 30000};
+  CSERVE_HTTP_REPLY rep = {0};
   char nerr[256];
   CTUI_JSON *j = NULL;
   if (q->net->http(&req, &rep, nerr, sizeof nerr) != 0) {

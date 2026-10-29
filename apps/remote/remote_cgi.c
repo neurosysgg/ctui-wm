@@ -81,7 +81,7 @@ static int header_var(const char *name, char *out, size_t cap) {
 }
 
 char **ctui_wm_remote_env(const CTUI_WM_REMOTE_PEER *peer,
-                          const CTUI_WM_HTTPD_REQ *r) {
+                          const CSERVE_HTTPD_REQ *r) {
   ENV e = {0};
   const CTUI_WM_REMOTE_CONF *c = peer->conf;
   for (size_t i = 0; i < sizeof KEEP / sizeof *KEEP; i++) {
@@ -94,7 +94,7 @@ char **ctui_wm_remote_env(const CTUI_WM_REMOTE_PEER *peer,
   env_add(&e, "SERVER_SOFTWARE=ctui-remote");
   env_add(&e, "SERVER_PROTOCOL=HTTP/1.%d", r->minor);
   /* Host without its port ([v6] keeps its brackets) */
-  const char *host = ctui_wm_httpd_header(r, "Host");
+  const char *host = cserve_httpd_header(r, "Host");
   if (host && *host) {
     const char *end = host[0] == '[' ? strchr(host, ']') : NULL;
     const char *colon = strchr(end ? end : host, ':');
@@ -128,7 +128,7 @@ char **ctui_wm_remote_env(const CTUI_WM_REMOTE_PEER *peer,
   if (r->length >= 0) {
     env_add(&e, "CONTENT_LENGTH=%lld", r->length);
   }
-  const char *ct = ctui_wm_httpd_header(r, "Content-Type");
+  const char *ct = cserve_httpd_header(r, "Content-Type");
   if (ct) {
     env_add(&e, "CONTENT_TYPE=%s", ct);
   }
@@ -193,7 +193,7 @@ static long head_bad(char *err, size_t err_cap, const char *why) {
 }
 
 long ctui_wm_remote_cgi_head(const char *buf, size_t len,
-                             CTUI_WM_HTTPD_REPLY *rep, char *type,
+                             CSERVE_HTTPD_REPLY *rep, char *type,
                              size_t type_cap, char *err, size_t err_cap) {
   /* the blank line ending it ("\n\n" or "\r\n\r\n", or mixed) */
   size_t end = 0, body = 0;
@@ -371,10 +371,9 @@ static void cgi_end(CGI *g, int kill_now) {
   free(g);
 }
 
-static int stream(CTUI_WM_HTTPD_OUT *o, void *ud) {
+static int stream(CSERVE_HTTPD_OUT *o, void *ud) {
   CGI *g = ud;
-  int ok =
-      ctui_wm_httpd_out(o, g->buf + g->head, g->len - (size_t)g->head) == 0;
+  int ok = cserve_httpd_out(o, g->buf + g->head, g->len - (size_t)g->head) == 0;
   char chunk[16384];
   while (ok) {
     ssize_t n = pump(g, chunk, sizeof chunk, now_ms() + g->idle_ms);
@@ -382,14 +381,14 @@ static int stream(CTUI_WM_HTTPD_OUT *o, void *ud) {
       cgi_end(g, 0);
       return 0;
     }
-    ok = n > 0 && ctui_wm_httpd_out(o, chunk, (size_t)n) == 0;
+    ok = n > 0 && cserve_httpd_out(o, chunk, (size_t)n) == 0;
   }
   /* the client gone, or the CGI quiet too long: it goes */
   cgi_end(g, 1);
   return -1;
 }
 
-static void fail(CTUI_WM_HTTPD_REPLY *rep, int status, const char *fmt, ...) {
+static void fail(CSERVE_HTTPD_REPLY *rep, int status, const char *fmt, ...) {
   char text[400];
   va_list ap;
   va_start(ap, fmt);
@@ -402,12 +401,12 @@ static void fail(CTUI_WM_HTTPD_REPLY *rep, int status, const char *fmt, ...) {
   }
   ctui_logf(E_WRN, "[CTUI_WM:REMOTE] - %d: %s", status, text);
   rep->headers[0] = '\0';
-  ctui_wm_httpd_text(rep, status, "text/plain; charset=utf-8", text, (size_t)n);
+  cserve_httpd_text(rep, status, "text/plain; charset=utf-8", text, (size_t)n);
 }
 
 void ctui_wm_remote_cgi(const CTUI_WM_REMOTE_PEER *peer,
-                        const CTUI_WM_HTTPD_REQ *r, const char *body,
-                        CTUI_WM_HTTPD_REPLY *rep) {
+                        const CSERVE_HTTPD_REQ *r, const char *body,
+                        CSERVE_HTTPD_REPLY *rep) {
   const CTUI_WM_REMOTE_CONF *c = peer->conf;
   CGI *g = calloc(1, sizeof *g);
   char **env = ctui_wm_remote_env(peer, r);

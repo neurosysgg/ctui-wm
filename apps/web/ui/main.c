@@ -28,9 +28,9 @@
 #include <string.h>
 #include <unistd.h>
 
-static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
-                                    .header = ctui_wm_http_reply_header,
-                                    .http_stream = ctui_wm_net_http_stream};
+static const CTUI_WM_NET_OPS NET = {.http = cserve_net_http,
+                                    .header = cserve_http_reply_header,
+                                    .http_stream = cserve_net_http_stream};
 
 void ctui_wm_web_usage(FILE *f) {
   fprintf(f,
@@ -145,10 +145,10 @@ unsigned ctui_wm_web_ask(CTUI_WM_FETCH *fx, const char *url,
   char line[256];
   snprintf(line, sizeof line, "Accept: %s", accept ? accept : "");
   const char *hs[] = {line, NULL};
-  CTUI_WM_HTTP_REQ req = {.url = url,
-                          .headers = accept ? hs : NULL,
-                          .timeout_ms = CTUI_WM_WEB_TIMEOUT_MS,
-                          .max = 4u << 20};
+  CSERVE_HTTP_REQ req = {.url = url,
+                         .headers = accept ? hs : NULL,
+                         .timeout_ms = CTUI_WM_WEB_TIMEOUT_MS,
+                         .max = 4u << 20};
   /* as a browser, without cookies */
   return ctui_wm_fetch_as(fx, &req, 0, NULL, NULL);
 }

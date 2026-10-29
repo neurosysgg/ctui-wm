@@ -809,21 +809,21 @@ static void test_imapc_mailbox(void) {
                    "envelopes: no name -> the address; UID after ENVELOPE");
   CTUI_TEST_ASSERT(ctui_wm_imapc_idle_begin(&c, g_err, sizeof g_err) == 0,
                    "IDLE: the server's + taken");
-  long t0 = ctui_wm_net_now();
+  long t0 = cserve_net_now();
   int r = ctui_wm_imapc_idle_wait(&c, -1, t0 + 3000, g_err, sizeof g_err);
-  CTUI_TEST_ASSERT(r == 1 && ctui_wm_net_now() - t0 >= 150,
+  CTUI_TEST_ASSERT(r == 1 && cserve_net_now() - t0 >= 150,
                    "IDLE: the keepalive skipped, the pushed EXISTS wakes it");
   CTUI_TEST_ASSERT(ctui_wm_imapc_idle_done(&c, g_err, sizeof g_err) == 0,
                    "DONE: read up to IDLE's OK, past an EXPUNGE");
   int pfd[2];
   CTUI_TEST_ASSERT(pipe(pfd) == 0, "a pipe");
   ctui_wm_imapc_idle_begin(&c, g_err, sizeof g_err);
-  t0 = ctui_wm_net_now();
+  t0 = cserve_net_now();
   r = ctui_wm_imapc_idle_wait(&c, pfd[0], t0 + 150, g_err, sizeof g_err);
-  CTUI_TEST_ASSERT(r == 0 && ctui_wm_net_now() - t0 >= 150,
+  CTUI_TEST_ASSERT(r == 0 && cserve_net_now() - t0 >= 150,
                    "IDLE: nothing until the time's up -> 0");
   (void)!write(pfd[1], "c", 1);
-  r = ctui_wm_imapc_idle_wait(&c, pfd[0], ctui_wm_net_now() + 3000, g_err,
+  r = ctui_wm_imapc_idle_wait(&c, pfd[0], cserve_net_now() + 3000, g_err,
                               sizeof g_err);
   CTUI_TEST_ASSERT(r == 2, "IDLE: the wake fd -> 2");
   close(pfd[0]);

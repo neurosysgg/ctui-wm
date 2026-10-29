@@ -9,6 +9,7 @@ their own packages' licenses and aren't listed here.
 | --- | --- | --- | --- |
 | `ctui/` (submodule) | ctui, the TUI framework | MIT (`ctui/LICENSE`) | everything |
 | `c-udsp/` (submodule) | c-µdsp, the visualizer's DSP | MIT (`c-udsp/LICENSE`) | `plugins/viz.so` |
+| `c-serve/` (submodule) | c-serve, the HTTP/1.1 + TLS client and server | MIT (`c-serve/LICENSE`) | `plugins/net.so`, the apps that fetch (mail, feeds, git, web, qobuz), ctui-remote, `tools/mailsink`, the tests |
 | `quickjs/` (submodule, quickjs-ng v0.17.0) | the JavaScript engine (web v2 set 4) | MIT (`quickjs/LICENSE`); its Unicode tables (`libunicode-table.h`) under the Unicode License V3 | `plugins/qjs.so` only |
 
 Both quickjs-ng licenses are permissive and ask for one thing: their

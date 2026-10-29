@@ -751,7 +751,7 @@ static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
   char api[4096];
   int from_src =
       p->src && p->src->resolve(p->src->ctx, doc, api, sizeof api) == 1;
-  CTUI_WM_HTTP_REQ req = {
+  CSERVE_HTTP_REQ req = {
       .url = from_src ? api : doc, .timeout_ms = TIMEOUT_MS, .max = MAX_PAGE};
   if (body) {
     req.method = "POST";

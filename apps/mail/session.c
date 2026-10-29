@@ -497,7 +497,7 @@ static int connect_(W *w, char *err, size_t err_cap) {
     state(w, 0, err);
     return -1;
   }
-  ctui_wm_conn_keepalive(w->c.conn, 60);
+  cserve_conn_keepalive(w->c.conn, 60);
   w->c.untagged = on_untagged;
   w->c.ud = w;
   if (ctui_wm_imapc_enable_qresync(&w->c, err, err_cap) != 0 && !refused(err)) {
@@ -852,7 +852,7 @@ static void wait_idle(W *w) {
       return;
     }
     int r = ctui_wm_imapc_idle_wait(&w->c, w->s->wake[0],
-                                    ctui_wm_net_now() + w->s->idle_ms, err,
+                                    cserve_net_now() + w->s->idle_ms, err,
                                     sizeof err);
     if (r < 0 || ctui_wm_imapc_idle_done(&w->c, err, sizeof err) != 0) {
       drop(w, err);

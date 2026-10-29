@@ -33,8 +33,8 @@ libwayland-client (plus
 `wayland-scanner` and wayland-protocols to build) and ctui, vendored as
 the `ctui/` submodule (`git clone --recursive`, or `git submodule update
 --init`); the plugins: freetype, fontconfig, xkbcommon and PAM (lock),
-libpipewire and c-µdsp, vendored as the `c-udsp/` submodule (viz), mbedtls 4 (net:
-the weather's HTTPS), libpng, libjpeg-turbo, giflib and libwebp (img:
+libpipewire and c-µdsp, vendored as the `c-udsp/` submodule (viz), c-serve, vendored
+as the `c-serve/` submodule, and mbedtls 4 (net: the weather's HTTPS), libpng, libjpeg-turbo, giflib and libwebp (img:
 ctui-web's pictures), NSS and SQLite (moz: ctui-mail's saved logins,
 ctui-web's import of Firefox / Zen bookmarks and history, and its saved logins). Optional: `pactl`, `rsvg-convert` (SVG icons),
 `magick`, `zsh` ([docs/getting-started.md](docs/getting-started.md)).
@@ -42,7 +42,7 @@ ctui-web's import of Firefox / Zen bookmarks and history, and its saved logins).
 ## Build and try
 
 ```sh
-make                                     # needs the ctui/ and c-udsp/ submodules
+make                                     # needs the ctui/, c-udsp/ and c-serve/ submodules
 ./ctui-wm check -c config.example.json  # validate, print each zone's panel command
 ./ctui-wm zone -c config.example.json DP-1/widgets   # one zone, right here
 ./ctui-wm -c config.example.json        # the real thing: panels on your outputs
@@ -280,8 +280,8 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
 - `src/base/hub.c`, `src/base/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
 - `apps/remote/` -> `ctui-remote`: the phone's way in (docs/remote.md,
-  server_remote_control.md): mutual TLS on `plugins/net`'s server side
-  (`listen.c`, `httpd.c`, `tls.c`), a pinned device or no HTTP at all,
+  server_remote_control.md): mutual TLS on c-serve's server side
+  (`c-serve/src/`: `listen.c`, `httpd.c`, `tls.c`), a pinned device or no HTTP at all,
   then a static file (`remote_route.c`: phpanta's `.htaccess` as code) or
   the front controller as CGI under the user (`remote_cgi.c`), its reply
   streamed; `src/super/super_remote.c` runs it for the config's

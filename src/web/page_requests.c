@@ -15,7 +15,7 @@
 /* the most a reply to one may be */
 #define MAX_ANSWER (8u << 20)
 
-unsigned ctui_wm_page_request(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req) {
+unsigned ctui_wm_page_request(CTUI_WM_PAGE *p, const CSERVE_HTTP_REQ *req) {
   if (p->nasked == p->capasked) {
     int c = p->capasked ? p->capasked * 2 : 8;
     CTUI_WM_PAGE_ASKED *a = realloc(p->asked, (size_t)c * sizeof *a);
@@ -25,7 +25,7 @@ unsigned ctui_wm_page_request(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req) {
     p->asked = a;
     p->capasked = c;
   }
-  CTUI_WM_HTTP_REQ r = *req;
+  CSERVE_HTTP_REQ r = *req;
   r.timeout_ms = r.timeout_ms ? r.timeout_ms : SHEET_TIMEOUT_MS;
   r.max = MAX_ANSWER;
   char party[256];

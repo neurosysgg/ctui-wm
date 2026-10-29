@@ -194,6 +194,15 @@ Differences specific to this repo:
   CLAUDE.md: commit and push only when asked), then `git -C c-udsp pull
   origin main` and commit the pointer here. Only `plugins/viz.so` links
   it; `make UDSP_DIR=../c-µdsp` builds against the checkout meanwhile.
+- c-serve (the HTTP/TLS stack: the net plugin's client, ctui-remote's
+  and mailsink's server side) is vendored the same way as `c-serve/`:
+  change it in `../c-serve` with its tests and fuzzer (its own CLAUDE.md;
+  `make check` there), then `git -C c-serve pull origin main` and commit
+  the pointer here; `make SERVE_DIR=../c-serve` builds against the
+  checkout meanwhile (after `rm -rf build/systemd-O2`, as with ctui). Its
+  names are `cserve_*`; plugins/net/ is only the vtable, and its request
+  and reply types are plugin.h's through `http_types.h`. Its parsers are
+  fuzzed there; `tools/fuzz/cgi.c` keeps ctui-remote's CGI head here.
 - ctui-rs (`~/Projects/ctui-rs`, notes/rust-bridge.md) holds the Rust
   crates behind plugins: pinned upstream projects as submodules, our
   interop crates exposing C headers (`include/ctuirs/`), `Cargo.lock`.
@@ -228,7 +237,8 @@ make lint                              # clang warnings + analyzer + clang-tidy 
 make check                             # SAN=1 test, TSAN=1 test, then the -O2 build + test, then lint (~3 min)
 make musl-check                        # the tree on musl (Alpine edge, BUS=basu) in a rootless Alpine root:
                                        # warning-free build, suites as uid 1000 (tools/musl-check; first run
-                                       # ~3 min, then incremental; MUSL_UDSP=../c-µdsp for a c-µdsp checkout)
+                                       # ~3 min, then incremental; MUSL_UDSP=../c-µdsp for a c-µdsp checkout,
+                                       # MUSL_SERVE=../c-serve for a c-serve one)
 tools/lint.py --ctu                    # report: the analyzer across files, beyond the one-file run (~4 min)
 make COV=1 coverage [T=NAME]           # clang coverage of the suites per module (tools/coverage.py
                                        # --files/--under; HTML in build/cov/html/)

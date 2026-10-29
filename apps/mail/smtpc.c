@@ -13,7 +13,7 @@
 #define LINE_MAX_SMTP 4096
 
 static void deadline(CTUI_WM_SMTPC *s) {
-  ctui_wm_conn_deadline(s->conn, ctui_wm_net_now() + s->timeout_ms);
+  cserve_conn_deadline(s->conn, cserve_net_now() + s->timeout_ms);
 }
 
 /* the next whole reply into s->last: 0, or -1 with why in err */
@@ -22,7 +22,7 @@ static int reply(CTUI_WM_SMTPC *s, char *err, size_t err_cap) {
   deadline(s);
   for (;;) {
     const char *line;
-    if (ctui_wm_conn_line(s->conn, &line, LINE_MAX_SMTP, err, err_cap) < 0) {
+    if (cserve_conn_line(s->conn, &line, LINE_MAX_SMTP, err, err_cap) < 0) {
       return -1;
     }
     int r = ctui_wm_smtp_reply_line(&s->last, line, err, err_cap);
@@ -61,7 +61,7 @@ static int cmd(CTUI_WM_SMTPC *s, const char *what, int lo, int hi, char *err,
   }
   memcpy(buf, line, n);
   memcpy(buf + n, "\r\n", 2);
-  int w = ctui_wm_conn_write(s->conn, buf, n + 2, err, err_cap);
+  int w = cserve_conn_write(s->conn, buf, n + 2, err, err_cap);
   explicit_bzero(buf, n + 2);
   free(buf);
   if (w != 0 || reply(s, err, err_cap) != 0) {
@@ -104,13 +104,13 @@ int ctui_wm_smtpc_open(CTUI_WM_SMTPC *s, const char *host, int port,
   memset(s, 0, sizeof *s);
   snprintf(s->host, sizeof s->host, "%s", host);
   s->timeout_ms = timeout_ms;
-  CTUI_WM_URL u = {.tls = tls == CTUI_WM_MAIL_TLS_ON, .path = "/"};
+  CSERVE_URL u = {.tls = tls == CTUI_WM_MAIL_TLS_ON, .path = "/"};
   if (snprintf(u.host, sizeof u.host, "%s", host) >= (int)sizeof u.host) {
     snprintf(err, err_cap, "%s: the host name is too long", host);
     return -1;
   }
   snprintf(u.port, sizeof u.port, "%d", port);
-  s->conn = ctui_wm_conn_open(&u, ctui_wm_net_now() + timeout_ms, err, err_cap);
+  s->conn = cserve_conn_open(&u, cserve_net_now() + timeout_ms, err, err_cap);
   if (!s->conn) {
     return -1;
   }
@@ -137,7 +137,7 @@ int ctui_wm_smtpc_open(CTUI_WM_SMTPC *s, const char *host, int port,
       return -1;
     }
     if (cmdf(s, "STARTTLS", 220, 220, err, err_cap, "STARTTLS") != 0 ||
-        ctui_wm_conn_starttls(s->conn, host, err, err_cap) != 0 ||
+        cserve_conn_starttls(s->conn, host, err, err_cap) != 0 ||
         ehlo(s, helo, err, err_cap) != 0) {
       ctui_wm_smtpc_close(s);
       return -1;
@@ -307,9 +307,9 @@ int ctui_wm_smtpc_send(CTUI_WM_SMTPC *s, const char *from,
     return -1;
   }
   /* a big mail: its own deadline, a second per 64 KiB on top */
-  ctui_wm_conn_deadline(s->conn, ctui_wm_net_now() + s->timeout_ms +
-                                     (long)(dn >> 16) * 1000);
-  int w = ctui_wm_conn_write(s->conn, data, dn, err, err_cap);
+  cserve_conn_deadline(s->conn, cserve_net_now() + s->timeout_ms +
+                                    (long)(dn >> 16) * 1000);
+  int w = cserve_conn_write(s->conn, data, dn, err, err_cap);
   free(data);
   if (w != 0 || reply(s, err, err_cap) != 0) {
     return -1;
@@ -322,12 +322,12 @@ int ctui_wm_smtpc_send(CTUI_WM_SMTPC *s, const char *from,
 
 void ctui_wm_smtpc_close(CTUI_WM_SMTPC *s) {
   if (s->conn) {
-    ctui_wm_conn_deadline(s->conn, ctui_wm_net_now() + 1000);
+    cserve_conn_deadline(s->conn, cserve_net_now() + 1000);
     char err[128];
-    if (ctui_wm_conn_write(s->conn, "QUIT\r\n", 6, err, sizeof err) == 0) {
+    if (cserve_conn_write(s->conn, "QUIT\r\n", 6, err, sizeof err) == 0) {
       reply(s, err, sizeof err);
     }
-    ctui_wm_conn_close(s->conn);
+    cserve_conn_close(s->conn);
   }
   memset(s, 0, sizeof *s);
 }

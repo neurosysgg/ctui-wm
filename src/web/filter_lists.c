@@ -367,7 +367,7 @@ struct CTUI_WM_FILTER_UPDATE {
 };
 
 static unsigned ask(CTUI_WM_FILTER_UPDATE *u, const char *url) {
-  CTUI_WM_HTTP_REQ req = {
+  CSERVE_HTTP_REQ req = {
       .url = url, .timeout_ms = LIST_TIMEOUT_MS, .max = LIST_MAX};
   return ctui_wm_fetch_get(u->fx, &req, 0, u);
 }

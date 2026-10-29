@@ -24,7 +24,7 @@ typedef void (*CTUI_WM_IMAPC_UNTAGGED)(CTUI_WM_IMAPC *s,
                                        const CTUI_WM_IMAP_RESP *r, void *ud);
 
 struct CTUI_WM_IMAPC {
-  CTUI_WM_CONN *conn;
+  CSERVE_CONN *conn;
   char host[256];
   unsigned tag;
   int timeout_ms;
@@ -204,7 +204,7 @@ int ctui_wm_imapc_append(CTUI_WM_IMAPC *s, const char *mailbox,
  * the server's "+"; wait blocks until the server says something about the
  * mailbox (1: EXISTS, EXPUNGE, FETCH, ... -- already handed to the
  * callback; its keepalive "* OK" doesn't count), wake_fd (-1: none) turns
- * readable (2), or until (a ctui_wm_net_now() time) passes (0); -1 with
+ * readable (2), or until (a cserve_net_now() time) passes (0); -1 with
  * why in err (the connection dropped, a BYE). done sends DONE and reads
  * up to IDLE's tagged answer (the rest of what came, to the callback). */
 int ctui_wm_imapc_idle_begin(CTUI_WM_IMAPC *s, char *err, size_t err_cap);

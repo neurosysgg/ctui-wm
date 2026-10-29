@@ -22,14 +22,14 @@
 typedef struct REMOTE REMOTE;
 typedef struct {
   const REMOTE *r;
-  const CTUI_WM_LISTEN *l;
+  const CSERVE_LISTEN *l;
 } LISTENER;
 
 /* the server: its config, its certificates, its listeners'; one, made in
  * main() (the connections' threads read it until the process ends) */
 struct REMOTE {
   CTUI_WM_REMOTE_CONF conf;
-  CTUI_WM_TLS_SERVER *tls;
+  CSERVE_TLS_SERVER *tls;
   LISTENER at[CTUI_WM_REMOTE_LISTEN];
 };
 
@@ -37,7 +37,7 @@ struct REMOTE {
  * global */
 static int g_stop[2] = {-1, -1};
 
-static void on_conn(CTUI_WM_CONN *c, const char *peer, void *ud) {
+static void on_conn(CSERVE_CONN *c, const char *peer, void *ud) {
   const LISTENER *at = ud;
   ctui_wm_remote_conn(c, peer, &at->r->conf, at->r->tls, at->l->port);
 }
@@ -106,8 +106,8 @@ static int runnable(const char *argv0) {
 static int check(REMOTE *r) {
   char err[256];
   int bad = 0;
-  r->tls = ctui_wm_tls_server_new(r->conf.cert, r->conf.key, r->conf.ca, err,
-                                  sizeof err);
+  r->tls = cserve_tls_server_new(r->conf.cert, r->conf.key, r->conf.ca, err,
+                                 sizeof err);
   if (!r->tls) {
     printf("certificates: %s\n  (tools/certs ca DIR, server DIR NAME..., "
            "client DIR NAME)\n",
@@ -117,7 +117,7 @@ static int check(REMOTE *r) {
     printf("certificates: %s, %s, client CA %s\n", r->conf.cert, r->conf.key,
            r->conf.ca);
   }
-  ctui_wm_tls_server_free(r->tls);
+  cserve_tls_server_free(r->tls);
   r->tls = NULL;
   for (int i = 0; i < r->conf.n_listen; i++) {
     printf("listen: %s port %d\n", r->conf.listen[i], r->conf.port);
@@ -172,8 +172,8 @@ int main(int argc, char **argv) {
   }
   ctui_log_init(verbosity);
   char err[256];
-  r->tls = ctui_wm_tls_server_new(r->conf.cert, r->conf.key, r->conf.ca, err,
-                                  sizeof err);
+  r->tls = cserve_tls_server_new(r->conf.cert, r->conf.key, r->conf.ca, err,
+                                 sizeof err);
   if (!r->tls) {
     fprintf(stderr, "ctui-remote: %s\n", err);
     return 1;
@@ -185,11 +185,11 @@ int main(int argc, char **argv) {
   struct sigaction sa = {.sa_handler = on_signal};
   sigaction(SIGINT, &sa, NULL);
   sigaction(SIGTERM, &sa, NULL);
-  CTUI_WM_LISTEN *ls[CTUI_WM_REMOTE_LISTEN];
+  CSERVE_LISTEN *ls[CTUI_WM_REMOTE_LISTEN];
   int n = 0, ret = 1;
   for (int i = 0; i < r->conf.n_listen; i++) {
-    ls[n] = ctui_wm_listen_new(r->conf.listen[i], r->conf.port, on_conn, NULL,
-                               err, sizeof err);
+    ls[n] = cserve_listen_new(r->conf.listen[i], r->conf.port, on_conn, NULL,
+                              err, sizeof err);
     if (!ls[n]) {
       fprintf(stderr, "ctui-remote: %s\n", err);
       goto out;
@@ -200,18 +200,18 @@ int main(int argc, char **argv) {
               r->conf.listen[i], ls[n]->port, r->conf.n_devices);
     n++;
   }
-  ret = ctui_wm_listen_serve(ls, n, g_stop[0], err, sizeof err) != 0;
+  ret = cserve_listen_serve(ls, n, g_stop[0], err, sizeof err) != 0;
   if (ret) {
     fprintf(stderr, "ctui-remote: %s\n", err);
   }
 out:
   for (int i = 0; i < n; i++) {
-    ctui_wm_listen_free(ls[i]);
+    cserve_listen_free(ls[i]);
   }
   /* connections still running have a moment to finish */
-  for (int i = 0; i < 20 && ctui_wm_listen_active() > 0; i++) {
+  for (int i = 0; i < 20 && cserve_listen_active() > 0; i++) {
     usleep(50000);
   }
-  ctui_wm_tls_server_free(r->tls);
+  cserve_tls_server_free(r->tls);
   return ret;
 }

@@ -303,7 +303,7 @@ static char g_cookie_seen[512];
 /* the requests to the filters' blocked hosts that reached the server */
 static int g_ads_asked;
 
-static int net_http_one(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+static int net_http_one(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep,
                         char *err, size_t cap) {
   memset(rep, 0, sizeof *rep);
   g_ads_asked += strstr(req->url, "ads.example.test") != NULL ||
@@ -388,7 +388,7 @@ static int net_http_one(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
 /* the fake server answers one request at a time: the fetch workers call
  * it in parallel, and its globals (the last request, what was posted)
  * aren't theirs to race on */
-static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+static int net_http(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep,
                     char *err, size_t cap) {
   static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;
   pthread_mutex_lock(&one);
@@ -396,8 +396,8 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
   pthread_mutex_unlock(&one);
   return rc;
 }
-static int net_header(const CTUI_WM_HTTP_REPLY *rep, const char *name,
-                      char *val, size_t cap) {
+static int net_header(const CSERVE_HTTP_REPLY *rep, const char *name, char *val,
+                      size_t cap) {
   if (strcasecmp(name, "Content-Type") || !rep->headers) {
     return 0;
   }

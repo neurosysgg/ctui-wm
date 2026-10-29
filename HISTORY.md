@@ -1914,6 +1914,26 @@ Estimate: a session each.
 
 ## Session log
 
+c-serve (2026-10-29, beside session 298): **the HTTP/TLS stack moved
+out** to its own repo, `~/Projects/c-serve` (GitHub `neurosysgg/c-serve`,
+private for now, mirrored on HiDrive), vendored back as the `c-serve/`
+submodule. It is the start of neurosys.gg's move off PHP onto a C host
+(neurosys's docs/research/c-serve.md); ctui-remote is the second app it
+will host. What moved: plugins/net/'s sources (http, httpd, listen, conn,
+tls, coding, net), tests/net_test.c, tests/data/pki (copied: remote's
+tests still read it) and the fuzz modes over them, with their history
+(`git filter-repo`). Every `ctui_wm_` name of the stack is `cserve_`
+(about 70, renamed mechanically in ~55 files, no compat header); the
+request, reply and sink types left plugin.h for `http_types.h`;
+`httpd_escape` takes an append callback and `httpd_take` a malloc'd
+body, so c-serve needs nothing of ctui (mailsink wraps `ctui_buf_add`).
+Its User-Agent default is `CSERVE_HTTP_AGENT`, which the Makefile sets
+to "ctui-wm", so no request here changed. plugins/net/ is plugin.c
+alone; c-serve's objects build under `build/*/serve/` (`SERVE_DIR`,
+guarded like `UDSP_DIR`); `tools/fuzz/http.c` became `tools/fuzz/cgi.c`
+(the CGI head, mode 5, alone); deps.py, lint.py, coverage.py and
+musl-check (`MUSL_SERVE`) know the submodule.
+
 Session 298 (2026-10-28): **frozen tracks rebuilt** in ctui-daw (its
 session 94; ctui-daw's notes/render-tests.md "Frozen tracks rebuilt", ctui-daw's notes/flp.md
 "Patcher"). FL's Patcher read (nested records: nodes with their slot

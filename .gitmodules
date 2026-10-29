@@ -10,3 +10,6 @@
 [submodule "remote/phpanta"]
 	path = remote/phpanta
 	url = https://github.com/neurosysgg/phpanta.git
+[submodule "c-serve"]
+	path = c-serve
+	url = https://github.com/neurosysgg/c-serve.git

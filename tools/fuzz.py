@@ -32,8 +32,8 @@ base64, URLs, chooser filters), query (ctui's query engine: ctui-files'
 filter fields and a schema of every kind, matched, run, sorted;
 case folding), vmsxml (libvirt XML), text (art, tab
 groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
-escapes), http (the net plugin's replies, whole and in pieces, URLs,
-redirects, gzip'd and deflated bodies), mail
+escapes), cgi (ctui-remote's CGI reply heads; the HTTP stack's own
+parsers are fuzzed in c-serve), mail
 (Thunderbird's prefs.js and the accounts in it, its logins.json, IMAP
 responses, OAuth2 token replies, base64; the reader's FETCH/LIST replies,
 BODYSTRUCTURE, part texts, dates, folder names), markup
@@ -75,14 +75,12 @@ screens runner reads the apps' output with: fed whole and in pieces).
 import argparse
 import concurrent.futures
 import glob
-import gzip
 import hashlib
 import os
 import re
 import subprocess
 import sys
 import time
-import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.environ.get("CTUI_WM_FUZZ_DIR") or os.path.join(
@@ -265,40 +263,13 @@ def seeds(name):
                   "C\u00f4te d'Ivoire (ci)\n\tAbidjan (abj) @ 5\u00b0N\n",
                   "al", "tia"),
                 b"\x0aa\\x41\\\\ \\101"]
-    if name == "http":
-        return [b"\x00HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                b"Content-Length: 11\r\n\r\n{\"a\": 1.5}",
-                b"\x00HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n"
-                b"Transfer-Encoding: chunked\r\n\r\n4;x=y\r\nWiki\r\n"
-                b"0\r\nTrailer: t\r\n\r\n",
-                b"\x00HTTP/1.0 302 Found\nLocation: /next?a=1\n\nbody",
-                j(b"\x01https://api.open-meteo.com/v1/forecast?latitude=1",
-                  "//geocoding-api.open-meteo.com/v1/search"),
-                j(b"\x01http://[::1]:8080/dir/page#frag", "../other"),
-                b"\x02\x07HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n"
-                b"Transfer-Encoding: chunked\r\n\r\n4;x=y\r\nWiki\r\n"
-                b"5\r\npedia\r\n0\r\n\r\n",
-                b"\x02\x2aHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhelloXX",
-                b"\x03GET /a%20b/c?x=1 HTTP/1.1\r\nHost: h\r\n"
-                b"Connection: keep-alive, x\r\nContent-Length: 12\r\n",
-                b"\x03POST /clear HTTP/1.0\nTransfer-Encoding: chunked\n"
-                b"X:  y \n",
-                # a body under gzip, zlib's deflate, raw deflate
-                b"\x04\x07" + gzip.compress(b"<p>hello, hello, hello</p>" * 9),
-                b"\x04\x06" + zlib.compress(b"{\"a\": [1, 2, 3]}" * 20),
-                b"\x04\x0a" + zlib.compress(b"body { color: red }" * 30)[2:-4],
-                # a CGI's reply head (ctui-remote)
-                b"\x05Content-type: text/html; charset=UTF-8\r\n"
+    if name == "cgi":
+        # a CGI's reply head (ctui-remote)
+        return [b"Content-type: text/html; charset=UTF-8\r\n"
                 b"Set-Cookie: s=1; HttpOnly\r\nX-Powered-By: PHP\r\n\r\n<p>",
-                b"\x05Status: 404 Not Found\nLocation: /x\nConnection: "
+                b"Status: 404 Not Found\nLocation: /x\nConnection: "
                 b"close\nContent-Length: 3\n\nabc",
-                b"\x05Location: /there\r\n\n",
-                # CA bundles' PEM: the test CA, padding, a broken block
-                b"\x06" + open(os.path.join(ROOT, "tests/data/pki/ca.crt"),
-                                "rb").read(),
-                b"\x06x\n-----BEGIN CERTIFICATE-----\r\nAQ  \r\nI=\r\n-----END "
-                b"CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nAQ=D\n"
-                b"-----END CERTIFICATE-----\n"]
+                b"Location: /there\r\n\n"]
     if name == "mail":
         # made up, shaped like Thunderbird's (never the user's own files:
         # addresses)

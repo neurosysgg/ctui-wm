@@ -69,7 +69,7 @@ static CTUI_WM_PAGE_SHEET *linked(CTUI_WM_PAGE *p, CTUI_WM_PAGE_SHEET **a,
     *cap = c;
   }
   CTUI_WM_PAGE_SHEET h = {.url = strdup(url)};
-  CTUI_WM_HTTP_REQ req = {
+  CSERVE_HTTP_REQ req = {
       .url = url, .timeout_ms = SHEET_TIMEOUT_MS, .max = max};
   char party[256];
   if (!h.url ||

@@ -636,7 +636,7 @@ static int h_request(void *ctx, const char *method, const char *url,
   }
   lines[nl] = NULL;
   int has_body = body && strcmp(m, "GET") && strcmp(m, "HEAD");
-  CTUI_WM_HTTP_REQ req = {
+  CSERVE_HTTP_REQ req = {
       .method = m,
       .url = abs,
       .content_type =

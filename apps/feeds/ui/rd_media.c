@@ -148,7 +148,7 @@ void ctui_wm_feeds_rd_media_get(FEEDS_UI *ui, int row, int then_play) {
   snprintf(d->path, sizeof d->path, "%s", path);
   snprintf(d->title, sizeof d->title, "%s", title_of(it));
   d->play = then_play;
-  CTUI_WM_HTTP_REQ req = {.url = it->enc_url, .timeout_ms = TIMEOUT_MS};
+  CSERVE_HTTP_REQ req = {.url = it->enc_url, .timeout_ms = TIMEOUT_MS};
   d->id =
       ctui_wm_fetch_download(ctui_wm_feeds_rd_fetcher(ui), &req, path, NULL);
   if (!d->id) {

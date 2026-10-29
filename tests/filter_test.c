@@ -393,8 +393,8 @@ static void test_ifs(void) {
   ctui_wm_filter_free(f);
 }
 
-static int no_net(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
-                  char *err, size_t cap) {
+static int no_net(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep, char *err,
+                  size_t cap) {
   (void)req;
   memset(rep, 0, sizeof *rep);
   snprintf(err, cap, "no net in the tests");

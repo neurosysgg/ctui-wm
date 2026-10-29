@@ -36,10 +36,10 @@ int ctui_wm_mail_login(const CTUI_WM_MAIL_ACCOUNT *a, const char *secret,
       snprintf(err, err_cap, "%s: no known OAuth2 provider", s->host);
       return -1;
     }
-    if (!tok->access || tok->until - ctui_wm_net_now() < 5 * 60 * 1000) {
+    if (!tok->access || tok->until - cserve_net_now() < 5 * 60 * 1000) {
       ctui_wm_mail_token_clear(tok);
       int expires = 0, rot = 0;
-      long t0 = ctui_wm_net_now();
+      long t0 = cserve_net_now();
       if (ctui_wm_mail_oauth_refresh(o, secret, scope, timeout_ms, &tok->access,
                                      &expires, &rot, err, err_cap) != 0) {
         return -1;
@@ -77,7 +77,7 @@ void ctui_wm_mail_check(const CTUI_WM_MAIL_ACCOUNT *a, const char *secret,
                         int timeout_ms, CTUI_WM_MAIL_CHECK *out) {
   memset(out, 0, sizeof *out);
   out->messages = out->unseen = -1;
-  long t0 = ctui_wm_net_now();
+  long t0 = cserve_net_now();
   CTUI_WM_MAIL_TOKEN tok = {0};
   CTUI_WM_IMAPC c;
   CTUI_WM_IMAPC_STATUS st;
@@ -93,7 +93,7 @@ void ctui_wm_mail_check(const CTUI_WM_MAIL_ACCOUNT *a, const char *secret,
     ctui_wm_imapc_close(&c);
   }
   ctui_wm_mail_token_clear(&tok);
-  out->ms = ctui_wm_net_now() - t0;
+  out->ms = cserve_net_now() - t0;
   ctui_logf(out->ok ? E_INF : E_WRN, "[CTUI_WM:MAIL] %s: %s", a->id,
             out->ok ? "checked" : out->err);
 }

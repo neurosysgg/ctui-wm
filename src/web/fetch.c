@@ -149,7 +149,7 @@ static void destroy(CTUI_WM_FETCH *f) {
 
 /* --- a worker's request --- */
 
-static int header(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REPLY *rep,
+static int header(CTUI_WM_FETCH *f, const CSERVE_HTTP_REPLY *rep,
                   const char *name, char *val, size_t cap) {
   val[0] = '\0';
   return f->net->header && f->net->header(rep, name, val, cap);
@@ -431,7 +431,7 @@ typedef struct {
   int status, stopped, failed;
 } DOWN;
 
-static int down_head(void *ctx, const CTUI_WM_HTTP_REPLY *rep) {
+static int down_head(void *ctx, const CSERVE_HTTP_REPLY *rep) {
   DOWN *d = ctx;
   d->status = rep->status;
   char v[128];
@@ -520,10 +520,10 @@ static void download(CTUI_WM_FETCH *f, JOB *j) {
     snprintf(range, sizeof range, "Range: bytes=%lld-", d.from);
     hs[nh++] = range;
   }
-  CTUI_WM_HTTP_REQ req = {
+  CSERVE_HTTP_REQ req = {
       .url = j->url, .headers = hs, .timeout_ms = j->timeout_ms};
-  CTUI_WM_HTTP_SINK sink = {.head = down_head, .body = down_body, .ctx = &d};
-  CTUI_WM_HTTP_REPLY rep = {0};
+  CSERVE_HTTP_SINK sink = {.head = down_head, .body = down_body, .ctx = &d};
+  CSERVE_HTTP_REPLY rep = {0};
   char err[sizeof r->err] = "";
   int rc = f->net->http_stream(&req, &sink, &rep, err, sizeof err);
   free(hs);
@@ -656,15 +656,15 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
     snprintf(ims, sizeof ims, "If-Modified-Since: %s", c->modified);
     hs[nh++] = ims;
   }
-  CTUI_WM_HTTP_REQ req = {.method = j->method,
-                          .url = j->url,
-                          .content_type = j->content_type,
-                          .body = j->body,
-                          .body_len = j->body_len,
-                          .headers = hs,
-                          .timeout_ms = j->timeout_ms,
-                          .max = j->max,
-                          .agent = j->browser ? CTUI_WM_HTTP_BROWSER : NULL};
+  CSERVE_HTTP_REQ req = {.method = j->method,
+                         .url = j->url,
+                         .content_type = j->content_type,
+                         .body = j->body,
+                         .body_len = j->body_len,
+                         .headers = hs,
+                         .timeout_ms = j->timeout_ms,
+                         .max = j->max,
+                         .agent = j->browser ? CTUI_WM_HTTP_BROWSER : NULL};
   GOT g = {f, j};
   req.progress = got_more;
   req.progress_ctx = &g;
@@ -677,7 +677,7 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
     req.hop = job_hop;
     req.hop_ctx = &g;
   }
-  CTUI_WM_HTTP_REPLY rep;
+  CSERVE_HTTP_REPLY rep;
   int rc = f->net->http(&req, &rep, r->err, sizeof r->err);
   free(hs);
   if (rc != 0) {
@@ -1057,7 +1057,7 @@ static char *dup_or_null(const char *s) { return s ? strdup(s) : NULL; }
 
 /* req queued as a job (path: a download's file, taken over; party and
  * browser as ctui_wm_fetch_as()) */
-static unsigned queue(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req, int cache,
+static unsigned queue(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req, int cache,
                       void *ctx, char *path, const char *party, int browser,
                       const CTUI_WM_FETCH_JUDGE *judge) {
   JOB *j = calloc(1, sizeof *j);
@@ -1123,17 +1123,17 @@ static unsigned queue(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req, int cache,
   return j->id;
 }
 
-unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
                            int cache, void *ctx) {
   return queue(f, req, cache, ctx, NULL, NULL, 0, NULL);
 }
 
-unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
                           int cache, const char *party, void *ctx) {
   return queue(f, req, cache, ctx, NULL, party, 1, NULL);
 }
 
-unsigned ctui_wm_fetch_judged(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+unsigned ctui_wm_fetch_judged(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
                               int cache, const char *party,
                               const CTUI_WM_FETCH_JUDGE *judge, void *ctx) {
   return queue(f, req, cache, ctx, NULL, party, 1, judge);
@@ -1151,7 +1151,7 @@ void ctui_wm_fetch_cookies(CTUI_WM_FETCH *f, CTUI_WM_COOKIES *jar) {
   ctui_wm_cookies_free(old);
 }
 
-unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
                                 const char *path, void *ctx) {
   if (!req->url || !path || !strncmp(req->url, "file:///", 8)) {
     return 0;
@@ -1161,7 +1161,7 @@ unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
     return 0;
   }
   /* a GET, never through the cache */
-  CTUI_WM_HTTP_REQ get = *req;
+  CSERVE_HTTP_REQ get = *req;
   get.method = NULL;
   get.body = NULL;
   get.body_len = 0;

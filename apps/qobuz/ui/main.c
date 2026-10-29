@@ -18,9 +18,9 @@
 #include <string.h>
 #include <unistd.h>
 
-static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
-                                    .header = ctui_wm_http_reply_header,
-                                    .http_stream = ctui_wm_net_http_stream};
+static const CTUI_WM_NET_OPS NET = {.http = cserve_net_http,
+                                    .header = cserve_http_reply_header,
+                                    .http_stream = cserve_net_http_stream};
 
 static void usage(FILE *f) {
   fprintf(f, "usage: ctui-qobuz WORD\n"

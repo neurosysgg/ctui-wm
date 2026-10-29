@@ -31,7 +31,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COV = os.path.join(ROOT, "build", "cov")
-IGNORE = r"(^|/)(ctui|c-udsp|udsp|quickjs|phpanta|gen|tests|tools|contrib)/|^/usr/"
+IGNORE = r"(^|/)(ctui|c-udsp|udsp|c-serve|serve|quickjs|phpanta|gen|tests|tools|contrib)/|^/usr/"
 
 
 def instrumented(path):

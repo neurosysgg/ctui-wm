@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 /* URLs as pages and feeds write them, any scheme (plugins/net's
- * ctui_wm_url_resolve() is the HTTP client's own, for a redirect's
+ * cserve_url_resolve() is the HTTP client's own, for a redirect's
  * Location on a parsed http(s) URL). Pure: the tests and the fuzzer take
  * it as is. */
 

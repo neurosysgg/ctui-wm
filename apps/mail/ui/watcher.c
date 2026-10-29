@@ -466,11 +466,11 @@ int ctui_wm_mail_ui_watch(CTUI_WM_APPSHELL *sh, const char *profile_arg) {
     if (wt->quit && !stop_by) {
       poke_all(wt, 'q');
       /* a thread stuck connecting gets this long, then the exit ends it */
-      stop_by = ctui_wm_net_now() + 3000;
+      stop_by = cserve_net_now() + 3000;
     }
     long timeout = -1;
     if (stop_by) {
-      timeout = stop_by - ctui_wm_net_now();
+      timeout = stop_by - cserve_net_now();
       if (timeout <= 0) {
         break;
       }

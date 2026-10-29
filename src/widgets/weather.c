@@ -813,8 +813,8 @@ static int fetch_child(void *arg) {
     write_all(1, why, strlen(why));
     _exit(1);
   }
-  CTUI_WM_HTTP_REQ req = {.url = url, .timeout_ms = CTUI_WM_WEATHER_TIMEOUT_MS};
-  CTUI_WM_HTTP_REPLY rep;
+  CSERVE_HTTP_REQ req = {.url = url, .timeout_ms = CTUI_WM_WEATHER_TIMEOUT_MS};
+  CSERVE_HTTP_REPLY rep;
   if (p->net->http(&req, &rep, err, sizeof err) != 0) {
     char msg[300];
     int n = snprintf(msg, sizeof msg, "offline: %s", err);

@@ -101,43 +101,13 @@ typedef struct {
                  const char *dest, char *err, size_t err_cap);
 } CTUI_WM_ARCHIVE_OPS;
 
-/* HTTP/1.1 (the `net` slot, plugins/net: its own small client, TLS by
- * mbedtls), for what fetches from the net: the weather widget (from a
+/* HTTP/1.1 (the `net` slot, plugins/net: c-serve's own small client, TLS
+ * by mbedtls), for what fetches from the net: the weather widget (from a
  * child of its zone, so no zone maps TLS), ctui-mail's token refresh,
- * src/web's fetches. Uses nothing of the host's, like `archive`. */
-typedef struct {
-  const char *method; /* NULL: "GET" */
-  const char *url;    /* http:// or https:// */
-  /* a body to send (POST), with its type; NULL: none */
-  const char *content_type;
-  const char *body;
-  size_t body_len;
-  const char *const *headers; /* extra "Name: value" lines, NULL-ended;
-                               * NULL: none */
-  int timeout_ms;             /* the whole exchange, redirects included;
-                               * 0: 30 s */
-  size_t max;                 /* the most a reply may be; 0: 8 MiB */
-  /* while http() gathers a reply's body: its bytes so far and its
-   * Content-Length (0: not said), on the calling thread, after each
-   * read; NULL: not wanted. A redirect's body isn't counted. */
-  void (*progress)(void *ctx, size_t got, size_t total);
-  void *progress_ctx;
-  /* cookies (ctui-web's jar), on the calling thread: before each request
-   * (a redirect's too) the Cookie header's value for its URL into out
-   * (its length; 0 = none), and each reply's header lines (a redirect's
-   * too) handed over with the URL they answered; NULL: none */
-  size_t (*cookie)(void *ctx, const char *url, char *out, size_t cap);
-  void (*replied)(void *ctx, const char *url, const char *headers, size_t len);
-  void *cookie_ctx;
-  const char *agent; /* the User-Agent; NULL: "ctui-wm" */
-  /* each redirect's next address, before it's asked (ctui-web's lists),
-   * on the calling thread: 0 follows it -- as it is, or as rewritten into
-   * out (cap bytes; left "" = as it is); non-zero stops there, the
-   * request failing with why (why_cap bytes). NULL: all followed */
-  int (*hop)(void *ctx, const char *url, char *out, size_t cap, char *why,
-             size_t why_cap);
-  void *hop_ctx;
-} CTUI_WM_HTTP_REQ;
+ * src/web's fetches. Uses nothing of the host's, like `archive`. The
+ * request, the reply and the sink are c-serve's (http_types.h); its
+ * requests say they are "ctui-wm" (the Makefile's CSERVE_HTTP_AGENT). */
+#include "http_types.h"
 
 /* what ctui-web's requests and its pages' scripts say they are: the
  * Firefox of the day on Linux (the crowd's string, not a rare one of our
@@ -147,38 +117,15 @@ typedef struct {
 #define CTUI_WM_HTTP_LANGUAGE "en-US,en;q=0.5"
 
 typedef struct {
-  int status; /* the last reply's (after redirects) */
-  char *body; /* malloc'd, NUL-terminated: free() it (the headers too) */
-  size_t len;
-  /* the last reply's header lines ("Name: value" each ending in CRLF or
-   * LF), in body's allocation after it; header() looks one up */
-  const char *headers;
-  size_t headers_len;
-  /* where the reply came from when redirects moved it (the fragment
-   * dropped), in body's allocation after the headers; NULL: req->url */
-  const char *url;
-} CTUI_WM_HTTP_REPLY;
-
-/* where http_stream() hands a reply as it arrives */
-typedef struct {
-  /* the last reply's status and headers are in rep (its body ""), before
-   * any of the body; optional. Non-zero stops (http_stream() returns 0) */
-  int (*head)(void *ctx, const CTUI_WM_HTTP_REPLY *rep);
-  /* the next piece of the body, decoded. Non-zero stops */
-  int (*body)(void *ctx, const char *buf, size_t n);
-  void *ctx;
-} CTUI_WM_HTTP_SINK;
-
-typedef struct {
   /* req, following up to 5 redirects (a GET's; a POST's 301 / 302 /
    * 303 as a GET without its body, as browsers do; others come back as
    * they are). 0 when a reply came, whatever its status (rep filled), or
    * -1 with why in err ("resolving X: ...", "timed out", "TLS: ...") */
-  int (*http)(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep, char *err,
+  int (*http)(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep, char *err,
               size_t err_cap);
   /* header name's value in rep (any case, the first; trimmed) copied into
    * val: 1, or 0 if there is none (or it doesn't fit) */
-  int (*header)(const CTUI_WM_HTTP_REPLY *rep, const char *name, char *val,
+  int (*header)(const CSERVE_HTTP_REPLY *rep, const char *name, char *val,
                 size_t cap);
   /* req the same way, its body handed to sink as it arrives instead of
    * gathered: no size limit (req->max unused); req->timeout_ms covers
@@ -187,8 +134,8 @@ typedef struct {
    * and headers (body ""; free() it). 0 when the body came to its end
    * or the sink stopped it, -1 with why in err (a body cut short too:
    * "the reply ended inside its body") */
-  int (*http_stream)(const CTUI_WM_HTTP_REQ *req, const CTUI_WM_HTTP_SINK *sink,
-                     CTUI_WM_HTTP_REPLY *rep, char *err, size_t err_cap);
+  int (*http_stream)(const CSERVE_HTTP_REQ *req, const CSERVE_HTTP_SINK *sink,
+                     CSERVE_HTTP_REPLY *rep, char *err, size_t err_cap);
 } CTUI_WM_NET_OPS;
 
 /* an animation's frame: w x h RGBA (straight alpha, malloc'd), shown

@@ -552,11 +552,11 @@ static void serve(int ls) {
 /* the next result, waited for through the fd (up to ms): 1, or 0 */
 static int wait_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *r, int ms) {
   struct pollfd p = {.fd = ctui_wm_fetch_fd(f), .events = POLLIN};
-  for (long end = ctui_wm_net_now() + ms; ctui_wm_net_now() < end;) {
+  for (long end = cserve_net_now() + ms; cserve_net_now() < end;) {
     if (ctui_wm_fetch_take(f, r)) {
       return 1;
     }
-    poll(&p, 1, (int)(end - ctui_wm_net_now()));
+    poll(&p, 1, (int)(end - cserve_net_now()));
   }
   return 0;
 }
@@ -564,14 +564,14 @@ static int wait_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *r, int ms) {
 /* url fetched (through the cache or not) and waited for */
 static int fetch1(CTUI_WM_FETCH *f, const char *url, int cache,
                   CTUI_WM_FETCHED *r) {
-  CTUI_WM_HTTP_REQ req = {.url = url, .timeout_ms = 3000};
+  CSERVE_HTTP_REQ req = {.url = url, .timeout_ms = 3000};
   memset(r, 0, sizeof *r);
   unsigned id = ctui_wm_fetch_get(f, &req, cache, (void *)url);
   return id && wait_take(f, r, 4000) && r->id == id && r->ctx == url;
 }
 
-static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
-                                    .header = ctui_wm_http_reply_header};
+static const CTUI_WM_NET_OPS NET = {.http = cserve_net_http,
+                                    .header = cserve_http_reply_header};
 
 /* a page's requests (fetch_judged()): said as a browser, each redirect
  * judged by the lists it was asked under */
@@ -584,7 +584,7 @@ static void test_judged(int port) {
   snprintf(page, sizeof page, "http://127.0.0.1:%d/", port);
   CTUI_WM_FETCH_JUDGE j = {
       .filter = lists, .page = page, .type = CTUI_WM_FILTER_IMAGE};
-  CTUI_WM_HTTP_REQ req = {.url = url, .timeout_ms = 3000};
+  CSERVE_HTTP_REQ req = {.url = url, .timeout_ms = 3000};
   CTUI_WM_FETCHED r = {0};
 
   snprintf(url, sizeof url, "http://127.0.0.1:%d/hop", port);
@@ -614,7 +614,7 @@ static void test_judged(int port) {
       "past the app's");
   ctui_wm_fetched_free(&r);
 
-  CTUI_WM_HTTP_REQ own = {.url = url, .timeout_ms = 3000};
+  CSERVE_HTTP_REQ own = {.url = url, .timeout_ms = 3000};
   id = ctui_wm_fetch_get(f, &own, 0, NULL);
   CTUI_TEST_ASSERT(id && wait_take(f, &r, 4000) && r.status == 200 && r.body &&
                        strstr(r.body, "utm_source=x") &&
@@ -684,10 +684,10 @@ static void test_fetch(void) {
                        r.retry_after == 7,
                    "a 429's Retry-After");
   ctui_wm_fetched_free(&r);
-  long t429 = ctui_wm_net_now();
+  long t429 = cserve_net_now();
   CTUI_TEST_ASSERT(fetch1(f, other, 0, &r) && r.status == 429 &&
                        r.retry_after >= 6 && r.retry_after <= 7 && r.err[0] &&
-                       ctui_wm_net_now() - t429 < 500,
+                       cserve_net_now() - t429 < 500,
                    "its host left alone meanwhile: 429 at once, the wait "
                    "left (%lld s)",
                    r.retry_after);
@@ -696,19 +696,19 @@ static void test_fetch(void) {
                    "another host isn't");
   ctui_wm_fetched_free(&r);
 
-  CTUI_WM_HTTP_REQ post = {.method = "POST",
-                           .url = u[5],
-                           .content_type = "text/plain",
-                           .body = "k=v",
-                           .body_len = 3,
-                           .timeout_ms = 3000};
+  CSERVE_HTTP_REQ post = {.method = "POST",
+                          .url = u[5],
+                          .content_type = "text/plain",
+                          .body = "k=v",
+                          .body_len = 3,
+                          .timeout_ms = 3000};
   unsigned pid_post = ctui_wm_fetch_get(f, &post, 0, NULL);
   CTUI_TEST_ASSERT(pid_post && wait_take(f, &r, 4000) && eq(r.body, "k=v"),
                    "a POST, its body copied at the call");
   ctui_wm_fetched_free(&r);
 
   /* cancelled: queued behind nothing, it's running when cancelled */
-  CTUI_WM_HTTP_REQ slow = {.url = u[4], .timeout_ms = 3000};
+  CSERVE_HTTP_REQ slow = {.url = u[4], .timeout_ms = 3000};
   unsigned sid = ctui_wm_fetch_get(f, &slow, 0, NULL);
   ctui_wm_fetch_cancel(f, sid);
   CTUI_TEST_ASSERT(ctui_wm_fetch_pending(f) == 0 && fetch1(f, u[2], 0, &r) &&
@@ -717,9 +717,9 @@ static void test_fetch(void) {
   ctui_wm_fetched_free(&r);
 
   /* eight at once on four workers: all back, each with its own ctx */
-  CTUI_WM_HTTP_REQ many = {.url = u[4], .timeout_ms = 3000};
+  CSERVE_HTTP_REQ many = {.url = u[4], .timeout_ms = 3000};
   int seen = 0;
-  long t0 = ctui_wm_net_now();
+  long t0 = cserve_net_now();
   for (long i = 0; i < 8; i++) {
     ctui_wm_fetch_get(f, &many, 0, (void *)(i + 1));
   }
@@ -727,7 +727,7 @@ static void test_fetch(void) {
     seen |= r.status == 200 && eq(r.body, "slow") ? 1 << ((long)r.ctx - 1) : 0;
     ctui_wm_fetched_free(&r);
   }
-  long took = ctui_wm_net_now() - t0;
+  long took = cserve_net_now() - t0;
   CTUI_TEST_ASSERT(seen == 0xff && took < 3500 && ctui_wm_fetch_pending(f) == 0,
                    "eight slow ones on four workers: two rounds (%ld ms)",
                    took);
@@ -738,24 +738,24 @@ static void test_fetch(void) {
   char host[64];
   snprintf(host, sizeof host, "127.0.0.1:%d", port);
   ctui_wm_fetch_pace(f, host, 400);
-  t0 = ctui_wm_net_now();
+  t0 = cserve_net_now();
   for (int i = 0; i < 3; i++) {
-    CTUI_WM_HTTP_REQ q = {.url = u[2], .timeout_ms = 3000};
+    CSERVE_HTTP_REQ q = {.url = u[2], .timeout_ms = 3000};
     ctui_wm_fetch_get(f, &q, 0, NULL);
   }
-  CTUI_WM_HTTP_REQ fr = {.url = u[1], .timeout_ms = 3000};
+  CSERVE_HTTP_REQ fr = {.url = u[1], .timeout_ms = 3000};
   unsigned fid = ctui_wm_fetch_get(f, &fr, 1, NULL);
   long fresh_at = -1;
   int ok = 0;
   for (int i = 0; i < 4 && wait_take(f, &r, 3000); i++) {
     if (r.id == fid) {
-      fresh_at = ctui_wm_net_now() - t0;
+      fresh_at = cserve_net_now() - t0;
     } else {
       ok += r.status == 200;
     }
     ctui_wm_fetched_free(&r);
   }
-  took = ctui_wm_net_now() - t0;
+  took = cserve_net_now() - t0;
   CTUI_TEST_ASSERT(ok == 3 && took >= 790 && took < 2000,
                    "three to a host with a 400 ms gap: 800 ms (%ld ms)", took);
   CTUI_TEST_ASSERT(fresh_at >= 0 && fresh_at < 300,
@@ -963,14 +963,14 @@ static long long file_size(const char *path) {
   return stat(path, &st) == 0 ? (long long)st.st_size : -1;
 }
 
-static const CTUI_WM_NET_OPS NET_DL = {.http = ctui_wm_net_http,
-                                       .header = ctui_wm_http_reply_header,
-                                       .http_stream = ctui_wm_net_http_stream};
+static const CTUI_WM_NET_OPS NET_DL = {.http = cserve_net_http,
+                                       .header = cserve_http_reply_header,
+                                       .http_stream = cserve_net_http_stream};
 
 /* url downloaded into path and waited for */
 static int down1(CTUI_WM_FETCH *f, const char *url, const char *path,
                  CTUI_WM_FETCHED *r) {
-  CTUI_WM_HTTP_REQ req = {.url = url, .timeout_ms = 3000};
+  CSERVE_HTTP_REQ req = {.url = url, .timeout_ms = 3000};
   memset(r, 0, sizeof *r);
   unsigned id = ctui_wm_fetch_download(f, &req, path, (void *)path);
   return id && wait_take(f, r, 6000) && r->id == id && r->ctx == path;
@@ -1034,7 +1034,7 @@ static void test_download(void) {
                    "a 404: its status, nothing written");
 
   /* progress while it runs, then cancelled: the .part stays */
-  CTUI_WM_HTTP_REQ tr = {.url = u[3], .timeout_ms = 3000};
+  CSERVE_HTTP_REQ tr = {.url = u[3], .timeout_ms = 3000};
   unsigned id = ctui_wm_fetch_download(f, &tr, path, NULL);
   long long got = 0, total = 0;
   for (int i = 0;
@@ -1059,7 +1059,7 @@ static void test_download(void) {
   remove(path);
 
   /* a GET's progress too (a page view's progress bar) */
-  CTUI_WM_HTTP_REQ gr = {.url = u[3], .timeout_ms = 3000, .max = 1u << 20};
+  CSERVE_HTTP_REQ gr = {.url = u[3], .timeout_ms = 3000, .max = 1u << 20};
   id = ctui_wm_fetch_get(f, &gr, 0, NULL);
   got = total = 0;
   for (int i = 0;
@@ -1076,8 +1076,8 @@ static void test_download(void) {
                    "... then all of it, and no progress once it's taken");
   ctui_wm_fetched_free(&r);
   CTUI_TEST_ASSERT(
-      !ctui_wm_fetch_download(
-          f, &(CTUI_WM_HTTP_REQ){.url = "file:///etc/hosts"}, path, NULL),
+      !ctui_wm_fetch_download(f, &(CSERVE_HTTP_REQ){.url = "file:///etc/hosts"},
+                              path, NULL),
       "file:// isn't downloaded");
   ctui_wm_fetch_free(f);
   kill(pid, SIGKILL);
@@ -1088,7 +1088,7 @@ static void test_download(void) {
 
 /* a net whose requests wait until g_held opens (a worker kept busy) */
 static int g_held[2];
-static int held_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+static int held_http(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep,
                      char *err, size_t err_cap) {
   (void)req;
   (void)rep;
@@ -1124,7 +1124,7 @@ static long *num(long v) {
 static void test_work(void) {
   CTUI_TEST_ASSERT(pipe(g_held) == 0, "a pipe");
   CTUI_WM_FETCH *f = ctui_wm_fetch_new(&HELD, 1, NULL);
-  CTUI_WM_HTTP_REQ req = {.url = "http://held.test/", .timeout_ms = 3000};
+  CSERVE_HTTP_REQ req = {.url = "http://held.test/", .timeout_ms = 3000};
   unsigned net = ctui_wm_fetch_get(f, &req, 0, NULL);
   unsigned id[3];
   for (long i = 0; i < 3; i++) {

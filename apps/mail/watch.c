@@ -59,9 +59,9 @@ static char drain(CTUI_WM_MAIL_WATCH *w) {
 
 /* up to ms for a poke: what it was, or 0 */
 static char nap(CTUI_WM_MAIL_WATCH *w, int ms) {
-  long until = ctui_wm_net_now() + ms;
+  long until = cserve_net_now() + ms;
   for (;;) {
-    long left = until - ctui_wm_net_now();
+    long left = until - cserve_net_now();
     if (left <= 0) {
       return 0;
     }
@@ -193,7 +193,7 @@ static int session(CTUI_WM_MAIL_WATCH *w, CTUI_WM_IMAPC *c, SEEN *seen,
         return -1;
       }
       int r = ctui_wm_imapc_idle_wait(
-          c, w->wake[0], ctui_wm_net_now() + w->idle_ms, err, err_cap);
+          c, w->wake[0], cserve_net_now() + w->idle_ms, err, err_cap);
       if (r < 0) {
         return -1;
       }
@@ -231,12 +231,12 @@ void *ctui_wm_mail_watch_run(void *arg) {
       break;
     }
     CTUI_WM_IMAPC c;
-    long t0 = ctui_wm_net_now();
+    long t0 = cserve_net_now();
     int rc = -1;
     if (ctui_wm_mail_login(w->a, w->secret, w->scope, w->oauth, w->timeout_ms,
                            &tok, &c, NULL, NULL, err, sizeof err) == 0) {
       /* a dead peer noticed within minutes, not hours */
-      ctui_wm_conn_keepalive(c.conn, 60);
+      cserve_conn_keepalive(c.conn, 60);
       rc = session(w, &c, &seen, err, sizeof err);
       ctui_wm_imapc_close(&c);
     }
@@ -247,7 +247,7 @@ void *ctui_wm_mail_watch_run(void *arg) {
       backoff = w->backoff_ms;
       continue;
     }
-    if (ctui_wm_net_now() - t0 > 60000) {
+    if (cserve_net_now() - t0 > 60000) {
       backoff = w->backoff_ms;
     }
     report_error(w, err, backoff);

@@ -184,14 +184,14 @@ static void test_route(void) {
       ".htaccess's cache tiers");
 }
 
-static long head(const char *text, CTUI_WM_HTTPD_REPLY *rep, char *type,
+static long head(const char *text, CSERVE_HTTPD_REPLY *rep, char *type,
                  char *err) {
   memset(rep, 0, sizeof *rep);
   return ctui_wm_remote_cgi_head(text, strlen(text), rep, type, 64, err, 160);
 }
 
 static void test_cgi_head(void) {
-  CTUI_WM_HTTPD_REPLY rep;
+  CSERVE_HTTPD_REPLY rep;
   char type[64], err[160];
   const char *a = "Content-type: text/html; charset=UTF-8\r\n"
                   "X-Powered-By: PHP\r\nSet-Cookie: a=1\r\n\r\n<html>";
@@ -277,9 +277,9 @@ static void test_env(void) {
            "Content-Type: application/json\nContent-Length: 2\n"
            "Cookie: a=1\nCookie: b=2\nAccept: a\nAccept: b\n"
            "X-Under_Score: no\nProxy: http://evil\nUser-Agent: Phone\n");
-  CTUI_WM_HTTPD_REQ r;
+  CSERVE_HTTPD_REQ r;
   char err[128];
-  int parsed = ctui_wm_httpd_parse(buf, &r, err, sizeof err) == 0;
+  int parsed = cserve_httpd_parse(buf, &r, err, sizeof err) == 0;
   r.peer = "[fd00::7]:51234";
   setenv("CTUI_WM_REMOTE_LEAK", "1", 1);
   setenv("XDG_RUNTIME_DIR", "/run/user/1000", 1);
@@ -320,15 +320,15 @@ static void test_env(void) {
 
 typedef struct {
   CTUI_WM_REMOTE_CONF conf;
-  CTUI_WM_TLS_SERVER *tls;
-  CTUI_WM_LISTEN *ls;
+  CSERVE_TLS_SERVER *tls;
+  CSERVE_LISTEN *ls;
   int stop[2];
   pthread_t th;
 } SRV;
 
 static SRV g_srv;
 
-static void on_conn(CTUI_WM_CONN *c, const char *peer, void *ud) {
+static void on_conn(CSERVE_CONN *c, const char *peer, void *ud) {
   SRV *s = ud;
   ctui_wm_remote_conn(c, peer, &s->conf, s->tls, s->ls->port);
 }
@@ -336,7 +336,7 @@ static void on_conn(CTUI_WM_CONN *c, const char *peer, void *ud) {
 static void *serve_run(void *arg) {
   SRV *s = arg;
   char err[128];
-  ctui_wm_listen_serve(&s->ls, 1, s->stop[0], err, sizeof err);
+  cserve_listen_serve(&s->ls, 1, s->stop[0], err, sizeof err);
   return NULL;
 }
 
@@ -346,8 +346,8 @@ static void *serve_run(void *arg) {
 static char *ask(const char *cert, const char *key, const char *req,
                  size_t req_len) {
   char err[256];
-  CTUI_WM_TLS_CLIENT *cl = ctui_wm_tls_client_new("tests/data/pki/ca.crt", cert,
-                                                  key, err, sizeof err);
+  CSERVE_TLS_CLIENT *cl = cserve_tls_client_new("tests/data/pki/ca.crt", cert,
+                                                key, err, sizeof err);
   int fd = socket(AF_INET, SOCK_STREAM, 0);
   struct sockaddr_in a = {.sin_family = AF_INET,
                           .sin_port = htons((uint16_t)g_srv.ls->port),
@@ -357,22 +357,22 @@ static char *ask(const char *cert, const char *key, const char *req,
   if (cl && got && fd >= 0 &&
       connect(fd, (struct sockaddr *)&a, sizeof a) == 0) {
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
-    long dl = ctui_wm_net_now() + 5000;
-    CTUI_WM_TLS *t =
-        ctui_wm_tls_connect(fd, "localhost", cl, dl, err, sizeof err);
-    if (t && ctui_wm_tls_write(t, req, req_len, dl, err, sizeof err) == 0) {
+    long dl = cserve_net_now() + 5000;
+    CSERVE_TLS *t =
+        cserve_tls_connect(fd, "localhost", cl, dl, err, sizeof err);
+    if (t && cserve_tls_write(t, req, req_len, dl, err, sizeof err) == 0) {
       ssize_t r;
-      while ((r = ctui_wm_tls_read(t, got + len, cap - 1 - len, dl, err,
-                                   sizeof err)) > 0) {
+      while ((r = cserve_tls_read(t, got + len, cap - 1 - len, dl, err,
+                                  sizeof err)) > 0) {
         len += (size_t)r;
       }
     }
-    ctui_wm_tls_close(t);
+    cserve_tls_close(t);
   }
   if (fd >= 0) {
     close(fd);
   }
-  ctui_wm_tls_client_free(cl);
+  cserve_tls_client_free(cl);
   return got;
 }
 
@@ -420,11 +420,11 @@ static int start(void) {
     CTUI_TEST_ASSERT(0, "the server's config (%s)", err);
     return -1;
   }
-  g_srv.tls = ctui_wm_tls_server_new(
+  g_srv.tls = cserve_tls_server_new(
       "tests/data/pki/server.crt", "tests/data/pki/server.key",
       "tests/data/pki/client-ca.crt", err, sizeof err);
   g_srv.ls =
-      ctui_wm_listen_new("127.0.0.1", 0, on_conn, &g_srv, err, sizeof err);
+      cserve_listen_new("127.0.0.1", 0, on_conn, &g_srv, err, sizeof err);
   if (!g_srv.tls || !g_srv.ls || pipe(g_srv.stop) != 0) {
     CTUI_TEST_ASSERT(0, "the server (%s)", err);
     return -1;
@@ -437,12 +437,12 @@ static void stop(void) {
   ssize_t w = write(g_srv.stop[1], "x", 1);
   (void)w;
   pthread_join(g_srv.th, NULL);
-  for (int i = 0; i < 100 && ctui_wm_listen_active() > 0; i++) {
+  for (int i = 0; i < 100 && cserve_listen_active() > 0; i++) {
     nanosleep(&(struct timespec){0, 20000000}, NULL);
   }
-  CTUI_TEST_ASSERT(ctui_wm_listen_active() == 0, "every connection done");
-  ctui_wm_listen_free(g_srv.ls);
-  ctui_wm_tls_server_free(g_srv.tls);
+  CTUI_TEST_ASSERT(cserve_listen_active() == 0, "every connection done");
+  cserve_listen_free(g_srv.ls);
+  cserve_tls_server_free(g_srv.tls);
   close(g_srv.stop[0]);
   close(g_srv.stop[1]);
 }
@@ -524,10 +524,10 @@ static void test_server(void) {
   free(req);
   free(got);
 
-  long t0 = ctui_wm_net_now();
+  long t0 = cserve_net_now();
   got = get("/slow", "");
   CTUI_TEST_ASSERT(strstr(got, "\r\n4\r\none\n\r\n4\r\ntwo\n\r\n0\r\n\r\n") &&
-                       ctui_wm_net_now() - t0 >= 250,
+                       cserve_net_now() - t0 >= 250,
                    "a CGI's body as it comes: a chunk per piece");
   free(got);
   got = get("/missing", "");
@@ -544,10 +544,9 @@ static void test_server(void) {
                        strstr(got, "without a reply"),
                    "a CGI that says nothing: 502");
   free(got);
-  t0 = ctui_wm_net_now();
+  t0 = cserve_net_now();
   got = get("/quiet", "");
-  CTUI_TEST_ASSERT(strstr(got, "HTTP/1.1 504 ") &&
-                       ctui_wm_net_now() - t0 < 3000,
+  CTUI_TEST_ASSERT(strstr(got, "HTTP/1.1 504 ") && cserve_net_now() - t0 < 3000,
                    "one that doesn't answer: 504 at head_ms, killed");
   free(got);
 

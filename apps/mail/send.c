@@ -24,7 +24,7 @@ static void helo_name(char *out, size_t cap) {
 
 void ctui_wm_mail_send(CTUI_WM_MAIL_SEND *s) {
   const CTUI_WM_MAIL_SERVER *srv = &s->a->smtp;
-  long t0 = ctui_wm_net_now();
+  long t0 = cserve_net_now();
   int timeout = s->timeout_ms > 0 ? s->timeout_ms : 30000;
   s->ok = 0;
   s->err[0] = s->reply[0] = '\0';
@@ -71,7 +71,7 @@ void ctui_wm_mail_send(CTUI_WM_MAIL_SEND *s) {
     explicit_bzero(token, strlen(token));
     free(token);
   }
-  s->ms = ctui_wm_net_now() - t0;
+  s->ms = cserve_net_now() - t0;
   ctui_logf(E_INF, "[CTUI_WM:MAIL] - sent through %s:%d: %s (%ld ms)\n",
             srv->host, srv->port, s->ok ? "ok" : "failed", s->ms);
 }

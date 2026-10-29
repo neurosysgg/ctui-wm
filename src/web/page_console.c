@@ -76,7 +76,7 @@ void ctui_wm_page_req_done(CTUI_WM_PAGE *p, const CTUI_WM_FETCHED *r) {
   }
 }
 
-unsigned ctui_wm_page_fetch(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req,
+unsigned ctui_wm_page_fetch(CTUI_WM_PAGE *p, const CSERVE_HTTP_REQ *req,
                             int cache, const char *party, int type) {
   const char *page = p->cur.url ? p->cur.url : p->want;
   int doc =

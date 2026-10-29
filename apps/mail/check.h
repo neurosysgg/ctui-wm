@@ -22,7 +22,7 @@ typedef struct {
  * with it until it's near its end) */
 typedef struct {
   char *access; /* NULL: none yet */
-  long until;   /* ctui_wm_net_now() time it runs out */
+  long until;   /* cserve_net_now() time it runs out */
 } CTUI_WM_MAIL_TOKEN;
 void ctui_wm_mail_token_clear(CTUI_WM_MAIL_TOKEN *t);
 

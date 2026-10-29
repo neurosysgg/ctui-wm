@@ -56,7 +56,7 @@ static const char ADFRAME[] =
     "width=400 height=64></iframe><p>after</p>";
 static atomic_int g_ads; /* the fetch workers count it */
 
-static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+static int net_http(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep,
                     char *err, size_t cap) {
   memset(rep, 0, sizeof *rep);
   g_ads += !strncmp(req->url, "https://ads.test/", 17);
@@ -86,8 +86,8 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
   return 0;
 }
 
-static int net_header(const CTUI_WM_HTTP_REPLY *rep, const char *name,
-                      char *val, size_t cap) {
+static int net_header(const CSERVE_HTTP_REPLY *rep, const char *name, char *val,
+                      size_t cap) {
   size_t n = strlen(name);
   if (!strncasecmp(rep->headers, name, n) && rep->headers[n] == ':') {
     snprintf(val, cap, "%s", "text/html");

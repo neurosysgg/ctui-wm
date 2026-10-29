@@ -1,7 +1,7 @@
-/* The net plugin's vtable (plugin.h): HTTP(S) with our own small client
- * (net.h), so mbedtls is only mapped by what talks to the net -- the
- * weather widget's fetch child, not its zone. Kept apart from net.c so
- * the tests can link that without it. */
+/* The net plugin's vtable (plugin.h): HTTP(S) with c-serve's small client
+ * (c-serve/src/net.h), so mbedtls is only mapped by what talks to the net
+ * -- the weather widget's fetch child, not its zone. All of the plugin
+ * but this is c-serve's, so the tests link that without it. */
 
 #include "http.h"
 #include "net.h"
@@ -14,9 +14,9 @@ static int net_init(const CTUI_WM_CONFIG *cfg) {
 }
 
 static const CTUI_WM_NET_OPS OPS = {
-    .http = ctui_wm_net_http,
-    .header = ctui_wm_http_reply_header,
-    .http_stream = ctui_wm_net_http_stream,
+    .http = cserve_net_http,
+    .header = cserve_http_reply_header,
+    .http_stream = cserve_net_http_stream,
 };
 
 const CTUI_WM_PLUGIN ctui_wm_plugin = {

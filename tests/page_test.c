@@ -204,7 +204,7 @@ static const char MOVED[] =
     "it, more than a hundred characters of it, yes.</p></main>"
     "<footer>foot</footer></body></html>";
 
-static int net_http_one(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+static int net_http_one(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep,
                         char *err, size_t err_cap) {
   memset(rep, 0, sizeof *rep);
   __atomic_add_fetch(&g_asked, 1, __ATOMIC_SEQ_CST);
@@ -258,7 +258,7 @@ static int net_http_one(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
 /* the fake server answers one request at a time: the fetch workers call
  * it in parallel, and its globals (the last request, what was posted)
  * aren't theirs to race on */
-static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+static int net_http(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep,
                     char *err, size_t err_cap) {
   static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;
   pthread_mutex_lock(&one);
@@ -267,8 +267,8 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
   return rc;
 }
 
-static int net_header(const CTUI_WM_HTTP_REPLY *rep, const char *name,
-                      char *val, size_t cap) {
+static int net_header(const CSERVE_HTTP_REPLY *rep, const char *name, char *val,
+                      size_t cap) {
   size_t n = strlen(name);
   for (const char *l = rep->headers; l && *l;) {
     const char *e = strstr(l, "\r\n");

@@ -87,20 +87,20 @@ typedef struct {
 /* a connection a listener took (listen.h): the handshake (mutual TLS
  * under tls), then requests served if its certificate is one of conf's
  * devices -- else closed before any HTTP; c closed in the end */
-void ctui_wm_remote_conn(CTUI_WM_CONN *c, const char *peer,
+void ctui_wm_remote_conn(CSERVE_CONN *c, const char *peer,
                          const CTUI_WM_REMOTE_CONF *conf,
-                         CTUI_WM_TLS_SERVER *tls, int port);
+                         CSERVE_TLS_SERVER *tls, int port);
 
 /* httpd.h's handler: ud is a CTUI_WM_REMOTE_PEER */
-void ctui_wm_remote_handle(const CTUI_WM_HTTPD_REQ *r, const char *body,
-                           CTUI_WM_HTTPD_REPLY *rep, void *ud);
+void ctui_wm_remote_handle(const CSERVE_HTTPD_REQ *r, const char *body,
+                           CSERVE_HTTPD_REPLY *rep, void *ud);
 
 /* --- CGI (remote_cgi.c) --- */
 
 /* the CGI's environment for r from peer: "K=V" strings (malloc'd, the
  * array NULL-terminated; free with ctui_wm_remote_env_free()), or NULL */
 char **ctui_wm_remote_env(const CTUI_WM_REMOTE_PEER *peer,
-                          const CTUI_WM_HTTPD_REQ *r);
+                          const CSERVE_HTTPD_REQ *r);
 void ctui_wm_remote_env_free(char **env);
 
 /* a CGI reply's head in buf[0, len): 0 while it isn't whole yet; its
@@ -109,13 +109,13 @@ void ctui_wm_remote_env_free(char **env);
  * sets the status, else 200; hop-by-hop headers and Content-Length are
  * dropped (the body is streamed). */
 long ctui_wm_remote_cgi_head(const char *buf, size_t len,
-                             CTUI_WM_HTTPD_REPLY *rep, char *type,
+                             CSERVE_HTTPD_REPLY *rep, char *type,
                              size_t type_cap, char *err, size_t err_cap);
 
 /* the front controller run for r: rep filled, its body streamed from the
  * CGI (or an error page) */
 void ctui_wm_remote_cgi(const CTUI_WM_REMOTE_PEER *peer,
-                        const CTUI_WM_HTTPD_REQ *r, const char *body,
-                        CTUI_WM_HTTPD_REPLY *rep);
+                        const CSERVE_HTTPD_REQ *r, const char *body,
+                        CSERVE_HTTPD_REPLY *rep);
 
 #endif

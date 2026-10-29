@@ -333,7 +333,7 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
       free(b.s);
     }
   } else {
-    CTUI_WM_HTTP_REQ req = {
+    CSERVE_HTTP_REQ req = {
         .url = url, .timeout_ms = PIC_TIMEOUT_MS, .max = MAX_PIC};
     char party[256];
     if (!ctui_wm_page_may_fetch(p, url) ||

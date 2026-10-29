@@ -24,13 +24,13 @@ static int local(void *ctx, const char *url, CTUI_BUF *html, char *to,
   return 0;
 }
 
-static int no_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+static int no_http(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep,
                    char *err, size_t cap) {
   (void)req, (void)rep;
   snprintf(err, cap, "no net");
   return -1;
 }
-static int no_header(const CTUI_WM_HTTP_REPLY *rep, const char *name, char *val,
+static int no_header(const CSERVE_HTTP_REPLY *rep, const char *name, char *val,
                      size_t cap) {
   (void)rep, (void)name, (void)val, (void)cap;
   return 0;

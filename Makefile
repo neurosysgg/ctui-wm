@@ -16,7 +16,7 @@ ARCH ?=
 # -ffunction-sections -fdata-sections: a section per function and object,
 # so the apps' link (--gc-sections, below) drops what they never call
 CFLAGS = -Wall -Wextra -Wno-format-truncation $(WARN) -std=c11 -I$(CTUI_DIR)/src -Isrc \
-	-Igen -g $(OPT) $(if $(ARCH),-march=$(ARCH)) -ffunction-sections -fdata-sections
+	-Igen -I$(SERVE_DIR)/src -g $(OPT) $(if $(ARCH),-march=$(ARCH)) -ffunction-sections -fdata-sections
 # -rdynamic: plugins (src/base/plugin.h) use ctui and ctui-wm from the binary
 LDLIBS = -lm -lwayland-client -rdynamic
 
@@ -37,6 +37,15 @@ VIZ_PKGS = libpipewire-0.3
 VIZ_CFLAGS = -Iplugins/viz -I$(UDSP_DIR)/src $(shell pkg-config --cflags $(VIZ_PKGS))
 VIZ_LIBS = $(shell pkg-config --libs $(VIZ_PKGS))
 UDSP_SRC = $(wildcard $(UDSP_DIR)/src/*/*.c)
+
+# c-serve, the HTTP/TLS stack under the net plugin (a submodule like
+# c-µdsp; changes go to ../c-serve first). Its request and reply types
+# are plugin.h's, so its headers are on everyone's path
+SERVE_DIR = c-serve
+ifeq ($(wildcard $(SERVE_DIR)/src/http_types.h),)
+$(error $(SERVE_DIR)/ is empty: run `git submodule update --init`)
+endif
+SERVE_SRC = $(wildcard $(SERVE_DIR)/src/*.c)
 
 # the river plugin (plugins/river/): ctui-wm as river 0.4's window manager
 # (`ctui-wm wm`); xkbcommon names its keys, and its window frames are
@@ -273,13 +282,13 @@ export LLVM_PROFILE_FILE = $(CURDIR)/build/cov/raw/%c%p-%m.profraw
 endif
 
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
-# ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),
-# with -MMD's header dependencies; the binaries, plugins and tests only
-# link. -fPIC: the plugins' objects are linked into the tests too (and
+# ctui, c-µdsp and c-serve under ctui/, udsp/ and serve/, wherever
+# CTUI_DIR/UDSP_DIR/SERVE_DIR point), with -MMD's header dependencies;
+# the binaries, plugins and tests only link. -fPIC: the plugins' objects are linked into the tests too (and
 # the binaries are PIE anyway). Each directory compiles with its target's
 # flags (OBJ_CFLAGS below).
 B = build/$(BUS)$(OPT)$(if $(ARCH),-$(ARCH))$(if $(SAN),-san)$(if $(TSAN),-tsan)$(if $(FUZZ),-fuzz)$(if $(COV),-cov)
-obj = $(patsubst %.c,$(B)/%.o,$(1))
+obj = $(patsubst %.c,$(B)/%.o,$(patsubst $(SERVE_DIR)/src/%,serve/%,$(1)))
 ctui_obj = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(1))
 udsp_obj = $(patsubst $(UDSP_DIR)/src/%.c,$(B)/udsp/%.o,$(1))
 OBJ_FLAGS = $(CFLAGS) $(OBJ_CFLAGS) -fPIC -MMD -MP
@@ -296,6 +305,10 @@ $(B)/ctui/%.o: $(CTUI_DIR)/%.c
 	$(CC) $(OBJ_FLAGS) -c -o $@ $<
 
 $(B)/udsp/%.o: $(UDSP_DIR)/src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(OBJ_FLAGS) -c -o $@ $<
+
+$(B)/serve/%.o: $(SERVE_DIR)/src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(OBJ_FLAGS) -c -o $@ $<
 
@@ -422,20 +435,22 @@ $(B)/plugins/meta/%.o: OBJ_CFLAGS = -Iplugins/meta
 plugins/meta.so: $(call obj,$(META_SRC))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -lm -lz
 
-# HTTP(S) with our own small client (plugins/net/; zlib for gzip'd
-# replies): mbedtls 4 only in what talks to the net (the weather widget's
-# fetch child), not in the zones
+# HTTP(S) with our own small client and server, c-serve (SERVE_DIR
+# above; zlib for gzip'd replies): plugins/net/ is only the vtable over
+# it. mbedtls 4 only in what talks to the net (the weather widget's
+# fetch child), not in the zones. Its requests say they are ctui-wm
 NET_PKGS = mbedtls mbedx509 tfpsacrypto zlib
-NET_CFLAGS = -Iplugins/net $(shell pkg-config --cflags $(NET_PKGS))
+NET_CFLAGS = -Iplugins/net -DCSERVE_HTTP_AGENT='"ctui-wm"' \
+	$(shell pkg-config --cflags $(NET_PKGS))
 NET_LIBS = $(shell pkg-config --libs $(NET_PKGS))
-NET_SRC = $(wildcard plugins/net/*.c)
-NET_HDR = $(wildcard plugins/net/*.h)
+NET_SRC = plugins/net/plugin.c $(SERVE_SRC)
+NET_HDR = $(wildcard $(SERVE_DIR)/src/*.h)
 # the server side (listen.c, httpd.c: tools/mailsink, ctui-remote)
 # stays out of the clients: net.so, ctui-mail, ctui-feeds
-NET_SERVE_SRC = plugins/net/listen.c plugins/net/httpd.c
+NET_SERVE_SRC = $(SERVE_DIR)/src/listen.c $(SERVE_DIR)/src/httpd.c
 NET_CLIENT_SRC = $(filter-out plugins/net/plugin.c $(NET_SERVE_SRC),$(NET_SRC))
 
-$(B)/plugins/net/%.o: OBJ_CFLAGS = $(NET_CFLAGS)
+$(B)/plugins/net/%.o $(B)/serve/%.o: OBJ_CFLAGS = $(NET_CFLAGS)
 plugins/net.so: $(call obj,$(filter-out $(NET_SERVE_SRC),$(NET_SRC)))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(NET_LIBS)
 

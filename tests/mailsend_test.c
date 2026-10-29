@@ -332,7 +332,7 @@ static void test_replies_forwards(void) {
 typedef struct {
   const char *ehlo; /* EHLO's lines after the first, '\n' between */
   int tls_ok;       /* STARTTLS goes through */
-  CTUI_WM_TLS_SERVER *tls;
+  CSERVE_TLS_SERVER *tls;
   const char *reject; /* a recipient refused */
   int oauth_challenge;
   /* what it saw */
@@ -341,12 +341,12 @@ typedef struct {
   int starttls_done, rset, quit;
 } FAKE;
 
-static int say(CTUI_WM_CONN *c, const char *s) {
+static int say(CSERVE_CONN *c, const char *s) {
   char err[128];
-  return ctui_wm_conn_write(c, s, strlen(s), err, sizeof err);
+  return cserve_conn_write(c, s, strlen(s), err, sizeof err);
 }
 
-static void fake_ehlo(CTUI_WM_CONN *c, FAKE *f) {
+static void fake_ehlo(CSERVE_CONN *c, FAKE *f) {
   char out[1024];
   size_t o = (size_t)snprintf(out, sizeof out, "250%sfake\r\n",
                               f->ehlo[0] ? "-" : " ");
@@ -359,14 +359,14 @@ static void fake_ehlo(CTUI_WM_CONN *c, FAKE *f) {
   say(c, out);
 }
 
-static void on_fake(CTUI_WM_CONN *c, const char *peer, void *ud) {
+static void on_fake(CSERVE_CONN *c, const char *peer, void *ud) {
   (void)peer;
   FAKE *f = ud;
   char err[256];
   say(c, "220 fake ESMTP\r\n");
   for (;;) {
     const char *line;
-    if (ctui_wm_conn_line(c, &line, 4096, err, sizeof err) < 0) {
+    if (cserve_conn_line(c, &line, 4096, err, sizeof err) < 0) {
       break;
     }
     char l[4096];
@@ -375,7 +375,7 @@ static void on_fake(CTUI_WM_CONN *c, const char *peer, void *ud) {
       fake_ehlo(c, f);
     } else if (!strcmp(l, "STARTTLS")) {
       say(c, "220 2.0.0 go\r\n");
-      if (ctui_wm_conn_accept_tls(c, f->tls, err, sizeof err) != 0) {
+      if (cserve_conn_accept_tls(c, f->tls, err, sizeof err) != 0) {
         break;
       }
       f->starttls_done = 1;
@@ -388,13 +388,13 @@ static void on_fake(CTUI_WM_CONN *c, const char *peer, void *ud) {
     } else if (!strcmp(l, "AUTH LOGIN")) {
       say(c, "334 VXNlcm5hbWU6\r\n");
       char user[128] = "", pass[128] = "";
-      if (ctui_wm_conn_line(c, &line, 4096, err, sizeof err) < 0) {
+      if (cserve_conn_line(c, &line, 4096, err, sizeof err) < 0) {
         break;
       }
       user[ctui_wm_mail_b64_decode(line, strlen(line), (unsigned char *)user)] =
           '\0';
       say(c, "334 UGFzc3dvcmQ6\r\n");
-      if (ctui_wm_conn_line(c, &line, 4096, err, sizeof err) < 0) {
+      if (cserve_conn_line(c, &line, 4096, err, sizeof err) < 0) {
         break;
       }
       pass[ctui_wm_mail_b64_decode(line, strlen(line), (unsigned char *)pass)] =
@@ -411,7 +411,7 @@ static void on_fake(CTUI_WM_CONN *c, const char *peer, void *ud) {
       snprintf(f->auth, sizeof f->auth, "XOAUTH2 %s", raw);
       if (f->oauth_challenge) {
         say(c, "334 eyJzdGF0dXMiOiI0MDEifQ==\r\n");
-        if (ctui_wm_conn_line(c, &line, 4096, err, sizeof err) < 0) {
+        if (cserve_conn_line(c, &line, 4096, err, sizeof err) < 0) {
           break;
         }
         say(c, "535 5.7.8 Username and Password not accepted\r\n");
@@ -432,7 +432,7 @@ static void on_fake(CTUI_WM_CONN *c, const char *peer, void *ud) {
     } else if (!strcmp(l, "DATA")) {
       say(c, "354 go on\r\n");
       for (;;) {
-        if (ctui_wm_conn_line(c, &line, 4096, err, sizeof err) < 0) {
+        if (cserve_conn_line(c, &line, 4096, err, sizeof err) < 0) {
           return;
         }
         if (!strcmp(line, ".")) {
@@ -453,11 +453,11 @@ static void on_fake(CTUI_WM_CONN *c, const char *peer, void *ud) {
       say(c, "500 5.5.2 what\r\n");
     }
   }
-  ctui_wm_conn_close(c);
+  cserve_conn_close(c);
 }
 
 typedef struct {
-  CTUI_WM_LISTEN *l;
+  CSERVE_LISTEN *l;
   int stop[2];
   pthread_t th;
 } SERVER;
@@ -465,12 +465,12 @@ typedef struct {
 static void *serve_run(void *arg) {
   SERVER *s = arg;
   char err[128];
-  ctui_wm_listen_serve(&s->l, 1, s->stop[0], err, sizeof err);
+  cserve_listen_serve(&s->l, 1, s->stop[0], err, sizeof err);
   return NULL;
 }
 
 static void server_start(SERVER *s, FAKE *f) {
-  s->l = ctui_wm_listen_new("127.0.0.1", 0, on_fake, f, g_err, sizeof g_err);
+  s->l = cserve_listen_new("127.0.0.1", 0, on_fake, f, g_err, sizeof g_err);
   if (pipe(s->stop) != 0 || !s->l) {
     return;
   }
@@ -481,10 +481,10 @@ static void server_stop(SERVER *s) {
   ssize_t w = write(s->stop[1], "x", 1);
   (void)w;
   pthread_join(s->th, NULL);
-  for (int i = 0; i < 100 && ctui_wm_listen_active(); i++) {
+  for (int i = 0; i < 100 && cserve_listen_active(); i++) {
     usleep(10000);
   }
-  ctui_wm_listen_free(s->l);
+  cserve_listen_free(s->l);
   close(s->stop[0]);
   close(s->stop[1]);
 }
@@ -515,9 +515,9 @@ static void test_session(void) {
   server_stop(&sv);
 
   f = (FAKE){.ehlo = "AUTH LOGIN\nSTARTTLS"};
-  f.tls = ctui_wm_tls_server_new("tests/data/pki/server.crt",
-                                 "tests/data/pki/server.key", NULL, g_err,
-                                 sizeof g_err);
+  f.tls = cserve_tls_server_new("tests/data/pki/server.crt",
+                                "tests/data/pki/server.key", NULL, g_err,
+                                sizeof g_err);
   server_start(&sv, &f);
   const char *one[] = {"anna@example.org"};
   const char *utf = "Subject: x\r\n\r\nschön\r\n";
@@ -549,7 +549,7 @@ static void test_session(void) {
                    "a refused recipient: named, RSET, nothing sent (%s)",
                    g_err);
   server_stop(&sv);
-  ctui_wm_tls_server_free(f.tls);
+  cserve_tls_server_free(f.tls);
 
   f = (FAKE){.ehlo = "AUTH XOAUTH2", .oauth_challenge = 1};
   server_start(&sv, &f);

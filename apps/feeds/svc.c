@@ -123,7 +123,7 @@ unsigned ctui_wm_feeds_svc_ask(CTUI_WM_FETCH *fx,
   char accept[256];
   const char *hs[] = {accept, j->header, NULL};
   snprintf(accept, sizeof accept, "Accept: %s", j->accept ? j->accept : "*/*");
-  CTUI_WM_HTTP_REQ req = {
+  CSERVE_HTTP_REQ req = {
       .url = j->url, .headers = hs, .timeout_ms = TIMEOUT_MS, .max = 8u << 20};
   return ctui_wm_fetch_get(fx, &req, 1, ctx);
 }

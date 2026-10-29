@@ -42,7 +42,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCES = ['src/*.[ch]', 'src/*/*.[ch]', 'apps/*/*.[ch]', 'apps/*/ui/*.[ch]',
            'plugins/*/*.[ch]', 'tests/*.[ch]', 'tools/*.c', 'tools/fuzz/*.c',
            'tools/screens/*.[ch]']
-OUTSIDE = {'ctui', 'c-udsp', 'quickjs', 'gen'}
+OUTSIDE = {'ctui', 'c-udsp', 'c-serve', 'quickjs', 'gen'}
 EXEMPT = {'tests', 'tools'}
 # headers of other repos found through -I, which may not be there at all
 # (ctui-rs: optional, ../ctui-rs; the Makefile's CTUI_RS_DIR)
@@ -88,36 +88,12 @@ KNOWN = {
         'ctui-mail finds Thunderbird\'s profile and reads its logins.json '
         'with moz\'s pure half (profile.c, logins.c linked in: '
         'APP_EXTRA_mail); the key database is moz.so',
-    ('apps/mail/ui', 'plugins/net'):
-        'the body\'s pictures fetched (rd_web.c: a fetcher over the net '
-        'plugin\'s own client, linked in: APP_EXTRA_mail)',
     ('apps/mail/ui', 'plugins/moz'):
         'the same, through vault.h (which hands out moz\'s login type)',
-    ('apps/mail', 'plugins/net'):
-        'IMAP, SMTP and the OAuth2 refresh over the net plugin\'s own '
-        'client (conn.c, tls.c, http.c linked in: APP_EXTRA_mail)',
-    ('apps/feeds/ui', 'plugins/net'):
-        'ctui-feeds fetches over the net plugin\'s own client (conn.c, '
-        'tls.c, http.c linked in: APP_EXTRA_feeds)',
-    ('apps/git/ui', 'plugins/net'):
-        'ctui-git fetches a GitHub README\'s pictures (ghweb.c: a fetcher over '
-        'the net plugin\'s own client, linked in: APP_EXTRA_git)',
     ('apps/web', 'src/webview'):
         'the Sites window\'s rows (siteprefs.c) read the scripts\' '
         'decisions: scripts.h\'s store (scripts_slot.c, no drawing; in '
         'APP_LIB, so the tests link it)',
-    ('apps/web/ui', 'plugins/net'):
-        'ctui-web fetches (a site\'s OpenSearch description, `sites check`) '
-        'over the net plugin\'s own client (linked in: APP_EXTRA_web)',
-    ('apps/remote', 'plugins/net'):
-        'ctui-remote answers over the net plugin\'s own server side '
-        '(httpd.c: its handler and replies; linked in: APP_EXTRA_remote)',
-    ('apps/remote/ui', 'plugins/net'):
-        'ctui-remote listens with the net plugin\'s own server side '
-        '(listen.c, the TLS server; linked in: APP_EXTRA_remote)',
-    ('apps/qobuz/ui', 'plugins/net'):
-        'ctui-qobuz calls Qobuz and downloads over the net plugin\'s own '
-        'client (linked in: APP_EXTRA_qobuz)',
     ('apps/audio', 'plugins/viz'):
         'ctui-audio follows PipeWire\'s graph with the visualizer\'s '
         'pwgraph.c (linked in: APP_EXTRA_audio)',
@@ -142,8 +118,8 @@ def module(path):
 
 
 def search_dirs():
-    return (['src', 'ctui/src', 'gen', 'c-udsp/src', 'quickjs', 'apps',
-             'ctui/tools'] +
+    return (['src', 'ctui/src', 'gen', 'c-udsp/src', 'c-serve/src',
+             'quickjs', 'apps', 'ctui/tools'] +
             sorted(glob.glob('plugins/*/')) + sorted(glob.glob('apps/*/')))
 
 
@@ -226,7 +202,7 @@ def shadowed():
     out = []
     for f in ours:
         rel = os.path.relpath(f, 'src')
-        for other in ('ctui/src', 'c-udsp/src'):
+        for other in ('ctui/src', 'c-udsp/src', 'c-serve/src'):
             if os.path.isfile(os.path.join(other, rel)):
                 out.append(f'{f} and {other}/{rel} are both "{rel}"')
     return out

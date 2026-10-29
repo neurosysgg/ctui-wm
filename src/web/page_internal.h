@@ -57,7 +57,7 @@ const char *ctui_wm_page_sub_party(const CTUI_WM_PAGE *p, char *buf);
 /* ctui_wm_page_filtered() with the rule into why (cap bytes) */
 int ctui_wm_page_filtered_why(CTUI_WM_PAGE *p, char kind, const char *url,
                               int type, char *why, size_t cap);
-unsigned ctui_wm_page_fetch(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req,
+unsigned ctui_wm_page_fetch(CTUI_WM_PAGE *p, const CSERVE_HTTP_REQ *req,
                             int cache, const char *party, int type);
 size_t ctui_wm_page_no_frag(const char *url);
 int ctui_wm_page_type_is(const char *type, const char *what);

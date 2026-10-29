@@ -36,7 +36,7 @@ static char g_log[64][1200]; /* "METHOD url [token]" per request */
 static int g_nlog;
 static int g_bad_sig;
 
-static void logreq(const CTUI_WM_HTTP_REQ *req) {
+static void logreq(const CSERVE_HTTP_REQ *req) {
   const char *tok = "";
   for (int i = 0; req->headers && req->headers[i]; i++) {
     if (!strncmp(req->headers[i], "X-User-Auth-Token: ", 19)) {
@@ -75,14 +75,14 @@ static const char *ALBUM =
     "\"maximum_sampling_rate\": 96}, {\"id\": 12, \"title\": \"Second\", "
     "\"version\": \"Live\", \"track_number\": 2}]}}";
 
-static int body(int status, const char *b, CTUI_WM_HTTP_REPLY *rep) {
+static int body(int status, const char *b, CSERVE_HTTP_REPLY *rep) {
   rep->status = status;
   rep->body = strdup(b);
   rep->len = strlen(b);
   return 0;
 }
 
-static int fake_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+static int fake_http(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep,
                      char *err, size_t err_cap) {
   logreq(req);
   memset(rep, 0, sizeof *rep);
@@ -166,7 +166,7 @@ static int fake_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
   return -1;
 }
 
-static int fake_header(const CTUI_WM_HTTP_REPLY *rep, const char *name,
+static int fake_header(const CSERVE_HTTP_REPLY *rep, const char *name,
                        char *val, size_t cap) {
   (void)rep;
   (void)name;
@@ -175,9 +175,8 @@ static int fake_header(const CTUI_WM_HTTP_REPLY *rep, const char *name,
   return 0;
 }
 
-static int fake_stream(const CTUI_WM_HTTP_REQ *req,
-                       const CTUI_WM_HTTP_SINK *sink, CTUI_WM_HTTP_REPLY *rep,
-                       char *err, size_t err_cap) {
+static int fake_stream(const CSERVE_HTTP_REQ *req, const CSERVE_HTTP_SINK *sink,
+                       CSERVE_HTTP_REPLY *rep, char *err, size_t err_cap) {
   logreq(req);
   memset(rep, 0, sizeof *rep);
   rep->body = strdup("");

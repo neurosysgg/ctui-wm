@@ -37,7 +37,7 @@ unsigned ctui_wm_feeds_ask(CTUI_WM_FETCH *fx, const char *url, void *ctx) {
       "application/feed+json, application/xml;q=0.9, text/html;q=0.5, "
       "*/*;q=0.1",
       NULL};
-  CTUI_WM_HTTP_REQ req = {
+  CSERVE_HTTP_REQ req = {
       .url = url, .headers = hs, .timeout_ms = TIMEOUT_MS, .max = 64u << 20};
   return ctui_wm_fetch_get(fx, &req, 1, ctx);
 }

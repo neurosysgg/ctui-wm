@@ -87,7 +87,7 @@ int ctui_wm_fetch_host(const char *url, char *out, size_t cap);
 /* req queued (copied: nothing of it needs to outlive the call); cache =
  * whether this one goes through the cache (a GET's). Its id (never 0),
  * or 0 without memory */
-unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
                            int cache, void *ctx);
 /* the same, made for party, with cookies (cookies.h, the jar set with
  * ctui_wm_fetch_cookies()): a site (the page's own, for its sheets and
@@ -95,7 +95,7 @@ unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
  * One carrying a cookie, or taking one, isn't answered from the cache nor
  * kept in it. Said as a browser (CTUI_WM_HTTP_BROWSER, Accept-Language),
  * party NULL too: a page's requests; fetch_get()'s say "ctui-wm". */
-unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
                           int cache, const char *party, void *ctx);
 /* a page's request's redirects judged by its ad lists (filter.h) */
 typedef struct CTUI_WM_FILTER CTUI_WM_FILTER;
@@ -109,7 +109,7 @@ typedef struct {
 /* fetch_as(), each redirect asked of judge's lists before it's followed:
  * one they block ends the request there (CTUI_WM_FETCHED.blocked), one
  * they clean ($removeparam) is asked for cleaned. judge NULL: fetch_as() */
-unsigned ctui_wm_fetch_judged(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+unsigned ctui_wm_fetch_judged(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
                               int cache, const char *party,
                               const CTUI_WM_FETCH_JUDGE *judge, void *ctx);
 /* the cookie jar the requests made with fetch_as() use (taken over: freed,
@@ -126,7 +126,7 @@ CTUI_WM_COOKIES *ctui_wm_fetch_jar(const CTUI_WM_FETCH *f);
  * status if it answered something else (nothing written), 0 with err
  * (the .part kept: the net failed, "stopped" by a cancel or the fetcher's
  * end, cut short). Its id, or 0 (file:// URLs aren't downloaded) */
-unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CSERVE_HTTP_REQ *req,
                                 const char *path, void *ctx);
 /* a request's bytes of its body so far and its whole size (0 = not known
  * yet: no Content-Length, or not begun) while it's queued or running: 1,

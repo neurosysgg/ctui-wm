@@ -17,9 +17,9 @@
 #include <string.h>
 #include <strings.h>
 
-static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
-                                    .header = ctui_wm_http_reply_header,
-                                    .http_stream = ctui_wm_net_http_stream};
+static const CTUI_WM_NET_OPS NET = {.http = cserve_net_http,
+                                    .header = cserve_http_reply_header,
+                                    .http_stream = cserve_net_http_stream};
 
 /* the body shown, kept to show again once its remote content may come */
 /* the message's inline pictures: a part's bytes (decoded) by its index in

@@ -14,7 +14,7 @@
  * logged. */
 
 typedef struct {
-  CTUI_WM_CONN *conn;
+  CSERVE_CONN *conn;
   char host[256];
   int timeout_ms;
   CTUI_WM_SMTP_CAPS caps;

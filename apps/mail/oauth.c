@@ -135,15 +135,15 @@ int ctui_wm_mail_oauth_refresh(const CTUI_WM_MAIL_OAUTH *o, const char *refresh,
     snprintf(err, err_cap, "out of memory");
     return -1;
   }
-  CTUI_WM_HTTP_REQ req = {.method = "POST",
-                          .url = o->token_url,
-                          .content_type = "application/x-www-form-urlencoded",
-                          .body = form,
-                          .body_len = strlen(form),
-                          .timeout_ms = timeout_ms,
-                          .max = 1 << 20};
-  CTUI_WM_HTTP_REPLY rep;
-  int rc = ctui_wm_net_http(&req, &rep, err, err_cap);
+  CSERVE_HTTP_REQ req = {.method = "POST",
+                         .url = o->token_url,
+                         .content_type = "application/x-www-form-urlencoded",
+                         .body = form,
+                         .body_len = strlen(form),
+                         .timeout_ms = timeout_ms,
+                         .max = 1 << 20};
+  CSERVE_HTTP_REPLY rep;
+  int rc = cserve_net_http(&req, &rep, err, err_cap);
   explicit_bzero(form, strlen(form));
   free(form);
   if (rc != 0) {

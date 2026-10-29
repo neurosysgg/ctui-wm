@@ -295,7 +295,7 @@ static int write_all(void *ctx, const char *buf, size_t n) {
   return 0;
 }
 
-static int dl_head(void *ctx, const CTUI_WM_HTTP_REPLY *rep) {
+static int dl_head(void *ctx, const CSERVE_HTTP_REPLY *rep) {
   DL *d = ctx;
   if (rep->status != 200) {
     snprintf(d->err, sizeof d->err, "the file: HTTP %d", rep->status);
@@ -370,10 +370,10 @@ static int download(const CTUI_WM_QOBUZ_SYNC *s, const char *url,
   d.f.tags = tags;
   d.f.out = write_all;
   d.f.ctx = &d;
-  CTUI_WM_HTTP_REQ req = {
+  CSERVE_HTTP_REQ req = {
       .url = url, .timeout_ms = s->q->timeout_ms ? s->q->timeout_ms : 30000};
-  CTUI_WM_HTTP_SINK sink = {.head = dl_head, .body = dl_body, .ctx = &d};
-  CTUI_WM_HTTP_REPLY rep = {0};
+  CSERVE_HTTP_SINK sink = {.head = dl_head, .body = dl_body, .ctx = &d};
+  CSERVE_HTTP_REPLY rep = {0};
   char nerr[256] = "";
   int rc = s->q->net->http_stream(&req, &sink, &rep, nerr, sizeof nerr);
   free(rep.body);

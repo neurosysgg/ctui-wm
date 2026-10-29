@@ -322,7 +322,7 @@ static const struct {
      "application/json", WPAGE},
 };
 
-static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+static int net_http(const CSERVE_HTTP_REQ *req, CSERVE_HTTP_REPLY *rep,
                     char *err, size_t err_cap) {
   memset(rep, 0, sizeof *rep);
   __atomic_add_fetch(&g_asked, 1, __ATOMIC_SEQ_CST);
@@ -349,8 +349,8 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
   return -1;
 }
 
-static int net_header(const CTUI_WM_HTTP_REPLY *rep, const char *name,
-                      char *val, size_t cap) {
+static int net_header(const CSERVE_HTTP_REPLY *rep, const char *name, char *val,
+                      size_t cap) {
   size_t n = strlen(name);
   if (rep->headers && !strncasecmp(rep->headers, name, n) &&
       rep->headers[n] == ':') {
