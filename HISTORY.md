@@ -1914,6 +1914,14 @@ Estimate: a session each.
 
 ## Session log
 
+Session 305 (2026-10-30, ctui-daw session 101): **ctui-daw's audio clips
+get the sampler's effects**: Rev, Invert, Swap, Mono, Norm in a clip's panel,
+live and undoable. A reversed clip reads its sample's mirror, so offset,
+markers, trims, splits and warp are the forward code; stream slots can run
+backwards (the reader seeks back a chunk at a time), so a file of any length
+reverses, the same bits as whole. Norm is the whole file's peak, counted
+with the waveform.
+
 Session 304 (2026-10-30, ctui-daw session 100): **ctui-daw's sampler
 effects and a granular**: a Sample section on daw.sampler (reverse, invert,
 swap, mono, normalize, fades; live, the file untouched, goldens unmoved)
