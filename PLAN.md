@@ -341,11 +341,16 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+- **ctui-daw's monitors** (session 302; ctui-daw README "The monitors"):
+  committed. Open in ctui-daw's PLAN.md: a full-size view, hover readouts.
 - **ctui-daw's library** (ctui-daw's notes/daw-library.md, session 301): l1-l5
   built. Open there: presets aren't self-contained, the scan on the UI
-  thread, a macro's name not editable. Track colours in the converted
-  projects: a re-convert, then the render check of the whole library.
-  Serum 2's garbled editor titles: a screenshot needed.
+  thread, a macro's name not editable. Serum 2's garbled editor titles: a screenshot needed.
+
+**The FL importer: finished for now** (the user's call, session 302): the
+user hand-tunes the projects from here, so no more import work, and
+**never re-run `tools/fl_convert.py --force` over ~/Music/ctui-daw** -- it
+would overwrite that tuning. What follows is what was left, parked:
 
 **Frozen tracks rebuilt from scratch** (the user's, after 297; session
 298 built the first three parts -- ctui-daw's notes/render-tests.md "Frozen tracks
@@ -378,7 +383,9 @@ weight:
   patches, each heavy: vst-replace.md).
 - Then LuxeVerb (FL can't render: wait), LFOTool's other modes, Effector,
   Ozone's Clarity / Rebalance / Stabilizer, Phase Plant, kHs Trance Gate.
-- Then a4b / a5 / a6 (daw-threads.md "a") and k6 (dsp-cache.md) as
+
+**Then**, not import work:
+- a4b / a5 / a6 (daw-threads.md "a") and k6 (dsp-cache.md) as
   they come.
 
 **f5 and its follow-ups committed** (54a1ebf: the form,

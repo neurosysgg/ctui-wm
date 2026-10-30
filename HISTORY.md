@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 302 (2026-10-30, ctui-daw session 98): **ctui-daw's monitors**:
+devices that read what passes through them and leave it to the bit --
+Loudness Meter (R128's M, S, I, LRA, true peak), Spectrum (Wave Candy's:
+bars and a waterfall over a piano on the log-frequency axis), Notes & Key
+(root by harmonics, chord, key), Oscilloscope, Vectorscope. Loudness on the
+realtime thread, the rest a ring read by the UI tick while shown. c-µdsp:
+UDSP_R128_METER, truepeak.c, chroma.c. Detail: ctui-daw's HISTORY.md
+"Session 98". The user's call at its end: the FL importer is finished for
+now, they hand-tune the projects from here (the plan's FL items parked, no
+re-converts of ~/Music/ctui-daw).
+
 Session 301 (2026-10-29/30, ctui-daw session 97): **ctui-daw's library,
 l1-l5** (ctui-daw's notes/daw-library.md) -- tracks, racks and devices brought from
 other projects (the browser goes into a project's folder, `ctui-daw
