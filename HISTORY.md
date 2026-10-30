@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 304 (2026-10-30, ctui-daw session 100): **ctui-daw's sampler
+effects and a granular**: a Sample section on daw.sampler (reverse, invert,
+swap, mono, normalize, fades; live, the file untouched, goldens unmoved)
+and daw.granular, standalone: 16 voices of up to 64 grains over one whole
+sample, position / scan / spray, rate, note (tonal) and beat timing, five
+windows, sprays of pitch, pan and level, two LFOs and an envelope through
+an eight-row matrix, a waveform on its panel. c-µdsp's synth/grain.h is
+one grain. 800 grains cost 24 % of a core.
+
 Session 303 (2026-10-30, ctui-daw session 99): **ctui-daw's lanes in
 pixels** (ctui-daw's notes/daw-pixels.md): a recon against other DAWs, then steps
 1-6 -- an image a lane in kitty, automation drawn and dragged by the pixel
