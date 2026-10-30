@@ -1914,6 +1914,16 @@ Estimate: a session each.
 
 ## Session log
 
+Session 306 (2026-10-30, ctui-daw session 102): **ctui-daw's autosave, clips'
+names and colours, the roll's rubber band and clipboard**. Autosave: every
+minute while unsaved, the project's text under $XDG_STATE_HOME/ctui-daw/
+autosave by its folder's hash, nothing collected, project.json untouched
+(9.5 ms on the largest of the user's projects); offered at the next open
+after a session that ended early, tried end to end with kill -9. The plan
+had two stale lines, track colours (session 301) and an Arrangement rubber
+band (ctrl+drag's time selection): only the clips' looks and the roll's band
+were missing. Open in ctui-daw's PLAN.md.
+
 Session 305 (2026-10-30, ctui-daw session 101): **ctui-daw's audio clips
 get the sampler's effects**: Rev, Invert, Swap, Mono, Norm in a clip's panel,
 live and undoable. A reversed clip reads its sample's mirror, so offset,

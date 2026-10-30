@@ -341,8 +341,11 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-- **ctui-daw's sampler effects and granular** (session 304; ctui-daw
-  README): committed. Open in ctui-daw's PLAN.md.
+- **ctui-daw's autosave, clips' names and colours, the roll's rubber band
+  and clipboard** (session 306; ctui-daw README): committed. Open in
+  ctui-daw's PLAN.md.
+- **ctui-daw's sampler effects and granular** (session 304), **audio clips'
+  effects** (305; ctui-daw README): committed. Open in ctui-daw's PLAN.md.
 - **ctui-daw's lanes in pixels** (session 303; ctui-daw's notes/daw-pixels.md):
   all eight steps built; what's left is in ctui-daw's PLAN.md.
 - **ctui-daw's monitors** (session 302; ctui-daw README "The monitors"):
