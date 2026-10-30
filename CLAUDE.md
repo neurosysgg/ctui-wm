@@ -70,6 +70,7 @@ returns and sends, a drum rack's returns -- and d5c -- automation
 lanes, Ableton's automation mode, recording moves, a .dawproject's
 mixer automation -- and d5d -- export: stems in one render, WAV / FLAC,
 dither (c-µdsp), rates, normalizing -- in 235),
+`daw-pixels.md` ctui-daw's lanes as pixels (the recon against other DAWs, the order, the user's calls; steps 1-6 -- waveforms and automation 1:1, band colours, track heights, the detail view zoomed to samples -- built in session 303),
 `daw-threads.md` ctui-daw on several cores (the plan's ops as a
 graph of tasks, the same bits; p0 -- dependencies, `dawbench --graph` on
 paper --, p1 -- every buffer its own, `daw_plan_shuffle` -- and p2 --
