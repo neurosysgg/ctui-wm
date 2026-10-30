@@ -1922,7 +1922,9 @@ under the track's colour as a header, per-track heights, Auto Zoom, the
 detail view zoomed to single samples. Measured: a lane dragged 6 % of a
 core in kitty at 60 fps; the whole 3444x2040 px timeline 44 % at 30 fps. An
 app must ask ctui_init for CTUI_GFX_KITTY or no shm probe runs (t=d, 7
-fps). The user confirmed it fullscreen on HDMI-A-1.
+fps). The user confirmed it fullscreen on HDMI-A-1. Then steps 7-8: automation
+stretches (shapes, trim, copy / paste, the outside kept to the tick), a
+log scale and vertical zoom.
 
 Session 302 (2026-10-30, ctui-daw session 98): **ctui-daw's monitors**:
 devices that read what passes through them and leave it to the bit --

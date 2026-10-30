@@ -342,8 +342,7 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 ## Next
 
 - **ctui-daw's lanes in pixels** (session 303; ctui-daw's notes/daw-pixels.md):
-  steps 1-6 built; next automation ranges, copy / paste and shapes, then
-  log scale and vertical zoom (ctui-daw's PLAN.md).
+  all eight steps built; what's left is in ctui-daw's PLAN.md.
 - **ctui-daw's monitors** (session 302; ctui-daw README "The monitors"):
   committed. Open in ctui-daw's PLAN.md: a full-size view, hover readouts.
 - **ctui-daw's library** (ctui-daw's notes/daw-library.md, session 301): l1-l5
