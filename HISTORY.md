@@ -1926,7 +1926,7 @@ so runs of effects are hashed too, and the pair isn't always one octave
 apart, so pitches are folded. Beside it, from a parallel session and
 committed here with the user's go-ahead: track colours and scrollbars as
 overviews in ctui-daw, ctui's scrollbar map and popmenu swatch (ctui
-f09a765, not pushed; ctui-wm's own submodule not bumped). The screens
+f09a765, pushed, `ctui/` bumped here). The screens
 caught two bugs the suites missed: a NULL device on the mixer's slots,
 crashing every screen, and a prompt table's missed entry.
 
