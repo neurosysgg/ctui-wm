@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 301 (2026-10-29/30, ctui-daw session 97): **ctui-daw's library,
+l1-l5** (ctui-daw's notes/daw-library.md) -- tracks, racks and devices brought from
+other projects (the browser goes into a project's folder, `ctui-daw
+take`), track presets, a scan ranking what recurs through the user's
+projects (Merkle hashes, 33 projects in 0.2 s), what varies between
+variants as macros (co-varying parameters on one, frequencies compared
+octaves aside and set as notes), the browser's Library place. The user's
+own example decided two things the study hadn't: whole chains hide it,
+so runs of effects are hashed too, and the pair isn't always one octave
+apart, so pitches are folded. Beside it, from a parallel session and
+committed here with the user's go-ahead: track colours and scrollbars as
+overviews in ctui-daw, ctui's scrollbar map and popmenu swatch (ctui
+f09a765, not pushed; ctui-wm's own submodule not bumped). The screens
+caught two bugs the suites missed: a NULL device on the mixer's slots,
+crashing every screen, and a prompt table's missed entry.
+
 c-serve c2 (2026-10-29, beside session 299): **ctui-remote's static
 files and CGI moved into c-serve** as `static.c` and `cgi.c` (with a
 `process.c` of its own, `ctui_wm_spawn`'s part a server uses -- not

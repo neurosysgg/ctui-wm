@@ -341,6 +341,13 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+- **ctui-daw's library** (ctui-daw's notes/daw-library.md, session 301): l1-l5
+  built. Open there: presets aren't self-contained, the scan on the UI
+  thread, a macro's name not editable. Track colours in the converted
+  projects: a re-convert, then the render check of the whole library.
+  ctui f09a765 is local: pushing it and bumping ctui-wm's `ctui/` is
+  still to do. Serum 2's garbled editor titles: a screenshot needed.
+
 **Frozen tracks rebuilt from scratch** (the user's, after 297; session
 298 built the first three parts -- ctui-daw's notes/render-tests.md "Frozen tracks
 rebuilt", ctui-daw's notes/flp.md "Patcher"): FL's Patcher a rack of ours, Ozone
