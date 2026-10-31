@@ -108,7 +108,7 @@ CC6 flushing L2 between 256-frame cycles, ~2.5 % of a core; the stride
 and a home per task measured no gain / a loss, not taken; dawbench's
 --census / --evict / --gap; k4-k5 the Zen 5 server),
 `daw-perf.md` ctui-daw's quantums over the user's projects, where the time
-goes, what switched-off parts cost (session 307; nothing built),
+goes, what switched-off parts cost (session 307; k6 built, 32 frames),
 `render-tests.md` the user's own projects rendered through ctui-daw
 against their exports (what came across, realtime %, CPU, the plan's
 threads, memory; FL's start values fixed on the way; session 288; the

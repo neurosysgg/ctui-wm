@@ -341,9 +341,10 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-- **ctui-daw's perf round** (session 307; notes/daw-perf.md): measured, its
-  order at the end; k6 is the user's call. **Moves, chasing, search**
-  committed, open in ctui-daw's PLAN.md.
+- **ctui-daw's perf round** (session 307; ctui-daw's notes/daw-perf.md): k6 built, the
+  six heaviest at 32 frames but for block 0. **The user's**: rtprio for the
+  plugins' helpers (a limits entry). **Moves, chasing, search** committed,
+  open in ctui-daw's PLAN.md.
 - **ctui-daw's autosave, clips' names and colours, the roll's rubber band
   and clipboard** (session 306; ctui-daw README): committed. Open in
   ctui-daw's PLAN.md.
