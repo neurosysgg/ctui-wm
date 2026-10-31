@@ -1914,6 +1914,12 @@ Estimate: a session each.
 
 ## Session log
 
+Session 307 (2026-10-31, ctui-daw session 103): **ctui-daw's moves, chased
+notes, browser search; a perf round** (ctui-daw's notes/daw-perf.md): tracks and devices
+reordered, notes chased through marks in the score, `/` in the browser. Measured
+over the 35 projects: load 0.2-20 % of a core, 64 frames at 4 threads reachable
+but for block 0 and the convolver's k6; 8 Serum 2s cost ten times the engine.
+
 Session 306 (2026-10-30, ctui-daw session 102): **ctui-daw's autosave, clips'
 names and colours, the roll's rubber band and clipboard**. Autosave: every
 minute while unsaved, the project's text under $XDG_STATE_HOME/ctui-daw/
