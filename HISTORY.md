@@ -1914,6 +1914,12 @@ Estimate: a session each.
 
 ## Session log
 
+Session 310 (2026-11-01, ctui-daw session 106): **ctui-daw's pre-beta review
+triaged.** Its notes/REVIEW.md checked against the code and worked through:
+Tier 1 done, Tier 2 but three deferred, four proposed fixes replaced; uncommitted
+there, on top of the first list from daily use (its sessions 104-105, this
+log's 308-309, which have no entry here). Details: its HISTORY.md "Session 106".
+
 Session 307 (2026-10-31, ctui-daw session 103): **ctui-daw's moves, chased
 notes, browser search; a perf round** (ctui-daw's notes/daw-perf.md): tracks and devices
 reordered, notes chased through marks in the score, `/` in the browser. Measured
