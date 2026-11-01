@@ -1914,6 +1914,13 @@ Estimate: a session each.
 
 ## Session log
 
+Session 311 (2026-11-01): **attributes and C23 for c-µdsp, a study**
+(notes/dsp-attributes.md): a web chat's review notes checked against the code,
+on scratch copies, no repo changed. C23 builds clean (c-µdsp's objects identical,
+both repos' suites pass), but `gnu23` turns FMA on (41 of 45 objects differ
+without the flag; strict `c23` doesn't). `restrict` everywhere, 22 -> 563: geomean
+1.000 over 70 kernels. Neither pass taken; x1-x4 left for after v0.1.
+
 Session 310 (2026-11-01, ctui-daw session 106): **ctui-daw's pre-beta review
 triaged.** Its notes/REVIEW.md checked against the code and worked through:
 Tier 1 done, Tier 2 but three deferred, four proposed fixes replaced; uncommitted

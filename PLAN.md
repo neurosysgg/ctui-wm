@@ -398,6 +398,9 @@ weight:
 **Then**, not import work:
 - a4b / a5 / a6 (daw-threads.md "a") and k6 (dsp-cache.md) as
   they come.
+- After v0.1: notes/dsp-attributes.md's x1-x4 (the contraction flag stated in
+  c-µdsp, `warn_unused_result` on save paths, PGO as the ceiling for hints, an
+  audit of file-derived sizes). No C23 migration, no attribute pass.
 
 **f5 and its follow-ups committed** (54a1ebf: the form,
 saved searches, the chooser's search, More fields, field-name
