@@ -1914,6 +1914,16 @@ Estimate: a session each.
 
 ## Session log
 
+Session 312 (2026-11-01): **ctui-daw through an outside meter**
+(ctui-daw's notes/daw-compare.md): the plan against Bitwig, then step 1 measured. ctui-daw's
+`tools/pw_meter.py`: a private PipeWire per run, pw-profiler's per-cycle status,
+tree CPU. Six songs, 66 live runs at q64-256, no late cycle; headroom per device;
+scalar / SSE2 / AVX2 offline (EQ x7.8 / x1.95, songs SSE2 5-10 %). Found: ctui-daw's
+live xruns stay 0 through late cycles (270 of 1079 runs), convolvers limited by
+spikes, the Saturator's Kilohearts mode gains nothing from vectors. Round one's
+convolver, dynamics and delay were void, my parameter numbers: every synthetic
+device is now checked against dry. The user moved Kilohearts vs ours up next.
+
 Session 311 (2026-11-01): **attributes and C23 for c-µdsp, a study**
 (notes/dsp-attributes.md): a web chat's review notes checked against the code,
 on scratch copies, no repo changed. C23 builds clean (c-µdsp's objects identical,

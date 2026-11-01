@@ -341,6 +341,11 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+- **ctui-daw against Bitwig** (session 312; notes/daw-compare.md): step 1
+  measured with ctui-daw's `tools/pw_meter.py`; its live xrun count misses late
+  cycles (open in its PLAN.md). **Next session: Kilohearts and others against
+  ours**, the user's call, ahead of the `.dawproject` exporter; no Bitwig
+  needed. **The user's**: registering the trial, once the harness is ready.
 - **ctui-daw's perf round** (session 307; ctui-daw's notes/daw-perf.md): k6 built, the
   six heaviest at 32 frames but for block 0. **The user's**: rtprio for the
   plugins' helpers (a limits entry). **Moves, chasing, search** committed,

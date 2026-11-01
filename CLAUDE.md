@@ -112,6 +112,9 @@ checked against the code (session 311: C23 clean but `gnu23` means FMA,
 `restrict` everywhere gains nothing; neither pass taken; x1-x4 after v0.1),
 `daw-perf.md` ctui-daw's quantums over the user's projects, where the time
 goes, what switched-off parts cost (session 307; k6 built, 32 frames),
+`daw-compare.md` ctui-daw against Bitwig through one outside meter (headroom;
+same plugins, our chains as a VST3, scalar / SSE2 / AVX2, Kilohearts from wine
+to a VM; session 312, the order agreed, step 1 measured),
 `render-tests.md` the user's own projects rendered through ctui-daw
 against their exports (what came across, realtime %, CPU, the plan's
 threads, memory; FL's start values fixed on the way; session 288; the
