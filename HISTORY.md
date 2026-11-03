@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 315 (2026-11-03, ctui-daw session 110): **ctui-daw's cheap loops after
+314**. The beta corpus profiled again for what's left that's easy; four loops
+taken, every render hash as HEAD's: the Utility's settled smoothers as held
+values (16.8 -> 10.7 s over the corpus), Multiband Dynamics' mix the same way
+(17.9 -> 16.8), the delay-compensation ring swapped by runs (4.1 -> ~2.2; a
+plain swap loop didn't vectorize and was slower), the meters in eight lanes
+(5.1 -> 2.0; peaks exact, the shown RMS off by rounding). 348 -> ~336 s in all.
+The big one left is warped clips' varispeed sinc (12 % of the corpus, already
+vectorized): a cache of a constant-speed clip's frames. ctui-daw's HISTORY.md
+"Session 110".
+
 Session 314 (2026-11-03, ctui-daw session 109): **ctui-daw's slower built-in
 effects, faster, the same bits** (ctui-daw's notes/daw-compare.md "Ours slower on three",
 now none). Profiled each with perf and rewrote the hot loops so every lane does
