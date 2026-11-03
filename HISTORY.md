@@ -1914,6 +1914,23 @@ Estimate: a session each.
 
 ## Session log
 
+Session 314 (2026-11-03, ctui-daw session 109): **ctui-daw's slower built-in
+effects, faster, the same bits** (ctui-daw's notes/daw-compare.md "Ours slower on three",
+now none). Profiled each with perf and rewrote the hot loops so every lane does
+the scalar code's operations in its order: render hashes identical to HEAD's
+for every survey state, all 23 beta-corpus projects and a fully scalar c-µdsp
+build. Per instance: Transient Shaper 0.30 -> 0.09 % of a core (its log2/exp2
+over a block at once), Bitcrush 0.81 -> 0.40 (both channels' double biquads in
+one vector; the 4x oversampler's paths and channels in four lanes), Reverb 0.25
+-> 0.18 (the FDN's shelf mode without modulation reads whole frames: a tap, not
+a Hermite), Multipass 1.58 -> 1.07 (4- and 5-band crossovers as a wavefront),
+the Saturator about 2x (the 6-section fitted cascade as a wavefront, the bias's
+shape a frame), the Vocoder's 100-band bank and followers four vectors at a time.
+The corpus's own devices 16.5 -> 13.4 % of a core. Uncommitted in c-µdsp and
+ctui-daw (the user's call). The FDN's whole-frame path barely shows on the
+corpus (0.26 -> 0.25): its reverbs mostly idle or in silence, where zeros take
+the four-tap read.
+
 Session 313 (2026-11-02, ctui-daw session 108): **Kilohearts and others
 against ours** (ctui-daw's notes/daw-compare.md). ctui-daw's `tools/plugin_cost.py` and
 vst3host's `bench`: 250 FL states alone (230 agree with dry; ours cheaper on 17
