@@ -1914,6 +1914,16 @@ Estimate: a session each.
 
 ## Session log
 
+Session 316 (2026-11-03, ctui-daw session 111): **ctui-daw's device picker in
+categories**. From the user's daily use ("very chaotic on the FX side", FL's
+plugin database as the model). `a` listed ~45 built-ins in the registry's order
+and no VSTs. Now ours and the VST3s share folding categories (Dynamics, EQ &
+Filter, Delay & Reverb, ...), ours first, then the plugins, A-Z. A plugin's
+category comes from its VST3 subcategories, and typing searches names and
+vendors. The menus' Add entries got a submenu per category. ctui-daw's screen
+cases now search by name. The user confirmed it live; ctui-daw 1ed27c9.
+ctui-daw's HISTORY.md "Session 111".
+
 Session 315 (2026-11-03, ctui-daw session 110): **ctui-daw's cheap loops after
 314**. The beta corpus profiled again for what's left that's easy; four loops
 taken, every render hash as HEAD's: the Utility's settled smoothers as held
