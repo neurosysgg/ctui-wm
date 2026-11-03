@@ -341,6 +341,10 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+- **ctui-daw's offline render past its longest chain** (session 317;
+  ctui-daw's notes/daw-threads.md "o"): measured, the screen's export on a thread
+  built. Next: o0, the pipelined schedule on paper in
+  `dawbench --graph`, before anything moves; the freeze onto a thread too.
 - **ctui-daw against Bitwig** (sessions 312-313; ctui-daw's notes/daw-compare.md): step 1
   and Kilohearts and others against ours measured (ctui-daw's `pw_meter.py`,
   `plugin_cost.py`); what they found open in its PLAN.md (the Convolver's

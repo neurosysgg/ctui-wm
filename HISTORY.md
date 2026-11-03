@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 317 (2026-11-03, ctui-daw session 112): **ctui-daw's offline render's
+threads measured, the screen's export on a thread**. The user saw an export at
+~120 % CPU. The render does use the pool, but on project J one chain (WET
+LAYER 1: Serum 2, the vocoder, Serum 2 FX in a row) is 85 % of a 38.8 s
+critical path, so 2.14x at most on any number of threads. 16 threads (the SMT
+siblings) are slower than 8. Built: the screen's export on a thread of its own
+instead of 25 ms slices a tick (43.5 -> 39.9 s, the CLI's time, the same bits).
+The way past the chain, an offline render pipelined over blocks (a chain
+costing its slowest device), written up as ctui-daw's notes/daw-threads.md "o" (o0-o3,
+nothing built). ctui-daw c16f7ac; its HISTORY.md "Session 112".
+
 Session 316 (2026-11-03, ctui-daw session 111): **ctui-daw's device picker in
 categories**. From the user's daily use ("very chaotic on the FX side", FL's
 plugin database as the model). `a` listed ~45 built-ins in the registry's order
