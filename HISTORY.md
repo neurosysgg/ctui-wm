@@ -1921,9 +1921,12 @@ values (16.8 -> 10.7 s over the corpus), Multiband Dynamics' mix the same way
 (17.9 -> 16.8), the delay-compensation ring swapped by runs (4.1 -> ~2.2; a
 plain swap loop didn't vectorize and was slower), the meters in eight lanes
 (5.1 -> 2.0; peaks exact, the shown RMS off by rounding). 348 -> ~336 s in all.
-The big one left is warped clips' varispeed sinc (12 % of the corpus, already
-vectorized): a cache of a constant-speed clip's frames. ctui-daw's HISTORY.md
-"Session 110".
+Then warped clips (12 % of the corpus): a cache of their resampled frames
+measured and not built (up to 920 MB a project, a pass plays a region once);
+instead c-µdsp's `udsp_vsinc_rows` (bf18f78, pushed with 9644c6e): at speeds
+up to 1 the kernel's scale is a whole 512, so its weights come from two
+phase-major rows, the same bits, 3.3-3.6x -- warped clips 42.8 -> 23.8 s over
+the corpus, 348 -> ~330 s in all. ctui-daw's HISTORY.md "Session 110".
 
 Session 314 (2026-11-03, ctui-daw session 109): **ctui-daw's slower built-in
 effects, faster, the same bits** (ctui-daw's notes/daw-compare.md "Ours slower on three",
