@@ -1914,6 +1914,20 @@ Estimate: a session each.
 
 ## Session log
 
+Session 313 (2026-11-02, ctui-daw session 108): **Kilohearts and others
+against ours** (ctui-daw's notes/daw-compare.md). ctui-daw's `tools/plugin_cost.py` and
+vst3host's `bench`: 250 FL states alone (230 agree with dry; ours cheaper on 17
+of 20 plugins, up to 15.8x), block sizes (wine adds no per-call cost, iZotope a
+fixed one per block), headroom through the bridge (its crossing free; a helper
+per instance, capped at 64 by memory; our Convolver loses, 29 vs >= 64 at q64;
+the tools' 4 threads were the setup's limit, 8 hold 3968 Limiters), the 8 songs
+kept vs imported (15-40 % less CPU live, under half the memory, 1.6-2x offline)
+and `perf stat` under Kilohearts' EULA (counters only). Ozone 11's live run void
+(its helpers idle). Fixed in ctui-daw: automation lanes of a plugin not yet
+scanned (my wine-only rescan had dropped the native bundles from the cache; the
+user's lanes went at load, nothing saved), and test-wine's offline latency
+race. The survey's 7 h wait was a `pgrep -f` waiter matching its own shell.
+
 Session 312 (2026-11-01): **ctui-daw through an outside meter**
 (ctui-daw's notes/daw-compare.md): the plan against Bitwig, then step 1 measured. ctui-daw's
 `tools/pw_meter.py`: a private PipeWire per run, pw-profiler's per-cycle status,
