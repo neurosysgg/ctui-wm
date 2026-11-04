@@ -1914,6 +1914,20 @@ Estimate: a session each.
 
 ## Session log
 
+Session 319 (2026-11-04, ctui-daw session 114): **ctui-daw's beta items
+6-9**. The review's Tier 3: CI with Arch, Fedora 44, the SSE2 build, docs,
+an install and the tarball (tried in docker: green), an ASan job; the CLI's
+numbers checked whole and in range; gcc 16's SPA warning, an empty test log,
+the docs' lines; a wav / AIFF fuzzer over the app's loader (240 s, nothing)
+and an AIFF test; screens.py --rev-cases, `select` with redo and the
+ctrl+alt aliases as kitty sends them; the log's fallback said. Cleanups: one
+FNV-1a (16 copies), one has_ext for ours, 5 dead functions, failures on the
+line logged (32 places), lint 62 -> 57. The Mixer: one of several selected
+strips' fader, pan or send moves them all, offsets kept, one undo. README:
+kitty / wine / Xvfb's packages. make check green, screens the same but the
+case changed, the corpus as on 10-31. Left for ctui: vendor/ctui's write()s
+warn under Ubuntu's fortify.
+
 Session 318 (2026-11-03, ctui-daw session 113): **ctui-daw's beta items 1-3**.
 A new triage of the v0.1 checklist, then: a placeholder's MIDI learn, macro
 mappings, modulation routes and pinned knobs kept by the plugin's parameter
