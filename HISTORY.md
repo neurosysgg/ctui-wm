@@ -1925,8 +1925,11 @@ FNV-1a (16 copies), one has_ext for ours, 5 dead functions, failures on the
 line logged (32 places), lint 62 -> 57. The Mixer: one of several selected
 strips' fader, pan or send moves them all, offsets kept, one undo. README:
 kitty / wine / Xvfb's packages. make check green, screens the same but the
-case changed, the corpus as on 10-31. Left for ctui: vendor/ctui's write()s
-warn under Ubuntu's fortify.
+case changed, the corpus as on 10-31. Then ctui a1b700e: the terminal's
+output written whole (ctui_term_write: short writes, EINTR, a full
+non-blocking pty; Ubuntu's fortify had warned on the three bare write()s),
+term_write_test; ctui-mus compat clean; the submodule bumped here and in
+ctui-daw.
 
 Session 318 (2026-11-03, ctui-daw session 113): **ctui-daw's beta items 1-3**.
 A new triage of the v0.1 checklist, then: a placeholder's MIDI learn, macro
