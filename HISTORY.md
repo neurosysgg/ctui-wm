@@ -1914,6 +1914,18 @@ Estimate: a session each.
 
 ## Session log
 
+Session 318 (2026-11-03, ctui-daw session 113): **ctui-daw's beta items 1-3**.
+A new triage of the v0.1 checklist, then: a placeholder's MIDI learn, macro
+mappings, modulation routes and pinned knobs kept by the plugin's parameter
+ids through a load and save without the plugin, bound when it's scanned (the
+lanes' fix of 309, finished); the corpus swept with no plugins scanned,
+nothing lost (project J's 4 knobs were), saves and renders as on 10-31.
+Save-as into a folder with files in it asks first. Several selected tracks
+drag together, stay selected; a right click inside a run keeps it (it shrank,
+the Arrangement too); a ctrl+click after an alt+click kept one track (fixed);
+the Mixer's strips take ctrl+click / alt+click. ctui-daw's make check;
+uncommitted.
+
 Session 317 (2026-11-03, ctui-daw session 112): **ctui-daw's offline render's
 threads measured, the screen's export on a thread**. The user saw an export at
 ~120 % CPU. The render does use the pool, but on project J one chain (WET
