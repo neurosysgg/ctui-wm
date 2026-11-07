@@ -2336,6 +2336,11 @@ Also:
 
 ## Deferred and ideas (not scheduled; each its own decision)
 
+- Control nodes (session 321, notes/nodes.md): ctui-wm's (later
+  ctui-daw's, after v0.1) functions and parameters as typed files over
+  FUSE, a study for µOS's typed `/proc` nodes. Shape agreed; next is
+  n0, the paper design, then n1 ctui's `src/node/`, n2 the daemon.
+
 - QuickJS-ng split and rebuilt as R&D (session 199,
   notes/qjs-engine.md): a repo of its own, q0 fork + baselines, q1 the
   mechanical split, q2 the boundaries' headers, q3 SIMD helpers, q4

@@ -160,7 +160,10 @@ bytes; c-µdsp's kernels; s0-s5, session 217; s1-s3 built in 218: the
 formatter, fewer bytes, the compare -- flush 20.8 -> 8.4 ms on recorded
 screens, checked by ctui's `CTUI_PTY_RECORD` + flushbench +
 check_flush_kitty.py; s7 in 256: ctui-daw measured on real-sized
-made-up projects -- its `genproj`, `make bench`, `make PROFILE=1`).
+made-up projects -- its `genproj`, `make bench`, `make PROFILE=1`),
+`nodes.md` control nodes: functions and parameters as a FUSE filesystem
+(typed, mirroring µOS's self-published `/proc` nodes; a study for µOS's
+kernel on the WM, the DAW after v0.1; n0-n6, session 321, nothing built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,

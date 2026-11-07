@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 321 (2026-11-07): **control nodes planned** (notes/nodes.md). A
+web chat's 9P plan for ctui-wm looked over: the hub already carries most of
+it, and a 9P mount needs root. The user's reframing: a study for µOS, a VFS
+of functions and parameters like µOS's self-published `/proc` nodes, typed,
+run on Linux under the WM and later the DAW. Read µOS's procfs-v1, dev-uwm-v1,
+umus-procfs-controls-v1 and the control-node vision. The shape: an API in
+ctui mirroring `uos_procfs_publish`, a FUSE daemon of our own as the kernel's
+stand-in (schema as xattrs, writes refused with EINVAL), measurements going
+back to µOS; n0-n6. The user's calls: FUSE, the DAW only what comes free
+until after v0.1. Nothing built.
+
 Session 320 (2026-11-07, ctui-daw session 115): **ctui-daw's automation
 curves: tension handles and types** (daily use, the user's modwheel basses).
 Each segment a shape beside its tension: Single curve (as before), Exponential,
