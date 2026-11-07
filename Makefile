@@ -654,7 +654,8 @@ $(BIN)/test-plugin_test $(BIN)/test-zone_test: plugins/lock.so plugins/viz.so pl
 # plugins using plugins: fakes, one source built per name (tests/plugins/fake.c)
 FAKE_PLUGINS = $(patsubst %,$(BIN)/fakeplug/%.so,chain_a chain_b chain_c needs_gone \
 	deep_fail cyc_a cyc_b)
-$(BIN)/fakeplug/%.so: tests/plugins/fake.c src/base/plugin.h
+# config.h too: the ABI stamp carries sizeof(CTUI_WM_CONFIG)
+$(BIN)/fakeplug/%.so: tests/plugins/fake.c src/base/plugin.h src/base/config.h
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -fPIC -shared -Wl,-Bsymbolic -DFAKE_$* -o $@ $<
 $(BIN)/test-plugin_test: $(FAKE_PLUGINS)
@@ -707,7 +708,7 @@ clean:
 # time removes them, or older objects of the new flavour wouldn't relink.
 # The fuzzers keep a flavour of their own: a fuzz build and a plain one
 # leave each other's binaries alone (fuzz.py's workers rerun theirs)
-LINKED = ctui-wm plugins/*.so $(BIN)/fakeplug/*.so $(TEST_BIN) $(APP_BINS) tools/wavebench tools/vizbench
+LINKED = ctui-wm plugins/*.so $(BIN)/fakeplug/*.so $(TEST_BIN) $(APP_BINS) tools/wavebench tools/vizbench tools/nodebench
 ifeq ($(filter clean,$(MAKECMDGOALS)),)
 ifeq ($(FUZZ),)
 $(shell mkdir -p build; [ "$$(cat build/flavour 2>/dev/null)" = "$(B)" ] || \
@@ -724,7 +725,7 @@ endif
 # target's flags, from a dry run of the whole build (tools/lint.py); the
 # directories as prerequisites: a source added or removed changes theirs
 TOOLS = tools/wlclip_tool tools/vptr tools/vkbd tools/wavebench tools/vizbench tools/wlshot \
-	tools/kitty_rc_live tools/mailsink
+	tools/kitty_rc_live tools/mailsink tools/nodebench
 compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ apps/*/ui/ plugins/*/) tests tools tools/fuzz
 	$(MAKE) --no-print-directory -nB all test $(TOOLS) $(FUZZ_BIN) | \
 		tools/lint.py compdb --cc '$(CC)' > $@.tmp && mv $@.tmp $@
@@ -911,6 +912,11 @@ tools/mailsink: tools/mailsink.c $(NET_CLIENT_SRC) $(NET_SERVE_SRC) \
 # (tools/wavebench.c)
 tools/wavebench: tools/wavebench.c $(CTUI_SRC) $(UDSP_SRC)
 	$(CC) $(CFLAGS) -I$(UDSP_DIR)/src -o $@ $^ -lm
+
+# control nodes measured against a scratch ctui-nodefs (tools/nodebench.c;
+# notes/nodes.md n4)
+tools/nodebench: tools/nodebench.c $(CTUI_SRC)
+	$(CC) $(CFLAGS) -o $@ $^ -lm
 
 # the visualizer's frames: CPU per second at its frame rate (tools/vizbench.c)
 tools/vizbench: tools/vizbench.c plugins/viz/vizview.c plugins/viz/pwcap.c \

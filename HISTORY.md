@@ -1933,6 +1933,16 @@ not done (kitty's confirm kept a window open). Then live, at the user's
 word: installed, `"nodes": {}` in their config, the in-place re-exec; it
 showed adopted zones skipping the sync (fixed in adopt_all, re-exec'd
 again); the real state read back and a note sent and dismissed.
+Then n4, measured (notes/nodes.md "n4", `tools/nodebench`): writes ~22 us
+to the owner and back on an open file, `echo` 180 us (the lookups), a
+batch the price of one write; ~410 bytes a node in the daemon, publishing
+~5 us a node, a 50 000-node walk 1.6 s; a slow reader gets the newest
+value fresh through poll and every step up to a period late through
+`events`; inotify never sees an owner's set. Found on the way: by-name/
+never passed to a second single-instance app once the first left (fixed,
+tested), the fake plugins' rule missing config.h (stale ABI stamps in
+musl-check's tree), musl-check given fuse3-dev (the daemon builds and its
+logic suite passes on musl).
 
 Session 321 (2026-11-07): **control nodes planned** (notes/nodes.md). A
 web chat's 9P plan for ctui-wm looked over: the hub already carries most of

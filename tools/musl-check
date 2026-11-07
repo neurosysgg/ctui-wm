@@ -34,12 +34,13 @@ root=${MUSL_ROOT:-$cache/musl-root}
 
 # the build's libraries; then what the suites call (dbus-daemon and the
 # python fakes, git, zsh for the launcher's completion, libvirt's test
-# driver)
+# driver; fuse3-dev: ctui-nodefs, whose mount suite skips there: no
+# /dev/fuse in the root)
 pkgs="alpine-base build-base pkgconf linux-headers bash
   wayland-dev wayland-protocols basu-dev freetype-dev fontconfig-dev
   libxkbcommon-dev linux-pam-dev pipewire-dev libsndfile-dev libvirt-dev
   libxml2-dev libarchive-dev mbedtls-dev zlib-dev nss-dev sqlite-dev
-  libpng-dev libjpeg-turbo-dev libwebp-dev giflib-dev librsvg-dev
+  libpng-dev libjpeg-turbo-dev libwebp-dev giflib-dev librsvg-dev fuse3-dev
   dbus python3 py3-dbus py3-gobject3 git zsh libvirt-client font-dejavu
   util-linux-misc setpriv"
 if [ "${MUSL_FRESH:-}" = 1 ] || [ ! -e "$root/usr/bin/cc" ]; then

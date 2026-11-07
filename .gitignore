@@ -11,6 +11,7 @@ tools/vkbd
 !/ctui-wm-integrations.md
 build/
 tools/wavebench
+tools/nodebench
 compile_commands.json
 tools/vizbench
 tools/kitty_rc_live

@@ -274,11 +274,15 @@ static void test_tree(void) {
   say(fs, &a, "{\"rm\":21}");
   CTUI_TEST_ASSERT(!at(fs, "4242/deep"), "rm: up to the app's directory");
 
-  nodefs_proc_remove(fs, a2.p);
   nodefs_proc_remove(fs, a.p);
-  CTUI_TEST_ASSERT(!at(fs, "4242") && !at(fs, "by-name/demo") &&
+  CTUI_TEST_ASSERT(!at(fs, "4242") && at(fs, "by-name/demo") &&
+                       strcmp(at(fs, "by-name/demo")->link, "../4300") == 0,
+                   "the first gone: its directory with it, the alias to the "
+                   "second");
+  nodefs_proc_remove(fs, a2.p);
+  CTUI_TEST_ASSERT(!at(fs, "4300") && !at(fs, "by-name/demo") &&
                        fs->root->nkids == 2,
-                   "the app gone: its directory and alias with it");
+                   "the second gone: its directory and alias with it");
   close(a.fd);
   close(a2.fd);
   nodefs_free(fs);

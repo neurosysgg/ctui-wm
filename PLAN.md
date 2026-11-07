@@ -2343,18 +2343,10 @@ Also:
   `apps/nodefs/` -> `ctui-nodefs`, docs/nodes.md) done in session 321,
   n3 (ctui-wm's tree, `src/super/super_nodes.c`, docs/services.md
   "nodes") in 322, live on the desktop since (`"nodes": {}` in the
-  config). The steps left, in order:
-  - **n4, measurements** (~1 session), numbers into notes/nodes.md:
-    - change notification: µOS's bit vs a generation per open file vs a
-      queue per reader, on real traffic (volume drags, the OSD)
-    - write round trips (echo -> on_write -> ack), lookup / ls -R /
-      find over many nodes (a made-up thousands-node app), the daemon's
-      memory per node
-    - inotify on the mount (unchecked): IN_MODIFY for a writer's
-      write(2)? for an owner's set (likely not: FUSE only knows what
-      passes through it)?
-    - `make musl-check` with the daemon in (the mount suite should skip
-      there: no /dev/fuse in its root)
+  config); n4 (measured: `tools/nodebench`, notes/nodes.md "n4") in 322
+  too. **The user's**, any time: a volume drag on the real desktop with
+  `cat $XDG_RUNTIME_DIR/nodes/events` running, the real-traffic row. The
+  steps left, in order (n6 can go before n5: n5 waits for v0.1):
   - **n5** after ctui-daw's v0.1: device parameters from
     `DAW_PARAM_INFO`, writes through `daw_control_move`, paths by track
     and device ids, knobs with `CTUI_NODE_CLAMP`.

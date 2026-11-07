@@ -61,6 +61,26 @@ NF_PROC *nodefs_proc_add(NODEFS *fs, int fd, pid_t pid, uid_t uid) {
   return p;
 }
 
+/* by-name/NAME -> ../PID for a single-instance p: 0, or -1 when the name
+ * is someone else's (or out of memory) */
+static int proc_link(NODEFS *fs, NF_PROC *p) {
+  char pid[24];
+  snprintf(pid, sizeof pid, "%d", (int)p->pid);
+  NF_ENTRY *l = nodefs_entry_new(fs, NF_LINK, p->name, NULL);
+  if (l && (l->link = malloc(strlen(pid) + 4))) {
+    sprintf(l->link, "../%s", pid);
+    if (nodefs_dir_insert(fs->by_name, l) == 0) {
+      p->link = l;
+      return 0;
+    }
+  }
+  if (l) {
+    l->dead = 1;
+    nodefs_entry_free_maybe(l);
+  }
+  return -1;
+}
+
 void nodefs_proc_remove(NODEFS *fs, NF_PROC *p) {
   for (int i = fs->npend - 1; i >= 0; i--) {
     if (fs->pend[i].proc == p) {
@@ -74,6 +94,17 @@ void nodefs_proc_remove(NODEFS *fs, NF_PROC *p) {
     nodefs_detach(fs, p->dir);
     nodefs_detach(fs, p->link);
     nodefs_emit_root(fs, "del", pid);
+    /* the alias to the next of the same name (a restart that overlapped:
+     * the new one connected before the old one went) */
+    for (int i = 0; p->link && i < fs->nprocs; i++) {
+      NF_PROC *q = fs->procs[i];
+      if (q != p && q->single && !q->link && q->dir && q->name &&
+          strcmp(q->name, p->name) == 0 && proc_link(fs, q) == 0) {
+        ctui_logf(E_INF, NF_LOG " - by-name/%s now pid %d\n", q->name,
+                  (int)q->pid);
+        break;
+      }
+    }
     ctui_logf(E_INF, NF_LOG " - %s (pid %d) gone, %d nodes\n", p->name,
               (int)p->pid, p->n);
   }
@@ -284,24 +315,11 @@ static void on_hello(NODEFS *fs, NF_PROC *p, const CTUI_JSON *msg) {
   }
   nodefs_dir_insert(fs->root, p->dir);
   p->single = ctui_json_bool(ctui_json_get(msg, "single"), 0);
-  if (p->single) {
-    NF_ENTRY *l = nodefs_entry_new(fs, NF_LINK, name, NULL);
-    if (l && (l->link = malloc(strlen(pid) + 4))) {
-      sprintf(l->link, "../%s", pid);
-      if (nodefs_dir_insert(fs->by_name, l) == 0) {
-        p->link = l;
-      }
-    }
-    if (!p->link) {
-      ctui_logf(E_WRN,
-                NF_LOG " - a second single-instance \"%s\" (pid %d): "
-                       "no by-name/ alias\n",
-                name, (int)p->pid);
-      if (l) {
-        l->dead = 1;
-        nodefs_entry_free_maybe(l);
-      }
-    }
+  if (p->single && proc_link(fs, p) != 0) {
+    ctui_logf(E_WRN,
+              NF_LOG " - a second single-instance \"%s\" (pid %d): "
+                     "no by-name/ alias while the first runs\n",
+              name, (int)p->pid);
   }
   nodefs_emit_root(fs, "new", pid);
   ctui_logf(E_INF, NF_LOG " - %s (pid %d) connected\n", name, (int)p->pid);

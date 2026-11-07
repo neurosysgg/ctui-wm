@@ -688,3 +688,103 @@ changed against "ctui-wm's first tree":
 - Socket paths: a scratch `XDG_RUNTIME_DIR` under the scratchpad is too
   long for a unix socket (ctui-nodefs says so and exits; the supervisor's
   backoff gave up after five, as for a zone). Use a short `/tmp/...`.
+
+## n4: measured (session 322)
+
+`tools/nodebench` (`make tools/nodebench`): ctui-nodefs on a scratch mount
+in a fresh `/tmp` directory, an owner process publishing through ctui's
+library, the measurements taken with plain syscalls as any tool would.
+This machine (Zen 5, the desktop running, load ~6 from other work), -O2,
+CLOCK_MONOTONIC, medians with p99 in brackets.
+
+**Round trips** (`nodebench rtt 5000`), to the owner's `on_write` and back:
+
+| what | median | p99 |
+|---|---|---|
+| `write(2)`, file kept open | 21.9 us | 36.4 us |
+| `read(2)`, file kept open | 7.5 us | 13.5 us |
+| `echo x > f` (open, truncate, write, close) | 180 us | 262 us |
+| `cat f` (open, read, close) | 165 us | 223 us |
+| a batch of 4 lines, file kept open | 20.2 us | 40.9 us |
+
+A batch costs what one write costs: the round trip is the price, not
+the lines. Opening is most of `echo`'s time: the path's lookups, one
+round trip per component (below).
+
+**Scale** (`nodebench scale 0 1000 10000 50000`), a made-up DAW
+(`tracks/T/devices/D/pN`, 5 deep):
+
+| nodes | published | daemon RSS | per node | `ls -R` walk (nftw) | `find -name` | getxattr |
+|---|---|---|---|---|---|---|
+| 0 | 0.7 ms | 2.9 MB | - | 0.3 ms (5) | 2.1 ms | 46 us |
+| 1000 | 4.4 ms | +0.4 MB | 422 B | 31 ms (1077) | 9.9 ms | 108 us |
+| 10000 | 38 ms | +3.9 MB | 410 B | 309 ms (10711) | 76 ms | 107 us |
+| 50000 | 253 ms | +19.5 MB | 409 B | 1.56 s (53523) | 354 ms | 115 us |
+
+- Publishing is linear, ~5 us a node (the owner connecting to the last
+  node visible).
+- ~410 bytes a node in the daemon (the entry, its name, the value text,
+  a copy of the type).
+- A walk that stats everything costs ~29 us an entry. `find` without
+  stats ~7 us. A getxattr on a node 5 deep is 108 us, against 46 us one
+  deep: entry and attribute timeouts are 0 (n2), so every component is a
+  round trip to the daemon on every path.
+
+**Change notification** (`nodebench notify HZ MS [SLOW]`): the owner sets
+a node to the time it set it, so a reader knows how late each value is.
+One reader polls the node's open file (POLLPRI: a generation per open
+file), one reads the root's `events` (a queue per reader).
+
+| owner | reader | poll: values seen | poll: late by | events: lines | events: late by |
+|---|---|---|---|---|---|
+| 60 Hz, 2 s | keeps up | 119 / 120 | 48 us (65) | 120 | 48 us (69) |
+| 1 kHz, 2 s | keeps up | 1999 / 2000 | 29 us (49) | 2000 | 29 us (49) |
+| 10 kHz, 1 s | keeps up | 9980 / 10000 | 21 us (44) | 10000 | 21 us (45) |
+| 1 kHz, 2 s | 10 ms a wakeup | 164 (8 %) | 91 us (993) | 2000 | 6.1 ms (19.3 ms) |
+| 10 kHz, 2 s | 16 ms a wakeup | 76 (0.4 %) | 56 us | 20000 | 13.1 ms (31.8 ms) |
+
+(The one missing at the top is the value read before the run.) A reader
+that keeps up sees everything either way, 20-50 us after the set. A
+reader slower than the owner, a screen redrawing behind a 1 kHz knob, is
+where the shapes part: the generation gives it the newest value at its
+own pace, fresh by tens of microseconds. The queue gives it every step,
+each one older by up to a reader's period, and at 64 KiB behind it gets
+`lost`. State wants the generation. Logs and audits want the queue.
+
+µOS's one bit a node is the generation for one reader. With two readers
+on one node, the first read clears it for both, so the second misses the
+change; a counter per open file is one integer and fixes that.
+
+**inotify** (`nodebench inotify`): a watch on a node is taken, and a
+writer's `echo` reports OPEN, MODIFY, CLOSE_WRITE (the kernel's VFS
+makes those itself). The owner's own sets report nothing: FUSE only knows
+what passes through it. Watching values takes poll(2) or `events`.
+
+**Live traffic**: 60 s of the live supervisor's `events` on an idle
+desktop: 2 lines (a window's title, a player's status). The hub's
+widgets get the same traffic, so the files add nothing measurable at
+rest. A volume drag on the real desktop is the user's to do; the 60 Hz
+row above stands in for it.
+
+**Found on the way**: a second single-instance app of the same name
+never got `by-name/` after the first one left (an overlapping restart:
+the new supervisor connecting before the old one goes). The alias now
+passes to the next of that name (`nodefs_owner.c`, nodefs_test checks
+it). The test fake plugins' rule missed `config.h`, whose size their ABI
+stamp carries: n3's new config field left them stale in `make
+musl-check`'s incremental tree (fixed in the Makefile). `make
+musl-check` now has fuse3-dev, so the daemon and nodefs_test build
+there; the mount suite skips (no `/dev/fuse` in the root).
+
+**For n6** (µOS's kernel):
+- the generation counter per open file for values, a queue only for a
+  log; the bit merges quick writes and misses a second reader;
+- batches cost one write: worth having from the start;
+- path lookups dominate a FUSE daemon without caches. µOS resolves in
+  its kernel, so it doesn't pay that, but a node's resolution should be
+  cached per open file, not per access;
+- ~410 bytes a node here against `PROC_NODE`'s fixed 1024-byte value: a
+  DAW's 50 000 parameters are 20 MB here, 50 MB there. Size the value
+  by the node's type;
+- fs-watch semantics (inotify) can't see an owner's change: µOS needs
+  poll on a node, not a watch on a file.
