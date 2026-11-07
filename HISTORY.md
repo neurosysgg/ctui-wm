@@ -1942,7 +1942,8 @@ value fresh through poll and every step up to a period late through
 never passed to a second single-instance app once the first left (fixed,
 tested), the fake plugins' rule missing config.h (stale ABI stamps in
 musl-check's tree), musl-check given fuse3-dev (the daemon builds and its
-logic suite passes on musl).
+logic suite passes on musl). The user dragged the volume live with `cat
+events` open: real time on DP-1's 120 Hz.
 
 Session 321 (2026-11-07): **control nodes planned** (notes/nodes.md). A
 web chat's 9P plan for ctui-wm looked over: the hub already carries most of

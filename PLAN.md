@@ -2344,9 +2344,9 @@ Also:
   n3 (ctui-wm's tree, `src/super/super_nodes.c`, docs/services.md
   "nodes") in 322, live on the desktop since (`"nodes": {}` in the
   config); n4 (measured: `tools/nodebench`, notes/nodes.md "n4") in 322
-  too. **The user's**, any time: a volume drag on the real desktop with
-  `cat $XDG_RUNTIME_DIR/nodes/events` running, the real-traffic row. The
-  steps left, in order (n6 can go before n5: n5 waits for v0.1):
+  too, a live volume drag watched through `events` by the user (real
+  time on a 120 Hz screen). The steps left, for later (n6 can go before
+  n5: n5 waits for v0.1):
   - **n5** after ctui-daw's v0.1: device parameters from
     `DAW_PARAM_INFO`, writes through `daw_control_move`, paths by track
     and device ids, knobs with `CTUI_NODE_CLAMP`.
@@ -2356,6 +2356,17 @@ Also:
   - Known: `tools/fuzz.py nodes` records an empty-input fork-mode
     artefact per run (clang 23's libFuzzer parent, not the target);
     delete it, or give fuzz.py a no-fork mode.
+  - Open, small (notes/nodes.md "n3", "n4"; none asked for yet):
+    - only the default sink / source are published: streams and the
+      other devices, if a script wants them;
+    - two ids that come out alike as path components: the first wins,
+      unlogged;
+    - `on_check` sees a batch line by line (a zone's rect is cut at the
+      screen's edge after, not refused): handing the owner the whole
+      batch is a ctui library change;
+    - lookups: every path component is a round trip (entry timeouts 0);
+      caching directories with `notify_inval_entry` from outside the
+      request path would cut `echo`'s 180 us and a walk's 29 us an entry.
 
 - QuickJS-ng split and rebuilt as R&D (session 199,
   notes/qjs-engine.md): a repo of its own, q0 fork + baselines, q1 the

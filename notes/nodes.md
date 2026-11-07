@@ -763,8 +763,10 @@ what passes through it. Watching values takes poll(2) or `events`.
 **Live traffic**: 60 s of the live supervisor's `events` on an idle
 desktop: 2 lines (a window's title, a player's status). The hub's
 widgets get the same traffic, so the files add nothing measurable at
-rest. A volume drag on the real desktop is the user's to do; the 60 Hz
-row above stands in for it.
+rest. A volume drag on the real desktop, by the user with `cat
+$XDG_RUNTIME_DIR/nodes/events` in a terminal on DP-1 (120 Hz): the lines
+kept up with the slider, "basically real-time" to the eye -- the 60 Hz row
+above, pactl's round trip in front of it.
 
 **Found on the way**: a second single-instance app of the same name
 never got `by-name/` after the first one left (an overlapping restart:
