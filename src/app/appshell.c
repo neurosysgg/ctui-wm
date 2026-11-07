@@ -62,6 +62,8 @@ int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
     }
     if (strcmp(argv[i], "--popup") == 0) {
       sh->popup = 1;
+    } else if (strcmp(argv[i], "--ui-nodes") == 0) {
+      setenv("CTUI_UI_NODES", "1", 1);
     } else if (strncmp(argv[i], "--config=", 9) == 0) {
       if (!argv[i][9]) {
         fprintf(stderr, "ctui-%s: --config=PATH\n", name);
@@ -87,6 +89,9 @@ int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
   sh->frame_rgb[0] = sh->frame_rgb[1] = sh->frame_rgb[2] = 0x55;
   if (cfg) {
     sh->style = cfg->apps_style;
+    if (cfg->apps_ui_nodes) {
+      setenv("CTUI_UI_NODES", "1", 0); /* an environment's own wins */
+    }
     char look_err[160];
     sh->has_look =
         ctui_look_parse(cfg->look, &sh->look, look_err, sizeof look_err) == 1;
@@ -189,6 +194,14 @@ void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
     ctui_focus_enable();
     ctui_event_register("input", CTUI_FOCUS_EVENT, owner, on_focus);
   }
+  char name[64];
+  snprintf(name, sizeof name, "ctui-%s", sh->name);
+  sh->ui = ctui_ui_auto(app, name);
+}
+
+void ctui_wm_appshell_done(CTUI_WM_APPSHELL *sh) {
+  ctui_ui_close(sh->ui);
+  sh->ui = NULL;
 }
 
 int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *sh) { return sh->popup; }

@@ -73,7 +73,8 @@ then the input as the file itself), vt (ctui's VT parser, which the
 screens runner reads the apps' output with: fed whole and in pieces),
 nodes (control nodes: an app's lines to ctui-nodefs and a batch written
 from outside, the daemon's lines to ctui's library, the values' grammar
-round-tripped).
+round-tripped and key names, ctui's ui/ tree driven: input grammars and
+widget writes).
 """
 import argparse
 import concurrent.futures
@@ -767,8 +768,21 @@ def seeds(name):
                b'"v":"x"}\n{"batch":3,"w":[[1,"5"],[3,"abc"]]}\n'
                b'{"write":4,"node":2,"v":"ab"}\n{"write":5,"node":3,'
                b'"v":"\\u00e9"}\n')
+        # ui/: ids 4-7 the inputs (key, text, mouse, focus), then the
+        # list's (selected: 10) and the entry's (text: 14); the rows come
+        # at the first wait
+        ui = (b'{"write":1,"node":4,"v":"ctrl+f down shift+tab F5 esc"}\n'
+              b'{"write":2,"node":5,"v":"h\\u00e9\\nx\\ty"}\n'
+              b'{"write":3,"node":6,"v":"ctrl+click 3 2 1"}\n'
+              b'{"write":4,"node":6,"v":"drag 0 0 5 5"}\n'
+              b'{"write":5,"node":6,"v":"scroll down 1 1"}\n'
+              b'{"write":6,"node":6,"v":"click w/list 1 2"}\n'
+              b'{"write":7,"node":7,"v":"0"}\n'
+              b'{"write":8,"node":10,"v":"2"}\n'
+              b'{"write":9,"node":14,"v":"typed"}\n')
         return [b"\x00" + j(app, batch), b"\x00" + j(app, b"nope 1\n"),
-                b"\x01" + lib,
+                b"\x01" + lib, b"\x03" + ui,
+                b"\x02" + j('{"kind":"int"}', "ctrl+alt+x"),
                 b"\x02" + j('{"kind":"float","min":-1,"max":1e3,"def":0.5,'
                             '"unit":"Hz","scale":"log","w":1}', "+=0.25"),
                 b"\x02" + j('{"kind":"enum","labels":["a","b","c"],"def":1}',

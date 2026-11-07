@@ -84,10 +84,7 @@ tests/start_test.c: suspicious string literal, probably missing a comma [bugpron
 # still differed would only cost one redraw; the photo view has no
 # padding (3 doubles, 2 ints), viz_test's floats are whole numbers
 apps/photo/ui/canvas.c: comparing object representation of type 'CTUI_WM_PHOTO_VIEW' which does not have a unique object representation; consider comparing the members of the object manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
-plugins/lock/raster.c: comparing object representation of type 'CTUI_CELL' which does not have a unique object representation; consider comparing the members of the object manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
 plugins/river/frame.c: comparing object representation of type 'CTUI_LOOK' which does not have a unique object representation; consider comparing the members of the object manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
-src/app/appshell_look.c: comparing object representation of type 'CTUI_CELL' which does not have a unique object representation; consider comparing the members of the object manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
-tests/lock_test.c: comparing object representation of type 'CTUI_CELL' which does not have a unique object representation; consider comparing the members of the object manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
 tests/viz_test.c: comparing object representation of type 'float' which does not have a unique object representation; consider comparing the values manually [bugprone-suspicious-memory-comparison,cert-exp42-c,cert-flp37-c]
 
 # clang-tidy: a fixed seed, so the test's noise is the same every run

@@ -163,8 +163,13 @@ static int run_case(const SCREENS_APP *app, const SCREENS_CASE *c,
   run->root = root;
   run->bindir = bindir;
   run->argv[0] = bin;
-  run->spawn = (CTUI_PTY_SPAWN){
-      .argv = run->argv, .env = run->env, .rows = c->rows, .cols = c->cols};
+  /* through the nodes too: node steps work, and every dump is checked
+   * against what the app says it drew (ctui_pty_check_screen()) */
+  run->spawn = (CTUI_PTY_SPAWN){.argv = run->argv,
+                                .env = run->env,
+                                .rows = c->rows,
+                                .cols = c->cols,
+                                .nodes = 1};
   int ret = -1;
   if (app->prepare(c, run) != 0 || run->full) {
     fprintf(stderr, "%s/%s: its fixture failed\n", app->name, c->name);

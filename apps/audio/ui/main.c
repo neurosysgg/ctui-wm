@@ -464,6 +464,8 @@ int main(int argc, char **argv) {
 
   ctui_app_run(&ui->app, screen, 0);
 
+  ctui_wm_appshell_done(&ui->sh);
+
   if (ui->saving) { /* a save under way is let finish: it's the user's file */
     ctui_wm_audio_export_join(&ui->export, 0);
   }

@@ -1194,6 +1194,8 @@ int ctui_wm_mail_ui_reader(CTUI_WM_APPSHELL *sh, const char *profile_arg) {
 
   ctui_app_run(&ui->app, screen, 0);
 
+  ctui_wm_appshell_done(ui->sh);
+
   ctui_wm_mail_wr_quit(ui);
   ctui_wm_mail_rd_save(ui);
   for (int i = 0; i < ui->nacc; i++) {

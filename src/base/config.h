@@ -299,6 +299,9 @@ typedef struct {
   /* the top-level "apps" object: the built-in apps' colours (their
    * CTUI_STYLE, over ctui_style_default; src/app/appshell.h) */
   CTUI_STYLE apps_style;
+  /* "apps": {"ui_nodes": true}: they publish ctui's ui/ control nodes
+   * (node/ui.h), as $CTUI_UI_NODES=1 does */
+  int apps_ui_nodes;
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

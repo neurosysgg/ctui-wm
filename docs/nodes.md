@@ -120,6 +120,44 @@ they apply `user.node.unit`, `user.node.range` (`0 150`),
 `user.node.scale` (`linear` / `log`), `user.node.len` (a string's limit)
 and `user.node.clamp`.
 
+## Driving an app's UI
+
+The built-in apps (ctui-files, ctui-settings, ...) can publish their
+screen and take input as nodes, under `ui/`: for tests above all (the
+screens' harness drives them that way, with no FUSE), and for scripts.
+It's off unless asked for: `CTUI_UI_NODES=1`, `--ui-nodes`, or `"apps":
+{"ui_nodes": true}` in the config ([config](config.md)). While it's on,
+any process of yours can read what they show.
+
+```sh
+U=$(dirname $(grep -lx ctui-files $XDG_RUNTIME_DIR/nodes/*/name))/ui
+cat $U/screen/*                         # what it shows, a file per row
+echo 'down down enter' > $U/input/key   # returns once the frame is drawn
+echo a1 > $U/input/text
+echo 'click 30 4' > $U/input/mouse      # or: click w/files 0 3
+cat $U/w/files/selected_text            # the file table's current row
+echo 7 > $U/w/files/selected            # set it (this one is writable)
+```
+
+| node | what |
+|---|---|
+| `frame` | frames drawn |
+| `idle` | 1: nothing due within 50 ms at the loop's last wait (its threads' work not counted) |
+| `size` | `ROWSxCOLS` |
+| `screen/NNN` | row NNN's text, trailing blanks dropped |
+| `input/key` | keys, space-separated: `ctrl+f`, `shift+tab`, `pgdn`, `F5`, `é` |
+| `input/text` | text typed character by character |
+| `input/mouse` | `[ctrl+]click COL ROW [BUTTON]`, `press`, `release`, `move`, `drag C1 R1 C2 R2`, `scroll up\|down COL ROW`; `click w/NAME [C R]` aims at a widget |
+| `input/focus` | 0 / 1: the terminal's focus lost / back |
+| `w/NAME/...` | a widget the app named: `rect`, an entry's `text` and `cursor`, a table's or list's `rows`, `selected`, `selected_text`, `top`, tabs' `selected` and `label` |
+
+A write to `input/` is answered when its events are handled and drawn
+(the reply, read on the same open file, is the frame's number), so `cat`
+right after `echo` reads the new screen. A widget's node is read-only
+unless the app published it writable; a write then moves the widget, and
+the app reacts as it does to the user's own move. ctui-files: `files`
+(writable), `places`, `filter`.
+
 ## Running it
 
 ```sh

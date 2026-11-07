@@ -540,10 +540,12 @@ static int load_popups(CTUI_WM_POPUPS_CFG *pc, const CTUI_JSON *v, char *err,
 }
 
 /* "apps": {"fg": "default", "sel_bg": "cyan", ...}: the CTUI_STYLE of
- * the built-in apps, each key a colour name */
-static int load_apps(CTUI_STYLE *st, const CTUI_JSON *v, char *err,
-                     size_t err_cap) {
+ * the built-in apps, each key a colour name; "ui_nodes": true publishes
+ * their ui/ control nodes */
+static int load_apps(CTUI_STYLE *st, int *ui_nodes, const CTUI_JSON *v,
+                     char *err, size_t err_cap) {
   *st = ctui_style_default;
+  *ui_nodes = 0;
   if (!v) {
     return 0;
   }
@@ -560,6 +562,14 @@ static int load_apps(CTUI_STYLE *st, const CTUI_JSON *v, char *err,
               {"mark_fg", &st->mark_fg}, {"error_fg", &st->error_fg}};
   for (int i = 0; i < v->count; i++) {
     const char *key = v->keys[i];
+    if (strcmp(key, "ui_nodes") == 0) {
+      if (v->items[i].type != CTUI_JSON_BOOL) {
+        snprintf(err, err_cap, "apps: \"ui_nodes\" must be true or false");
+        return -1;
+      }
+      *ui_nodes = ctui_json_bool(&v->items[i], 0);
+      continue;
+    }
     size_t k = 0;
     while (k < sizeof keys / sizeof *keys && strcmp(keys[k].key, key) != 0) {
       k++;
@@ -1283,7 +1293,8 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     ctui_wm_config_free(cfg);
     return NULL;
   }
-  if (load_apps(&cfg->apps_style, ctui_json_get(doc, "apps"), err, err_cap)) {
+  if (load_apps(&cfg->apps_style, &cfg->apps_ui_nodes,
+                ctui_json_get(doc, "apps"), err, err_cap)) {
     ctui_wm_config_free(cfg);
     return NULL;
   }

@@ -1166,6 +1166,13 @@ whose config doesn't load keeps the defaults (and says so in its log).
 
 The apps read it when they start.
 
+`"ui_nodes": true` has them publish ctui's `ui/` control nodes (what
+they show, keys and clicks as triggers, their named widgets), what the
+screens' harness drives them through ([nodes](nodes.md#driving-an-apps-ui));
+`$CTUI_UI_NODES=1` and `--ui-nodes` do the same for one run, and
+`CTUI_UI_NODES=0` turns it off where the config has it on. Default
+`false`: while it's on, any process of yours can read their screens.
+
 ## vms
 
 ctui-vms' settings ([ctui-vms](vms.md)).

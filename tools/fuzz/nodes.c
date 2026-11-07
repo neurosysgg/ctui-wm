@@ -7,12 +7,18 @@
  *   1  ctui's library (node/nodes.c): the daemon's bytes to an app with
  *      callbacks, over a real socket
  *   2  ctui's value grammar: a type from JSON, a write parsed against it;
- *      what parses must format to text that parses back to the same */
+ *      what parses must format to text that parses back to the same; the
+ *      second part as a key name (core/keyname.h)
+ *   3  ctui's ui/ tree (node/ui.c): the daemon's bytes to an app that
+ *      publishes it, with a list and an entry writable -- keys, text and
+ *      mouse grammars, widget writes -- then its posted events handled and
+ *      a wait (answers, the screen, the widgets synced) */
 #include "fuzz.h"
 
 #include "nodefs/nodefs.h"
 
 #include "ctui.h"
+#include "node/ui.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -125,7 +131,8 @@ static char g_sock_path[108];
  * RAM here) */
 static void unlink_sock(void) { unlink(g_sock_path); }
 
-static void library_side(const uint8_t *data, size_t size) {
+/* the listening socket, made once per process: -1 when it couldn't be */
+static int listener(void) {
   char *path = g_sock_path;
   static int lfd = -1;
   if (lfd < 0) {
@@ -137,15 +144,41 @@ static void library_side(const uint8_t *data, size_t size) {
     memcpy(addr.sun_path, path, strlen(path) + 1);
     lfd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (lfd < 0) {
-      return;
+      return -1;
     }
     if (bind(lfd, (struct sockaddr *)&addr, sizeof addr) != 0 ||
         listen(lfd, 4) != 0) {
       close(lfd);
       lfd = -1; /* accept() would wait for ever */
-      return;
+      return -1;
     }
     setenv("CTUI_NODES_SOCK", path, 1);
+  }
+  return lfd;
+}
+
+/* data written to fd in chunks, ns dispatching each */
+static void feed(int fd, CTUI_NODES *ns, const uint8_t *data, size_t size) {
+  fcntl(fd, F_SETFL, O_NONBLOCK);
+  size_t at = 0;
+  while (at < size && ctui_nodes_fd(ns) >= 0) {
+    size_t n = size - at < 4096 ? size - at : 4096;
+    ssize_t w = write(fd, data + at, n);
+    if (w <= 0) {
+      break;
+    }
+    at += (size_t)w;
+    ctui_nodes_dispatch(ns);
+    char sink[8192];
+    while (read(fd, sink, sizeof sink) > 0) {
+    }
+  }
+}
+
+static void library_side(const uint8_t *data, size_t size) {
+  int lfd = listener();
+  if (lfd < 0) {
+    return;
   }
   static const CTUI_NODE_TYPE F = {
       CTUI_NODE_FLOAT,   NULL, 0, 10, 1, CTUI_NODE_LINEAR, NULL, 0,
@@ -162,23 +195,68 @@ static void library_side(const uint8_t *data, size_t size) {
   ctui_node_publish(ns, "s", &S, &OPS, NULL);
   int fd = accept(lfd, NULL, NULL);
   if (fd >= 0) {
-    fcntl(fd, F_SETFL, O_NONBLOCK);
-    size_t at = 0;
-    while (at < size && ctui_nodes_fd(ns) >= 0) {
-      size_t n = size - at < 4096 ? size - at : 4096;
-      ssize_t w = write(fd, data + at, n);
-      if (w <= 0) {
-        break;
-      }
-      at += (size_t)w;
-      ctui_nodes_dispatch(ns);
-      char sink[8192];
-      while (read(fd, sink, sizeof sink) > 0) {
-      }
-    }
+    feed(fd, ns, data, size);
     close(fd);
   }
   ctui_nodes_close(ns);
+}
+
+static void ui_render(CTUI_WIDGET *w, CTUI_COMPOSITOR *comp) {
+  ctui_widget_puts(w, comp, 0, 0, "fuzz \xe5\xae\xbd", CTUI_COLOR_WHITE,
+                   CTUI_COLOR_DEFAULT);
+}
+
+static int ui_changed(CTUI_WIDGET *w, void *user) {
+  (void)w, (void)user;
+  return 0;
+}
+
+static int ui_none(void *ctx, CTUI_EVENT *ev, int readable) {
+  (void)ctx, (void)ev, (void)readable;
+  return 0;
+}
+
+static void ui_side(const uint8_t *data, size_t size) {
+  int lfd = listener();
+  if (lfd < 0) {
+    return;
+  }
+  static const CTUI_INPUT_SOURCE NONE = {-1, ui_none, NULL};
+  CTUI_WIDGET w = ctui_widget_make(0, 1, 20, 4, NULL, ui_render, NULL);
+  CTUI_WIDGET *ws[] = {&w};
+  CTUI_APP app;
+  if (ctui_app_init(&app, ws, 1, 6, 20) != 0) {
+    return;
+  }
+  static CTUI_LIST_ITEM items[] = {{"a", 0}, {"b", 1}, {"c", 0}};
+  CTUI_LIST list = {items, 3, 0, 0};
+  char text[16] = "";
+  CTUI_ENTRY entry = {.buf = text, .cap = sizeof text};
+  CTUI_NODES *ns = ctui_nodes_open("fuzz-ui", 0);
+  CTUI_UI *ui = ctui_ui_open(ns, &app);
+  ctui_ui_list(ui, "list", &w, &list, CTUI_UI_RDWR, ui_changed, NULL);
+  ctui_ui_entry(ui, "entry", &w, &entry, CTUI_UI_RDWR, ui_changed, NULL);
+  int fd = accept(lfd, NULL, NULL);
+  if (fd >= 0) {
+    ctui_input_set_source(&NONE);
+    feed(fd, ns, data, size);
+    CTUI_EVENT ev;
+    int spins = 0;
+    while (ctui_input_posted() && spins++ < CTUI_INPUT_POST_MAX * 2) {
+      ctui_input_loop(&ev, 0);
+      ctui_handle_event(&ev);
+    }
+    ctui_input_loop(&ev, 1); /* the wait: answers, the screen synced */
+    FUZZ_CHECK(ctui_input_posted() == 0, "posted events left");
+    FUZZ_CHECK(list.selected >= 0 && list.selected < list.count,
+               "a written selection out of range: %d", list.selected);
+    FUZZ_CHECK(strlen(text) < sizeof text, "an entry past its buffer");
+    ctui_input_set_source(NULL);
+    close(fd);
+  }
+  ctui_ui_close(ui);
+  ctui_nodes_close(ns);
+  ctui_app_free(&app);
 }
 
 static void grammar(const uint8_t *data, size_t size) {
@@ -230,6 +308,12 @@ static void grammar(const uint8_t *data, size_t size) {
                     &(CTUI_NODE_VALUE){.i = INT64_MAX, .f = 1}, &v);
   }
   ctui_node_path_ok(part[1]);
+  CTUI_KEYPRESS_EVENT_DATA k;
+  if (ctui_key_parse(part[1], strlen(part[1]), &k) == 0) {
+    FUZZ_CHECK(k.type != CTUI_KEY_NONE &&
+                   (k.type != CTUI_KEY_CHAR || k.ch <= 0x10FFFF),
+               "a key parsed to nothing");
+  }
   free(t);
   ctui_json_free(j);
   fuzz_free(part, 2);
@@ -239,12 +323,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) {
     return 0;
   }
-  switch (data[0] % 3) {
+  switch (data[0] % 4) {
   case 0:
     daemon_side(data + 1, size - 1);
     break;
   case 1:
     library_side(data + 1, size - 1);
+    break;
+  case 3:
+    ui_side(data + 1, size - 1);
     break;
   default:
     grammar(data + 1, size - 1);

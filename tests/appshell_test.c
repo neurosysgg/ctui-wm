@@ -594,6 +594,27 @@ int main(void) {
                              sizeof err);
   CTUI_TEST_ASSERT(!cfg && strstr(err, "must be an object"),
                    "\"apps\" is an object: %s", err);
+  cfg = ctui_wm_config_parse(
+      "{ \"screens\": {}, \"apps\": { \"ui_nodes\": true } }", "t", err,
+      sizeof err);
+  CTUI_TEST_ASSERT(cfg && cfg->apps_ui_nodes == 1,
+                   "\"ui_nodes\": true publishes the apps' ui/");
+  ctui_wm_config_free(cfg);
+  cfg =
+      ctui_wm_config_parse("{ \"screens\": {}, \"apps\": { \"ui_nodes\": 1 } }",
+                           "t", err, sizeof err);
+  CTUI_TEST_ASSERT(!cfg && strstr(err, "true or false"),
+                   "\"ui_nodes\" is a bool: %s", err);
+  /* --ui-nodes: the shell's, and it sets the environment ui/ reads */
+  unsetenv("CTUI_UI_NODES");
+  char *argv4[] = {"ctui-files", "--ui-nodes", "/etc", NULL};
+  argc = 3;
+  int took = ctui_wm_appshell_init(&sh, "files", &argc, argv4);
+  const char *on = getenv("CTUI_UI_NODES");
+  CTUI_TEST_ASSERT(took == 0 && argc == 2 && !strcmp(argv4[1], "/etc") && on &&
+                       !strcmp(on, "1"),
+                   "--ui-nodes is the shell's: $CTUI_UI_NODES=1");
+  unsetenv("CTUI_UI_NODES");
 
   /* --- the hub messages --- */
   CTUI_BUF b = {0};

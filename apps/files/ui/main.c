@@ -158,6 +158,14 @@ static void ui_init(FILES_UI *ui) {
   ui->forget = -1;
 }
 
+/* the table's cursor written from outside (ui/w/files/selected): what a
+ * move by key does after it */
+static int files_picked(CTUI_WIDGET *w, void *user) {
+  (void)w;
+  ctui_wm_files_ui_preview_update(user);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   static FILES_UI state;
   FILES_UI *ui = &state;
@@ -303,6 +311,13 @@ int main(int argc, char **argv) {
     return 1;
   }
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->header_w);
+  /* the selectors a test reads (node/ui.h; nothing without ui/) */
+  ctui_ui_table(ui->sh.ui, "files", &ui->table_w, &ui->table, CTUI_UI_RDWR,
+                files_picked, ui);
+  ctui_ui_tabs(ui->sh.ui, "places", &ui->side_w, &ui->side, CTUI_UI_RDONLY,
+               NULL, NULL);
+  ctui_ui_entry(ui->sh.ui, "filter", &ui->header_w, &ui->filter, CTUI_UI_RDONLY,
+                NULL, NULL);
   ctui_wm_files_ui_input_setup(ui);
   ctui_wm_files_ui_icons_setup(ui);
 
@@ -340,6 +355,8 @@ int main(int argc, char **argv) {
   }
 
   ctui_app_run(&ui->app, screen, 0);
+
+  ctui_wm_appshell_done(&ui->sh);
 
   ctui_wm_files_dnd_enable(&ui->dnd, 0);
   ctui_wm_files_ui_search_free(ui);

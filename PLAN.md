@@ -341,6 +341,9 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+- **UI control over nodes** (session 323; notes/ui-nodes.md): u0-u3 built
+  (ctui 0dec102). Next, u4: the other apps' widgets named, the slow /
+  flaky screens cases converted. Live use later.
 - **ctui-daw's offline render past its longest chain** (session 317;
   ctui-daw's notes/daw-threads.md "o"): measured, the screen's export on a thread
   built. Next: o0, the pipelined schedule on paper in
@@ -2367,6 +2370,16 @@ Also:
     - lookups: every path component is a round trip (entry timeouts 0);
       caching directories with `notify_inval_entry` from outside the
       request path would cut `echo`'s 180 us and a walk's 29 us an entry.
+
+- UI control over nodes (session 323, notes/ui-nodes.md, docs/nodes.md
+  "Driving an app's UI"): ctui apps driven and read through a `ui/` node
+  tree, a low-level Selenium. u0-u3 built in 323 (ctui's keyname,
+  posted events, deferred answers, `node/ui.h`, the harness as the
+  daemon, widgets' nodes; ctui-wm's apps publishing, files' `nav`
+  converted, ~1.33 s -> ~0.05 s, a `widgets` case; ctui 0dec102). Left:
+  - u4: name the other apps' widgets, convert the slow / flaky screens
+    cases (450 `CTUI_HS_QUIET`s, >= 54 s a build).
+  - live use by hand (the user's "later").
 
 - QuickJS-ng split and rebuilt as R&D (session 199,
   notes/qjs-engine.md): a repo of its own, q0 fork + baselines, q1 the

@@ -1009,6 +1009,8 @@ int ctui_wm_feeds_ui_reader(CTUI_WM_APPSHELL *sh, const char *folder,
 
   ctui_app_run(&ui->app, screen, 0);
 
+  ctui_wm_appshell_done(ui->sh);
+
   save_dirty(ui);
   ctui_wm_feeds_notice_close(&ui->notice);
   ctui_drawn_under_clear(&ui->item_under);

@@ -660,6 +660,8 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
 
   ctui_app_run(&ui->app, screen, 0);
 
+  ctui_wm_appshell_done(sh);
+
   ctui_wm_web_br_tabs_keep(ui, 1);
   ctui_wm_inspector_free(&ui->ins);
   ctui_wm_web_br_tabs_free(ui);

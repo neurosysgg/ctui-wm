@@ -264,6 +264,8 @@ int main(int argc, char **argv) {
 
   ctui_app_run(&ui->app, screen, 0);
 
+  ctui_wm_appshell_done(&ui->sh);
+
   ctui_wm_vms_edit_clear(ui); /* a save still running has the text already */
   ctui_wm_vms_snaps_close(ui);
   for (int i = 0; i < ui->inst.iso_count; i++) {

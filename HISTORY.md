@@ -1914,6 +1914,51 @@ Estimate: a session each.
 
 ## Session log
 
+Session 323 (2026-11-07/08): **UI control over nodes, a low-level
+Selenium** (notes/ui-nodes.md). The user asked for a short study first:
+can the control nodes drive a ctui app's UI for integration tests? Yes.
+The pieces are there: triggers answered on the same open file, poll,
+the C harness's pty and VT grid. Missing were a `ui/` tree from ctui's
+core, a write answered after its frame, and the harness acting as the
+daemon (no FUSE in tests). The user's calls: opt-in by env, flag and
+config; widgets writable at the app's discretion, open()'s flags as the
+model; live use later; assertions. Then built, u0-u3. In ctui (0dec102):
+- `core/keyname.h`;
+- `ctui_input_post()` and `ctui_input_on_wait()`;
+- `CTUI_APP.frames`;
+- deferred answers in `node/`, and empty begin / commit pairs dropped;
+- `node/ui.h`: frame, idle, size, screen rows, key / text / mouse /
+  focus input answered with the frame's number;
+- widgets' nodes (entry, table, list, tabs; RDONLY / RDWR with the
+  app's `changed()`; clicks aimed by name);
+- `tools/harness/hnodes.c`, the wire's daemon end for the harness, and
+  the `CTUI_HS_N*` steps. Every dump with nodes is checked against the
+  app's own screen.
+In ctui-wm:
+- the app shell publishes `ui/` as `ctui-NAME` in all ten apps
+  (`--ui-nodes`, `"apps": {"ui_nodes": true}`, a ctui-settings toggle);
+- ctui-files names its table, places and filter;
+- the screens runner spawns every case with nodes;
+- files' `nav` converted (dumps and styles identical, ~1.33 s of waits
+  down to ~0.05 s) and a `widgets` case;
+- the nodes fuzzer gets the ui tree and key names.
+Found on the way:
+- a widget write was answered a frame early (its frame timer hadn't
+  fired at the next wait);
+- a file chooser that ctui-audio runs in its own terminal connects
+  after its parent, so the harness now prefers the newest app.
+The plan's "move nodefs' wire side into ctui" was dropped: it's wound
+into the live daemon's FUSE tree, and the harness needs only a table.
+Checks:
+- ctui: 32 suites, 1323 assertions, ASan clean;
+- ctui-wm: `make check` with CTUI_DIR=../ctui passes SAN, TSAN and the
+  plain run (118 suites, 6131), lint 0 new (deps.py waits for the
+  bump);
+- the `--no-kitty` screens "same" against HEAD, except the converted
+  case;
+- compat_mus clean;
+- fuzz nodes 2 min, all --replay clean.
+
 Session 322 (2026-11-07): **control nodes' n3, ctui-wm's tree**
 (notes/nodes.md "n3"; docs/services.md "nodes"). `src/super/super_nodes.c`:
 with `"nodes": {}` the supervisor starts `ctui-nodefs` as a child (ctui-remote's

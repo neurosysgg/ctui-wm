@@ -169,6 +169,8 @@ int main(int argc, char **argv) {
 
   ctui_app_run(&ui->app, screen, 0);
 
+  ctui_wm_appshell_done(&ui->sh);
+
   if (ui->save_timer) { /* a change still waiting: saved on the way out */
     ctui_timer_cancel(ui->save_timer);
     ui->save_timer = NULL;

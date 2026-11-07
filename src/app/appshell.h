@@ -6,6 +6,7 @@
 #include "ctui.h"
 #include "look/look.h"
 #include "look/picto.h"
+#include "node/ui.h"
 #include "widgets/style.h" /* ctui's */
 
 /* a path's room here: PATH_MAX, without asking every includer for the
@@ -28,8 +29,13 @@
  *   terminal program runs in the app's own terminal (ctui steps aside:
  *   ctui_suspend()) and anything else detached
  *
+ * - driven from outside: with $CTUI_UI_NODES=1 (or --ui-nodes, which sets
+ *   it) the app publishes ctui's ui/ control nodes as ctui-NAME (its
+ *   screen, input as triggers: node/ui.h, notes/ui-nodes.md), what the
+ *   screens' harness drives it through
+ *
  * Shell flags, taken out of argv (the rest is the app's): --popup,
- * --config=PATH. */
+ * --config=PATH, --ui-nodes. */
 typedef struct {
   const char *name;
   int popup;
@@ -47,6 +53,7 @@ typedef struct {
   char config[CTUI_WM_APPSHELL_PATH];
   char log[CTUI_WM_APPSHELL_PATH];
   char log_note[768]; /* what init had to say, logged once the log opens */
+  CTUI_UI *ui;        /* ui/ published (ctui_ui_auto()), NULL when not */
 } CTUI_WM_APPSHELL;
 
 /* before ctui_init(): takes the shell flags out of argv, loads the colours,
@@ -196,6 +203,10 @@ void ctui_wm_appshell_title(const char *title);
 
 /* whether Esc with nothing else to cancel should quit: in a popup */
 int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *sh);
+
+/* after the run, before ctui_app_free(): what setup started that holds on
+ * to the app (its ui/ nodes) let go of */
+void ctui_wm_appshell_done(CTUI_WM_APPSHELL *sh);
 
 /* opens path (made absolute) with its default app: through the hub, else
  * here (mime.h): a terminal app in this terminal, others detached. 0, or

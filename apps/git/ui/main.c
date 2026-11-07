@@ -249,6 +249,8 @@ int main(int argc, char **argv) {
 
   ctui_app_run(&ui->app, screen, 0);
 
+  ctui_wm_appshell_done(&ui->sh);
+
   ctui_wm_git_kill(&ui->log_job);
   ctui_wm_git_clear(&ui->log_job);
   ctui_wm_git_kill(&ui->cv_job);

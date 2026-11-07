@@ -395,6 +395,13 @@ static const CTUI_WM_SETTING APP_COLORS[] = {
     APPCOL("sel_bg", "Selection", "cyan"),
     APPCOL("mark_fg", "Marked", "yellow"),
     APPCOL("error_fg", "Errors", "red"),
+    {.kind = CTUI_WM_SET_HEADING, .label = ""},
+    {.kind = CTUI_WM_SET_HEADING,
+     .label = "Driven from outside (tests, scripts)"},
+    {.kind = CTUI_WM_SET_BOOL,
+     .label = "ui/ nodes",
+     .path = {"apps", "ui_nodes", NULL},
+     .dflt = "off"},
 };
 
 #define PAGE(g, t, a, s) {g, t, a, s, sizeof s / sizeof *s, CTUI_WM_SET_ROWS}

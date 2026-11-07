@@ -2,51 +2,36 @@
  * xdg-open); the tree after each as CASE.tree */
 #include "screens.h"
 
+#include <errno.h>
+
 #define K(lit) CTUI_HS_KEYS(lit)
 
 static const CTUI_HARNESS_STEP start_[] = {
     CTUI_HS_UNTIL("12 items"), CTUI_HS_QUIET, CTUI_HS_DUMP, CTUI_HS_END};
 
-static const CTUI_HARNESS_STEP nav_[] = {CTUI_HS_UNTIL("12 items"),
-                                         CTUI_HS_QUIET,
-                                         K(CTUI_HK_DOWN),
-                                         K(CTUI_HK_DOWN),
-                                         K(CTUI_HK_DOWN),
-                                         K(CTUI_HK_DOWN),
-                                         K(CTUI_HK_DOWN),
-                                         K(CTUI_HK_DOWN),
-                                         K(CTUI_HK_DOWN),
-                                         K(CTUI_HK_ENTER),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K(CTUI_HK_DOWN),
-                                         K(CTUI_HK_DOWN),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K("."),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K("s"),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K("S"),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K("\x06"
-                                           ""),
-                                         K("a"),
-                                         K("1"),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K(CTUI_HK_ENTER),
-                                         CTUI_HS_QUIET,
-                                         K(CTUI_HK_ESC),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K(CTUI_HK_LEFT),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         CTUI_HS_END};
+/* through the app's nodes (notes/ui-nodes.md): each write is answered
+ * once its frame is drawn, so no QUIET between them */
+static const CTUI_HARNESS_STEP nav_[] = {
+    CTUI_HS_UNTIL("12 items"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_NKEY("down down down down down down down enter"),
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("down down"),
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("."),
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("s"),
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("S"),
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("ctrl+f a 1"),
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("enter"),
+    CTUI_HS_NKEY("esc"),
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("left"),
+    CTUI_HS_DUMP,
+    CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP marks_[] = {CTUI_HS_UNTIL("12 items"),
                                            CTUI_HS_QUIET,
@@ -432,7 +417,25 @@ static const CTUI_HARNESS_STEP mouse_[] = {CTUI_HS_UNTIL("12 items"),
                                            CTUI_HS_DUMP,
                                            CTUI_HS_END};
 
+/* the widgets' own nodes: what a row says, not where it is drawn */
+static const CTUI_HARNESS_STEP widgets_[] = {
+    CTUI_HS_UNTIL("12 items"), CTUI_HS_NIDLE,
+    CTUI_HS_NEQ("ui/w/files/rows", "12"),
+    CTUI_HS_NEQ("ui/w/files/selected", "0"),
+    CTUI_HS_NEQ("ui/w/files/selected_text", " binary/"),
+    CTUI_HS_NEQ("ui/w/places/label", "Home"),
+    /* the cursor set from outside: previewed as a move by key is */
+    CTUI_HS_NWRITE("ui/w/files/selected", "7"),
+    CTUI_HS_NEQ("ui/w/files/selected_text", " names/"), CTUI_HS_DUMP,
+    CTUI_HS_NREFUSED("ui/w/files/selected", "12", ERANGE),
+    CTUI_HS_NKEY("enter"), CTUI_HS_NWAIT("ui/w/files/rows", "17"),
+    CTUI_HS_NKEY("ctrl+f"), CTUI_HS_NTEXT("a1"),
+    CTUI_HS_NEQ("ui/w/filter/text", "a1"), CTUI_HS_NEQ("ui/w/files/rows", "2"),
+    CTUI_HS_NEQ("ui/w/files/selected_text", " a1.txt"), CTUI_HS_DUMP,
+    CTUI_HS_END};
+
 static const SCREENS_CASE cases[] = {{"start", start_, 30, 110, NULL},
+                                     {"widgets", widgets_, 30, 110, NULL},
                                      {"nav", nav_, 30, 110, NULL},
                                      {"marks", marks_, 30, 110, NULL},
                                      {"ops", ops_, 30, 110, NULL},

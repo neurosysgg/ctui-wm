@@ -382,6 +382,8 @@ int main(int argc, char **argv) {
 
   ctui_app_run(&ui->app, screen, 150);
 
+  ctui_wm_appshell_done(&ui->sh);
+
   ctui_wm_photo_jobs_stop(ui);
   if (ui->have_doc) {
     ctui_wm_photo_doc_free(&ui->doc);

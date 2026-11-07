@@ -443,6 +443,8 @@ int main(int argc, char **argv) {
 
   ctui_app_run(&ui->app, screen, 0);
 
+  ctui_wm_appshell_done(&ui->sh);
+
   ctui_wm_top_props_close(ui);
   ctui_wm_top_big_close(ui);
   ctui_wm_top_boxes_free(ui);
