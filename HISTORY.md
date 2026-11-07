@@ -1936,6 +1936,17 @@ the values' text shared with the daemon-to-be, an app's table on a unix
 socket, tests against a fake daemon (66; ctui 1281 across 31 suites);
 building it made directories implicit, the wire carry the writer's own
 text, ids never reused (notes/nodes.md "n1"). tools/compat_mus.sh clean.
+Then n2, `ctui-nodefs` (apps/nodefs, docs/nodes.md): libfuse3's low-level
+API in a poll loop of its own, the logic apart from the glue (requests kept
+as opaque pointers, answered through callbacks), tests/nodefs_test.c (50)
+and tests/nodefs_mount_test.c (16, a real mount and a ctui-library app),
+tools/fuzz/nodes.c. Its fuzzer found two bugs in ctui's library (labels not
+UTF-8; a batch's trigger without a reply buffer: ctui af6832e), ASan two
+leaks at the daemon's exit (entries the kernel still held; FUSE's args), a
+live run that a reply is read from where its write left the offset. ctui
+pushed (6df7715, af6832e) and bumped. make check, all fuzz corpora replayed
+clean. clang 23's libFuzzer -fork parent segfaulted once in itself (known:
+the ctui-daw session's note), not the target.
 
 Session 320 (2026-11-07, ctui-daw session 115): **ctui-daw's automation
 curves: tension handles and types** (daily use, the user's modwheel basses).

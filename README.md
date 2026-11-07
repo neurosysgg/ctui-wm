@@ -287,6 +287,13 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   streamed; `remote_serve.c` is the pinning and what PHP is told of the device; `src/super/super_remote.c` runs it for the config's
   `"remote"`; `tools/certs` makes the CA, the server's certificate and a
   device's `.p12`
+- `apps/nodefs/` -> `ctui-nodefs`: the control nodes' files over FUSE
+  (docs/nodes.md, notes/nodes.md): `nodefs_tree.c` the tree and its
+  attributes, `nodefs_owner.c` the apps' sockets (ctui's `node/` on the
+  other end) and the writes waiting for them, `nodefs_files.c` reads,
+  writes, batches, poll and the events files, `ui/main.c` libfuse3's
+  low-level glue and the poll loop; libfuse3 optional (without it the app
+  and its suites are left out)
 - `remote/`: the pages ctui-remote runs (PHP: phpanta as a submodule,
   `remote/README.md`): the hub spoken from PHP, `Desktop.php` the
   allowlist, PHPUnit against a fake hub (`cd remote && vendor/bin/phpunit`)

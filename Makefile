@@ -68,6 +68,18 @@ else
 NO_APPS += vms
 endif
 
+# ctui-nodefs (apps/nodefs/): the control nodes' files over FUSE
+# (notes/nodes.md); libfuse3 only for this binary. Without it it's left
+# out, its tests too.
+HAVE_FUSE := $(shell pkg-config --exists fuse3 && echo 1)
+ifeq ($(HAVE_FUSE),1)
+APP_CFLAGS_nodefs = $(shell pkg-config --cflags fuse3)
+APP_LIBS_nodefs = $(shell pkg-config --libs fuse3)
+else
+NO_APPS += nodefs
+NO_TESTS += nodefs_mount
+endif
+
 # ctui-audio (apps/audio/): libsndfile reads and writes the files (its 8
 # codec libraries come with it: only this binary links it), PipeWire plays,
 # c-µdsp summarizes. Without them it's left out, its test too.
@@ -179,9 +191,11 @@ gen/%-protocol.c: %.xml
 	wayland-scanner private-code $< $@
 
 CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c \
-	$(CTUI_DIR)/src/json/*.c $(CTUI_DIR)/src/look/*.c $(CTUI_DIR)/src/query/*.c)
+	$(CTUI_DIR)/src/json/*.c $(CTUI_DIR)/src/look/*.c $(CTUI_DIR)/src/query/*.c \
+	$(CTUI_DIR)/src/node/*.c)
 CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h \
-	$(CTUI_DIR)/src/json/*.h $(CTUI_DIR)/src/look/*.h $(CTUI_DIR)/src/query/*.h)
+	$(CTUI_DIR)/src/json/*.h $(CTUI_DIR)/src/look/*.h $(CTUI_DIR)/src/query/*.h \
+	$(CTUI_DIR)/src/node/*.h)
 # src/app/ is the built-in apps' shell (app/appshell.h), src/webview/ the page
 # view the apps showing HTML draw through: theirs, not ctui-wm's;
 # app/tray.c (sd-bus) only for the apps with a tray item (APP_EXTRA_*)
@@ -645,6 +659,8 @@ $(BIN)/fakeplug/%.so: tests/plugins/fake.c src/base/plugin.h
 	$(CC) $(CFLAGS) -fPIC -shared -Wl,-Bsymbolic -DFAKE_$* -o $@ $<
 $(BIN)/test-plugin_test: $(FAKE_PLUGINS)
 $(BIN)/test-zonerun_test: plugins/vms.so
+# the binary it runs (order-only: not linked in)
+$(BIN)/test-nodefs_mount_test: | ctui-nodefs
 $(BIN)/test-pix_plugin_test: plugins/pix.so
 $(BIN)/test-files_search_test: plugins/meta.so
 $(BIN)/test-files_form_test: plugins/meta.so

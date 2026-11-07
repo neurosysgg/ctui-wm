@@ -52,6 +52,9 @@ can keep your config open in the tab next to it.
 - [ctui-remote](remote.md): the phone as a remote: an HTTPS server
   only your devices get into (a client certificate each), pages run as
   PHP under you.
+- [Control nodes](nodes.md): ctui-nodefs, the apps' functions and
+  parameters as files under `$XDG_RUNTIME_DIR/nodes` (typed values,
+  `echo` and `cat`, batches, events; a study for µOS).
 - [ctui-web](web.md): web pages in reader mode (`ctui-web URL`), the launcher's site searches (`gh ctui`, `? query`)
   added from a site's page, imported from Zen/Firefox, checked.
 - [ctui-settings](settings.md): settings: keyboard, pointer and

@@ -70,7 +70,10 @@ documents, torrents; text checked as UTF-8), jsonrec (ctui's record
 reader against json.c's parser, ctui-files' fields cache read from it),
 fileindex (ctui-files' index: its sections' values laid out as an index,
 then the input as the file itself), vt (ctui's VT parser, which the
-screens runner reads the apps' output with: fed whole and in pieces).
+screens runner reads the apps' output with: fed whole and in pieces),
+nodes (control nodes: an app's lines to ctui-nodefs and a batch written
+from outside, the daemon's lines to ctui's library, the values' grammar
+round-tripped).
 """
 import argparse
 import concurrent.futures
@@ -752,6 +755,28 @@ def seeds(name):
                         0xd0, 6, 7, 4, 0x53, 2, 8, 5, 0xc1, 7, 9, 6]) +
                  b"<div><p><a href=x>a</a><b>b</b></p><ul><li>1<li>2</ul>"
                  b"</div>"])
+    if name == "nodes":
+        # an app's lines (with an ack for the batch's write), a batch; the
+        # daemon's lines to an app; types and writes
+        app = (b'{"set":1,"v":"7"}\n{"begin":1}\n{"set":3,"v":"y"}\n'
+               b'{"pub":9,"path":"a/b/c","type":{"kind":"string","len":4},'
+               b'"v":"ab"}\n{"commit":1}\n{"rm":9}\n{"ack":1,"err":0,'
+               b'"reply":"ok"}\n{"ack":2,"err":34,"line":1}\n')
+        batch = b"a/level 3\n\nmode +=1\na/go now\n"
+        lib = (b'{"write":1,"node":1,"v":"+=2\\n"}\n{"write":2,"node":2,'
+               b'"v":"x"}\n{"batch":3,"w":[[1,"5"],[3,"abc"]]}\n'
+               b'{"write":4,"node":2,"v":"ab"}\n{"write":5,"node":3,'
+               b'"v":"\\u00e9"}\n')
+        return [b"\x00" + j(app, batch), b"\x00" + j(app, b"nope 1\n"),
+                b"\x01" + lib,
+                b"\x02" + j('{"kind":"float","min":-1,"max":1e3,"def":0.5,'
+                            '"unit":"Hz","scale":"log","w":1}', "+=0.25"),
+                b"\x02" + j('{"kind":"enum","labels":["a","b","c"],"def":1}',
+                            "-=1"),
+                b"\x02" + j('{"kind":"int","min":-5,"max":5,"clamp":1}',
+                            "-9223372036854775808"),
+                b"\x02" + j('{"kind":"string","len":3}', "\u00e9\n"),
+                b"\x02" + j('{"kind":"bool"}', "toggle")]
     if name == "vt":
         # apps' output as ctui's examples wrote it, and the parser's corners
         caps = sorted(glob.glob(os.path.join(ROOT, "ctui", "tests", "data",

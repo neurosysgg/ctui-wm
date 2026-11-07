@@ -164,7 +164,8 @@ made-up projects -- its `genproj`, `make bench`, `make PROFILE=1`),
 `nodes.md` control nodes: functions and parameters as a FUSE filesystem
 (typed, mirroring µOS's self-published `/proc` nodes; a study for µOS's
 kernel on the WM, the DAW after v0.1; n0-n6, session 321: n0 the design,
-n1 ctui's `src/node/` built).
+n1 ctui's `src/node/`, n2 the daemon `ctui-nodefs` (`apps/nodefs/`,
+docs/nodes.md) built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
@@ -399,7 +400,7 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `key:` sends any string, so `$'key:\e[13;5u'` (no commas in a step).
   The user's own accounts are theirs to run (`! ./ctui-mail`), sending
   above all.
-- ctui itself: `make test` in `../ctui` (the checkout you change; 1281 assertions across 31
+- ctui itself: `make test` in `../ctui` (the checkout you change; 1284 assertions across 31
   suites as of 2026-11-07).
 - ctui-remote headless: `tools/certs ca|server|client DIR ...` in a
   scratch dir (or tests/data/pki: server.crt/key, client-ca.crt, phone.*,

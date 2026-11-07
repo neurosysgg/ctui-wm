@@ -553,3 +553,68 @@ What building it changed against n0's design:
 The library's parsers (the daemon's lines, `ctui_node_parse()`,
 `ctui_node_type_from_json()`) get their fuzz case with n2, when ctui-wm
 builds `src/node/` (its Makefile lists ctui's directories).
+
+## n2: built (session 321)
+
+`apps/nodefs/` -> `ctui-nodefs` (docs/nodes.md is the user's page):
+`nodefs_tree.c` (entries, directories, stat, xattrs), `nodefs_owner.c`
+(the apps' sockets: hello, pub, set, rm, begin / commit held until the
+commit, acks; writes waiting with a deadline), `nodefs_files.c` (open,
+read, write, batches, poll, the events files, interrupts), `ui/main.c`
+(libfuse3's low-level ops and one poll loop over the kernel's fd, the
+listening socket, the apps and a signal pipe). The logic never sees
+libfuse: requests it can't answer at once are opaque pointers, answered
+through a table of callbacks (`NF_GLUE`), so `tests/nodefs_test.c` (50
+checks) drives it with fakes and socketpairs.
+`tests/nodefs_mount_test.c` (16) runs the binary on a scratch mount with
+a real ctui-library app in a child process, checked with plain syscalls.
+`tools/fuzz/nodes.c` covers an app's lines into the daemon plus a batch
+written from outside, the daemon's lines into the library, and the value
+grammar round-tripped. Its first run found two bugs in ctui's library
+(labels that weren't UTF-8; a trigger in a batch given no reply buffer),
+fixed in ctui with regression tests.
+
+What building it settled or changed:
+
+- **No cache to invalidate.** Entry and attribute timeouts are 0, and
+  every file is `direct_io`, so the kernel asks each time. The
+  `notify_inval_*` calls (which can deadlock when sent from the thread
+  that serves requests) aren't needed. `default_permissions` makes the
+  kernel check the modes, so a read-only node is refused before it
+  reaches the daemon.
+- **Inode numbers are the entries' pointers** (root = 1), with a
+  generation counter for an address reused after a free. An entry taken
+  out of the tree stays allocated while the kernel holds a lookup on it
+  or a file is open on it (`nlookup`, `forget`); its owner pointer is
+  cleared, since the app may be gone before the kernel lets go.
+- **Writes wait in the daemon, not the kernel's queue**: the request is
+  kept until the owner's ack (2 s, then `ETIMEDOUT`), the owner's own
+  sets arrive before its ack, so `echo x > f; cat f` reads the result.
+  An interrupted writer gets `EINTR`; the owner may still apply it
+  (a late ack is ignored).
+- **A reply is read from where its write left the file's offset.**
+  `exec 3<>f; echo x >&3; read r <&3` reads at offset 2, past the reply's
+  start, so each open file remembers that offset. A failed write leaves
+  the offset where it was, which the first live run of a refused batch
+  showed (half its error message read).
+- **Events, as built**: `new PATH` carries no value (read it), `del PATH`
+  is one line per node (no directory lines: the library removes a
+  directory's nodes one by one), an app leaving is `del PID` on the root's
+  file and EOF on its own. A reader 64 KiB behind gets `lost` and its
+  queue starts over. A non-blocking reader gets `EAGAIN`. A second read
+  waiting on the same open file gets `EBUSY`.
+- **Begin / commit**: everything between them is held as lines and
+  applied at the commit, before the daemon answers any other request, so
+  no reader sees half of it. A begin holding more than 65536 lines or
+  16 MiB drops the app.
+- **Batches**: up to 64 KiB and 1024 lines per write (the kernel splits
+  writes larger than its `max_write`, which would break a batch in two).
+  Every line is checked against its type in the daemon first; the
+  owner's `on_check`s run before any `on_write`.
+- **A directory appears at the hello**, not at the connection, so a
+  `PID/` always has its `name`.
+- **Refused at the door**: another uid (`SO_PEERCRED`), a pid already
+  connected, a line past 1 MiB, output the app doesn't read past 8 MiB.
+- **inotify**: not checked yet; see n4.
+- No `make musl-check` run yet for it (Alpine has fuse3; its root has no
+  `/dev/fuse`, so the mount suite skips there).
