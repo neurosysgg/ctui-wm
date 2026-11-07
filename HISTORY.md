@@ -1923,7 +1923,15 @@ umus-procfs-controls-v1 and the control-node vision. The shape: an API in
 ctui mirroring `uos_procfs_publish`, a FUSE daemon of our own as the kernel's
 stand-in (schema as xattrs, writes refused with EINVAL), measurements going
 back to µOS; n0-n6. The user's calls: FUSE, the DAW only what comes free
-until after v0.1. Nothing built.
+until after v0.1. Then n0, the design on paper: writes to an owner
+(ordered, each answered) apart from watching its changes (latest wins:
+poll(2) on a node as sysfs does, an `events` file a queue per reader), the
+node type and a strict text grammar (relative `+=N`, `toggle`), batches in
+two passes, paths by pid and owners' ids, the library's API, the wire, the
+daemon over libfuse3's low-level loop, ctui-wm's first tree onto the hub's
+commands, and what µOS gets out of it. The user's calls: out of range
+refused, the supervisor starts the daemon, aliases only for single-instance
+apps. Nothing built.
 
 Session 320 (2026-11-07, ctui-daw session 115): **ctui-daw's automation
 curves: tension handles and types** (daily use, the user's modwheel basses).

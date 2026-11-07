@@ -1,6 +1,7 @@
 # Control nodes: a synthetic filesystem for µOS, studied on Linux
 
-Session 321 (2026-11-07). Design only, nothing built. It came out of a
+Session 321 (2026-11-07). Design only, nothing built; n0 (the design
+on paper) done in the same session, below. It came out of a
 web chat's 9P plan for ctui-wm. This session's look at it: ctui-wm's
 hub already carries what that plan wanted (state pushed to clients,
 commands back, a queue per client), and a 9P mount needs root. The
@@ -200,19 +201,312 @@ Each answer goes back to µOS:
 - **The general design and shape** (the API in ctui mirroring µOS's,
   the daemon as the kernel's stand-in, the measurements going back to
   µOS): agreed.
+- **n0's three calls**: out of range refused by default, the daemon
+  started by the supervisor, `by-name/` only for single-instance apps.
 
-## Open (n0)
+## Settled at n0
 
-- The daemon's name and who starts it: the supervisor (one more service)
-  or a systemd user unit (apps outside ctui-wm's session too).
-- Aliases: a `by-name/` only for apps that declare themselves single
-  instance? µmus's argument says never guess.
-- Clamp or refuse out of range by default (the DAW clamps today).
-- Is the mount a security boundary? Same user only (FUSE's default
-  without `allow_other`), so every process of the user can drive the
-  desktop, as with hub.sock today.
-- Binary values (an OLED frame, a waveform): a node type of their own,
-  or never through nodes.
-- What's left of the 9P doc's "widget protocol" (widgets drawn on the
-  client side over SSH): unrelated to nodes. Parked. If it comes back,
-  measure ANSI over SSH first.
+- The daemon: `ctui-nodefs`, mounting `$XDG_RUNTIME_DIR/nodes/`,
+  started by the supervisor (`"nodes": {}`).
+- Aliases: `by-name/` only for single-instance apps.
+- Out of range: refused (`ERANGE`) unless a node's type says clamp.
+- Same user only, as `hub.sock` (no `allow_other`, the peer's uid
+  checked).
+- Binary values (an OLED frame, a waveform): not nodes. Text only; a
+  frame keeps its own path.
+- The 9P doc's "widget protocol" (widgets drawn on the client side over
+  SSH): unrelated to nodes. Parked. If it comes back, measure ANSI over
+  SSH first.
+
+## n0: the design (session 321)
+
+What n1-n3 build. Decided here unless marked as the user's call; facts
+checked against libfuse 3.18's `fuse_lowlevel.h`, ctui's `core/io.h` and
+the supervisor's hub dispatch (src/super/super.c's `COMMANDS[]`).
+
+### Two directions, kept apart
+
+µOS's nodes only have one: outsiders write, the owner learns through
+its dirty bit. Nobody can *watch* an owner's value change. The study
+needs both, and they want different shapes:
+
+- **writes to the owner** are commands: each one delivered, in order,
+  never merged (a trigger pressed twice is two presses). `write(2)`
+  waits for the owner's answer, so a writer can't get ahead of it and the
+  queue is bounded by the writers.
+- **changes to watchers** are state: latest wins, intermediate values
+  may be skipped (a volume drag doesn't need every step). Each watcher
+  gets its own view, so nobody consumes anybody else's events.
+
+µOS's dirty bit is the second shape used for the first direction. That
+is a finding for n6 as it stands: two quick writes to a µOS node show
+up as one.
+
+### The node type
+
+```c
+typedef enum {
+  CTUI_NODE_DIR,
+  CTUI_NODE_INT,     /* int64 */
+  CTUI_NODE_FLOAT,   /* double */
+  CTUI_NODE_BOOL,
+  CTUI_NODE_ENUM,    /* one of labels[] */
+  CTUI_NODE_STRING,  /* UTF-8, up to max_len bytes, no NUL */
+  CTUI_NODE_TRIGGER, /* a write is the event; its argument a string */
+} CTUI_NODE_KIND;
+
+typedef struct {
+  CTUI_NODE_KIND kind;
+  const char *unit;               /* "dB", "Hz", "%", "px", "" */
+  double min, max, def;           /* INT / FLOAT; min > max: no range */
+  CTUI_NODE_SCALE scale;          /* LINEAR, LOG: what a knob or dial
+                                     maps travel onto (DAW_SCALE's) */
+  const char *const *labels;      /* ENUM, NULL-terminated */
+  size_t max_len;                 /* STRING / TRIGGER argument; <= 4096 */
+  unsigned flags;                 /* CTUI_NODE_WRITABLE, CTUI_NODE_CLAMP */
+} CTUI_NODE_TYPE;
+```
+
+`DAW_PARAM_INFO` fits as it is (`unit`, `min`/`max`/`def`, `scale`,
+`labels`); its `id` becomes part of the path, its `name` the last
+component.
+
+### Values as text
+
+One value per file, read with a trailing newline, written with one
+newline stripped (so `echo` and `cat` work). The grammar is strict:
+anything else fails the `write(2)`.
+
+| kind | reads | writes |
+|---|---|---|
+| int | `-12` | decimal; `+=N` / `-=N` relative |
+| float | shortest text that reads back the same (`0.1`, not `0.10000000000000001`) | decimal, exponent ok, no inf/nan/hex; `+=X` / `-=X` |
+| bool | `0` / `1` | `0`, `1`, `toggle` |
+| enum | the label | a label; `+=N` / `-=N` steps through them |
+| string | the text | the text (newlines inside allowed) |
+| trigger | the reply to this open file's last write, else empty | the argument (may be empty) |
+
+- **Relative writes** (`+=3`, `toggle`) are applied by the owner against
+  its own value, so a dial or a mute key never reads, adds and writes
+  back over a value something else is moving. A plain `-3` stays an
+  absolute negative number.
+- **Errors**: `EINVAL` bad text or wrong kind, `ERANGE` out of range
+  (unless the type has `CTUI_NODE_CLAMP`: then clamped), `EACCES` a
+  read-only node (also its mode, 0444), `ENOENT` a node removed while
+  open, `EBUSY` / any errno the owner's `on_write` returns, `ETIMEDOUT`
+  an owner that didn't answer within 2 s. Out of range is refused by
+  default (the user's call, session 321): a script finds out about its
+  mistake. DAW knobs will opt into clamping.
+- **A trigger's reply** is how a clone file works without Plan 9's open
+  semantics: `exec 3<>notify/new; echo 'hi' >&3; read id <&3`. The reply
+  belongs to that open file, so two writers never see each other's ids.
+- **`stat`**: mode 0644 (writable, triggers) or 0444, `st_size` the
+  current text's length, `st_mtime` the last change, so `ls -lt` lists
+  what moved last.
+- A **read** takes its snapshot at offset 0 and serves later offsets from
+  it, so a long string read in pieces is never torn. A read at 0 again
+  takes a fresh snapshot.
+- `echo 5 > f` opens with `O_TRUNC`, which FUSE sends as a `setattr` of
+  size 0: accepted and ignored.
+
+### Watching
+
+- **One node: poll(2)**. A node keeps a generation counter. An open file
+  remembers the generation it last read, and poll(2) reports `POLLPRI |
+  POLLIN` once the node has moved past it (FUSE's `poll` op +
+  `fuse_lowlevel_notify_poll`). That's sysfs's convention
+  (`sysfs_notify`), so tools that watch sysfs attributes work unchanged.
+  Then `lseek(0)` + read.
+- **A tree: `events`**. Every process directory has one, and so does the
+  mount's root. Each open file gets its own queue of lines:
+
+  ```
+  new PATH            published
+  set PATH VALUE      changed (VALUE escaped: \n, \\)
+  del PATH            removed (a directory: once, for all under it)
+  lost                the queue overflowed: read the tree again
+  ```
+
+  A reader that falls 64 KiB behind gets `lost` once and its queue starts
+  over (the hub's drop-and-resnapshot, applied to one reader). The root's
+  paths start with the pid directory. `cat events` is the 9P doc's event
+  stream, with no per-app code.
+- n4 measures the three shapes on real traffic: µOS's bit (one per node),
+  the generation counter (one per open file), the queue (one per
+  reader). n0 builds the counter and the queue. The bit falls out of the
+  counter.
+
+### Several writes as one
+
+- **`batch`**, in every process directory: one `write(2)` of lines `PATH
+  VALUE` (relative to the directory). The daemon checks every line's
+  text against its type. If one fails, nothing is sent, and the error is
+  the first bad line's. Otherwise all go to the owner as one message.
+- **The owner applies it in two passes**: a node may give an optional
+  `on_check` (the app's own refusal: a layout that doesn't fit, a window
+  that just closed). The library runs every line's check first and only
+  then every `on_write`, in order, without returning to the loop, so a
+  batch either applies whole or not at all.
+- **The owner's own changes**: `ctui_nodes_begin()` / `_commit()` around
+  several sets send them as one message. The daemon is single-threaded
+  and applies a message whole, so no reader ever sees half of it. A batch
+  written from outside gets the same: the sets its writes cause go out
+  together.
+
+### Paths and identity
+
+- **A directory per process**, keyed by pid, like µOS's `/proc/<pid>`.
+  The pid comes from the socket's `SO_PEERCRED`, never from what the app
+  says, so no process can publish into another's directory. One
+  connection per pid: a second is refused.
+- **Reserved at a process directory's top**: `name` (what it said in
+  its hello), `events`, `batch`. An app can't publish those.
+- **`by-name/NAME`**, a symlink to the pid directory, only for an app
+  that says it's single-instance (the supervisor). Otherwise there's no
+  alias, since an alias that guesses answers for the wrong instance
+  (µmus's argument). A second single-instance app of the same name gets
+  no alias, and that's logged. (The user's call, session 321.)
+- **Components**: 1-63 bytes of `[A-Za-z0-9_.:+@-]`, not starting with
+  `.`, depth up to 16, a path up to 255 bytes. µOS's `PROC_NODE` allows
+  64-byte names, so the same paths fit there.
+- **Collections by the owner's ids, never by position**: `notify/42/`,
+  `windows/<the WM's id>/`, `zones/DP-1/main/`, a DAW device by its
+  `id`. Where order matters, it's a node of its own (`index`, `z`).
+  µOS's `window/<i>/` shifts when a window closes: a finding for n6.
+- **Removal**: the node goes from listings at once. An open file's next
+  read or write gets `ENOENT`, its poll reports `POLLERR | POLLHUP`. The
+  process exiting (its socket closing) removes its whole directory.
+- **Values up to 4096 bytes** (a page). µOS's `PROC_NODE` holds 1024: a
+  finding for n6 if a real node needs more (a notification's body may).
+
+### The library (ctui `src/node/`)
+
+```c
+CTUI_NODES *ctui_nodes_open(const char *name, unsigned flags); /* CTUI_NODES_SINGLE */
+int  ctui_nodes_fd(CTUI_NODES *ns);        /* -1 while no daemon */
+void ctui_nodes_dispatch(CTUI_NODES *ns);  /* reads, runs callbacks */
+void ctui_nodes_close(CTUI_NODES *ns);
+
+CTUI_NODE *ctui_node_publish(CTUI_NODES *ns, const char *path,
+                             const CTUI_NODE_TYPE *type,
+                             const CTUI_NODE_OPS *ops, void *user);
+CTUI_NODE *ctui_node_publishf(CTUI_NODES *ns, const CTUI_NODE_TYPE *type,
+                              const CTUI_NODE_OPS *ops, void *user,
+                              const char *fmt, ...); /* "notify/%u/body" */
+void ctui_node_set_int(CTUI_NODE *n, int64_t v);  /* _float _bool _enum _str */
+void ctui_node_remove(CTUI_NODE *n);              /* a directory: all under it */
+void ctui_nodes_begin(CTUI_NODES *ns);
+void ctui_nodes_commit(CTUI_NODES *ns);
+
+typedef struct {
+  /* 0 = taken, else an errno for the writer; a trigger's reply into
+   * reply (up to 4096 bytes) */
+  int (*on_write)(CTUI_NODE *n, const CTUI_NODE_VALUE *v, CTUI_BUF *reply,
+                  void *user);
+  int (*on_check)(CTUI_NODE *n, const CTUI_NODE_VALUE *v, void *user);
+} CTUI_NODE_OPS; /* NULL ops: read-only */
+```
+
+- **No thread, no ctui core dependency.** One fd and a dispatch call: the
+  supervisor puts it in its poll loop, a ctui app in `ctui_io_watch()`.
+  Callbacks run on the owner's thread, in its loop.
+- **The library keeps the whole table** (paths, types, values), so it
+  publishes before the daemon is up and replays everything when the
+  daemon (re)appears: no daemon means no files, never an app that
+  fails. Reconnecting is the hub clients' way (retry on a timer).
+- `ctui_node_set_*` with the value it already has sends nothing.
+- On µOS later the same calls sit on `sys_proc_publish` & co. plus
+  whatever n6 asks its kernel for.
+
+### The wire (library <-> daemon)
+
+ASCII JSON lines like the hub (ctui's json, already fuzzed), on
+`$XDG_RUNTIME_DIR/ctui-nodes.sock`:
+
+```
+app -> daemon
+  {"hello":"ctui-wm","single":true}
+  {"pub":7,"path":"volume/sink/level","type":{"kind":"float","unit":"%","min":0,"max":150,"w":1},"v":"40"}
+  {"set":7,"v":"42"}
+  {"rm":7}
+  {"begin":1} ... {"commit":1}
+  {"ack":91,"err":0,"reply":"42"}          answer to a write / a batch
+daemon -> app
+  {"write":91,"node":7,"op":"set","v":"42"}   op: set | add | toggle
+  {"batch":92,"w":[[7,"set","42"],[9,"toggle",""]]}
+```
+
+Node numbers are the library's (a path never travels twice). The daemon
+checks the text, and the library parses it again into a
+`CTUI_NODE_VALUE`, trusting nothing from the socket (its fuzz case:
+both directions' parsers).
+
+### The daemon (ctui-wm `apps/nodefs/` -> `ctui-nodefs`)
+
+- **libfuse3's low-level API, its own poll loop**: `fuse_session_fd()`
+  next to the app sockets, `fuse_session_receive_buf()` /
+  `_process_buf()`. Single-threaded: the tree has no locks.
+- **Writes answered later**: the `fuse_req_t` is kept until the owner's
+  `ack` (or the 2 s timeout), then `fuse_reply_write` / `_err`. A writer
+  that's interrupted (ctrl+C on an `echo`) gets `EINTR`
+  (`fuse_req_interrupted`), and the owner may still have applied it.
+  Said in the docs.
+- `direct_io` + `nonseekable` on `events`, `direct_io` on values, entry
+  and attribute timeouts 0: the kernel never caches a value or an
+  attribute. Changes to listings invalidate entries
+  (`fuse_lowlevel_notify_inval_entry`) so `ls` is right at once.
+- **The schema as xattrs**: `user.node.kind`, `user.node.unit`,
+  `user.node.range` (`0 150`), `user.node.default`, `user.node.labels`
+  (newline-separated), `user.node.scale`. `getfattr -d -m - f` shows a
+  node's whole type.
+- **Same user only**: no `allow_other`, and the socket checks the peer's
+  uid. Any process of the user may drive the desktop, as with `hub.sock`
+  today. Not a security boundary beyond that.
+- **Logic apart from the glue**: the tree, the value grammar, queues and
+  batches in `apps/nodefs/*.c` (unit-tested, no FUSE). The FUSE ops in a
+  file only the binary links, tested by a suite that mounts in a scratch
+  dir (skipped without `/dev/fuse`, e.g. in `make musl-check`'s root).
+  Two fuzz cases: the wire, and the value grammar.
+- **Started by the supervisor** (the user's call, session 321): a
+  config section `"nodes": {}` like every other service, started and
+  stopped with reloads. An app outside the shell keeps its nodes and
+  publishes once a daemon is there.
+
+### ctui-wm's first tree (n3's starting point)
+
+Node writes become the hub's own commands (`COMMANDS[]` in
+src/super/super.c), so the files and the widgets share one path into
+each service. Values are set where the services already broadcast their
+state:
+
+```
+by-name/ctui-wm/
+  reload                       trigger                    "reload"
+  notify/new                   trigger "SUMMARY\nBODY" -> its id
+  notify/clear                 trigger                    "clear"
+  notify/<id>/{app,summary,body}   strings
+  notify/<id>/{dismiss,invoke}     triggers (invoke's argument: the action)
+  volume/{sink,source}/{level,mute}  float %, bool       "volume"
+  media/<player>/{status,title,artist}  enum / strings
+  media/<player>/{play,pause,next,previous}  triggers   "media"
+  windows/<id>/{app,title,focused}       strings / bool
+  windows/<id>/{focus,close}             triggers       "window"
+  zones/<screen>/<zone>/layout           enum           "layout"
+  vpn/{state,connect,disconnect}         enum / triggers "vpn"
+```
+
+The DAW, until v0.1: only what ctui gives every app for free. That turns
+out to be the hello's `name` and nothing more, since the library
+publishes nothing unasked. So it's the empty set until n5. (A ctui-level
+"every app's title and focus" was weighed and left out: no workload
+asks for it.)
+
+### What µOS gets out of n0 already (for n6)
+
+- writes and watches are two directions with two shapes; the dirty bit
+  merges quick writes;
+- `window/<i>` by position shifts under a closing window;
+- no types: ush's static checks are the workaround for what the file
+  should refuse;
+- no removal: windows, notifications and devices need it;
+- no batch: a move-and-resize is two writes a reader can see between.
