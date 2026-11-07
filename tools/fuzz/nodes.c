@@ -119,12 +119,20 @@ static int on_check(CTUI_NODE *n, const CTUI_NODE_VALUE *v, void *user) {
 
 static const CTUI_NODE_OPS OPS = {on_write, on_check};
 
+static char g_sock_path[108];
+
+/* every fuzzing process makes a socket of its own: gone with it (/tmp is
+ * RAM here) */
+static void unlink_sock(void) { unlink(g_sock_path); }
+
 static void library_side(const uint8_t *data, size_t size) {
-  static char path[108];
+  char *path = g_sock_path;
   static int lfd = -1;
   if (lfd < 0) {
-    snprintf(path, sizeof path, "/tmp/ctui-fuzz-nodes-%d.sock", (int)getpid());
+    snprintf(path, sizeof g_sock_path, "/tmp/ctui-fuzz-nodes-%d.sock",
+             (int)getpid());
     unlink(path);
+    atexit(unlink_sock);
     struct sockaddr_un addr = {.sun_family = AF_UNIX};
     memcpy(addr.sun_path, path, strlen(path) + 1);
     lfd = socket(AF_UNIX, SOCK_STREAM, 0);

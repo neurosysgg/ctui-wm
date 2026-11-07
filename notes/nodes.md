@@ -615,6 +615,12 @@ What building it settled or changed:
   `PID/` always has its `name`.
 - **Refused at the door**: another uid (`SO_PEERCRED`), a pid already
   connected, a line past 1 MiB, output the app doesn't read past 8 MiB.
+- **Fuzzing**: `tools/fuzz.py nodes` (libFuzzer's `-fork`) records an
+  empty-input "crash" on each run here: the fork driver's parent
+  segfaulting in itself (`FuzzWithFork` -> `secondsSinceProcessStartUp`),
+  the clang 23 bug the ctui-daw session noted. The target runs clean
+  without `-fork` (1M inputs) and its corpus replays clean; triage shows
+  "no longer reproduces". Delete those, or give fuzz.py a no-fork mode.
 - **inotify**: not checked yet; see n4.
 - No `make musl-check` run yet for it (Alpine has fuse3; its root has no
   `/dev/fuse`, so the mount suite skips there).
