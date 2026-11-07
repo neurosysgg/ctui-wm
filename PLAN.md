@@ -2339,8 +2339,10 @@ Also:
 - Control nodes (session 321, notes/nodes.md): ctui-wm's (later
   ctui-daw's, after v0.1) functions and parameters as typed files over
   FUSE, a study for µOS's typed `/proc` nodes. Shape agreed, n0 (the
-  design on paper) done in session 321; next n1, ctui's `src/node/`,
-  then n2 the daemon (`apps/nodefs/`).
+  design on paper) and n1 (ctui's `src/node/`) done in session 321;
+  next n2, the daemon (`apps/nodefs/`, libfuse3), with the fuzz case
+  for the library's parsers and `src/node/` in this Makefile's ctui
+  list; then n3, ctui-wm's tree.
 
 - QuickJS-ng split and rebuilt as R&D (session 199,
   notes/qjs-engine.md): a repo of its own, q0 fork + baselines, q1 the

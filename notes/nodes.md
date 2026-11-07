@@ -246,7 +246,6 @@ up as one.
 
 ```c
 typedef enum {
-  CTUI_NODE_DIR,
   CTUI_NODE_INT,     /* int64 */
   CTUI_NODE_FLOAT,   /* double */
   CTUI_NODE_BOOL,
@@ -394,7 +393,8 @@ CTUI_NODE *ctui_node_publishf(CTUI_NODES *ns, const CTUI_NODE_TYPE *type,
                               const CTUI_NODE_OPS *ops, void *user,
                               const char *fmt, ...); /* "notify/%u/body" */
 void ctui_node_set_int(CTUI_NODE *n, int64_t v);  /* _float _bool _enum _str */
-void ctui_node_remove(CTUI_NODE *n);              /* a directory: all under it */
+void ctui_node_remove(CTUI_NODE *n);
+int  ctui_nodes_remove_under(CTUI_NODES *ns, const char *prefix); /* "notify/42" */
 void ctui_nodes_begin(CTUI_NODES *ns);
 void ctui_nodes_commit(CTUI_NODES *ns);
 
@@ -432,8 +432,8 @@ app -> daemon
   {"begin":1} ... {"commit":1}
   {"ack":91,"err":0,"reply":"42"}          answer to a write / a batch
 daemon -> app
-  {"write":91,"node":7,"op":"set","v":"42"}   op: set | add | toggle
-  {"batch":92,"w":[[7,"set","42"],[9,"toggle",""]]}
+  {"write":91,"node":7,"v":"+=3"}           the writer's text as written
+  {"batch":92,"w":[[7,"42"],[9,"toggle"]]}
 ```
 
 Node numbers are the library's (a path never travels twice). The daemon
@@ -510,3 +510,46 @@ asks for it.)
   should refuse;
 - no removal: windows, notifications and devices need it;
 - no batch: a move-and-resize is two writes a reader can see between.
+
+## n1: built (session 321)
+
+ctui's `src/node/` (ctui's PROGRESS.md has the entry): `node.h`,
+`value.c` (the grammar, paths, the type as JSON), `nodes.c` (the table and
+the client), `tests/node_test.c` (66 checks, a fake daemon on a real unix
+socket; also clean under ASan + UBSan, gcc -O2 and clang `-Wconversion`).
+What building it changed against n0's design:
+
+- **Directories are implicit.** There's no `CTUI_NODE_DIR`: a directory
+  exists while a node is under it, so a path can't be a file and a
+  directory at once (`volume/sink` vs `volume/sink/level` is refused),
+  and an empty directory never lingers. `ctui_nodes_remove_under(ns,
+  "notify/42")` removes a whole item. (µOS publishes directories
+  explicitly, `content` NULL: worth comparing at n6.)
+- **The wire carries the writer's text as written** (`"v":"+=3"`), no
+  separate `op`. The daemon checks it against its copy, and the library
+  parses it again against its own value, which is authoritative.
+- **Ids are never reused** (a counter): a write in flight for a removed
+  node gets `ENOENT`, never a newer node published at the same path.
+- **A write's sets go out before its ack**, so a writer's `write(2)`
+  returns after the new value is in the daemon. A `cat` right after an
+  `echo` reads what was written (or what the owner made of it).
+- **The owner's own strings** are checked with `ctui_node_string_ok()`
+  (max_len, UTF-8, no NUL) without the write grammar's newline dropping,
+  so a title ending in a newline keeps it.
+- **Owner sets out of range are refused and logged** (ctui's
+  reject-and-log), not clamped. An owner whose real value can leave the
+  range (pactl's volume past 150 %) has to give the node a range that
+  covers it.
+- **Floats are written plainly** (`40`, `0.1`, `1e+20` only far out):
+  the shortest `%g` is `4e+01`.
+- The API grew `ctui_nodes_connect()` (call it on a timer while
+  `ctui_nodes_fd()` is -1), `ctui_nodes_pending()` (poll for writing),
+  accessors, `ctui_nodes_find()`, `ctui_nodes_count()`.
+- No LC_NUMERIC with a comma is installed here (`locale -a`: C and en_*),
+  so the test's comma-locale case is skipped on this machine. The code
+  takes json.c's C-locale route, which `make musl-check` covers for
+  json.c.
+
+The library's parsers (the daemon's lines, `ctui_node_parse()`,
+`ctui_node_type_from_json()`) get their fuzz case with n2, when ctui-wm
+builds `src/node/` (its Makefile lists ctui's directories).

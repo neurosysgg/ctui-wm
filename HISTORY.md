@@ -1931,7 +1931,11 @@ two passes, paths by pid and owners' ids, the library's API, the wire, the
 daemon over libfuse3's low-level loop, ctui-wm's first tree onto the hub's
 commands, and what µOS gets out of it. The user's calls: out of range
 refused, the supervisor starts the daemon, aliases only for single-instance
-apps. Nothing built.
+apps. Then n1, ctui's `src/node/` (ctui's own commit; its PROGRESS.md):
+the values' text shared with the daemon-to-be, an app's table on a unix
+socket, tests against a fake daemon (66; ctui 1281 across 31 suites);
+building it made directories implicit, the wire carry the writer's own
+text, ids never reused (notes/nodes.md "n1"). tools/compat_mus.sh clean.
 
 Session 320 (2026-11-07, ctui-daw session 115): **ctui-daw's automation
 curves: tension handles and types** (daily use, the user's modwheel basses).
