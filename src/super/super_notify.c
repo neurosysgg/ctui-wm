@@ -57,6 +57,7 @@ void ctui_wm_super_notify_send(SUPER *sv, int client) {
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "notifications", b.s);
     ctui_wm_hub_broadcast(sv->hub, "popup", b.s);
+    ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_NOTIFY);
   } else {
     ctui_wm_hub_send(sv->hub, client, b.s);
   }

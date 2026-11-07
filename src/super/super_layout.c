@@ -70,6 +70,7 @@ void ctui_wm_super_layout_broadcast(SUPER *sv) {
     ctui_wm_hub_broadcast(sv->hub, role(r, "backdrop", st->screen), b.s);
     free(b.s);
   }
+  ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_ZONES);
 }
 
 void ctui_wm_super_layout_hello(SUPER *sv, int client, const char *screen) {

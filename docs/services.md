@@ -30,6 +30,7 @@ and what it needs on the system. The config keys are also listed in
 | `clipboard` | clipboard history, Meta+V popup, klipper's DBus API | a compositor with `ext-data-control-v1` (KWin) |
 | `launcher` | the launcher popup, pinned apps | see [launcher](launcher.md) |
 | `agents` | password and pairing prompts for NetworkManager, bluez and polkit | system bus; polkit 126+ |
+| `nodes` | the other services' state and actions as files | `ctui-nodefs` (libfuse3, `fusermount3`) |
 
 Every service starts and stops with a config reload (see
 [config](config.md#reloading)). A service whose daemon is missing
@@ -667,6 +668,59 @@ systemctl --user reload ctui-wm
 It stays stopped until the next login; `systemctl --user mask
 plasma-polkit-agent` keeps it from starting then (unmask it before going
 back to Plasma).
+
+## nodes
+
+The services above as files, through `ctui-nodefs` ([control
+nodes](nodes.md); `"nodes": {}` in the [config](config.md#nodes)). Each
+service's files follow it: they're there while it runs, and they change
+when its widgets are told something. A write goes to the same place a
+widget's click does. So a file reads what the bar shows, and a write
+moves the bar too.
+
+```
+$XDG_RUNTIME_DIR/nodes/by-name/ctui-wm/
+  reload                                  write: the config re-read (a SIGHUP)
+  notify/new                              write "SUMMARY\nBODY": a note; reads back its id
+  notify/clear                            write: every note dismissed
+  notify/ID/{app,summary,body,actions,urgency}   read-only
+  notify/ID/dismiss, notify/ID/invoke     write (invoke's argument: an action key, empty = the note itself)
+  volume/sink/{level,mute,device}         the default output: % (0-150, clamped), 0/1, its name
+  volume/source/{level,mute,device}       the default input
+  media/PLAYER/{identity,title,artist,status}    PLAYER: its MPRIS name ("spotify")
+  media/PLAYER/{play,pause,play-pause,next,previous,stop}   write
+  windows/ID/{app,title,output,focused,minimized}   ID: the window list's
+  windows/ID/{focus,minimize,close}       write
+  zones/SCREEN/ZONE/{x,y,w,h}             px; written: the layout edited, unsaved
+  layout/unsaved, layout/save, layout/revert
+  vpn/state                               unknown missing off starting stopping disconnected
+                                          connecting connected disconnecting error
+  vpn/{country,city,hostname,message}     read-only
+  vpn/{on,off,connect,disconnect,reconnect}   write; a refusal's reason reads back
+```
+
+```sh
+N=$XDG_RUNTIME_DIR/nodes/by-name/ctui-wm
+echo +=5 > $N/volume/sink/level
+echo > $N/media/spotify/play-pause
+exec 3<>$N/notify/new; printf 'Build done\nall green' >&3; read id <&3; exec 3>&-
+printf 'zones/DP-1/main/x 0\nzones/DP-1/main/w 1280\n' > $N/batch   # one edit
+```
+
+- **Zones**: writes collected from one `write(2)` (a batch, or a single
+  value) become one layout edit, as the layout editor (`ctui-wm layout`, [cli](cli.md))
+  makes them: the zones move at once, the config file stays as it is
+  until `layout/save` (`layout/revert` drops it). A value outside the
+  screen is refused; a rect that doesn't fit as a whole is cut at the
+  screen's edge (logged).
+- **Ids** are the owners': a notification's number, the window list's
+  id (KWin's without its braces), a player's bus name without
+  `org.mpris.MediaPlayer2.`. A window or note that goes takes its
+  directory with it, and an open file on it gets `ENOENT`.
+- **Errors**: `ENODEV` when the service or its device isn't there (no
+  default sink), `ENOENT` a window, player or note that's gone,
+  `EINVAL` an action the service refused, `EBUSY` a VPN action that
+  doesn't fit its state.
 
 ## Testing on a private bus
 

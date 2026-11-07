@@ -19,23 +19,22 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* ctui-remote next to our own binary (a build tree, an install), else
- * whatever PATH finds */
-static void remote_exe(const SUPER *sv, char *out, size_t cap) {
+void ctui_wm_super_sibling_exe(const SUPER *sv, const char *name, char *out,
+                               size_t cap) {
   const char *slash = strrchr(sv->self_exe, '/');
   if (slash) {
-    snprintf(out, cap, "%.*s/ctui-remote", (int)(slash - sv->self_exe),
-             sv->self_exe);
+    snprintf(out, cap, "%.*s/%s", (int)(slash - sv->self_exe), sv->self_exe,
+             name);
     if (access(out, X_OK) == 0) {
       return;
     }
   }
-  snprintf(out, cap, "ctui-remote");
+  snprintf(out, cap, "%s", name);
 }
 
 static void start(SUPER *sv) {
   char exe[4096 + 16], cwd[4096 + 16];
-  remote_exe(sv, exe, sizeof exe);
+  ctui_wm_super_sibling_exe(sv, "ctui-remote", exe, sizeof exe);
   snprintf(cwd, sizeof cwd, "%s/remote", sv->state_dir);
   if (mkdir(cwd, 0700) != 0 && errno != EEXIST) {
     snprintf(cwd, sizeof cwd, "%s", sv->state_dir);

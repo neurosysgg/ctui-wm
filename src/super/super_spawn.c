@@ -327,7 +327,8 @@ void ctui_wm_super_reap(SUPER *sv) {
     if (ctui_wm_super_wm_reaped(sv, pid, status)) {
       continue;
     }
-    if (ctui_wm_super_remote_reaped(sv, pid, status)) {
+    if (ctui_wm_super_remote_reaped(sv, pid, status) ||
+        ctui_wm_super_nodes_reaped(sv, pid, status)) {
       continue;
     }
     for (int i = 0; i < sv->child_count; i++) {
@@ -505,6 +506,7 @@ void ctui_wm_super_stop_all(SUPER *sv) {
   sv->child_count = 0;
   sv->hosts = NULL;
   sv->host_count = 0;
+  ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_ZONES);
 }
 
 int ctui_wm_super_start_all(SUPER *sv) {
@@ -522,6 +524,7 @@ int ctui_wm_super_start_all(SUPER *sv) {
   ctui_logf(E_INF,
             "[CTUI_WM:SUPER] - %d zone(s), %d shared kitty(s) @ tick %d\n",
             sv->child_count, sv->host_count, ctui_tick_advance());
+  ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_ZONES);
   return sv->child_count;
 }
 

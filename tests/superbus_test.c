@@ -7,7 +7,9 @@
  * Wayland. The suite talks to it the way the zones do, as hub clients
  * with a role: each widget's snapshot, its commands reaching the fake
  * behind it, an agent's prompt answered, then a reload without the
- * services and a clean stop. */
+ * services and a clean stop. The suite also plays ctui-nodefs (the
+ * config's "nodes" with "daemon": false, CTUI_NODES_SOCK its socket):
+ * the supervisor's nodes published, writes reaching the same fakes. */
 /* mkdtemp/setenv/kill are POSIX, not C11 */
 #define _GNU_SOURCE
 
@@ -18,6 +20,7 @@
 
 #include "bus_fake.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -42,7 +45,8 @@ static const char CONFIG[] =
     " \"devices\": {\"automount\": true}, \"clipboard\": {},\n"
     " \"files\": {\"manager\": true, \"chooser\": true},\n"
     " \"agents\": {\"network\": true, \"bluetooth\": true, \"polkit\": true},\n"
-    " \"idle\": {\"lock_command\": [\"true\"]}}\n";
+    " \"idle\": {\"lock_command\": [\"true\"]},\n"
+    " \"nodes\": {\"daemon\": false}}\n";
 
 /* a reload: everything off */
 static const char CONFIG_BARE[] = "{\"screens\": {}}\n";
@@ -137,6 +141,164 @@ static unsigned prompt_of(const CLIENT *c, int *round) {
     id = 0;
   }
   return id;
+}
+
+/* --- ctui-nodefs's side of the wire (ctui's node/node.h), played here --- */
+
+typedef struct {
+  int listen_fd, fd;
+  CTUI_BUF heard;
+} NODEFS;
+
+static int nodefs_listen(NODEFS *d, const char *path) {
+  *d = (NODEFS){.listen_fd = -1, .fd = -1};
+  struct sockaddr_un sa = {.sun_family = AF_UNIX};
+  snprintf(sa.sun_path, sizeof sa.sun_path, "%s", path);
+  d->listen_fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+  return d->listen_fd >= 0 &&
+                 bind(d->listen_fd, (struct sockaddr *)&sa, sizeof sa) == 0 &&
+                 listen(d->listen_fd, 4) == 0
+             ? 0
+             : -1;
+}
+
+/* accepts the supervisor and reads what it said; 1 once it's connected */
+static int nodefs_read(NODEFS *d) {
+  if (d->fd < 0 && d->listen_fd >= 0) {
+    d->fd = accept4(d->listen_fd, NULL, NULL, SOCK_NONBLOCK | SOCK_CLOEXEC);
+  }
+  char buf[4096];
+  ssize_t n;
+  while (d->fd >= 0 && (n = read(d->fd, buf, sizeof buf)) > 0) {
+    ctui_buf_add(&d->heard, buf, (size_t)n);
+  }
+  return d->fd >= 0;
+}
+
+static int nodefs_heard(BUS_FAKE *f, NODEFS *d, const char *text, int ms) {
+  for (long end = bus_fake_now_ms() + ms;;) {
+    nodefs_read(d);
+    if (d->heard.s && strstr(d->heard.s, text)) {
+      return 1;
+    }
+    if (bus_fake_now_ms() >= end) {
+      return 0;
+    }
+    bus_fake_pump(f, 10);
+  }
+}
+
+/* the number the supervisor published path as (0: not yet) */
+static unsigned nodefs_node(const NODEFS *d, const char *path) {
+  char want[300];
+  snprintf(want, sizeof want, "\"path\":\"%s\"", path);
+  unsigned id = 0;
+  for (const char *p = d->heard.s; p && (p = strstr(p, want)); p++) {
+    const char *line = p;
+    while (line > d->heard.s && line[-1] != '\n') {
+      line--;
+    }
+    if (sscanf(line, "{\"pub\":%u,", &id) != 1) {
+      id = 0;
+    }
+  }
+  return id;
+}
+
+static void nodefs_write(NODEFS *d, unsigned seq, unsigned node,
+                         const char *text) {
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"write\":%u,\"node\":%u,\"v\":", seq, node);
+  ctui_json_quote(&b, text);
+  ctui_buf_add(&b, "}\n", 2);
+  (void)!write(d->fd, b.s, b.len);
+  free(b.s);
+}
+
+static void nodefs_close(NODEFS *d) {
+  if (d->fd >= 0) {
+    close(d->fd);
+  }
+  if (d->listen_fd >= 0) {
+    close(d->listen_fd);
+  }
+  free(d->heard.s);
+}
+
+/* the supervisor's nodes: published with the services' state, writes
+ * through the services' own entry points, refusals and replies acked */
+static void test_nodes(BUS_FAKE *f, NODEFS *d) {
+  CTUI_TEST_ASSERT(nodefs_heard(f, d, "{\"hello\":\"ctui-wm\"", 5000) &&
+                       nodefs_heard(f, d, "\"single\":true", 100),
+                   "nodes: the supervisor's hello, single-instance");
+  CTUI_TEST_ASSERT(
+      nodefs_heard(f, d, "\"path\":\"reload\"", 3000) &&
+          nodefs_heard(f, d, "\"path\":\"notify/new\"", 3000) &&
+          nodefs_heard(f, d, "\"path\":\"media/fake/title\"", 3000) &&
+          nodefs_heard(f, d, "\"path\":\"volume/sink/level\"", 3000),
+      "nodes: reload, notify, media and volume published");
+  unsigned level = nodefs_node(d, "volume/sink/level");
+  unsigned next = nodefs_node(d, "media/fake/next");
+  unsigned news = nodefs_node(d, "notify/new");
+  CTUI_TEST_ASSERT(level && next && news, "nodes: their numbers (%u %u %u)",
+                   level, next, news);
+
+  nodefs_write(d, 1, level, "45\n");
+  char log[300];
+  snprintf(log, sizeof log, "%s/pactl/state.log", root);
+  int ran = 0;
+  for (long end = bus_fake_now_ms() + 3000; !ran && bus_fake_now_ms() < end;) {
+    char *text = ctui_wm_config_read(log);
+    ran = text && strstr(text, "set-sink-volume alsa_output.speakers 45%");
+    free(text);
+    bus_fake_pump(f, 20);
+  }
+  char set[64];
+  snprintf(set, sizeof set, "{\"set\":%u,\"v\":\"45\"}", level);
+  CTUI_TEST_ASSERT(ran && nodefs_heard(f, d, "{\"ack\":1,\"err\":0}", 3000) &&
+                       nodefs_heard(f, d, set, 100),
+                   "nodes: a level written goes through pactl, the node moves");
+  nodefs_write(d, 2, level, "loud");
+  char refused[64];
+  snprintf(refused, sizeof refused, "{\"ack\":2,\"err\":%d}", EINVAL);
+  CTUI_TEST_ASSERT(nodefs_heard(f, d, refused, 3000),
+                   "nodes: a level that isn't a number refused");
+
+  nodefs_write(d, 3, next, "");
+  CTUI_TEST_ASSERT(nodefs_heard(f, d, "{\"ack\":3,\"err\":0}", 3000) &&
+                       bus_fake_logged(f, "mpris_player", "Next", 3000),
+                   "nodes: media/fake/next reaches the player");
+
+  nodefs_write(d, 4, news, "From the files\nits body");
+  CTUI_TEST_ASSERT(
+      nodefs_heard(f, d, "{\"ack\":4,\"err\":0,\"reply\":\"", 3000) &&
+          nodefs_heard(f, d, "\"v\":\"From the files\"", 3000),
+      "nodes: notify/new answers with its id, the note published");
+  unsigned id = 0;
+  const char *at = d->heard.s
+                       ? strstr(d->heard.s, "{\"ack\":4,\"err\":0,\"reply\":\"")
+                       : NULL;
+  if (at) {
+    id = (unsigned)strtoul(at + strlen("{\"ack\":4,\"err\":0,\"reply\":\""),
+                           NULL, 10);
+  }
+  char path[64];
+  snprintf(path, sizeof path, "notify/%u/dismiss", id);
+  unsigned dismiss = nodefs_node(d, path);
+  CTUI_TEST_ASSERT(id && dismiss, "nodes: %s published", path);
+  unsigned summary = 0;
+  snprintf(path, sizeof path, "notify/%u/summary", id);
+  summary = nodefs_node(d, path);
+  nodefs_write(d, 5, dismiss, "");
+  char rm[32];
+  snprintf(rm, sizeof rm, "{\"rm\":%u}", summary);
+  CTUI_TEST_ASSERT(nodefs_heard(f, d, "{\"ack\":5,\"err\":0}", 3000) &&
+                       nodefs_heard(f, d, rm, 3000),
+                   "nodes: dismissed through its file, its nodes removed");
+  nodefs_write(d, 6, dismiss, "");
+  snprintf(refused, sizeof refused, "{\"ack\":6,\"err\":%d}", ENOENT);
+  CTUI_TEST_ASSERT(nodefs_heard(f, d, refused, 3000),
+                   "nodes: a write to a removed node: ENOENT");
 }
 
 static pid_t start_supervisor(void) {
@@ -428,6 +590,11 @@ int main(void) {
   CTUI_TEST_ASSERT(cfg != NULL, "the config loads (%s)", err);
   ctui_wm_config_free(cfg);
 
+  NODEFS nodefs;
+  snprintf(path, sizeof path, "%s/run/nodes.sock", root);
+  setenv("CTUI_NODES_SOCK", path, 1);
+  CTUI_TEST_ASSERT(nodefs_listen(&nodefs, path) == 0, "the nodes' socket");
+
   pid_t sup = start_supervisor();
   if (sup <= 0) { /* never kill(-1) below */
     bus_fake_close(&f);
@@ -441,6 +608,7 @@ int main(void) {
   CTUI_TEST_ASSERT(up, "the supervisor's hub answers");
   if (up) {
     test_services(&f);
+    test_nodes(&f, &nodefs);
   }
 
   /* a reload without the services: they stop; then SIGTERM: a clean exit */
@@ -450,6 +618,14 @@ int main(void) {
   CTUI_TEST_ASSERT(bus_fake_logged(&f, "upower", "ReleaseInhibition", 3000) ||
                        bus_fake_logged(&f, "upower", "caller left", 3000),
                    "reloaded without battery: its block let go");
+  int gone = 0;
+  for (long end = bus_fake_now_ms() + 3000; !gone && bus_fake_now_ms() < end;) {
+    char c;
+    gone = nodefs.fd >= 0 && read(nodefs.fd, &c, 1) == 0;
+    bus_fake_pump(&f, 20);
+  }
+  CTUI_TEST_ASSERT(gone, "reloaded without nodes: the table let go");
+  nodefs_close(&nodefs);
   kill(sup, SIGTERM);
   int status = -1;
   for (long end = bus_fake_now_ms() + 5000; bus_fake_now_ms() < end;) {

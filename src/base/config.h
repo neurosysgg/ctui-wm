@@ -258,6 +258,11 @@ typedef struct {
    * (a process of its own, which reads it: apps/remote/remote.h); NULL =
    * none */
   const CTUI_JSON *remote;
+  /* the top-level "nodes" object: control nodes, the shell's state and
+   * actions as files (ctui-nodefs; docs/nodes.md): "mount" (a directory,
+   * default $XDG_RUNTIME_DIR/nodes), "daemon" (false: one runs already);
+   * NULL = none */
+  const CTUI_JSON *nodes;
   /* the top-level "mouse" object: Logitech mice (sensitivity, report
    * rate), run by the hidpp plugin's service (plugins/hidpp/hidpp.h) as
    * the battery widget's extras; NULL = none */

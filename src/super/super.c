@@ -271,6 +271,7 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_agents_apply(sv);
   ctui_wm_super_plasma_apply(sv);
   ctui_wm_super_remote_apply(sv);
+  ctui_wm_super_nodes_apply(sv); /* after the services: their state */
   ctui_wm_super_outputs_apply(sv, 0);
   if (!sv->outputs) {
     sv->outputs = ctui_wm_outputs_watch_open();
@@ -320,6 +321,7 @@ static void services_stop(SUPER *sv) {
   }
   ctui_wm_super_psvc_stop(sv);
   ctui_wm_super_remote_stop(sv);
+  ctui_wm_super_nodes_stop(sv);
   if (sv->battery_on) {
     ctui_wm_battery_free(&sv->battery);
     sv->battery_on = 0;
@@ -492,11 +494,11 @@ typedef struct {
 typedef struct {
   struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 + 3 +
                      CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED +
-                     CTUI_WM_PKAGENT_MAX + CTUI_WM_SUPER_PSVC + 3];
+                     CTUI_WM_PKAGENT_MAX + CTUI_WM_SUPER_PSVC + 4];
   int n;
   int zones_at, zones_n, bus_at, sysbus_at, hub_at, hub_n, icons_at, icons_n;
   int wlclip_at, wlclip_n, pkagent_at, pkagent_n, outputs_at, windows_at;
-  int idle_at, brightness_at, volume_at, volume_n, vpn_at, vpn_n;
+  int idle_at, brightness_at, volume_at, volume_n, vpn_at, vpn_n, nodes_at;
   int psvc_at[CTUI_WM_SUPER_PSVC];
 } ROUND;
 
@@ -520,6 +522,7 @@ static long loop_timeout(SUPER *sv, const LOOP *lp, long now) {
   long timeout = ctui_wm_super_zones_next_ms(sv, now);
   sooner(&timeout, ctui_wm_super_wm_next_ms(sv, now));
   sooner(&timeout, ctui_wm_super_remote_next_ms(sv, now));
+  sooner(&timeout, ctui_wm_super_nodes_next_ms(sv, now));
   sooner(&timeout, ctui_wm_super_switcher_next_ms(sv, now));
   if (sv->notify_on) {
     sooner(&timeout, ctui_wm_notify_next_ms(&sv->notify, now));
@@ -602,7 +605,7 @@ static void loop_prepare(SUPER *sv, const LOOP *lp, ROUND *r, long *timeout) {
   r->n += r->zones_n;
   r->bus_at = r->sysbus_at = r->hub_at = r->icons_at = r->wlclip_at = -1;
   r->pkagent_at = r->outputs_at = r->windows_at = r->idle_at = -1;
-  r->brightness_at = r->volume_at = r->vpn_at = -1;
+  r->brightness_at = r->volume_at = r->vpn_at = r->nodes_at = -1;
   r->hub_n = r->icons_n = r->wlclip_n = r->pkagent_n = r->volume_n = 0;
   r->vpn_n = 0;
   if (sv->bus) {
@@ -655,6 +658,9 @@ static void loop_prepare(SUPER *sv, const LOOP *lp, ROUND *r, long *timeout) {
         sv->psvc[i]->prepare(sv->psvc[i], &r->pfds[r->n])) {
       r->psvc_at[i] = r->n++;
     }
+  }
+  if (ctui_wm_super_nodes_prepare(sv, &r->pfds[r->n])) {
+    r->nodes_at = r->n++;
   }
   if (sv->vpn_on) {
     r->vpn_at = r->n;
@@ -753,6 +759,10 @@ static void loop_dispatch(SUPER *sv, const LOOP *lp, ROUND *r) {
   if (r->vpn_at >= 0 && sv->vpn_on) {
     ctui_wm_vpn_dispatch(&sv->vpn, &r->pfds[r->vpn_at], r->vpn_n, now);
   }
+  /* last: a write through the files runs the services' commands */
+  if (r->nodes_at >= 0) {
+    ctui_wm_super_nodes_dispatch(sv, &r->pfds[r->nodes_at]);
+  }
 }
 
 /* the outputs watch, once dispatched: a change settles for a second, then
@@ -843,6 +853,7 @@ static void loop_tick(SUPER *sv, const LOOP *lp) {
   ctui_wm_super_agents_tick(sv, now);
   ctui_wm_super_files_tick(sv, now);
   ctui_wm_super_remote_tick(sv, now);
+  ctui_wm_super_nodes_tick(sv, now);
   if (ctui_wm_super_network_due(sv, now) == 0) {
     ctui_wm_super_network_send(sv, -1);
   }

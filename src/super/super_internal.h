@@ -25,6 +25,7 @@
 #include "launcher/launcher.h"
 #include "layout.h"
 #include "mux.h"
+#include "node/node.h"
 #include "services/battery.h"
 #include "services/bluetooth.h"
 #include "services/chooser.h"
@@ -99,6 +100,29 @@ typedef struct {
    * nothing pending */
   long unflip_at_ms;
 } CHILD;
+
+/* control nodes (super_nodes.c): a collection's item ids at its last sync */
+typedef struct {
+  char **v;
+  int n, cap;
+} CTUI_WM_SUPER_NODE_IDS;
+
+/* zone geometry written through the files, applied after the dispatch as
+ * one layout edit per screen */
+#define CTUI_WM_SUPER_NODE_EDITS 32
+typedef struct {
+  const CHILD *child;
+  CTUI_WM_RECT rect;
+} CTUI_WM_SUPER_NODE_EDIT;
+
+typedef enum {
+  CTUI_WM_SUPER_NODES_NOTIFY,
+  CTUI_WM_SUPER_NODES_VOLUME,
+  CTUI_WM_SUPER_NODES_MEDIA,
+  CTUI_WM_SUPER_NODES_WINDOWS,
+  CTUI_WM_SUPER_NODES_ZONES,
+  CTUI_WM_SUPER_NODES_VPN, /* the last */
+} CTUI_WM_SUPER_NODES_WHAT;
 
 /* a kitty the shared zones live in, as os-panels: a hidden `kitten panel`
  * started by us, one per distinct set of zone "kitty" options */
@@ -387,6 +411,19 @@ typedef struct {
     long started_ms, respawn_at_ms;
     int crashes;
   } remote;
+  /* control nodes (super_nodes.c, the config's "nodes"): the table (NULL:
+   * off), ctui-nodefs as our child like ctui-remote, the "nodes" object
+   * it was started with, the collections' ids, zone edits owed */
+  struct {
+    CTUI_NODES *ns;
+    pid_t pid;
+    char *sig;
+    long started_ms, respawn_at_ms, retry_at_ms;
+    int crashes;
+    CTUI_WM_SUPER_NODE_IDS notes, players, windows, zones;
+    CTUI_WM_SUPER_NODE_EDIT edits[CTUI_WM_SUPER_NODE_EDITS];
+    int edit_count;
+  } nodes;
 } SUPER;
 
 /* each service's side of the supervisor: _apply starts/stops/retunes it to
@@ -701,6 +738,23 @@ void ctui_wm_super_remote_stop(SUPER *sv);
 int ctui_wm_super_remote_reaped(SUPER *sv, pid_t pid, int status);
 long ctui_wm_super_remote_next_ms(const SUPER *sv, long now);
 void ctui_wm_super_remote_tick(SUPER *sv, long now);
+/* the binary name next to ours (a build tree, an install), else name for
+ * PATH to find */
+void ctui_wm_super_sibling_exe(const SUPER *sv, const char *name, char *out,
+                               size_t cap);
+
+/* super_nodes.c: control nodes ("nodes"; notes/nodes.md): the table and
+ * ctui-nodefs started / stopped with the config, a service's nodes
+ * brought up to date where it broadcasts its state, the main loop's side
+ * (one pollfd: 1 if it took it) */
+void ctui_wm_super_nodes_apply(SUPER *sv);
+void ctui_wm_super_nodes_stop(SUPER *sv);
+void ctui_wm_super_nodes_changed(SUPER *sv, CTUI_WM_SUPER_NODES_WHAT what);
+int ctui_wm_super_nodes_reaped(SUPER *sv, pid_t pid, int status);
+int ctui_wm_super_nodes_prepare(SUPER *sv, struct pollfd *pfd);
+void ctui_wm_super_nodes_dispatch(SUPER *sv, const struct pollfd *pfd);
+long ctui_wm_super_nodes_next_ms(const SUPER *sv, long now);
+void ctui_wm_super_nodes_tick(SUPER *sv, long now);
 void ctui_wm_super_files_tick(SUPER *sv, long now);
 void ctui_wm_super_chooser_hello(SUPER *sv, const char *role);
 void ctui_wm_super_chooser_gone(SUPER *sv, const char *role);

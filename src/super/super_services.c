@@ -41,6 +41,7 @@ void ctui_wm_super_windows_send(SUPER *sv, int client) {
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "windows", b.s);
     ctui_wm_super_switcher_send(sv, -1); /* titles, icons, closed ones */
+    ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_WINDOWS);
     sv->windows_dirty = 0;
     sv->windows_sent_ms = ctui_wm_super_now_ms();
   } else {
@@ -237,6 +238,7 @@ void ctui_wm_super_media_send(SUPER *sv, int client) {
   ctui_wm_media_json(&sv->media, ctui_wm_super_now_ms(), &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "media", b.s);
+    ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_MEDIA);
   } else {
     ctui_wm_hub_send(sv->hub, client, b.s);
   }
@@ -282,6 +284,7 @@ void ctui_wm_super_volume_send(SUPER *sv, int client) {
   ctui_wm_volume_json(&sv->volume, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "volume", b.s);
+    ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_VOLUME);
   } else {
     ctui_wm_hub_send(sv->hub, client, b.s);
   }
@@ -441,6 +444,7 @@ void ctui_wm_super_vpn_send(SUPER *sv, int client) {
   ctui_wm_vpn_json(&sv->vpn, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "vpn", b.s);
+    ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_VPN);
   } else {
     ctui_wm_hub_send(sv->hub, client, b.s);
   }

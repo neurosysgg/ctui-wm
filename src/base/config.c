@@ -835,6 +835,33 @@ char *ctui_wm_config_read(const char *path) {
   return ctui_wm_file_read(path, NULL);
 }
 
+/* "nodes": {"mount": DIR, "daemon": BOOL} (super_nodes.c) */
+static int config_nodes(const CTUI_JSON *nodes, const char *path, char *err,
+                        size_t err_cap) {
+  if (nodes->type != CTUI_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"nodes\" must be an object", path);
+    return -1;
+  }
+  for (int i = 0; i < nodes->count; i++) {
+    const char *key = nodes->keys[i];
+    const CTUI_JSON *v = &nodes->items[i];
+    int ok = strcmp(key, "mount") == 0
+                 ? v->type == CTUI_JSON_STRING && v->string[0] == '/'
+             : strcmp(key, "daemon") == 0 ? v->type == CTUI_JSON_BOOL
+                                          : -1;
+    if (ok < 0) {
+      snprintf(err, err_cap, "%s: \"nodes\": unknown key \"%s\"", path, key);
+      return -1;
+    }
+    if (!ok) {
+      snprintf(err, err_cap, "%s: \"nodes\": \"%s\" must be %s", path, key,
+               key[0] == 'm' ? "an absolute path" : "true or false");
+      return -1;
+    }
+  }
+  return 0;
+}
+
 /* ctui-top's "top" (apps/top/plist.h has the sort names too) */
 static int check_top(const CTUI_JSON *top, char *why, size_t cap) {
   static const char *const boxes[] = {"cpu", "mem", "net", "procs", "gpu"};
@@ -1164,6 +1191,11 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
   cfg->remote = ctui_json_get(doc, "remote");
   if (cfg->remote && cfg->remote->type != CTUI_JSON_OBJECT) {
     snprintf(err, err_cap, "%s: \"remote\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  cfg->nodes = ctui_json_get(doc, "nodes");
+  if (cfg->nodes && config_nodes(cfg->nodes, path, err, err_cap) != 0) {
     ctui_wm_config_free(cfg);
     return NULL;
   }

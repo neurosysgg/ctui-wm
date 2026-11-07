@@ -1914,6 +1914,26 @@ Estimate: a session each.
 
 ## Session log
 
+Session 322 (2026-11-07): **control nodes' n3, ctui-wm's tree**
+(notes/nodes.md "n3"; docs/services.md "nodes"). `src/super/super_nodes.c`:
+with `"nodes": {}` the supervisor starts `ctui-nodefs` as a child (ctui-remote's
+way, the sibling binary lookup shared) and publishes as `by-name/ctui-wm`:
+reload, notifications (notify/new answering with its id, dismiss, invoke,
+clear), the default sink's and source's level / mute, players' state and
+transport, windows (app, title, focused, focus / minimize / close), zones'
+`x/y/w/h` (one dispatch's writes one layout edit, unsaved until
+layout/save), the VPN's state and actions. Values set where each service
+broadcasts to the hub; writes call the services' own entry points so their
+errors reach the writer. tests/superbus_test.c plays the daemon (13 new
+checks); live in a headless sway with the real daemon (a batch moving a
+zone: one edit, one reload; refusals; the edge cut; revert; a window
+closed). Found on the way: the zones must sync where they're planned
+(services are applied first at startup), and a trigger's 0 means asked,
+not done (kitty's confirm kept a window open). Then live, at the user's
+word: installed, `"nodes": {}` in their config, the in-place re-exec; it
+showed adopted zones skipping the sync (fixed in adopt_all, re-exec'd
+again); the real state read back and a note sent and dismissed.
+
 Session 321 (2026-11-07): **control nodes planned** (notes/nodes.md). A
 web chat's 9P plan for ctui-wm looked over: the hub already carries most of
 it, and a 9P mount needs root. The user's reframing: a study for µOS, a VFS

@@ -10,15 +10,18 @@ N=$XDG_RUNTIME_DIR/nodes/by-name/ctui-wm
 cat $N/volume/sink/level        # 40
 echo 55 > $N/volume/sink/level
 echo +=5 > $N/volume/sink/level  # relative
-echo 900 > $N/volume/sink/level  # write error: numerical result out of range
+echo loud > $N/volume/sink/level # write error: invalid argument
+echo 900 > $N/volume/sink/level  # 150: this one clamps (its type says so)
+echo 5000 > $N/zones/DP-1/main/x # write error: numerical result out of range
 getfattr -d -m - $N/volume/sink/level   # its type, range, unit
 cat $N/events                    # every change, one line each, as it happens
 ```
 
 It is a study for µOS's typed `/proc` nodes, built on Linux to run under
 real use: the design and why are in
-[notes/nodes.md](../notes/nodes.md). Nothing publishes yet. ctui-wm's own
-tree is the next step.
+[notes/nodes.md](../notes/nodes.md). ctui-wm publishes its services
+with `"nodes": {}` in its config, which also starts this daemon
+([services](services.md#nodes) lists the files).
 
 ## The files
 

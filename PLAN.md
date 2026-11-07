@@ -2340,37 +2340,10 @@ Also:
   ctui-daw's, after v0.1) functions and parameters as typed files over
   FUSE, a study for µOS's typed `/proc` nodes. Shape agreed, n0 (the
   design on paper), n1 (ctui's `src/node/`) and n2 (the daemon,
-  `apps/nodefs/` -> `ctui-nodefs`, docs/nodes.md) done in session 321.
-  The steps left, in order (the user's call: next session):
-  - **n3, ctui-wm's tree** (~1 session). Its starting point is
-    notes/nodes.md "ctui-wm's first tree".
-    - The supervisor opens `ctui_nodes_open("ctui-wm",
-      CTUI_NODES_SINGLE)`. Its fd goes into the main loop next to the
-      hub's, and `ctui_nodes_connect()` runs on a timer while it's -1.
-    - A config section `"nodes": {}` starts `ctui-nodefs` as a
-      supervised child, as `"remote"` does (src/super/super_remote.c is
-      the model), and stops it on reload. docs/config.md and
-      docs/services.md get the section.
-    - The values are set where each service already broadcasts its
-      hub state. Writes become the hub's own commands (`COMMANDS[]` in
-      src/super/super.c), so files and widgets share one path.
-    - The surfaces, first cut:
-      - volume sink/source level and mute
-      - media players: status, title, play/pause/next/previous
-      - windows: app, title, focused, focus, close
-      - zones' layout
-      - vpn state, connect, disconnect
-      - notify/new (a reply carrying the id), notify/<id>/, clear
-      - reload
-    - Ids come from the owners (a notification's, the window list's),
-      never from positions.
-    - Tests: the supervisor's nodes against a fake daemon (ctui's
-      node_test has one to copy), then a headless run (tools/
-      private-bus + a headless sway, the mount on a scratch runtime
-      dir).
-    - Live: the user reloads; never restart the supervisor myself
-      (memory: no-supervisor-restart). A zone argv change would restart
-      every zone: warn first.
+  `apps/nodefs/` -> `ctui-nodefs`, docs/nodes.md) done in session 321,
+  n3 (ctui-wm's tree, `src/super/super_nodes.c`, docs/services.md
+  "nodes") in 322, live on the desktop since (`"nodes": {}` in the
+  config). The steps left, in order:
   - **n4, measurements** (~1 session), numbers into notes/nodes.md:
     - change notification: µOS's bit vs a generation per open file vs a
       queue per reader, on real traffic (volume drags, the OSD)

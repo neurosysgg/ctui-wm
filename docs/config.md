@@ -141,6 +141,7 @@ reload. Its rectangle and kitty options only change with a reload.
   "battery": {},
   "lights": { ... },
   "remote": { ... },
+  "nodes": {},
   "mouse": { ... },
   "keyboard": { ... },
   "screenshot": { ... },
@@ -644,6 +645,26 @@ the section itself; `ctui-remote check` says what's wrong with it.
 | `cgi` | program or argv | `"php-cgi"` | the CGI that runs `index.php` |
 | `head_ms` | number | `30000` | how long the CGI may take to start its reply |
 | `idle_ms` | number | `120000` | how long it may go quiet in the middle of one |
+
+## nodes
+
+Control nodes: the shell's state and actions as files under
+`$XDG_RUNTIME_DIR/nodes/by-name/ctui-wm/` ([control nodes](nodes.md)).
+With this section the supervisor starts `ctui-nodefs` as a child of its
+own (respawned when it dies, stopped with the supervisor) and publishes
+what its other services know: notifications, volume, players, windows,
+zones, the VPN ([services](services.md#nodes) lists them). Without it,
+nothing is published.
+
+```jsonc
+"nodes": {}
+// "mount": "/run/user/1000/nodes", "daemon": false
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `mount` | absolute path | `$XDG_RUNTIME_DIR/nodes` | where the files appear |
+| `daemon` | bool | `true` | `false`: don't start `ctui-nodefs`, publish to one that runs already (started by hand, `$CTUI_NODES_SOCK`) |
 
 ## mouse
 

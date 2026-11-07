@@ -624,3 +624,67 @@ What building it settled or changed:
 - **inotify**: not checked yet; see n4.
 - No `make musl-check` run yet for it (Alpine has fuse3; its root has no
   `/dev/fuse`, so the mount suite skips there).
+
+## n3: built (session 322)
+
+`src/super/super_nodes.c` (the table, `ctui-nodefs` as a child, every
+surface's sync and writes), the config's `"nodes"` (`mount`, `daemon`),
+docs/services.md "nodes" (the tree as the user sees it), docs/config.md.
+Tests: `tests/superbus_test.c` plays the daemon on `CTUI_NODES_SOCK`
+(13 checks: the hello, the table, a volume write through the pactl fake,
+a refusal, media's next on the MPRIS fake, notify/new's id, a dismiss
+removing its nodes, ENOENT after, the table let go on a reload without
+the section). Live, in a headless sway with the real daemon: notes
+through the clone-file idiom, `events`, xattrs, reload, two zones moved
+by one batch (one `set`, one reload, the zone moved in place), refusals,
+the edge cut, revert, a window's nodes and its close. What building it
+changed against "ctui-wm's first tree":
+
+- **Writes call the services' own entry points**, the functions
+  `COMMANDS[]`'s handlers call (`ctui_wm_volume_command()`,
+  `ctui_wm_media_action()`, ...), not the hub commands themselves: those
+  return nothing, so a writer would never hear `ENOENT` or `EINVAL`. The
+  shared path is the service's function. The layout goes through its
+  hub command (`ctui_wm_super_layout_command()`, as the editor sends it),
+  reload through the same SIGHUP. notify/new calls `ctui_wm_notify_add()`
+  (no hub command makes a note; the id is its reply), as app "nodes".
+- **Zones are `x/y/w/h` in px**, not an enum: a zone has no "layout"
+  value, its rect is what the editor moves. Every write a dispatch
+  brings is collected and applied once after it, one layout edit per
+  screen, so a batch moving and resizing a zone reloads once. `on_check`
+  can only judge a field on its own (a batch's checks run before any of
+  its writes, so a check can't see the batch's other lines): a value
+  outside the screen is refused; a rect past the edge as a whole is cut
+  there when applied, logged. An `on_check` that sees the batch whole
+  would need the library to hand it the batch: a finding for n6 (µOS's
+  batch, if it has one, should give the owner the whole set).
+- **The volume is an int %, 0-150 with CTUI_NODE_CLAMP**: `echo 900` sets
+  150, the service's cap anyway. A real level past 150 (pavucontrol goes
+  to 153) reads 150, since n1 refuses an owner's value outside the type's
+  range. The default sink and source only; streams and other devices
+  weren't asked for.
+- **Ids made into components**: characters outside `[A-Za-z0-9_.:+@-]`
+  become `_`, KWin's braces dropped, a player's `org.mpris.MediaPlayer2.`
+  prefix too. Two ids that come out alike: the first one wins (logged
+  nowhere yet: not seen).
+- **The zones sync where they're planned, adopted and stopped**
+  (start_all, adopt_all after a re-exec's handoff, stop_all) besides the
+  layout's broadcast: at startup the services are applied before the
+  zones exist. The first live re-exec showed the handoff case: every
+  service's files but no `zones/`.
+- **Live since session 322**: `"nodes": {}` in the user's config, put in by
+  `make install` + `systemctl --user reload ctui-wm` (the re-exec, zones
+  kept). Read back right: the Scarlett's level, the VPN off, Firefox's
+  player, the windows, both screens' zones; a note sent and dismissed
+  through its files.
+- **A trigger's 0 is "asked", not "done"**: `windows/ID/close` on a kitty
+  with a program running returned 0 and the window stayed (kitty's own
+  confirm dialog). The nodes said the truth (the window's directory
+  stayed). Writers that need the outcome watch the node, which is what
+  n0's two directions are for; µOS's actions will have the same split.
+- **`"daemon": false`** publishes to a daemon that's already there (the
+  suite's, one started by hand). Without the section nothing is opened:
+  the supervisor keeps no table nobody can read.
+- Socket paths: a scratch `XDG_RUNTIME_DIR` under the scratchpad is too
+  long for a unix socket (ctui-nodefs says so and exits; the supervisor's
+  backoff gave up after five, as for a zone). Use a short `/tmp/...`.

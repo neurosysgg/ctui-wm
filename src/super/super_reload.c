@@ -600,6 +600,7 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_JSON *handoff) {
   free(moved);
   /* whatever exited while the old binary was handing over */
   ctui_wm_super_reap(sv);
+  ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_ZONES);
   return sv->child_count;
 }
 
