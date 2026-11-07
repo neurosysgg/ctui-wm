@@ -131,7 +131,7 @@ Session 215: **a DAW of our own, d0** (ctui-daw's notes/daw.md; the user's calls
 own code on c-µdsp's vectors, ctui-daw the Linux version and µOS's
 DAW's study, the DSP in c-µdsp, Ableton's groups and racks from the
 start) -- c-µdsp's synthesis half (427f161) and `~/Projects/ctui-daw`
-(024e284): the engine's tree, the plan, the offline render, µOS's
+(22eaaa3): the engine's tree, the plan, the offline render, µOS's
 `.utrk` songs rendered bit-identical to its export. Session 216: its
 d1, realtime (ctui-daw, uncommitted): the engine playing live through a
 PipeWire stream (a small quantum only while playing; a `pw_filter`
@@ -144,14 +144,14 @@ first, the API close to VST): the device ABI shaped after VST3's
 processor, the parameter model, devices smoothing their own parameters
 (c-µdsp's new smooth.h, uncommitted), a live parameter command.
 Session 222: d2b, the screen (ctui-daw's notes/daw.md "d2b built"; ctui 6794322 /
-4d89722, ctui-daw a7c95ab): ctui's KNOB (the user's pick: cap + arc), the
+4d89722, ctui-daw d2a6cd4): ctui's KNOB (the user's pick: cap + arc), the
 slider upright as a fader, kitty's key events (releases, repeats, the
 key's US-layout place); `ctui-daw [SONG]` shows the tracks, the chain
 as knobs, racks Ableton's way, the track's mixer, the computer keyboard
 played by place. Then d2c, MIDI in (the user's MPK Mini Mk II): a
 PipeWire MIDI port linking itself to the system's keyboards, notes at
 their frames into the selected track, sustain. Session 223: d2d, the
-synth (notes/daw.md "d2d built"; ctui-daw d5e0099, c-µdsp d1140c3):
+synth (ctui-daw's notes/daw.md "d2d built"; ctui-daw 2863b7c, c-µdsp d1140c3):
 `daw.synth` -- 16 voices / mono / legato, glide, 2-op FM, a ZDF filter,
 two envelopes, two LFOs (tempo sync), a modulation matrix, bend / mod
 wheel / pressure as its parameters (VST3's IMidiMapping); c-µdsp's lfo,
@@ -159,16 +159,16 @@ adsr, zdf, FM and udsp_exp2. Played and liked by the user. Session 224:
 ctui-daw's `?` help, then d2e: the sampler (SFZ, folders by name with
 YIN's roots, streaming from disk), the drum rack, the browser pane --
 on ctui-mus's decoders and c-µdsp's new cubic resampler and YIN
-(notes/daw.md "d2e built"; ctui-daw aeab024, c-µdsp a1951ac pushed).
-Session 225: d2f, the effects (notes/daw.md "d2f built"): EQ Eight,
+(ctui-daw's notes/daw.md "d2e built"; ctui-daw 9bcb41e, c-µdsp a1951ac pushed).
+Session 225: d2f, the effects (ctui-daw's notes/daw.md "d2f built"): EQ Eight,
 compressor / gate / limiter, delay, chorus, saturator, an FDN reverb;
 sidechains through device buses after VST3's; the screen adds, removes
 and keys effects. Confirmed by the user; committed (c-µdsp 73a35cd,
-ctui-daw 467f985). Session 226: d2g (notes/daw.md "d2g built"): macros
+ctui-daw 7e39498). Session 226: d2g (ctui-daw's notes/daw.md "d2g built"): macros
 on racks (nested, onto the selector), MIDI learn (CCs, 14-bit pairs,
 notes; consumed before the instruments), presets of devices and racks
 as JSON by parameter id, a device grouped into a rack; committed
-(ctui-daw 65ccf75). Session 227: d3's calls (the foundation first, a
+(ctui-daw 0e962e7). Session 227: d3's calls (the foundation first, a
 JSON folder, reversible commands, Arrangement only) and d3a
 (ctui-daw's notes/daw.md "d3a built"): the project folder (project.json, samples/
 collected) and undo in ctui-daw, uncommitted until the user tries it.
@@ -178,119 +178,119 @@ folded, the devices under it -- and a screens runner for ctui-daw;
 uncommitted too; then d3c (ctui-daw's notes/daw.md "d3c built"): the piano roll,
 uncommitted. Session 229: the user tried d3a-d3c; ctrl+shift+M (and
 Z, S) lost its shift in kitty -- fixed in ctui (4d5d702) -- and all
-committed (ctui-daw 7217913, 1e7cba0; c-µdsp 73a35cd pushed). Then
+committed (ctui-daw 5db6106, c823cd2; c-µdsp 73a35cd pushed). Then
 d3d, audio clips, on the user's five calls (ctui-daw's notes/daw.md "d3d built");
 the user tried it and it's committed (ctui-daw, c-µdsp b71792d vendored
 there, unpushed). Session 230: d3e, `.dawproject` import, on the
 user's four calls (ctui-daw's notes/daw.md "d3e built"): ctui's XML reader and
 inflate promoted from here (ctui d9b9c67, ctui-wm e18b017), the import
-in ctui-daw, committed (79f057d); c-µdsp b71792d pushed. Session 231:
+in ctui-daw, committed (dc71436); c-µdsp b71792d pushed. Session 231:
 d4's calls (ctui-daw's notes/daw.md "d4: the calls", the first option of each; d4
 split into d4a-d4d) and d4a, audio inputs (ctui-daw's notes/daw.md "d4a built"):
 ctui-daw's PipeWire driver now one duplex, self-linking `pw_filter`, an
 audio track's input / arm / monitoring; the user tried it, committed
-(ctui-daw 81b61a5). Session 232: d4b, audio recording (notes/daw.md
+(ctui-daw 52d3195). Session 232: d4b, audio recording (ctui-daw's notes/daw.md
 "d4b built"): a capture protocol in the engine, a writer thread, takes
 placed by the reported latency plus a manual offset, F9 with a count-in
 and punch, `ctui-daw latency`; the user tried it, committed (ctui-daw
-3a84cb2). Session 233: d4c, MIDI recording (notes/daw.md "d4c built"):
+7e8ef94). Session 233: d4c, MIDI recording (ctui-daw's notes/daw.md "d4c built"):
 live notes recorded as heard into the clip under them or a new one
 (overdub, a loop's passes one clip, punch), MIDI tracks armed, step
 input in the piano roll; the user tried it, committed (ctui-daw
-18dbf3a). Session 234: d4d, take lanes (notes/daw.md "d4d built"): a
+f06f847). Session 234: d4d, take lanes (ctui-daw's notes/daw.md "d4d built"): a
 loop's passes and takes over clips on lanes under the track, comping
 by take, grid step or range; the user tried it, committed (ctui-daw
-2492d4e).
+9fd6ff6).
 d4 is whole. Session 235: d5's calls (ctui-daw's notes/daw.md "d5: the calls", the
 first option of each; d5 split into d5a-d5d) and d5a, the Mixer
 (ctui-daw's notes/daw.md "d5a built"): a view of its own (Tab), track and master
 faders / pans live in the engine (20 ms glides, no new song), held
 peaks; ctui's zoned upright METER and `kitty_col` (the same image side
 by side drew once). The user tried it, committed (ctui 09de9c7 pushed,
-ctui-daw ccdc41a). Then d5b, returns and sends (notes/daw.md "d5b
+ctui-daw e6ccbf3). Then d5b, returns and sends (ctui-daw's notes/daw.md "d5b
 built"): return tracks (ctrl+alt+T) fed by twelve sends a mixer, pre /
 post per return, live like the faders, a drum rack's own returns, the
 Mixer's return strips and send rows, `.dawproject` effect tracks and
-sends; the user tried it, committed (ctui-daw b71c83e). Then d5c split
+sends; the user tried it, committed (ctui-daw e089500). Then d5c split
 d5c1-4 and d5c1-2 built (ctui-daw's notes/daw.md "d5c: the steps"): automation
 lanes in the model and the engine, the Arrangement's automation mode;
-the user tried them, committed (ctui-daw ea4a7a0). Then d5c3-4
+the user tried them, committed (ctui-daw d77d028). Then d5c3-4
 (ctui-daw's notes/daw.md "d5c3-4 built"): recording moves (Automation Arm, touch,
 learned controllers too), a .dawproject's mixer automation; the
-user tried them, committed (ctui-daw 5a697b7). d5c is whole. Then d5d,
+user tried them, committed (ctui-daw 5859e41). d5c is whole. Then d5d,
 export (ctui-daw's notes/daw.md "d5d built"): one render for the master and every
 stem, WAV / FLAC, 16 / 24 (TPDF, c-µdsp's new dither) / 32 float,
 another rate, normalized to a peak or LUFS, `ctui-daw export` and an
-Export Audio dialog; the user tried it, committed (ctui-daw 0080293,
+Export Audio dialog; the user tried it, committed (ctui-daw 23a6f34,
 c-µdsp b8a261e, unpushed). d5 is whole. Session 236: refinements
 before d6, round 1 (ctui-daw's notes/daw.md "Refinements, round 1"): the knobs'
 right-click menu (reset, automation lane), the synth's matrix at 16
 rows onto nearly any knob with Serum's drag from its LFOs' / Env 2's
 views, the modulation ring (ctui's knob) and the lane dot; committed
-(ctui 9e50359, ctui-daw 05334c7). Then the LFO editor (drawn shapes,
-32 points an LFO, under the Arrangement); committed (ctui-daw e481ac1).
+(ctui 9e50359, ctui-daw baf0b7d). Then the LFO editor (drawn shapes,
+32 points an LFO, under the Arrangement); committed (ctui-daw 6bfb851).
 Session 237: d6+'s calls (ctui-daw's notes/daw.md: the VST3 bridge isolated per
 instance over Steinberg's C API, editors in d6; then Re-Pitch warping,
-then an FM synth); d6a committed (ctui-daw 4031bc6: the helper ctui-daw-vst3,
+then an FM synth); d6a committed (ctui-daw fb68f0e: the helper ctui-daw-vst3,
 scans in children, cached; `ctui-daw plugins`); d6b committed
-(ctui-daw 36fd404: the bridge: a helper per instance on a shared block, futexes,
+(ctui-daw d05631b: the bridge: a helper per instance on a shared block, futexes,
 run-time device types; `ctui-daw plugins --try`). d6c's calls asked;
-d6c1 committed (ctui-daw be80913: plugins in the DAW, registered at
+d6c1 committed (ctui-daw 6c3abc4: plugins in the DAW, registered at
 start, a scan behind, the browser's Plugins place, added and adopted).
-d6c2 committed (ctui-daw 4d5b56c: a plugin's panel, Configure's knobs,
-the list, the plugin's own text). d6c3 committed (ctui-daw fca507a: a plugin's state in projects and
+d6c2 committed (ctui-daw a72d833: a plugin's panel, Configure's knobs,
+the list, the plugin's own text). d6c3 committed (ctui-daw db5b2be: a plugin's state in projects and
 presets, placeholders for plugins not installed, crashed / latency on
-the panel). d6 committed whole (ctui-daw cf7ec6a). d7a committed (ctui-daw 5188ec7,
+the panel). d6 committed whole (ctui-daw e6534d3). d7a committed (ctui-daw 0d239ef,
 c-µdsp 05b404f: warping by a clip's tempo); d7b committed
-(ctui-daw d42ab26: warp markers); d7c committed
-(ctui-daw 72010d6: `.dawproject` warps as warped clips): d7 whole. d8's calls
+(ctui-daw 75895d5: warp markers); d7c committed
+(ctui-daw e43db40: `.dawproject` warps as warped clips): d7 whole. d8's calls
 asked (ctui-daw's notes/daw.md "d8: the calls": Operator's shape, waveforms and
 partials, envelopes, a panel and an FM view); d8a + d8b committed
-(c-µdsp 6d4fdbf: tables, FM operator and envelope; ctui-daw 6fa0c60:
-`daw.fm`); d8c committed (ctui-daw a704e17: FM's
+(c-µdsp 6d4fdbf: tables, FM operator and envelope; ctui-daw bd08272:
+`daw.fm`); d8c committed (ctui-daw 7622d7d: FM's
 filter, pitch envelope, LFO, matrix; factory presets); d8d committed
-(ctui-daw 5408b1d: FM's panel pictures and its view): d8 whole.
-Refinements round 2 committed (ctui-daw f9a2bd5; notes/daw.md
+(ctui-daw 3296e8b: FM's panel pictures and its view): d8 whole.
+Refinements round 2 committed (ctui-daw fc6b73b; ctui-daw's notes/daw.md
 "Refinements, round 2": menus and double clicks, grids, tempo / meter,
-the key lock). Serum 2 hosted (ctui-daw 39e6051; notes/daw.md
+the key lock). Serum 2 hosted (ctui-daw f8ec4ce; ctui-daw's notes/daw.md
 "Serum 2": the host context's run loop). Tempo automation committed
-(ctui-daw 7114793; notes/daw.md "Tempo automation": ramps, the tempo
-lane). d9's calls settled (session 243; notes/daw.md "d9: the calls":
+(ctui-daw ba27772; ctui-daw's notes/daw.md "Tempo automation": ramps, the tempo
+lane). d9's calls settled (session 243; ctui-daw's notes/daw.md "d9: the calls":
 delay compensation over the whole graph, mute / solo as gains, a
 reduced-latency monitoring option, freeze and bounce at the end;
-d9a-d9d). d9a committed (ctui-daw 60a521e; notes/daw.md "d9a built": the live
-mixer). d9b committed (ctui-daw 7ab1f15; notes/daw.md "d9b built": delay
-compensation). d9c committed (ctui-daw f7c3aad; notes/daw.md "d9c
+d9a-d9d). d9a committed (ctui-daw e4d63e5; ctui-daw's notes/daw.md "d9a built": the live
+mixer). d9b committed (ctui-daw c0c53f4; ctui-daw's notes/daw.md "d9b built": delay
+compensation). d9c committed (ctui-daw 9ef3199; ctui-daw's notes/daw.md "d9c
 built": latency changing live, the monitoring option, latencies shown).
-d9d's look settled (notes/daw.md "d9d: the look"); d9e committed (ctui-daw 17efeac; notes/daw.md "d9e built": freeze / unfreeze).
-d9f committed (ctui-daw 9ae72f0; notes/daw.md "d9f built": flatten,
+d9d's look settled (ctui-daw's notes/daw.md "d9d: the look"); d9e committed (ctui-daw 27ad4b6; ctui-daw's notes/daw.md "d9e built": freeze / unfreeze).
+d9f committed (ctui-daw c316e6e; ctui-daw's notes/daw.md "d9f built": flatten,
 bounce): d9 whole. Next session: the user's wishlist for d10+.
-d10a committed (ctui-daw 46597c0; folding devices and sections), d10b-c
-committed (ctui-daw 11e9849; notes/daw.md "d10b-c built": the
+d10a committed (ctui-daw 5473d29; folding devices and sections), d10b-c
+committed (ctui-daw d3999ec; ctui-daw's notes/daw.md "d10b-c built": the
 Disperser, Multiband Dynamics + OTT). d10d's calls settled and d10d
-committed (ctui-daw b85a16e; notes/daw.md "d10d built": an effect
-rack's split). d11's calls settled (notes/daw.md "d11: the calls") and
-d11a committed (ctui-daw 910cbdc; notes/daw.md "d11a built": the MIDI
-effects). d11b committed (ctui-daw 6698693; notes/daw.md "d11b built": the MIDI
-Effect Rack): d11 whole. d12's calls settled (notes/daw.md "d12: the
-calls") and d12a committed (ctui-daw 57c0bed, c-µdsp 050c1ef;
-notes/daw.md "d12a built": the Convolver). d12b committed (ctui-daw 9a1f079,
-c-µdsp 89d148c; notes/daw.md "d12b built": no latency; size -> stretch,
+committed (ctui-daw 837ce57; ctui-daw's notes/daw.md "d10d built": an effect
+rack's split). d11's calls settled (ctui-daw's notes/daw.md "d11: the calls") and
+d11a committed (ctui-daw d0b1d01; ctui-daw's notes/daw.md "d11a built": the MIDI
+effects). d11b committed (ctui-daw 83e4943; ctui-daw's notes/daw.md "d11b built": the MIDI
+Effect Rack): d11 whole. d12's calls settled (ctui-daw's notes/daw.md "d12: the
+calls") and d12a committed (ctui-daw 9f2a93c, c-µdsp 050c1ef;
+ctui-daw's notes/daw.md "d12a built": the Convolver). d12b committed (ctui-daw 26f5384,
+c-µdsp 89d148c; ctui-daw's notes/daw.md "d12b built": no latency; size -> stretch,
 a pitch that keeps the length -- c-µdsp's phase vocoder). Next:
 rack modulators (d13; its calls settled, session 250: ctui-daw's notes/daw.md
-"d13: the calls"; d13a, the engine, committed: ctui-daw 6db146d,
-notes/daw.md "d13a built"); d13b's strip on the rack's panel
-committed (ctui-daw 264b4ed, notes/daw.md "d13b's screen built"; later:
+"d13: the calls"; d13a, the engine, committed: ctui-daw 0ffc569,
+ctui-daw's notes/daw.md "d13a built"); d13b's strip on the rack's panel
+committed (ctui-daw 102b3c6, ctui-daw's notes/daw.md "d13b's screen built"; later:
 a live dot on modulated knobs, alt+drag of a depth); the envelopes
-committed (ctui-daw d0b22b7, notes/daw.md "d13b's envelopes built"):
-d13 whole. Session 251's time selection committed (ctui-daw 5efcdba);
+committed (ctui-daw 9d6d422, ctui-daw's notes/daw.md "d13b's envelopes built"):
+d13 whole. Session 251's time selection committed (ctui-daw 22f01c8);
 session 252: its loose ends built (automation and tempo with a range,
 Delete / Insert / Cut / Paste / Duplicate Time, the Mixer's wheel)
-committed (ctui-daw ac60d03, HISTORY.md "Session 48"). Session 253: the
+committed (ctui-daw 3eb04ab, HISTORY.md "Session 48"). Session 253: the
 polish -- the live dot, alt+drag of a depth, envelope slopes, a rack
 LFO drawn by points, the loop brace in the project, cut curves fitted
 (ctui-daw's notes/daw.md "d13's leftovers and the polish built"; ctui-daw HISTORY.md
-"Session 49") -- committed (ctui 7f068ea, ctui-daw a33b08f). Next: the
+"Session 49") -- committed (ctui 7f068ea, ctui-daw cf02fcf). Next: the
 clip generators, Hybrid Reverb.
 Session 217: search-based optimization studied (notes/self-improving.md).
 Session 218: its s1-s3 in ctui's flush -- escapes by hand instead of
@@ -313,7 +313,7 @@ inline narrow-glyph fast path, the style by value: a putc frame 108 ->
 startup measured, not worth a lazy libvirt. A ctui-mus visualiser
 recorded for flushbench (tools/mus_viz_record.py).
 Session 297, later: **playing ahead** (ctui-daw's notes/daw-threads.md "a", the
-user's calls; ctui-daw 947a231..580e973): the tracks that can rendered
+user's calls; ctui-daw a9fd8d3..78d1f48): the tracks that can rendered
 50 ms ahead on a thread of their own, the realtime cycle mixing them in
 -- project B at 64 frames live from p99 1588 / max 4878 us (deadline 1333) to
 p99 250 / max 765, one realtime thread instead of 8. On by default.
@@ -321,7 +321,7 @@ Next there: a4b (tracks back ahead at a stop), a5 (the ahead plan on a
 pool), a6; then dsp-cache.md's k6.
 Session 297: ctui-daw's caches (ctui-daw's notes/dsp-cache.md, from outside
 advice): k0-k2 measured with dawbench's new --census / --evict / --gap
-and perf (ctui-daw b99ec93) -- live the cost is the clock after idle
+and perf (ctui-daw 5f32a89) -- live the cost is the clock after idle
 more than the caches; the buffers' stride and a home per task measured
 no gain / a loss. The user's projects: convolvers up to 79 MB, and the
 long stage's whole multiply-add in one block every 4096 frames (project B:
@@ -330,7 +330,7 @@ their period, noted for later (the user, session 297; renders with a
 convolver move in their last bits). Later too: the idle state / clock floor on the audio core
 (root's), k4-k5 (AVX-512) once the server is chosen.
 Session 296: ctui-daw's cleanliness pass -- its sources in folders by
-what they are, every file over ~1100 lines split (ctui-daw 2eb6068).
+what they are, every file over ~1100 lines split (ctui-daw e9be390).
 Session 295: muted clips, the FL import checked against FL's own file
 (Receive for extra routes and four more fixes), the Duck for LFOTool's
 ducks; c-µdsp's fx/onset.c (its 52740ce, vendored).
@@ -519,20 +519,20 @@ control period (renders block-size independent) and effects asleep in
 silence, live only (15.8 %); committed. Session 258: lead 4 -- the
 synth's and FM's control code, Multiband (c-µdsp's crossover wavefront),
 the chorus (runs of reads), the FDN's taps: 16.8 -> 14.5 % (gcc -O2),
-the same bits; committed (c-µdsp ee8dca4, ctui-daw 12a2382). Session
+the same bits; committed (c-µdsp ee8dca4, ctui-daw 349fea9). Session
 259: items 1-3 -- clang = gcc (genproj's argument order was the
 difference), the compressors side by side, the ADSR and the synth's
 filters: 14.2 %, the same bits; committed (c-µdsp 580763e, ctui-daw
-f5d2823). Session 260: the sampler (94 -> 20 ms), the reverb's pushes
+f71df87). Session 260: the sampler (94 -> 20 ms), the reverb's pushes
 deferred a block, the convolver's head (four chains; c-µdsp's loads no
 longer memcpy): 13.5 %, the same bits; committed (c-µdsp c2c23dd, ctui-daw
-5f94ff8). Session 261: the audio clips' sinc weights (c-µdsp's table as
+381d15a). Session 261: the audio clips' sinc weights (c-µdsp's table as
 pairs, the distances stepped: 1.38-1.45x on the kernel; 12.9 / 13.1 /
 13.2 % of a core), the same bits. Session 262: EQ Eight's wavefront
 (c-µdsp's eq chain: channels side by side, a two-frame lag where the
 registers allow, clang's setup stall gone: 1.25x / 1.64x / 1.11x on the
 kernel; 12.9-13.2 % of a core gcc, 10.8-11.1 -v3), the same bits;
-committed (c-µdsp a85bead, ctui-daw 53bcfa1).
+committed (c-µdsp a85bead, ctui-daw b1f9016).
 Session 263: ctui-daw builds for x86-64-v3 by default (SSE2 `make
 ARCH=`; glibc refuses it on an older CPU): 10.3-10.6 % of a core, the
 same bits. Then item 2: the Disperser (c-µdsp's remainder a padded
@@ -543,31 +543,31 @@ notes/self-improving.md "s7, for later" (the chorus, op mix, ...
 biggest first). Session 264, the user's idea: **ctui-daw on several
 cores** (ctui-daw's notes/daw-threads.md): p0 built (the plan's dependencies,
 `dawbench --graph` on paper: 3.5-4x at most on genproj's songs, the
-returns waiting for every track the path to shorten; ctui-daw 4a77b4d).
+returns waiting for every track the path to shorten; ctui-daw 544094c).
 p1 built (every buffer its own; any order the dependencies allow gives
-the same bits; ctui-daw 838eda5). p2 built (export / freeze / render on
+the same bits; ctui-daw 3e941d7). p2 built (export / freeze / render on
 a physical core each: 3.7x at 256, the same bytes). Session 265: p3
 built (live on the pool, its workers realtime through PipeWire's
 module-rt / rtkit; the user's call: the count adaptive -- one thread
 until a cycle passes half its period, a try at one once it would fit --
 and a project's last count a hint at its load; no xruns, genproj's
 songs on one thread at 64 and 256 frames, 2-3.5x faster cycles when
-they need the pool; ctui-daw 06abab4). Session 266: p4 built (a task
+they need the pool; ctui-daw 4af1aaf). Session 266: p4 built (a task
 waiting on a plugin's helper parks, its thread taking other work; idle
 threads asleep on a bell -- live on 8 threads a song with plugins was
 killed by RLIMIT_RTTIME before; 43 LSP compressors on one thread +665
--> +104 us a block; ctui-daw f63d633). Session 267: p5 built (a part's
+-> +104 us a block; ctui-daw 7cc2e19). Session 267: p5 built (a part's
 notes at their frames inside one process, not a process each; the same
 bits; on 8 threads live p99 -8 %, CPU -14 %; an Arpeggiator bug fixed on
-the way; ctui-daw 3278964). u1 built in the same session (the screen's
+the way; ctui-daw 29b57e0). u1 built in the same session (the screen's
 slow loads behind: a loader thread, placeholders filled in place, plugins
 not waited for -- five Surges 395 -> 0.7 ms on the UI thread --, a
-.dawproject import swapped in; u1e and a folder's load left; ctui-daw f74750d). Session 268:
+.dawproject import swapped in; u1e and a folder's load left; ctui-daw 4dc7072). Session 268:
 a code quality pass (ctui-wm's gates ported to ctui-daw, its big files
-split; ctui-daw's HISTORY.md session 59; ctui-daw 68e99bc, formatting
-18b5185). Session 269: u1e built (a plugin's texts never waited for past
+split; ctui-daw's HISTORY.md session 59; ctui-daw c26ad3e, formatting
+25178e5). Session 269: u1e built (a plugin's texts never waited for past
 2 ms, a hung helper one wait, a save's states asked side by side: ten
-Surges 13.4 -> 2.7 ms; ctui-daw 356eb62). Session 270, the user's
+Surges 13.4 -> 2.7 ms; ctui-daw 57cb1a4). Session 270, the user's
 question: **FL Studio projects into ctui-daw** (ctui-daw's notes/flp.md: the
 user's 1251 FLPs measured, our own reader, how far each part goes,
 fl1-fl5). fl1 built (the reader -- FL 25.2's 3-byte event 172 that
@@ -575,19 +575,19 @@ loses DawVert the tempo, FL 26.1's 88-byte items --, a track per
 channel, patterns as clips, audio clips with FL's stretch as warping,
 the sampler, VST3s with their FL state as a .vstpreset: Serum 2 plays
 its patches; project I rendered within 0.7-1.5 dB of FL's own a bar,
-no mixer yet; ctui-daw 5f7c01a). fl2 built (the mixer: inserts as
+no mixer yet; ctui-daw 1ef83e2). fl2 built (the mixer: inserts as
 groups, one-channel inserts flattened, send buses as returns, slots,
 levels, sidechains; FL 25's channel insert is event 104, FL 2025's value
-targets decoded; the curves guessed; ctui-daw d8a73b8). Session 271:
+targets decoded; the curves guessed; ctui-daw 54129f8). Session 271:
 fl3 built (automation clips and patterns' values onto lanes, plugin
 lanes on placeholders by FL's index, the tempo's clips onto the tempo
-map; FL's tension formula guessed; ctui-daw 6c5c3b3). fl4a built (FL's
+map; FL's tension formula guessed; ctui-daw be13dc8). fl4a built (FL's
 own effects -- Parametric EQ 2, Limiter, Reeverb 2, Delay 2 and four
 small ones -- made ours, their automation by FL's index; EQ Eight +-18
-dB with a band pass, c-µdsp 97539b3; ctui-daw 435b805).
+dB with a band pass, c-µdsp 97539b3; ctui-daw 45f5a9b).
 The rest of fl4 shelved (FPC, Slicex, the arp, Effector / Waveshaper /
 Maximus: unused in the user's recent projects). ctui-daw's notes/vst-replace.md's
-v1 built in session 272 (`daw.utility`, Ableton's Utility, ctui-daw 0c5a396; FL's Balance
+v1 built in session 272 (`daw.utility`, Ableton's Utility, ctui-daw 0c05f78; FL's Balance
 / Stereo Enhancer and an automated slot's on / mix through it; the
 user's calls for v4 and v3's Convolver in); v2, the Kilohearts reader,
 in session 273 (ctui-daw's `src/import/khs.c`: state.json, the modules

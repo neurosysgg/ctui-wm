@@ -1963,7 +1963,7 @@ siblings) are slower than 8. Built: the screen's export on a thread of its own
 instead of 25 ms slices a tick (43.5 -> 39.9 s, the CLI's time, the same bits).
 The way past the chain, an offline render pipelined over blocks (a chain
 costing its slowest device), written up as ctui-daw's notes/daw-threads.md "o" (o0-o3,
-nothing built). ctui-daw c16f7ac; its HISTORY.md "Session 112".
+nothing built). ctui-daw a65960d; its HISTORY.md "Session 112".
 
 Session 316 (2026-11-03, ctui-daw session 111): **ctui-daw's device picker in
 categories**. From the user's daily use ("very chaotic on the FX side", FL's
@@ -1972,7 +1972,7 @@ and no VSTs. Now ours and the VST3s share folding categories (Dynamics, EQ &
 Filter, Delay & Reverb, ...), ours first, then the plugins, A-Z. A plugin's
 category comes from its VST3 subcategories, and typing searches names and
 vendors. The menus' Add entries got a submenu per category. ctui-daw's screen
-cases now search by name. The user confirmed it live; ctui-daw 1ed27c9.
+cases now search by name. The user confirmed it live; ctui-daw 4ae712d.
 ctui-daw's HISTORY.md "Session 111".
 
 Session 315 (2026-11-03, ctui-daw session 110): **ctui-daw's cheap loops after
@@ -2174,7 +2174,7 @@ stays a choice; the default plays FL's renders. Next: NI under wine
 with the user (Native Access's login theirs), SerumFX.
 
 Session 300 (2026-10-29): **project B's growls live, the vocoder's sidechain,
-NI through wine** (ctui-daw session 96, 573bc59; notes/render-tests.md
+NI through wine** (ctui-daw session 96, 2002f56; ctui-daw's notes/render-tests.md
 "Growls live, measured"). project B's growl chain played live against FL's
 frozen stems, bar by bar, with Phasis / Flair / Dirt / Trash as themselves
 under the bridge: two import gaps found and closed -- the parts skipped
@@ -2195,12 +2195,12 @@ render rises from inside the chain; ours is flat there).
 Later: that vocoder change silenced project B's and project A's pre
 master (a sidechained modulator with nothing routed: silence) and put
 noise on project B's BASSES WET LAYER return -- the user heard it. Fixed (such
-a vocoder off, ctui-daw 3ee9820), the library re-converted and, this time,
+a vocoder off, ctui-daw 5b3d64d), the library re-converted and, this time,
 every project rendered and measured before saying so (all play; the two
 silent ones are silent in FL too).
 
 Session 299 (2026-10-29): **ctui-daw's screen in the look** (its
-session 95, dfb1e09 + b074032). The user's calls: groups recognizable at
+session 95, 4c03721 + a5448a7). The user's calls: groups recognizable at
 a glance (ctui-wm's sunken look), a folded group's tracks shown slim,
 then the four offered -- toggles, device frames, the divider, scrollbars
 (the devices' too: a click and a drag to a huge chain's end). Built: a
@@ -2220,7 +2220,7 @@ Patchers and both SerumFX ours, Chaos' fed-by-two Patcher the one
 placeholder left). A slip: the first headless sway failed (a socket path
 too long) and kitty, launched anyway, opened on the user's desktop; the
 script now refuses without the headless socket and unsets DISPLAY.
-Later the same session (ctui-daw acccc5c): project A's bass "off
+Later the same session (ctui-daw a406b93): project A's bass "off
 until bar 46" measured against FL's bass stem bar by bar -- 25-29 dB of
 sub missing over bars 34-45: an EQ slot FL had switched off, its mix
 automated, was made a live dry / wet rack (FL bypasses an off slot). Fixed
@@ -2263,7 +2263,7 @@ Session 297 (2026-10-28): ctui-daw's working set in the caches
 (ctui-daw's notes/dsp-cache.md; ctui-daw session 93). A web chat's notes on cache
 and AVX-512 design taken as outside advice and refined against the plan
 and c-µdsp: most of it there already (depth-first chains in place,
-copies at forks). Measured (ctui-daw b99ec93, dawbench's --census,
+copies at forks). Measured (ctui-daw 5f32a89, dawbench's --census,
 --evict, --gap [--spin], --pin, the pool's work; blocks of the size
 asked again -- since session 89 `--block 256` had rendered 1024-frame
 blocks): a cold block +120-155 us at any size; live at 256 a cycle ~21 %
@@ -2279,14 +2279,14 @@ L1 misses 13x ours, +38 % CPU with the L3 emptied every block.
 
 Session 296 (2026-10-28): a cleanliness pass over ctui-daw (its session
 92; the user's call: ctui-wm's rules re-run now that the grunt work is
-done). Sessions 90-91 committed first (ctui-daw 6a77b18, c-µdsp's onset
-52740ce). The tree into folders by what a file is (e0f3344: engine/
+done). Sessions 90-91 committed first (ctui-daw 5acfb0d, c-µdsp's onset
+52740ce). The tree into folders by what a file is (43cdaf5: engine/
 plan, instruments, midifx, effects; import/ flp, khs, dawproject, sfz;
 io/plugins; ui/arrange; pure moves, includes rewritten from where they
 resolved), then every file over ~1100 lines split by concern by four
 helpers in worktrees, merged (main.c into src/cli/, project.c,
 khs_build.c, plan_build.c, engine.c, synth.c, fm.c, screen_internal.h,
-mod_view.c, roll_view.c; 0386a8b..a05d388). make check, screens against
+mod_view.c, roll_view.c; ce1c4d4..ce369aa). make check, screens against
 the pre-split revision, fuzz replay, winhost, bench hashes all the same.
 
 Session 295 (2026-10-28): the user's notes on the converted projects
@@ -2620,7 +2620,7 @@ the import Kilohearts' knobs): 2.90 -> 2.33, the 16-voice setup 6.78 ->
 4.60 against a floor of 4.22. Checks: c-µdsp `make check` + SAN;
 ctui-daw `make check` on fresh build dirs; the relevant corpus imported
 again (255 of 262, every exit as before). Committed (c-µdsp 8ec98b6,
-ctui-daw 0ace6c1, ctui-wm 0925ef1). Then the Reverb ("The Reverb,
+ctui-daw b0c0a2d, ctui-wm 0925ef1). Then the Reverb ("The Reverb,
 measured"; ctui-daw 77 too): linear and time-invariant, so measured on
 its impulse responses -- an equal-power mix (most of the old error), its
 T60 a little past the knob (a fitted law), damping a loss in dB a second
@@ -2630,7 +2630,7 @@ a floor from its own responses with their phases scrambled (3.3-4.8 dB:
 the score hears fine structure), the fit made on octave-band decay
 curves instead. Built: c-µdsp's FDN shelves, early taps, a tail gain;
 daw.reverb into reverb.c with a mix law, damping mode, shelf, diffuse,
-early. 4.39 -> 3.49. Committed (c-µdsp b84eba6, ctui-daw fda5b5b,
+early. 4.39 -> 3.49. Committed (c-µdsp b84eba6, ctui-daw 11c89eb,
 ctui-wm 3e1920a). Then the Phaser and the Flanger ("The Phaser and the
 Flanger, measured"): both were at their floors already, but their motion
 starts the same every time, so the laws and the start were matched for
@@ -2657,7 +2657,7 @@ host (`FHD_CheckProdCode`): not ours to answer; the user's call, both
 placeholders for now. Vocodex read off its states instead (a background
 agent: its layout, the corpus' one self-vocoding bass template; notes).
 Then the Kilohearts guesses measured through vst3host, the corpus'
-setups against the plugin (ctui-daw's session 76 646db3f, c-µdsp 55d2531): the
+setups against the plugin (ctui-daw's session 76 2be4005, c-µdsp 55d2531): the
 Distortion (tanh / quintic curves, bias, spread, a dynamics follower, a
 30 Hz DC filter: 4.55 -> 0.55 dB) and the Delay (Kilohearts' crossed
 ping pong, a tone damping per second of delay, a duck that crossfades
@@ -2699,7 +2699,7 @@ Filter's device is small, its measurement wants a VST3 host under wine.
 Checks: c-µdsp `make check` + SAN tests; ctui-daw `make check` on fresh
 build dirs (stale objects against the old xover.h had overflowed),
 fuzz flp, every corpus replayed, the FL corpus under ASan, screens.
-Committed (c-µdsp 4409284, ctui-daw 4ec8180, ctui-wm 813d371). Then,
+Committed (c-µdsp 4409284, ctui-daw a6a5e60, ctui-wm 813d371). Then,
 the user's call, a VST3 host under wine: ctui-daw's tools/winhost/
 (vst3host.exe over the helper's portable half -- instance.c split out
 of module.c -- and the .vstpreset reader; the VST2 host moved in from
@@ -2830,7 +2830,7 @@ all 472 of the corpus' containers ours, 3656 snap-ins inside ours,
 11074 placeholders (Dynamics 5016); the FL import's kept states
 numbered when a name repeats. Then v4b's call (effect racks get a dry / wet
 and a gain of their own) and its racks' side built: daw.rackmix, made by
-the plan for every effect rack (ctui-daw e77377d). v4b's import after: the containers' mixes on
+the plan for every effect rack (ctui-daw 7752e9e). v4b's import after: the containers' mixes on
 those knobs (a nested one's proxy: its master's mirror), their macros
 onto our racks' as mappings over the knobs' travel (unipolar, bipolar,
 inverted sources), the macros' values set; what targets placeholders
@@ -2850,7 +2850,7 @@ two in a rack), muffle reported, drive and output automation mapped.
 The 449 mda Overdrives in the imported projects: all ours.
 
 Session 273 (2026-10-24): ctui-daw's notes/vst-replace.md's v2, the Kilohearts
-reader -- ctui-daw's session 66 (2f6b04c). The corpus probed first (scratch):
+reader -- ctui-daw's session 66 (3c02a63). The corpus probed first (scratch):
 every Kilohearts state a zip of state.json, values as strings, the
 module named by its model's `$type` -- top level and snapped in alike,
 so the table keys on that, not the class id; containers' snap-ins whole
@@ -2862,7 +2862,7 @@ corpus: 8760 of 8766 distinct states read, every module known, 6 an
 older binary layout (reported); inside the containers Dynamics leads
 (5390), then Gain, Reverser, Delay. A fuzzer (`khs`: a state, or
 state.json alone past the zip's CRC), make check, the FL corpus under
-ASan. Committed (ctui-daw 2f6b04c). Then v3a (ctui-daw 3bda963) (after a power cut mid-run;
+ASan. Committed (ctui-daw 3c02a63). Then v3a (ctui-daw f6acb2b) (after a power cut mid-run;
 the build trees remade clean): `khs_build.c` makes Disperser, kHs
 Limiter (ours at pre / threshold, Utilities for the rest: the same
 limiting) and kHs Distortion (the saturator's curves) ours, a module
@@ -2876,11 +2876,11 @@ baked into the response. c-µdsp's `udsp_irfb` (fc8d120: H / (1 - gH) over
 one FFT, its rotation from the twiddle table), ctui-daw's convolver given
 feedback and a fade out, Kilohearts' Convolver onto it -- its impulse from
 the user's Kilohearts folder or its state's own sample: 187 of 193 ours,
-the corpus' Metallic slices ringing as resonators (ctui-daw 6c56d97). The screens' convolver
+the corpus' Metallic slices ringing as resonators (ctui-daw 264b5cd). The screens' convolver
 case found picking the Disperser since v1 (fixed).
 
 Session 272 (2026-10-24): ctui-daw's notes/vst-replace.md's v1, the Utility --
-ctui-daw's session 65 (0c5a396). The user's calls first (Ableton's whole set; a
+ctui-daw's session 65 (0c05f78). The user's calls first (Ableton's whole set; a
 Multipass / Snap Heap's unknown module a placeholder inside its rack; a
 Convolver's missing impulse a placeholder, reported). Built:
 `daw.utility` (channels, phase, DC, width / mid-side, mono, bass mono,
@@ -2913,7 +2913,7 @@ plugin when it loads. The master has no lanes in ctui-daw and a rack
 chain's level is no parameter: the main volume and a slot's mix are
 reported, not the defaults first meant. The tension formula and four
 other shapes wait for the VM. 144 + 50 assertions, the corpus under
-ASan, make check, fuzz. ctui-daw 6c5c3b3.
+ASan, make check, fuzz. ctui-daw be13dc8.
 Then fl4a (the user's calls: the big four and the small ones, EQ Eight
 widened to +-18 dB, a band-pass shape, dry / wet racks; the VM as late
 as possible): FL's own effects made ours from their states -- DawVert's
@@ -2923,7 +2923,7 @@ limiter's 1000 = a linear 1.0, Delay 2's 192 a beat) -- Parametric EQ 2,
 Limiter, Reeverb 2, Delay 2, Compressor, Soft Clipper, Balance, Stereo
 Enhancer, their automation onto ours (a Balance's duck onto the track's
 volume). c-µdsp got the band pass. project I' drop within 0.4 dB of FL's
-render a bar (1.4 before). ctui-daw 435b805, c-µdsp 97539b3.
+render a bar (1.4 before). ctui-daw 45f5a9b, c-µdsp 97539b3.
 Then the user's question -- how many third-party plugins the importer
 could replace with ctui-daw's own: the FL 24+ census (OTT, Ozone Imager
 2, LFOTool, Kilohearts' line), Kilohearts' states found to be a zipped
@@ -2951,14 +2951,14 @@ built in ctui-daw: src/import/flp*.c, `ctui-daw import X.flp|X.zip`,
 the browser, 104 assertions, a fuzz harness, tools/flp_census.py.
 project I rendered against FL's own render: 0 ms apart on the intro,
 0.7-1.5 dB a bar with Serum 2 playing its FL patches, the mixer not in
-yet. ctui-daw 5f7c01a. Then fl2 (the user's calls: groups + returns,
+yet. ctui-daw 1ef83e2. Then fl2 (the user's calls: groups + returns,
 one-channel inserts flattened, a slot's mix a rack, the curves
 provisional): an insert's name comes before its event, FL 25 writes a
 channel's insert as event 104 (DawVert sends them all to the master),
 FL 2025's mixer value targets decoded (DawVert's `unknown3`); the
 trees follow FL's routing on the user's projects; the levels can't be
 judged where FL's own or Kilohearts' plugins carry them (placeholders).
-ctui-daw d8a73b8.
+ctui-daw 54129f8.
 
 Session 269 (2026-10-24): ctui-daw's u1e (ctui-daw's notes/daw-threads.md) --
 ctui-daw's session 60. Measured first (`ctui-daw plugins --try` prints
@@ -2971,7 +2971,7 @@ last text meanwhile), a helper 250 ms behind gets no waits until it
 catches up, and a late reply is dropped instead of taken for the next
 request's. A save asks every plugin's state first, then takes each by
 one deadline: ten Surge XTs 13.4 -> 2.7 ms. Tested with a SIGSTOPped
-helper (bridge_test). ctui-daw 356eb62.
+helper (bridge_test). ctui-daw 57cb1a4.
 
 Session 268 (2026-10-24): a code quality pass on ctui-daw before its
 noted items (the user's call: the huge files split, and what ctui-wm
@@ -2994,7 +2994,7 @@ five, arranger.c, fm.c, dawproject.c, chain_view.c, arrange.c into two
 or three each; every screens case "same" (the plugins case, stale since
 d9c, fixed). Not ported: musl-check, deps.py, valgrind. Then, the user's
 call, a formatting-only commit (46 files) and clang-format's check in
-lint. ctui-daw 68e99bc, 18b5185.
+lint. ctui-daw c26ad3e, 25178e5.
 
 Session 267 (2026-10-24): ctui-daw's p5 (ctui-daw's notes/daw-threads.md), fewer
 splits -- ctui-daw's session 58. The render and the engine hand a
@@ -3010,7 +3010,7 @@ frames p99 626 -> 573 us, 30.8 -> 26.4 % of a core; 64 frames p99 310
 -> 286, 44.8 -> 38.4 %; one thread the same; no xruns. Tests in
 midifx_test (the arp regression, every MIDI effect in any blocks, the
 render / engine a process a block). Suites on v3, SAN, TSAN, SSE2,
-clang, boundary, test-pw. ctui-daw 3278964. Then u1 (notes/daw-threads.md):
+clang, boundary, test-pw. ctui-daw 29b57e0. Then u1 (ctui-daw's notes/daw-threads.md):
 measured first -- a plan's rebuild per edit 0.3 ms (kept instances), so
 it stays; the stalls were plugins' loads inside it (Surge XT 148 ms, one
 after another), clip imports (1.8 s for 10 minutes at 44.1 kHz), SFZs,
@@ -3020,7 +3020,7 @@ swap. Built: a loader thread (eventfd into ctui's loop); placeholders
 marked loading that no plan plays, filled in place (pointers kept for
 the undo history), a plugin's helper not waited for (settled from the
 tick: five Surges 395 -> 0.7 ms on the UI thread); the import behind
-(Esc stops it); ctui-daw f74750d. Left: u1e (a plugin's state at a save, its texts), a
+(Esc stops it); ctui-daw 4dc7072. Left: u1e (a plugin's state at a save, its texts), a
 folder's load.
 Session 266 (2026-10-24): ctui-daw's p4 (ctui-daw's notes/daw-threads.md), the
 plugins' round trips overlapped -- ctui-daw's session 57. A task
@@ -3037,7 +3037,7 @@ genproj's house with 43 LSP compressors: offline one thread p50 1210 ->
 one thread p50 519 -> 228, p99 935 -> 494, 8 threads 517 (killed
 before); no xruns, the same bits (bridge_test's overlap: no pool and
 2-8 threads; four 50 ms stalls in 50 ms). `dawbench --plugins`. Suites
-on v3, SAN, TSAN, SSE2, clang, test-pw. ctui-daw f63d633. Next, the
+on v3, SAN, TSAN, SSE2, clang, test-pw. ctui-daw 7cc2e19. Next, the
 user's order: p5, then u1.
 Session 265 (2026-10-24): ctui-daw's p3 (ctui-daw's notes/daw-threads.md), live on
 the pool -- ctui-daw's session 56. Realtime here is rtkit's (RR 20, a
@@ -3053,30 +3053,30 @@ estimate on the pool reads ~2x one thread's), backing off -- and the
 count a project was left on, at its quantum, its hint at load
 (~/.cache/ctui-daw/live/). Tests: the goldens on a live pool with the
 count moving every 3rd cycle, the same samples; threads_test. Suites on
-v3, SAN, TSAN, SSE2, clang, test-pw. ctui-daw 06abab4. Next, the
+v3, SAN, TSAN, SSE2, clang, test-pw. ctui-daw 4af1aaf. Next, the
 user's order: p4, p5, u1.
 Session 264 (2026-10-24): the user's idea -- ctui-daw on several cores,
 by the project's tree (ctui-daw's notes/daw-threads.md: p0-p5, u1, a v2 playing
-ahead). p0 built in ctui-daw (its session 55, 4a77b4d): the plan's
+ahead). p0 built in ctui-daw (its session 55, 544094c): the plan's
 dependencies (`daw_plan_op_deps`), each op timed (`daw_plan_profile_
 hook`), `dawbench --graph` playing the blocks on paper on 2-8 threads.
 genproj's songs: 3.5-4x at most, 8 threads 3.3-3.8x; the returns on
 the critical path (every track's sends, off or not, are waited for --
 not waited for, 4.5-4.8x); a block split at every note event. The
-render hashes unchanged. Committed (ctui-daw 4a77b4d, ctui-wm 07d291f).
+render hashes unchanged. Committed (ctui-daw 544094c, ctui-wm 07d291f).
 Then p1: every buffer its own, still one thread (68 buffers, the bench
 unchanged), the dependencies with write-after-read (p0 had missed a
 rack clearing the buffer it copied out), `daw_plan_shuffle` + `dawbench
 --shuffle` -- any order the dependencies allow gives the same bits
 (test_shuffle, genproj's hashes); what the ops share besides buffers
-listed for p2 (ctui-daw 838eda5).
+listed for p2 (ctui-daw 3e941d7).
 Then p2, the threads (the user's calls: a physical core each, export on
 threads by default, off sends' waits freed now; UI on the realtime
 thread's sibling: no, they share a core): ctui-daw's pool, the plan as
 tasks on it, export / freeze / render on 8 threads -- 3.7x at 256, the
 same bytes; 16 threads a 10 ms worst block (a preempted worker). Found:
 a reopened project renders differently (the modulators seeded by
-process-wide device ids; the user's call). ctui-daw ea3c9d6.
+process-wide device ids; the user's call). ctui-daw 85b7d9b.
 Session 263 (2026-10-24): the user's call on s7's item 1 (EQ Eight
 register-bound on SSE): ctui-daw builds for x86-64-v3 by default, `make
 ARCH=` the SSE2 build (objects in build*-sse2/), the binaries linked
@@ -3100,14 +3100,14 @@ at a time even settled: now whole blocks (and the rack's band split):
 the Disperser 29 -> 19 ms in dubstep, the render hashes unchanged in gcc
 -v3, SSE2 and clang. Gates: c-µdsp `make check`, ctui-daw's suites on
 v3, SAN, TSAN, SSE2, clang against ../c-µdsp. Committed: c-µdsp
-9a0b241 (pushed), ctui-daw 205a2dd.
+9a0b241 (pushed), ctui-daw 450d2fb.
 Then item 3's delay (ctui-daw only): a chunk of up to 256 frames at a
 time instead of a frame -- the glide's times first, the chunk cut to
 the longest start whose times all exceed it, both lines' reads at once,
 the band as one udsp_eq_chain, the pushes written at once. The same
 bits (a new short-time case, 1-4 ms gliding, ping-pong, pinned to the
 frame-at-a-time hash); the delay 69.5 -> 39.7 ms, dubstep 10.7 -> 10.4 %
-of a core. Committed: ctui-daw a335ec6.
+of a core. Committed: ctui-daw baf20c9.
 Then the Saturator (5.6 %, a sample at a time through udsp_shape1):
 c-µdsp's new udsp_shape_mix takes a settled block with the curves in
 lanes (selects of each branch; the soft curve written as one
@@ -3116,7 +3116,7 @@ ctui-daw uses it once the three knobs settle. 56.5 -> 22.4 ms, dubstep
 10.4 -> 10.0 % of a core, the same bits (shape_test against a sample at
 a time, ulp.c's new row, the render hashes at three block sizes in gcc
 -v3, SSE2 and clang). Committed: c-µdsp befa6f2 (pushed), ctui-daw
-ad932a6. The rest of s7 parked for later (notes/self-improving.md "s7,
+ada6af3. The rest of s7 parked for later (notes/self-improving.md "s7,
 for later"): the user has a bigger idea for the next session.
 
 Session 262 (2026-10-24): s7's EQ Eight again (notes/self-improving.md
@@ -3135,7 +3135,7 @@ projects 13.1-13.4 -> 12.9-13.2 % of a core (gcc), 11.5-11.7 ->
 check`, ulp.py's raw hashes = HEAD's in all eleven builds (a new
 `eq_chain` case), ctui-daw's suites on gcc, SAN, TSAN, -v3 and clang,
 render hashes unchanged. Committed: c-µdsp a85bead (pushed), ctui-daw
-53bcfa1.
+b1f9016.
 
 Session 261 (2026-10-24): s7's audio clips (notes/self-improving.md
 "s7, the audio clips' weights"), the same bits. The planned shortcut
@@ -3168,7 +3168,7 @@ three projects 14.4-14.9 -> 13.3-13.8 % of a core (gcc -O2, pinned A/B),
 looked at, left for next session. Gates: c-µdsp `make check`, ulp's
 whole table = HEAD's, a mutation caught by the strengthened fdn case;
 ctui-daw test / SAN / TSAN / -v3 / clang against the checkout.
-Committed: c-µdsp c2c23dd (pushed), ctui-daw 5f94ff8
+Committed: c-µdsp c2c23dd (pushed), ctui-daw 381d15a
 (vendored), here the c-udsp bump after `make check`.
 
 Session 259 (2026-10-24): s7's items 1-3 (notes/self-improving.md "s7,
@@ -3187,7 +3187,7 @@ stage + `udsp_adsr_skip` (env 2), the ZDF's mode hoisted and
 synth 141 -> 132 ms. The three projects 14.5 -> 14.2 % of a core (gcc
 -O2), 12.6 % -v3, 13.7 % clang. Gates: c-µdsp `make check` (lint
 baseline + 5 bit-exact memcmps), ctui-daw test / SAN / TSAN / -v3 /
-clang. Committed: c-µdsp 580763e (pushed), ctui-daw f5d2823
+clang. Committed: c-µdsp 580763e (pushed), ctui-daw f71df87
 (vendored), here the c-udsp bump after `make check`.
 
 Session 258 (2026-10-23): s7's lead 4 (notes/self-improving.md "s7, the
@@ -3204,7 +3204,7 @@ line's four taps a load a lane: the FDN 1.1-1.3x), `udsp_line_reads` /
 123 -> 85, the reverb 140 -> 114; the three projects 16.8 -> 14.5 % of
 a core (gcc -O2), 12.8 % -v3, 13.7 % clang. Dropped: the synth's voices'
 filters in lanes (no faster). Found: clang's renders differ from gcc's,
-at HEAD too. Committed: c-µdsp ee8dca4 (pushed), ctui-daw 12a2382
+at HEAD too. Committed: c-µdsp ee8dca4 (pushed), ctui-daw 349fea9
 (vendored), here the c-udsp bump after `make check`.
 
 Session 257 (2026-10-23): s7's leads in their order (notes/self-improving.md
@@ -3225,13 +3225,13 @@ suite case), and live plans putting effects to sleep under -90 dBFS
 after their tail (a new `idle` slot keeps the chorus's sweep, the FDN's
 modulation -- c-µdsp's `udsp_fdn_idle` -- and the periods in step:
 within -85 dB of the render; 15.8 % of a core). Committed: c-µdsp
-c4bee89 (pushed), ctui-daw e0e42cc, ctui-wm a5caed4. Then a review of
+c4bee89 (pushed), ctui-daw 02a71de, ctui-wm a5caed4. Then a review of
 c4bee89 (the user's, from another Claude) found eq_test's new case
 casting a negative float to unsigned -- `make SAN=1 test` fails on it,
 c-µdsp's `make check` didn't: its sanitizer variants used gcc's
 -fsanitize=undefined, which leaves float-cast-overflow out, and check
 never runs SAN=1. Fixed, and the variants take float-cast-overflow now
-(the old line fails them): c-µdsp 8d6aace (pushed), ctui-daw 3ab934c;
+(the old line fails them): c-µdsp 8d6aace (pushed), ctui-daw a192328;
 here `make check` (it hadn't run for the bump before).
 
 Session 256 (2026-10-23): ctui-daw's engine measured on real-sized
@@ -3270,7 +3270,7 @@ dropped: the convolver's accumulator in registers (slower), the FDN on
 locals. c-µdsp's test-variants directories lost their `=` (the -march
 variants ignored header changes). Later: FM feedback across voices (an
 API taking several operators). Committed: c-µdsp 80fbdd4 (pushed),
-ctui-daw bab60eb, this repo's c-udsp bump. ctui-mus stays on 3fa6e10
+ctui-daw bcfa557, this repo's c-udsp bump. ctui-mus stays on 3fa6e10
 (it uses only the analysis half, which this pass didn't change).
 
 Session 254 (2026-10-23): c-µdsp brought up to this repo's standards,
@@ -3284,7 +3284,7 @@ triaged, none real), a tools/deps.py of its own (the directories'
 layering; src/'s system headers: no allocation, I/O or threads),
 clang-format, ruff, shellcheck, `make check`. The -O2 objects
 disassemble the same as before. Pushed (c-µdsp 2df2832 clang-format,
-69b9ba7 the rest); ctui-daw bumped (2d6bb0e), this repo too
+69b9ba7 the rest); ctui-daw bumped (8ee3f55), this repo too
 (Makefile: src/*/*.c, the viz plugin's, ctui-audio's and wavebench's
 includes). ctui-mus stays on its older pin. Note: c-µdsp's "base/"
 sits beside our src/base/ under the same name; deps.py's shadowing
@@ -3297,16 +3297,16 @@ knob gets `CTUI_LOOK_CTL_MOD_AT`), alt+drag of a route's depth, envelope
 slopes, a rack LFO drawn by points in the synth's LFO editor, the loop
 brace in the project (saved, an undo step), a cut curve's bend fitted.
 Built in ctui-daw (HISTORY.md "Session 49") and ctui; the user tried it,
-committed (ctui 7f068ea pushed, ctui-daw a33b08f).
+committed (ctui 7f068ea pushed, ctui-daw cf02fcf).
 
 Session 252 (2026-10-21): session 251's DAW work committed (ctui-daw
-5efcdba; the user tried it), then its three loose ends, the user's pick:
+22f01c8; the user tried it), then its three loose ends, the user's pick:
 a range's clipboard carries the automation (the ruler's the tempo too,
 meters staying the ruler's), cut and delete clear the lanes there;
 Delete Time, Insert Silence, Cut / Paste / Duplicate Time over every
 track (ctui-daw's src/ui/timeedit.c); the Mixer's faders, pans and sends
 take the wheel only once clicked. Committed once the user tried it
-(ctui-daw ac60d03, HISTORY.md "Session 48").
+(ctui-daw 3eb04ab, HISTORY.md "Session 48").
 
 Session 251 (2026-10-20): DAW refinements, the user's asks. The wheel
 turns only a focused knob (scrolling past a rack no longer turns or
@@ -3314,19 +3314,19 @@ focuses what it passes), a click off the knobs or Esc lets go; a time
 selection in the Arrangement (ctrl+drag on lanes, the ruler for every
 track), its menus (loop, cut, copy, delete, paste; a clip its size on a
 lane) and keys, a range clipboard pasting over as long a span. Built in
-ctui-daw (HISTORY.md "Session 47"; 5efcdba, the user tried it).
+ctui-daw (HISTORY.md "Session 47"; 22f01c8, the user tried it).
 
 Session 250 (2026-10-20): rack modulators. The user picked them over the
 clip generators, Hybrid Reverb and a mouse round, with the recommended
 calls (ctui-daw's notes/daw.md "d13: the calls": on racks, LFO + note envelope +
 random, monophonic, up to eight in a strip, a drag making a route).
-d13a built and committed (ctui-daw 6db146d; nothing on the screen yet,
+d13a built and committed (ctui-daw 0ffc569; nothing on the screen yet,
 the user found everything as before): the engine -- the
 modulators as rack parameters, routes, a 32-frame tick with offsets,
 state kept across rebuilds, saved (ctui-daw's notes/daw.md "d13a built"). Then
-d13b's screen (ctui-daw 264b4ed: "+ Mod", a column per modulator, drag
+d13b's screen (ctui-daw 102b3c6: "+ Mod", a column per modulator, drag
 ✥ onto a knob, the knob's menu for depth; tried and confirmed by the
-user), and the envelopes (ctui-daw d0b22b7: ADSR from the notes a rack
+user), and the envelopes (ctui-daw 9d6d422: ADSR from the notes a rack
 hears, Retrig, an effect rack's notes from a MIDI track): d13 whole.
 
 Session 249 (2026-10-20): d12b and a stretch. The user asked for the
@@ -3334,7 +3334,7 @@ zero-latency head and a stretch like Kilohearts' Convolver's (theirs
 resamples, length and pitch together: d12a's `size` already was that),
 with a separate pitch; their call: `size` renamed `stretch` (25-400 %)
 and `pitch` (+-24 st) keeping the length. Built and committed after the user tried it
-(ctui-daw 9a1f079, c-µdsp 89d148c, pushed): c-µdsp's
+(ctui-daw 26f5384, c-µdsp 89d148c, pushed): c-µdsp's
 direct head (conv.c) and a phase vocoder (stretch.c, its own trig: the
 same bits on every libc); ctui-daw's convolver without latency (64 taps
 direct, partitions of 64, then 512), DAW_SETUP.params sizing an instance
@@ -3345,7 +3345,7 @@ Session 248 (2026-10-20): the convolver. The user's calls (ctui-daw's notes/daw.
 zero-latency head next; mono, stereo, true stereo; the factory IRs
 generated as files in ~/Documents/ctui-daw/Impulses, Serum 2's way,
 the user's own beside them; a Convolver now, Hybrid Reverb later) and
-d12a built and committed after the user tried it (ctui-daw 57c0bed,
+d12a built and committed after the user tried it (ctui-daw 9f2a93c,
 c-µdsp 050c1ef, pushed): c-µdsp's inverse real FFT and partitioned
 convolution (conv.c), ctui-daw's daw.convolver, 17 generated
 responses, the browser and the panel's picture (ctui-daw's notes/daw.md "d12a
@@ -3355,14 +3355,14 @@ user's Kilohearts ones.
 Session 247 (2026-10-20): MIDI effects. The user's calls (ctui-daw's notes/daw.md
 "d11: the calls": all seven of Ableton's, chains first with a MIDI
 Effect Rack later, the clip generators later) and d11a built and
-committed after the user tried it (ctui-daw 910cbdc): a MIDI role in ctui-daw's device
+committed after the user tried it (ctui-daw d0b1d01): a MIDI role in ctui-daw's device
 ABI, the plan's MIDI stage, the Arpeggiator and the six others, the
 picker placing them ahead of the instrument (ctui-daw's notes/daw.md "d11a
 built"). Then d11b, the MIDI Effect Rack, built and committed after the user
-tried it (ctui-daw 6698693; notes/daw.md "d11b built"): d11 whole.
+tried it (ctui-daw 83e4943; ctui-daw's notes/daw.md "d11b built"): d11 whole.
 
 Session 246 (2026-10-20): d10b and d10c committed after the user tried
-them (ctui-daw 11e9849, c-µdsp aa11832 -- not pushed): the Disperser (up
+them (ctui-daw d3999ec, c-µdsp aa11832 -- not pushed): the Disperser (up
 to 128 allpasses: amount, frequency, pinch, spread) and Multiband
 Dynamics (three Linkwitz-Riley bands, down above / up below each, OTT a
 factory preset) over c-µdsp's new crossover, allpass chain and up / down
@@ -3370,7 +3370,7 @@ compressor. ctui-daw's notes/daw.md "d10b-c built".
 Then d10d's calls (ctui-daw's notes/daw.md "d10d: the calls": the split on our
 racks; bands up to five, mid / side, left / right; modulators later)
 and d10d built and committed after the user tried it (ctui-daw
-b85a16e): an Audio Effect Rack's split (notes/daw.md "d10d built").
+837ce57): an Audio Effect Rack's split (ctui-daw's notes/daw.md "d10d built").
 c-µdsp pushed (aa11832 and the three before it).
 
 Beside session 245 (d10a), ctui-top's seams drag (the user: "draggable borders ala
@@ -3386,20 +3386,20 @@ clamps), a `seams` screen case (two drags and a resize, the rest of
 top's screens the same, help's one line longer), make check clean;
 the drawn tier not seen (the hit cells are the same there). docs/top.md.
 
-Later in 244: d9e confirmed and committed (ctui-daw 17efeac); d9f built
+Later in 244: d9e confirmed and committed (ctui-daw 27ad4b6); d9f built
 (ctui-daw's notes/daw.md "d9f built"): flatten and bounce, the file laid out as
 clips on the original clips' ticks; d9 whole. Checked: all suites, SAN,
 TSAN, AVX2, clang; screens: a `bounce` case, `latency` and `freeze` by
-the menu's items. Confirmed by the user, committed (ctui-daw 9ae72f0). Next
+the menu's items. Confirmed by the user, committed (ctui-daw c316e6e). Next
 session: the user's wishlist for d10+.
 
 Later in 244: d9c confirmed by the user and committed (ctui-daw
-f7c3aad); d9d's look talked through (notes/daw.md "d9d: the look":
+9ef3199); d9d's look talked through (ctui-daw's notes/daw.md "d9d: the look":
 Ableton's way, the user's calls; committed fd4cd83); d9e built
 (ctui-daw's notes/daw.md "d9e built"): freeze / unfreeze, the tail setting, the
 lock and the look. Checked: all suites, SAN, TSAN, AVX2, clang; screens:
 a `freeze` case, `latency` by the menu's two items, the rest the same.
-Confirmed by the user, committed (ctui-daw 17efeac).
+Confirmed by the user, committed (ctui-daw 27ad4b6).
 
 Session 244, d9c in ctui-daw (ctui-daw's notes/daw.md "d9c built"): a latency
 changing while it plays is seen on the realtime side and the song built
@@ -3409,7 +3409,7 @@ when monitoring, off by default, in a track header's menu; latencies on
 the devices' panels and the Mixer. Checked: all suites, SAN, TSAN,
 AVX2, clang; screens: a new `latency` case, the others the same (the
 `plugins` case's wait fails on HEAD's build too, as before). Confirmed
-by the user, committed (ctui-daw f7c3aad).
+by the user, committed (ctui-daw 9ef3199).
 
 Session 243, d9's calls, d9a and d9b in ctui-daw: d9 picked (delay
 compensation and a live mixer, over a session view, editing round 3
@@ -3421,13 +3421,13 @@ chain's mixer and sends from off are gains gliding 20 ms, worked out on
 the realtime side, no new song; settled zeros skipped, so every golden
 keeps its bits. Checked: all suites, SAN, TSAN, AVX2, clang, screens
 (all 44 cases the same). Confirmed by the user, committed (ctui-daw
-60a521e).
+e4d63e5).
 Then d9b (ctui-daw's notes/daw.md "d9b built"): delay compensation over the whole
 graph -- a pass delays the earlier path where two meet, delay lines
 kept across edits, the render dropping the latency, the heard playhead,
 the click and takes lined up, lanes read at their target's input.
 Checked: all suites, SAN, TSAN, AVX2, clang, screens (all the same).
-Confirmed by the user, committed (ctui-daw 7ab1f15).
+Confirmed by the user, committed (ctui-daw c0c53f4).
 
 Session 242, tempo automation in ctui-daw (the user's calls, ctui-daw's notes/daw.md
 "Tempo automation": fine exact steps, a global lane, drawn only): a
@@ -3439,7 +3439,7 @@ saved); `.dawproject`'s linear points as ramps; a warped clip's regions
 sized by the segments under it. Checked: all suites, SAN, TSAN, AVX2,
 clang, screens (a `tempo` case; the rest the same but `menus`' new
 item), 4 min of fuzz-dawproject. Confirmed by the user, committed (ctui-daw
-7114793).
+ba27772).
 Session 241, Serum 2: the user installed Xfer's Serum 2 Linux beta;
 its host requirements looked at (ctui-daw's notes/daw.md "Serum 2"): AVX2, glibc
 2.38, X11, zenity there; ctui-daw scanned and played it, but Serum
@@ -3449,9 +3449,9 @@ process, on the context and an editor's frame, served always
 (ctui-daw `src/vst3/runloop.c`; tests: the suites' sine ticks on it, a
 unit test of the loop); the factory's vendor for a class without one.
 Checked: all suites, SAN, TSAN, test-x. The user authorized Serum in
-ctui-daw and played it; committed (ctui-daw 39e6051).
+ctui-daw and played it; committed (ctui-daw f8ec4ce).
 
-Session 240, refinements round 2: **d8d committed (ctui-daw 5408b1d,
+Session 240, refinements round 2: **d8d committed (ctui-daw 3296e8b,
 ctui-wm 1fdda2e): d8 whole**; then the user's round 2 in ctui-daw
 (ctui-daw's notes/daw.md "Refinements, round 2"): right-click menus and double
 clicks (clips, lanes, headers, the Mixer, the ruler, the devices, the
@@ -3463,25 +3463,25 @@ velocity drag. Checked: tempo, arrange, roll, project, dawproject and
 ui suites grown, all suites, SAN, TSAN, clang, AVX2, boundary; a new
 screens case "menus"; the fuzzer found an out-of-range cast in the new
 signature import (fixed, its regression test). The user tried it;
-committed (ctui-daw f9a2bd5).
+committed (ctui-daw fc6b73b).
 
-Session 239, d8d: **d8c committed (ctui-daw a704e17, ctui-wm a42d096);
+Session 239, d8d: **d8c committed (ctui-daw 7622d7d, ctui-wm a42d096);
 d8d** (ctui-daw's notes/daw.md "d8d built"): FM's panel draws the algorithm, the
 waves and envelopes in their groups (a type's pictures); FM's view --
 the algorithm as boxes, an operator picked, its envelope's corners
 dragged, its 64 partials painted. Checked: ui_test 432, all suites,
 SAN, TSAN, clang, screens (only fm differs). The user tried it;
-committed (ctui-daw 5408b1d): d8 whole.
+committed (ctui-daw 3296e8b): d8 whole.
 
 Session 239, d8c: **d8a, d8b committed (c-µdsp 6d4fdbf, ctui-daw
-6fa0c60, ctui-wm 8a75b31); d8c** (notes/daw.md "d8c built"): FM's
+bd08272, ctui-wm 8a75b31); d8c** (ctui-daw's notes/daw.md "d8c built"): FM's
 filter and its envelope, the pitch envelope, a per-voice LFO, an
 eight-row matrix, seven factory presets (the browser's Factory place).
 Checked: fm_test 31 (d8b's hash unchanged, d8c's pinned on gcc / AVX2 /
 clang), all suites, SAN, TSAN, screens. The user tried it; committed
-(ctui-daw a704e17).
+(ctui-daw 7622d7d).
 
-Session 239, d8: **d7c committed (ctui-daw 72010d6, ctui-wm aa1427f):
+Session 239, d8: **d7c committed (ctui-daw e43db40, ctui-wm aa1427f):
 d7 whole; d8's calls** (ctui-daw's notes/daw.md "d8: the calls": the first option
 of each -- Operator's shape, its waves and partials, its envelopes, a
 panel and an FM view); **d8a, d8b** (ctui-daw's notes/daw.md "d8a, d8b built"):
@@ -3489,9 +3489,9 @@ c-µdsp's band-limited tables, FM operator and Operator's envelope;
 ctui-daw's `daw.fm`, four operators through eleven algorithms. Checked:
 c-µdsp's ten builds, fm_test 22 (a hash the same on gcc / AVX2 /
 clang), all suites, SAN, TSAN, screens. The user tried it;
-committed (c-µdsp 6d4fdbf, ctui-daw 6fa0c60).
+committed (c-µdsp 6d4fdbf, ctui-daw bd08272).
 
-Session 238, d7c: **d7b committed (ctui-daw d42ab26, ctui-wm 0ab5213);
+Session 238, d7c: **d7b committed (ctui-daw 75895d5, ctui-wm 0ab5213);
 d7c, `.dawproject` warps** (ctui-daw's notes/daw.md "d7c built"): a `<Warps>` of
 two or more warps a warped clip (its BPM; more: warp markers, at most
 1024 a clip now), a stretch out of range placed unwarped and reported,
@@ -3499,18 +3499,18 @@ the source's algorithm reported when it kept pitch; the fuzzer given
 silent audio files. Checked: dawproject_test 70, clips_test 32, all 31
 suites, SAN, TSAN, AVX2, clang, 4 min of fuzzing; a warped sine
 rendered at the pitches expected. The user tried it; committed
-(ctui-daw 72010d6): d7 whole.
+(ctui-daw e43db40): d7 whole.
 
-Session 238, d7b: **d7a committed (ctui-daw 5188ec7, c-µdsp 05b404f,
+Session 238, d7b: **d7a committed (ctui-daw 0d239ef, c-µdsp 05b404f,
 ctui-wm 0dbf0ea); d7b, warp markers** (ctui-daw's notes/daw.md "d7b built"):
 markers pinning beats of a warped clip to frames of its file, the map
 as stretches (regions per tempo segment and stretch, exact at each
 start), added / dragged / deleted in the clip view, undone, split and
 trimmed along, saved. Checked: clips_test 31, arrange_test 136, all 31
 suites, SAN, TSAN, AVX2, clang, screens. The user tried it; committed
-(ctui-daw d42ab26).
+(ctui-daw 75895d5).
 
-Session 238, d7: **d6e committed (ctui-daw cf7ec6a, ctui-wm 7895108;
+Session 238, d7: **d6e committed (ctui-daw e6534d3, ctui-wm 7895108;
 d6 whole); d7's calls; d7a, warping by a clip's tempo** (ctui-daw's notes/daw.md
 "d7: the calls", "d7a built"): the first option of each (tempo then
 markers, a live varispeed sinc, loops warped by default, `.dawproject`
@@ -3520,18 +3520,18 @@ player's sliding window, the edits through the warp, a loop's BPM
 guessed, the clip view's Warp / BPM. Checked: clips_test 27 (warped,
 streamed, live around a loop: the same bits), all 31 suites, SAN, TSAN,
 AVX2, clang; c-µdsp's tests, variants, ulp. The user tried it;
-committed (c-µdsp 05b404f, not pushed; ctui-daw 5188ec7).
+committed (c-µdsp 05b404f, not pushed; ctui-daw 0d239ef).
 
-Session 238, last: **d6d committed (ctui-daw 39cff16, ctui-wm
+Session 238, last: **d6d committed (ctui-daw c533057, ctui-wm
 c824f68); d6e, live controllers to plugins** (ctui-daw's notes/daw.md "d6e
 built"): IMidiMapping as the type's (`midi_param(t, controller)`), the
 "MIDI CC" stand-ins sent only as live controllers move them, a bend
 centred on a normalized parameter; Surge XT and Dexed map 128 CCs, the
 wheel, bend and pressure. Checked: plugins_test (49), vst3_test (63),
 all 31 suites, SAN, TSAN, clang, test-x, screens. The user tried it;
-committed (ctui-daw cf7ec6a). d6 whole.
+committed (ctui-daw e6534d3). d6 whole.
 
-Session 238, later still: **d6c4 committed (ctui-daw 8d3621a, ctui-wm
+Session 238, later still: **d6c4 committed (ctui-daw 98979f6, ctui-wm
 3ceaced); d6d, the plugins' own editors** (ctui-daw's notes/daw.md "d6d built";
 ctui-daw's HISTORY.md "Session 28, later: d6d"). The user asked whether
 the windows must be X11: VST3 3.8 has a Wayland window type, but Surge,
@@ -3543,9 +3543,9 @@ controller kept up with the DAW's changes, edits back as knob moves
 tools/x-private.sh (headless river + `ctui-wm wm`, else sway) and
 `make test-x`. Surge, Dexed, LSP drawn headless in plugins/river's
 frame; a Dexed click through tools/vptr came back as an edit. The
-user tried it with Surge live; committed (ctui-daw 39cff16).
+user tried it with Surge live; committed (ctui-daw c533057).
 
-Session 238, later: **d6c3 committed (ctui-daw fca507a, ctui-wm
+Session 238, later: **d6c3 committed (ctui-daw db5b2be, ctui-wm
 efed242); d6c4, placeholders played** (ctui-daw's notes/daw.md "d6c4 built";
 ctui-daw's HISTORY.md "Session 28, later"): a `.vstpreset` reader
 (fuzzed), and every placeholder whose VST3 is installed played in
@@ -3554,9 +3554,9 @@ place on open / import / the scan's end (while nothing's edited), its
 played saved `"fresh"`. Checked: plugins_test (41, a real .dawproject
 end to end), all 31 suites, SAN, TSAN, clang, boundary, screens (the
 "plugins" case now runs in HEAD's worktree too), fuzz. The user tried
-it; committed (ctui-daw 8d3621a).
+it; committed (ctui-daw 98979f6).
 
-Session 238 (2026-10-18): **d6c2 committed (ctui-daw 4d5b56c, ctui-wm
+Session 238 (2026-10-18): **d6c2 committed (ctui-daw a72d833, ctui-wm
 ac3b6d6); d6c3, a plugin's state** (ctui-daw's notes/daw.md "d6c3 built";
 ctui-daw's HISTORY.md session 28): states kept from the live instances
 (before a save, a preset, an export, an instance going: undo of a
@@ -3565,9 +3565,9 @@ presets inline, set back on load with the picked knobs; a plugin not
 installed kept as a placeholder with its state; the panel's latency /
 "✕ crashed" / "✕ didn't load", shift+C restarts. Checked: plugins_test
 (29), all 31 suites, SAN, clang, boundary, screens. The user tried it;
-committed (ctui-daw fca507a).
+committed (ctui-daw db5b2be).
 
-Session 237 (2026-10-18): **the LFO editor committed (ctui-daw e481ac1,
+Session 237 (2026-10-18): **the LFO editor committed (ctui-daw 6bfb851,
 ctui-wm 3920e74); d6+'s calls; d6a** (ctui-daw's notes/daw.md "d6+: the calls",
 "d6a built"). The user's calls: the VST3 bridge (d6), then Re-Pitch
 warping (d7), then an FM synth after Operator (d8); plugins isolated, a
@@ -3579,7 +3579,7 @@ loading, an instance made and connected, `scan` as JSON), the suites'
 VST3 in C, scans run as children with a silence timeout and cached,
 `ctui-daw plugins`. All four installed bundles scan. Checked: vst3_test
 (60), all suites, SAN, TSAN, clang, boundary. The user tried it;
-committed (ctui-daw 4031bc6).
+committed (ctui-daw fb68f0e).
 Then d6b (ctui-daw's HISTORY.md session 25; ctui-daw's notes/daw.md "d6b
 built"): the bridge -- run-time device types, a helper per instance on a
 shared block and a control socket, the synchronous handoff with a live
@@ -3587,7 +3587,7 @@ deadline, crashes / hangs / kills, state, values read back as a plugin
 loads (the scan's defaults silenced Surge and Dexed; JUCE's 2080 MIDI CC
 stand-ins hidden), `ctui-daw plugins --try`. Checked: bridge_test (36),
 vst3_test (63), all suites, SAN, TSAN, clang, AVX2. The user tried it;
-committed (ctui-daw 36fd404).
+committed (ctui-daw d05631b).
 Then d6c's calls (ctui-daw's notes/daw.md "d6c: the calls": Ableton's Configure
 plus a list; the cache now, the rest behind; a Plugins place by vendor;
 `.dawproject`'s VST3s loaded) and d6c1 (ctui-daw's notes/daw.md "d6c1 built";
@@ -3596,16 +3596,16 @@ start, scanned behind, the browser's Plugins place, put on a track and
 adopted (their own values, never the scan's), the bridge in the engine,
 export and CLI. Checked: plugins_test (9), ui_test (389), all 31 suites,
 SAN, TSAN, clang, AVX2; screens as HEAD's but the new "plugins". The
-user tried it; committed (ctui-daw be80913).
+user tried it; committed (ctui-daw 6c3abc4).
 Then d6c2 (ctui-daw's notes/daw.md "d6c2 built"; ctui-daw's HISTORY.md session 27):
 a plugin's panel -- Configure's picked knobs, the list (`c`: units,
 search, pick, values), the plugin's own text both ways. Checked: ui_test
 (402), bridge_test (38), all suites, SAN, TSAN, clang, AVX2; screens as
 HEAD's but "plugins". The user tried it; committed
-(ctui-daw 4d5b56c).
+(ctui-daw a72d833).
 
 Session 236, later (2026-10-17): **round 1 committed (ctui 9e50359
-pushed, ctui-daw 05334c7, ctui-wm 327eb9f); the LFO editor** (the user's
+pushed, ctui-daw baf0b7d, ctui-wm 327eb9f); the LFO editor** (the user's
 four calls asked first: ctui-daw's notes/daw.md "Refinements, round 1"). In
 ../ctui-daw (its HISTORY.md session 23): a "custom" LFO shape drawn by
 32 points an LFO (appended parameters off the knob grid, evaluated
@@ -3613,7 +3613,7 @@ without libm), edited in the part under the Arrangement as an
 automation lane is (a click on the LFO's view or `e`). Checked:
 synth_test (a drawn square the list's bit for bit), ui_test, a screens
 case "lfo", SAN, TSAN, AVX2, clang. The user tried it; committed
-(ctui-daw e481ac1).
+(ctui-daw 6bfb851).
 
 Session 236 (2026-10-17): **refinements before d6, round 1** (the
 user's; ctui-daw's notes/daw.md "Refinements, round 1": their four calls asked
@@ -3629,11 +3629,11 @@ unset without a pixel size). Checked: synth_test (new targets, the hash
 unchanged), ui_test, ctui's look_test, a screens case "modulation",
 screens vs HEAD, the ring seen in kitty headless, SAN, TSAN, AVX2,
 clang, compat_mus. The user tried it; committed (ctui 9e50359 pushed,
-ctui-daw 05334c7).
+ctui-daw baf0b7d).
 
-Session 235, d5d (2026-10-17): **d5c3-4 committed (ctui-daw 5a697b7,
+Session 235, d5d (2026-10-17): **d5c3-4 committed (ctui-daw 5859e41,
 ctui-wm 83c7a4f); d5d, export**. In ../ctui-daw (its HISTORY.md session
-21; the user tried it: ctui-daw 0080293) and ../c-µdsp (dither.h,
+21; the user tried it: ctui-daw 23a6f34) and ../c-µdsp (dither.h,
 b8a261e, unpushed): stems in one render (an op beside each track's meter),
 render ranges, 24-bit and FLAC writing, io/export.c (steps, two passes
 when normalizing, the sinc streamed for another rate, TPDF dither),
@@ -3643,9 +3643,9 @@ and LUFS measured back, rates, ranges), plan_test, c-µdsp's dither
 test, a screens case "export", ffmpeg's ebur128 agreeing; SAN, TSAN,
 boundary. d5 is whole.
 
-Session 235, d5c3-4 (2026-10-17): **d5c1-2 committed (ctui-daw ea4a7a0,
+Session 235, d5c3-4 (2026-10-17): **d5c1-2 committed (ctui-daw d77d028,
 ctui-wm c00b95b); d5c3-4**. In ../ctui-daw (its HISTORY.md session 20;
-the user tried it: ctui-daw 5a697b7): Automation Arm, moves recorded
+the user tried it: ctui-daw 5859e41): Automation Arm, moves recorded
 into lanes as Ableton's touch (a stretch replacing what was there, the
 lane back to its old line after, thinned, one undo a gesture),
 MIDI-learned controllers recorded too, automation alone with nothing
@@ -3655,7 +3655,7 @@ minutes of fuzz-dawproject, SAN, TSAN, boundary; recording tried in
 kitty headless. d5c is whole.
 
 Session 235, later still (2026-10-17): **d5b committed (ctui-daw
-b71c83e, ctui-wm 6efc62b); d5c1-2, automation**. d5c split into d5c1-4
+e089500, ctui-wm 6efc62b); d5c1-2, automation**. d5c split into d5c1-4
 (ctui-daw's notes/daw.md "d5c: the steps"). In ../ctui-daw (its HISTORY.md session
 19; the user tried it, committed): lanes on a track (a
 device's parameter or its mixer's; points 0..1 of the travel, curved
@@ -3670,9 +3670,9 @@ the others identical to HEAD but the help popup, SAN, TSAN, boundary;
 drawn in kitty headless.
 
 Session 235, later (2026-10-17): **d5a committed (ctui 09de9c7 pushed,
-ctui-daw ccdc41a, ctui-wm 95e3b5f); d5b, returns and sends**. In
+ctui-daw e6ccbf3, ctui-wm 95e3b5f); d5b, returns and sends**. In
 ../ctui-daw (its HISTORY.md session 18; ctui-daw's notes/daw.md "d5b built"; the
-user tried it: ctui-daw b71c83e): return tracks after every other,
+user tried it: ctui-daw e089500): return tracks after every other,
 twelve sends a mixer (a fixed array), pre / post per return, sends
 summed into a buffer per return as the plan builds each track (post:
 the fader's gains times the send's, gliding), `daw_engine_send`; a drum
@@ -3689,7 +3689,7 @@ four calls asked (ctui-daw's notes/daw.md "d5: the calls"; the first option of
 each: a Mixer view of its own, Ableton's returns with pre / post sends,
 Ableton's envelopes, Ableton's export with stems), d5 split d5a-d5d.
 d5a in ../ctui-daw (its HISTORY.md session 17; ctui-daw's notes/daw.md "d5a
-built"; the user tried it: ctui-daw ccdc41a): the plan's track and
+built"; the user tried it: ctui-daw e6ccbf3): the plan's track and
 master gains live (gain slots the ops read, gliding 20 ms when
 `daw_engine_mixer` moves them; goldens' bits kept), ui/mixer.c's
 strips (order, folding, scroll, parts, hits, the held peak), the
@@ -3706,7 +3706,7 @@ sway (screenshots). Against the checkout: ctui-wm builds warning-free,
 warnings, 60 suites, screens identical).
 
 Session 234 (2026-10-17): **DAW d4c committed; d4d, take lanes**. The
-user tried d4c: ctui-daw 18dbf3a, ctui-wm 3f1cb32. d4d in ../ctui-daw
+user tried d4c: ctui-daw f06f847, ctui-wm 3f1cb32. d4d in ../ctui-daw
 (its HISTORY.md session 16; ctui-daw's notes/daw.md "d4d built"; not committed,
 the user tries it first): a take lane is a track held in its owner's
 `takes` (an undo step of its own, saved under the track; never in a
@@ -3719,7 +3719,7 @@ to the byte), a screens case "takes" (identical over three runs; the
 other cases identical to HEAD), SAN, TSAN, boundary clean. d4 is whole.
 
 Session 233 (2026-10-17): **DAW d4b committed; d4c, MIDI recording**.
-The user tried d4b: ctui-daw 3a84cb2, ctui-wm 33479d3. d4c in
+The user tried d4b: ctui-daw 7e8ef94, ctui-wm 33479d3. d4c in
 ../ctui-daw (its HISTORY.md session 15; ctui-daw's notes/daw.md "d4c built"; not
 committed, the user tries it first): the capture got a list of notes
 (ons and offs in ticks; a take may have no audio lanes), the engine
@@ -3739,7 +3739,7 @@ input: identical over three runs; the others differ only by the MIDI
 tracks' second row), plain, SAN, TSAN, test-pw, boundary clean.
 
 Session 232 (2026-10-17): **DAW d4a committed; d4b, audio recording**.
-The user tried d4a: ctui-daw 81b61a5, ctui-wm fc2114a. d4b in
+The user tried d4a: ctui-daw 52d3195, ctui-wm fc2114a. d4b in
 ../ctui-daw (its HISTORY.md session 14; ctui-daw's notes/daw.md "d4b built"; not
 committed, the user tries it first): engine/capture.h, the protocol
 (a lane per armed track: its slots and a 5.5 s ring; marks placing the
@@ -3788,7 +3788,7 @@ row); plain, SAN, TSAN, boundary clean.
 
 Session 230 (2026-10-17): **DAW d3d committed; d3e, `.dawproject`
 import**. The user confirmed d3d: c-µdsp b71792d (the sinc; local,
-not pushed), ctui-daw f97d367, ctui-wm 0e33cbb. d3e's recon:
+not pushed), ctui-daw b4a95ad, ctui-wm 0e33cbb. d3e's recon:
 flp2bitwig's DawVert run on the user's riddim project in
 a scratch dir (what a converted FL project holds, and DawVert's faults:
 the tempo written 120 for 135, a signature over 0, a playStart of -9831
@@ -3829,8 +3829,8 @@ on a letter the shifted key isn't taken. Checked live (kitty in a
 headless sway, `kitten @ send-key`), the user confirmed it; ctui-daw
 plain/SAN/TSAN suites, its screens case on kitty's form (dumps the
 same), compat_mus identical. Only ctui-daw turns key events on, so
-ctui-wm's own pointer stays. Committed: ctui-daw 7217913 (d3a-d3c),
-1e7cba0 (the bump); c-µdsp 73a35cd pushed.
+ctui-wm's own pointer stays. Committed: ctui-daw 5db6106 (d3a-d3c),
+c823cd2 (the bump); c-µdsp 73a35cd pushed.
 Then **DAW d3d, audio clips** (ctui-daw's notes/daw.md "d3d built"; ctui-daw's
 HISTORY.md session 11), on the user's calls asked first (all five the
 recommended option): c-µdsp's src/sinc.c (a windowed-sinc resampler,
@@ -3902,7 +3902,7 @@ grouping a device into a rack; the screen's keys (`g`, `1`-`8`, `l`,
 on the way (UBSan). tests/control_test.c (27), preset_test.c (19),
 ui_test (153); every suite under SAN, TSAN, AVX2 and clang; the screen
 through ctui's C harness. Committed on the user's word: ctui-daw
-65ccf75 (MIDI learn not yet played from their keyboard); c-µdsp
+0e962e7 (MIDI learn not yet played from their keyboard); c-µdsp
 untouched (73a35cd still unpushed). Next session: d3.
 
 Session 225 (2026-10-16): **DAW d2f, the effects and sidechains**
@@ -3918,7 +3918,7 @@ their devices; the screen adding (`a`), removing (`x`) and keying (`k`,
 `K`) effects. tests/fx_test.c (43), plan_test and ui_test cases; every
 suite under SAN, TSAN, AVX2 and clang; the screen through ctui's C
 harness. Tried by the user ("confirmed working") and committed:
-c-µdsp 73a35cd (not pushed), ctui-daw 467f985. Next session: d2g
+c-µdsp 73a35cd (not pushed), ctui-daw 7e39498. Next session: d2g
 (macros, presets, MIDI learn).
 
 Session 224 (2026-10-16): **ctui-daw's keys' help** (ctui-daw's
@@ -3929,7 +3929,7 @@ ctui-daw's src/ui/help.c (headless, in ui_test: the lines, the split
 evening the columns, the box, the scroll) and screen.c's drawing; the
 bottom row down to "? help". ctui-mus's modal stays its own (its menu
 proxy, keymap and look frame; promoting it waits for a third app).
-Checked through ctui's C harness. Committed (ctui-daw 30aa990, ctui-wm
+Checked through ctui's C harness. Committed (ctui-daw a0ff094, ctui-wm
 93f2f1f). Then **DAW d2e, the sampler and the drum rack** (ctui-daw's notes/daw.md
 "d2e planned" with the user's calls -- SFZ and folders, streaming now,
 ctui-mus's decoders, a browser -- and "d2e built"; ctui-daw's
@@ -3942,7 +3942,7 @@ disk (slots and rings, DAW_SETUP.host, the device's fini; streamed
 renders the same bits as whole), the drum rack (play notes, chokes),
 the browser pane with previews and the pad grid. 16 suites under SAN,
 TSAN, AVX2, clang. Tried by the user ("confirmed working") and
-committed: c-µdsp a1951ac (pushed), ctui-daw aeab024. The user's
+committed: c-µdsp a1951ac (pushed), ctui-daw 9bcb41e. The user's
 calls for d2f taken down (ctui-daw's notes/daw.md "d2e built"). Next session:
 d2f, the effects (ctui-daw's PLAN.md has the brief).
 
@@ -3965,13 +3965,13 @@ and the mod wheel through the engine under rt_guard); every suite under
 SAN, TSAN, AVX2, clang. 16 voices with FM: ~1 % of a core. The screen
 seen through ctui's C harness (text). The user played it ("a lot of fun
 with the classic dual sine FM sound") and said commit: c-µdsp d1140c3
-(not pushed), ctui-daw d5e0099 (vendor/c-µdsp bumped, built and tested
+(not pushed), ctui-daw 2863b7c (vendor/c-µdsp bumped, built and tested
 from the pin), these docs. Next noted: a help menu ala ctui-mus.
 
 Session 222 (2026-10-16): the last batch committed on the user's word
 (c-µdsp 3fa6e10: the SVF and r128 two channels at a time; ctui-wm
 b7cc46e), then pushed and bumped: c-µdsp pushed (4 commits), its
-consumers on 3fa6e10 -- ctui-daw d4741a9, ctui-mus 01d9292 (pushed),
+consumers on 3fa6e10 -- ctui-daw 384e527, ctui-mus 01d9292 (pushed),
 ctui-wm 12a945b (c-udsp; viz_test and the suites clean). Then **DAW
 d2b, the screen** (ctui-daw's notes/daw.md "d2b built", ctui-daw's HISTORY.md
 session 3). In ../ctui: `CTUI_LOOK_CTL_KNOB` (the user's pick of three:
@@ -3993,7 +3993,7 @@ sustain, MIDI 1.0 and UMP; tests/midi_test.c, live_test.c, a private
 PipeWire case with a keyboard of the test's own (`make test-pw`, under
 ASan and TSan too). The user confirmed it and said commit and push:
 ctui 6794322 (KNOB, fader) and 4d89722 (key events), pushed; ctui-daw
-a7c95ab (d2b + d2c, vendor/ctui bumped; no remote); here the ctui
+d2a6cd4 (d2b + d2c, vendor/ctui bumped; no remote); here the ctui
 pointer, tools/vkbd and these docs. d2d (the synth) in a fresh session.
 
 Session 221 (2026-10-15): **s4, c-µdsp's ULP checker and sweeps**
@@ -4190,7 +4190,7 @@ ctui-daw the Linux version and µOS's DAW's study; the DSP blocks in
 c-µdsp; the order as written. Built: c-µdsp's synthesis half (427f161,
 not pushed: µOS's oscillators, sampler voice, ramp, SVF, delay, soft
 clip, gain / pan, exact pitch; vectorised, benched: oscillators 2.5-5.7x
-with AVX2) and `~/Projects/ctui-daw` (024e284, local: the model, the
+with AVX2) and `~/Projects/ctui-daw` (22eaaa3, local: the model, the
 device ABI, the plan, exact tempo, the offline render, `.utrk` import,
 `ctui-daw render / tree`). The first golden -- µOS's fixture songs
 against its independent numpy reference -- matched all 276000 samples
