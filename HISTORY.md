@@ -1914,6 +1914,17 @@ Estimate: a session each.
 
 ## Session log
 
+Session 320 (2026-11-07, ctui-daw session 115): **ctui-daw's automation
+curves: tension handles and types** (daily use, the user's modwheel basses).
+Each segment a shape beside its tension: Single curve (as before), Exponential,
+Double curve, Hold, Stairs, Smooth stairs, Pulse, Wave (the last four's tension
+a count); a point `[tick, value, curve, "shape"]` in the file, old readers
+unharmed. FL's pseudo-point: a ring on each segment's line, dragged (following
+the pointer either way), double clicked back to none, right clicked (or the
+line) for the type menu; shift+J cycles. Stretches and time edits carry the
+shape. Its tests, the screens case, the lanes seen as pixels. ctui-daw's
+HISTORY.md has the details.
+
 Session 319 (2026-11-04, ctui-daw session 114): **ctui-daw's beta items
 6-9**. The review's Tier 3: CI with Arch, Fedora 44, the SSE2 build, docs,
 an install and the tarball (tried in docker: green), an ASan job; the CLI's
