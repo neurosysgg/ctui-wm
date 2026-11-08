@@ -297,9 +297,25 @@ the run times went: files 27 -> 6 s, settings 29 -> 9, top 16 -> 9,
 web 17 -> 9, vms 27 -> 19, git 12 -> 8 (fixtures and startup are most
 of what's left).
 
+**Busy everywhere, the startup QUIETs** (later still): ctui-git reports
+its git / gh children (the log's paused one doesn't count: it waits on
+us) and a README's fetch. ctui-mail reports its sessions: a `busy` flag
+under each session's lock, set by `ask()` and cleared only when the
+thread idles with nothing queued, so its background folder counts are
+covered too, plus the UI's own queue of answers not yet taken. Then
+every QUIET straight after an `UNTIL` / `GONE` became an `NIDLE`
+(mail's SETTLED too). QUIETs 133 -> 29: after resizes (the pty's
+news, so `ui/idle` can be stale then) and in the cases kept on the pty.
+That turned up a **ctui bug**: vms' resize case lost its redraw.
+ctui-vms got the resize right after it published idle, between its
+input loop's look at the resize flag and `select()`, and a SIGWINCH
+there woke nothing. ctui fe8ca80 adds a self-pipe; its test raises the
+signal from inside the wait hook (it failed 3 of 3 without the fix).
+The full screens, kitty ones too, are the same against HEAD except git
+and mail (HEAD's side caught mid-work) and top's live disk usage.
+
 **Left**:
 - the other apps' widgets named (only ctui-files names its own yet);
-- the startup QUIETs, once every app reports busy (git and mail don't);
 - on HEAD's side screens.py runs the checkout's cases, so the commit
   that converts a case or adds a busy hook shows it once as a
   difference (HEAD's binaries caught mid-work).

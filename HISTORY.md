@@ -1970,6 +1970,16 @@ runs in its terminal and blocks its loop. QUIETs 450 -> 133. Screens
 against HEAD: files 27 -> 6 s, settings 29 -> 9, top 16 -> 9, web
 17 -> 9; the cases with a busy hook differ once, HEAD's binaries caught
 mid-work. `make check` clean.
+Then busy in ctui-git (its children, a README's fetch) and ctui-mail (a
+flag per session under its lock, set by ask(), cleared when the thread
+idles with nothing queued; the UI's queue of answers too). The QUIETs
+after an UNTIL / GONE became NIDLEs: 133 -> 29. That found a ctui bug:
+a SIGWINCH between the input loop's flag check and select() woke
+nothing (vms' resize case lost its redraw). ctui fe8ca80's self-pipe
+fixed it, with a test raising the signal from the wait hook (failed 3
+of 3 before). compat_mus clean, `make check` clean, the full screens
+(kitty ones too) the same against HEAD but git and mail (HEAD caught
+mid-work) and top's live disk usage.
 
 Session 322 (2026-11-07): **control nodes' n3, ctui-wm's tree**
 (notes/nodes.md "n3"; docs/services.md "nodes"). `src/super/super_nodes.c`:

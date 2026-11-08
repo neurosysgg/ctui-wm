@@ -342,9 +342,9 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 ## Next
 
 - **UI control over nodes** (session 323; notes/ui-nodes.md): u0-u3 built
-  (ctui 0dec102), u4's cases converted (QUIETs 450 -> 133; ctui 7db6cc0's
-  `ui/busy`). Next: the other apps' widgets named, busy in git and mail,
-  then the startup QUIETs. Live use later.
+  (ctui 0dec102), u4's cases converted, every app reporting busy (QUIETs
+  450 -> 29; ctui 7db6cc0's `ui/busy`, fe8ca80's SIGWINCH self-pipe).
+  Next: the other apps' widgets named. Live use later.
 - **ctui-daw's offline render past its longest chain** (session 317;
   ctui-daw's notes/daw-threads.md "o"): measured, the screen's export on a thread
   built. Next: o0, the pipelined schedule on paper in
@@ -2378,8 +2378,7 @@ Also:
   posted events, deferred answers, `node/ui.h`, the harness as the
   daemon, widgets' nodes; ctui-wm's apps publishing, files' `nav`
   converted, ~1.33 s -> ~0.05 s, a `widgets` case; ctui 0dec102). Left:
-  - u4: name the other apps' widgets; busy in ctui-git and ctui-mail,
-    then their startup QUIETs too (133 left of 450).
+  - u4: name the other apps' widgets (only ctui-files' are).
   - live use by hand (the user's "later").
 
 - QuickJS-ng split and rebuilt as R&D (session 199,

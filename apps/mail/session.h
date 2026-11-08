@@ -139,6 +139,7 @@ typedef struct {
   pthread_mutex_t lock;
   CTUI_WM_MAIL_REQ *head, *tail;
   int quit;
+  int busy; /* asked, or working (connecting, counts): until it idles */
   int wake[2];
 } CTUI_WM_MAIL_SESSION;
 
@@ -148,6 +149,10 @@ int ctui_wm_mail_session_init(CTUI_WM_MAIL_SESSION *s);
  * a failure) queued: 0, or -1 without memory */
 int ctui_wm_mail_session_ask(CTUI_WM_MAIL_SESSION *s,
                              const CTUI_WM_MAIL_REQ *r);
+/* 1 while something is asked or being done (connecting, folders' counts
+ * in the background), 0 once the thread waits with nothing to do: what a
+ * test waits out (the reader's ui/busy) */
+int ctui_wm_mail_session_busy(CTUI_WM_MAIL_SESSION *s);
 /* the queue emptied (what's asked no longer matters: another folder) */
 void ctui_wm_mail_session_forget(CTUI_WM_MAIL_SESSION *s);
 /* the thread told to stop (join it after) */

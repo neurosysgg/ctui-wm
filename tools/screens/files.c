@@ -7,7 +7,7 @@
 #define K(lit) CTUI_HS_KEYS(lit)
 
 static const CTUI_HARNESS_STEP start_[] = {
-    CTUI_HS_UNTIL("12 items"), CTUI_HS_QUIET, CTUI_HS_DUMP, CTUI_HS_END};
+    CTUI_HS_UNTIL("12 items"), CTUI_HS_NIDLE, CTUI_HS_DUMP, CTUI_HS_END};
 
 /* through the app's nodes (notes/ui-nodes.md): each write is answered
  * once its frame is drawn, so no QUIET between them */
@@ -35,7 +35,7 @@ static const CTUI_HARNESS_STEP nav_[] = {
 
 static const CTUI_HARNESS_STEP marks_[] = {
     CTUI_HS_UNTIL("12 items"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down down down down down down down enter"),
     CTUI_HS_NKEY("space space"),
     CTUI_HS_NIDLE,
@@ -50,7 +50,7 @@ static const CTUI_HARNESS_STEP marks_[] = {
 
 static const CTUI_HARNESS_STEP ops_[] = {
     CTUI_HS_UNTIL("12 items"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down down down down down down down enter"),
     CTUI_HS_NKEY("down down down y"),
     CTUI_HS_NIDLE,
@@ -78,7 +78,7 @@ static const CTUI_HARNESS_STEP ops_[] = {
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP tabs_[] = {CTUI_HS_UNTIL("12 items"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY("ctrl+t"),
                                           CTUI_HS_NKEY("down enter"),
                                           CTUI_HS_NIDLE,
@@ -93,7 +93,7 @@ static const CTUI_HARNESS_STEP tabs_[] = {CTUI_HS_UNTIL("12 items"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP goto_[] = {CTUI_HS_UNTIL("12 items"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY(":"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
@@ -104,7 +104,7 @@ static const CTUI_HARNESS_STEP goto_[] = {CTUI_HS_UNTIL("12 items"),
 
 static const CTUI_HARNESS_STEP preview_[] = {
     CTUI_HS_UNTIL("12 items"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down down down down down down down down down enter"),
     CTUI_HS_NKEY("down down"),
     CTUI_HS_NIDLE,
@@ -125,7 +125,7 @@ static const CTUI_HARNESS_STEP preview_[] = {
 
 static const CTUI_HARNESS_STEP archive_[] = {
     CTUI_HS_UNTIL("12 items"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down down down down down down down down down down"),
     CTUI_HS_NKEY("enter"),
     CTUI_HS_NIDLE,
@@ -144,7 +144,7 @@ static const CTUI_HARNESS_STEP archive_[] = {
 
 static const CTUI_HARNESS_STEP search_[] = {
     CTUI_HS_UNTIL("12 items"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("/"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
@@ -166,7 +166,7 @@ static const CTUI_HARNESS_STEP search_[] = {
 
 static const CTUI_HARNESS_STEP form_[] = {
     CTUI_HS_UNTIL("12 items"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("F"),
     CTUI_HS_NKEY("down right right right right"),
     CTUI_HS_NIDLE,
@@ -196,7 +196,7 @@ static const CTUI_HARNESS_STEP form_[] = {
 
 static const CTUI_HARNESS_STEP complete_[] = {
     CTUI_HS_UNTIL("12 items"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("/ e x t : p n g space b i"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
@@ -216,7 +216,7 @@ static const CTUI_HARNESS_STEP complete_[] = {
 
 static const CTUI_HARNESS_STEP tags_[] = {
     CTUI_HS_UNTIL("12 items"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down down down down down down down enter"),
     CTUI_HS_NKEY("down down t"),
     CTUI_HS_NIDLE,
@@ -237,7 +237,7 @@ static const CTUI_HARNESS_STEP tags_[] = {
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP resize_[] = {CTUI_HS_UNTIL("12 items"),
-                                            CTUI_HS_QUIET,
+                                            CTUI_HS_NIDLE,
                                             CTUI_HS_RESIZE(24, 60),
                                             CTUI_HS_QUIET,
                                             CTUI_HS_DUMP,
@@ -247,7 +247,7 @@ static const CTUI_HARNESS_STEP resize_[] = {CTUI_HS_UNTIL("12 items"),
                                             CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP mouse_[] = {CTUI_HS_UNTIL("12 items"),
-                                           CTUI_HS_QUIET,
+                                           CTUI_HS_NIDLE,
                                            CTUI_HS_NMOUSE("click 39 5"),
                                            CTUI_HS_NIDLE,
                                            CTUI_HS_DUMP,

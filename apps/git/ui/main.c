@@ -145,6 +145,30 @@ static void ui_init(GIT_UI *ui) {
   ctui_wm_git_mem_init(ui);
 }
 
+/* a git or gh child running (the log's paused one waits for us, not the
+ * other way round), a README being fetched: ui/busy */
+static int git_busy(void *user) {
+  GIT_UI *ui = user;
+  const CTUI_WM_GIT_JOB *jobs[] = {
+      &ui->cv_job,      &ui->st_job,        &ui->dv_job,
+      &ui->op_job,      &ui->br_job,        &ui->bs_job,
+      &ui->gh_job,      &ui->ghb.tree_job,  &ui->ghb.file_job,
+      &ui->ghb.dir_job, &ui->mem.clone_job, &ui->mem.keep_job};
+  for (size_t i = 0; i < sizeof jobs / sizeof *jobs; i++) {
+    if (jobs[i]->pid > 0) {
+      return 1;
+    }
+  }
+  for (int i = 0; i < GIT_LOADERS; i++) {
+    if (ui->loaders[i].job.pid > 0) {
+      return 1;
+    }
+  }
+  long long got, total;
+  return (ui->log_job.pid > 0 && !ui->log_paused) ||
+         ctui_wm_webview_loading(&ui->web.wv, &got, &total) > 0;
+}
+
 int main(int argc, char **argv) {
   static GIT_UI state;
   GIT_UI *ui = &state;
@@ -213,6 +237,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->header_w);
+  ctui_ui_busy(ui->sh.ui, git_busy, ui);
   ctui_wm_git_web_start(ui, cols, rows, &ui->status_w);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->header_w,
                       ctui_wm_git_on_key);

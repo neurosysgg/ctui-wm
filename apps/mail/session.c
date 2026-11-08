@@ -38,6 +38,7 @@ int ctui_wm_mail_session_init(CTUI_WM_MAIL_SESSION *s) {
   }
   s->head = s->tail = NULL;
   s->quit = 0;
+  s->busy = 1; /* connecting first */
   if (pipe2(s->wake, O_CLOEXEC | O_NONBLOCK) != 0) {
     return -1;
   }
@@ -72,9 +73,17 @@ int ctui_wm_mail_session_ask(CTUI_WM_MAIL_SESSION *s,
     s->head = q;
   }
   s->tail = q;
+  s->busy = 1;
   pthread_mutex_unlock(&s->lock);
   poke(s);
   return 0;
+}
+
+int ctui_wm_mail_session_busy(CTUI_WM_MAIL_SESSION *s) {
+  pthread_mutex_lock(&s->lock);
+  int busy = s->busy;
+  pthread_mutex_unlock(&s->lock);
+  return busy;
 }
 
 void ctui_wm_mail_session_forget(CTUI_WM_MAIL_SESSION *s) {
@@ -891,6 +900,13 @@ void *ctui_wm_mail_session_run(void *arg) {
       status_next(&w);
       continue;
     }
+    /* nothing asked meanwhile: what it was doing is done (its events
+     * queued already) */
+    pthread_mutex_lock(&w.s->lock);
+    if (!w.s->head) {
+      w.s->busy = 0;
+    }
+    pthread_mutex_unlock(&w.s->lock);
     wait_idle(&w);
   }
   if (w.c.conn) {

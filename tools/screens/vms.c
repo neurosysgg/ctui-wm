@@ -7,12 +7,12 @@
 #define K(lit) CTUI_HS_KEYS(lit)
 
 static const CTUI_HARNESS_STEP start_[] = {
-    CTUI_HS_UNTIL("1 VM"), CTUI_HS_UNTIL("Net       in"), CTUI_HS_QUIET,
+    CTUI_HS_UNTIL("1 VM"), CTUI_HS_UNTIL("Net       in"), CTUI_HS_NIDLE,
     CTUI_HS_DUMP, CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP pages_[] = {
     CTUI_HS_UNTIL("1 VM"), CTUI_HS_UNTIL("Net       in"),
-    CTUI_HS_QUIET,         CTUI_HS_NKEY("tab"),
+    CTUI_HS_NIDLE,         CTUI_HS_NKEY("tab"),
     CTUI_HS_NIDLE,         CTUI_HS_DUMP,
     CTUI_HS_NKEY("down"),  CTUI_HS_NIDLE,
     CTUI_HS_DUMP,          CTUI_HS_NKEY("tab"),
@@ -22,7 +22,7 @@ static const CTUI_HARNESS_STEP pages_[] = {
 
 static const CTUI_HARNESS_STEP menu_[] = {CTUI_HS_UNTIL("1 VM"),
                                           CTUI_HS_UNTIL("Net       in"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY("m"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
@@ -36,7 +36,7 @@ static const CTUI_HARNESS_STEP menu_[] = {CTUI_HS_UNTIL("1 VM"),
 
 static const CTUI_HARNESS_STEP snaps_[] = {
     CTUI_HS_UNTIL("1 VM"), CTUI_HS_UNTIL("Net       in"),
-    CTUI_HS_QUIET,         CTUI_HS_NKEY("n"),
+    CTUI_HS_NIDLE,         CTUI_HS_NKEY("n"),
     CTUI_HS_NIDLE,         CTUI_HS_DUMP,
     CTUI_HS_NKEY("esc"),   CTUI_HS_NKEY("t"),
     CTUI_HS_NIDLE,         CTUI_HS_DUMP,
@@ -45,7 +45,7 @@ static const CTUI_HARNESS_STEP snaps_[] = {
 
 static const CTUI_HARNESS_STEP new_[] = {
     CTUI_HS_UNTIL("1 VM"), CTUI_HS_UNTIL("Net       in"),
-    CTUI_HS_QUIET,         CTUI_HS_NKEY("c"),
+    CTUI_HS_NIDLE,         CTUI_HS_NKEY("c"),
     CTUI_HS_NIDLE,         CTUI_HS_DUMP,
     CTUI_HS_NKEY("a b"),   CTUI_HS_NKEY("tab"),
     CTUI_HS_NIDLE,         CTUI_HS_DUMP,
@@ -54,7 +54,7 @@ static const CTUI_HARNESS_STEP new_[] = {
 
 static const CTUI_HARNESS_STEP acts_[] = {CTUI_HS_UNTIL("1 VM"),
                                           CTUI_HS_UNTIL("Net       in"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY("p"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
@@ -74,7 +74,7 @@ static const CTUI_HARNESS_STEP acts_[] = {CTUI_HS_UNTIL("1 VM"),
 
 static const CTUI_HARNESS_STEP objects_[] = {CTUI_HS_UNTIL("1 VM"),
                                              CTUI_HS_UNTIL("Net       in"),
-                                             CTUI_HS_QUIET,
+                                             CTUI_HS_NIDLE,
                                              CTUI_HS_NKEY("tab"),
                                              CTUI_HS_NKEY("m"),
                                              CTUI_HS_NIDLE,
@@ -98,7 +98,7 @@ static const CTUI_HARNESS_STEP objects_[] = {CTUI_HS_UNTIL("1 VM"),
 
 static const CTUI_HARNESS_STEP resize_[] = {CTUI_HS_UNTIL("1 VM"),
                                             CTUI_HS_UNTIL("Net       in"),
-                                            CTUI_HS_QUIET,
+                                            CTUI_HS_NIDLE,
                                             CTUI_HS_RESIZE(20, 70),
                                             CTUI_HS_QUIET,
                                             CTUI_HS_DUMP,

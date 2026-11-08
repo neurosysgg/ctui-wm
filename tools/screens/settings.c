@@ -5,12 +5,12 @@
 #define K(lit) CTUI_HS_KEYS(lit)
 
 static const CTUI_HARNESS_STEP start_[] = {
-    CTUI_HS_UNTIL("keymap and key repeat"), CTUI_HS_QUIET, CTUI_HS_DUMP,
+    CTUI_HS_UNTIL("keymap and key repeat"), CTUI_HS_NIDLE, CTUI_HS_DUMP,
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP pages_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
@@ -68,7 +68,7 @@ static const CTUI_HARNESS_STEP pages_[] = {
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP kbd_[] = {CTUI_HS_UNTIL("keymap and key repeat"),
-                                         CTUI_HS_QUIET,
+                                         CTUI_HS_NIDLE,
                                          CTUI_HS_NKEY("enter"),
                                          CTUI_HS_NIDLE,
                                          CTUI_HS_DUMP,
@@ -77,7 +77,7 @@ static const CTUI_HARNESS_STEP kbd_[] = {CTUI_HS_UNTIL("keymap and key repeat"),
                                          CTUI_HS_DUMP,
                                          CTUI_HS_NKEY("up up up enter"),
                                          CTUI_HS_UNTIL("Saved;"),
-                                         CTUI_HS_QUIET,
+                                         CTUI_HS_NIDLE,
                                          CTUI_HS_NIDLE,
                                          CTUI_HS_DUMP,
                                          CTUI_HS_NKEY("d e"),
@@ -91,7 +91,7 @@ static const CTUI_HARNESS_STEP kbd_[] = {CTUI_HS_UNTIL("keymap and key repeat"),
 
 static const CTUI_HARNESS_STEP dropdown_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down down down down down down down down enter"),
     CTUI_HS_NKEY("space"),
     CTUI_HS_NIDLE,
@@ -107,7 +107,7 @@ static const CTUI_HARNESS_STEP dropdown_[] = {
 
 static const CTUI_HARNESS_STEP zones_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY(
         "down down down down down down down down down down down enter"),
     CTUI_HS_NKEY("enter"),
@@ -140,7 +140,7 @@ static const CTUI_HARNESS_STEP zones_[] = {
 
 static const CTUI_HARNESS_STEP zlevels_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY(
         "down down down down down down down down down down down enter"),
     CTUI_HS_NKEY("esc"),
@@ -159,7 +159,7 @@ static const CTUI_HARNESS_STEP zlevels_[] = {
 
 static const CTUI_HARNESS_STEP keys_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY(
         "down down down down down down down down down down down down enter"),
     CTUI_HS_NIDLE,
@@ -179,7 +179,7 @@ static const CTUI_HARNESS_STEP keys_[] = {
 
 static const CTUI_HARNESS_STEP rules_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY(
         "down down down down down down down down down down down down down enter"),
     CTUI_HS_NIDLE,
@@ -196,7 +196,7 @@ static const CTUI_HARNESS_STEP rules_[] = {
 
 static const CTUI_HARNESS_STEP live_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down down down down down enter"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
@@ -207,7 +207,7 @@ static const CTUI_HARNESS_STEP live_[] = {
 
 static const CTUI_HARNESS_STEP displays_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down down down down enter"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
@@ -215,7 +215,7 @@ static const CTUI_HARNESS_STEP displays_[] = {
 
 static const CTUI_HARNESS_STEP services_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down down down down down down down down down down enter"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
@@ -228,14 +228,14 @@ static const CTUI_HARNESS_STEP services_[] = {
     CTUI_HS_DUMP,
     CTUI_HS_NKEY("esc"),
     CTUI_HS_UNTIL("Saved;"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP system_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY(
         "down down down down down down down down down down down down down down down down down down enter"),
     CTUI_HS_NIDLE,
@@ -254,7 +254,7 @@ static const CTUI_HARNESS_STEP system_[] = {
 
 static const CTUI_HARNESS_STEP look_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("down down down down down down down down enter"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
@@ -263,7 +263,7 @@ static const CTUI_HARNESS_STEP look_[] = {
     CTUI_HS_DUMP,
     CTUI_HS_NKEY("down right"),
     CTUI_HS_UNTIL("Saved;"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
     CTUI_HS_END};

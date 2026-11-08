@@ -5,23 +5,23 @@
 #define K(lit) CTUI_HS_KEYS(lit)
 
 static const CTUI_HARNESS_STEP home_[] = {
-    CTUI_HS_UNTIL("the web the way it was"), CTUI_HS_QUIET, CTUI_HS_DUMP,
+    CTUI_HS_UNTIL("the web the way it was"), CTUI_HS_NIDLE, CTUI_HS_DUMP,
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP page_[] = {CTUI_HS_UNTIL("Test home"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
                                           CTUI_HS_NKEY("tab tab"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
                                           CTUI_HS_NKEY("enter"),
                                           CTUI_HS_UNTIL("Back to home"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
                                           CTUI_HS_NKEY("backspace"),
                                           CTUI_HS_UNTIL("A paragraph with"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
                                           CTUI_HS_NKEY("r"),
@@ -30,7 +30,7 @@ static const CTUI_HARNESS_STEP page_[] = {CTUI_HS_UNTIL("Test home"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP addr_[] = {CTUI_HS_UNTIL("Test home"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY("ctrl+l"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
@@ -43,7 +43,7 @@ static const CTUI_HARNESS_STEP addr_[] = {CTUI_HS_UNTIL("Test home"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP menus_[] = {CTUI_HS_UNTIL("Test home"),
-                                           CTUI_HS_QUIET,
+                                           CTUI_HS_NIDLE,
                                            CTUI_HS_NKEY("F10"),
                                            CTUI_HS_NIDLE,
                                            CTUI_HS_DUMP,
@@ -60,7 +60,7 @@ static const CTUI_HARNESS_STEP menus_[] = {CTUI_HS_UNTIL("Test home"),
                                            CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP tabs_[] = {CTUI_HS_UNTIL("Test home"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           K("\x1b"
                                             "[116;5u"),
                                           CTUI_HS_QUIET,
@@ -78,7 +78,7 @@ static const CTUI_HARNESS_STEP tabs_[] = {CTUI_HS_UNTIL("Test home"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP insp_[] = {CTUI_HS_UNTIL("Test home"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY("t"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
@@ -104,7 +104,7 @@ static const CTUI_HARNESS_STEP insp_[] = {CTUI_HS_UNTIL("Test home"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP form_[] = {CTUI_HS_UNTIL("A form"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY("tab"),
                                           CTUI_HS_NKEY("x y"),
                                           CTUI_HS_NIDLE,
@@ -115,7 +115,7 @@ static const CTUI_HARNESS_STEP form_[] = {CTUI_HS_UNTIL("A form"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP script_[] = {CTUI_HS_UNTIL("scripts: 1 run"),
-                                            CTUI_HS_QUIET,
+                                            CTUI_HS_NIDLE,
                                             CTUI_HS_DUMP,
                                             CTUI_HS_NKEY("t 4"),
                                             CTUI_HS_NIDLE,
@@ -126,7 +126,7 @@ static const CTUI_HARNESS_STEP script_[] = {CTUI_HS_UNTIL("scripts: 1 run"),
                                             CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP sites_[] = {CTUI_HS_UNTIL("Test home"),
-                                           CTUI_HS_QUIET,
+                                           CTUI_HS_NIDLE,
                                            CTUI_HS_NKEY("S"),
                                            CTUI_HS_NIDLE,
                                            CTUI_HS_DUMP,
@@ -145,7 +145,7 @@ static const CTUI_HARNESS_STEP sites_[] = {CTUI_HS_UNTIL("Test home"),
 static const CTUI_HARNESS_STEP frames_[] = {
     CTUI_HS_UNTIL("Page two"),
     CTUI_HS_UNTIL("\xe2\x94\x82Test home"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
     CTUI_HS_NKEY("w"),
     CTUI_HS_NIDLE,
@@ -156,7 +156,7 @@ static const CTUI_HARNESS_STEP frames_[] = {
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP resize_[] = {CTUI_HS_UNTIL("Test home"),
-                                            CTUI_HS_QUIET,
+                                            CTUI_HS_NIDLE,
                                             CTUI_HS_RESIZE(24, 70),
                                             CTUI_HS_QUIET,
                                             CTUI_HS_DUMP,

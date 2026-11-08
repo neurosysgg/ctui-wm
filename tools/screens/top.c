@@ -5,10 +5,10 @@
 #define K(lit) CTUI_HS_KEYS(lit)
 
 static const CTUI_HARNESS_STEP start_[] = {
-    CTUI_HS_UNTIL("1-5 boxes"), CTUI_HS_QUIET, CTUI_HS_DUMP, CTUI_HS_END};
+    CTUI_HS_UNTIL("1-5 boxes"), CTUI_HS_NIDLE, CTUI_HS_DUMP, CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP nav_[] = {CTUI_HS_UNTIL("1-5 boxes"),
-                                         CTUI_HS_QUIET,
+                                         CTUI_HS_NIDLE,
                                          CTUI_HS_NKEY("5"),
                                          CTUI_HS_NKEY("down down"),
                                          CTUI_HS_NIDLE,
@@ -28,7 +28,7 @@ static const CTUI_HARNESS_STEP nav_[] = {CTUI_HS_UNTIL("1-5 boxes"),
                                          CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP filter_[] = {CTUI_HS_UNTIL("1-5 boxes"),
-                                            CTUI_HS_QUIET,
+                                            CTUI_HS_NIDLE,
                                             CTUI_HS_NKEY("5 /"),
                                             CTUI_HS_NKEY("k i t"),
                                             CTUI_HS_NIDLE,
@@ -43,7 +43,7 @@ static const CTUI_HARNESS_STEP filter_[] = {CTUI_HS_UNTIL("1-5 boxes"),
                                             CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP boxes_[] = {CTUI_HS_UNTIL("1-5 boxes"),
-                                           CTUI_HS_QUIET,
+                                           CTUI_HS_NIDLE,
                                            CTUI_HS_NKEY("5"),
                                            CTUI_HS_NIDLE,
                                            CTUI_HS_DUMP,
@@ -62,7 +62,7 @@ static const CTUI_HARNESS_STEP boxes_[] = {CTUI_HS_UNTIL("1-5 boxes"),
                                            CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP help_[] = {CTUI_HS_UNTIL("1-5 boxes"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY("5 ?"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
@@ -72,7 +72,7 @@ static const CTUI_HARNESS_STEP help_[] = {CTUI_HS_UNTIL("1-5 boxes"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP menu_[] = {CTUI_HS_UNTIL("1-5 boxes"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY("5 down m"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
@@ -82,7 +82,7 @@ static const CTUI_HARNESS_STEP menu_[] = {CTUI_HS_UNTIL("1-5 boxes"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP props_[] = {CTUI_HS_UNTIL("1-5 boxes"),
-                                           CTUI_HS_QUIET,
+                                           CTUI_HS_NIDLE,
                                            CTUI_HS_NKEY("5 down enter"),
                                            CTUI_HS_NIDLE,
                                            CTUI_HS_DUMP,
@@ -98,7 +98,7 @@ static const CTUI_HARNESS_STEP props_[] = {CTUI_HS_UNTIL("1-5 boxes"),
                                            CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP resize_[] = {CTUI_HS_UNTIL("1-5 boxes"),
-                                            CTUI_HS_QUIET,
+                                            CTUI_HS_NIDLE,
                                             CTUI_HS_NKEY("5"),
                                             CTUI_HS_RESIZE(30, 90),
                                             CTUI_HS_QUIET,
@@ -111,7 +111,7 @@ static const CTUI_HARNESS_STEP resize_[] = {CTUI_HS_UNTIL("1-5 boxes"),
                                             CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP speed_[] = {CTUI_HS_UNTIL("1-5 boxes"),
-                                           CTUI_HS_QUIET,
+                                           CTUI_HS_NIDLE,
                                            CTUI_HS_NKEY("5 +"),
                                            CTUI_HS_NIDLE,
                                            CTUI_HS_DUMP,
@@ -123,7 +123,7 @@ static const CTUI_HARNESS_STEP speed_[] = {CTUI_HS_UNTIL("1-5 boxes"),
 /* the seams dragged with the mouse: the left side | the processes 20
  * columns right, the band 5 rows down; then a resize keeps the proportions */
 static const CTUI_HARNESS_STEP seams_[] = {CTUI_HS_UNTIL("1-5 boxes"),
-                                           CTUI_HS_QUIET,
+                                           CTUI_HS_NIDLE,
                                            K("5"),
                                            K("\x1b[<0;51;20M"),
                                            K("\x1b[<32;61;20M"),

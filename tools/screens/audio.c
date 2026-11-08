@@ -4,11 +4,11 @@
 #define K(lit) CTUI_HS_KEYS(lit)
 
 static const CTUI_HARNESS_STEP start_[] = {
-    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_QUIET, CTUI_HS_DUMP, CTUI_HS_END};
+    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_NIDLE, CTUI_HS_DUMP, CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP nav_[] = {
     CTUI_HS_UNTIL("48 kHz"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("right right right"),
     CTUI_HS_NKEY("shift+right shift+right shift+right shift+right"),
     CTUI_HS_NIDLE,
@@ -32,7 +32,7 @@ static const CTUI_HARNESS_STEP nav_[] = {
 
 static const CTUI_HARNESS_STEP edit_[] = {
     CTUI_HS_UNTIL("48 kHz"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("shift+right shift+right shift+right shift+right shift+right"),
     CTUI_HS_NKEY("ctrl+x"),
     CTUI_HS_NIDLE,
@@ -50,7 +50,7 @@ static const CTUI_HARNESS_STEP edit_[] = {
 
 static const CTUI_HARNESS_STEP gain_[] = {
     CTUI_HS_UNTIL("48 kHz"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("g"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
@@ -66,18 +66,18 @@ static const CTUI_HARNESS_STEP gain_[] = {
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP keys_[] = {
-    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_QUIET, CTUI_HS_NKEY("?"),
+    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_NIDLE, CTUI_HS_NKEY("?"),
     CTUI_HS_NIDLE,           CTUI_HS_DUMP,  CTUI_HS_NKEY("esc"),
     CTUI_HS_NIDLE,           CTUI_HS_DUMP,  CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP play_[] = {
-    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_QUIET, CTUI_HS_NKEY("space"),
+    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_NIDLE, CTUI_HS_NKEY("space"),
     CTUI_HS_NIDLE,           CTUI_HS_DUMP,  CTUI_HS_NKEY("r"),
     CTUI_HS_NIDLE,           CTUI_HS_DUMP,  CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP quit_[] = {
     CTUI_HS_UNTIL("48 kHz"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("shift+right shift+right shift+right delete"),
     CTUI_HS_NKEY("q"),
     CTUI_HS_NIDLE,
@@ -90,7 +90,7 @@ static const CTUI_HARNESS_STEP quit_[] = {
 /* the file chooser runs in this terminal, ctui-audio waiting for it:
  * its loop doesn't answer meanwhile, so keys go through the pty */
 static const CTUI_HARNESS_STEP save_[] = {CTUI_HS_UNTIL("48 kHz"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           K("\x13"
                                             ""),
                                           CTUI_HS_QUIET,
@@ -101,11 +101,11 @@ static const CTUI_HARNESS_STEP save_[] = {CTUI_HS_UNTIL("48 kHz"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP resize_[] = {
-    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_QUIET, CTUI_HS_RESIZE(30, 90),
+    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_NIDLE, CTUI_HS_RESIZE(30, 90),
     CTUI_HS_QUIET,           CTUI_HS_DUMP,  CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP mouse_[] = {CTUI_HS_UNTIL("48 kHz"),
-                                           CTUI_HS_QUIET,
+                                           CTUI_HS_NIDLE,
                                            K("\x1b"
                                              "[<0;20;8M"),
                                            K("\x1b"

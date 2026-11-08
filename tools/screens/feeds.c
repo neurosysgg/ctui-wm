@@ -4,10 +4,10 @@
 #define K(lit) CTUI_HS_KEYS(lit)
 
 static const CTUI_HARNESS_STEP start_[] = {
-    CTUI_HS_UNTIL("13 items"), CTUI_HS_QUIET, CTUI_HS_DUMP, CTUI_HS_END};
+    CTUI_HS_UNTIL("13 items"), CTUI_HS_NIDLE, CTUI_HS_DUMP, CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP open_[] = {CTUI_HS_UNTIL("13 items"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY("down down enter"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
@@ -23,7 +23,7 @@ static const CTUI_HARNESS_STEP open_[] = {CTUI_HS_UNTIL("13 items"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP side_[] = {CTUI_HS_UNTIL("13 items"),
-                                          CTUI_HS_QUIET,
+                                          CTUI_HS_NIDLE,
                                           CTUI_HS_NKEY("tab"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
@@ -39,7 +39,7 @@ static const CTUI_HARNESS_STEP side_[] = {CTUI_HS_UNTIL("13 items"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP filter_[] = {CTUI_HS_UNTIL("13 items"),
-                                            CTUI_HS_QUIET,
+                                            CTUI_HS_NIDLE,
                                             CTUI_HS_NKEY("/"),
                                             CTUI_HS_NIDLE,
                                             CTUI_HS_DUMP,
@@ -52,7 +52,7 @@ static const CTUI_HARNESS_STEP filter_[] = {CTUI_HS_UNTIL("13 items"),
                                             CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP add_[] = {CTUI_HS_UNTIL("13 items"),
-                                         CTUI_HS_QUIET,
+                                         CTUI_HS_NIDLE,
                                          CTUI_HS_NKEY("a"),
                                          CTUI_HS_NIDLE,
                                          CTUI_HS_DUMP,
@@ -63,7 +63,7 @@ static const CTUI_HARNESS_STEP add_[] = {CTUI_HS_UNTIL("13 items"),
 
 static const CTUI_HARNESS_STEP feedops_[] = {
     CTUI_HS_UNTIL("13 items"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("h"),
     CTUI_HS_NKEY("down"),
     CTUI_HS_NKEY("down"),
@@ -92,7 +92,7 @@ static const CTUI_HARNESS_STEP feedops_[] = {
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP marks_[] = {CTUI_HS_UNTIL("13 items"),
-                                           CTUI_HS_QUIET,
+                                           CTUI_HS_NIDLE,
                                            CTUI_HS_NKEY("s down m down s"),
                                            CTUI_HS_NIDLE,
                                            CTUI_HS_DUMP,
@@ -103,7 +103,7 @@ static const CTUI_HARNESS_STEP marks_[] = {CTUI_HS_UNTIL("13 items"),
 
 static const CTUI_HARNESS_STEP services_[] = {
     CTUI_HS_UNTIL("13 items"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NKEY("tab down down down down down down down down enter"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
@@ -116,7 +116,7 @@ static const CTUI_HARNESS_STEP services_[] = {
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP mouse_[] = {CTUI_HS_UNTIL("13 items"),
-                                           CTUI_HS_QUIET,
+                                           CTUI_HS_NIDLE,
                                            CTUI_HS_NMOUSE("click 4 4"),
                                            CTUI_HS_NIDLE,
                                            CTUI_HS_DUMP,
@@ -132,7 +132,7 @@ static const CTUI_HARNESS_STEP mouse_[] = {CTUI_HS_UNTIL("13 items"),
                                            CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP resize_[] = {CTUI_HS_UNTIL("13 items"),
-                                            CTUI_HS_QUIET,
+                                            CTUI_HS_NIDLE,
                                             CTUI_HS_RESIZE(30, 90),
                                             CTUI_HS_QUIET,
                                             CTUI_HS_DUMP,

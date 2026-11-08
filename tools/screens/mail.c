@@ -13,7 +13,7 @@
       CTUI_HS_UNTIL("Junk             1"), SETTLED
 #define SETTLED                                                                \
   CTUI_HS_GONE("updating"), CTUI_HS_GONE("opening"), CTUI_HS_GONE("reading"),  \
-      CTUI_HS_GONE("                          \xe2\x80\xa6"), CTUI_HS_QUIET
+      CTUI_HS_GONE("                          \xe2\x80\xa6"), CTUI_HS_NIDLE
 
 static const CTUI_HARNESS_STEP start_[] = {READY, CTUI_HS_DUMP, CTUI_HS_END};
 
@@ -104,7 +104,7 @@ static const CTUI_HARNESS_STEP compose_[] = {
     READY,
     CTUI_HS_NKEY("c"),
     CTUI_HS_UNTIL("New mail"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
     CTUI_HS_NKEY("b o b @ x . t e s t enter enter enter H i enter T e x t"),
@@ -124,7 +124,7 @@ static const CTUI_HARNESS_STEP reply_[] = {
     SETTLED,
     CTUI_HS_NKEY("r"),
     CTUI_HS_UNTIL("Mail \xe2\x80\xba Reply"),
-    CTUI_HS_QUIET,
+    CTUI_HS_NIDLE,
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
     CTUI_HS_NKEY("esc"),

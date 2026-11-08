@@ -143,7 +143,7 @@ echo 7 > $U/w/files/selected            # set it (this one is writable)
 |---|---|
 | `frame` | frames drawn |
 | `idle` | 1: nothing due within 50 ms at the loop's last wait, and the app not busy |
-| `busy` | the app's work where its loop can't see it: ctui-files' search or copy, ctui-feeds' page fetch, ctui-vms' libvirt jobs |
+| `busy` | the app's work where its loop can't see it: ctui-files' search or copy, ctui-feeds' page fetch, ctui-vms' libvirt jobs, ctui-git's git children, ctui-mail's sessions |
 | `size` | `ROWSxCOLS` |
 | `screen/NNN` | row NNN's text, trailing blanks dropped |
 | `input/key` | keys, space-separated: `ctrl+f`, `shift+tab`, `pgdn`, `F5`, `é` |

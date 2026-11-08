@@ -1044,6 +1044,26 @@ static void ui_init(MAIL_UI *ui, CTUI_WM_APPSHELL *sh) {
   ui->sent_pipe[0] = ui->sent_pipe[1] = -1;
 }
 
+/* a session's answer awaited (connecting, a folder opening or syncing, a
+ * search, a message's body, an attachment): ui/busy */
+static int reader_busy(void *user) {
+  MAIL_UI *ui = user;
+  if (ui->waiting_note || ui->opening || ui->syncing || ui->busy ||
+      ui->body_loading || ui->att_op.active) {
+    return 1;
+  }
+  for (int i = 0; i < ui->nacc; i++) {
+    if (ui->acc[i].started && ctui_wm_mail_session_busy(&ui->acc[i].s)) {
+      return 1;
+    }
+  }
+  /* answers taken from the sessions, not yet on the loop */
+  pthread_mutex_lock(&ui->evlock);
+  int queued = ui->nevq;
+  pthread_mutex_unlock(&ui->evlock);
+  return queued > 0;
+}
+
 int ctui_wm_mail_ui_reader(CTUI_WM_APPSHELL *sh, const char *profile_arg) {
   static MAIL_UI state;
   MAIL_UI *ui = &state;
@@ -1142,6 +1162,7 @@ int ctui_wm_mail_ui_reader(CTUI_WM_APPSHELL *sh, const char *profile_arg) {
     return 1;
   }
   ctui_wm_appshell_setup(ui->sh, &ui->app, &ui->header_w);
+  ctui_ui_busy(ui->sh->ui, reader_busy, ui);
   ctui_wm_mail_web_start(ui, cols, rows);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->header_w,
                       ctui_wm_mail_rd_on_key);
