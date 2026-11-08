@@ -438,10 +438,35 @@ writes escapes by hand (the same bytes, pinned in json_test). `on_wait`
 ctui-top's screens identical. ctui-daw's frames after its v0.1, as
 planned.
 
+**Built, session 326** (ctui's PROGRESS.md has the API):
+- **Tables by column**: `columns` (the titles), `cells/COL` (the cursor
+  row's cell per column, named by title like a form's fields), `view/N`
+  (the rows on screen, cells joined by tabs) and, on a table named
+  `CTUI_UI_RDWR`, `find` ("COL=TEXT" selects the first such row, through
+  `changed()`). Not `row/N/COL` for every row: only the rows on screen
+  are asked of `cell()`, so a big table costs what drawing it does, and
+  `find` reaches the rest when written. Measured under callgrind on
+  ctui-files' screens with a new case, `many` (many/'s 2000 files, driven
+  by `find`): `ctui_ui_widgets_sync` 2.47M -> 1.79M instructions on `nav`
+  once `view/N` grew and shrank at its tail instead of being republished
+  whole -- about one table render (2.04M); two finds over 2000 rows
+  2.16M. Left there: it's opt-in (tests).
+- **Writable dialogs and forms**: a dialog's `entry` and `press` (a
+  button by label), a form's `fields/LABEL` and `press`, typed as keys
+  (posted like `input/key`'s), since the apps act on `ctui_form_key()`'s
+  and `ctui_dialog_key()`'s results -- state set directly would go unseen
+  (settings saves on the key's result). Writable whatever the naming
+  flags, as input is. The keys go where the app sends them, which no
+  widget can know: settings' page forms are drawn while the sidebar has
+  the keys. So the answer checks, after the keys' frame: a value that
+  doesn't read back, or nothing drawn, is EIO; a form under an open
+  dialog is EBUSY up front (ui_test caught the dialog's Enter picking
+  Cancel). An unnamed dialog closed by its press is freed in that frame:
+  its answer is the normal one (a press: fine), not ECANCELED. Screens:
+  settings' `typed` (the keyboard page's sliders, refusals), files' `many`
+  renaming through `dialog/0`'s `entry` and `press`.
+
 **Left**:
-- a table's cells by column (`row/N/COL`?), measured on a big table
-  first; writable dialogs / forms (a field written, a button pressed by
-  name) -- input by keys covers them meanwhile.
 - the nodes fuzzer under `-fork` (fuzz.py's default): libFuzzer's fork
   driver (clang 23.1.4) segfaults in `secondsSinceProcessStartUp` after
   ~10-25 s, its jobs having ended normally; on HEAD's binary too, and

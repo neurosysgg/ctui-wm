@@ -283,6 +283,30 @@ static const CTUI_HARNESS_STEP widgets_[] = {
     CTUI_HS_NEQ("ui/w/files/selected_text", " a1.txt"), CTUI_HS_DUMP,
     CTUI_HS_NLIST("ui/w/filter"), CTUI_HS_END};
 
+/* a big table by column (ui/w/NAME/cells, view, find): many/'s 2000
+ * files, the rows on screen only */
+static const CTUI_HARNESS_STEP many_[] = {
+    CTUI_HS_UNTIL("12 items"), CTUI_HS_NIDLE,
+    CTUI_HS_NEQ("ui/w/files/columns", "Name|Size|Modified"),
+    CTUI_HS_NWRITE("ui/w/files/find", "name= many/"),
+    CTUI_HS_NEQ("ui/w/files/cells/name", " many/"), CTUI_HS_NKEY("enter"),
+    CTUI_HS_NWAIT("ui/w/files/rows", "2000"), CTUI_HS_NIDLE,
+    CTUI_HS_NEQ("ui/w/files/cells/name", " file-0000.txt"),
+    CTUI_HS_NEQ("ui/w/files/cells/size", "2 B"), CTUI_HS_NKEY("pgdn pgdn pgdn"),
+    CTUI_HS_DUMP, CTUI_HS_NLIST("ui/w/files/view"),
+    CTUI_HS_NWRITE("ui/w/files/find", "name= file-1500.txt"),
+    CTUI_HS_NEQ("ui/w/files/selected", "1500"),
+    CTUI_HS_NEQ("ui/w/files/cells/size", "5 B"), CTUI_HS_DUMP,
+    CTUI_HS_NREFUSED("ui/w/files/find", "name= nothing.txt", ENOENT),
+    CTUI_HS_NREFUSED("ui/w/files/find", "nothing", EINVAL),
+    /* a dialog nobody named, typed into: its line, then a button */
+    CTUI_HS_NKEY("r"), CTUI_HS_NLIST("ui/w/dialog"),
+    CTUI_HS_NWRITE("ui/w/dialog/0/entry", "renamed.txt"), CTUI_HS_DUMP,
+    CTUI_HS_NREFUSED("ui/w/dialog/0/press", "Nope", ENOENT),
+    CTUI_HS_NWRITE("ui/w/dialog/0/press", "Rename"),
+    CTUI_HS_NWAIT("ui/w/files/cells/name", " renamed.txt"), CTUI_HS_NIDLE,
+    CTUI_HS_DUMP, CTUI_HS_END};
+
 static const SCREENS_CASE cases[] = {{"start", start_, 30, 110, NULL},
                                      {"widgets", widgets_, 30, 110, NULL},
                                      {"nav", nav_, 30, 110, NULL},
@@ -298,6 +322,7 @@ static const SCREENS_CASE cases[] = {{"start", start_, 30, 110, NULL},
                                      {"tags", tags_, 30, 110, NULL},
                                      {"resize", resize_, 30, 110, NULL},
                                      {"mouse", mouse_, 30, 110, NULL},
+                                     {"many", many_, 30, 110, NULL},
                                      {0}};
 
 static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {

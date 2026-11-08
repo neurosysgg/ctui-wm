@@ -137,6 +137,8 @@ echo a1 > $U/input/text
 echo 'click 30 4' > $U/input/mouse      # or: click w/files 0 3
 cat $U/w/files/selected_text            # the file table's current row
 echo 7 > $U/w/files/selected            # set it (this one is writable)
+cat $U/w/files/cells/size               # that row's Size column
+echo 'name= many/' > $U/w/files/find    # select the row whose Name is that
 ```
 
 | node | what |
@@ -150,16 +152,21 @@ echo 7 > $U/w/files/selected            # set it (this one is writable)
 | `input/text` | text typed character by character |
 | `input/mouse` | `[ctrl+]click COL ROW [BUTTON]`, `press`, `release`, `move`, `drag C1 R1 C2 R2`, `scroll up\|down COL ROW`; `click w/NAME [C R]` aims at a widget |
 | `input/focus` | 0 / 1: the terminal's focus lost / back |
-| `w/NAME/...` | a widget the app named, found where it's drawn: `shown` (1 while on screen), `rect`; an entry's `text` and `cursor`; a table's or list's `rows`, `selected`, `selected_text`, `top`; tabs' `selected` and `label`; a dialog's `title`, `text`, `buttons` (`Rename\|Cancel`), `focus` (the focused button), `progress`, `entry`; a form's `focus` and `fields/LABEL` (`fields/repeat_rate`); a menu's `items`, `focus`, `depth` |
+| `w/NAME/...` | a widget the app named, found where it's drawn: `shown` (1 while on screen), `rect`; an entry's `text` and `cursor`; a table's or list's `rows`, `selected`, `selected_text`, `top`; a table's `columns` (`Name\|Size\|Modified`), `cells/COL` (the cursor row's cell per column, by title), `view/N` (the Nth row on screen, cells tab-separated) and, writable, `find` (`COL=TEXT`: the first such row selected, ENOENT none); tabs' `selected` and `label`; a dialog's `title`, `text`, `buttons` (`Rename\|Cancel`), `focus` (the focused button), `progress`, `entry`, `press`; a form's `focus`, `fields/LABEL` (`fields/repeat_rate`) and `press`; a menu's `items`, `focus`, `depth` |
 | `w/KIND/N/...` | the widgets nobody named, the Nth of each kind drawn (`table/0`, `entry/2`), there while drawn: fine for a look, not stable across versions |
 
 A write to `input/` is answered when its events are handled and drawn
 (the reply, read on the same open file, is the frame's number), so `cat`
 right after `echo` reads the new screen. A widget's node is read-only
 unless the app published it writable; a write then moves the widget, and
-the app reacts as it does to the user's own move. A widget not on
-screen keeps its last values (`shown` 0). The names, read-only unless
-said:
+the app reacts as it does to the user's own move. A dialog's `entry` and
+`press` and a form's `fields/LABEL` and `press` are always writable: the
+write is typed as the keys a user would press (the focus walked to the
+row, a toggle's space, a choice's arrows, a slider's steps, the line
+retyped; `press` takes a button's label), so put the keys in the form
+first -- a write whose keys went to another pane is answered EIO, as is
+one under an open dialog (EBUSY). A widget not on screen keeps its last
+values (`shown` 0). The names, read-only unless said:
 
 | app | widgets |
 |---|---|

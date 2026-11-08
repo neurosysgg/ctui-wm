@@ -2,6 +2,8 @@
  * dirs; the config after each as CASE.config.json */
 #include "screens.h"
 
+#include <errno.h>
+
 #define K(lit) CTUI_HS_KEYS(lit)
 
 static const CTUI_HARNESS_STEP start_[] = {
@@ -88,6 +90,26 @@ static const CTUI_HARNESS_STEP kbd_[] = {CTUI_HS_UNTIL("keymap and key repeat"),
                                          CTUI_HS_NIDLE,
                                          CTUI_HS_DUMP,
                                          CTUI_HS_END};
+
+/* the keyboard page's fields written through the nodes: typed as keys
+ * (ui/w/NAME/fields/LABEL), the focus in the page first */
+static const CTUI_HARNESS_STEP typed_[] = {
+    CTUI_HS_UNTIL("keymap and key repeat"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_NKEY("enter"),
+    CTUI_HS_NWRITE("ui/w/page/keyboard/fields/rate", "60"),
+    CTUI_HS_NWRITE("ui/w/page/keyboard/fields/delay", "250"),
+    CTUI_HS_NEQ("ui/w/page/keyboard/focus", "delay"),
+    CTUI_HS_NREFUSED("ui/w/page/keyboard/fields/rate", "62", EINVAL),
+    CTUI_HS_NREFUSED("ui/w/page/keyboard/fields/rate", "200", ERANGE),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NWRITE("ui/w/page/keyboard/fields/rate", "100"),
+    CTUI_HS_NWRITE("ui/w/page/keyboard/fields/delay", "100"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NLIST("ui/w/page/keyboard"),
+    CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP dropdown_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
@@ -272,6 +294,7 @@ static const CTUI_HARNESS_STEP look_[] = {
 static const SCREENS_CASE cases[] = {{"start", start_, 34, 110, NULL},
                                      {"pages", pages_, 34, 110, NULL},
                                      {"kbd", kbd_, 34, 110, NULL},
+                                     {"typed", typed_, 34, 110, NULL},
                                      {"dropdown", dropdown_, 34, 110, NULL},
                                      {"zones", zones_, 34, 110, NULL},
                                      {"zlevels", zlevels_, 34, 110, NULL},

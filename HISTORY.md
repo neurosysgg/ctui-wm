@@ -1914,6 +1914,26 @@ Estimate: a session each.
 
 ## Session log
 
+Session 326 (2026-11-08): **tables by column, dialogs and forms
+written** (notes/ui-nodes.md "Built, session 326"; ctui's PROGRESS.md).
+- A table's `columns`, `cells/COL` (the cursor row's cells by title),
+  `view/N` (the rows on screen, tab-separated) and, named writable,
+  `find` ("COL=TEXT" selects the first such row). Only the rows on screen
+  are read, so a big table costs what drawing it does: measured under
+  callgrind on ctui-files' screens (a new case, `many`: many/'s 2000
+  files), `widgets_sync` 2.47M -> 1.79M on `nav` once `view/N` grew at
+  its tail instead of being republished, about one table render.
+- A dialog's `entry` and `press`, a form's `fields/LABEL` and `press`,
+  typed as the keys a user would press, so the apps' own handling of
+  `ctui_form_key()` / `ctui_dialog_key()` runs. The keys go where the app
+  routes keys, so a write is answered after its frame and is EIO if the
+  value doesn't read back (settings' page forms are drawn while the
+  sidebar has the keys); EBUSY for a form under an open dialog (ui_test
+  saw the dialog's Enter pick Cancel otherwise).
+- Screens: settings' `typed` (the keyboard page's sliders through the
+  nodes), files' `many` (find a folder, page, find a file, rename it
+  through the unnamed `dialog/0`).
+
 Session 325 (2026-11-08): **w4, the UI nodes' cost measured**
 (notes/ui-nodes.md). perf can't run here (perf_event_paranoid 2), so
 callgrind went over ctui-top's ten screens cases with `ui/` on.
