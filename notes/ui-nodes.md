@@ -314,8 +314,79 @@ signal from inside the wait hook (it failed 3 of 3 without the fix).
 The full screens, kitty ones too, are the same against HEAD except git
 and mail (HEAD's side caught mid-work) and top's live disk usage.
 
+## Next session: the widgets found as they're drawn (recon, session 323)
+
+Only ctui-files names its widgets, through `ctui_ui_table/entry/tabs()`,
+each with the `CTUI_WIDGET` it's drawn in. The apps hold far more:
+
+| app | tables | entries | other |
+|---|---|---|---|
+| audio | 1 | 1 | dialog |
+| feeds | 2 | 1 | dialog, scrollbar |
+| files | 1 | 7 | tabs, textview, dialog, 2 forms |
+| git | 3 | 6 | textview, dialog, 3 scrollbars |
+| mail | 1 | 3 | dialog, scrollbar |
+| settings | 6 | 8 | tabs, dialog, 3 forms |
+| top | 1 | 1 | dialog, popmenu |
+| vms | 5 | 3 | dialog, 2 forms |
+| web | 1 | 5 | dialog |
+| photo | - | - | its own canvas |
+
+Naming them one by one, the way files does, doesn't hold up:
+- **Most aren't any widget's own data.** Of the table renders, 12 are a
+  widget's `widget_data` (`ctui_table_render` as its render) and 10 are
+  called from inside a custom render, through a `CTUI_WIDGET` built on
+  the stack for the call (feeds' `&tw`, git's `&t`, mail, web's site
+  prefs). All 13 entries are drawn with `ctui_entry_draw(self, comp,
+  row, col, width, e, focused)` from inside another widget. Walking
+  `app->widgets` finds neither, and a rect taken from the enclosing
+  widget is wrong (files' `filter` reports the whole header's).
+- **Widgets appear and go.** A dialog, a form or a picker exists while
+  it's open; what's published should follow that.
+
+**The shape: the widgets report what they draw.** ctui's widget draw
+functions (`ctui_table_render`, `ctui_entry_draw`, `ctui_tabs_render`,
+`ctui_list_render`, `ctui_dialog_render`, `ctui_form_render`,
+`ctui_textview_render`, the popmenu) call one hook, NULL by default:
+`(kind, struct pointer, the cells drawn)`. That's one pointer test per
+draw when it's off. `node/ui.c` sets it and collects a frame's list at
+`render_begin` / the wait, then publishes from that:
+- **every app gets them for free**, ctui-mus too: unnamed ones as
+  `ui/w/KIND/N` in the order drawn (`table/0`, `entry/2`). That's
+  usable but not stable;
+- **names are a lookup** of struct pointer -> name:
+  `ctui_ui_name(ui, &ui->table, "files", flags, changed, user)`. No
+  kind and no `CTUI_WIDGET` needed, because the draw supplies both.
+  The current `ctui_ui_table/entry/list/tabs()` become that one call;
+- **the rect is where it was drawn**: an entry's row, column and width
+  inside its parent, and a table's stack widget;
+- **`shown`**: 1 while drawn in the last frame. A closed dialog's
+  nodes stay with `shown 0` (or go: to decide). `click w/NAME` refuses
+  one that isn't shown;
+- **generated names inside a widget**:
+  - a form's fields by their labels (`ui/w/NAME/fields/LABEL`: an
+    entry's text, a toggle's 0/1, a choice's option, a slider's
+    value);
+  - a dialog's `title`, `text`, `buttons`, `focus`;
+  - a table's column titles (`columns`), so a row can be read by
+    column (`row/N/COL`?) -- to measure first: a table can be
+    thousands of rows, so maybe only the selected row's cells.
+
+To check before building: the hook's cost on a heavy frame (ctui-top,
+ctui-daw's screen) with it off and on; whether `render_begin` is where a
+frame's list should reset (nested widgets draw in `rendered` order); how
+ctui-mus' own widgets (not ctui's) would join (a public "I drew X"
+call); and that two draws of one struct in a frame (a table drawn twice
+in a split?) keep the last rect.
+
+Steps for next session: w1 the hook in ctui's widgets plus `ctui_ui_name()`,
+the old calls kept as wrappers until ctui-files moves over; w2 forms'
+and dialogs' generated nodes, and `shown`; w3 names given in every app,
+and the screens' `widgets`-style cases per app where they say more than
+a dump does; w4 measure the hook (ctui-top, ctui-daw after its v0.1).
+
 **Left**:
-- the other apps' widgets named (only ctui-files names its own yet);
+- the widgets: the section above;
 - on HEAD's side screens.py runs the checkout's cases, so the commit
   that converts a case or adds a busy hook shows it once as a
   difference (HEAD's binaries caught mid-work).
