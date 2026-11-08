@@ -912,6 +912,13 @@ static void ui_init(FEEDS_UI *ui, CTUI_WM_APPSHELL *sh) {
   ui->svc.offer = -1;
 }
 
+/* a page being fetched: ui/busy (the screen's tests wait it out) */
+static int reader_busy(void *user) {
+  FEEDS_UI *ui = user;
+  long long got, total;
+  return ui->view_page && ctui_wm_webview_loading(&ui->wv, &got, &total) > 0;
+}
+
 int ctui_wm_feeds_ui_reader(CTUI_WM_APPSHELL *sh, const char *folder,
                             const char *feed) {
   static FEEDS_UI state;
@@ -966,6 +973,7 @@ int ctui_wm_feeds_ui_reader(CTUI_WM_APPSHELL *sh, const char *folder,
     return 1;
   }
   ctui_wm_appshell_setup(ui->sh, &ui->app, &ui->header_w);
+  ctui_ui_busy(ui->sh->ui, reader_busy, ui);
   ctui_wm_webview_start(&ui->wv, cols, rows);
   /* the item's text: drawn as the pages are, shown whole */
   ctui_wm_webview_setup(&ui->wv, &ui->item);

@@ -277,12 +277,32 @@ case waits on that. `ui/idle` is the fallback, not the contract.
 takes ~0.05 s through the nodes (the run's ~2.7 s of fixtures and
 start-up are the same either way). The toy case: ~1 ms for 8 steps.
 
+**u4, the cases** (later in session 323): converted with a script.
+Input whose bytes decode to key names (legacy, CSI u, modified arrows)
+and clicks became node steps. The QUIET after each input went, an
+`NIDLE` went before each dump, and the startup and resize QUIETs
+stayed. Each converted case was diffed against its QUIET version's
+output (clocks, temp names and stamps masked). Where they differed,
+the app was busy where its loop couldn't see it: ctui-files' search,
+copy job and thumbnails, ctui-feeds' page fetch, ctui-vms' libvirt
+jobs. So ctui got `ctui_ui_busy()` (ctui 7db6cc0: `ui/busy`, `ui/idle`
+held at 0 meanwhile), and those three apps report busy. After that,
+every converted case matched. Kept on the pty:
+- audio's `save`: the file chooser runs in ctui-audio's terminal while
+  ctui-audio waits for it, so no answer comes until it closes;
+- cases with raw SGR mouse reports or a ctrl+space inside a key string
+  (audio `mouse`, top `seams`, web `tabs`).
+QUIETs 450 -> 133, most of them one per case at startup. Against HEAD
+the run times went: files 27 -> 6 s, settings 29 -> 9, top 16 -> 9,
+web 17 -> 9, vms 27 -> 19, git 12 -> 8 (fixtures and startup are most
+of what's left).
+
 **Left**:
-- u4's rest: the other apps' widgets named, the screens cases converted
-  where it pays (the slow and flaky ones first). On HEAD's side,
-  screens.py runs the checkout's cases against binaries without `ui/`,
-  so a converted case shows as a difference once, in the commit that
-  converts it.
+- the other apps' widgets named (only ctui-files names its own yet);
+- the startup QUIETs, once every app reports busy (git and mail don't);
+- on HEAD's side screens.py runs the checkout's cases, so the commit
+  that converts a case or adds a busy hook shows it once as a
+  difference (HEAD's binaries caught mid-work).
 - Live use by hand (the user's "later"): `"ui_nodes": true` with the
   real nodefs, documented in docs/nodes.md, not tried on the desktop.
 - (Settled at the bump: three lint baseline entries, CTUI_CELL compared

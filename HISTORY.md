@@ -1958,6 +1958,18 @@ Checks:
   case;
 - compat_mus clean;
 - fuzz nodes 2 min, all --replay clean.
+Committed (ctui 0dec102, ctui-wm 1266246; at the bump, three CTUI_CELL
+lint baseline entries were found gone on HEAD too, clang-tidy's doing,
+and dropped). Then u4's cases, converted by a script and each one
+diffed against its QUIET version. The differences were work the loop
+can't see, so ctui got `ctui_ui_busy()` (7db6cc0: `ui/busy`, idle held
+at 0), and ctui-files (search, jobs, thumbnails), ctui-feeds (a page
+fetch) and ctui-vms (libvirt jobs) report busy. After that every
+converted case matched. audio's `save` stays on the pty: the chooser
+runs in its terminal and blocks its loop. QUIETs 450 -> 133. Screens
+against HEAD: files 27 -> 6 s, settings 29 -> 9, top 16 -> 9, web
+17 -> 9; the cases with a busy hook differ once, HEAD's binaries caught
+mid-work. `make check` clean.
 
 Session 322 (2026-11-07): **control nodes' n3, ctui-wm's tree**
 (notes/nodes.md "n3"; docs/services.md "nodes"). `src/super/super_nodes.c`:

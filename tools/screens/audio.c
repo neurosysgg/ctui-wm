@@ -6,124 +6,89 @@
 static const CTUI_HARNESS_STEP start_[] = {
     CTUI_HS_UNTIL("48 kHz"), CTUI_HS_QUIET, CTUI_HS_DUMP, CTUI_HS_END};
 
-static const CTUI_HARNESS_STEP nav_[] = {CTUI_HS_UNTIL("48 kHz"),
-                                         CTUI_HS_QUIET,
-                                         K(CTUI_HK_RIGHT),
-                                         K(CTUI_HK_RIGHT),
-                                         K(CTUI_HK_RIGHT),
-                                         CTUI_HS_QUIET,
-                                         K("\x1b"
-                                           "[1;2C"),
-                                         K("\x1b"
-                                           "[1;2C"),
-                                         K("\x1b"
-                                           "[1;2C"),
-                                         K("\x1b"
-                                           "[1;2C"),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K("z"),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K("f"),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K("+"),
-                                         K("+"),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K("-"),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         K("s"),
-                                         CTUI_HS_QUIET,
-                                         CTUI_HS_DUMP,
-                                         CTUI_HS_END};
+static const CTUI_HARNESS_STEP nav_[] = {
+    CTUI_HS_UNTIL("48 kHz"),
+    CTUI_HS_QUIET,
+    CTUI_HS_NKEY("right right right"),
+    CTUI_HS_NKEY("shift+right shift+right shift+right shift+right"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("z"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("f"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("+ +"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("-"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("s"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_END};
 
-static const CTUI_HARNESS_STEP edit_[] = {CTUI_HS_UNTIL("48 kHz"),
-                                          CTUI_HS_QUIET,
-                                          K("\x1b"
-                                            "[1;2C"),
-                                          K("\x1b"
-                                            "[1;2C"),
-                                          K("\x1b"
-                                            "[1;2C"),
-                                          K("\x1b"
-                                            "[1;2C"),
-                                          K("\x1b"
-                                            "[1;2C"),
-                                          CTUI_HS_QUIET,
-                                          K("\x18"
-                                            ""),
-                                          CTUI_HS_QUIET,
-                                          CTUI_HS_DUMP,
-                                          K("\x1b"
-                                            "[F"),
-                                          K("\x16"
-                                            ""),
-                                          CTUI_HS_QUIET,
-                                          CTUI_HS_DUMP,
-                                          K("\x1a"
-                                            ""),
-                                          CTUI_HS_QUIET,
-                                          CTUI_HS_DUMP,
-                                          K("\x01"
-                                            ""),
-                                          K("0"),
-                                          CTUI_HS_QUIET,
-                                          CTUI_HS_DUMP,
-                                          CTUI_HS_END};
+static const CTUI_HARNESS_STEP edit_[] = {
+    CTUI_HS_UNTIL("48 kHz"),
+    CTUI_HS_QUIET,
+    CTUI_HS_NKEY("shift+right shift+right shift+right shift+right shift+right"),
+    CTUI_HS_NKEY("ctrl+x"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("end ctrl+v"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("ctrl+z"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("ctrl+a 0"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_END};
 
-static const CTUI_HARNESS_STEP gain_[] = {CTUI_HS_UNTIL("48 kHz"),
-                                          CTUI_HS_QUIET,
-                                          K("g"),
-                                          CTUI_HS_QUIET,
-                                          CTUI_HS_DUMP,
-                                          K("6"),
-                                          K(CTUI_HK_ENTER),
-                                          CTUI_HS_QUIET,
-                                          CTUI_HS_DUMP,
-                                          K("n"),
-                                          CTUI_HS_QUIET,
-                                          CTUI_HS_DUMP,
-                                          K("\x1b"
-                                            "[1;2C"),
-                                          K("\x1b"
-                                            "[1;2C"),
-                                          K("i"),
-                                          CTUI_HS_QUIET,
-                                          CTUI_HS_DUMP,
-                                          CTUI_HS_END};
+static const CTUI_HARNESS_STEP gain_[] = {
+    CTUI_HS_UNTIL("48 kHz"),
+    CTUI_HS_QUIET,
+    CTUI_HS_NKEY("g"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("6 enter"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("n"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("shift+right shift+right i"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP keys_[] = {
-    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_QUIET, K("?"),
-    CTUI_HS_QUIET,           CTUI_HS_DUMP,  K(CTUI_HK_ESC),
-    CTUI_HS_QUIET,           CTUI_HS_DUMP,  CTUI_HS_END};
+    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_QUIET, CTUI_HS_NKEY("?"),
+    CTUI_HS_NIDLE,           CTUI_HS_DUMP,  CTUI_HS_NKEY("esc"),
+    CTUI_HS_NIDLE,           CTUI_HS_DUMP,  CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP play_[] = {
-    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_QUIET, K(" "),
-    CTUI_HS_QUIET,           CTUI_HS_DUMP,  K("r"),
-    CTUI_HS_QUIET,           CTUI_HS_DUMP,  CTUI_HS_END};
+    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_QUIET, CTUI_HS_NKEY("space"),
+    CTUI_HS_NIDLE,           CTUI_HS_DUMP,  CTUI_HS_NKEY("r"),
+    CTUI_HS_NIDLE,           CTUI_HS_DUMP,  CTUI_HS_END};
 
-static const CTUI_HARNESS_STEP quit_[] = {CTUI_HS_UNTIL("48 kHz"),
-                                          CTUI_HS_QUIET,
-                                          K("\x1b"
-                                            "[1;2C"),
-                                          K("\x1b"
-                                            "[1;2C"),
-                                          K("\x1b"
-                                            "[1;2C"),
-                                          K("\x1b"
-                                            "[3~"),
-                                          CTUI_HS_QUIET,
-                                          K("q"),
-                                          CTUI_HS_QUIET,
-                                          CTUI_HS_DUMP,
-                                          K(CTUI_HK_ESC),
-                                          CTUI_HS_QUIET,
-                                          CTUI_HS_DUMP,
-                                          CTUI_HS_END};
+static const CTUI_HARNESS_STEP quit_[] = {
+    CTUI_HS_UNTIL("48 kHz"),
+    CTUI_HS_QUIET,
+    CTUI_HS_NKEY("shift+right shift+right shift+right delete"),
+    CTUI_HS_NKEY("q"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_NKEY("esc"),
+    CTUI_HS_NIDLE,
+    CTUI_HS_DUMP,
+    CTUI_HS_END};
 
+/* the file chooser runs in this terminal, ctui-audio waiting for it:
+ * its loop doesn't answer meanwhile, so keys go through the pty */
 static const CTUI_HARNESS_STEP save_[] = {CTUI_HS_UNTIL("48 kHz"),
                                           CTUI_HS_QUIET,
                                           K("\x13"

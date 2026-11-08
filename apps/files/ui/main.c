@@ -158,6 +158,13 @@ static void ui_init(FILES_UI *ui) {
   ui->forget = -1;
 }
 
+/* work the loop doesn't see: a search's child walking, a job copying, a
+ * thumbnail being made (ui/busy) */
+static int files_busy(void *user) {
+  const FILES_UI *ui = user;
+  return ui->srch.running || ui->job_watch != NULL || ui->thumb_pid > 0;
+}
+
 /* the table's cursor written from outside (ui/w/files/selected): what a
  * move by key does after it */
 static int files_picked(CTUI_WIDGET *w, void *user) {
@@ -318,6 +325,7 @@ int main(int argc, char **argv) {
                NULL, NULL);
   ctui_ui_entry(ui->sh.ui, "filter", &ui->header_w, &ui->filter, CTUI_UI_RDONLY,
                 NULL, NULL);
+  ctui_ui_busy(ui->sh.ui, files_busy, ui);
   ctui_wm_files_ui_input_setup(ui);
   ctui_wm_files_ui_icons_setup(ui);
 

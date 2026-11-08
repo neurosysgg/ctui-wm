@@ -188,6 +188,17 @@ static void usage(FILE *f) {
       ". See docs/vms.md.\n");
 }
 
+/* libvirt's work in a helper: ui/busy (the screen's tests wait it out) */
+static int vms_busy(void *user) {
+  const VMS_UI *ui = user;
+  for (int i = 0; i < JOBS; i++) {
+    if (ui->job_watch[i]) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 int main(int argc, char **argv) {
   static VMS_UI state;
   VMS_UI *ui = &state;
@@ -248,6 +259,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->header_w);
+  ctui_ui_busy(ui->sh.ui, vms_busy, ui);
   if (ctui_drawn_on()) {
     ui->columns[1].width += CTUI_DRAWN_PICTO_COLS + 1; /* its light */
   }
