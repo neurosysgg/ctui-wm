@@ -361,7 +361,7 @@ WARN = -Wstrict-prototypes -Wold-style-definition -Wpointer-arith -Wundef \
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
-	plugins/img.so plugins/svg.so plugins/qjs.so plugins/meta.so $(APP_BINS) $(BIN)/screens
+	plugins/img.so plugins/svg.so plugins/qjs.so plugins/meta.so $(APP_BINS) $(BIN)/screens $(BIN)/uinodes
 
 ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -645,6 +645,13 @@ $(B)/tools/screens/%.o: OBJ_CFLAGS = -I$(CTUI_DIR)/tools
 $(BIN)/screens: $(call obj,$(SCREENS_SRC)) $(HARNESS_OBJ) $(CTUI_OBJ)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $^ -lm
+
+# the nodes' daemon end for scripts: the -kitty screens (tools/uinodes.c)
+$(B)/tools/uinodes.o: OBJ_CFLAGS = -I$(CTUI_DIR)/tools
+$(BIN)/uinodes: $(call obj,tools/uinodes.c) \
+		$(call ctui_obj,$(CTUI_DIR)/tools/harness/hnodes.c) $(CTUI_OBJ)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -Wl,--gc-sections -o $@ $^ -lm
 
 .PHONY: fuzz
 

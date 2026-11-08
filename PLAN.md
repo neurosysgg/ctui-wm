@@ -348,8 +348,7 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   hook measured free, the screen rows' cost (more than a render on
   ctui-top) cut 4x in ctui. In 326: tables by column (`cells/`, `view/`,
   `find`) and dialogs / forms written (typed as keys, checked after their
-  frame). Next: the -kitty scripts onto the nodes (which daemon serves
-  them: the user's call). Left (the note's "Left"): the nodes fuzzer's
+  frame), and the -kitty scripts' keys through `build/bin/uinodes`. Left (the note's "Left"): the nodes fuzzer's
   fork driver dying after ~20 s; live use later.
 - **ctui-daw's offline render past its longest chain** (session 317;
   ctui-daw's notes/daw-threads.md "o"): measured, the screen's export on a thread

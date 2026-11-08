@@ -155,6 +155,12 @@ echo 'name= many/' > $U/w/files/find    # select the row whose Name is that
 | `w/NAME/...` | a widget the app named, found where it's drawn: `shown` (1 while on screen), `rect`; an entry's `text` and `cursor`; a table's or list's `rows`, `selected`, `selected_text`, `top`; a table's `columns` (`Name\|Size\|Modified`), `cells/COL` (the cursor row's cell per column, by title), `view/N` (the Nth row on screen, cells tab-separated) and, writable, `find` (`COL=TEXT`: the first such row selected, ENOENT none); tabs' `selected` and `label`; a dialog's `title`, `text`, `buttons` (`Rename\|Cancel`), `focus` (the focused button), `progress`, `entry`, `press`; a form's `focus`, `fields/LABEL` (`fields/repeat_rate`) and `press`; a menu's `items`, `focus`, `depth` |
 | `w/KIND/N/...` | the widgets nobody named, the Nth of each kind drawn (`table/0`, `entry/2`), there while drawn: fine for a look, not stable across versions |
 
+Scripts without FUSE (the -kitty screens) use `build/bin/uinodes`: `uinodes
+serve DIR` is the daemon (give the app `CTUI_NODES_SOCK=$(<DIR/sock)
+CTUI_UI_NODES=1`), `uinodes DIR write ui/input/key 'ctrl+f'`, `wait PATH
+VALUE [MS]`, `get`, `list` the same reads and writes (exit 1 on a refusal
+or a timeout).
+
 A write to `input/` is answered when its events are handled and drawn
 (the reply, read on the same open file, is the frame's number), so `cat`
 right after `echo` reads the new screen. A widget's node is read-only

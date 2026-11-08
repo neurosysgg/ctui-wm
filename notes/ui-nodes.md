@@ -465,6 +465,25 @@ planned.
   its answer is the normal one (a press: fine), not ECANCELED. Screens:
   settings' `typed` (the keyboard page's sliders, refusals), files' `many`
   renaming through `dialog/0`'s `entry` and `press`.
+- **The -kitty scripts onto the nodes** (the user's call: a command line
+  over the harness's table, no FUSE): `build/bin/uinodes` (tools/
+  uinodes.c, ctui's `hnodes.c` behind it). `uinodes serve DIR` is the
+  daemon (DIR/sock for `$CTUI_NODES_SOCK`, DIR/ctl.sock for commands);
+  `uinodes DIR write|wait|get|list|quit ...` are one-shot clients, exit 1
+  with the reason on a refusal or timeout. kitty.zsh's `ks_nodes` starts
+  it in the run dir, `N_ENV` goes into the app's environment, `nkey KEYS`
+  (back once their frame is drawn), `nidle`, `nup`. audio-kitty and
+  photo-kitty send their keys that way (kitty's CSI u keys and the names
+  decode to the same events); the mouse stays kitty's SGR reports
+  (photo's are pixels). The `sleep 0.5` after every lone ESC is gone (a
+  posted ESC is a whole event; a byte after a typed one reads as alt+key).
+  Both scripts' screenshots identical to HEAD's. Found on the way: zsh's
+  `until` returns its body's last status, so `ks_until` "failed" whenever
+  it looped (zselect's timeout is 1) -- no caller had checked; an EXIT
+  trap set inside a function fires as the function returns; and a
+  daemon left holding the script's stdout keeps screens.py waiting.
+  lock-kitty (the lock is a plugin in a zone, not an app on ui/) and
+  wm-kitty (river) stay as they are.
 
 **Left**:
 - the nodes fuzzer under `-fork` (fuzz.py's default): libFuzzer's fork

@@ -283,6 +283,8 @@ tools/fuzz.py [NAME] --time S          # libFuzzer on the parsers (tools/fuzz/NA
 tools/screens.py [--rev REV] [APP...]  # the apps' screens: C cases (tools/screens/APP.c, build/bin/screens:
                                        # text + .style) or the -kitty scripts (*.sh), REV's build
                                        # (a worktree in build/screens/wt/) vs the checkout's, diffed
+build/bin/uinodes serve DIR            # the nodes' daemon for scripts (the -kitty screens: kitty.zsh's
+                                       # ks_nodes / nkey / nidle); `uinodes DIR write|wait|get|list ...`
 tools/compat_mus.sh                    # ctui-mus vs ../ctui: builds clean, suites, screens diffed
 tools/mus_viz_record.py OUT.vt         # ctui-mus's visualisers recorded for ctui's flushbench (its
                                        # private PipeWire, a null sink; prints its CPU over the run)

@@ -1933,6 +1933,12 @@ written** (notes/ui-nodes.md "Built, session 326"; ctui's PROGRESS.md).
 - Screens: settings' `typed` (the keyboard page's sliders through the
   nodes), files' `many` (find a folder, page, find a file, rename it
   through the unnamed `dialog/0`).
+- The -kitty scripts onto the nodes: `build/bin/uinodes` (a daemon over
+  the harness's table plus one-shot `write` / `wait` / `get` / `list`
+  clients), kitty.zsh's `ks_nodes` / `nkey` / `nidle`; audio-kitty and
+  photo-kitty's keys through it, the sleeps after ESC gone, screenshots
+  identical to HEAD's. `ks_until` now returns 0 on success (zsh's `until`
+  returned zselect's 1).
 
 Session 325 (2026-11-08): **w4, the UI nodes' cost measured**
 (notes/ui-nodes.md). perf can't run here (perf_event_paranoid 2), so

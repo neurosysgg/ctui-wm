@@ -258,8 +258,9 @@ def main():
         build(WT, "old")
         build(ROOT, "new")
 
-    if args.just and set(todo) & c_apps():
-        p = subprocess.run(["make", "-s", "build/bin/screens"], cwd=ROOT,
+    if args.just:  # the C cases' runner, the scripts' uinodes
+        p = subprocess.run(["make", "-s", "build/bin/screens",
+                            "build/bin/uinodes"], cwd=ROOT,
                            capture_output=True, text=True)
         if p.returncode != 0:
             sys.exit(f"the screens runner: build failed\n{p.stderr[-3000:]}")

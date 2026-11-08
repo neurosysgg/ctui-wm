@@ -7,6 +7,8 @@ R=${${(%):-%x}:a:h:h:h}; OUT=${1:a}; BIN=${2:a}; rm -rf $OUT; mkdir -p $OUT
 K=${KRUN:-/tmp/ctui-screens-${ZSH_ARGZERO:t:r}-$$}; rm -rf $K
 mkdir -p $K/state $K/cfg $K/home; chmod 700 $K
 E=$'\e'
+# set here, not in a function: zsh runs a function's EXIT trap as it returns
+trap '[ -n "$NP" ] && kill $NP 2>/dev/null' EXIT
 
 # ks_sway WxH [CMD...]: a headless sway running CMD (WL: its display)
 ks_sway(){
@@ -43,9 +45,29 @@ ks_until(){
     (( EPOCHREALTIME - t0 > 10 )) && { print "timed out: $*" >&2; return 1; }
     zselect -t 5
   done
+  return 0 # (the loop's own status is zselect's: 1 on its timeout)
 }
 
 W(){ env XDG_RUNTIME_DIR=$K WAYLAND_DISPLAY=$WL "$@"; }
+
+# ks_nodes: the app's control nodes served from $K/n (tools/uinodes.c, the
+# checkout's), N_ENV for its environment; then nkey KEYS (input/key: back
+# once the keys' frame is drawn), nidle (ui/idle), N CMD... (uinodes
+# itself). Before ks_sway: the app's env is set at its start.
+ks_nodes(){
+  UN=$R/build/bin/uinodes
+  [ -x $UN ] || { print "${ZSH_ARGZERO:t}: no $UN (make build/bin/uinodes)" >&2; exit 1; }
+  # its output not the script's: an orphan holding that pipe would keep
+  # screens.py waiting (the EXIT trap below stops it however we end)
+  $UN serve $K/n > $K/uinodes.log 2>&1 & NP=$!
+  ks_until test -e $K/n/sock || { print "${ZSH_ARGZERO:t}: uinodes didn't start" >&2; exit 1; }
+  N_ENV=(CTUI_NODES_SOCK=$(<$K/n/sock) CTUI_UI_NODES=1)
+}
+N(){ $UN $K/n "$@"; }
+nkey(){ N write ui/input/key "$1" > /dev/null; }
+nidle(){ N wait ui/idle 1 > /dev/null; }
+# nup: the app's first frame drawn (its nodes there)
+nup(){ ks_until eval 'N get ui/frame > /dev/null'; }
 
 # shot NAME [QUIET]: OUT/NAME.ppm once the screen differs from the last
 # shot (or 2 s passed: a step may change nothing) and then stayed the
@@ -74,6 +96,7 @@ ks_base(){ W grim -t ppm $K/last.ppm; }
 # ks_end: the compositor stopped, its log kept
 ks_end(){
   kill $CP 2>/dev/null; wait $CP 2>/dev/null
+  [ -n "$NP" ] && { kill $NP 2>/dev/null; wait $NP 2>/dev/null; }
   cp $K/{sway,river}.log(N) $OUT/
   # its kitty outlives it a moment and would make $K again
   ks_until eval '! pgrep -f "unix:$K/" >/dev/null'
