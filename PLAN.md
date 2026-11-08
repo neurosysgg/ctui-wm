@@ -344,8 +344,9 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 - **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
   built, every app reporting busy, and in 324 the widgets found as
   they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and
-  forms' nodes, names in every app, `CTUI_HS_NLIST`). Left (the note's
-  "Left"): w4, the hook measured on a heavy frame; tables by column;
+  forms' nodes, names in every app, `CTUI_HS_NLIST`). In 325, w4: the
+  hook measured free, the screen rows' cost (more than a render on
+  ctui-top) cut 4x in ctui. Left (the note's "Left"): tables by column;
   the nodes fuzzer's fork driver dying after ~20 s; live use later.
 - **ctui-daw's offline render past its longest chain** (session 317;
   ctui-daw's notes/daw-threads.md "o"): measured, the screen's export on a thread

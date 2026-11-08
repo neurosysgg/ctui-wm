@@ -187,6 +187,9 @@ case waits on that. `ui/idle` is the fallback, not the contract.
 - Off: nothing. On: a row only goes out when it changes. In n4 a set
   was one wire line and publishing ~5 us a node, so a 50-row screen
   redrawn in full costs 50 lines a frame. Nothing at test scale.
+  (Measured in w4, session 325: building and checking the rows each
+  frame was the cost, more than the frame's drawing, until ctui's
+  fixes; now ~30 % of a render on ctui-top, the draw hook ~0.)
 - A zone's processes (ctui-wm) each get a PID directory of their own,
   and the harness-daemon serves several owners as nodefs does.
 - ctui-daw is in its v0.1 freeze: it gets `ui/` through a ctui bump
@@ -416,10 +419,26 @@ a dump does; w4 measure the hook (ctui-top, ctui-daw after its v0.1).
   keeping its last values. ASan over every app's screens is clean but
   for an older leak (below).
 
+**w4, measured (session 325)**: callgrind over ctui-top's ten screens
+cases with `ui/` on (perf isn't allowed here: perf_event_paranoid 2, no
+events at all), a wrapper script as the harness's BIN, `--inclusive`
+costs summed over the runs. The hook is free: `ctui_ui_on_drawn` 6.6k
+instructions in all (0.01 %; ctui-top draws a handful of widgets a
+frame), `ctui_ui_widgets_sync` with `match_drawn` 1.0 %. The screen rows
+weren't: `on_wait` cost 66.7M instructions against the renders' 56.0M,
+more than drawing. Every row was rebuilt each frame cell by cell (an
+encode and a buffer append each), UTF-8-checked a codepoint at a time,
+copied and compared in `set_value()`, and a changed row quoted with a
+`printf` per `\uXXXX` -- ctui-top's braille graphs are all escapes.
+Fixed in ctui (its PROGRESS.md): `row_text()` writes printable ASCII
+straight into a stack buffer, a row equal to its node's text isn't set,
+`utf8_ok()` steps over ASCII, `ctui_json_quote()` adds ASCII in runs and
+writes escapes by hand (the same bytes, pinned in json_test). `on_wait`
+66.7M -> 17.0M (30 % of the renders), the whole run 153.6M -> 103.8M,
+ctui-top's screens identical. ctui-daw's frames after its v0.1, as
+planned.
+
 **Left**:
-- w4: the hook measured on a heavy frame (ctui-top; ctui-daw after its
-  v0.1). Off it's one pointer test per draw; on, a scan of the frame's
-  draws (tens) per draw.
 - a table's cells by column (`row/N/COL`?), measured on a big table
   first; writable dialogs / forms (a field written, a button pressed by
   name) -- input by keys covers them meanwhile.

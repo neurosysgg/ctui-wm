@@ -1914,6 +1914,28 @@ Estimate: a session each.
 
 ## Session log
 
+Session 325 (2026-11-08): **w4, the UI nodes' cost measured**
+(notes/ui-nodes.md). perf can't run here (perf_event_paranoid 2), so
+callgrind went over ctui-top's ten screens cases with `ui/` on.
+- The draw hook is free: 6.6k instructions in all, 0.01 %. Matching
+  the draws to names is 1 %.
+- The screen rows weren't free. `on_wait` cost 66.7M instructions
+  against the renders' 56.0M: each row was rebuilt cell by cell every
+  frame, UTF-8-checked a codepoint at a time, copied and compared, and a
+  changed one quoted with a `printf` per escape (the braille graphs).
+- Fixed in ctui: ASCII straight into a stack buffer, an unchanged row
+  not set at all, the UTF-8 check stepping over ASCII, the JSON quoting
+  in runs with escapes by hand (the same bytes, pinned in json_test,
+  checked against the old code). `on_wait` 66.7M -> 17.0M, the run
+  153.6M -> 103.8M.
+Checks:
+- ctui: its suites pass;
+- ctui-wm: `make check` with CTUI_DIR=../ctui (SAN, TSAN, plain: 118
+  suites, 6131), lint 0 findings, format clean;
+- ctui-top's screens identical before and after;
+- compat_mus: builds clean, 60 suites, screens identical;
+- fuzz nodes --replay clean.
+
 Session 324 (2026-11-08): **the widgets found as they're drawn**
 (notes/ui-nodes.md w1-w3). In ctui:
 - `ctui_widget_drawn()` (core/widget.h), called by table, entry, list,
