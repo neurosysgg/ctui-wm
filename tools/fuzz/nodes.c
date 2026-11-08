@@ -19,6 +19,8 @@
 
 #include "ctui.h"
 #include "node/ui.h"
+#include "widgets/entry.h"
+#include "widgets/list.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -201,13 +203,19 @@ static void library_side(const uint8_t *data, size_t size) {
   ctui_nodes_close(ns);
 }
 
+/* the list and the entry the ui side names, drawn by its widget */
+static CTUI_LIST *ui_list;
+static CTUI_ENTRY *ui_entry;
+
 static void ui_render(CTUI_WIDGET *w, CTUI_COMPOSITOR *comp) {
   ctui_widget_puts(w, comp, 0, 0, "fuzz \xe5\xae\xbd", CTUI_COLOR_WHITE,
                    CTUI_COLOR_DEFAULT);
+  ctui_widget_drawn(w, "list", ui_list, 0, 1, w->w, 3);
+  ctui_entry_draw(w, comp, 3, 0, w->w, ui_entry, 1);
 }
 
-static int ui_changed(CTUI_WIDGET *w, void *user) {
-  (void)w, (void)user;
+static int ui_changed(void *obj, void *user) {
+  (void)obj, (void)user;
   return 0;
 }
 
@@ -234,11 +242,18 @@ static void ui_side(const uint8_t *data, size_t size) {
   CTUI_ENTRY entry = {.buf = text, .cap = sizeof text};
   CTUI_NODES *ns = ctui_nodes_open("fuzz-ui", 0);
   CTUI_UI *ui = ctui_ui_open(ns, &app);
-  ctui_ui_list(ui, "list", &w, &list, CTUI_UI_RDWR, ui_changed, NULL);
-  ctui_ui_entry(ui, "entry", &w, &entry, CTUI_UI_RDWR, ui_changed, NULL);
+  ctui_ui_name(ui, &list, "list", CTUI_UI_RDWR, ui_changed, NULL);
+  ctui_ui_name(ui, &entry, "entry", CTUI_UI_RDWR, ui_changed, NULL);
+  ui_list = &list;
+  ui_entry = &entry;
+  CTUI_SCREEN *screen = ctui_screen_create(6, 20);
   int fd = accept(lfd, NULL, NULL);
-  if (fd >= 0) {
+  if (fd >= 0 && screen) {
     ctui_input_set_source(&NONE);
+    /* a frame drawn and waited after: the widgets' nodes are there */
+    ctui_app_render(&app, screen);
+    CTUI_EVENT first;
+    ctui_input_loop(&first, 1);
     feed(fd, ns, data, size);
     CTUI_EVENT ev;
     int spins = 0;
@@ -252,8 +267,11 @@ static void ui_side(const uint8_t *data, size_t size) {
                "a written selection out of range: %d", list.selected);
     FUZZ_CHECK(strlen(text) < sizeof text, "an entry past its buffer");
     ctui_input_set_source(NULL);
+  }
+  if (fd >= 0) {
     close(fd);
   }
+  ctui_screen_free(screen);
   ctui_ui_close(ui);
   ctui_nodes_close(ns);
   ctui_app_free(&app);

@@ -238,6 +238,21 @@ int main(int argc, char **argv) {
   }
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->header_w);
   ctui_ui_busy(ui->sh.ui, git_busy, ui);
+  /* the selectors a test reads (node/ui.h; nothing without ui/) */
+  ctui_ui_name(ui->sh.ui, &ui->repo_table, "repos", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->filter_entry, "filter", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->log_table, "log", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->msg_entry, "message", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->name_entry, "name", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->query_entry, "search", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->gh_table, "github", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->ghb.tv, "browse", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->ghb.find_entry, "browse_find", CTUI_UI_RDONLY,
+               NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->dlg, "dialog", CTUI_UI_RDONLY, NULL, NULL);
   ctui_wm_git_web_start(ui, cols, rows, &ui->status_w);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->header_w,
                       ctui_wm_git_on_key);

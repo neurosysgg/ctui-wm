@@ -341,13 +341,12 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-- **UI control over nodes** (session 323; notes/ui-nodes.md): u0-u3 built
-  (ctui 0dec102), u4's cases converted, every app reporting busy (QUIETs
-  450 -> 29; ctui 7db6cc0's `ui/busy`, fe8ca80's SIGWINCH self-pipe).
-  Next session: the widgets found as they're drawn (the note's "Next
-  session" section, recon done: a draw-time hook in ctui's widgets,
-  names as a struct -> name lookup, forms' and dialogs' nodes generated;
-  w1-w4). Live use later.
+- **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
+  built, every app reporting busy, and in 324 the widgets found as
+  they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and
+  forms' nodes, names in every app, `CTUI_HS_NLIST`). Left (the note's
+  "Left"): w4, the hook measured on a heavy frame; tables by column;
+  the nodes fuzzer's fork driver dying after ~20 s; live use later.
 - **ctui-daw's offline render past its longest chain** (session 317;
   ctui-daw's notes/daw-threads.md "o"): measured, the screen's export on a thread
   built. Next: o0, the pipelined schedule on paper in
@@ -2375,14 +2374,17 @@ Also:
       caching directories with `notify_inval_entry` from outside the
       request path would cut `echo`'s 180 us and a walk's 29 us an entry.
 
-- UI control over nodes (session 323, notes/ui-nodes.md, docs/nodes.md
-  "Driving an app's UI"): ctui apps driven and read through a `ui/` node
-  tree, a low-level Selenium. u0-u3 built in 323 (ctui's keyname,
-  posted events, deferred answers, `node/ui.h`, the harness as the
-  daemon, widgets' nodes; ctui-wm's apps publishing, files' `nav`
-  converted, ~1.33 s -> ~0.05 s, a `widgets` case; ctui 0dec102). Left:
-  - u4: the widgets, found as they're drawn (notes/ui-nodes.md "Next
-    session": w1-w4).
+- UI control over nodes (sessions 323-324, notes/ui-nodes.md,
+  docs/nodes.md "Driving an app's UI"): ctui apps driven and read
+  through a `ui/` node tree, a low-level Selenium. u0-u3 built in 323,
+  the widgets as drawn (w1-w3) in 324. Left:
+  - w4: the draw hook measured (ctui-top; ctui-daw after its v0.1);
+  - a table's cells by column, measured on a big table first; dialogs
+    and forms writable by name;
+  - the nodes fuzzer under `-fork`: libFuzzer's driver segfaults after
+    ~20 s (clang 23.1.4; HEAD's binary too), so `fuzz.py nodes --time`
+    runs short; single-process runs are fine;
+  - feeds' watcher's 520-byte leak at exit (a pending notify);
   - live use by hand (the user's "later").
 
 - QuickJS-ng split and rebuilt as R&D (session 199,

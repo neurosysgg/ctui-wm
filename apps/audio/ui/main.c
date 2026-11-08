@@ -449,6 +449,11 @@ int main(int argc, char **argv) {
     return 1;
   }
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->header_w);
+  /* the selectors a test reads (node/ui.h; nothing without ui/) */
+  ctui_ui_name(ui->sh.ui, &ui->dlg, "dialog", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->edit.gain_entry, "gain", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->pick, "sources", CTUI_UI_RDONLY, NULL, NULL);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->header_w,
                       ctui_wm_audio_on_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->header_w,

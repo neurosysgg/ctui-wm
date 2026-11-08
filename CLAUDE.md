@@ -171,7 +171,9 @@ ctui's core (frame, idle, screen rows, input as triggers acked after the
 frame), the harness as the daemon (no FUSE in tests), widgets' nodes as
 selectors (u0-u4, session 323; u0-u3 built the same session: ctui's
 `node/ui.h` and `core/keyname.h`, the harness's `hnodes.c` and `N*`
-steps, docs/nodes.md "Driving an app's UI").
+steps, docs/nodes.md "Driving an app's UI"; w1-w3 in 324: the widgets
+found as they're drawn -- ctui's `ctui_widget_drawn()`, `ctui_ui_name()`,
+dialogs' and forms' nodes, names in every app, `CTUI_HS_NLIST`).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
@@ -406,7 +408,7 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `key:` sends any string, so `$'key:\e[13;5u'` (no commas in a step).
   The user's own accounts are theirs to run (`! ./ctui-mail`), sending
   above all.
-- ctui itself: `make test` in `../ctui` (the checkout you change; 1323 assertions across 32
+- ctui itself: `make test` in `../ctui` (the checkout you change; 1336 assertions across 32
   suites as of 2026-11-08).
 - ctui-remote headless: `tools/certs ca|server|client DIR ...` in a
   scratch dir (or tests/data/pki: server.crt/key, client-ca.crt, phone.*,

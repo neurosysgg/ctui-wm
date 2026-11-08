@@ -260,6 +260,21 @@ int main(int argc, char **argv) {
   }
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->header_w);
   ctui_ui_busy(ui->sh.ui, vms_busy, ui);
+  /* the selectors a test reads (node/ui.h; nothing without ui/) */
+  ctui_ui_name(ui->sh.ui, &ui->table, "machines", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->snap.table, "snapshots", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->snap.entry, "snapshot_name", CTUI_UI_RDONLY,
+               NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->net.table, "networks", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->pool.table, "pools", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->vol.table, "volumes", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->oform.form, "new", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->inst.form, "install", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->dlg.box, "dialog", CTUI_UI_RDONLY, NULL, NULL);
   if (ctui_drawn_on()) {
     ui->columns[1].width += CTUI_DRAWN_PICTO_COLS + 1; /* its light */
   }

@@ -15,7 +15,8 @@
   CTUI_HS_GONE("updating"), CTUI_HS_GONE("opening"), CTUI_HS_GONE("reading"),  \
       CTUI_HS_GONE("                          \xe2\x80\xa6"), CTUI_HS_NIDLE
 
-static const CTUI_HARNESS_STEP start_[] = {READY, CTUI_HS_DUMP, CTUI_HS_END};
+static const CTUI_HARNESS_STEP start_[] = {READY, CTUI_HS_DUMP,
+                                           CTUI_HS_NLIST("ui/w"), CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP open_[] = {READY,
                                           CTUI_HS_NKEY("down enter"),

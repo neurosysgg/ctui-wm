@@ -40,6 +40,7 @@ static const CTUI_HARNESS_STEP addr_[] = {CTUI_HS_UNTIL("Test home"),
                                           CTUI_HS_NKEY("enter"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
+                                          CTUI_HS_NLIST("ui/w"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP menus_[] = {CTUI_HS_UNTIL("Test home"),

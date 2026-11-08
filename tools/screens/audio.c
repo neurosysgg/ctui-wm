@@ -3,8 +3,9 @@
 
 #define K(lit) CTUI_HS_KEYS(lit)
 
-static const CTUI_HARNESS_STEP start_[] = {
-    CTUI_HS_UNTIL("48 kHz"), CTUI_HS_NIDLE, CTUI_HS_DUMP, CTUI_HS_END};
+static const CTUI_HARNESS_STEP start_[] = {CTUI_HS_UNTIL("48 kHz"),
+                                           CTUI_HS_NIDLE, CTUI_HS_DUMP,
+                                           CTUI_HS_NLIST("ui/w"), CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP nav_[] = {
     CTUI_HS_UNTIL("48 kHz"),
@@ -63,6 +64,7 @@ static const CTUI_HARNESS_STEP gain_[] = {
     CTUI_HS_NKEY("shift+right shift+right i"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
+    CTUI_HS_NLIST("ui/w"),
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP keys_[] = {

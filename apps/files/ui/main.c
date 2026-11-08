@@ -167,8 +167,8 @@ static int files_busy(void *user) {
 
 /* the table's cursor written from outside (ui/w/files/selected): what a
  * move by key does after it */
-static int files_picked(CTUI_WIDGET *w, void *user) {
-  (void)w;
+static int files_picked(void *obj, void *user) {
+  (void)obj;
   ctui_wm_files_ui_preview_update(user);
   return 0;
 }
@@ -319,12 +319,9 @@ int main(int argc, char **argv) {
   }
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->header_w);
   /* the selectors a test reads (node/ui.h; nothing without ui/) */
-  ctui_ui_table(ui->sh.ui, "files", &ui->table_w, &ui->table, CTUI_UI_RDWR,
-                files_picked, ui);
-  ctui_ui_tabs(ui->sh.ui, "places", &ui->side_w, &ui->side, CTUI_UI_RDONLY,
-               NULL, NULL);
-  ctui_ui_entry(ui->sh.ui, "filter", &ui->header_w, &ui->filter, CTUI_UI_RDONLY,
-                NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->table, "files", CTUI_UI_RDWR, files_picked, ui);
+  ctui_ui_name(ui->sh.ui, &ui->side, "places", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->filter, "filter", CTUI_UI_RDONLY, NULL, NULL);
   ctui_ui_busy(ui->sh.ui, files_busy, ui);
   ctui_wm_files_ui_input_setup(ui);
   ctui_wm_files_ui_icons_setup(ui);

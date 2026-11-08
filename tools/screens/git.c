@@ -20,6 +20,7 @@ static const CTUI_HARNESS_STEP repos[] = {CTUI_HS_UNTIL("3 repos"),
                                           CTUI_HS_QUIET_MS(400),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
+                                          CTUI_HS_NLIST("ui/w"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP log_[] = {

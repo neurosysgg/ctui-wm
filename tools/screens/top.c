@@ -4,8 +4,9 @@
 
 #define K(lit) CTUI_HS_KEYS(lit)
 
-static const CTUI_HARNESS_STEP start_[] = {
-    CTUI_HS_UNTIL("1-5 boxes"), CTUI_HS_NIDLE, CTUI_HS_DUMP, CTUI_HS_END};
+static const CTUI_HARNESS_STEP start_[] = {CTUI_HS_UNTIL("1-5 boxes"),
+                                           CTUI_HS_NIDLE, CTUI_HS_DUMP,
+                                           CTUI_HS_NLIST("ui/w"), CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP nav_[] = {CTUI_HS_UNTIL("1-5 boxes"),
                                          CTUI_HS_NIDLE,
@@ -40,6 +41,7 @@ static const CTUI_HARNESS_STEP filter_[] = {CTUI_HS_UNTIL("1-5 boxes"),
                                             CTUI_HS_NKEY("esc"),
                                             CTUI_HS_NIDLE,
                                             CTUI_HS_DUMP,
+                                            CTUI_HS_NLIST("ui/w"),
                                             CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP boxes_[] = {CTUI_HS_UNTIL("1-5 boxes"),

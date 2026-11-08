@@ -432,6 +432,11 @@ int main(int argc, char **argv) {
   }
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->boxes_w);
   ctui_wm_appshell_title("System Monitor");
+  /* the selectors a test reads (node/ui.h; nothing without ui/) */
+  ctui_ui_name(ui->sh.ui, &ui->table, "processes", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->filter, "filter", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->dlg, "dialog", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->menu, "menu", CTUI_UI_RDONLY, NULL, NULL);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->boxes_w,
                       ctui_wm_top_on_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->boxes_w,

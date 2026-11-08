@@ -974,6 +974,10 @@ int ctui_wm_feeds_ui_reader(CTUI_WM_APPSHELL *sh, const char *folder,
   }
   ctui_wm_appshell_setup(ui->sh, &ui->app, &ui->header_w);
   ctui_ui_busy(ui->sh->ui, reader_busy, ui);
+  /* the selectors a test reads (node/ui.h; nothing without ui/) */
+  ctui_ui_name(ui->sh->ui, &ui->list, "items", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh->ui, &ui->svc.tab, "lists", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh->ui, &ui->dlg.box, "dialog", CTUI_UI_RDONLY, NULL, NULL);
   ctui_wm_webview_start(&ui->wv, cols, rows);
   /* the item's text: drawn as the pages are, shown whole */
   ctui_wm_webview_setup(&ui->wv, &ui->item);

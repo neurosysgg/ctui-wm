@@ -269,15 +269,19 @@ static const CTUI_HARNESS_STEP widgets_[] = {
     CTUI_HS_NEQ("ui/w/files/selected", "0"),
     CTUI_HS_NEQ("ui/w/files/selected_text", " binary/"),
     CTUI_HS_NEQ("ui/w/places/label", "Home"),
+    CTUI_HS_NEQ("ui/w/filter/shown", "0"), /* until ctrl+f */
+    /* every widget drawn: the named ones and the rest as KIND/N */
+    CTUI_HS_NLIST("ui/w"),
     /* the cursor set from outside: previewed as a move by key is */
     CTUI_HS_NWRITE("ui/w/files/selected", "7"),
     CTUI_HS_NEQ("ui/w/files/selected_text", " names/"), CTUI_HS_DUMP,
     CTUI_HS_NREFUSED("ui/w/files/selected", "12", ERANGE),
     CTUI_HS_NKEY("enter"), CTUI_HS_NWAIT("ui/w/files/rows", "17"),
     CTUI_HS_NKEY("ctrl+f"), CTUI_HS_NTEXT("a1"),
-    CTUI_HS_NEQ("ui/w/filter/text", "a1"), CTUI_HS_NEQ("ui/w/files/rows", "2"),
+    CTUI_HS_NEQ("ui/w/filter/text", "a1"),
+    CTUI_HS_NEQ("ui/w/filter/shown", "1"), CTUI_HS_NEQ("ui/w/files/rows", "2"),
     CTUI_HS_NEQ("ui/w/files/selected_text", " a1.txt"), CTUI_HS_DUMP,
-    CTUI_HS_END};
+    CTUI_HS_NLIST("ui/w/filter"), CTUI_HS_END};
 
 static const SCREENS_CASE cases[] = {{"start", start_, 30, 110, NULL},
                                      {"widgets", widgets_, 30, 110, NULL},

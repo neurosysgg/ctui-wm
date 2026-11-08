@@ -6,7 +6,7 @@
 
 static const CTUI_HARNESS_STEP start_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"), CTUI_HS_NIDLE, CTUI_HS_DUMP,
-    CTUI_HS_END};
+    CTUI_HS_NLIST("ui/w"), CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP pages_[] = {
     CTUI_HS_UNTIL("keymap and key repeat"),
@@ -103,6 +103,7 @@ static const CTUI_HARNESS_STEP dropdown_[] = {
     CTUI_HS_NKEY("esc"),
     CTUI_HS_NIDLE,
     CTUI_HS_DUMP,
+    CTUI_HS_NLIST("ui/w"),
     CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP zones_[] = {

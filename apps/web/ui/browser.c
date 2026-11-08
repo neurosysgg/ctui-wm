@@ -630,6 +630,15 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
     return 1;
   }
   ctui_wm_appshell_setup(sh, &ui->app, &ui->bar_w);
+  /* the selectors a test reads (node/ui.h; nothing without ui/) */
+  ctui_ui_name(sh->ui, &ui->dlg, "dialog", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(sh->ui, &ui->addr, "address", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(sh->ui, &ui->infield, "field", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(sh->ui, &ui->lg.pw, "password", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(sh->ui, &ui->sc.entry, "prompt", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(sh->ui, &ui->sp.sites_t, "sites", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(sh->ui, &ui->sp.cookies_t, "cookies", CTUI_UI_RDONLY, NULL,
+               NULL);
   ctui_wm_webview_start(ui->wv, cols, rows);
   /* laid out again now that whether controls are drawn is known: the
    * drawn chrome is taller */

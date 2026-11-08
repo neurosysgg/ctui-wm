@@ -150,14 +150,30 @@ echo 7 > $U/w/files/selected            # set it (this one is writable)
 | `input/text` | text typed character by character |
 | `input/mouse` | `[ctrl+]click COL ROW [BUTTON]`, `press`, `release`, `move`, `drag C1 R1 C2 R2`, `scroll up\|down COL ROW`; `click w/NAME [C R]` aims at a widget |
 | `input/focus` | 0 / 1: the terminal's focus lost / back |
-| `w/NAME/...` | a widget the app named: `rect`, an entry's `text` and `cursor`, a table's or list's `rows`, `selected`, `selected_text`, `top`, tabs' `selected` and `label` |
+| `w/NAME/...` | a widget the app named, found where it's drawn: `shown` (1 while on screen), `rect`; an entry's `text` and `cursor`; a table's or list's `rows`, `selected`, `selected_text`, `top`; tabs' `selected` and `label`; a dialog's `title`, `text`, `buttons` (`Rename\|Cancel`), `focus` (the focused button), `progress`, `entry`; a form's `focus` and `fields/LABEL` (`fields/repeat_rate`); a menu's `items`, `focus`, `depth` |
+| `w/KIND/N/...` | the widgets nobody named, the Nth of each kind drawn (`table/0`, `entry/2`), there while drawn: fine for a look, not stable across versions |
 
 A write to `input/` is answered when its events are handled and drawn
 (the reply, read on the same open file, is the frame's number), so `cat`
 right after `echo` reads the new screen. A widget's node is read-only
 unless the app published it writable; a write then moves the widget, and
-the app reacts as it does to the user's own move. ctui-files: `files`
-(writable), `places`, `filter`.
+the app reacts as it does to the user's own move. A widget not on
+screen keeps its last values (`shown` 0). The names, read-only unless
+said:
+
+| app | widgets |
+|---|---|
+| ctui-files | `files` (writable), `places`, `filter` |
+| ctui-audio | `dialog`, `gain`, `sources` |
+| ctui-feeds | `items`, `lists`, `dialog` |
+| ctui-git | `repos`, `filter`, `log`, `message`, `name`, `search`, `github`, `browse`, `browse_find`, `dialog` |
+| ctui-mail | `messages`, `search`, `folders`, `dialog`, `to`, `cc`, `bcc`, `subject` |
+| ctui-settings | `pages`, `page/TITLE` (`page/keyboard`), `look`, `box`, `dialog`, `pick`, `pick_filter`, `keys`, `rules`, `displays`, `zones`, `widgets`, `defaults`, `autostart`, `time` |
+| ctui-top | `processes`, `filter`, `dialog`, `menu` |
+| ctui-vms | `machines`, `snapshots`, `snapshot_name`, `networks`, `pools`, `volumes`, `new`, `install`, `dialog` |
+| ctui-web | `address`, `field`, `password`, `prompt`, `sites`, `cookies`, `dialog` |
+
+`ls $U/w` lists what's there now.
 
 ## Running it
 

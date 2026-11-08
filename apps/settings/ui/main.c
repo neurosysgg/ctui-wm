@@ -162,6 +162,36 @@ int main(int argc, char **argv) {
   }
   ctui_wm_appshell_setup(&ui->sh, &ui->app, &ui->side_w);
   ctui_wm_appshell_title("Settings");
+  /* the selectors a test reads (node/ui.h; nothing without ui/) */
+  ctui_ui_name(ui->sh.ui, &ui->side, "pages", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->dlg, "dialog", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->box.form, "box", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->pick.table, "pick", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->pick.filter, "pick_filter", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->keys_table, "keys", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->rules_table, "rules", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->disp_table, "displays", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->zones_table, "zones", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->widgets_table, "widgets", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->look.form, "look", CTUI_UI_RDONLY, NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->sys.def_table, "defaults", CTUI_UI_RDONLY, NULL,
+               NULL);
+  ctui_ui_name(ui->sh.ui, &ui->sys.auto_table, "autostart", CTUI_UI_RDONLY,
+               NULL, NULL);
+  ctui_ui_name(ui->sh.ui, &ui->sys.time_table, "time", CTUI_UI_RDONLY, NULL,
+               NULL);
+  for (int k = 0; k < ui->page_count; k++) {
+    char slug[48], name[64];
+    ctui_ui_slug(ui->pages[k].def->title, slug, sizeof slug);
+    snprintf(name, sizeof name, "page/%s", slug);
+    ctui_ui_name(ui->sh.ui, &ui->pages[k].form, name, CTUI_UI_RDONLY, NULL,
+                 NULL);
+  }
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->side_w,
                       ctui_wm_settings_on_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->side_w,

@@ -314,7 +314,7 @@ signal from inside the wait hook (it failed 3 of 3 without the fix).
 The full screens, kitty ones too, are the same against HEAD except git
 and mail (HEAD's side caught mid-work) and top's live disk usage.
 
-## Next session: the widgets found as they're drawn (recon, session 323)
+## The widgets found as they're drawn (recon session 323, built 324)
 
 Only ctui-files names its widgets, through `ctui_ui_table/entry/tabs()`,
 each with the `CTUI_WIDGET` it's drawn in. The apps hold far more:
@@ -379,14 +379,60 @@ ctui-mus' own widgets (not ctui's) would join (a public "I drew X"
 call); and that two draws of one struct in a frame (a table drawn twice
 in a split?) keep the last rect.
 
-Steps for next session: w1 the hook in ctui's widgets plus `ctui_ui_name()`,
+The steps, as planned: w1 the hook in ctui's widgets plus `ctui_ui_name()`,
 the old calls kept as wrappers until ctui-files moves over; w2 forms'
 and dialogs' generated nodes, and `shown`; w3 names given in every app,
 and the screens' `widgets`-style cases per app where they say more than
 a dump does; w4 measure the hook (ctui-top, ctui-daw after its v0.1).
 
+**Built, session 324** (w1-w3; ctui's PROGRESS.md has the API):
+- **w1**: ctui's eight widgets call `ctui_widget_drawn(self, kind, obj,
+  col, row, w, h)` (core/widget.h) to a hook, NULL by default; node/ui
+  keeps a frame's draws (the last place of a struct drawn twice) and
+  matches them at the wait. `ctui_ui_name(ui, obj, name, ...)` replaced
+  the four calls (`CTUI_UI_CHANGED` takes the struct); the rest are
+  `ui/w/KIND/N`, there while drawn. ctui-files' `filter` now has its
+  own cells (`3 29 55 1`, not the header's) and `shown 0` until ctrl+f.
+  The questions above, settled: `render_begin` isn't needed (a draw in a
+  new frame resets the list, so the wait after a frame sees exactly its
+  draws); two draws of one struct keep the last; an app's own widget
+  joins with the same call (harness_test's toy reports a hand-drawn
+  entry); a closed dialog's nodes stay with `shown 0`.
+- **w2**: a dialog's `title`, `text`, `buttons`, `focus`, `progress`,
+  `entry`; a form's `focus` and `fields/LABEL` (`ctui_ui_slug()`;
+  republished when the rows change); a popmenu's `items`, `focus`,
+  `depth`. An entry inside a drawn form or dialog is theirs, not an
+  unnamed one too. A table's per-column rows weren't added (only
+  `selected_text`, its first column): still to measure on a big table.
+- **w3**: names in every app (docs/nodes.md's table), settings' pages
+  as `page/TITLE`; an `NLIST("ui/w")` in a case or two per app, so the
+  screens diff what an app holds beside what it drew
+  (`CTUI_HS_NLIST`, `ctui_hnodes_list()`).
+- **Found on the way**: a widget's struct may only be read right after
+  a frame drew it. ctui-settings' keyboard-layout picker, once named,
+  crashed (SIGSEGV) after closing: its rows freed, its table's count
+  left, and the wait read the selected row's text. The rule now: state
+  read at the wait after a frame that drew it, a widget not drawn
+  keeping its last values. ASan over every app's screens is clean but
+  for an older leak (below).
+
 **Left**:
-- the widgets: the section above;
+- w4: the hook measured on a heavy frame (ctui-top; ctui-daw after its
+  v0.1). Off it's one pointer test per draw; on, a scan of the frame's
+  draws (tens) per draw.
+- a table's cells by column (`row/N/COL`?), measured on a big table
+  first; writable dialogs / forms (a field written, a button pressed by
+  name) -- input by keys covers them meanwhile.
+- the nodes fuzzer under `-fork` (fuzz.py's default): libFuzzer's fork
+  driver (clang 23.1.4) segfaults in `secondsSinceProcessStartUp` after
+  ~10-25 s, its jobs having ended normally; on HEAD's binary too, and
+  only this target (fuzz-http's fork runs are clean). So its timed runs
+  have been ~20 s long whatever --time says. Single-process runs are
+  fine (4 min, 724k runs, clean, session 324). Not looked into further.
+- feeds' watcher leaks one `PENDING` (520 bytes) at exit: a
+  notification's async call still waiting when the process ends
+  (`ctui_wm_tray_notify`; an sd-bus slot with a destroy callback would
+  free it). Harmless, seen under ASan in the screens.
 - on HEAD's side screens.py runs the checkout's cases, so the commit
   that converts a case or adds a busy hook shows it once as a
   difference (HEAD's binaries caught mid-work).

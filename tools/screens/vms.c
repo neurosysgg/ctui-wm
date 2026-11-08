@@ -8,7 +8,7 @@
 
 static const CTUI_HARNESS_STEP start_[] = {
     CTUI_HS_UNTIL("1 VM"), CTUI_HS_UNTIL("Net       in"), CTUI_HS_NIDLE,
-    CTUI_HS_DUMP, CTUI_HS_END};
+    CTUI_HS_DUMP,          CTUI_HS_NLIST("ui/w"),         CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP pages_[] = {
     CTUI_HS_UNTIL("1 VM"), CTUI_HS_UNTIL("Net       in"),
@@ -32,6 +32,7 @@ static const CTUI_HARNESS_STEP menu_[] = {CTUI_HS_UNTIL("1 VM"),
                                           CTUI_HS_NKEY("esc"),
                                           CTUI_HS_NIDLE,
                                           CTUI_HS_DUMP,
+                                          CTUI_HS_NLIST("ui/w"),
                                           CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP snaps_[] = {

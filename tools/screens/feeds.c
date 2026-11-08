@@ -3,8 +3,9 @@
 
 #define K(lit) CTUI_HS_KEYS(lit)
 
-static const CTUI_HARNESS_STEP start_[] = {
-    CTUI_HS_UNTIL("13 items"), CTUI_HS_NIDLE, CTUI_HS_DUMP, CTUI_HS_END};
+static const CTUI_HARNESS_STEP start_[] = {CTUI_HS_UNTIL("13 items"),
+                                           CTUI_HS_NIDLE, CTUI_HS_DUMP,
+                                           CTUI_HS_NLIST("ui/w"), CTUI_HS_END};
 
 static const CTUI_HARNESS_STEP open_[] = {CTUI_HS_UNTIL("13 items"),
                                           CTUI_HS_NIDLE,

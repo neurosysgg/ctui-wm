@@ -1914,6 +1914,44 @@ Estimate: a session each.
 
 ## Session log
 
+Session 324 (2026-11-08): **the widgets found as they're drawn**
+(notes/ui-nodes.md w1-w3). In ctui:
+- `ctui_widget_drawn()` (core/widget.h), called by table, entry, list,
+  tabs, dialog, form, textview and popmenu, to a hook that's off by
+  default;
+- node/ui keeps a frame's draws and matches them at the wait.
+  `ctui_ui_name(ui, obj, name, ...)` replaces the four
+  `ctui_ui_entry/table/list/tabs()`, `shown` follows the screen, and
+  what nobody named is `ui/w/KIND/N`;
+- generated nodes: a dialog's title / text / buttons / focus / progress
+  / entry, a form's `fields/LABEL` and focus (`ctui_ui_slug()`), a
+  menu's items / focus / depth;
+- the harness's `CTUI_HS_NLIST(prefix)` lists nodes into the dump;
+- the widgets' half split into `node/ui_widgets.c`.
+In ctui-wm:
+- every app names its widgets (docs/nodes.md's table), settings' pages
+  as `page/TITLE`;
+- an NLIST in a case or two per app;
+- ctui-files on `ctui_ui_name()`;
+- the nodes fuzzer draws what it names.
+Found on the way:
+- **a crash**: ctui-settings' keyboard-layout picker, once named, was
+  read after it closed (rows freed, count left). A widget's struct is now
+  read only right after a frame drew it; ui_test checks that;
+- libFuzzer's fork driver dies after ~20 s on the nodes target (HEAD's
+  too, only this target), so its timed runs have been short. Noted, not
+  chased;
+- an old 520-byte leak at feeds' watcher's exit (an async notify).
+Checks:
+- ctui: 32 suites, 1336 assertions, ASan clean;
+- ctui-wm: `make check` with CTUI_DIR=../ctui passes SAN, TSAN and the
+  plain run (118 suites, 6131), lint 0 findings, format clean;
+- compat_mus: builds clean, 60 suites; its screens identical in three
+  runs of four (the other differed once, not again);
+- screens: same against HEAD except the cases given a listing and
+  clock noise; every app's screens under ASan clean but for that leak;
+- fuzz nodes 4 min single-process clean.
+
 Session 323 (2026-11-07/08): **UI control over nodes, a low-level
 Selenium** (notes/ui-nodes.md). The user asked for a short study first:
 can the control nodes drive a ctui app's UI for integration tests? Yes.
