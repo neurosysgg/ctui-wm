@@ -499,8 +499,11 @@ these zones itself, linked to the host by a socket of its own (ctui's
 
 - Only a shared zone can have it (a zone with `"shared": false` or a
   terminal zone is refused).
-- Its `"kitty"` options and `"padding"` do nothing; in a look, its bar is
+- Its `"kitty"` options do nothing. Its `"padding"` is kept as kitty
+  keeps it (pt at 96 dpi, so 7.5 pt is 10 px). In a look, its bar is
   drawn under the cells.
+- The 16 terminal colours are kitty's theme's (`ctui-host` asks the
+  installed kitty once at start; without one, xterm's).
 - Text the built-in font lacks (CJK, emoji, symbols) comes from
   fontconfig, starting from kitty.conf's `font_family`. Colour emoji
   come out as outlines.

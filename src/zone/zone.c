@@ -393,9 +393,12 @@ static int link_open(const char *screen, const char *zone, int verbosity) {
   ctui_log_init(verbosity);
   char err[256];
   int fd = ctui_wm_zone_here.link.fd;
-  ctui_wm_zone_here.link.link = ctui_link_open(
-      fd, CTUI_GFX_TRUECOLOR | CTUI_GFX_KITTY, &ctui_wm_zone_here.link.rows,
-      &ctui_wm_zone_here.link.cols, err, sizeof err);
+  /* CTUI_GFX_KITTY alone, as in a kitty: a widget's gfx renderer runs only
+   * when the tier is exactly its mode (ctui's widget.c), the text stays
+   * truecolor either way */
+  ctui_wm_zone_here.link.link =
+      ctui_link_open(fd, CTUI_GFX_KITTY, &ctui_wm_zone_here.link.rows,
+                     &ctui_wm_zone_here.link.cols, err, sizeof err);
   if (!ctui_wm_zone_here.link.link) {
     ctui_logf(E_ERR, "[CTUI_WM:ZONE] - %s/%s: no link on fd %d: %s\n", screen,
               zone, fd, err);

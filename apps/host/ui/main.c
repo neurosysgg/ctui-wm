@@ -6,7 +6,8 @@
  * out). The supervisor asks for the surfaces over a control socket
  * (base/hostmsg.h, apps/host/hostctl.h); what the built-in font lacks
  * comes from fontconfig + freetype (the lock's raster.c, kitty.conf's
- * family first).
+ * family first); the 16 colours from kitty's theme, the padding from the
+ * zone's config, as a kitty would draw them.
  *
  *   ctui-host --socket=PATH [-v]
  *
@@ -24,7 +25,9 @@
 #include "ctui.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <math.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +37,7 @@
 #include <sys/socket.h>
 #include <sys/timerfd.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -55,6 +59,7 @@ typedef struct {
   CTUI_WL *wl;
   CTUI_VK_WIN *win;
   CTUI_LINK_HOST *link;
+  int pad[4]; /* the inset asked, logical px */
   WATCH watch;
   int dead; /* gone: closed after the loop's round */
 } SURF;
@@ -75,6 +80,8 @@ struct HOST {
   char family[256];
   FONT fonts[4];
   int nfonts;
+  uint32_t pal[16]; /* kitty's theme's colours, when has_pal */
+  int has_pal;
   int quit;
 };
 
@@ -115,6 +122,61 @@ static int provide(void *ctx, uint32_t cp, int cells, int gw, int gh, int base,
   return r ? ctui_wm_raster_coverage(r, cp, cov, cells * gw, gh, base) : -1;
 }
 
+/* --- kitty's colours --- */
+
+/* the 16 colours of kitty.conf's theme from kitty itself (`kitty +runpy`,
+ * ~50 ms, once): 0, or -1 (no kitty, or it said something else) */
+static int kitty_palette(uint32_t pal[16]) {
+  int p[2];
+  if (pipe2(p, O_CLOEXEC) != 0) {
+    return -1;
+  }
+  pid_t pid = fork();
+  if (pid == 0) {
+    dup2(p[1], STDOUT_FILENO);
+    int null = open("/dev/null", O_RDWR);
+    if (null >= 0) {
+      dup2(null, STDIN_FILENO);
+      dup2(null, STDERR_FILENO);
+    }
+    execlp("kitty", "kitty", "+runpy", CTUI_WM_HOSTCTL_PALETTE_PY,
+           (char *)NULL);
+    _exit(127);
+  }
+  close(p[1]);
+  char out[256];
+  size_t n = 0;
+  int ok = pid > 0;
+  /* 5 s at most: the host is up already, the zones wait for nothing */
+  while (ok) {
+    struct pollfd pf = {.fd = p[0], .events = POLLIN};
+    int r = poll(&pf, 1, 5000);
+    if (r < 0 && errno == EINTR) {
+      continue;
+    }
+    ssize_t k = r > 0 ? read(p[0], out + n, sizeof out - n) : -1;
+    if (k < 0 && errno == EINTR) {
+      continue;
+    }
+    if (k == 0) {
+      break;
+    }
+    ok = k > 0 && (n += (size_t)k) < sizeof out;
+  }
+  close(p[0]);
+  int status = -1;
+  if (pid > 0) {
+    if (!ok) {
+      kill(pid, SIGKILL);
+    }
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    }
+  }
+  return ok && WIFEXITED(status) && WEXITSTATUS(status) == 0
+             ? ctui_wm_hostctl_palette(out, n, pal)
+             : -1;
+}
+
 /* --- a surface --- */
 
 static void layer_of(const CTUI_WM_HOSTSET *s, CTUI_WL_LAYER *l) {
@@ -137,6 +199,21 @@ static void layer_of(const CTUI_WM_HOSTSET *s, CTUI_WL_LAYER *l) {
 static void set_default(void *ctx, uint32_t fg, uint32_t bg) {
   SURF *sf = ctx;
   ctui_vk_set_default(ctui_vk_win_vk(sf->win), fg, bg);
+}
+
+/* the surface's inset s->pad, when it's another: the painter resized to
+ * it (the grid follows). 0, or -1 */
+static int surf_pad(SURF *sf, const CTUI_WM_HOSTSET *s, int *rows, int *cols) {
+  if (!memcmp(sf->pad, s->pad, sizeof sf->pad)) {
+    return 0;
+  }
+  memcpy(sf->pad, s->pad, sizeof sf->pad);
+  unsigned p[4];
+  for (int i = 0; i < 4; i++) {
+    p[i] = (unsigned)s->pad[i];
+  }
+  ctui_vk_set_pad(ctui_vk_win_vk(sf->win), p);
+  return ctui_vk_win_resize(sf->win, rows, cols);
 }
 
 /* the zone's grid at the surface's size now */
@@ -184,6 +261,17 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
   if (sf->win) {
     CTUI_VK *vk = ctui_vk_win_vk(sf->win);
     ctui_vk_set_glyph_fn(vk, provide, h);
+    if (h->has_pal) {
+      ctui_vk_set_palette(vk, h->pal);
+    }
+    if (surf_pad(sf, s, &rows, &cols) != 0) {
+      snprintf(err, sizeof err, "no painter at its padding");
+      ctui_vk_win_free(sf->win);
+      sf->win = NULL;
+    }
+  }
+  if (sf->win) {
+    CTUI_VK *vk = ctui_vk_win_vk(sf->win);
     sinks = (CTUI_LINK_HOST_SINKS){.screen = ctui_vk_screen_sink(),
                                    .screen_ctx = vk,
                                    .gfx = ctui_vk_gfx_sink(),
@@ -224,6 +312,12 @@ static int surf_set(void *ctx, void *p, const CTUI_WM_HOSTSET *s) {
   }
   CTUI_WL_LAYER l;
   layer_of(s, &l);
+  int rows = 0, cols = 0;
+  int had = memcmp(sf->pad, s->pad, sizeof sf->pad) != 0;
+  if (had &&
+      (surf_pad(sf, s, &rows, &cols) != 0 || surf_grid(sf, rows, cols) != 0)) {
+    return -1;
+  }
   return ctui_wl_layer_set(sf->wl, &l);
 }
 
@@ -466,6 +560,10 @@ int main(int argc, char **argv) {
   snprintf(h.family, sizeof h.family, "monospace");
   double size = 11;
   ctui_wm_raster_kitty_font(h.family, sizeof h.family, &size);
+  h.has_pal = kitty_palette(h.pal) == 0;
+  ctui_logf(h.has_pal ? E_INF : E_WRN, "[CTUI_WM:HOST] - %s @ tick %d\n",
+            h.has_pal ? "kitty's 16 colours" : "no colours from kitty: xterm's",
+            ctui_tick_advance());
   char err[256] = "";
   int rc = 1;
   sigset_t sigs;

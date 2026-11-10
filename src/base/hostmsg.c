@@ -44,6 +44,27 @@ static int number(const char *v, int px, long lo, long hi, int *out) {
   return 0;
 }
 
+/* "T,R,B,L", each a whole number of px in [0, 4096]: 0, or -1 */
+static int padding(const char *v, int pad[4]) {
+  int p[4];
+  char part[16];
+  for (int i = 0; i < 4; i++) {
+    const char *end = strchr(v, ',');
+    size_t len = end ? (size_t)(end - v) : strlen(v);
+    if ((i < 3) != (end != NULL) || len >= sizeof part) {
+      return -1;
+    }
+    memcpy(part, v, len);
+    part[len] = '\0';
+    if (number(part, 0, 0, 4096, &p[i]) != 0) {
+      return -1;
+    }
+    v += len + (end ? 1 : 0);
+  }
+  memcpy(pad, p, sizeof p);
+  return 0;
+}
+
 static int copy_to(char *dst, size_t cap, const char *v) {
   size_t len = strlen(v);
   if (len >= cap) {
@@ -92,6 +113,9 @@ static int apply(CTUI_WM_HOSTSET *s, const char *key, const char *v) {
   }
   if (strcmp(key, "exclusive-zone") == 0) {
     return number(v, 0, -1, 65535, &s->excl);
+  }
+  if (strcmp(key, "padding") == 0) {
+    return padding(v, s->pad);
   }
   return -1;
 }

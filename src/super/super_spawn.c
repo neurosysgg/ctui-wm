@@ -9,6 +9,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <math.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
@@ -203,6 +204,15 @@ static void ctui_zone_spawn(SUPER *sv, CHILD *c, const char *logdir) {
   char ns[CTUI_WM_ZONE_NAMESPACE_CAP];
   ctui_wm_super_arg(&set, "namespace=%s",
                     ctui_wm_zone_namespace(c->screen, c->cfg, ns));
+  if (c->cfg->padding) {
+    /* the host pads as kitty would: pt at 96 dpi a logical px (the zone
+     * pads its own kitty window otherwise) */
+    int px[4];
+    for (int i = 0; i < 4; i++) {
+      px[i] = (int)lround(c->cfg->pad[i] * 96.0 / 72.0);
+    }
+    ctui_wm_super_arg(&set, "padding=%d,%d,%d,%d", px[0], px[1], px[2], px[3]);
+  }
   ctui_wm_super_build_argv(sv, c, &a);
   char name[CTUI_WM_HOSTMSG_NAME], msg[CTUI_WM_HOSTMSG_MAX];
   snprintf(name, sizeof name, "%s/%s", c->screen, c->zone);

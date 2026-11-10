@@ -328,6 +328,19 @@ submodule bump here.
       share; z7 measures it properly.
     - Open: the placement of a free zone live; grim's blind spot (river
       + nvidia Vulkan buffers?); re-exec without restarting ctui zones.
+    - Fixed after the user's first look (session 330; ctui 05333dc):
+      the viz drew its text bars -- the zone opened the link as
+      `TRUECOLOR | KITTY`, and ctui's dispatch runs a gfx renderer only
+      at exactly its mode (now `CTUI_GFX_KITTY`, as in a kitty; its cell
+      size from `ctui_cell_px()`, which the link sets); purple text came
+      out deep blue -- the painter's 16 colours were xterm's, the user's
+      theme makes color1 / color4 purples (now kitty's own, `kitty
+      +runpy` at the host's start, `ctui_vk_set_palette()`); the bar's
+      padding was missing (now a `padding=T,R,B,L` px line with the
+      surface, `ctui_vk_set_pad()`). zonerun_test +2 (the viz's frames
+      over a link as images -- fails on the old mode), hostmsg_test +3,
+      lifecycle_test +2; headless: the padded bar's text 4 px lower, 141x1
+      cells instead of 142x2.
 - **z6 (ctui-wm), popups on the host.** `overlay_launch` and the
   widget, keyboard, tray, notification, OSD, switcher, shot, chooser and
   layout-editor popups. Their `panel_set` resizing and focus (`dialog` /

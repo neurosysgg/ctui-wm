@@ -3,6 +3,7 @@
  * the settings as a layer surface's anchor, size and exclusive zone */
 
 #include "base/hostmsg.h"
+#include "host/hostctl.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -82,6 +83,14 @@ static void test_build_parse(void) {
                        l.exclusive == 0,
                    "a free zone as kitty asks: every edge anchored, four "
                    "margins, its size, reserving nothing");
+
+  /* kitty's window padding, which the host pads instead */
+  rc = parse("set DP-1/w\npadding=4,0,2,10", &op, name, &s);
+  CTUI_TEST_ASSERT(rc == 0 && op == CTUI_WM_HOSTMSG_SET && s.pad[0] == 4 &&
+                       s.pad[1] == 0 && s.pad[2] == 2 && s.pad[3] == 10 &&
+                       s.columns == 900,
+                   "padding: top, right, bottom, left in px, on top of the "
+                   "rest");
 }
 
 static void test_refused(void) {
@@ -100,6 +109,11 @@ static void test_refused(void) {
       "surface DP-1/bar\noverride-exclusive-zone=maybe",
       "surface DP-1/bar\nfont=Mono",
       "surface DP-1/bar\nedge",
+      "surface DP-1/bar\npadding=1,2,3",
+      "surface DP-1/bar\npadding=1,2,3,4,5",
+      "surface DP-1/bar\npadding=1,-2,3,4",
+      "surface DP-1/bar\npadding=1,2,,4",
+      "surface DP-1/bar\npadding=1,2,3,4097",
   };
   CTUI_WM_HOSTSET s;
   ctui_wm_hostset_init(&s);
@@ -142,10 +156,31 @@ static void test_refused(void) {
                    "built into too small a buffer: -1");
 }
 
+/* kitty's 16 colours as `kitty +runpy` prints them for ctui-host */
+static void test_palette(void) {
+  char out[16 * 8 + 1];
+  for (int i = 0; i < 16; i++) {
+    snprintf(out + i * 8, 9, "#%06x\n", i == 4 ? 0xb294ff : i * 0x010101);
+  }
+  uint32_t pal[16] = {0};
+  CTUI_TEST_ASSERT(ctui_wm_hostctl_palette(out, 128, pal) == 0 &&
+                       pal[4] == 0xb294ff && pal[15] == 0x0f0f0f,
+                   "16 lines: the theme's colours (%06x)", pal[4]);
+  uint32_t was = pal[4];
+  out[4 * 8 + 3] = 'g';
+  int bad = ctui_wm_hostctl_palette(out, 128, pal) == -1;
+  out[4 * 8 + 3] = '9';
+  bad += ctui_wm_hostctl_palette(out, 120, pal) == -1;
+  bad += ctui_wm_hostctl_palette("", 0, pal) == -1;
+  CTUI_TEST_ASSERT(bad == 3 && pal[4] == was,
+                   "not hex, 15 lines, nothing: refused, the colours kept");
+}
+
 int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   test_build_parse();
   test_refused();
+  test_palette();
   ctui_log_shutdown();
   return ctui_test_summary();
 }

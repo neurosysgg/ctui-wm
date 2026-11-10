@@ -428,6 +428,97 @@ static void test_link(void) {
   g_link_fd = -1;
 }
 
+/* a plugin's pixels over the link: the images the host's sink is handed */
+static struct {
+  int begun, committed;
+  unsigned char px[4 * 4096 * 64];
+} g_img;
+
+static void img_display(void *c, int r, int col, int cc, int cr,
+                        const unsigned char *rgba, int w, int h, unsigned id,
+                        int z) {
+  (void)c, (void)r, (void)col, (void)cc, (void)cr, (void)rgba, (void)w, (void)h,
+      (void)id, (void)z;
+}
+static unsigned char *img_begin(void *c, unsigned id, int w, int h, int keep) {
+  (void)c, (void)id, (void)keep;
+  g_img.begun++;
+  return (size_t)w * (size_t)h * 4 <= sizeof g_img.px ? g_img.px : NULL;
+}
+static void img_commit(void *c, unsigned id, int r, int col, int cc, int cr,
+                       int z) {
+  (void)c, (void)id, (void)r, (void)col, (void)cc, (void)cr, (void)z;
+  g_img.committed++;
+}
+static void img_id(void *c, unsigned id) { (void)c, (void)id; }
+static void img_file(void *c, unsigned id, const char *p, int cols, int rows) {
+  (void)c, (void)id, (void)p, (void)cols, (void)rows;
+}
+static void img_rgba(void *c, unsigned id, const unsigned char *rgba, int w,
+                     int h, int cols, int rows) {
+  (void)c, (void)id, (void)rgba, (void)w, (void)h, (void)cols, (void)rows;
+}
+static void img_px(void *c, int r, int col, int cc, int cr, int x, int y, int w,
+                   int h, const unsigned char *rgba, int iw, int ih,
+                   unsigned id, int z) {
+  (void)c, (void)r, (void)col, (void)cc, (void)cr, (void)x, (void)y, (void)w,
+      (void)h, (void)rgba, (void)iw, (void)ih, (void)id, (void)z;
+}
+static void img_wipe(void *c, unsigned id, unsigned l, unsigned m, double x,
+                     double v, double e) {
+  (void)c, (void)id, (void)l, (void)m, (void)x, (void)v, (void)e;
+}
+static void img_put(void *c, unsigned id, unsigned p, int r, int col, int cols,
+                    int rows, int z) {
+  (void)c, (void)id, (void)p, (void)r, (void)col, (void)cols, (void)rows,
+      (void)z;
+}
+static void img_unput(void *c, unsigned id, unsigned p) {
+  (void)c, (void)id, (void)p;
+}
+static void img_flush(void *c) { (void)c; }
+
+static int img_sent(void) { return g_img.committed > 0; }
+
+/* the viz zone over a link: its frames as images, as in a kitty -- its
+ * gfx renderer runs only when the tier is exactly CTUI_GFX_KITTY, so a
+ * link opened as TRUECOLOR | KITTY drew the text bars instead */
+static void test_link_viz(void) {
+  int sp[2];
+  CTUI_TEST_ASSERT(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) ==
+                       0,
+                   "a socketpair for the viz's link");
+  memset(&g_link, 0, sizeof g_link);
+  memset(&g_img, 0, sizeof g_img);
+  static const CTUI_GFX_SINK gs = {
+      img_display, img_begin, img_commit, img_id,  img_id,    img_file,
+      img_rgba,    img_px,    img_wipe,   img_put, img_unput, img_flush};
+  CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){link_frame},
+                                .gfx = &gs,
+                                .set_default = link_default};
+  CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
+  ctui_link_host_grid(h, 2, 40, 9, 19);
+  g_link_fd = sp[1];
+  g_host_fd = sp[0];
+  ZONE z = child_start("viz", run_linked, "viz", 40, 2);
+  close(sp[1]);
+  link_pump(NULL, h, 5000, img_sent);
+  CTUI_TEST_ASSERT(z.pid > 0 && g_img.begun > 0 && g_img.committed > 0,
+                   "the viz's frame through the link as an image (%d begun, "
+                   "%d committed)",
+                   g_img.begun, g_img.committed);
+  zone_kill(&z, SIGTERM);
+  for (int i = 0; i < 250; i++) {
+    if (waitpid(z.pid, NULL, WNOHANG) == z.pid) {
+      break;
+    }
+    link_pump(NULL, h, 20, NULL);
+    sleep_ms(20);
+  }
+  ctui_link_host_free(h);
+  g_link_fd = -1;
+}
+
 /* a box file there at start wins over the argv's (a zone re-exec'd in
  * place after a move keeps its old argv); SIGUSR2 asks for that re-exec */
 static void test_reexec(void) {
@@ -656,26 +747,30 @@ int main(int argc, char **argv) {
   setenv("KITTY_WINDOW_ID", "1", 1);
 
   snprintf(cfg_path, sizeof cfg_path, "%s/config.json", root);
-  write_text(cfg_path,
-             "{ \"look\": \"nt-dark\", \"screens\": { \"T-1\": { \"size\": "
-             "\"1280x720\", \"zones\": {\n"
-             "  \"bar\": { \"rect\": { \"edge\": \"top\", \"height\": "
-             "\"30px\" }, \"padding\": { \"top\": 2 },"
-             "    \"content\": { \"widget\": \"clock\" } },\n"
-             "  \"free\": { \"rect\": { \"x\": \"0%\", \"y\": \"10%\", \"w\": "
-             "\"20%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
-             "\"text\", \"text\": \"hi\" } },\n"
-             "  \"vms\": { \"rect\": { \"x\": \"0%\", \"y\": \"30%\", \"w\": "
-             "\"40%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
-             "\"vms\", \"uri\": \"test:///default\", \"every\": 0.5 } },\n"
-             "  \"novms\": { \"rect\": { \"x\": \"0%\", \"y\": \"50%\", \"w\": "
-             "\"40%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
-             "\"vms\", \"uri\": \"nosuchdriver:///\" } }\n"
-             "} } } }\n");
+  write_text(
+      cfg_path,
+      "{ \"look\": \"nt-dark\", \"screens\": { \"T-1\": { \"size\": "
+      "\"1280x720\", \"zones\": {\n"
+      "  \"bar\": { \"rect\": { \"edge\": \"top\", \"height\": "
+      "\"30px\" }, \"padding\": { \"top\": 2 },"
+      "    \"content\": { \"widget\": \"clock\" } },\n"
+      "  \"free\": { \"rect\": { \"x\": \"0%\", \"y\": \"10%\", \"w\": "
+      "\"20%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
+      "\"text\", \"text\": \"hi\" } },\n"
+      "  \"vms\": { \"rect\": { \"x\": \"0%\", \"y\": \"30%\", \"w\": "
+      "\"40%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
+      "\"vms\", \"uri\": \"test:///default\", \"every\": 0.5 } },\n"
+      "  \"novms\": { \"rect\": { \"x\": \"0%\", \"y\": \"50%\", \"w\": "
+      "\"40%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
+      "\"vms\", \"uri\": \"nosuchdriver:///\" } },\n"
+      "  \"viz\": { \"rect\": { \"x\": \"0%\", \"y\": \"70%\", \"w\": "
+      "\"20%\", \"h\": \"5%\" }, \"content\": { \"widget\": \"viz\" } }\n"
+      "} } } }\n");
 
   g_hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, NULL);
   test_bar();
   test_link();
+  test_link_viz();
   test_reexec();
   test_hangup();
   test_widget_popup();

@@ -931,7 +931,8 @@ static void test_host_exit(SUPER *sv) {
 static const char CONFIG_CTUI[] =
     "{ \"screens\": { \"T-1\": { \"size\": \"1920x1080\", \"zones\": {\n"
     "  \"cbar\": { \"rect\": { \"edge\": \"top\", \"height\": \"30px\" },"
-    "    \"renderer\": \"ctui\", \"content\": { \"widget\": \"clock\" } },\n"
+    "    \"renderer\": \"ctui\", \"padding\": { \"top\": 3, \"left\": 7.5 },"
+    "    \"content\": { \"widget\": \"clock\" } },\n"
     "  \"cfree\": { \"rect\": { \"x\": \"0%\", \"y\": \"10%\", \"w\": "
     "\"20%\", \"h\": \"50%\" }, \"layer\": \"background\", \"renderer\": "
     "\"ctui\", \"content\": { \"widget\": \"text\", \"text\": \"hi\" } },\n"
@@ -995,10 +996,15 @@ static void test_ctui(void) {
     sleep_ms(10);
   }
   CTUI_TEST_ASSERT(
-      asked(r, (const char *[]){"surface T-1/cbar|", "output-name=T-1|",
-                                "edge=top|", "lines=30px|",
-                                "namespace=desktop|", " fd=1", NULL}),
-      "the bar's surface asked of the host: its panel settings, its link");
+      asked(r,
+            (const char *[]){"surface T-1/cbar|", "output-name=T-1|",
+                             "edge=top|", "lines=30px|", "namespace=desktop|",
+                             "padding=4,0,0,10|", " fd=1", NULL}),
+      "the bar's surface asked of the host: its panel settings, its "
+      "padding as kitty's px (3 and 7.5 pt), its link");
+  const char *fr = r ? strstr(r, "surface T-1/cfree|") : NULL;
+  CTUI_TEST_ASSERT(fr && !strstr(fr, "padding="),
+                   "no padding asked for the zone without one");
   CTUI_TEST_ASSERT(
       asked(r, (const char *[]){"surface T-1/cfree|", "layer=background|",
                                 "edge=none|", "margin-top=108|",

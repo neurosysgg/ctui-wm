@@ -13,7 +13,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
@@ -534,12 +533,13 @@ void ctui_wm_viz_release(CTUI_WM_VIZ *v) {
   v->painted = 0;
 }
 
-/* one cell's pixels: TIOCGWINSZ, or a guess where it says nothing */
+/* one cell's pixels: ctui's (a link's host says them, a terminal its
+ * TIOCGWINSZ), or a guess where neither does */
 static void cell_px(int *cw, int *ch) {
-  struct winsize ws = {0};
-  ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
-  *cw = ws.ws_col && ws.ws_xpixel ? ws.ws_xpixel / ws.ws_col : 10;
-  *ch = ws.ws_row && ws.ws_ypixel ? ws.ws_ypixel / ws.ws_row : 20;
+  if (ctui_cell_px(cw, ch) != 0) {
+    *cw = 10;
+    *ch = 20;
+  }
 }
 
 int ctui_wm_viz_well(CTUI_WIDGET *self, CTUI_WM_VIZ *v) {

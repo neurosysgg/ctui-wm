@@ -4,6 +4,7 @@
 #include "base/hostmsg.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 /* ctui-host's surfaces by zone name, driven by the supervisor's control
  * messages (base/hostmsg.h) through a backend: ui/main.c's layer surfaces
@@ -41,5 +42,12 @@ int ctui_wm_hostctl_count(const CTUI_WM_HOSTCTL *c);
 /* their handles, up to max into out (a copy: the table may change while
  * the caller goes over them); how many were put */
 int ctui_wm_hostctl_surfaces(const CTUI_WM_HOSTCTL *c, void **out, int max);
+
+/* the script `kitty +runpy` runs for the 16 colours of kitty.conf's theme
+ * (its includes, as kitty reads them): a "#rrggbb" line each, color0 on */
+extern const char CTUI_WM_HOSTCTL_PALETTE_PY[];
+/* that output (n bytes) into pal (0xRRGGBB): 0, or -1 (pal left alone)
+ * unless it's 16 such lines exactly */
+int ctui_wm_hostctl_palette(const char *out, size_t n, uint32_t pal[16]);
 
 #endif
