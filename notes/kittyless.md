@@ -253,6 +253,16 @@ submodule bump here.
        lock's `raster.c` way: kitty.conf's family first, then
        fontconfig's fallback for the codepoint. Grey coverage first;
        colour emoji (CBDT / COLR) as an image layer later, if wanted.
+  - **1-4 built (session 329, ctui 2f511de).** `ctui_vk_set_glyph_fn()`:
+    what the font lacks is asked of the host's callback, its coverage at
+    the cell's size for one or two cells. A wide glyph takes two slots:
+    the lead is flagged `CTUI_VK_WIDE`, and its CONT cell gets the next
+    slot in the frame (`ctui_vk_cont()`, redone when the lead changes).
+    The cache is a hash map keyed by codepoint and width, past the BMP
+    too; the 128 KB BMP table is gone. A cluster is drawn as its first
+    codepoint. vk_test +7, pixel-exact against the reference, clean under
+    ASan + UBSan; compat_mus.sh identical. 5 (the provider) comes with
+    z5's `ctui-host`, where freetype may go.
   - **The host is a binary of its own** (`ctui-host`, apps/host/), not a
     `ctui-wm` subcommand. The `ctui-wm` binary is what every zone process
     runs, so linking libvulkan and freetype into it would load them into

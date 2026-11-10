@@ -356,7 +356,10 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   (titles, notifications, tracks), so a glyph hook in ctui's vk, wide and
   non-BMP glyphs, a fontconfig + freetype provider in the host; the host
   its own binary (`ctui-host`: no Vulkan or freetype in every zone).
-  Next: z4's fix, then z5.
+  z4's ctui half built in 329 (ctui 2f511de: a glyph provider hook, wide
+  glyphs over two slots, past the BMP, clusters as their first
+  codepoint). Next: z5, `ctui-host` with the fontconfig + freetype
+  provider (z4's item 5) and one zone on it.
 - **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
   built, every app reporting busy, and in 324 the widgets found as
   they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and
