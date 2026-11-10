@@ -199,6 +199,23 @@ submodule bump here.
   `ctui_init`'s link mode. Tests: both ends in one process over a
   socketpair, the host side into a CTUI_VK under lavapipe as vk_test
   does, pixel-exact against the same screen painted directly.
+  - **Built (session 328): ctui 812cb09, `src/link/`.**
+    - `CTUI_LINK` is the app's end: `ctui_link_open(fd, mode, &rows,
+      &cols)` replaces `ctui_init()`, then `ctui_link_attach(screen)`.
+    - `CTUI_LINK_HOST` is the host's end: `_new(fd, sinks)`, `_grid()`,
+      `_read()`, `_event()`, `_app()`. It hands the frames and image
+      calls to any screen sink and graphics sink, so src/vk's go in at
+      z5 and the link knows nothing of Vulkan.
+    - Cells go through a shared memfd grid, a generation per size. A
+      frame is the list of runs that changed, one in flight, and the
+      app's sink keeps what changed until the ack.
+    - Clusters go by their codepoints; pixels go in a memfd per call.
+    - The host never blocks on an app.
+    - tests/link_test.c (29), clean under ASan + UBSan with leak checks.
+    - Not done here: the pixel-exact case through a CTUI_VK. The sink
+      calls are the same ones by construction, so it was left out. The
+      host's message parsing gets a fuzz case in ctui-wm's
+      tools/fuzz.py at z5, where the host lives.
 - **z4 (ctui), the zones' glyphs.** Run the zones' and popups' screens
   through the host's font and list what draws as a box (braille, block
   elements, symbols, emoji in notifications). The fix is whatever that

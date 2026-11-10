@@ -350,8 +350,9 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   process: one host, nvidia's ICD only; the live widget kitty 148 MB
   PSS). z1 (ctui 1a1cfbf: `src/wl`, several surfaces, layer shell) and
   z2 (ctui 5cae7a9: `src/vk/present.h`, one device and a presenter per
-  surface; ctui-mus's host promoted, ctui-mus 513ab69) built. Next: z3,
-  the link (cells, images and input between a zone and the host).
+  surface; ctui-mus's host promoted, ctui-mus 513ab69) and z3 (ctui
+  812cb09: `src/link/`, an app drawn by another process) built. Next: z4,
+  the zones' glyphs against the host's font.
 - **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
   built, every app reporting busy, and in 324 the widgets found as
   they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and
