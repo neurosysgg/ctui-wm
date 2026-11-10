@@ -63,7 +63,33 @@ vkcube in the WM's frame). `__GL_YIELD` changing nothing says the spin
 isn't the driver's yield policy but a wait in the GLES path itself.
 
 So most of river's cost here isn't composition, and not river: it's a
-renderer choice. **Next: river with `WLR_RENDERER=vulkan`** (river's
-environment: the session's start, the user's call -- it means
-restarting the session), then the live table above again. Only what
-remains after that is what a compositor of our own would have to beat.
+renderer choice.
+
+## Live on Vulkan (2026-11-10)
+
+`export WLR_RENDERER=vulkan` in ~/.zprofile (the greeter's login shell),
+`unset` again in ~/.config/river/init so nothing river starts inherits
+it (the supervisor, the kitties, headless sways in tests); a logout and
+in. River on nvidia's Vulkan driver (its `[vk*]` threads, `C+G` in
+nvidia-smi; lavapipe is loaded by the loader, not used).
+
+| syNESthesia at 4K 240 Hz on HDMI-A-1 | GLES | Vulkan |
+|---|---|---|
+| river, user | 44 % | 3 % |
+| river, sys | 6 % | 5 % |
+| river's wakeups / s (all threads) | ~340 | ~870 |
+| the emulator | 18 % | 18 % |
+| the GPU | ~45-50 %, 140 W | 49 %, 146 W |
+
+The user: every case (DP-1, a video, typing) "significantly less", still
+scaling per frame but at a much lower rate. What's left is mostly the
+kernel side of submitting and flipping 240 frames a second; that, not
+50 %, is what a compositor of our own would have to beat.
+
+**One visible change: colour management.** wlroots offers
+`wp_color_manager_v1` only with the Vulkan renderer (a bare headless
+river: GLES2 lists `wp_color_representation_manager_v1` alone, Vulkan
+both), and Zen/Firefox use it when offered -- the user saw Zen's
+self-drawn window's colour slightly off, nothing else. Left as is (the
+user's call); if it matters later, Firefox's `gfx.wayland.hdr` /
+colour-management prefs are where to look.

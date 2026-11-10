@@ -1921,8 +1921,10 @@ backend** (notes/compositor.md "Measured"; ctui's VK_DESIGN.md).
   Yama blocks attaching: `clock_gettime` + `libnvidia-eglcore` 80 %,
   wlroots 1 %). A headless river A/B (one 4K vkcube, 240 Hz, ctui-wm's
   WM on a private bus): GLES 20 %, `__GL_YIELD` no change,
-  `WLR_RENDERER=vulkan` 3 %. Trying it live is the user's call (a
-  session restart).
+  `WLR_RENDERER=vulkan` 3 %. Live after a logout (~/.zprofile, unset
+  in river's init): ~50 % -> ~8 % of a core under the emulator, every
+  case lower; Zen's colours shift slightly (Vulkan alone offers
+  `wp_color_manager_v1`), accepted.
 - ctui bumped to c2f8cc3 (the GPU backend, `src/wl/`, look_test's
   literals designated, vk_test's hashes checked on lavapipe): ctui-wm's
   `xdg/png.c`, its test, `tools/png_cases.py` and `tests/data/png/` gone
