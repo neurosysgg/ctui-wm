@@ -8,6 +8,7 @@
 #include "base/config.h"
 #include "base/hub.h"
 #include "base/libc.h"
+#include "base/winsize.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -15,7 +16,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -741,7 +741,7 @@ static void tab_menu(CTUI_WM_TABSTRIP *ts, CTUI_WIDGET *self, int tab_id,
     ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, tab_id);
   }
   struct winsize ws = {0};
-  if (!ts->zone || ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0) {
+  if (!ts->zone || ctui_wm_winsize(&ws) != 0) {
     return;
   }
   CTUI_BUF b = {0};

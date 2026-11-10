@@ -3,6 +3,8 @@
 
 #include "widgets/winlist.h"
 
+#include "base/winsize.h"
+
 #include "widgets/lookbits.h"
 
 #include "look/icon.h"
@@ -667,7 +669,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   struct winsize ws;
-  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+  if (ctui_wm_winsize(&ws) == 0) {
     wl->cols = ws.ws_col;
     wl->lines = ws.ws_row;
     wl->xpixel = ws.ws_xpixel;

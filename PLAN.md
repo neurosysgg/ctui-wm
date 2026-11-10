@@ -364,7 +364,11 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   a free zone full width, not at its y: check placement on a fuller test
   first. Session 330: the live bar matches HDMI's -- the viz's pixels, the
   kitty theme's 16 colours, the padding and the face over the whole
-  surface (ctui 05333dc). Next: placement, then z6 (popups on the host).
+  surface (ctui 05333dc). Session 331: the widgets zone on the host too --
+  a free zone's placement as kitty's (top-left, not all four edges), the
+  weather's graphs, kitty's background as the default cell, popups from a
+  host zone opened in a kitty zone meanwhile (`ctui_wm_winsize()`).
+  Next: z6 (popups on the host).
 - **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
   built, every app reporting busy, and in 324 the widgets found as
   they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and

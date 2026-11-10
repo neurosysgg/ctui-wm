@@ -72,23 +72,45 @@ static void test_build_parse(void) {
 
   /* a free zone: placed by its margins, over what others reserve */
   ctui_wm_hostset_init(&s);
-  rc = parse("surface DP-1/w\nlayer=background\nedge=none\nmargin-left=10\n"
+  rc = parse("surface DP-1/w\nlayer=bottom\nedge=none\nmargin-left=10\n"
              "margin-top=50\nmargin-right=1000\nmargin-bottom=200\n"
              "columns=900px\nlines=830px",
              &op, name, &s);
   ctui_wm_hostset_layer(&s, &l);
-  CTUI_TEST_ASSERT(rc == 0 && s.layer == 0 && l.anchor == 15u && l.w == 900 &&
-                       l.h == 830 && l.margin[0] == 50 && l.margin[3] == 10 &&
-                       l.margin[1] == 1000 && l.margin[2] == 200 &&
-                       l.exclusive == 0,
-                   "a free zone as kitty asks: every edge anchored, four "
-                   "margins, its size, reserving nothing");
+  CTUI_TEST_ASSERT(rc == 0 && s.layer == 1 && l.anchor == (1u | 4u) &&
+                       l.w == 900 && l.h == 830 && l.margin[0] == 50 &&
+                       l.margin[3] == 10 && l.margin[1] == 1000 &&
+                       l.margin[2] == 200 && l.exclusive == -1,
+                   "a free zone as kitty asks: anchored top-left, its size, "
+                   "the margins placing it against the whole output");
 
+  /* anchored to all four with a size, river centres it whatever the
+   * margins (session 331: the widgets zone at x 1072, not 10) */
+  rc = parse("set DP-1/w\nexclusive-zone=0", &op, name, &s);
+  ctui_wm_hostset_layer(&s, &l);
+  CTUI_TEST_ASSERT(rc == 0 && l.anchor == (1u | 4u) && l.exclusive == 0,
+                   "a free zone's exclusive zone as said, without "
+                   "override-exclusive-zone (kitty's edge none)");
+
+  /* the background layer: every edge, stretched between the margins */
+  ctui_wm_hostset_init(&s);
+  rc = parse("surface DP-1/bg\nlayer=background\nedge=top\nlines=28px\n"
+             "margin-top=50",
+             &op, name, &s);
+  ctui_wm_hostset_layer(&s, &l);
+  CTUI_TEST_ASSERT(rc == 0 && l.anchor == 15u && l.w == 0 && l.h == 0 &&
+                       l.margin[0] == 50 && l.exclusive == -1,
+                   "a background panel as kitty's, whatever its edge: "
+                   "anchored to every edge, stretched, over the rest");
+
+  ctui_wm_hostset_init(&s);
+  int made = parse("surface DP-1/w\nedge=none\ncolumns=900px\nlines=830px", &op,
+                   name, &s);
   /* kitty's window padding, which the host pads instead */
   rc = parse("set DP-1/w\npadding=4,0,2,10", &op, name, &s);
-  CTUI_TEST_ASSERT(rc == 0 && op == CTUI_WM_HOSTMSG_SET && s.pad[0] == 4 &&
-                       s.pad[1] == 0 && s.pad[2] == 2 && s.pad[3] == 10 &&
-                       s.columns == 900,
+  CTUI_TEST_ASSERT(made == 0 && rc == 0 && op == CTUI_WM_HOSTMSG_SET &&
+                       s.pad[0] == 4 && s.pad[1] == 0 && s.pad[2] == 2 &&
+                       s.pad[3] == 10 && s.columns == 900,
                    "padding: top, right, bottom, left in px, on top of the "
                    "rest");
 }
@@ -156,24 +178,30 @@ static void test_refused(void) {
                    "built into too small a buffer: -1");
 }
 
-/* kitty's 16 colours as `kitty +runpy` prints them for ctui-host */
+/* kitty's 16 colours, foreground and background as `kitty +runpy` prints
+ * them for ctui-host */
 static void test_palette(void) {
-  char out[16 * 8 + 1];
-  for (int i = 0; i < 16; i++) {
+  enum { N = CTUI_WM_HOSTCTL_COLOURS, LEN = N * 8 };
+  char out[LEN + 1];
+  for (int i = 0; i < N; i++) {
     snprintf(out + i * 8, 9, "#%06x\n", i == 4 ? 0xb294ff : i * 0x010101);
   }
-  uint32_t pal[16] = {0};
-  CTUI_TEST_ASSERT(ctui_wm_hostctl_palette(out, 128, pal) == 0 &&
-                       pal[4] == 0xb294ff && pal[15] == 0x0f0f0f,
-                   "16 lines: the theme's colours (%06x)", pal[4]);
+  uint32_t pal[N] = {0};
+  CTUI_TEST_ASSERT(ctui_wm_hostctl_palette(out, LEN, pal) == 0 &&
+                       pal[4] == 0xb294ff && pal[15] == 0x0f0f0f &&
+                       pal[CTUI_WM_HOSTCTL_BG] == 0x111111,
+                   "18 lines: the theme's colours (%06x), its background "
+                   "last",
+                   pal[4]);
   uint32_t was = pal[4];
   out[4 * 8 + 3] = 'g';
-  int bad = ctui_wm_hostctl_palette(out, 128, pal) == -1;
+  int bad = ctui_wm_hostctl_palette(out, LEN, pal) == -1;
   out[4 * 8 + 3] = '9';
-  bad += ctui_wm_hostctl_palette(out, 120, pal) == -1;
+  bad += ctui_wm_hostctl_palette(out, 16 * 8, pal) == -1;
   bad += ctui_wm_hostctl_palette("", 0, pal) == -1;
   CTUI_TEST_ASSERT(bad == 3 && pal[4] == was,
-                   "not hex, 15 lines, nothing: refused, the colours kept");
+                   "not hex, 16 lines (no foreground / background), nothing: "
+                   "refused, the colours kept");
 }
 
 int main(void) {

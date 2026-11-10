@@ -1047,6 +1047,14 @@ static void test_ctui(void) {
                    "as a set of the host's: only the lines that change");
   free(r);
 
+  /* a popup a ctui zone's click places: in a kitty of the same screen
+   * (session 331: the host has none to open it in) */
+  CTUI_TEST_ASSERT(ctui_wm_super_popup_in(&sv, bar) == kbar &&
+                       ctui_wm_super_popup_in(&sv, free_z) == kbar &&
+                       ctui_wm_super_popup_in(&sv, kbar) == kbar,
+                   "a ctui zone's popup opens in the shared kitty's zone, a "
+                   "kitty zone's in its own");
+
   pid_t was = bar->pid;
   kill(bar->pid, SIGKILL);
   for (int i = 0; i < 300 && bar->pid; i++) {

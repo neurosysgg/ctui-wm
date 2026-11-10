@@ -35,6 +35,19 @@ const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen) {
   return c || !screen ? c : overlay_host(sv, NULL);
 }
 
+const CHILD *ctui_wm_super_popup_in(const SUPER *sv, const CHILD *at) {
+  int terminal =
+      at->cfg &&
+      strcmp(ctui_json_str(ctui_json_get(at->cfg->content, "widget"), ""),
+             "terminal") == 0;
+  int ctui = at->host >= 0 && sv->hosts[at->host].ctui;
+  if (!terminal && !ctui) {
+    return at;
+  }
+  const CHILD *in = ctui_wm_super_overlay_host(sv, at->screen);
+  return in ? in : ctui ? NULL : at;
+}
+
 int ctui_wm_super_px(CTUI_WM_LEN len, int of) {
   return (int)(len.percent ? len.value * of / 100.0 : len.value);
 }
@@ -348,8 +361,14 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client, const CTUI_JSON *msg) {
                          nlines,
                          NULL};
   /* "dialog" without keep_focus, like the keyboard popups: KWin activates
-   * it, and a click elsewhere reaches it as a focus-out */
-  if (overlay_launch(sv, host, "widget-popup", key, "dialog", panel, 0)) {
+   * it, and a click elsewhere reaches it as a focus-out. Placed by the
+   * zone clicked, in a kitty that can hold it */
+  const CHILD *in = ctui_wm_super_popup_in(sv, host);
+  if (!in) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - widget popup: no kitty for %s\n", key);
+    return;
+  }
+  if (overlay_launch(sv, in, "widget-popup", key, "dialog", panel, 0)) {
     snprintf(sv->wpop.key, sizeof sv->wpop.key, "%s", key);
     sv->wpop.launched_at = now;
   }

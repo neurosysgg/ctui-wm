@@ -3,12 +3,13 @@
 
 #include "widgets/volview.h"
 
+#include "base/winsize.h"
+
 #include "look/drawn.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <unistd.h>
 
 #define GLYPH_SINK "🔊"
@@ -389,8 +390,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   struct winsize ws;
-  if (m->action == CTUI_MOUSE_PRESS &&
-      ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+  if (m->action == CTUI_MOUSE_PRESS && ctui_wm_winsize(&ws) == 0) {
     vv->cols = ws.ws_col;
     vv->lines = ws.ws_row;
     vv->xpixel = ws.ws_xpixel;

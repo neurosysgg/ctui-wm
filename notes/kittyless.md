@@ -326,8 +326,8 @@ submodule bump here.
       placement isn't measured yet. The host at one bar: ~68-107 MB PSS
       (33-51 MB private dirty) -- the device's cost, which more zones
       share; z7 measures it properly.
-    - Open: the placement of a free zone live; grim's blind spot (river
-      + nvidia Vulkan buffers?); re-exec without restarting ctui zones.
+    - Open: re-exec without restarting ctui zones. (A free zone's live
+      placement and grim's blind spot: done in 331, below.)
     - Fixed after the user's first look (session 330; ctui 05333dc):
       the viz drew its text bars -- the zone opened the link as
       `TRUECOLOR | KITTY`, and ctui's dispatch runs a gfx renderer only
@@ -346,6 +346,34 @@ submodule bump here.
       stretched over the whole surface from the inset's corner, at z
       INT_MIN (below the drawn wells at `CTUI_DRAWN_UNDER_Z`, which
       UNDER_BG - 1 covered). The user checked it live against HDMI.
+    - Session 331, the widgets zone (a free one) on the host, live on
+      DP-1, checked by screenshots (grim captures ctui-host's surfaces on
+      the live river now; the blind spot is gone):
+      - **Placement**: it sat at x 1072 (centred), not 10. The free zone
+        was anchored to all four edges with its size, and river centres
+        such a surface whatever the margins. kitty does that only for a
+        background-layer panel (and then with size 0, stretched between
+        the margins, exclusive -1); a free panel on any other layer is
+        anchored top-left at its size, the margins placing it, the
+        exclusive zone as said (kitten panel's default -1). hostmsg.c now
+        mirrors glfw's `layer_set_properties()` exactly. hostmsg_test +2.
+      - **The weather's graphs** were missing: the widget took its cell
+        size from TIOCGWINSZ, which a linked zone has no tty for (as the
+        viz in 330); now `ctui_cell_px()`.
+      - **The background** between the wells was black: the host painted
+        a default cell black, kitty paints it kitty.conf's `background`.
+        The host now asks kitty for its foreground and background with
+        the 16 colours and makes them every surface's default until the
+        zone says its own (a face zone does: the look's).
+      - **Popups from a ctui zone**: none opened (the click's popup was
+        launched into the clicked zone's "kitty", ctui-host's socket).
+        Until z6, `ctui_wm_super_popup_in()` opens it in a kitty zone of
+        the same screen (as the tray menu already did for a terminal
+        zone), placed by the zone clicked. The clicks' grid (cols, rows,
+        px) came from TIOCGWINSZ in eight widgets; now
+        `ctui_wm_winsize()` (src/base/winsize.c), which a linked zone
+        feeds with its link's grid. Checked live: the topbar's network
+        popup under its widget, the start menu under the button.
 - **z6 (ctui-wm), popups on the host.** `overlay_launch` and the
   widget, keyboard, tray, notification, OSD, switcher, shot, chooser and
   layout-editor popups. Their `panel_set` resizing and focus (`dialog` /

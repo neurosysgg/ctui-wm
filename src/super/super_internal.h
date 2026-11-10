@@ -590,6 +590,12 @@ int ctui_wm_super_zone_unflip(const SUPER *sv, const CHILD *c);
 
 /* super_overlay.c: windows opened in a running zone's kitty */
 const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen);
+/* the kitty a popup placed by the zone at opens in: at's own, or -- for a
+ * terminal zone (its strips would see the popup in their `ls`) or a
+ * ctui-host zone (no kitty; notes/kittyless.md z6) -- another zone's on
+ * its screen (any screen's while it has none; at itself for a terminal
+ * zone with no other). NULL: nowhere */
+const CHILD *ctui_wm_super_popup_in(const SUPER *sv, const CHILD *at);
 /* len in px of a length of `of` px */
 int ctui_wm_super_px(CTUI_WM_LEN len, int of);
 /* the window kitty makes for panel on host's screen as `--window=WxH@SCALE`

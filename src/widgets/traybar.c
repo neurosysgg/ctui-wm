@@ -3,12 +3,13 @@
 
 #include "widgets/traybar.h"
 
+#include "base/winsize.h"
+
 #include "look/icon.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <unistd.h>
 
 CTUI_WM_TRAYBAR ctui_wm_traybar_make(void) {
@@ -187,7 +188,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   struct winsize ws;
-  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+  if (ctui_wm_winsize(&ws) == 0) {
     tb->cols = ws.ws_col;
     tb->rows = ws.ws_row;
     tb->xpixel = ws.ws_xpixel;

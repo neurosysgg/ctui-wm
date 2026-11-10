@@ -80,7 +80,8 @@ struct HOST {
   char family[256];
   FONT fonts[4];
   int nfonts;
-  uint32_t pal[16]; /* kitty's theme's colours, when has_pal */
+  /* kitty's theme's colours, its foreground and background, when has_pal */
+  uint32_t pal[CTUI_WM_HOSTCTL_COLOURS];
   int has_pal;
   int quit;
 };
@@ -126,7 +127,7 @@ static int provide(void *ctx, uint32_t cp, int cells, int gw, int gh, int base,
 
 /* the 16 colours of kitty.conf's theme from kitty itself (`kitty +runpy`,
  * ~50 ms, once): 0, or -1 (no kitty, or it said something else) */
-static int kitty_palette(uint32_t pal[16]) {
+static int kitty_palette(uint32_t pal[CTUI_WM_HOSTCTL_COLOURS]) {
   int p[2];
   if (pipe2(p, O_CLOEXEC) != 0) {
     return -1;
@@ -263,6 +264,9 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
     ctui_vk_set_glyph_fn(vk, provide, h);
     if (h->has_pal) {
       ctui_vk_set_palette(vk, h->pal);
+      /* the default cell's, as in a kitty, until the zone says its own */
+      ctui_vk_set_default(vk, h->pal[CTUI_WM_HOSTCTL_FG],
+                          h->pal[CTUI_WM_HOSTCTL_BG]);
     }
     if (surf_pad(sf, s, &rows, &cols) != 0) {
       snprintf(err, sizeof err, "no painter at its padding");

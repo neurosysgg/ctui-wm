@@ -3,6 +3,8 @@
 
 #include "widgets/backdrop.h"
 
+#include "base/winsize.h"
+
 #include "look/icon.h"
 #include "look/png.h"
 
@@ -268,8 +270,8 @@ void ctui_wm_backdrop_draw(CTUI_WM_BACKDROP *bd, CTUI_WIDGET *self,
   }
   if (bd->grid_cols != comp->cols || bd->grid_rows != comp->rows) {
     struct winsize ws;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || !ws.ws_col ||
-        !ws.ws_row || !ws.ws_xpixel || !ws.ws_ypixel) {
+    if (ctui_wm_winsize(&ws) != 0 || !ws.ws_col || !ws.ws_row ||
+        !ws.ws_xpixel || !ws.ws_ypixel) {
       return;
     }
     bd->grid_cols = comp->cols;

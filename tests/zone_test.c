@@ -6,6 +6,7 @@
  * silently falling back. Also config.c's check of the popups' "screen",
  * and ctui_wm_content_nth() (how a widget popup names its widget), and a
  * widget name no builder has going to a plugin (plugins/viz.so). */
+#include "base/winsize.h"
 #include "widgets/well.h"
 #include "zone/zone.h"
 
@@ -430,8 +431,28 @@ static void test_builders(void) {
   CTUI_TEST_ASSERT(system(cmd) == 0, "the art cache removed");
 }
 
+/* the grid a click sends with a popup's request: a linked zone's own,
+ * its pixels from the link's cell size (the widgets asked the tty, which
+ * a zone on ctui-host hasn't: session 331) */
+static void test_winsize(void) {
+  struct winsize ws;
+  ctui_cell_px_set(9, 18);
+  ctui_wm_winsize_set(30, 46);
+  int rc = ctui_wm_winsize(&ws);
+  CTUI_TEST_ASSERT(rc == 0 && ws.ws_row == 30 && ws.ws_col == 46 &&
+                       ws.ws_xpixel == 414 && ws.ws_ypixel == 540,
+                   "a linked zone's grid: 46x30 cells, 414x540 px");
+  ctui_wm_winsize_set(0, 0);
+  rc = ctui_wm_winsize(&ws);
+  int tty = isatty(STDOUT_FILENO);
+  CTUI_TEST_ASSERT(tty ? rc == 0 : rc == -1 && ws.ws_row == 0,
+                   "unset: the tty's again (none here: -1, zeroed)");
+  ctui_cell_px_set(0, 0);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
+  test_winsize();
   test_box();
   test_color();
   test_build();

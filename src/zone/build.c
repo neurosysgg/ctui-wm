@@ -13,12 +13,12 @@
 
 #include "base/hub.h"
 #include "base/plugin.h"
+#include "base/winsize.h"
 #include "widgets/lookicons.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <unistd.h>
 
 CTUI_WM_ZONE_HERE ctui_wm_zone_here = {.screen = "", .zone = "", .link.fd = -1};
@@ -94,7 +94,7 @@ static int handle_opener(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   struct winsize ws = {0};
-  ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
+  ctui_wm_winsize(&ws);
   CTUI_BUF b = {0};
   ctui_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"zone\":");
   ctui_json_quote(&b, ctui_wm_zone_here.where);

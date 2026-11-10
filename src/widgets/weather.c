@@ -18,7 +18,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -598,12 +597,11 @@ static int graph_at(const CTUI_WM_WEATHER *w, int i, int width, int *cols) {
 /* (re)places the pixel graphs of the first n days when the forecast, the
  * width or the cell size changed; graph_cols[] then says which are shown */
 static void place_graphs(CTUI_WIDGET *self, CTUI_WM_WEATHER *w, int n) {
-  struct winsize ws;
-  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || !ws.ws_col || !ws.ws_row ||
-      !ws.ws_xpixel || !ws.ws_ypixel) {
+  /* ctui's, not the tty's: a zone over a link has none */
+  int cw, ch;
+  if (ctui_cell_px(&cw, &ch) != 0) {
     return;
   }
-  int cw = ws.ws_xpixel / ws.ws_col, ch = ws.ws_ypixel / ws.ws_row;
   if (w->drawn == w->updated && w->drawn_w == self->w && w->drawn_cw == cw &&
       w->drawn_ch == ch && w->drawn_rows == n) {
     return;

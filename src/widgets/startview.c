@@ -1,10 +1,11 @@
 #include "widgets/startview.h"
 
+#include "base/winsize.h"
+
 #include "look/drawn.h"
 
 #include <stdio.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <unistd.h>
 
 CTUI_WM_STARTVIEW ctui_wm_startview_make(void) {
@@ -78,7 +79,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   struct winsize ws;
-  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+  if (ctui_wm_winsize(&ws) == 0) {
     sv->cols = ws.ws_col;
     sv->rows = ws.ws_row;
     sv->xpixel = ws.ws_xpixel;

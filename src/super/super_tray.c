@@ -207,13 +207,11 @@ static void menu_launch(SUPER *sv) {
     return;
   }
   /* placed by the zone clicked, but a terminal zone's kitty doesn't host
-   * it: its strips would see the popup in their `ls` */
-  const CHILD *in = host;
-  if (!sv->menu_center && host->cfg &&
-      strcmp(ctui_json_str(ctui_json_get(host->cfg->content, "widget"), ""),
-             "terminal") == 0) {
-    in = ctui_wm_super_overlay_host(sv, host->screen);
-    in = in ? in : host;
+   * it (its strips would see the popup in their `ls`), nor ctui-host's */
+  const CHILD *in = sv->menu_center ? host : ctui_wm_super_popup_in(sv, host);
+  if (!in) {
+    ctui_wm_menu_close(&sv->menu);
+    return;
   }
   int cols, lines;
   ctui_wm_menu_size(&sv->menu, &cols, &lines);

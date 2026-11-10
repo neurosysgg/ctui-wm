@@ -150,8 +150,9 @@ int ctui_wm_hostctl_surfaces(const CTUI_WM_HOSTCTL *c, void **out, int max) {
 const char CTUI_WM_HOSTCTL_PALETTE_PY[] =
     "from kitty.cli import create_default_opts\n"
     "o = create_default_opts()\n"
-    "for i in range(16):\n"
-    "    c = getattr(o, 'color%d' % i)\n"
+    "for n in ['color%d' % i for i in range(16)] + ['foreground', "
+    "'background']:\n"
+    "    c = getattr(o, n)\n"
     "    print('#%02x%02x%02x' % (c.red, c.green, c.blue))\n";
 
 static int hex(char c) {
@@ -161,10 +162,11 @@ static int hex(char c) {
                                 : -1;
 }
 
-int ctui_wm_hostctl_palette(const char *out, size_t n, uint32_t pal[16]) {
-  uint32_t p[16];
+int ctui_wm_hostctl_palette(const char *out, size_t n,
+                            uint32_t pal[CTUI_WM_HOSTCTL_COLOURS]) {
+  uint32_t p[CTUI_WM_HOSTCTL_COLOURS];
   size_t at = 0;
-  for (int i = 0; i < 16; i++) {
+  for (int i = 0; i < CTUI_WM_HOSTCTL_COLOURS; i++) {
     if (n - at < 8 || out[at] != '#' || out[at + 7] != '\n') {
       return -1;
     }

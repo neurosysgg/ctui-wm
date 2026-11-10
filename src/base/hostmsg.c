@@ -15,6 +15,7 @@ void ctui_wm_hostset_init(CTUI_WM_HOSTSET *s) {
   memset(s, 0, sizeof *s);
   s->layer = 1;
   s->focus = 2;
+  s->excl = -1; /* kitten panel's --exclusive-zone default */
 }
 
 static int word_of(const char *v, const char *const *words, int n) {
@@ -175,6 +176,13 @@ int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
 void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, CTUI_WM_HOSTLAYER *l) {
   memset(l, 0, sizeof *l);
   memcpy(l->margin, s->margin, sizeof l->margin);
+  if (s->layer == 0) {
+    /* kitty's background panel, whatever its edge: every edge anchored,
+     * stretched between its margins, over what others reserve */
+    l->anchor = 1u | 2u | 4u | 8u;
+    l->exclusive = -1;
+    return;
+  }
   int reserve = 0;
   switch (s->edge) {
   case 1:
@@ -190,12 +198,14 @@ void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, CTUI_WM_HOSTLAYER *l) {
     reserve = s->columns;
     break;
   default:
-    /* as kitty asks for a free panel: every edge anchored, the four
-     * margins pinning it, its size too, reserving nothing */
-    l->anchor = 1u | 2u | 4u | 8u;
+    /* as kitty asks for a free panel: anchored top-left, its size, the
+     * margins placing it, the exclusive zone as said (-1: placed against
+     * the whole output). Anchored to all four with a size, a compositor
+     * centres it and may ignore the margins (river does) */
+    l->anchor = 1u | 4u;
     l->w = s->columns;
     l->h = s->lines;
-    l->exclusive = 0;
+    l->exclusive = s->excl;
     return;
   }
   l->exclusive = s->override_excl ? s->excl : reserve;

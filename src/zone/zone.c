@@ -11,6 +11,7 @@
 #include "look/png.h"
 
 #include "base/kittyctl.h"
+#include "base/winsize.h"
 #include "link/link.h"
 
 #include <fcntl.h>
@@ -382,6 +383,16 @@ static int handle_resize(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
+/* a new grid from the host: what the widgets' clicks tell the supervisor */
+static int handle_link_resize(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  const CTUI_RESIZE_EVENT_DATA *r = ev->event_data;
+  if (r) {
+    ctui_wm_winsize_set(r->rows, r->cols);
+  }
+  return 0;
+}
+
 /* runs root as the whole app until quit/EOF */
 int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
   ctui_wm_zone_here.root_layout = root->layout;
@@ -409,6 +420,11 @@ int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
   if (g_reexec.on) {
     reexec_listen(root);
     ctui_event_register("terminal", CTUI_RESIZE_EVENT, root, handle_resize);
+  }
+  if (link) {
+    ctui_wm_winsize_set(rows, cols);
+    ctui_event_register("terminal", CTUI_RESIZE_EVENT, root,
+                        handle_link_resize);
   }
   stop_listen(root);
   ctui_wm_widget_setups_run();

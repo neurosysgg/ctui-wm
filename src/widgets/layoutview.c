@@ -3,6 +3,8 @@
 
 #include "widgets/layoutview.h"
 
+#include "base/winsize.h"
+
 #include "widgets/runtime.h"
 
 #include <math.h>
@@ -99,8 +101,8 @@ static void cell_size(const CTUI_WM_LAYOUTVIEW *lv, const CTUI_WIDGET *self,
                       double *cw, double *ch) {
   struct winsize ws;
   double scale = lv->st.scale > 0 ? lv->st.scale : 1;
-  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col && ws.ws_row &&
-      ws.ws_xpixel && ws.ws_ypixel) {
+  if (ctui_wm_winsize(&ws) == 0 && ws.ws_col && ws.ws_row && ws.ws_xpixel &&
+      ws.ws_ypixel) {
     *cw = ws.ws_xpixel / (double)ws.ws_col / scale;
     *ch = ws.ws_ypixel / (double)ws.ws_row / scale;
   } else {

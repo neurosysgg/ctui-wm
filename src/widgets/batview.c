@@ -3,6 +3,8 @@
 
 #include "widgets/batview.h"
 
+#include "base/winsize.h"
+
 #include "look/drawn.h"
 
 #include <stdio.h>
@@ -613,7 +615,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   struct winsize ws;
-  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+  if (ctui_wm_winsize(&ws) == 0) {
     bv->cols = ws.ws_col;
     bv->rows = ws.ws_row;
     bv->xpixel = ws.ws_xpixel;

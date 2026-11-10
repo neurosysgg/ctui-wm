@@ -45,7 +45,7 @@ typedef struct {
   int lines, columns; /* px, 0 not said */
   int margin[4];      /* top, right, bottom, left */
   int override_excl;  /* override-exclusive-zone=yes */
-  int excl;           /* exclusive-zone, with it */
+  int excl;           /* exclusive-zone (-1 unless said) */
   int pad[4];         /* padding: top, right, bottom, left, logical px */
 } CTUI_WM_HOSTSET;
 
@@ -67,10 +67,11 @@ int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
                           char name[CTUI_WM_HOSTMSG_NAME], CTUI_WM_HOSTSET *s,
                           char *err, size_t cap);
 
-/* where s puts the surface: an edge zone anchored along its edge (as
- * long as the output), reserving its size unless overridden; a free one
- * as kitty asks for it: anchored to every edge, its four margins and its
- * size pinning it, reserving nothing */
+/* where s puts the surface, as kitty asks for it: on the background
+ * layer anchored to every edge and stretched between its margins; an
+ * edge zone anchored along its edge (as long as the output), reserving
+ * its size unless overridden; a free one anchored top-left at its size,
+ * its margins placing it, the exclusive zone as said (default -1) */
 void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, CTUI_WM_HOSTLAYER *l);
 
 /* "OP NAME\n" then each of settings (n of them) as its line into out
