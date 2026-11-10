@@ -11,7 +11,6 @@
 #include "widgets/traybar.h"
 #include "widgets/winlist.h"
 #include "xdg/icons.h"
-#include "xdg/png.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -139,7 +138,7 @@ static void test_filtered(const char *dir) {
   int w = 0, h = 0;
   char *kept = strdup(got ? got : "");
   CTUI_TEST_ASSERT(got && strstr(got, "/flt-") &&
-                       ctui_wm_png_load(got, &back, &w, &h) == 0 && w == 16 &&
+                       ctui_look_png_load(got, &back, &w, &h) == 0 && w == 16 &&
                        h == 16 && back[15 * 16 * 4 + 60] == px[0],
                    "a filter: its output as a PNG in the cache");
   free(back);
@@ -147,7 +146,7 @@ static void test_filtered(const char *dir) {
   back = NULL;
   CTUI_TEST_ASSERT(ctui_wm_icons_big_path(kept, 16, big, sizeof big) == 24 &&
                        strstr(big, "@24.png") &&
-                       ctui_wm_png_load(big, &back, &w, &h) == 0 && w == 24 &&
+                       ctui_look_png_load(big, &back, &w, &h) == 0 && w == 24 &&
                        h == 24 && back[23 * 24 * 4 + 92] == px[0],
                    "... and half again as big beside it (%s)", big);
   free(back);

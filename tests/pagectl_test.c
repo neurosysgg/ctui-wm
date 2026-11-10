@@ -6,10 +6,10 @@
  * away when it goes; without the look the text as it was. */
 #define _GNU_SOURCE
 
+#include "look/png.h"
 #include "markup/markup.h"
 #include "webview/pagectl.h"
 #include "webview/pagelook.h"
-#include "xdg/png.h"
 
 #include "drawn_fixture.h"
 
@@ -444,7 +444,7 @@ static void test_pictures(void) {
            42);
   unsigned char *px = NULL;
   int w = 0, h = 0, ok = 1;
-  if (ctui_wm_png_load(path, &px, &w, &h) == 0) {
+  if (ctui_look_png_load(path, &px, &w, &h) == 0) {
     for (int i = 0; i < w * h; i++) {
       const unsigned char *o = px + i * 4;
       ok &= (o[3] == 0 || o[3] == 255) && o[0] % 51 == 0 && o[1] % 51 == 0 &&
@@ -538,7 +538,7 @@ static void test_big_and_failed(void) {
   int w = 0, h = 0;
   CTUI_TEST_ASSERT(
       id && !ctui_wm_pagectl_failed(&g_pics) &&
-          ctui_wm_png_size(path, &w, &h) == 0 && w == 450 && h == 400,
+          ctui_look_png_size(path, &w, &h) == 0 && w == 450 && h == 400,
       "50 x 20 cells (450 x 400 px): its file made, drawn (%dx%d)", w, h);
   char dir[512];
   snprintf(dir, sizeof dir, "%s/ctui-wm", g_drawn_root);
@@ -604,8 +604,8 @@ static void test_made_later(void) {
   int came = made(fx, 3000);
   unsigned char *px = NULL, *px1 = NULL;
   int w = 0, h = 0, w1 = 0, h1 = 0;
-  int ok = ctui_wm_png_load(p0, &px, &w, &h) == 0 &&
-           ctui_wm_png_load(p1, &px1, &w1, &h1) == 0 && w == 90 && h == 100 &&
+  int ok = ctui_look_png_load(p0, &px, &w, &h) == 0 &&
+           ctui_look_png_load(p1, &px1, &w1, &h1) == 0 && w == 90 && h == 100 &&
            px[0] == 255 && px[2] == 0 && px1[0] == 0 && px1[2] == 255;
   free(px);
   free(px1);
@@ -715,7 +715,7 @@ static int fit_px(int fit, uint64_t key, int x, int y, unsigned char px[4]) {
            (uint64_t)(key ^ (uint64_t)fit * 0x9e3779b97f4a7c15ULL));
   unsigned char *img = NULL;
   int w = 0, h = 0;
-  if (ctui_wm_png_load(path, &img, &w, &h) != 0 || w != 18 || h != 20) {
+  if (ctui_look_png_load(path, &img, &w, &h) != 0 || w != 18 || h != 20) {
     free(img);
     return -1;
   }

@@ -2246,6 +2246,11 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## Waiting on the user (their call, no hurry)
 
+- Session 327: river with `WLR_RENDERER=vulkan` in its environment
+  (headless: 20 % -> 3 % of a core for a 4K 240 Hz client; live it means
+  restarting the session), then notes/compositor.md's live table again.
+  And pushing ctui (74f0513, c2f8cc3) and ctui-mus (b1975d2): this repo's
+  `ctui` pointer names c2f8cc3, which a fresh clone can't fetch until then.
 - Session 64: try ctui-files' drag and drop both ways.
 - The tested-by comment on NVIDIA's egl-wayland2 PR #56 (session 53's
   draft; add that the packaged fork was verified too, session 54).

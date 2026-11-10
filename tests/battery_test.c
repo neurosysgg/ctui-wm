@@ -138,6 +138,18 @@ static int no_daemon(void *arg) {
   return !b->owner && !b->profile && b->logind;
 }
 
+/* powerdevil's AddInhibition replied: its cookie kept */
+static int cookie_kept(void *arg) {
+  const CTUI_WM_BATTERY *b = arg;
+  return b->cookie != 0;
+}
+
+/* logind's Inhibit replied: the fd it hands over is ours */
+static int fd_held(void *arg) {
+  const CTUI_WM_BATTERY *b = arg;
+  return b->inhibit_fd >= 0;
+}
+
 static void test_bus(void) {
   BUS_FAKE f;
   if (bus_fake_open(&f) != 0) {
@@ -191,6 +203,8 @@ static void test_bus(void) {
                        bus_fake_logged(&f, "upower", "AddInhibition", 3000) &&
                        bus_fake_until(&f, json_has, "\"on\":true", 3000),
                    "the block is powerdevil's AddInhibition");
+  /* the cookie first; then a while for what mustn't come (ours listed) */
+  bus_fake_until(&f, cookie_kept, &b, 3000);
   bus_fake_settle(&f, 100);
   CTUI_TEST_ASSERT(b.cookie == 1 && b.blocker_count == 1,
                    "its cookie kept, ours not among the others (%u, %d)",
@@ -214,8 +228,7 @@ static void test_bus(void) {
       ctui_wm_battery_set_block(&b, 1) == 0 &&
           bus_fake_logged(&f, "logind", "Inhibit sleep:idle", 3000),
       "the block is logind's Inhibit");
-  bus_fake_settle(&f, 100);
-  CTUI_TEST_ASSERT(b.inhibit_fd >= 0, "its fd held");
+  CTUI_TEST_ASSERT(bus_fake_until(&f, fd_held, &b, 3000), "its fd held");
   long now = bus_fake_now_ms();
   CTUI_TEST_ASSERT(ctui_wm_battery_next_ms(&b, now) == 0,
                    "logind's others are due at once");

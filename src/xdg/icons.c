@@ -7,7 +7,6 @@
 #include "ctui.h"
 #include "look/png.h"
 #include "xdg/icontheme.h"
-#include "xdg/png.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -496,7 +495,7 @@ static int filter_file(const CTUI_WM_ICONS *ic, const char *path, char *out,
   }
   unsigned char *src;
   int w, hh;
-  if (ctui_wm_png_load(path, &src, &w, &hh) != 0) {
+  if (ctui_look_png_load(path, &src, &w, &hh) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:ICONS] - can't read %s to filter it\n", path);
     return 0;
   }

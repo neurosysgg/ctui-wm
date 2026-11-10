@@ -7,8 +7,8 @@
 #include "viewporter-client-protocol.h"
 
 #include "look/control.h"
+#include "look/png.h"
 #include "xdg/icons.h"
-#include "xdg/png.h"
 
 #include <errno.h>
 #include <math.h>
@@ -181,10 +181,10 @@ void ctui_wm_rwm_frame_icon_load(CTUI_WM_RWM_FRAME *fr) {
   const char *path = big_side && ctui_wm_rwm_frame_dev(fr, 16) >= big_side
                          ? big
                          : fr->icon_path;
-  if (ctui_wm_png_load(path, &fr->icon_px, &fr->icon_w, &fr->icon_h) != 0 &&
+  if (ctui_look_png_load(path, &fr->icon_px, &fr->icon_w, &fr->icon_h) != 0 &&
       (path == fr->icon_path ||
-       ctui_wm_png_load(fr->icon_path, &fr->icon_px, &fr->icon_w,
-                        &fr->icon_h) != 0)) {
+       ctui_look_png_load(fr->icon_path, &fr->icon_px, &fr->icon_w,
+                          &fr->icon_h) != 0)) {
     fr->icon_px = NULL;
     fr->icon_w = fr->icon_h = 0;
   }

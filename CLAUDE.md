@@ -246,9 +246,10 @@ Differences specific to this repo:
   into this repo; a change to a library is made there (its CLAUDE.md,
   `make test lint`), then `make && make test T=pix` here.
 - Commit when asked; stage files explicitly. ctui-mus
-  (`~/Projects/ctui-mus`) vendors ctui as a submodule pinned to an
-  older commit -- after any ctui API change, re-run the compatibility
-  check before calling it done: `tools/compat_mus.sh` (a scratch copy of
+  (`~/Projects/ctui-mus`) vendors ctui as a submodule (`vendor/ctui`)
+  pinned to a commit of its own -- at times well behind, since the GPU
+  backend (2026-11-09) close to ctui's main -- so after any ctui API
+  change, re-run the compatibility check before calling it done: `tools/compat_mus.sh` (a scratch copy of
   ctui-mus built against `../ctui`: warning-free, its suites pass, its
   screens (tools/screens.c's cases, text and styles) identical to its
   pinned ctui's; ~15 s).

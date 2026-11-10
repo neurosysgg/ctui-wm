@@ -1,16 +1,16 @@
-/* PNG files (icon themes', apps' pixmaps: xdg/png.c) decoded; a decoded
- * image's size is what its header said */
+/* PNG files (icon themes', apps' pixmaps: ctui's look/png_read.c) decoded; a
+ * decoded image's size is what its header said */
 #include "fuzz.h"
 
-#include "xdg/png.h"
+#include "look/png.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   unsigned char *rgba = NULL;
   int w = 0, h = 0;
-  if (ctui_wm_png_decode(data, size, &rgba, &w, &h) == 0) {
-    FUZZ_CHECK(rgba && w > 0 && h > 0 && w <= CTUI_WM_PNG_MAX_SIDE &&
-                   h <= CTUI_WM_PNG_MAX_SIDE &&
-                   (long)w * h <= CTUI_WM_PNG_MAX_AREA,
+  if (ctui_look_png_decode(data, size, &rgba, &w, &h) == 0) {
+    FUZZ_CHECK(rgba && w > 0 && h > 0 && w <= CTUI_LOOK_PNG_MAX_SIDE &&
+                   h <= CTUI_LOOK_PNG_MAX_SIDE &&
+                   (long)w * h <= CTUI_LOOK_PNG_MAX_AREA,
                "decoded %dx%d", w, h);
     /* every pixel written: reading them all is in bounds */
     unsigned sum = 0;

@@ -39,7 +39,7 @@ responses, OAuth2 token replies, base64; the reader's FETCH/LIST replies,
 BODYSTRUCTURE, part texts, dates, folder names), markup
 (markdown, HTML and plain-text documents laid out at a width), feed (src/web's
 feeds in any charset, the XML reader, charsets, dates, feed links), png
-(icon files: xdg/png.c's inflate and decoder), sites (the site searches:
+(icon files: ctui's look/png_read.c, its inflate and decoder), sites (the site searches:
 sites.json, filled URLs, OpenSearch descriptions, templates, .mozlz4 and
 search.json, DuckDuckGo's bangs, the launcher's search lines, ctui-web's
 pages made from APIs' answers), css (HTML's element tree, CSS selectors
@@ -567,8 +567,9 @@ def seeds(name):
             out.append(bytes([sel_byte]) + z.getvalue())
         return out
     if name == "png":
-        cases = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "png",
-                                              "*.png")))
+        # the decoder's own cases live with it, in ctui (look/png_read.c)
+        cases = sorted(glob.glob(os.path.join(ROOT, "ctui", "tests", "data",
+                                              "png", "*.png")))
         cache = sorted(glob.glob(os.path.expanduser(
             "~/.cache/ctui-wm/icons/*.png")))[:20]
         return [read(f) for f in cases + cache]

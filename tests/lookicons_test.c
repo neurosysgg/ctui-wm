@@ -9,7 +9,6 @@
 #include "look/png.h"
 #include "widgets/lookicons.h"
 #include "xdg/icons.h"
-#include "xdg/png.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -71,7 +70,7 @@ static void test_icon_upscale(void) {
   }
   unsigned char *got = NULL;
   int w = 0, h = 0;
-  CTUI_TEST_ASSERT(ctui_wm_png_load(made, &got, &w, &h) == 0 && w == 36 &&
+  CTUI_TEST_ASSERT(ctui_look_png_load(made, &got, &w, &h) == 0 && w == 36 &&
                        h == 40 && got[(4 * 36 + 2) * 4 + 3] == 255 &&
                        got[(4 * 36 + 2) * 4] == 0 &&
                        got[(4 * 36 + 4) * 4] == 1 &&
@@ -103,7 +102,7 @@ static void test_icon_upscale(void) {
   }
   got = NULL;
   CTUI_TEST_ASSERT(
-      ctui_wm_png_load(made, &got, &w, &h) == 0 && w == 28 && h == 30 &&
+      ctui_look_png_load(made, &got, &w, &h) == 0 && w == 28 && h == 30 &&
           got[(3 * 28 + 2) * 4 + 3] == 255 && got[(3 * 28 + 2) * 4] == 255 &&
           got[(3 * 28 + 1) * 4 + 3] == 0 && got[(2 * 28 + 2) * 4 + 3] == 0 &&
           got[(26 * 28 + 25) * 4 + 3] == 255,

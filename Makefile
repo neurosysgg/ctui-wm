@@ -216,7 +216,7 @@ APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/we
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
 	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c \
 	src/widgets/lookicons.c \
-	src/xdg/icons.c src/xdg/icontheme.c src/xdg/png.c
+	src/xdg/icons.c src/xdg/icontheme.c
 # ctui-files: the clipboard (copying and pasting files), the plugin loader
 # (archives: plugins/archive.so), zsh's completion for "Go to" (the
 # launcher's, which needs its sites.h); threads for the index's folder

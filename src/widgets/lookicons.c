@@ -6,7 +6,6 @@
 #include "look/icon.h"
 #include "look/png.h"
 #include "xdg/icons.h"
-#include "xdg/png.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -25,7 +24,7 @@ static int prepare_icon(const char *path, int cols, int rows, char *out,
                         size_t cap) {
   int sw, sh, cw, ch;
   struct stat st;
-  if (ctui_wm_png_size(path, &sw, &sh) != 0 || sw > PIXEL_ICON ||
+  if (ctui_look_png_size(path, &sw, &sh) != 0 || sw > PIXEL_ICON ||
       sh > PIXEL_ICON || ctui_drawn_cell_px(&cw, &ch) != 0) {
     return 0;
   }
@@ -34,7 +33,7 @@ static int prepare_icon(const char *path, int cols, int rows, char *out,
    * once in 28x30, but 24 */
   char sibling[4096];
   int bw, bh, side = ctui_wm_icons_big_path(path, sw, sibling, sizeof sibling);
-  if (side && sw == sh && ctui_wm_png_size(sibling, &bw, &bh) == 0 &&
+  if (side && sw == sh && ctui_look_png_size(sibling, &bw, &bh) == 0 &&
       bw == side && bh == side && side <= w && side <= h &&
       min2(w / side, h / side) * side > min2(w / sw, h / sh) * sw) {
     path = sibling;
@@ -63,7 +62,7 @@ static int prepare_icon(const char *path, int cols, int rows, char *out,
     return 1;
   }
   unsigned char *src;
-  if (ctui_wm_png_load(path, &src, &sw, &sh) != 0) {
+  if (ctui_look_png_load(path, &src, &sw, &sh) != 0) {
     return 0;
   }
   unsigned char *big = malloc((size_t)w * (size_t)h * 4);

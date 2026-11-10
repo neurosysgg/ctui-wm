@@ -1914,6 +1914,26 @@ Estimate: a session each.
 
 ## Session log
 
+Session 327 (2026-11-10): **river's CPU measured; tidied after the GPU
+backend** (notes/compositor.md "Measured"; ctui's VK_DESIGN.md).
+- River at ~50 % of a core with syNESthesia at 4K 240 Hz is nvidia's
+  GLES path spinning on the clock (perf, run by the user with sudo since
+  Yama blocks attaching: `clock_gettime` + `libnvidia-eglcore` 80 %,
+  wlroots 1 %). A headless river A/B (one 4K vkcube, 240 Hz, ctui-wm's
+  WM on a private bus): GLES 20 %, `__GL_YIELD` no change,
+  `WLR_RENDERER=vulkan` 3 %. Trying it live is the user's call (a
+  session restart).
+- ctui bumped to c2f8cc3 (the GPU backend, `src/wl/`, look_test's
+  literals designated, vk_test's hashes checked on lavapipe): ctui-wm's
+  `xdg/png.c`, its test, `tools/png_cases.py` and `tests/data/png/` gone
+  for ctui's `look/png_read.c` (`ctui_look_png_*`); the png fuzzer on it,
+  seeded from ctui's cases (1.15M runs clean; a fork-mode run left an
+  empty "crash" that doesn't reproduce, as the nodes fuzzer's fork
+  driver did).
+- battery_test's two fixed 100 ms settles waited on what they meant
+  (logind's fd, powerdevil's cookie): `make check` under TSan with every
+  core busy had missed the fd once.
+
 Session 326 (2026-11-08): **tables by column, dialogs and forms
 written** (notes/ui-nodes.md "Built, session 326"; ctui's PROGRESS.md).
 - A table's `columns`, `cells/COL` (the cursor row's cells by title),
