@@ -221,6 +221,44 @@ submodule bump here.
   elements, symbols, emoji in notifications). The fix is whatever that
   list needs: more cmap formats, a fallback font through fontconfig in
   the host only, maybe colour emoji. Measured, not guessed.
+  - **Measured (session 328).** Sources: the live zones' text from the
+    widget kitty (`get-text` of every zone on both screens), the
+    non-ASCII literals in `src/widgets`, `src/zone`, `src/look`, ctui's
+    widgets and look, and plugins/viz and the lock. Kitty's image
+    placeholders (U+10EEEE and their row / column diacritics) were left
+    out, since the painter resolves those as images. The comparison is
+    against the cmap of the built-in JetBrains Mono (1318 codepoints).
+    - **Live, with the look on, one glyph is missing: ◐ (U+25D0)** in the
+      widgets zone. Every icon is drawn as pixels (picto, drawn
+      controls), which the host already paints.
+    - **In the sources, 60 more:** the pictograms' and the battery /
+      weather / volume / media widgets' text fallbacks (⏮ ⏯ ☀ 🔋 🎧 🖧
+      ...). These only show without the look, and the host always has
+      it, so they're the fallbacks' business, not the host's.
+    - **Text the zones don't control is the real gap:** window titles in
+      tasks, notification bodies, track titles in the media widget, the
+      clipboard popup. These can hold CJK, emoji or anything else.
+      Today's painter draws all of that as a box: it reads only the BMP
+      through cmap format 4, has no fallback font, draws no wide glyph
+      across two cells, and paints a cluster as a box.
+  - **So the fix, in this order:**
+    1. A glyph hook in ctui's vk: a codepoint the font lacks is asked of
+       a provider (coverage at the cell's size, one cell or two). ctui
+       stays without font libraries.
+    2. Wide glyphs drawn across their two cells.
+    3. Codepoints past the BMP (the 64K `slot_of` map gets a small
+       overflow).
+    4. A cluster drawn as its first codepoint, not a box.
+    5. In ctui-wm's host, a provider over fontconfig + freetype, the
+       lock's `raster.c` way: kitty.conf's family first, then
+       fontconfig's fallback for the codepoint. Grey coverage first;
+       colour emoji (CBDT / COLR) as an image layer later, if wanted.
+  - **The host is a binary of its own** (`ctui-host`, apps/host/), not a
+    `ctui-wm` subcommand. The `ctui-wm` binary is what every zone process
+    runs, so linking libvulkan and freetype into it would load them into
+    every zone. That's the same reason the lock is a plugin (its freetype
+    and PAM cost 0.2 MB in each zone). This changes z5's "ctui-wm host"
+    below.
 - **z5 (ctui-wm), `ctui-wm host` and one zone on it.** The subcommand
   (control socket, surfaces from the panel settings, the link), the
   zone-host seam, and `"renderer": "ctui"` for a host's zones. The
