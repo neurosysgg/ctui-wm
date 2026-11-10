@@ -15,6 +15,8 @@
  * ctui-wm binary every zone runs. Signals, epoll, timerfd: POSIX + Linux */
 #define _GNU_SOURCE
 
+#define CELL_OUTPUTS 8 /* the outputs a cell is kept for */
+
 #include "hostctl.h"
 
 #include "link/link.h"
@@ -86,9 +88,14 @@ struct HOST {
   /* kitty's theme's colours, its foreground and background, when has_pal */
   uint32_t pal[CTUI_WM_HOSTCTL_COLOURS];
   int has_pal;
-  /* a cell in logical px, from the last surface made (0: none yet): what
-   * a size in cells (a popup's columns / lines) is */
-  int cell_w, cell_h;
+  /* a cell per output, in device px at its scale, from the last surface
+   * made there; what a size in cells (a popup's columns / lines) is.
+   * cells[0] the last learned anywhere, for an output not seen yet */
+  struct {
+    char output[64];
+    int w, h, s120;
+  } cells[CELL_OUTPUTS + 1];
+  int ncells;
   int quit;
 };
 
@@ -186,10 +193,21 @@ static int kitty_palette(uint32_t pal[CTUI_WM_HOSTCTL_COLOURS]) {
 
 /* --- a surface --- */
 
+/* the cell learned on output (the last learned anywhere, else none) */
+static int cell_on(const HOST *h, const char *output) {
+  for (int i = 1; i <= h->ncells; i++) {
+    if (strcmp(h->cells[i].output, output) == 0) {
+      return i;
+    }
+  }
+  return 0;
+}
+
 static void layer_of(const HOST *h, const CTUI_WM_HOSTSET *s,
                      CTUI_WL_LAYER *l) {
   CTUI_WM_HOSTLAYER hl;
-  ctui_wm_hostset_layer(s, h->cell_w, h->cell_h, &hl);
+  int c = cell_on(h, s->output);
+  ctui_wm_hostset_layer(s, h->cells[c].w, h->cells[c].h, h->cells[c].s120, &hl);
   *l = (CTUI_WL_LAYER){.output = s->output[0] ? s->output : NULL,
                        .ns = s->ns[0] ? s->ns : "ctui-wm",
                        .layer = s->layer,
@@ -253,14 +271,26 @@ static int cell_learn(HOST *h, SURF *sf) {
   ctui_vk_glyphs(ctui_vk_win_vk(sf->win), &gw, &gh, &slots, &sw);
   int s120 = ctui_wl_scale120(sf->wl);
   s120 = s120 > 0 ? s120 : 120;
-  int cw = (int)((gw * 120u + (unsigned)s120 - 1) / (unsigned)s120);
-  int ch = (int)((gh * 120u + (unsigned)s120 - 1) / (unsigned)s120);
-  if (cw <= 0 || ch <= 0 || (cw == h->cell_w && ch == h->cell_h)) {
+  if (gw == 0 || gh == 0) {
     return 0;
   }
-  h->cell_w = cw;
-  h->cell_h = ch;
-  return 1;
+  int c = cell_on(h, sf->output);
+  int changed = h->cells[c].w != (int)gw || h->cells[c].h != (int)gh ||
+                h->cells[c].s120 != s120;
+  if (!c && sf->output[0]) {
+    /* a new output: its own slot (the oldest goes when they're full) */
+    if (h->ncells == CELL_OUTPUTS) {
+      memmove(&h->cells[1], &h->cells[2],
+              (CELL_OUTPUTS - 1) * sizeof h->cells[0]);
+      h->ncells--;
+    }
+    c = ++h->ncells;
+    snprintf(h->cells[c].output, sizeof h->cells[c].output, "%s", sf->output);
+  }
+  h->cells[c].w = h->cells[0].w = (int)gw;
+  h->cells[c].h = h->cells[0].h = (int)gh;
+  h->cells[c].s120 = h->cells[0].s120 = s120;
+  return changed;
 }
 
 /* the app's settings for its own surface, kept for after the round (a
@@ -478,6 +508,7 @@ static int frame(void **surfs, int n, uint64_t *next) {
         sf->dead = 1;
         continue;
       }
+      cell_learn(sf->host, sf); /* its scale may have come since */
       again = 1;
     }
     again |= ctui_wl_queued(sf->wl) > 0;

@@ -473,6 +473,23 @@ submodule bump here.
       before the app gets its grid (kitty's child has its pty size at
       spawn), the first present after the swapchain's creation. Not
       chased further.
+  - **HDMI-A-1 rehearsed (session 332)**: it runs at scale 1.5, which the
+    host had never drawn live. `tools/host_headless.sh` gained `SCALE=`
+    and `RENDERER=kitty`; at 1.5 the host's cell was 14 px wide against
+    kitty's 13 (ctui rounded the advance up, kitty takes FreeType's hinted
+    one, rounded; kitty's cells measured 9x20 / 11x25 / 13x30 / 18x39 at
+    1 / 1.25 / 1.5 / 2): ctui d300c4c. A popup sized in cells was ~2
+    cells too wide at 1.5 (the host kept its cell in whole logical px,
+    13 / 1.5 -> 9) and took one cell for every output: now a cell per
+    output in device px with its scale, n cells `ceil(n x cell x 120 /
+    scale120)` logical px (`ctui_wm_hostset_layer()`; hostmsg_test +2).
+    Then the user's HDMI topbar and dock (their config's block, the look,
+    the read-only services), headless at 3840x2160 / 1.5, kitty against
+    ctui-host: 0.055 % of the pixels differ (the clock's seconds, MEM);
+    the network widget clicked (vptr) opens its popup on the host at
+    kitty's place and size (672x461 device px both). DP-1's dock moved
+    to the host live too (config backup `config.json.bak-2026-11-11-dock`):
+    its tasks match kitty's to the glyphs' anti-aliasing.
   - Left for the user: the default renderer (RAM says ctui-host, VRAM
     and popup latency say kitty for now).
 - **z8, later and optional.** The lock's `raster.c` (freetype on

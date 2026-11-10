@@ -73,9 +73,11 @@ int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
  * edge zone anchored along its edge (as long as the output), reserving
  * its size unless overridden; a free one anchored top-left at its size,
  * its margins placing it, the exclusive zone as said (default -1) */
-/* A size in cells is that many of the host's (cw x ch logical px; 0: 8 x
- * 16) plus the padding, as kitty sizes a panel. */
-void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, int cw, int ch,
+/* A size in cells is that many of the host's plus the padding, as kitty
+ * sizes a panel: cw x ch device px at scale120 (120 = 1), their sum in
+ * logical px rounded up -- 48 cells of 13 px at 1.5 are 416, not 48 x 9;
+ * 0: 8 x 16 logical px. */
+void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, int cw, int ch, int s120,
                            CTUI_WM_HOSTLAYER *l);
 
 /* "OP NAME\n" then each of settings (n of them) as its line into out

@@ -96,7 +96,7 @@ static void control(const uint8_t *data, size_t size) {
   int k = ctui_wm_hostctl_surfaces(c, surfs, 64);
   for (int i = 0; i < k; i++) {
     CTUI_WM_HOSTLAYER l;
-    ctui_wm_hostset_layer(&((FAKE_SURF *)surfs[i])->set, 9, 18, &l);
+    ctui_wm_hostset_layer(&((FAKE_SURF *)surfs[i])->set, 9, 18, 120, &l);
     FUZZ_CHECK(l.anchor && l.anchor < 16 && l.exclusive >= -1,
                "a surface's layer: anchored, a sane exclusive zone");
   }

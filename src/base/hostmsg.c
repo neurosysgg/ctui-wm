@@ -184,18 +184,28 @@ int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
   return 0;
 }
 
-void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, int cw, int ch,
+/* n cells of cell device px at scale120, in logical px (rounded up) */
+static int cells_px(int n, int cell, int s120) {
+  long long dev = (long long)n * cell * 120;
+  return (int)((dev + s120 - 1) / s120);
+}
+
+void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, int cw, int ch, int s120,
                            CTUI_WM_HOSTLAYER *l) {
   memset(l, 0, sizeof *l);
   memcpy(l->margin, s->margin, sizeof l->margin);
   /* a size in cells as the cells and the padding around them */
-  cw = cw > 0 ? cw : 8;
-  ch = ch > 0 ? ch : 16;
+  if (cw <= 0 || ch <= 0 || s120 <= 0) {
+    cw = 8;
+    ch = 16;
+    s120 = 120;
+  }
   int columns = s->columns_cells && s->columns
-                    ? s->columns * cw + s->pad[1] + s->pad[3]
+                    ? cells_px(s->columns, cw, s120) + s->pad[1] + s->pad[3]
                     : s->columns;
-  int lines = s->lines_cells && s->lines ? s->lines * ch + s->pad[0] + s->pad[2]
-                                         : s->lines;
+  int lines = s->lines_cells && s->lines
+                  ? cells_px(s->lines, ch, s120) + s->pad[0] + s->pad[2]
+                  : s->lines;
   if (s->layer == 0) {
     /* kitty's background panel, whatever its edge: every edge anchored,
      * stretched between its margins, over what others reserve */

@@ -10,6 +10,12 @@
 #                                    a headless river instead, the
 #                                    supervisor its init with the WM
 #                                    plugin ("wm"), as the live session
+#   SCALE=1.5 tools/host_headless.sh [OUT]
+#                                    the output at that scale (1280x720
+#                                    logical, the shot in device pixels)
+#   RENDERER=kitty tools/host_headless.sh [OUT]
+#                                    the same bar in the shared kitty,
+#                                    to compare shots
 #
 # The runtime dir is short (/tmp/chh.XXXX): sway's socket and ctui-host's
 # don't fit under a long one.
@@ -18,7 +24,12 @@ REPO=${0:A:h:h}
 OUT=${1:-$(mktemp -d /tmp/ctui-host-check.XXXXXX)}
 mkdir -p $OUT
 R=$(mktemp -d /tmp/chh.XXXX)
-printf 'output HEADLESS-1 resolution 1280x720 scale 1\n' > $R/sway.conf
+SCALE=${SCALE:-1}
+RENDERER=${RENDERER:-ctui}
+# device pixels: the logical 1280x720 (the bar 40 high) at SCALE
+px() { printf '%.0f' $(( $1 * SCALE )); }
+W=$(px 1280) H=$(px 720)
+printf 'output HEADLESS-1 resolution %sx%s scale %s\n' $W $H $SCALE > $R/sway.conf
 RIVER=0
 [[ ${COMPOSITOR:-sway} == river ]] && RIVER=1
 WM=''
@@ -26,7 +37,7 @@ WM=''
 cat > $OUT/host.json <<EOF
 { "screens": { "HEADLESS-1": { "zones": {
   "bar": { "rect": { "edge": "top", "height": "40px" }, "layer": "top",
-    "renderer": "ctui",
+    "renderer": "$RENDERER",
     "content": { "widget": "clock", "format": "%H:%M:%S 中文 😀 é" } }
 } } }$WM }
 EOF
@@ -37,7 +48,7 @@ mkdir -p $XDG_STATE_HOME
 if (( RIVER )); then
   cat > $R/init <<EOF
 #!/bin/sh
-wlr-randr --output HEADLESS-1 --custom-mode 1280x720
+wlr-randr --output HEADLESS-1 --custom-mode ${W}x${H} --scale $SCALE
 cd $R && exec timeout 6 $REPO/tools/private-bus $REPO/ctui-wm -v -c $OUT/host.json > $OUT/super.log 2>&1
 EOF
   chmod +x $R/init
@@ -70,11 +81,13 @@ wait $SWAY 2>/dev/null
 rm -rf $R
 # the bar's strip: something drawn there (not one flat colour), the rest
 # of the screen bare
-ink=$(magick $OUT/shot.png -crop 1280x40+0+0 -format '%[fx:standard_deviation]' info: 2>/dev/null)
-bare=$(magick $OUT/shot.png -crop 1280x600+0+80 -format '%[fx:standard_deviation]' info: 2>/dev/null)
-host=$(grep -c "a surface on HEADLESS-1" $OUT/state/ctui-wm/ctui-host/ctui.log 2>/dev/null)
+ink=$(magick $OUT/shot.png -crop ${W}x$(px 40)+0+0 -format '%[fx:standard_deviation]' info: 2>/dev/null)
+bare=$(magick $OUT/shot.png -crop ${W}x$(px 600)+0+$(px 80) -format '%[fx:standard_deviation]' info: 2>/dev/null)
+host=1
+[[ $RENDERER == ctui ]] &&
+  host=$(grep -c "a surface on HEADLESS-1" $OUT/state/ctui-wm/ctui-host/ctui.log 2>/dev/null)
 if [[ -n $ink && $ink != 0 && $bare == 0 && $host -ge 1 ]]; then
-  echo "OK: ctui-host drew the bar (ink $ink) -- $OUT/shot.png"
+  echo "OK: $RENDERER drew the bar (ink $ink, scale $SCALE) -- $OUT/shot.png"
 else
   echo "FAIL: ink '${ink:-?}', the rest '${bare:-?}', surfaces ${host:-0} -- $OUT"
   exit 1
