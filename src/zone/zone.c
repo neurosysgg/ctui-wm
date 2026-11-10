@@ -14,6 +14,7 @@
 #include "link/link.h"
 
 #include <fcntl.h>
+#include <limits.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
@@ -207,6 +208,40 @@ static int face_sides(CTUI_WM_EDGE edge) {
   }
 }
 
+/* the image a link's host shows the bar as */
+#define FACE_LINK_ID 0x6F0000u
+
+/* with the box, over a link: the bar as kitty's background image would
+ * be -- under every placement (z INT_MIN: the drawn wells and fields are
+ * at CTUI_DRAWN_UNDER_Z and below) and the cells on the default
+ * background, over the whole
+ * surface, padding included: placed from the cells' origin back by the
+ * inset as the host scales it (ctui's vk.c, ctui_vk_set_pad()), the strip
+ * stretched along the bar by the host */
+static int face_background_link(const CTUI_LOOK *l, int sides) {
+  int s120 = (int)lround(ctui_wm_zone_here.box.scale * 120.0);
+  s120 = s120 > 0 ? s120 : 120;
+  int top = (ctui_wm_zone_here.face.pad[0] * s120 + 60) / 120;
+  int left = (ctui_wm_zone_here.face.pad[3] * s120 + 60) / 120;
+  int sw = (int)lround(ctui_wm_zone_here.box.w * (double)s120 / 120.0);
+  int sh = (int)lround(ctui_wm_zone_here.box.h * (double)s120 / 120.0);
+  int across = sides & (2 | 8); /* a left / right bar: a row of px */
+  int w = across ? sw : 1, h = across ? 1 : sh;
+  if (sw <= 0 || sh <= 0) {
+    return -1;
+  }
+  CTUI_LOOK_CONTROL bar = {.kind = CTUI_LOOK_CTL_BAR, .sides = (uint8_t)sides};
+  unsigned char *rgba = malloc((size_t)w * (size_t)h * 4);
+  if (!rgba) {
+    return -1;
+  }
+  ctui_look_control_paint(&bar, l, rgba, w, h);
+  int rc = ctui_gfx_display_px(1, 1, 1, 1, -left, -top, sw, sh, rgba, w, h,
+                               FACE_LINK_ID, INT_MIN);
+  free(rgba);
+  return rc;
+}
+
 /* with the box: the bar as the background image of our kitty window,
  * which covers its padding and what the cells leave over too -- a strip
  * across the bar (1 px wide for a top / bottom one, as tall as the
@@ -214,9 +249,12 @@ static int face_sides(CTUI_WM_EDGE edge) {
  * ("clamped" shows it once, the rest bare).
  * 0, or -1 (the cells' bar instead) */
 static int face_background(const CTUI_LOOK *l, int sides) {
+  if (ctui_wm_zone_here.box.w && ctui_wm_zone_here.link.link) {
+    return face_background_link(l, sides);
+  }
   CTUI_WM_KITTY kitty;
-  if (!ctui_wm_zone_here.box.w || ctui_wm_zone_here.link.link ||
-      ctui_wm_kitty_from_env(&kitty) != 0 || kitty.self_id <= 0) {
+  if (!ctui_wm_zone_here.box.w || ctui_wm_kitty_from_env(&kitty) != 0 ||
+      kitty.self_id <= 0) {
     return -1;
   }
   int across = sides & (2 | 8); /* a left / right bar: a row of px */
@@ -295,6 +333,11 @@ static void face_set(const CTUI_WM_ZONE *z, CTUI_WIDGET *root) {
     return;
   }
   ctui_wm_zone_here.face.sides = face_sides(z->edge);
+  for (int i = 0; i < 4; i++) {
+    /* as the supervisor tells the host (pt at 96 dpi) */
+    ctui_wm_zone_here.face.pad[i] =
+        z->padding ? (int)lround(z->pad[i] * 96.0 / 72.0) : 0;
+  }
   if (face_background(l, ctui_wm_zone_here.face.sides) == 0) {
     ctui_wm_zone_here.face.background = 1;
     return;

@@ -362,7 +362,9 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   zone's `--link`, its suites, fuzz target and `tools/host_headless.sh`);
   live on DP-1 it shows, but grim can't capture it there and the user saw
   a free zone full width, not at its y: check placement on a fuller test
-  first. Next: that, then z6 (popups on the host).
+  first. Session 330: the live bar matches HDMI's -- the viz's pixels, the
+  kitty theme's 16 colours, the padding and the face over the whole
+  surface (ctui 05333dc). Next: placement, then z6 (popups on the host).
 - **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
   built, every app reporting busy, and in 324 the widgets found as
   they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and

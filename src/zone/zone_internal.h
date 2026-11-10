@@ -52,6 +52,8 @@ typedef struct {
     CTUI_DRAWN_UNDER under;
     int sides; /* CTUI_LOOK_CTL_BAR's */
     int background;
+    int pad[4]; /* the zone's padding in logical px (a link's host insets
+                 * the cells by it): top, right, bottom, left */
   } face;
   /* zone.c: drawn through ctui's link (fd >= 0, ctui_wm_zone_set_link()),
    * open once the run starts; its first grid */

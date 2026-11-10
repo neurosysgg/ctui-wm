@@ -1914,6 +1914,36 @@ Estimate: a session each.
 
 ## Session log
 
+Session 330 (2026-11-10): **off kitty: the live bar fixed against
+HDMI's** (notes/kittyless.md z5).
+- The viz drew text bars: ctui's dispatch runs a widget's gfx renderer
+  only at exactly its mode, and the zone opened its link as `TRUECOLOR |
+  KITTY` (now `CTUI_GFX_KITTY`, as ctui-mus `-w` does); the viz's cell
+  size from `ctui_cell_px()` (no tty over a link).
+- Purple text deep blue: the painter's 16 colours were xterm's; the
+  user's kitty theme makes color1 / color4 purples. ctui 05333dc:
+  `ctui_vk_set_palette()`; ctui-host asks kitty for its theme's 16 at
+  start (`kitty +runpy`).
+- The bar's padding: ctui 05333dc `ctui_vk_set_pad()` (an inset, the
+  origin a push constant, the pointer's cells from it through
+  `ctui_wl_cell_origin()`); the supervisor sends `padding=T,R,B,L` (px,
+  pt at 96 dpi) with a ctui zone's surface. The bottom still looked
+  bare: the face was drawn under the cells only, so its bottom edge sat
+  under the text row -- now the zone sends it as kitty's background image
+  would be, one strip picture over the whole surface at z INT_MIN (at
+  UNDER_BG - 1 first, it covered the wells: the drawn wells and fields
+  are at `CTUI_DRAWN_UNDER_Z` and below).
+- Tests: vk_test +6 (ctui), zonerun_test +3 (the viz's frames as images
+  over a link -- fails on the old mode --, the face's picture and z),
+  hostmsg_test +3, lifecycle_test +2. ctui-mus compat identical. ctui's
+  Vulkan suites under ASan leak only in libdbus and the nvidia driver.
+- Live: a reload upgrades only zones running an older binary, so a ctui
+  zone the old supervisor restarted from the freshly installed binary
+  (after `pkill ctui-host`, before the reload) kept its padding-less
+  surface. Order for host changes: reload first, then restart the host.
+  The user lets me restart ctui-host and single zones myself.
+- Next: the free zone's placement on a fuller test, then z6.
+
 Session 329 (2026-11-10): **off kitty: z4's fix and z5 built**
 (notes/kittyless.md).
 - z4, ctui 2f511de: `ctui_vk_set_glyph_fn()` asks a host's callback for

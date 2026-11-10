@@ -19,6 +19,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -356,6 +357,64 @@ static void link_pump(CTUI_WM_HUB *unused, CTUI_LINK_HOST *h, long ms,
 static int link_drew(void) { return strchr(g_link.row0, ':') != NULL; }
 static int link_wide(void) { return g_link.cols == 100 && link_drew(); }
 
+/* a plugin's pixels over the link: the images the host's sink is handed */
+static struct {
+  int begun, committed;
+  unsigned char px[4 * 4096 * 64];
+  /* the last display_px(): where, how big, the picture's size, z */
+  int px_calls, x, y, w, h, iw, ih, z;
+} g_img;
+
+static void img_display(void *c, int r, int col, int cc, int cr,
+                        const unsigned char *rgba, int w, int h, unsigned id,
+                        int z) {
+  (void)c, (void)r, (void)col, (void)cc, (void)cr, (void)rgba, (void)w, (void)h,
+      (void)id, (void)z;
+}
+static unsigned char *img_begin(void *c, unsigned id, int w, int h, int keep) {
+  (void)c, (void)id, (void)keep;
+  g_img.begun++;
+  return (size_t)w * (size_t)h * 4 <= sizeof g_img.px ? g_img.px : NULL;
+}
+static void img_commit(void *c, unsigned id, int r, int col, int cc, int cr,
+                       int z) {
+  (void)c, (void)id, (void)r, (void)col, (void)cc, (void)cr, (void)z;
+  g_img.committed++;
+}
+static void img_id(void *c, unsigned id) { (void)c, (void)id; }
+static void img_file(void *c, unsigned id, const char *p, int cols, int rows) {
+  (void)c, (void)id, (void)p, (void)cols, (void)rows;
+}
+static void img_rgba(void *c, unsigned id, const unsigned char *rgba, int w,
+                     int h, int cols, int rows) {
+  (void)c, (void)id, (void)rgba, (void)w, (void)h, (void)cols, (void)rows;
+}
+static void img_px(void *c, int r, int col, int cc, int cr, int x, int y, int w,
+                   int h, const unsigned char *rgba, int iw, int ih,
+                   unsigned id, int z) {
+  (void)c, (void)r, (void)col, (void)cc, (void)cr, (void)rgba, (void)id;
+  g_img.px_calls++;
+  g_img.x = x, g_img.y = y, g_img.w = w, g_img.h = h;
+  g_img.iw = iw, g_img.ih = ih, g_img.z = z;
+}
+static void img_wipe(void *c, unsigned id, unsigned l, unsigned m, double x,
+                     double v, double e) {
+  (void)c, (void)id, (void)l, (void)m, (void)x, (void)v, (void)e;
+}
+static void img_put(void *c, unsigned id, unsigned p, int r, int col, int cols,
+                    int rows, int z) {
+  (void)c, (void)id, (void)p, (void)r, (void)col, (void)cols, (void)rows,
+      (void)z;
+}
+static void img_unput(void *c, unsigned id, unsigned p) {
+  (void)c, (void)id, (void)p;
+}
+static void img_flush(void *c) { (void)c; }
+
+static const CTUI_GFX_SINK g_gs = {
+    img_display, img_begin, img_commit, img_id,  img_id,    img_file,
+    img_rgba,    img_px,    img_wipe,   img_put, img_unput, img_flush};
+
 static void test_link(void) {
   int sp[2];
   CTUI_TEST_ASSERT(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) ==
@@ -363,7 +422,9 @@ static void test_link(void) {
                    "a socketpair for the link");
   int asked_before = asked((const char *[]){"\"cmd\":", NULL});
   memset(&g_link, 0, sizeof g_link);
+  memset(&g_img, 0, sizeof g_img);
   CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){link_frame},
+                                .gfx = &g_gs,
                                 .set_default = link_default};
   CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
   CTUI_TEST_ASSERT(h && ctui_link_host_grid(h, 1, 120, 10, 20) == 0,
@@ -383,6 +444,16 @@ static void test_link(void) {
                    (unsigned)g_link.fg, (unsigned)g_link.bg);
   CTUI_TEST_ASSERT(asked((const char *[]){"\"cmd\":", NULL}) == asked_before,
                    "nothing asked of a kitty: no padding, no background image");
+  CTUI_TEST_ASSERT(g_img.px_calls == 1 && g_img.x == 0 && g_img.y == -3 &&
+                       g_img.w == 1280 && g_img.h == 36 && g_img.iw == 1 &&
+                       g_img.ih == 36 && g_img.z == INT_MIN,
+                   "the bar as kitty's background image would be: a 1x36 "
+                   "strip over the whole 1280x36 box (the box file test_bar "
+                   "left), from 3 px above "
+                   "the cells (2 pt of padding), under default cells (%d: "
+                   "%d,%d %dx%d of %dx%d)",
+                   g_img.px_calls, g_img.x, g_img.y, g_img.w, g_img.h, g_img.iw,
+                   g_img.ih);
 
   CTUI_TEST_ASSERT(ctui_link_host_grid(h, 1, 100, 10, 20) == 0,
                    "a new grid, 100x1");
@@ -428,56 +499,6 @@ static void test_link(void) {
   g_link_fd = -1;
 }
 
-/* a plugin's pixels over the link: the images the host's sink is handed */
-static struct {
-  int begun, committed;
-  unsigned char px[4 * 4096 * 64];
-} g_img;
-
-static void img_display(void *c, int r, int col, int cc, int cr,
-                        const unsigned char *rgba, int w, int h, unsigned id,
-                        int z) {
-  (void)c, (void)r, (void)col, (void)cc, (void)cr, (void)rgba, (void)w, (void)h,
-      (void)id, (void)z;
-}
-static unsigned char *img_begin(void *c, unsigned id, int w, int h, int keep) {
-  (void)c, (void)id, (void)keep;
-  g_img.begun++;
-  return (size_t)w * (size_t)h * 4 <= sizeof g_img.px ? g_img.px : NULL;
-}
-static void img_commit(void *c, unsigned id, int r, int col, int cc, int cr,
-                       int z) {
-  (void)c, (void)id, (void)r, (void)col, (void)cc, (void)cr, (void)z;
-  g_img.committed++;
-}
-static void img_id(void *c, unsigned id) { (void)c, (void)id; }
-static void img_file(void *c, unsigned id, const char *p, int cols, int rows) {
-  (void)c, (void)id, (void)p, (void)cols, (void)rows;
-}
-static void img_rgba(void *c, unsigned id, const unsigned char *rgba, int w,
-                     int h, int cols, int rows) {
-  (void)c, (void)id, (void)rgba, (void)w, (void)h, (void)cols, (void)rows;
-}
-static void img_px(void *c, int r, int col, int cc, int cr, int x, int y, int w,
-                   int h, const unsigned char *rgba, int iw, int ih,
-                   unsigned id, int z) {
-  (void)c, (void)r, (void)col, (void)cc, (void)cr, (void)x, (void)y, (void)w,
-      (void)h, (void)rgba, (void)iw, (void)ih, (void)id, (void)z;
-}
-static void img_wipe(void *c, unsigned id, unsigned l, unsigned m, double x,
-                     double v, double e) {
-  (void)c, (void)id, (void)l, (void)m, (void)x, (void)v, (void)e;
-}
-static void img_put(void *c, unsigned id, unsigned p, int r, int col, int cols,
-                    int rows, int z) {
-  (void)c, (void)id, (void)p, (void)r, (void)col, (void)cols, (void)rows,
-      (void)z;
-}
-static void img_unput(void *c, unsigned id, unsigned p) {
-  (void)c, (void)id, (void)p;
-}
-static void img_flush(void *c) { (void)c; }
-
 static int img_sent(void) { return g_img.committed > 0; }
 
 /* the viz zone over a link: its frames as images, as in a kitty -- its
@@ -490,11 +511,8 @@ static void test_link_viz(void) {
                    "a socketpair for the viz's link");
   memset(&g_link, 0, sizeof g_link);
   memset(&g_img, 0, sizeof g_img);
-  static const CTUI_GFX_SINK gs = {
-      img_display, img_begin, img_commit, img_id,  img_id,    img_file,
-      img_rgba,    img_px,    img_wipe,   img_put, img_unput, img_flush};
   CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){link_frame},
-                                .gfx = &gs,
+                                .gfx = &g_gs,
                                 .set_default = link_default};
   CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
   ctui_link_host_grid(h, 2, 40, 9, 19);

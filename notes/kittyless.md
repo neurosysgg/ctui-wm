@@ -340,7 +340,12 @@ submodule bump here.
       surface, `ctui_vk_set_pad()`). zonerun_test +2 (the viz's frames
       over a link as images -- fails on the old mode), hostmsg_test +3,
       lifecycle_test +2; headless: the padded bar's text 4 px lower, 141x1
-      cells instead of 142x2.
+      cells instead of 142x2. The bottom then still looked bare: the
+      look's face was drawn under the cells only; over a link the zone
+      now sends it as kitty's background image would be -- a strip
+      stretched over the whole surface from the inset's corner, at z
+      INT_MIN (below the drawn wells at `CTUI_DRAWN_UNDER_Z`, which
+      UNDER_BG - 1 covered). The user checked it live against HDMI.
 - **z6 (ctui-wm), popups on the host.** `overlay_launch` and the
   widget, keyboard, tray, notification, OSD, switcher, shot, chooser and
   layout-editor popups. Their `panel_set` resizing and focus (`dialog` /
