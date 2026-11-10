@@ -21,9 +21,37 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* a popup on ctui-host: its own settings (fitting itself) over the link,
+ * a line each, as the host's "set" of its surface */
+static int link_panel_set(const char *const *settings) {
+  CTUI_LINK *link = ctui_wm_zone_here.link.link;
+  CTUI_BUF b = {0};
+  for (int i = 0; settings && settings[i]; i++) {
+    ctui_buf_printf(&b, "%s\n", settings[i]);
+  }
+  int rc = link && b.len ? ctui_link_app(link, b.s, b.len) : -1;
+  free(b.s);
+  return rc;
+}
+
+/* kitty's images: in a kitty that has them, or on ctui-host */
+static void overlay_icons(void) {
+  ctui_icon_enable(ctui_wm_zone_here.link.link ||
+                   (ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+}
+
 /* an overlay asks for kitty's graphics tier (its frame's stroke is a kitty
- * image), falling back to the best the terminal has */
+ * image), falling back to the best the terminal has; on ctui-host (a
+ * link), the host's */
 static int overlay_init(int verbosity) {
+  if (ctui_wm_zone_here.link.fd >= 0) {
+    if (ctui_wm_zone_link_open("overlay", "popup", verbosity) != 0) {
+      return 1;
+    }
+    ctui_wm_zone_kitty_set(1);
+    ctui_wm_panel_hook(link_panel_set);
+    return 0;
+  }
   CTUI_GFX_MODE mode = CTUI_GFX_KITTY;
   if (ctui_init(verbosity, &mode) != 0) {
     fprintf(stderr, "ctui-wm: failed to init terminal\n");
@@ -43,7 +71,7 @@ int ctui_wm_layout_editor_run(const CTUI_WM_CONFIG *cfg, const char *screen,
             "%d\n",
             screen, ctui_tick_advance());
   /* its lines are kitty images, like the backdrop's */
-  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  overlay_icons();
   ctui_wm_zone_begin(cfg, screen, "layout");
   return ctui_wm_zone_run_root(ctui_wm_layoutview_new(cfg, screen));
 }
@@ -55,15 +83,16 @@ int ctui_wm_layout_editor_run(const CTUI_WM_CONFIG *cfg, const char *screen,
 static void fit_cells(CTUI_WIDGET *self) {
   int w, h;
   double scale;
-  CTUI_WM_KITTY kitty;
+  CTUI_WM_KITTY kitty = {0};
+  ctui_wm_kitty_from_env(&kitty);
   if (ctui_wm_zone_window(&w, &h, &scale) != 0 || !w || self->w <= 0 ||
-      ctui_wm_kitty_from_env(&kitty) != 0 || kitty.self_id <= 0) {
+      !ctui_wm_panel_mine(&kitty)) {
     return;
   }
   char cols[32];
   snprintf(cols, sizeof cols, "columns=%d", self->w);
   const char *settings[] = {cols, NULL};
-  ctui_wm_kitty_panel_set(&kitty, kitty.self_id, settings);
+  ctui_wm_panel_set(&kitty, settings);
 }
 
 /* runs content framed (widgets/frame.h) unless "popups" says "border":
@@ -163,7 +192,7 @@ int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
             "[CTUI_WM:ZONE] - starting the widget popup %s/%s/%d @ "
             "tick %d\n",
             screen, zone, index, ctui_tick_advance());
-  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  overlay_icons();
   ctui_wm_zone_begin(cfg, screen, zone);
   const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
   const CTUI_JSON *content = z && !z->backdrop && !named
@@ -243,7 +272,7 @@ int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the popup @ tick %d\n",
             ctui_tick_advance());
-  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  overlay_icons();
   CTUI_WIDGET *w = ctui_wm_zone_make_notelist(cfg->notifications.settings, 1);
   ((CTUI_WM_NOTELIST *)w->widget_data)->frame_lines = cfg->popups.rows;
   return run_overlay(cfg, w, cfg->notifications.settings);
@@ -255,7 +284,7 @@ int ctui_wm_osd_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the OSD @ tick %d\n",
             ctui_tick_advance());
-  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  overlay_icons();
   const CTUI_JSON *s = cfg->osd.settings;
   CTUI_WM_OSDVIEW *ov = malloc(sizeof(*ov));
   *ov = ctui_wm_osdview_make();
@@ -274,7 +303,7 @@ int ctui_wm_menu_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the tray menu @ tick %d\n",
             ctui_tick_advance());
-  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  overlay_icons();
   const CTUI_JSON *s = cfg->tray_menu;
   CTUI_WM_MENUVIEW *mv = malloc(sizeof(*mv));
   *mv = ctui_wm_menuview_make();
@@ -307,7 +336,7 @@ int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the launcher popup @ tick %d\n",
             ctui_tick_advance());
-  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  overlay_icons();
   const CTUI_JSON *s = cfg->launcher.settings;
   /* the colors live under "popup", falling back to the top level */
   const CTUI_JSON *p = ctui_json_get(s, "popup");
@@ -385,7 +414,7 @@ int ctui_wm_switcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the window switcher @ tick %d\n",
             ctui_tick_advance());
-  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  overlay_icons();
   const CTUI_JSON *s = ctui_json_get(cfg->wm, "switcher");
   CTUI_WM_WINLIST *wl = malloc(sizeof(*wl));
   *wl = ctui_wm_winlist_make(0);

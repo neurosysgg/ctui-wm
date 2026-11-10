@@ -42,11 +42,12 @@ typedef struct {
   int layer; /* 0 background, 1 bottom, 2 top, 3 overlay: layer shell's */
   int edge;  /* 0 none, 1 top, 2 bottom, 3 left, 4 right: config.h's */
   int focus; /* 0 not-allowed, 1 exclusive, 2 on-demand: layer shell's */
-  int lines, columns; /* px, 0 not said */
-  int margin[4];      /* top, right, bottom, left */
-  int override_excl;  /* override-exclusive-zone=yes */
-  int excl;           /* exclusive-zone (-1 unless said) */
-  int pad[4];         /* padding: top, right, bottom, left, logical px */
+  int lines, columns;             /* px, or cells with *_cells; 0 not said */
+  int lines_cells, columns_cells; /* said without "px": in cells */
+  int margin[4];                  /* top, right, bottom, left */
+  int override_excl;              /* override-exclusive-zone=yes */
+  int excl;                       /* exclusive-zone (-1 unless said) */
+  int pad[4]; /* padding: top, right, bottom, left, logical px */
 } CTUI_WM_HOSTSET;
 
 /* the settings as a layer surface takes them (src/wl/layer.h's values) */
@@ -72,7 +73,10 @@ int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
  * edge zone anchored along its edge (as long as the output), reserving
  * its size unless overridden; a free one anchored top-left at its size,
  * its margins placing it, the exclusive zone as said (default -1) */
-void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, CTUI_WM_HOSTLAYER *l);
+/* A size in cells is that many of the host's (cw x ch logical px; 0: 8 x
+ * 16) plus the padding, as kitty sizes a panel. */
+void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, int cw, int ch,
+                           CTUI_WM_HOSTLAYER *l);
 
 /* "OP NAME\n" then each of settings (n of them) as its line into out
  * (cap bytes; settings: "key=value", ctui_wm_super_panel_settings()'s).

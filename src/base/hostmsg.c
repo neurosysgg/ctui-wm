@@ -45,6 +45,17 @@ static int number(const char *v, int px, long lo, long hi, int *out) {
   return 0;
 }
 
+/* a size: N px ("Npx"), or N cells (cells set) -- kitten panel's */
+static int dim(const char *v, int *out, int *cells) {
+  size_t len = strlen(v);
+  int px = len > 2 && strcmp(v + len - 2, "px") == 0;
+  if (number(v, 1, 1, 65535, out) != 0) {
+    return -1;
+  }
+  *cells = !px;
+  return 0;
+}
+
 /* "T,R,B,L", each a whole number of px in [0, 4096]: 0, or -1 */
 static int padding(const char *v, int pad[4]) {
   int p[4];
@@ -100,10 +111,10 @@ static int apply(CTUI_WM_HOSTSET *s, const char *key, const char *v) {
     return (s->focus = word_of(v, focus, 3)) < 0 ? -1 : 0;
   }
   if (strcmp(key, "lines") == 0) {
-    return number(v, 1, 1, 65535, &s->lines);
+    return dim(v, &s->lines, &s->lines_cells);
   }
   if (strcmp(key, "columns") == 0) {
-    return number(v, 1, 1, 65535, &s->columns);
+    return dim(v, &s->columns, &s->columns_cells);
   }
   if ((k = word_of(key, margins, 4)) >= 0) {
     return number(v, 0, -65535, 65535, &s->margin[k]);
@@ -173,9 +184,18 @@ int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
   return 0;
 }
 
-void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, CTUI_WM_HOSTLAYER *l) {
+void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, int cw, int ch,
+                           CTUI_WM_HOSTLAYER *l) {
   memset(l, 0, sizeof *l);
   memcpy(l->margin, s->margin, sizeof l->margin);
+  /* a size in cells as the cells and the padding around them */
+  cw = cw > 0 ? cw : 8;
+  ch = ch > 0 ? ch : 16;
+  int columns = s->columns_cells && s->columns
+                    ? s->columns * cw + s->pad[1] + s->pad[3]
+                    : s->columns;
+  int lines = s->lines_cells && s->lines ? s->lines * ch + s->pad[0] + s->pad[2]
+                                         : s->lines;
   if (s->layer == 0) {
     /* kitty's background panel, whatever its edge: every edge anchored,
      * stretched between its margins, over what others reserve */
@@ -188,14 +208,14 @@ void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, CTUI_WM_HOSTLAYER *l) {
   case 1:
   case 2:
     l->anchor = (s->edge == 1 ? 1u : 2u) | 4u | 8u;
-    l->h = s->lines;
-    reserve = s->lines;
+    l->h = lines;
+    reserve = lines;
     break;
   case 3:
   case 4:
     l->anchor = (s->edge == 3 ? 4u : 8u) | 1u | 2u;
-    l->w = s->columns;
-    reserve = s->columns;
+    l->w = columns;
+    reserve = columns;
     break;
   default:
     /* as kitty asks for a free panel: anchored top-left, its size, the
@@ -203,8 +223,8 @@ void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, CTUI_WM_HOSTLAYER *l) {
      * the whole output). Anchored to all four with a size, a compositor
      * centres it and may ignore the margins (river does) */
     l->anchor = 1u | 4u;
-    l->w = s->columns;
-    l->h = s->lines;
+    l->w = columns;
+    l->h = lines;
     l->exclusive = s->excl;
     return;
   }

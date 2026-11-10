@@ -40,12 +40,11 @@ const CHILD *ctui_wm_super_popup_in(const SUPER *sv, const CHILD *at) {
       at->cfg &&
       strcmp(ctui_json_str(ctui_json_get(at->cfg->content, "widget"), ""),
              "terminal") == 0;
-  int ctui = at->host >= 0 && sv->hosts[at->host].ctui;
-  if (!terminal && !ctui) {
-    return at;
+  if (!terminal) {
+    return at; /* a ctui-host zone's too: on the host (z6) */
   }
   const CHILD *in = ctui_wm_super_overlay_host(sv, at->screen);
-  return in ? in : ctui ? NULL : at;
+  return in ? in : at;
 }
 
 int ctui_wm_super_px(CTUI_WM_LEN len, int of) {
@@ -115,6 +114,10 @@ static int overlay_launch(const SUPER *sv, const CHILD *host,
   char cwd[4096 + 72];
   snprintf(cwd, sizeof cwd, "%s/%s", sv->state_dir, subcmd);
   ctui_wm_super_mkdir_p(cwd);
+  if (host->host >= 0 && sv->hosts[host->host].ctui) {
+    args[n] = NULL;
+    return ctui_wm_super_host_popup(sv, host, args, cwd, window_class, panel);
+  }
 
   CTUI_WM_KITTY k = {0};
   snprintf(k.path, sizeof k.path, "%s", ctui_wm_super_child_socket(sv, host));

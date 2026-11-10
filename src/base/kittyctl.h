@@ -120,6 +120,16 @@ int ctui_wm_kitty_resize(const CTUI_WM_KITTY *k, int window_id,
 int ctui_wm_kitty_panel_set(const CTUI_WM_KITTY *k, int window_id,
                             const char *const *settings);
 
+/* an os-panel's own settings ("lines=12", ...) for the panel this process
+ * runs in: kitty's window from the env (k, ctui_wm_kitty_from_env()'s), or
+ * where the hook sends them instead -- a popup on ctui-host, over its link
+ * (zone/overlay.c). ctui_wm_panel_mine(): 1 when there's such a panel */
+typedef int (*CTUI_WM_PANEL_FN)(const char *const *settings);
+void ctui_wm_panel_hook(CTUI_WM_PANEL_FN fn);
+int ctui_wm_panel_mine(const CTUI_WM_KITTY *k);
+/* 0, or -1 */
+int ctui_wm_panel_set(const CTUI_WM_KITTY *k, const char *const *settings);
+
 /* runs a mappable action ("layout_action move_to_screen_edge top") on
  * window_id */
 int ctui_wm_kitty_action(const CTUI_WM_KITTY *k, int window_id,

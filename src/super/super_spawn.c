@@ -270,6 +270,66 @@ static void ctui_zone_spawn(SUPER *sv, CHILD *c, const char *logdir) {
             c->cfg->layer);
 }
 
+int ctui_wm_super_host_popup(const SUPER *sv, const CHILD *at,
+                             const char *const *args, const char *cwd,
+                             const char *window_class,
+                             const char *const *panel) {
+  if (at->host < 0 || !sv->hosts[at->host].ctui) {
+    return 0;
+  }
+  const HOST *h = &sv->hosts[at->host];
+  /* a name of its own: a popup coming while the last one goes mustn't
+   * close it ("surface" replaces a surface of the same name) */
+  static unsigned seq;
+  char name[CTUI_WM_HOSTMSG_NAME], msg[CTUI_WM_HOSTMSG_MAX];
+  snprintf(name, sizeof name, "%s/~%s.%u", at->screen,
+           args[1] ? args[1] : "popup", ++seq);
+  const char *set[24];
+  int n = 0;
+  char ns[80];
+  snprintf(ns, sizeof ns, "namespace=%s",
+           window_class ? window_class : "popup");
+  set[n++] = ns;
+  for (int i = 0; panel && panel[i] && n < 23; i++) {
+    set[n++] = panel[i];
+  }
+  const char *argv[16];
+  int a = 0;
+  for (int i = 0; args[i] && a < 14; i++) {
+    argv[a++] = args[i];
+  }
+  argv[a++] = "--link=3";
+  argv[a] = NULL;
+  int len = ctui_wm_hostmsg_build(msg, sizeof msg, "surface", name, set, n);
+  int sp[2];
+  if (len < 0 ||
+      socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) != 0) {
+    return 0;
+  }
+  int ok = ctui_wm_super_host_send(h, msg, (size_t)len, sp[0]) == 0;
+  close(sp[0]);
+  CTUI_WM_PROC p = {.pid = -1, .pidfd = -1};
+  if (ok) {
+    /* our child, reaped with the rest (ctui_wm_super_reap()); its
+     * surface goes with its link */
+    CTUI_WM_SPAWN s = {.argv = argv,
+                       .cwd = cwd,
+                       .env = KITTY_UNSET,
+                       .in = CTUI_WM_SPAWN_NULL,
+                       .out = CTUI_WM_SPAWN_NULL,
+                       .err = CTUI_WM_SPAWN_INHERIT,
+                       .pass_fd = sp[1],
+                       .flags = CTUI_WM_SPAWN_SESSION};
+    ok = ctui_wm_spawn(&s, &p) == 0;
+  }
+  close(sp[1]);
+  ctui_logf(ok ? E_INF : E_WRN,
+            "[CTUI_WM:SUPER] - %s on ctui-host as %s: %s (pid %d) @ tick %d\n",
+            argv[1] ? argv[1] : "popup", name, ok ? "ok" : "failed", (int)p.pid,
+            ctui_tick_advance());
+  return ok;
+}
+
 /* a shared zone: an os-panel in its host, once the host is up. The zone
  * process is kitty's child, not ours, so its exit comes from a pidfd */
 static void shared_spawn(SUPER *sv, CHILD *c, const char *logdir) {

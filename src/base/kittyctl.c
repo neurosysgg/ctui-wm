@@ -587,6 +587,22 @@ int ctui_wm_kitty_panel_set(const CTUI_WM_KITTY *k, int window_id,
   return send_void(k, "resize-os-window", f, 4, 1);
 }
 
+static CTUI_WM_PANEL_FN g_panel_hook;
+
+void ctui_wm_panel_hook(CTUI_WM_PANEL_FN fn) { g_panel_hook = fn; }
+
+int ctui_wm_panel_mine(const CTUI_WM_KITTY *k) {
+  return g_panel_hook || (k && k->self_id > 0);
+}
+
+int ctui_wm_panel_set(const CTUI_WM_KITTY *k, const char *const *settings) {
+  if (g_panel_hook) {
+    return g_panel_hook(settings);
+  }
+  return k && k->self_id > 0 ? ctui_wm_kitty_panel_set(k, k->self_id, settings)
+                             : -1;
+}
+
 int ctui_wm_kitty_resize(const CTUI_WM_KITTY *k, int window_id,
                          const char *axis, int increment) {
   char match[32];

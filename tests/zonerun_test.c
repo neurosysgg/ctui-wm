@@ -574,6 +574,92 @@ static int run_menu(const CTUI_WM_CONFIG *cfg, const char *arg) {
   return ctui_wm_menu_run(cfg, E_ALL);
 }
 
+/* the app's own messages a host is sent: a popup's settings */
+static char g_app[256];
+static void link_app(void *ctx, const void *msg, size_t n) {
+  (void)ctx;
+  n = n < sizeof g_app - 1 ? n : sizeof g_app - 1;
+  memcpy(g_app, msg, n);
+  g_app[n] = '\0';
+}
+
+static int run_linked_wpopup(const CTUI_WM_CONFIG *cfg, const char *zone) {
+  close(g_host_fd);
+  ctui_wm_zone_set_link(g_link_fd);
+  ctui_wm_zone_parse_window("300x0@1");
+  return ctui_wm_widget_popup_run(cfg, "T-1", zone, 0, NULL, E_ALL);
+}
+
+static int heard_hello(void) {
+  return g_heard.s && strstr(g_heard.s, "widgetpopup {\"hello\"") != NULL;
+}
+static int heard_closing(void) {
+  return g_heard.s && strstr(g_heard.s, "\"action\":\"closing\"") != NULL;
+}
+static int app_said(void) { return g_app[0] != '\0'; }
+static int popup_up(void) { return heard_hello() && g_link.frames > 0; }
+
+/* a widget popup on ctui-host (notes/kittyless.md z6): drawn over the
+ * link, fitting itself to its cells through the host (kitty's
+ * resize-os-window otherwise), closed by the host's focus-out */
+static void test_link_popup(void) {
+  int sp[2];
+  CTUI_TEST_ASSERT(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) ==
+                       0,
+                   "a socketpair for the popup's link");
+  memset(&g_link, 0, sizeof g_link);
+  g_app[0] = '\0';
+  g_heard.len = 0;
+  if (g_heard.s) {
+    g_heard.s[0] = '\0';
+  }
+  CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){link_frame},
+                                .gfx = &g_gs,
+                                .set_default = link_default,
+                                .app = link_app};
+  CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
+  ctui_link_host_grid(h, 6, 40, 10, 20);
+  g_link_fd = sp[1];
+  g_host_fd = sp[0];
+  ZONE z = child_start("wpopup", run_linked_wpopup, "free", 40, 6);
+  close(sp[1]);
+  link_pump(NULL, h, 10000, popup_up);
+  link_pump(NULL, h, 5000, app_said);
+  CTUI_TEST_ASSERT(heard_hello() && g_link.frames > 0,
+                   "drawn over the link, its hello on the hub");
+  CTUI_TEST_ASSERT(strcmp(g_app, "columns=40\n") == 0,
+                   "its width fitted to its whole cells through the host: "
+                   "\"columns=40\" (%s)",
+                   g_app);
+  CTUI_EVENT ev = {.type = CTUI_FOCUS_EVENT,
+                   .event_data = &(CTUI_FOCUS_EVENT_DATA){.focused = 1}};
+  ctui_link_host_event(h, &ev);
+  ev.event_data = &(CTUI_FOCUS_EVENT_DATA){.focused = 0};
+  ctui_link_host_event(h, &ev);
+  /* (the link closes as it ends: the hub read on after it) */
+  link_pump(NULL, h, 5000, heard_closing);
+  for (int i = 0; i < 250 && !heard_closing(); i++) {
+    hub_pump();
+    sleep_ms(10);
+  }
+  CTUI_TEST_ASSERT(heard_closing(),
+                   "the host's focus-out: it tells the supervisor it closes");
+  int rc = -1;
+  for (int i = 0; i < 250 && rc < 0; i++) {
+    int status;
+    if (waitpid(z.pid, &status, WNOHANG) == z.pid) {
+      rc = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    }
+    /* (returns at once once the popup closed its end) */
+    link_pump(NULL, h, 20, NULL);
+    sleep_ms(20);
+  }
+  CTUI_TEST_ASSERT(rc == 0, "and ends (%d)", rc);
+  zone_close(&z);
+  ctui_link_host_free(h);
+  g_link_fd = -1;
+}
+
 /* the full form of a clicked widget: its content alone, framed; Esc
  * closes it (telling the supervisor), so does the supervisor */
 static void test_widget_popup(void) {
@@ -792,6 +878,7 @@ int main(int argc, char **argv) {
   test_reexec();
   test_hangup();
   test_widget_popup();
+  test_link_popup();
   test_menu();
   test_overlays();
   test_vms();

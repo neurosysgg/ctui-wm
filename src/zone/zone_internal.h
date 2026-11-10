@@ -65,6 +65,11 @@ typedef struct {
 } CTUI_WM_ZONE_HERE;
 extern CTUI_WM_ZONE_HERE ctui_wm_zone_here;
 
+/* the link on ctui_wm_zone_here.link.fd opened in ctui_init()'s place (an
+ * overlay's too): its first grid, images through it as a kitty's. 0, or
+ * -1 (logged) */
+int ctui_wm_zone_link_open(const char *screen, const char *zone, int verbosity);
+
 /* a fresh build of screen/zone from cfg: sets ctui_wm_zone_here, restarts
  * the content count (ctui_wm_content_nth()) and the popup openers */
 void ctui_wm_zone_begin(const CTUI_WM_CONFIG *cfg, const char *screen,

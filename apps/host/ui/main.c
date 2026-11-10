@@ -62,6 +62,9 @@ typedef struct {
   int pad[4]; /* the inset asked, logical px */
   WATCH watch;
   int dead; /* gone: closed after the loop's round */
+  /* its app's own settings ("lines=12\n..."; a popup fitting itself, as
+   * it would `kitten @ resize-os-window`), applied after the round */
+  char *app_set;
 } SURF;
 
 /* a fallback font at one size: the provider's, per em */
@@ -83,6 +86,9 @@ struct HOST {
   /* kitty's theme's colours, its foreground and background, when has_pal */
   uint32_t pal[CTUI_WM_HOSTCTL_COLOURS];
   int has_pal;
+  /* a cell in logical px, from the last surface made (0: none yet): what
+   * a size in cells (a popup's columns / lines) is */
+  int cell_w, cell_h;
   int quit;
 };
 
@@ -180,9 +186,10 @@ static int kitty_palette(uint32_t pal[CTUI_WM_HOSTCTL_COLOURS]) {
 
 /* --- a surface --- */
 
-static void layer_of(const CTUI_WM_HOSTSET *s, CTUI_WL_LAYER *l) {
+static void layer_of(const HOST *h, const CTUI_WM_HOSTSET *s,
+                     CTUI_WL_LAYER *l) {
   CTUI_WM_HOSTLAYER hl;
-  ctui_wm_hostset_layer(s, &hl);
+  ctui_wm_hostset_layer(s, h->cell_w, h->cell_h, &hl);
   *l = (CTUI_WL_LAYER){.output = s->output[0] ? s->output : NULL,
                        .ns = s->ns[0] ? s->ns : "ctui-wm",
                        .layer = s->layer,
@@ -234,7 +241,42 @@ static void surf_free(SURF *sf) {
   if (sf->wl) {
     ctui_wl_close(sf->wl);
   }
+  free(sf->app_set);
   free(sf);
+}
+
+/* the cell sf's painter has, in logical px, as the host's: 1 if it
+ * changed */
+static int cell_learn(HOST *h, SURF *sf) {
+  unsigned gw, gh, sw;
+  const uint32_t *slots;
+  ctui_vk_glyphs(ctui_vk_win_vk(sf->win), &gw, &gh, &slots, &sw);
+  int s120 = ctui_wl_scale120(sf->wl);
+  s120 = s120 > 0 ? s120 : 120;
+  int cw = (int)((gw * 120u + (unsigned)s120 - 1) / (unsigned)s120);
+  int ch = (int)((gh * 120u + (unsigned)s120 - 1) / (unsigned)s120);
+  if (cw <= 0 || ch <= 0 || (cw == h->cell_w && ch == h->cell_h)) {
+    return 0;
+  }
+  h->cell_w = cw;
+  h->cell_h = ch;
+  return 1;
+}
+
+/* the app's settings for its own surface, kept for after the round (a
+ * set may close the surface, whose link is being read): the last wins */
+static void surf_app(void *ctx, const void *msg, size_t n) {
+  SURF *sf = ctx;
+  if (n == 0 || n >= CTUI_WM_HOSTMSG_MAX - CTUI_WM_HOSTMSG_NAME - 8 ||
+      memchr(msg, '\0', n)) {
+    return;
+  }
+  free(sf->app_set);
+  sf->app_set = malloc(n + 1);
+  if (sf->app_set) {
+    memcpy(sf->app_set, msg, n);
+    sf->app_set[n] = '\0';
+  }
 }
 
 static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
@@ -251,7 +293,7 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
   snprintf(sf->ns, sizeof sf->ns, "%s", s->ns);
   char err[256] = "";
   CTUI_WL_LAYER l;
-  layer_of(s, &l);
+  layer_of(h, s, &l);
   int rows = 0, cols = 0;
   sf->wl = ctui_wl_layer(h->dpy, &l, err, sizeof err);
   if (sf->wl) {
@@ -272,6 +314,10 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
       snprintf(err, sizeof err, "no painter at its padding");
       ctui_vk_win_free(sf->win);
       sf->win = NULL;
+    } else if (cell_learn(h, sf) && (s->columns_cells || s->lines_cells)) {
+      /* asked at a guessed cell: again at the real one */
+      layer_of(h, s, &l);
+      ctui_wl_layer_set(sf->wl, &l);
     }
   }
   if (sf->win) {
@@ -281,6 +327,7 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
                                    .gfx = ctui_vk_gfx_sink(),
                                    .gfx_ctx = vk,
                                    .set_default = set_default,
+                                   .app = surf_app,
                                    .ctx = sf};
     sf->link = ctui_link_host_new(fd, &sinks);
     fd = -1;
@@ -315,7 +362,7 @@ static int surf_set(void *ctx, void *p, const CTUI_WM_HOSTSET *s) {
     return -1;
   }
   CTUI_WL_LAYER l;
-  layer_of(s, &l);
+  layer_of(sf->host, s, &l);
   int rows = 0, cols = 0;
   int had = memcmp(sf->pad, s->pad, sizeof sf->pad) != 0;
   if (had &&
@@ -438,6 +485,24 @@ static int frame(void **surfs, int n, uint64_t *next) {
   return again;
 }
 
+/* the apps' own settings, each as the supervisor's "set" of its surface
+ * (on top of what it had; one closing it is reaped next round) */
+static void app_sets(HOST *h, void **surfs, int n) {
+  char msg[CTUI_WM_HOSTMSG_MAX];
+  for (int i = 0; i < n; i++) {
+    SURF *sf = surfs[i];
+    if (!sf->app_set) {
+      continue;
+    }
+    int len = snprintf(msg, sizeof msg, "set %s\n%s", sf->name, sf->app_set);
+    free(sf->app_set);
+    sf->app_set = NULL;
+    if (!sf->dead && len > 0 && (size_t)len < sizeof msg) {
+      ctui_wm_hostctl_msg(h->ctl, msg, (size_t)len, -1);
+    }
+  }
+}
+
 static void reap(HOST *h, void **surfs, int n) {
   for (int i = 0; i < n; i++) {
     SURF *sf = surfs[i];
@@ -456,6 +521,8 @@ static int run(HOST *h) {
   while (!h->quit) {
     input(h);
     int n = ctui_wm_hostctl_surfaces(h->ctl, surfs, MAX_SURFS);
+    app_sets(h, surfs, n);
+    n = ctui_wm_hostctl_surfaces(h->ctl, surfs, MAX_SURFS);
     uint64_t next;
     int again = frame(surfs, n, &next);
     reap(h, surfs, n);

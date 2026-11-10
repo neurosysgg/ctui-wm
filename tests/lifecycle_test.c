@@ -1047,13 +1047,40 @@ static void test_ctui(void) {
                    "as a set of the host's: only the lines that change");
   free(r);
 
-  /* a popup a ctui zone's click places: in a kitty of the same screen
-   * (session 331: the host has none to open it in) */
-  CTUI_TEST_ASSERT(ctui_wm_super_popup_in(&sv, bar) == kbar &&
-                       ctui_wm_super_popup_in(&sv, free_z) == kbar &&
+  /* a popup a ctui zone's click places: on its host (z6) */
+  CTUI_TEST_ASSERT(ctui_wm_super_popup_in(&sv, bar) == bar &&
                        ctui_wm_super_popup_in(&sv, kbar) == kbar,
-                   "a ctui zone's popup opens in the shared kitty's zone, a "
-                   "kitty zone's in its own");
+                   "a ctui zone's popup on its host, a kitty zone's in its "
+                   "kitty");
+  const char *pargs[] = {sv.self_exe, "widget-popup", "T-1/cbar/0", NULL};
+  const char *ppanel[] = {"edge=none",  "layer=overlay", "margin-left=40",
+                          "columns=48", "lines=14",      NULL};
+  CTUI_TEST_ASSERT(
+      ctui_wm_super_host_popup(&sv, bar, pargs, root, "dialog", ppanel) == 1 &&
+          ctui_wm_super_host_popup(&sv, kbar, pargs, root, "dialog", ppanel) ==
+              0,
+      "a popup on ctui-host for its zone (none for a kitty zone's)");
+  const char *const popup[] = {"surface T-1/~widget-popup.",
+                               "namespace=dialog|",
+                               "layer=overlay|",
+                               "margin-left=40|",
+                               "columns=48|",
+                               "lines=14|",
+                               " fd=1",
+                               NULL};
+  r = NULL;
+  for (int i = 0; i < 200; i++) {
+    free(r);
+    r = requests_in(hostdir);
+    if (asked(r, popup)) {
+      break;
+    }
+    sleep_ms(10);
+  }
+  CTUI_TEST_ASSERT(asked(r, popup),
+                   "its surface asked of the host: a name of its own, the "
+                   "class as its namespace, its panel settings, its link");
+  free(r);
 
   pid_t was = bar->pid;
   kill(bar->pid, SIGKILL);

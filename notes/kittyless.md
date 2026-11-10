@@ -379,6 +379,41 @@ submodule bump here.
   layout-editor popups. Their `panel_set` resizing and focus (`dialog` /
   `exclusive` / `not-allowed`) become host requests. Dismissal on focus
   loss comes from the layer surface's keyboard leave.
+  - **Begun (session 331): the popups a ctui zone places.**
+    - `overlay_launch()` with a ctui-host zone: the supervisor starts
+      `ctui-wm SUBCMD ... --link=3` itself (`ctui_wm_super_host_popup()`,
+      super_spawn.c), its surface asked of the host first: a name of its
+      own (`SCREEN/~SUBCMD.N`, so one coming while the last goes doesn't
+      replace it), the window class as its namespace, the panel
+      settings. Its process is reaped with the rest (waitpid(-1)); its
+      surface goes with its link.
+    - The host takes `columns=` / `lines=` in cells, as kitten panel
+      does: that many of its cells (logical px, learned from the last
+      surface made; 8 x 16 until one is) plus the padding. A surface asked
+      in cells before the cell was known is asked again at once.
+    - A popup over a link: `--link` for the overlays (main.c), one link
+      path in `overlay_init()`; its own settings (fitting itself, as
+      `kitten @ resize-os-window` did) through `ctui_wm_panel_set()`
+      (kittyctl.c's hook) as a link app message; the host applies each
+      as the supervisor's `set` of that surface after the round (a set
+      may close it while its link is read). Focus events were already on
+      for every surface (only popups listen).
+    - Keyboard: on river an on-demand layer surface gets the keyboard
+      only from a click (Cursor.zig), so a popup on the host -- like
+      kitty's -- has it once clicked; Esc then closes it. Checked live on
+      DP-1: the topbar's network popup and the start menu (its icons
+      too) drawn by the host, at kitty's place and size; a second click,
+      a click elsewhere and Esc close them.
+    - Tests: zonerun_test +4 (a widget popup over a link: drawn, its
+      width fitted through the host, a focus-out closing it),
+      hostmsg_test +3 (cells), lifecycle_test +2 (the request).
+    - Left for z6: the popups the screen picks (notifications, OSD,
+      keyboard popups, switcher, shot, tray menus centred, layout editor)
+      still go to a kitty zone (`overlay_host()` skips ctui zones), and
+      the chooser (ctui-files, another program) stays kitty's. Moving
+      them wants a rule for which screen's host (a screen without one
+      keeps kitty) -- the user's call at z7, or a `"popups"` setting.
+      Popup latency vs kitty not measured yet.
 - **z7, measured and switched.** The full bench on both renderers
   (`memprobe.py bench --log`, `compare`), then the user decides the
   default. The kitty path stays until the ctui path has run live for a

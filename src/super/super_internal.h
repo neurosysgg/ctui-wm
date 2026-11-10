@@ -590,12 +590,20 @@ int ctui_wm_super_zone_unflip(const SUPER *sv, const CHILD *c);
 
 /* super_overlay.c: windows opened in a running zone's kitty */
 const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen);
-/* the kitty a popup placed by the zone at opens in: at's own, or -- for a
- * terminal zone (its strips would see the popup in their `ls`) or a
- * ctui-host zone (no kitty; notes/kittyless.md z6) -- another zone's on
- * its screen (any screen's while it has none; at itself for a terminal
- * zone with no other). NULL: nowhere */
+/* where a popup placed by the zone at opens: at's kitty, or at's
+ * ctui-host for a ctui zone (ctui_wm_super_host_popup()); for a terminal
+ * zone (its strips would see the popup in their `ls`) another zone's on
+ * its screen (any screen's while it has none; at itself with no other) */
 const CHILD *ctui_wm_super_popup_in(const SUPER *sv, const CHILD *at);
+/* args (NULL-terminated, `ctui-wm SUBCMD ...`) as a popup on at's
+ * ctui-host (notes/kittyless.md z6): its surface asked with panel
+ * (`kitten panel` settings) and window_class as its namespace, the
+ * process ours with the link on fd 3 (--link=3 appended), run in cwd. 1
+ * when it started; 0 when at isn't a ctui-host zone, or it failed */
+int ctui_wm_super_host_popup(const SUPER *sv, const CHILD *at,
+                             const char *const *args, const char *cwd,
+                             const char *window_class,
+                             const char *const *panel);
 /* len in px of a length of `of` px */
 int ctui_wm_super_px(CTUI_WM_LEN len, int of);
 /* the window kitty makes for panel on host's screen as `--window=WxH@SCALE`

@@ -448,7 +448,8 @@ void ctui_wm_zone_set_link(int fd) { ctui_wm_zone_here.link.fd = fd; }
 
 /* the link's end on the zone's fd: its first grid, images through it.
  * 0, or -1 (logged) */
-static int link_open(const char *screen, const char *zone, int verbosity) {
+int ctui_wm_zone_link_open(const char *screen, const char *zone,
+                           int verbosity) {
   ctui_log_init(verbosity);
   char err[256];
   int fd = ctui_wm_zone_here.link.fd;
@@ -476,7 +477,7 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   int linked = ctui_wm_zone_here.link.fd >= 0;
   if (linked) {
     /* the host paints images as kitty does: placeholders and pixels */
-    if (link_open(screen, zone, verbosity) != 0) {
+    if (ctui_wm_zone_link_open(screen, zone, verbosity) != 0) {
       return 1;
     }
     ctui_wm_zone_kitty_set(1);

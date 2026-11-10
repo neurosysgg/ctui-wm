@@ -42,7 +42,7 @@ static void test_build_parse(void) {
                    "split back: surface DP-1/bar, its output, namespace, "
                    "layer, edge and height");
   CTUI_WM_HOSTLAYER l;
-  ctui_wm_hostset_layer(&s, &l);
+  ctui_wm_hostset_layer(&s, 0, 0, &l);
   CTUI_TEST_ASSERT(l.anchor == (1u | 4u | 8u) && l.w == 0 && l.h == 40 &&
                        l.exclusive == 40,
                    "a top bar: anchored top, left and right, as wide as the "
@@ -64,7 +64,7 @@ static void test_build_parse(void) {
   rc = parse("surface DP-1/side\nedge=left\ncolumns=300px\n"
              "override-exclusive-zone=yes\nexclusive-zone=0",
              &op, name, &s);
-  ctui_wm_hostset_layer(&s, &l);
+  ctui_wm_hostset_layer(&s, 0, 0, &l);
   CTUI_TEST_ASSERT(rc == 0 && l.anchor == (4u | 1u | 2u) && l.w == 300 &&
                        l.h == 0 && l.exclusive == 0,
                    "a left bar overriding its zone: anchored left, top and "
@@ -76,7 +76,7 @@ static void test_build_parse(void) {
              "margin-top=50\nmargin-right=1000\nmargin-bottom=200\n"
              "columns=900px\nlines=830px",
              &op, name, &s);
-  ctui_wm_hostset_layer(&s, &l);
+  ctui_wm_hostset_layer(&s, 0, 0, &l);
   CTUI_TEST_ASSERT(rc == 0 && s.layer == 1 && l.anchor == (1u | 4u) &&
                        l.w == 900 && l.h == 830 && l.margin[0] == 50 &&
                        l.margin[3] == 10 && l.margin[1] == 1000 &&
@@ -87,17 +87,38 @@ static void test_build_parse(void) {
   /* anchored to all four with a size, river centres it whatever the
    * margins (session 331: the widgets zone at x 1072, not 10) */
   rc = parse("set DP-1/w\nexclusive-zone=0", &op, name, &s);
-  ctui_wm_hostset_layer(&s, &l);
+  ctui_wm_hostset_layer(&s, 0, 0, &l);
   CTUI_TEST_ASSERT(rc == 0 && l.anchor == (1u | 4u) && l.exclusive == 0,
                    "a free zone's exclusive zone as said, without "
                    "override-exclusive-zone (kitty's edge none)");
+
+  /* a popup sized in cells, as kitten panel takes them: the host's cells
+   * and the padding around them (z6) */
+  ctui_wm_hostset_init(&s);
+  rc = parse("surface DP-1/~menu.1\nlayer=overlay\nedge=none\n"
+             "margin-left=40\nmargin-top=28\ncolumns=48\nlines=14\n"
+             "padding=2,4,2,4",
+             &op, name, &s);
+  ctui_wm_hostset_layer(&s, 9, 18, &l);
+  CTUI_TEST_ASSERT(
+      rc == 0 && s.columns_cells && s.lines_cells && l.w == 48 * 9 + 8 &&
+          l.h == 14 * 18 + 4 && l.anchor == (1u | 4u) && l.margin[3] == 40,
+      "48x14 cells of 9x18 px and the padding: %dx%d px", l.w, l.h);
+  ctui_wm_hostset_layer(&s, 0, 0, &l);
+  CTUI_TEST_ASSERT(l.w == 48 * 8 + 8 && l.h == 14 * 16 + 4,
+                   "no cell known yet: 8x16 meanwhile (%dx%d)", l.w, l.h);
+  rc = parse("set DP-1/~menu.1\ncolumns=300px\nlines=12", &op, name, &s);
+  ctui_wm_hostset_layer(&s, 9, 18, &l);
+  CTUI_TEST_ASSERT(rc == 0 && !s.columns_cells && l.w == 300 &&
+                       l.h == 12 * 18 + 4,
+                   "\"px\" a size in px, a set's lines in cells again");
 
   /* the background layer: every edge, stretched between the margins */
   ctui_wm_hostset_init(&s);
   rc = parse("surface DP-1/bg\nlayer=background\nedge=top\nlines=28px\n"
              "margin-top=50",
              &op, name, &s);
-  ctui_wm_hostset_layer(&s, &l);
+  ctui_wm_hostset_layer(&s, 0, 0, &l);
   CTUI_TEST_ASSERT(rc == 0 && l.anchor == 15u && l.w == 0 && l.h == 0 &&
                        l.margin[0] == 50 && l.exclusive == -1,
                    "a background panel as kitty's, whatever its edge: "

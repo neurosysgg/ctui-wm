@@ -368,7 +368,11 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   a free zone's placement as kitty's (top-left, not all four edges), the
   weather's graphs, kitty's background as the default cell, popups from a
   host zone opened in a kitty zone meanwhile (`ctui_wm_winsize()`).
-  Next: z6 (popups on the host).
+  z6 begun the same session: the popups a ctui zone places (widget
+  popups, menus) run on ctui-host, the supervisor's own children over a
+  link. Next: the rest of z6 (the popups a screen picks: notifications,
+  OSD, keyboard popups, switcher, ...: a rule for which go to a host),
+  then z7.
 - **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
   built, every app reporting busy, and in 324 the widgets found as
   they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and

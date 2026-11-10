@@ -428,11 +428,11 @@ static void popup_fit(CTUI_WIDGET *self, CTUI_WM_NOTELIST *nl) {
     lines = nl->max_lines;
   }
   lines += nl->frame_lines;
-  if (lines != nl->panel_lines && nl->kitty.self_id) {
+  if (lines != nl->panel_lines && ctui_wm_panel_mine(&nl->kitty)) {
     char setting[32];
     snprintf(setting, sizeof setting, "lines=%d", lines);
     const char *settings[] = {setting, NULL};
-    if (ctui_wm_kitty_panel_set(&nl->kitty, nl->kitty.self_id, settings) == 0) {
+    if (ctui_wm_panel_set(&nl->kitty, settings) == 0) {
       nl->panel_lines = lines;
     }
   }

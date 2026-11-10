@@ -395,7 +395,7 @@ static void fit(CTUI_WM_MENUVIEW *mv) {
     lines = 1;
   }
   lines += mv->frame_lines;
-  if (lines == mv->panel_lines || !mv->kitty.self_id) {
+  if (lines == mv->panel_lines || !ctui_wm_panel_mine(&mv->kitty)) {
     return;
   }
   char nlines[32], top[32];
@@ -403,7 +403,7 @@ static void fit(CTUI_WM_MENUVIEW *mv) {
   int y = mv->anchor_y - lines * mv->cell_h;
   snprintf(top, sizeof top, "margin-top=%d", y > 0 ? y : 0);
   const char *settings[] = {nlines, mv->up && mv->cell_h ? top : NULL, NULL};
-  if (ctui_wm_kitty_panel_set(&mv->kitty, mv->kitty.self_id, settings) == 0) {
+  if (ctui_wm_panel_set(&mv->kitty, settings) == 0) {
     mv->panel_lines = lines;
   }
 }

@@ -510,11 +510,11 @@ static void fit(CTUI_WIDGET *self, CTUI_WM_PROMPTVIEW *pv) {
   int lines = ctui_wm_promptview_height(pv, self->w);
   lines = lines < pv->max_lines ? lines : pv->max_lines;
   lines += pv->frame_lines;
-  if (lines != pv->panel_lines && pv->kitty.self_id) {
+  if (lines != pv->panel_lines && ctui_wm_panel_mine(&pv->kitty)) {
     char setting[32];
     snprintf(setting, sizeof setting, "lines=%d", lines);
     const char *settings[] = {setting, NULL};
-    if (ctui_wm_kitty_panel_set(&pv->kitty, pv->kitty.self_id, settings) == 0) {
+    if (ctui_wm_panel_set(&pv->kitty, settings) == 0) {
       pv->panel_lines = lines;
     }
   }
