@@ -433,6 +433,48 @@ submodule bump here.
   default. The kitty path stays until the ctui path has run live for a
   while, then the widget kitty's code goes. The terminal zone's kitty
   code stays.
+  - **Measured (session 332, 636bacf, headless sway 2560x1440, nvidia).**
+    `memprobe.py bench zones widgets --headless --renderer kitty|ctui`
+    (the new `--renderer`: ctui-host its own column, its VRAM counted;
+    nvidia-smi's `C+G` rows were missed until now -- river's too). Total
+    PSS (supervisor + zones + kitty or ctui-host) / VRAM of kitty or
+    ctui-host:
+
+    | step | kitty PSS | ctui PSS | kitty VRAM | ctui VRAM |
+    |---|---|---|---|---|
+    | 1 zone | 64.9 MB | 52.2 MB | 5 MB | 16 MB |
+    | 2 zones | 69.1 | 53.0 | 7 | 21 |
+    | 4 zones | 78.6 | 53.9 | 11 | 31 |
+    | 8 zones | 93.8 | 57.3 | 19 | 52 |
+    | 1 widget (2112x1310 zone) | 66.6 | 54.7 | 28 | 59 |
+    | 400 widgets | 69.0 | 55.1 | 28 | 59 |
+
+    The host itself 50-52 MB PSS whatever the zones (kitty 62 -> 89 MB at
+    1 -> 8); a zone process 0.5 MB either way; idle CPU the same (0.0-0.1
+    %). Two ctui runs agreed to 0.1 MB. (A first quick run read 93 MB at
+    1 zone: a cold start, not seen again.)
+    - **VRAM is the host's cost**: 16 MB for the device, then per surface
+      3 swapchain images plus the surface-sized buffer the painter writes
+      (vk.c's `surf`), so the big widgets zone (11 MB an image) is 16 + 4
+      x 11 = 60, measured 59; kitty holds 28 for it. Ways down, ctui work,
+      not done: 2 images where `minImageCount` allows (but the host
+      acquires with no timeout on one thread for every surface -- a held
+      image would stall them all; needs a timeout first), and painting
+      into the swapchain image instead of a buffer copied to it (storage
+      image usage, if nvidia's WSI offers it). Live: DP-1's ctui-host
+      (topbar, widgets, popups) 65.6 MB PSS / 28 MiB; HDMI's shared
+      widget kitty 160 MiB.
+    - **Popup latency** (a headless sway, a bar zone, `ctui-wm launcher
+      popup` x10, grim on a 200x30 area inside the popup; scratch script,
+      not in tools/): kitty first pixels 28 ms, drawn (its width fitted)
+      45 ms; ctui-host 45 / 61 ms; gone 27-28 ms both. The host is one
+      frame (16.7 ms at 60 Hz) later at both steps. Not the present
+      mode: MAILBOX measured the same. Suspects: the configure round trip
+      before the app gets its grid (kitty's child has its pty size at
+      spawn), the first present after the swapchain's creation. Not
+      chased further.
+  - Left for the user: the default renderer (RAM says ctui-host, VRAM
+    and popup latency say kitty for now).
 - **z8, later and optional.** The lock's `raster.c` (freetype on
   wl_shm) onto the host's painting. The built-in apps one by one, the
   user's call each (ctui-daw first): on the host through the link, or a

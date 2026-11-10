@@ -32,7 +32,9 @@ per step, tagged with the git commit, so phases can be compared with
 `show`. Run it from a checkout with ./ctui-wm built; it refuses to start
 if a ctui-wm already runs on the chosen screen or has a shared kitty (they'd
 share sockets). --own-kitty starts widget zones the pre-sharing way ("shared":
-false), for comparison.
+false), for comparison. --renderer ctui draws every widget zone with ctui-host
+instead of the shared kitty ("renderer": "ctui", notes/kittyless.md z7): its
+own column, its VRAM counted like kitty's; the steps are tagged "ctui".
 
 --headless runs it all in a headless sway of its own instead (one output,
 HEADLESS-1, default 2560x1440 like DP-1, GPU renderer so kitty draws as it
@@ -83,8 +85,9 @@ RUNTIME = (os.path.join(os.environ['XDG_RUNTIME_DIR'], 'ctui-wm')
            if os.environ.get('XDG_RUNTIME_DIR')
            else '/tmp/ctui-wm-%d' % os.getuid())  # config.c's fallback
 HZ = os.sysconf('SC_CLK_TCK')
-ROLES = ['kitty', 'kitten', 'zone/strip', 'shells']
+ROLES = ['kitty', 'kitten', 'ctui-host', 'zone/strip', 'shells']
 OWN_KITTY = False  # bench --own-kitty
+RENDERER = 'kitty'  # bench --renderer
 
 # --- measuring ---------------------------------------------------------
 
@@ -118,6 +121,8 @@ def role(p):
         return 'kitty'
     if p['comm'] == 'kitten':
         return 'kitten'
+    if p['comm'] == 'ctui-host':
+        return 'ctui-host'
     if p['comm'] == 'ctui-wm':
         return 'zone/strip' if p['cmd'][1:2] == ['zone'] else 'super'
     if p['comm'] in ('zsh', 'bash', 'sh', 'fish'):
@@ -132,7 +137,7 @@ def vram_by_pid():
     except OSError:
         return out
     for line in txt.splitlines():
-        m = re.search(r'\s(\d+)\s+[GC]\s+\S+.*?(\d+)MiB', line)
+        m = re.search(r'\s(\d+)\s+(?:C\+G|G|C)\s+\S+.*?(\d+)MiB', line)
         if m:
             out[int(m[1])] = out.get(int(m[1]), 0) + int(m[2]) * 1024
     return out
@@ -190,7 +195,7 @@ def measure(root):
                     r['status_rss'] += int(line.split()[1])
         except OSError:
             pass
-        if p['comm'] == 'kitty':
+        if p['comm'] in ('kitty', 'ctui-host'):
             r['vram'] += vram.get(pid, 0) + drm_kib(pid, seen)
     return out
 
@@ -251,6 +256,12 @@ def shared_zones():
     return up
 
 
+def linked_zone(screen, zone):
+    """whether screen/zone runs on ctui-host: its process, linked"""
+    return any(f'{screen}/{zone}' in p['cmd'] and '--link=3' in p['cmd']
+               for p in procs().values())
+
+
 def ls(s):
     buf = ls_raw(s)
     return json.loads(json.loads(buf[len('\x1bP@kitty-cmd'):-2])['data'])[0]['tabs']
@@ -275,10 +286,12 @@ class Supervisor:
         self.screen, self.zones = screen, zones
         self.dir = tempfile.mkdtemp(prefix='memprobe-', dir=state)
         self.cfg = os.path.join(self.dir, 'config.json')
-        if OWN_KITTY:
-            for z in zones.values():
-                if z['content']['widget'] != 'terminal':
+        for z in zones.values():
+            if z['content']['widget'] != 'terminal':
+                if OWN_KITTY:
                     z['shared'] = False
+                elif RENDERER == 'ctui':
+                    z['renderer'] = 'ctui'
         json.dump({'screens': {screen: {'zones': zones}}}, open(self.cfg, 'w'))
 
     def __enter__(self):
@@ -290,7 +303,8 @@ class Supervisor:
         try:
             for z in self.zones:
                 while not (os.path.exists(sock(self.screen, z)) or
-                           f'{self.screen}/{z}' in shared_zones()):
+                           (linked_zone(self.screen, z) if RENDERER == 'ctui'
+                            else f'{self.screen}/{z}' in shared_zones())):
                     if time.time() > deadline or self.proc.poll() is not None:
                         sys.exit(f'memprobe: zone {z} never came up (see {self.dir})')
                     time.sleep(0.1)
@@ -1123,6 +1137,8 @@ def main():
     b.add_argument('--log', help='append JSON lines here')
     b.add_argument('--own-kitty', action='store_true',
                    help='widget zones get a kitty each ("shared": false), as before')
+    b.add_argument('--renderer', choices=('kitty', 'ctui'), default='kitty',
+                   help='what draws the widget zones (ctui: ctui-host)')
     b.add_argument('--headless', nargs='?', const='2560x1440', metavar='WxH',
                    help='in a headless sway of its own (default 2560x1440)')
     c = sub.add_parser('compare')
@@ -1191,7 +1207,8 @@ def main():
         compositor = 'sway-headless'
     busy = [p for p in procs().values()
             if any(f'--listen-on=unix:{RUNTIME}/{a.screen}.' in c or
-                   f'--listen-on=unix:{RUNTIME}/host-' in c for c in p['cmd'])]
+                   f'--listen-on=unix:{RUNTIME}/host-' in c or
+                   f'--socket={RUNTIME}/ctui-host.sock' in c for c in p['cmd'])]
     if busy:
         sys.exit(f'memprobe: a ctui-wm is already running on {a.screen}; stop it first')
     bad = [n for n in a.scenarios if n not in SCENARIOS]
@@ -1199,8 +1216,11 @@ def main():
         sys.exit(f"memprobe: unknown scenario {', '.join(bad)}")
     a.state = tempfile.gettempdir()
     a.compositor = compositor
-    global OWN_KITTY
+    global OWN_KITTY, RENDERER
     OWN_KITTY = a.own_kitty
+    RENDERER = a.renderer
+    if OWN_KITTY and RENDERER == 'ctui':
+        sys.exit('memprobe: --own-kitty or --renderer ctui, not both')
     rev, stamp = git_rev(), time.strftime('%Y-%m-%d %H:%M')
     for name in a.scenarios or list(SCENARIOS):
         print(f'\n== {name} @ {rev}{" (headless sway)" if compositor else ""}\n'
@@ -1209,6 +1229,8 @@ def main():
         def emit(step, roles, notes='', extra=None):
             if OWN_KITTY:
                 step += ' own'
+            elif RENDERER == 'ctui':
+                step += ' ctui'
             print(row(step, roles, notes), flush=True)
             if a.log:
                 with open(a.log, 'a') as f:
