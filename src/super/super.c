@@ -1028,6 +1028,8 @@ int ctui_wm_super_check(const char *config_path) {
   HOST *hosts;
   int n = ctui_wm_super_plan_children(&sv, cfg, &children);
   int nh = ctui_wm_super_plan_hosts(&sv, children, n, &hosts);
+  sv.hosts = hosts; /* the zones' command lines name theirs */
+  sv.host_count = nh;
   int bad = 0;
   CTUI_LOOK look;
   if (ctui_look_parse(cfg->look, &look, err, sizeof err) < 0) {
@@ -1076,7 +1078,7 @@ int ctui_wm_super_check(const char *config_path) {
   free(report.s);
   for (int i = 0; i < nh; i++) {
     ARGV a;
-    ctui_wm_super_build_host_argv(&hosts[i], &a);
+    ctui_wm_super_build_host_argv(&sv, &hosts[i], &a);
     if (a.overflow) {
       fprintf(stderr,
               "ctui-wm: shared kitty %d: too many or too long "
@@ -1093,7 +1095,10 @@ int ctui_wm_super_check(const char *config_path) {
            c->cfg->type, c->cfg->reserve ? ", reserves space" : "");
     ARGV a;
     ctui_wm_super_build_argv(&sv, c, &a);
-    if (c->host >= 0) {
+    if (c->host >= 0 && hosts[c->host].ctui) {
+      printf("  on ctui-host (%d): %s, its link fd 3\n  ", c->host + 1,
+             hosts[c->host].sock);
+    } else if (c->host >= 0) {
       printf("  in shared kitty %d: kitten @ --to=unix:%s\n  ", c->host + 1,
              hosts[c->host].sock);
     }
@@ -1104,9 +1109,10 @@ int ctui_wm_super_check(const char *config_path) {
     printf("\n");
   }
   for (int i = 0; i < nh; i++) {
-    printf("\nshared kitty %d:\n ", i + 1);
+    printf(hosts[i].ctui ? "\nctui-host (%d):\n " : "\nshared kitty %d:\n ",
+           i + 1);
     ARGV a;
-    ctui_wm_super_build_host_argv(&hosts[i], &a);
+    ctui_wm_super_build_host_argv(&sv, &hosts[i], &a);
     for (int k = 0; k < a.argc; k++) {
       printf(" %s", a.argv[k]);
     }

@@ -68,6 +68,19 @@ else
 NO_APPS += vms
 endif
 
+# ctui-host (apps/host/): the panel host (notes/kittyless.md z5) -- the
+# zones of "renderer": "ctui" as layer surfaces painted by ctui's src/vk/
+# on one device, linked to the zones by ctui's src/link/; what the font
+# lacks from fontconfig + freetype (the lock's raster.c). Vulkan, glslc,
+# xxd, xkbcommon, fontconfig and freetype for it alone; without them it's
+# left out (its tests don't need them: hostctl.c is plain C)
+HOST_PKGS = vulkan xkbcommon fontconfig freetype2
+HAVE_HOST := $(shell command -v glslc >/dev/null && command -v xxd >/dev/null && \
+	pkg-config --exists $(HOST_PKGS) && echo 1)
+ifneq ($(HAVE_HOST),1)
+NO_APPS += host
+endif
+
 # ctui-nodefs (apps/nodefs/): the control nodes' files over FUSE
 # (notes/nodes.md); libfuse3 only for this binary. Without it it's left
 # out, its tests too.
@@ -192,10 +205,10 @@ gen/%-protocol.c: %.xml
 
 CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c \
 	$(CTUI_DIR)/src/json/*.c $(CTUI_DIR)/src/look/*.c $(CTUI_DIR)/src/query/*.c \
-	$(CTUI_DIR)/src/node/*.c)
+	$(CTUI_DIR)/src/node/*.c $(CTUI_DIR)/src/link/*.c)
 CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h \
 	$(CTUI_DIR)/src/json/*.h $(CTUI_DIR)/src/look/*.h $(CTUI_DIR)/src/query/*.h \
-	$(CTUI_DIR)/src/node/*.h)
+	$(CTUI_DIR)/src/node/*.h $(CTUI_DIR)/src/link/*.h)
 # src/app/ is the built-in apps' shell (app/appshell.h), src/webview/ the page
 # view the apps showing HTML draw through: theirs, not ctui-wm's;
 # app/tray.c (sd-bus) only for the apps with a tray item (APP_EXTRA_*)
@@ -331,6 +344,42 @@ CTUI_OBJ = $(call ctui_obj,$(CTUI_SRC))
 # fuzzer, nothing else
 HARNESS_OBJ = $(call ctui_obj,$(wildcard $(CTUI_DIR)/tools/harness/*.c))
 UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
+
+# ctui-host: ctui's painter and presenters, its Wayland surfaces (layer
+# shell's glue from ctui's protocols/), the painter's shader and font
+# generated under $(B)/host-gen/ (never inside ctui/), the lock's raster
+HOST_CTUI_SRC = $(wildcard $(CTUI_DIR)/src/vk/*.c) $(CTUI_DIR)/src/wl/wl.c \
+	$(CTUI_DIR)/src/wl/layer.c
+HOST_XML = $(WL_PROTOCOLS)/stable/presentation-time/presentation-time.xml \
+	$(CTUI_DIR)/protocols/wlr-layer-shell-unstable-v1.xml
+HOST_NAMES = $(basename $(notdir $(HOST_XML)))
+HOST_GEN_H = $(patsubst %,gen/%-client-protocol.h,$(HOST_NAMES))
+HOST_GEN_C = $(patsubst %,gen/%-protocol.c,$(HOST_NAMES)) \
+	gen/xdg-shell-protocol.c gen/fractional-scale-v1-protocol.c \
+	gen/viewporter-protocol.c gen/cursor-shape-v1-protocol.c \
+	gen/tablet-v2-protocol.c
+HOST_OBJ = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(HOST_CTUI_SRC))
+HOST_GEN = $(B)/host-gen
+HOST_SPV = $(HOST_GEN)/vk/shaders/cells.spv.h
+HOST_FONT = $(HOST_GEN)/vk/fonts/JetBrainsMono-Regular.ttf.h
+APP_EXTRA_host = src/base/hostmsg.c plugins/lock/raster.c $(HOST_GEN_C)
+APP_OBJ_host = $(HOST_OBJ)
+APP_CFLAGS_host = -Iplugins/lock $(shell pkg-config --cflags $(HOST_PKGS))
+APP_LIBS_host = $(shell pkg-config --libs $(HOST_PKGS)) -lwayland-client
+$(HOST_OBJ): OBJ_CFLAGS = -I$(HOST_GEN)/vk \
+	$(shell pkg-config --cflags $(HOST_PKGS))
+$(HOST_OBJ): $(HOST_GEN_H) $(HOST_SPV) $(HOST_FONT) \
+	gen/xdg-shell-client-protocol.h gen/fractional-scale-v1-client-protocol.h \
+	gen/viewporter-client-protocol.h gen/cursor-shape-v1-client-protocol.h \
+	gen/tablet-v2-client-protocol.h
+$(HOST_SPV): $(CTUI_DIR)/src/vk/shaders/cells.comp
+	@mkdir -p $(@D)
+	glslc --target-env=vulkan1.0 -O -mfmt=c -o $@ $<
+$(HOST_FONT): $(CTUI_DIR)/src/vk/fonts/JetBrainsMono-Regular.ttf
+	@mkdir -p $(@D)
+	xxd -i -n ctui_vk_font_ttf $< | sed 's/^unsigned/static const unsigned/' > $@
+vpath %.xml $(dir $(HOST_XML))
+.SECONDARY: $(HOST_GEN_C)
 
 # the JavaScript engine (plugins/qjs/, web v2 set 4): quickjs-ng, vendored
 # as the quickjs/ submodule (MIT + the Unicode License V3 for its tables:
@@ -593,7 +642,7 @@ TEST_RUN = $(if $(T),$(foreach t,$(TEST_BIN),\
 	$(if $(findstring $(T),$(notdir $t)),$t)),$(TEST_BIN))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c src/webview/*.c) \
 	$(wildcard src/markup/*.c) $(wildcard src/web/*.c) \
-	$(filter-out $(patsubst %,apps/%/%,$(NO_APPS)),$(wildcard apps/*/*.c)) \
+	$(filter-out $(patsubst %,apps/%/%,$(filter-out host,$(NO_APPS))),$(wildcard apps/*/*.c)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
 	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \

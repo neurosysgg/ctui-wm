@@ -44,6 +44,13 @@ CTUI_WM_RASTER *ctui_wm_raster_open(const char *family, double px);
 void ctui_wm_raster_free(CTUI_WM_RASTER *r);
 /* one cell's size in pixels */
 void ctui_wm_raster_cell(const CTUI_WM_RASTER *r, int *w, int *h);
+/* cp's glyph (the font's, else the first fallback that has it) into cov
+ * (w x h bytes of coverage, rows of w, cleared first): its advance
+ * centred across w, the baseline at row base, what falls outside
+ * clipped. For ctui-host's glyph provider (ctui's CTUI_VK_GLYPH_FN). 0,
+ * or -1 when no font has it */
+int ctui_wm_raster_coverage(CTUI_WM_RASTER *r, uint32_t cp, unsigned char *cov,
+                            int w, int h, int base);
 
 /* draws s->cells into pixels (XRGB8888, stride in pixels) with the grid's
  * top left at (ox, oy); only cells that differ from shown (the frame the

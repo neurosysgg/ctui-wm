@@ -14,7 +14,10 @@ static const CHILD *overlay_host(const SUPER *sv, const char *screen) {
   const CHILD *any = NULL;
   for (int i = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
-    if (c->pid > 0 && !c->parked &&
+    /* a ctui-host zone has no kitty to open a popup in (notes/
+     * kittyless.md z6) */
+    int ctui = c->host >= 0 && sv->hosts[c->host].ctui;
+    if (c->pid > 0 && !c->parked && !ctui &&
         (!screen || strcmp(c->screen, screen) == 0)) {
       if (c->host >= 0) {
         return c;

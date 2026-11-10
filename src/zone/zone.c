@@ -11,6 +11,7 @@
 #include "look/png.h"
 
 #include "base/kittyctl.h"
+#include "link/link.h"
 
 #include <fcntl.h>
 #include <math.h>
@@ -214,8 +215,8 @@ static int face_sides(CTUI_WM_EDGE edge) {
  * 0, or -1 (the cells' bar instead) */
 static int face_background(const CTUI_LOOK *l, int sides) {
   CTUI_WM_KITTY kitty;
-  if (!ctui_wm_zone_here.box.w || ctui_wm_kitty_from_env(&kitty) != 0 ||
-      kitty.self_id <= 0) {
+  if (!ctui_wm_zone_here.box.w || ctui_wm_zone_here.link.link ||
+      ctui_wm_kitty_from_env(&kitty) != 0 || kitty.self_id <= 0) {
     return -1;
   }
   int across = sides & (2 | 8); /* a left / right bar: a row of px */
@@ -262,12 +263,19 @@ static const CTUI_LOOK *face_colours(const CTUI_WM_ZONE *z) {
 
 const CTUI_LOOK *ctui_wm_zone_look_colours(int role) {
   const CTUI_LOOK *l = ctui_drawn_look();
-  if (!l || !ctui_drawn_on() || !isatty(STDOUT_FILENO) || role < 0 ||
+  CTUI_LINK *link = ctui_wm_zone_here.link.link;
+  if (!l || !ctui_drawn_on() || (!link && !isatty(STDOUT_FILENO)) || role < 0 ||
       role >= CTUI_LOOK_ROLES) {
     return NULL;
   }
   const unsigned char *bg = l->color[role];
   const unsigned char *fg = l->color[CTUI_LOOK_TEXT];
+  if (link) {
+    ctui_link_set_default(link,
+                          (uint32_t)fg[0] << 16 | (uint32_t)fg[1] << 8 | fg[2],
+                          (uint32_t)bg[0] << 16 | (uint32_t)bg[1] << 8 | bg[2]);
+    return l;
+  }
   char osc[96];
   int n = snprintf(osc, sizeof osc,
                    "\x1b]11;rgb:%02x/%02x/%02x\x1b\\"
@@ -337,7 +345,13 @@ int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
   root->layout = root_layout;
 
   int rows, cols;
-  ctui_get_termsize(&rows, &cols);
+  CTUI_LINK *link = ctui_wm_zone_here.link.link;
+  if (link) {
+    rows = ctui_wm_zone_here.link.rows;
+    cols = ctui_wm_zone_here.link.cols;
+  } else {
+    ctui_get_termsize(&rows, &cols);
+  }
   CTUI_SCREEN *scr = ctui_screen_create(rows, cols);
   CTUI_WIDGET *widgets[] = {root};
   CTUI_APP app;
@@ -355,34 +369,75 @@ int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
   }
   stop_listen(root);
   ctui_wm_widget_setups_run();
+  if (link) {
+    ctui_link_attach(link, scr);
+  }
 
   ctui_app_run(&app, scr, 0);
 
   ctui_app_free(&app);
+  if (link) {
+    ctui_link_close(link);
+    ctui_wm_zone_here.link.link = NULL;
+  }
   ctui_screen_free(scr);
   ctui_shutdown();
+  return 0;
+}
+
+void ctui_wm_zone_set_link(int fd) { ctui_wm_zone_here.link.fd = fd; }
+
+/* the link's end on the zone's fd: its first grid, images through it.
+ * 0, or -1 (logged) */
+static int link_open(const char *screen, const char *zone, int verbosity) {
+  ctui_log_init(verbosity);
+  char err[256];
+  int fd = ctui_wm_zone_here.link.fd;
+  ctui_wm_zone_here.link.link = ctui_link_open(
+      fd, CTUI_GFX_TRUECOLOR | CTUI_GFX_KITTY, &ctui_wm_zone_here.link.rows,
+      &ctui_wm_zone_here.link.cols, err, sizeof err);
+  if (!ctui_wm_zone_here.link.link) {
+    ctui_logf(E_ERR, "[CTUI_WM:ZONE] - %s/%s: no link on fd %d: %s\n", screen,
+              zone, fd, err);
+    ctui_log_shutdown();
+    return -1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - %s/%s through the link: %dx%d @ tick %d\n",
+            screen, zone, ctui_wm_zone_here.link.cols,
+            ctui_wm_zone_here.link.rows, ctui_tick_advance());
   return 0;
 }
 
 int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
                      const char *zone, int verbosity) {
   const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
-  /* text stays truecolor; kitty graphics only for a plugin widget's
-   * pixels (the icons are placeholders, fine in either) */
-  CTUI_GFX_MODE mode = z && !z->backdrop && ctui_wm_zone_uses_plugin(z->content)
-                           ? CTUI_GFX_KITTY
-                           : CTUI_GFX_TRUECOLOR;
-  if (ctui_init(verbosity, &mode) != 0) {
-    fprintf(stderr, "ctui-wm: failed to init terminal\n");
-    return 1;
+  int linked = ctui_wm_zone_here.link.fd >= 0;
+  if (linked) {
+    /* the host paints images as kitty does: placeholders and pixels */
+    if (link_open(screen, zone, verbosity) != 0) {
+      return 1;
+    }
+    ctui_wm_zone_kitty_set(1);
+    ctui_icon_enable(1);
+  } else {
+    /* text stays truecolor; kitty graphics only for a plugin widget's
+     * pixels (the icons are placeholders, fine in either) */
+    CTUI_GFX_MODE mode =
+        z && !z->backdrop && ctui_wm_zone_uses_plugin(z->content)
+            ? CTUI_GFX_KITTY
+            : CTUI_GFX_TRUECOLOR;
+    if (ctui_init(verbosity, &mode) != 0) {
+      fprintf(stderr, "ctui-wm: failed to init terminal\n");
+      return 1;
+    }
+    ctui_wm_zone_kitty_set(mode == CTUI_GFX_KITTY);
+    /* icons are kitty images (widgets/icon.h); the text stays truecolor */
+    ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   }
-  ctui_wm_zone_kitty_set(mode == CTUI_GFX_KITTY);
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting %s/%s @ tick %d\n", screen, zone,
             ctui_tick_advance());
-  /* icons are kitty images (widgets/icon.h); the text stays truecolor */
-  ctui_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   CTUI_WM_KITTY kitty;
-  if (z && z->padding && ctui_wm_kitty_from_env(&kitty) == 0 &&
+  if (!linked && z && z->padding && ctui_wm_kitty_from_env(&kitty) == 0 &&
       kitty.self_id > 0 &&
       ctui_wm_kitty_set_padding(&kitty, kitty.self_id, z->pad) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:ZONE] - %s/%s: kitty took no padding\n", screen,
@@ -411,7 +466,9 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   } else if (z) {
     face_colours(z);
   }
-  g_reexec.on = 1;
+  /* a linked zone can't carry its link across an exec: SIGUSR2 ends it,
+   * and the supervisor starts it again on the new build */
+  g_reexec.on = !linked;
   return ctui_wm_zone_run_root(root);
 }
 

@@ -461,6 +461,15 @@ static int parse_opts(OPTS *o, int argc, char **argv, int i) {
     } else if (super && strncmp(a, "--handoff=", 10) == 0) {
       /* internal: a re-exec'd supervisor's inheritance (super.h) */
       o->handoff_fd = atoi(a + 10);
+    } else if (zone && strncmp(a, "--link=", 7) == 0) {
+      /* internal: ctui-host's link (zone.h) */
+      char *end;
+      long fd = strtol(a + 7, &end, 10);
+      if (*end || end == a + 7 || fd < 3 || fd > 1023) {
+        usage(stderr);
+        return 2;
+      }
+      ctui_wm_zone_set_link((int)fd);
     } else if (zone && strncmp(a, "--box=", 6) == 0) {
       /* internal: the surface the supervisor made (zone.h) */
       if (ctui_wm_zone_parse_box(a + 6) != 0) {

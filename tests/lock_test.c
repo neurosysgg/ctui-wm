@@ -304,6 +304,32 @@ static void test_raster(void) {
   CTUI_TEST_ASSERT(1, "a grid past the pixels is clipped (no crash)");
   free(px);
   ctui_screen_free(s);
+  /* ctui-host's provider: a glyph's coverage centred in a buffer */
+  unsigned char cov[24 * 40];
+  int rc = ctui_wm_raster_coverage(r, 'M', cov, 24, 40, 30);
+  int ink = 0, left = 0, right = 0, below = 0;
+  for (int y = 0; y < 40; y++) {
+    for (int x = 0; x < 24; x++) {
+      int a = cov[y * 24 + x] > 128;
+      ink += a;
+      left += a && x < 2;
+      right += a && x >= 22;
+      below += a && y > 30;
+    }
+  }
+  CTUI_TEST_ASSERT(rc == 0 && ink > 20 && !left && !right && !below,
+                   "M's coverage: inked (%d px), centred, on the baseline",
+                   ink);
+  unsigned char tiny[2 * 2];
+  CTUI_TEST_ASSERT(ctui_wm_raster_coverage(r, 'M', tiny, 2, 2, 1) == 0,
+                   "into a buffer smaller than the glyph: clipped");
+  memset(cov, 0xff, sizeof cov);
+  rc = ctui_wm_raster_coverage(r, ' ', cov, 24, 40, 30);
+  int clear = 1;
+  for (size_t i = 0; i < sizeof cov; i++) {
+    clear &= cov[i] == 0;
+  }
+  CTUI_TEST_ASSERT(rc == 0 && clear, "a space: had, and blank");
   ctui_wm_raster_free(r);
 #undef PX
 }

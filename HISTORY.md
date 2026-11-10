@@ -1914,6 +1914,35 @@ Estimate: a session each.
 
 ## Session log
 
+Session 329 (2026-11-10): **off kitty: z4's fix and z5 built**
+(notes/kittyless.md).
+- z4, ctui 2f511de: `ctui_vk_set_glyph_fn()` asks a host's callback for
+  what the font lacks; wide glyphs are two slots (`CTUI_VK_WIDE`, the
+  CONT cell's `ctui_vk_cont()`); the glyph cache is a hash map past the
+  BMP; a cluster is drawn as its first codepoint. vk_test +7. C escapes:
+  `"\x80e"` swallows the e as a hex digit -- split the literal.
+- z5 (the ctui submodule bumped to 2f511de): `ctui-host` (`apps/host/`:
+  hostctl.c the surfaces table, ui/main.c Wayland + the GPU + links +
+  fontconfig glyphs through the lock's raster.c), the control messages
+  (`src/base/hostmsg.c`, kitten panel's words), `"renderer": "ctui"` on
+  shared zones, the zone's `--link=FD`, the supervisor spawning ctui
+  zones itself (socketpair, fd 3, pidfd). Tests: hostmsg_test,
+  lifecycle_test's fake host (`tests/host_fake.h`), zonerun_test's zone
+  over a link, lock_test's coverage, `tools/fuzz/host.c`,
+  `tools/host_headless.sh` (sway / river, GLES / Vulkan). make check and
+  every corpus replay clean.
+- Found on the way: a free zone anchored top-left isn't what kitty asks
+  for (all four edges + margins); river 0.4 closes layer surfaces until
+  the WM binds river_layer_shell_v1 (a headless river needs "windows"
+  and "wm" in the config); DP-1 sits at (0,50) in the layout, so
+  `grim -g` coordinates are global; on the live river grim doesn't
+  capture ctui-host's surface at all though it shows (the user saw it,
+  full width, not at the y it should have). libFuzzer's `-fork` driver
+  crashes in `secondsSinceProcessStartUp` (the empty-input crash files),
+  as the nodes fuzzer's does; a direct run of host did 1M inputs clean.
+- Open: a free zone's live placement, grim's blind spot, ctui zones
+  restarting on a re-exec. Next: placement on a fuller test, then z6.
+
 Session 328 (2026-11-10): **off kitty, planned and begun**
 (notes/kittyless.md, the user's call: stage 1 = widget zones and popups
 on surfaces of our own, the terminal zone stays kitty, a terminal of

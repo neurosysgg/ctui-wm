@@ -358,8 +358,11 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   its own binary (`ctui-host`: no Vulkan or freetype in every zone).
   z4's ctui half built in 329 (ctui 2f511de: a glyph provider hook, wide
   glyphs over two slots, past the BMP, clusters as their first
-  codepoint). Next: z5, `ctui-host` with the fontconfig + freetype
-  provider (z4's item 5) and one zone on it.
+  codepoint). z5 built in 329 (`ctui-host`, `"renderer": "ctui"`, the
+  zone's `--link`, its suites, fuzz target and `tools/host_headless.sh`);
+  live on DP-1 it shows, but grim can't capture it there and the user saw
+  a free zone full width, not at its y: check placement on a fuller test
+  first. Next: that, then z6 (popups on the host).
 - **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
   built, every app reporting busy, and in 324 the widgets found as
   they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and

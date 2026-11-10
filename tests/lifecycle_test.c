@@ -13,6 +13,7 @@
 
 #include "ctui.h"
 #include "ctui_test.h"
+#include "host_fake.h"
 #include "kitty_fake.h"
 
 #include <errno.h>
@@ -925,6 +926,187 @@ static void test_host_exit(SUPER *sv) {
                    "and its zone with it, once it answers");
 }
 
+/* --- "renderer": "ctui": the zones on ctui-host --- */
+
+static const char CONFIG_CTUI[] =
+    "{ \"screens\": { \"T-1\": { \"size\": \"1920x1080\", \"zones\": {\n"
+    "  \"cbar\": { \"rect\": { \"edge\": \"top\", \"height\": \"30px\" },"
+    "    \"renderer\": \"ctui\", \"content\": { \"widget\": \"clock\" } },\n"
+    "  \"cfree\": { \"rect\": { \"x\": \"0%\", \"y\": \"10%\", \"w\": "
+    "\"20%\", \"h\": \"50%\" }, \"layer\": \"background\", \"renderer\": "
+    "\"ctui\", \"content\": { \"widget\": \"text\", \"text\": \"hi\" } },\n"
+    "  \"kbar\": { \"rect\": { \"edge\": \"bottom\", \"height\": \"30px\" },"
+    "    \"content\": { \"widget\": \"clock\" } }\n"
+    "} } } }\n";
+
+/* the zones a config of ctui and kitty zones plans: one ctui-host for the
+ * ctui ones, its socket and argv; each zone the supervisor's own child
+ * with its link on fd 3, its surface asked of the host with the panel
+ * settings and that link; a focus flip and a death the way a shared
+ * kitty's go; `check` saying where they live; the config's refusals */
+static void test_ctui(void) {
+  char path[600];
+  snprintf(path, sizeof path, "%s/ctui.json", root);
+  write_text(path, CONFIG_CTUI);
+  /* the kitty this suite might run in: the zones mustn't take it */
+  setenv("KITTY_LISTEN_ON", "unix:/nonexistent", 1);
+  static SUPER sv;
+  sv.config_path = path;
+  ctui_wm_super_init_dirs(&sv);
+  /* ctui-host and the zone beside "our" binary: the scripts */
+  snprintf(sv.self_exe, sizeof sv.self_exe, "%s/bin/ctui-wm", root);
+  char err[256] = "";
+  sv.cfg = ctui_wm_config_load(path, err, sizeof err);
+  CTUI_TEST_ASSERT(sv.cfg != NULL, "the ctui config loads (%s)", err);
+  int n = ctui_wm_super_start_all(&sv);
+  CHILD *bar = child(&sv, "cbar"), *free_z = child(&sv, "cfree"),
+        *kbar = child(&sv, "kbar");
+  CTUI_TEST_ASSERT(n == 3 && sv.host_count == 2 && bar && free_z && kbar &&
+                       bar->host >= 0 && sv.hosts[bar->host].ctui &&
+                       free_z->host == bar->host && kbar->host >= 0 &&
+                       !sv.hosts[kbar->host].ctui,
+                   "3 zones: the two ctui ones on one ctui-host, the other "
+                   "in a shared kitty");
+  HOST *h = &sv.hosts[bar->host];
+  char want[4200];
+  snprintf(want, sizeof want, "%s/ctui-host.sock", sv.runtime_dir);
+  CTUI_TEST_ASSERT(strcmp(h->sock, want) == 0 && h->pid > 0,
+                   "ctui-host runs, its socket in the runtime dir");
+  CTUI_TEST_ASSERT(await_running(&sv, &bar, "cbar") == 0 && bar->pidfd >= 0 &&
+                       await_running(&sv, &free_z, "cfree") == 0,
+                   "its zones run once it answers, a pidfd on each");
+  char hostdir[4200];
+  snprintf(hostdir, sizeof hostdir, "%s/ctui-host", sv.state_dir);
+  char argvp[4300];
+  snprintf(argvp, sizeof argvp, "%s/argv", hostdir);
+  char *t = read_text(argvp);
+  snprintf(want, sizeof want, "--socket=%s/ctui-host.sock\n", sv.runtime_dir);
+  CTUI_TEST_ASSERT(t && strstr(t, want),
+                   "ctui-host beside our binary, in a dir of its own");
+  free(t);
+
+  char *r = NULL;
+  for (int i = 0; i < 200; i++) {
+    free(r);
+    r = requests_in(hostdir);
+    if (asked(r, (const char *[]){"surface T-1/cfree", NULL})) {
+      break;
+    }
+    sleep_ms(10);
+  }
+  CTUI_TEST_ASSERT(
+      asked(r, (const char *[]){"surface T-1/cbar|", "output-name=T-1|",
+                                "edge=top|", "lines=30px|",
+                                "namespace=desktop|", " fd=1", NULL}),
+      "the bar's surface asked of the host: its panel settings, its link");
+  CTUI_TEST_ASSERT(
+      asked(r, (const char *[]){"surface T-1/cfree|", "layer=background|",
+                                "edge=none|", "margin-top=108|",
+                                "columns=384px|", " fd=1", NULL}),
+      "the free zone's: placed by its margins");
+  free(r);
+  t = argv_of(&sv, "cbar");
+  CTUI_TEST_ASSERT(t && strncmp(t, "zone\n", 5) == 0 &&
+                       strstr(t, "\n--box=1920x30@1\n") &&
+                       strstr(t, "\nT-1/cbar\n--link=3\n"),
+                   "the zone is our binary, its link on fd 3");
+  free(t);
+  snprintf(path, sizeof path, "%s/env", zone_dir(&sv, "cbar"));
+  t = read_text(path);
+  CTUI_TEST_ASSERT(t && !strstr(t, "KITTY_LISTEN_ON="),
+                   "no kitty of ours in its environment");
+  free(t);
+  snprintf(path, sizeof path, "/proc/%d/fd/3", (int)bar->pid);
+  char link[64] = "";
+  ssize_t ln = readlink(path, link, sizeof link - 1);
+  link[ln > 0 ? ln : 0] = '\0';
+  CTUI_TEST_ASSERT(strncmp(link, "socket:", 7) == 0, "its fd 3 a socket (%s)",
+                   link);
+
+  CTUI_TEST_ASSERT(ctui_wm_super_focus_zone(&sv, bar) == 0,
+                   "the bar given the keyboard");
+  const char *const flip[] = {"set T-1/cbar|layer=top|"
+                              "focus-policy=exclusive| fd=0",
+                              NULL};
+  r = NULL;
+  for (int i = 0; i < 200; i++) {
+    free(r);
+    r = requests_in(hostdir);
+    if (asked(r, flip)) {
+      break;
+    }
+    sleep_ms(10);
+  }
+  CTUI_TEST_ASSERT(asked(r, flip),
+                   "as a set of the host's: only the lines that change");
+  free(r);
+
+  pid_t was = bar->pid;
+  kill(bar->pid, SIGKILL);
+  for (int i = 0; i < 300 && bar->pid; i++) {
+    struct pollfd pfds[16];
+    int np = ctui_wm_super_zones_prepare(&sv, pfds, 16);
+    if (poll(pfds, (nfds_t)np, 10) > 0) {
+      ctui_wm_super_zones_dispatch(&sv, pfds, np);
+    }
+    ctui_wm_super_reap(&sv);
+  }
+  CTUI_TEST_ASSERT(bar->pid == 0 && bar->crashes == 1 && bar->respawn_at_ms > 0,
+                   "its death heard through the pidfd: a crash, respawning");
+  ctui_wm_super_zones_tick(&sv, bar->respawn_at_ms);
+  CTUI_TEST_ASSERT(bar->pid > 0 && bar->pid != was, "back, with a new link");
+  int surfaces = 0;
+  for (int i = 0; i < 200 && surfaces < 2; i++) {
+    surfaces = 0;
+    r = requests_in(hostdir);
+    for (const char *q = r; (q = strstr(q, "surface T-1/cbar|")); q++) {
+      surfaces++;
+    }
+    free(r);
+    sleep_ms(10);
+  }
+  CTUI_TEST_ASSERT(surfaces == 2, "its surface asked for again (%d)", surfaces);
+
+  ctui_wm_super_stop_all(&sv);
+  ctui_wm_super_reap(&sv);
+  CTUI_TEST_ASSERT(gone(was) && sv.child_count == 0, "all stopped");
+  ctui_wm_config_free(sv.cfg);
+  unsetenv("KITTY_LISTEN_ON");
+
+  /* check: where they live */
+  char out[300], cerr[300];
+  snprintf(out, sizeof out, "%s/check-ctui.txt", root);
+  snprintf(cerr, sizeof cerr, "%s/check-ctui.err", root);
+  snprintf(path, sizeof path, "%s/ctui.json", root);
+  int rc = check_into(path, out, cerr);
+  t = read_text(out);
+  CTUI_TEST_ASSERT(rc == 0 && t && strstr(t, "on ctui-host (1): ") &&
+                       strstr(t, "\nctui-host (1):\n  ") &&
+                       strstr(t, "ctui-host --socket="),
+                   "check: the ctui zones on ctui-host, its command line");
+  free(t);
+
+  static const char *const bad[][2] = {
+      {"\"renderer\": \"gtk\"", "\"renderer\" is"},
+      {"\"renderer\": \"ctui\", \"shared\": false", "is for a shared zone"},
+  };
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b,
+                    "{ \"screens\": { \"T-1\": { \"zones\": { \"z\": { "
+                    "\"rect\": { \"edge\": \"top\", \"height\": \"30px\" }, "
+                    "%s, \"content\": { \"widget\": \"clock\" } } } } } }",
+                    bad[i][0]);
+    write_text(path, b.s);
+    free(b.s);
+    char e[512] = "";
+    CTUI_WM_CONFIG *c = ctui_wm_config_load(path, e, sizeof e);
+    CTUI_TEST_ASSERT(!c && strstr(e, bad[i][1]), "refused: %s (%s)", bad[i][0],
+                     e);
+    ctui_wm_config_free(c);
+  }
+}
+
 /* a re-exec: the new image takes over every zone the config describes
  * the same way, stops what it dropped */
 static void test_handoff(SUPER *sv) {
@@ -1008,6 +1190,9 @@ int main(int argc, char **argv) {
   if (argc > 1 && strcmp(argv[1], "fake-kitty") == 0) {
     return kitty_fake_main(argc - 2, argv + 2);
   }
+  if (argc > 1 && strcmp(argv[1], "fake-host") == 0) {
+    return host_fake_main(argc - 2, argv + 2);
+  }
   ctui_log_init(E_ALL);
   if (!mkdtemp(root)) {
     perror("mkdtemp");
@@ -1035,6 +1220,19 @@ int main(int argc, char **argv) {
                    "[ -e crash ] && exit 3\n"
                    "exec \"$CTUI_WM_TEST_SELF\" fake-kitty \"$@\"\n");
   chmod(path, 0755);
+  /* ctui-host and a ctui zone, beside test_ctui()'s "binary" */
+  snprintf(path, sizeof path, "%s/ctui-host", bin);
+  write_text(path, "#!/bin/sh\n"
+                   "printf '%s\\n' \"$@\" > argv\n"
+                   "exec \"$CTUI_WM_TEST_SELF\" fake-host \"$@\"\n");
+  chmod(path, 0755);
+  snprintf(path, sizeof path, "%s/ctui-wm", bin);
+  write_text(path, "#!/bin/sh\n"
+                   "printf '%s\\n' \"$@\" > argv\n"
+                   "env > env\n"
+                   "echo $$ >> starts\n"
+                   "exec sleep 1000\n");
+  chmod(path, 0755);
   char self[4096];
   ssize_t sn = readlink("/proc/self/exe", self, sizeof self - 1);
   self[sn > 0 ? sn : 0] = '\0';
@@ -1060,6 +1258,7 @@ int main(int argc, char **argv) {
   test_crashes(&sv);
   test_host_exit(&sv);
   test_handoff(&sv);
+  test_ctui();
 
   if (getenv("CTUI_WM_TEST_KEEP")) {
     return ctui_test_summary();

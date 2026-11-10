@@ -278,6 +278,56 @@ submodule bump here.
   - `tests/zonerun_test.c` runs a zone over a link instead of a pty.
   - a headless sway runs the real host.
   - The bar, side by side, on DP-1 only (CLAUDE.md "Live panels").
+  - **Built (session 329; ctui submodule at 2f511de).**
+    - `ctui-host` (`apps/host/`): `hostctl.c` is the surfaces table and
+      control messages behind a backend vtable (plain C: linked into the
+      suites and `tools/fuzz/host.c` even without Vulkan); `ui/main.c`
+      is the host: one CTUI_VK_GPU, a layer surface + CTUI_VK_WIN +
+      CTUI_LINK_HOST per zone, epoll over the control socket, the
+      connection, the links, a timerfd for wipes; control messages
+      handled after a batch's other events (one may close a surface
+      whose link has an event in the same batch). Glyphs the font lacks:
+      the lock's `raster.c` gained `ctui_wm_raster_coverage()` (kitty.conf's
+      family, fontconfig's fallbacks), one raster per em.
+    - The control messages (`src/base/hostmsg.c`): "surface|set|close
+      SCREEN/ZONE" plus kitten panel's `key=value` lines from
+      `ctui_wm_super_panel_settings()` and `namespace=`; a surface's link
+      rides with it (SCM_RIGHTS); a `set` applies its lines on top.
+      Translated to layer shell as kitty does it: an edge zone anchored
+      along its edge, reserving its size unless overridden; a free one
+      anchored to all four edges with four margins and its size, reserving
+      nothing (top-left anchoring wasn't what kitty does).
+    - The supervisor: `"renderer": "ctui"` (shared zones only) joins a
+      HOST flagged `ctui` (its opts the one word "ctui", so a reload or a
+      re-exec matches it only to a ctui host), spawned from beside our
+      binary with a state dir of its own. A ctui zone is our own child:
+      the surface message first (one end of a socketpair), then the zone
+      with the other end as fd 3 (`zone --link=3`), KITTY_* unset,
+      watched by pidfd like a kitty-shared zone (exit, stop and handoff
+      unchanged). Moves and focus flips are `set`s; no SIGWINCH nudge (the
+      host sends a grid); popups never open through a ctui zone (z6).
+    - The zone (`--link=FD`): `ctui_link_open()` instead of `ctui_init()`,
+      the look's colours as the link's defaults, no kitty padding or
+      background image (the face drawn under the cells). It can't keep
+      its link across an exec, so SIGUSR2 ends it and it restarts.
+    - Checks: `hostmsg_test` (13), `lifecycle_test` +17 (a fake host,
+      `tests/host_fake.h`, logging the messages and fds), `zonerun_test`
+      +10 (a zone over a real link: first frame, the look's defaults, no
+      kitty calls, a new grid, both ways of ending), `lock_test` +3,
+      `tools/fuzz/host.c` (control messages with fds; a zone's link
+      messages with memfds; 1M direct runs clean; under `fuzz.py`'s
+      `-fork` libFuzzer's own driver crashes in
+      `secondsSinceProcessStartUp`, as the nodes fuzzer's does),
+      `tools/host_headless.sh` (headless sway, or `COMPOSITOR=river` with
+      the WM; GLES and Vulkan renderers: all draw it, CJK/emoji included).
+    - Live on DP-1 (the user's eyes): the bar shows, the user saw it
+      full width and not where y=340 puts it; grim on the live river
+      doesn't capture ctui-host's surfaces at all (headless it does), so
+      placement isn't measured yet. The host at one bar: ~68-107 MB PSS
+      (33-51 MB private dirty) -- the device's cost, which more zones
+      share; z7 measures it properly.
+    - Open: the placement of a free zone live; grim's blind spot (river
+      + nvidia Vulkan buffers?); re-exec without restarting ctui zones.
 - **z6 (ctui-wm), popups on the host.** `overlay_launch` and the
   widget, keyboard, tray, notification, OSD, switcher, shot, chooser and
   layout-editor popups. Their `panel_set` resizing and focus (`dialog` /

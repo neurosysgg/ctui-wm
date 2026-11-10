@@ -21,7 +21,7 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-CTUI_WM_ZONE_HERE ctui_wm_zone_here = {.screen = "", .zone = ""};
+CTUI_WM_ZONE_HERE ctui_wm_zone_here = {.screen = "", .zone = "", .link.fd = -1};
 
 CTUI_WIDGET *ctui_wm_zone_new_widget(void *data,
                                      void (*render)(CTUI_WIDGET *,

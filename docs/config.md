@@ -488,6 +488,32 @@ kitten @ --to unix:$XDG_RUNTIME_DIR/ctui-wm/host-XXXXXXXX.sock get-text \
 A zone with a kitty of its own listens on
 `$XDG_RUNTIME_DIR/ctui-wm/SCREEN.ZONE.sock`.
 
+### `"renderer": "ctui"` (experimental)
+
+`"renderer": "ctui"` on a shared zone draws it without kitty: the zone
+becomes a layer surface of `ctui-host`, one process (beside the
+`ctui-wm` binary) that paints every such zone with ctui's Vulkan backend
+on one GPU device. The supervisor starts `ctui-host` and starts each of
+these zones itself, linked to the host by a socket of its own (ctui's
+`src/link/`). The default is `"kitty"`.
+
+- Only a shared zone can have it (a zone with `"shared": false` or a
+  terminal zone is refused).
+- Its `"kitty"` options and `"padding"` do nothing; in a look, its bar is
+  drawn under the cells.
+- Text the built-in font lacks (CJK, emoji, symbols) comes from
+  fontconfig, starting from kitty.conf's `font_family`. Colour emoji
+  come out as outlines.
+- Popups (notifications, menus, a widget's full form) aren't opened from
+  these zones yet: they open in a kitty zone on the screen, if there is
+  one.
+- On a re-exec of the supervisor these zones restart (a link can't cross
+  an exec), instead of being kept as the kitty ones are.
+- `grim` doesn't capture `ctui-host`'s surfaces on a live river (nvidia);
+  it does in a headless sway or river (`tools/host_headless.sh`).
+- `ctui-host` logs to `~/.local/state/ctui-wm/ctui-host/ctui.log`; its
+  socket is `$XDG_RUNTIME_DIR/ctui-wm/ctui-host.sock`.
+
 ## Colors
 
 Widgets take colors by name. Only these names exist; they are the

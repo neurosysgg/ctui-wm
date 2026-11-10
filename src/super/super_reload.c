@@ -6,6 +6,8 @@
 
 #include "super/super_internal.h"
 
+#include "base/hostmsg.h"
+
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -160,6 +162,16 @@ char *ctui_wm_super_geo_free(const char *sig) {
  * -1 if kitty refused */
 static int panel_call(const SUPER *sv, const CHILD *c, const ARGV *set,
                       int incremental) {
+  if (c->host >= 0 && sv->hosts[c->host].ctui) {
+    /* ctui-host takes the lines on top of what the surface has, either way */
+    char name[CTUI_WM_HOSTMSG_NAME], msg[CTUI_WM_HOSTMSG_MAX];
+    snprintf(name, sizeof name, "%s/%s", c->screen, c->zone);
+    int len = ctui_wm_hostmsg_build(msg, sizeof msg, "set", name,
+                                    (const char *const *)set->argv, set->argc);
+    return len < 0 ? -1
+                   : ctui_wm_super_host_send(&sv->hosts[c->host], msg,
+                                             (size_t)len, -1);
+  }
   const char **list = calloc((size_t)set->argc + 1, sizeof *list);
   if (list == NULL) {
     return -1;
@@ -194,6 +206,9 @@ static int panel_call(const SUPER *sv, const CHILD *c, const ARGV *set,
  * its one row. A shared zone's process is c->pid; a zone of its own is
  * its kitty's one window, kitty's active one */
 static void box_nudge(const SUPER *sv, const CHILD *c) {
+  if (c->host >= 0 && sv->hosts[c->host].ctui) {
+    return; /* the host sends its new grid itself */
+  }
   if (c->host >= 0) {
     kill(c->pid, SIGWINCH);
     return;

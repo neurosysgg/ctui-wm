@@ -1,0 +1,257 @@
+/* ctui-host's control messages: hostmsg.h. recvmsg / SCM_RIGHTS are
+ * POSIX + Linux, not C11 */
+#define _GNU_SOURCE
+
+#include "base/hostmsg.h"
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+void ctui_wm_hostset_init(CTUI_WM_HOSTSET *s) {
+  memset(s, 0, sizeof *s);
+  s->layer = 1;
+  s->focus = 2;
+}
+
+static int word_of(const char *v, const char *const *words, int n) {
+  for (int i = 0; i < n; i++) {
+    if (strcmp(v, words[i]) == 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* v as a whole number in [lo, hi], an optional "px" after it (px != 0);
+ * -1 for anything else */
+static int number(const char *v, int px, long lo, long hi, int *out) {
+  char *end;
+  if (!*v || (*v != '-' && (*v < '0' || *v > '9'))) {
+    return -1;
+  }
+  long x = strtol(v, &end, 10);
+  if (px && strcmp(end, "px") == 0) {
+    end += 2;
+  }
+  if (*end || x < lo || x > hi) {
+    return -1;
+  }
+  *out = (int)x;
+  return 0;
+}
+
+static int copy_to(char *dst, size_t cap, const char *v) {
+  size_t len = strlen(v);
+  if (len >= cap) {
+    return -1;
+  }
+  memcpy(dst, v, len + 1);
+  return 0;
+}
+
+/* one "key=value" (key, v split already) onto s: 0, or -1 */
+static int apply(CTUI_WM_HOSTSET *s, const char *key, const char *v) {
+  static const char *const layers[] = {"background", "bottom", "top",
+                                       "overlay"};
+  static const char *const edges[] = {"none", "top", "bottom", "left", "right"};
+  static const char *const focus[] = {"not-allowed", "exclusive", "on-demand"};
+  static const char *const margins[] = {"margin-top", "margin-right",
+                                        "margin-bottom", "margin-left"};
+  int k;
+  if (strcmp(key, "output-name") == 0) {
+    return copy_to(s->output, sizeof s->output, v);
+  }
+  if (strcmp(key, "namespace") == 0) {
+    return copy_to(s->ns, sizeof s->ns, v);
+  }
+  if (strcmp(key, "layer") == 0) {
+    return (s->layer = word_of(v, layers, 4)) < 0 ? -1 : 0;
+  }
+  if (strcmp(key, "edge") == 0) {
+    return (s->edge = word_of(v, edges, 5)) < 0 ? -1 : 0;
+  }
+  if (strcmp(key, "focus-policy") == 0) {
+    return (s->focus = word_of(v, focus, 3)) < 0 ? -1 : 0;
+  }
+  if (strcmp(key, "lines") == 0) {
+    return number(v, 1, 1, 65535, &s->lines);
+  }
+  if (strcmp(key, "columns") == 0) {
+    return number(v, 1, 1, 65535, &s->columns);
+  }
+  if ((k = word_of(key, margins, 4)) >= 0) {
+    return number(v, 0, -65535, 65535, &s->margin[k]);
+  }
+  if (strcmp(key, "override-exclusive-zone") == 0) {
+    s->override_excl = strcmp(v, "yes") == 0;
+    return s->override_excl || strcmp(v, "no") == 0 ? 0 : -1;
+  }
+  if (strcmp(key, "exclusive-zone") == 0) {
+    return number(v, 0, -1, 65535, &s->excl);
+  }
+  return -1;
+}
+
+int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
+                          char name[CTUI_WM_HOSTMSG_NAME], CTUI_WM_HOSTSET *s,
+                          char *err, size_t cap) {
+  if (n == 0 || n > CTUI_WM_HOSTMSG_MAX) {
+    snprintf(err, cap, "a message of %zu bytes", n);
+    return -1;
+  }
+  if (memchr(msg, '\0', n)) {
+    snprintf(err, cap, "a NUL in the message");
+    return -1;
+  }
+  char buf[CTUI_WM_HOSTMSG_MAX + 1];
+  memcpy(buf, msg, n);
+  buf[n] = '\0';
+  char *line = buf, *next = strchr(line, '\n');
+  if (next) {
+    *next++ = '\0';
+  }
+  char *sp = strchr(line, ' ');
+  static const char *const ops[] = {"surface", "set", "close"};
+  int o = -1;
+  if (sp) {
+    *sp = '\0';
+    o = word_of(line, ops, 3);
+  }
+  if (o < 0 || !sp[1] || strchr(sp + 1, ' ') ||
+      copy_to(name, CTUI_WM_HOSTMSG_NAME, sp + 1) != 0) {
+    snprintf(err, cap, "not \"surface|set|close SCREEN/ZONE\"");
+    return -1;
+  }
+  CTUI_WM_HOSTSET t = *s;
+  for (line = next; line && *line; line = next) {
+    next = strchr(line, '\n');
+    if (next) {
+      *next++ = '\0';
+    }
+    char *eq = strchr(line, '=');
+    if (!eq) {
+      snprintf(err, cap, "a setting without \"=\"");
+      return -1;
+    }
+    *eq = '\0';
+    if (apply(&t, line, eq + 1) != 0) {
+      snprintf(err, cap, "the setting \"%.40s\" refused", line);
+      return -1;
+    }
+  }
+  *op = (CTUI_WM_HOSTMSG_OP)o;
+  *s = t;
+  return 0;
+}
+
+void ctui_wm_hostset_layer(const CTUI_WM_HOSTSET *s, CTUI_WM_HOSTLAYER *l) {
+  memset(l, 0, sizeof *l);
+  memcpy(l->margin, s->margin, sizeof l->margin);
+  int reserve = 0;
+  switch (s->edge) {
+  case 1:
+  case 2:
+    l->anchor = (s->edge == 1 ? 1u : 2u) | 4u | 8u;
+    l->h = s->lines;
+    reserve = s->lines;
+    break;
+  case 3:
+  case 4:
+    l->anchor = (s->edge == 3 ? 4u : 8u) | 1u | 2u;
+    l->w = s->columns;
+    reserve = s->columns;
+    break;
+  default:
+    /* as kitty asks for a free panel: every edge anchored, the four
+     * margins pinning it, its size too, reserving nothing */
+    l->anchor = 1u | 2u | 4u | 8u;
+    l->w = s->columns;
+    l->h = s->lines;
+    l->exclusive = 0;
+    return;
+  }
+  l->exclusive = s->override_excl ? s->excl : reserve;
+}
+
+int ctui_wm_hostmsg_build(char *out, size_t cap, const char *op,
+                          const char *name, const char *const *settings,
+                          int n) {
+  int len = snprintf(out, cap, "%s %s\n", op, name);
+  if (len < 0 || (size_t)len >= cap) {
+    return -1;
+  }
+  for (int i = 0; i < n; i++) {
+    int k = snprintf(out + len, cap - (size_t)len, "%s\n", settings[i]);
+    if (k < 0 || (size_t)k >= cap - (size_t)len) {
+      return -1;
+    }
+    len += k;
+  }
+  return len;
+}
+
+long ctui_wm_hostmsg_recv(int sock, char *buf, size_t cap, int *fd) {
+  *fd = -1;
+  union {
+    char b[CMSG_SPACE(sizeof(int))];
+    struct cmsghdr align;
+  } u;
+  struct iovec iov = {.iov_base = buf, .iov_len = cap};
+  struct msghdr mh = {.msg_iov = &iov,
+                      .msg_iovlen = 1,
+                      .msg_control = u.b,
+                      .msg_controllen = sizeof u.b};
+  ssize_t n;
+  do {
+    n = recvmsg(sock, &mh, MSG_CMSG_CLOEXEC);
+  } while (n < 0 && errno == EINTR);
+  for (struct cmsghdr *cm = n >= 0 ? CMSG_FIRSTHDR(&mh) : NULL; cm;
+       cm = CMSG_NXTHDR(&mh, cm)) {
+    if (cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS &&
+        cm->cmsg_len >= CMSG_LEN(sizeof(int))) {
+      int got;
+      memcpy(&got, CMSG_DATA(cm), sizeof got);
+      if (*fd < 0) {
+        *fd = got;
+      } else {
+        close(got);
+      }
+    }
+  }
+  if (n < 0 || (mh.msg_flags & (MSG_TRUNC | MSG_CTRUNC))) {
+    if (*fd >= 0) {
+      close(*fd);
+      *fd = -1;
+    }
+    return -1;
+  }
+  return (long)n;
+}
+
+int ctui_wm_hostmsg_send(int sock, const char *msg, size_t n, int fd) {
+  union {
+    char b[CMSG_SPACE(sizeof(int))];
+    struct cmsghdr align;
+  } u;
+  memset(&u, 0, sizeof u);
+  struct iovec iov = {.iov_base = (void *)msg, .iov_len = n};
+  struct msghdr mh = {.msg_iov = &iov, .msg_iovlen = 1};
+  if (fd >= 0) {
+    mh.msg_control = u.b;
+    mh.msg_controllen = sizeof u.b;
+    struct cmsghdr *cm = CMSG_FIRSTHDR(&mh);
+    cm->cmsg_level = SOL_SOCKET;
+    cm->cmsg_type = SCM_RIGHTS;
+    cm->cmsg_len = CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(cm), &fd, sizeof fd);
+  }
+  ssize_t sent;
+  do {
+    sent = sendmsg(sock, &mh, MSG_NOSIGNAL);
+  } while (sent < 0 && errno == EINTR);
+  return sent == (ssize_t)n ? 0 : -1;
+}

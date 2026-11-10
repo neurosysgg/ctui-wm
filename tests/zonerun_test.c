@@ -10,6 +10,7 @@
 
 #include "base/config.h"
 #include "base/hub.h"
+#include "link/link.h"
 #include "zone/zone.h"
 
 #include "ctui.h"
@@ -24,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -295,6 +297,137 @@ static void test_bar(void) {
   zone_close(&z);
 }
 
+/* --- a zone over ctui's link (ctui-host's, "renderer": "ctui") --- */
+
+/* the host's end: the frames' text and size, the default colours */
+static struct {
+  char row0[512];
+  int rows, cols, frames;
+  uint32_t fg, bg;
+  int defaults;
+} g_link;
+
+static int link_frame(void *ctx, const CTUI_SCREEN *s) {
+  (void)ctx;
+  g_link.rows = s->rows;
+  g_link.cols = s->cols;
+  g_link.frames++;
+  size_t o = 0;
+  for (int c = 0; c < s->cols && o + 8 < sizeof g_link.row0; c++) {
+    uint32_t ch = s->cells[c].ch;
+    g_link.row0[o++] = ch >= ' ' && ch < 0x7f ? (char)ch : ch == 0 ? ' ' : '?';
+  }
+  g_link.row0[o] = '\0';
+  return 0;
+}
+
+static void link_default(void *ctx, uint32_t fg, uint32_t bg) {
+  (void)ctx;
+  g_link.fg = fg;
+  g_link.bg = bg;
+  g_link.defaults++;
+}
+
+/* the zone's end, and the host's (a fork without an exec keeps it: closed
+ * in the child, so the host's close reaches the zone) */
+static int g_link_fd = -1, g_host_fd = -1;
+
+/* T-1/zone over the link on g_link_fd, as `ctui-wm zone --link=3` */
+static int run_linked(const CTUI_WM_CONFIG *cfg, const char *zone) {
+  ctui_wm_zone_set_box(1280, 30, 1);
+  close(g_host_fd);
+  ctui_wm_zone_set_link(g_link_fd);
+  return ctui_wm_zone_run(cfg, "T-1", zone, E_ALL);
+}
+
+/* the host's end read for ms, or until done() */
+static void link_pump(CTUI_WM_HUB *unused, CTUI_LINK_HOST *h, long ms,
+                      int (*done)(void)) {
+  (void)unused;
+  for (long t = 0; t < ms && !(done && done()); t += 10) {
+    struct pollfd p = {.fd = ctui_link_host_fd(h), .events = POLLIN};
+    if (poll(&p, 1, 10) > 0 && ctui_link_host_read(h) < 0) {
+      return;
+    }
+    hub_pump();
+  }
+}
+
+static int link_drew(void) { return strchr(g_link.row0, ':') != NULL; }
+static int link_wide(void) { return g_link.cols == 100 && link_drew(); }
+
+static void test_link(void) {
+  int sp[2];
+  CTUI_TEST_ASSERT(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) ==
+                       0,
+                   "a socketpair for the link");
+  int asked_before = asked((const char *[]){"\"cmd\":", NULL});
+  memset(&g_link, 0, sizeof g_link);
+  CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){link_frame},
+                                .set_default = link_default};
+  CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
+  CTUI_TEST_ASSERT(h && ctui_link_host_grid(h, 1, 120, 10, 20) == 0,
+                   "the host's end: a 120x1 grid");
+  g_link_fd = sp[1];
+  g_host_fd = sp[0];
+  ZONE z = child_start("bar", run_linked, "bar", 120, 1);
+  close(sp[1]);
+  /* no pty to read: the child's terminal is this suite's, unused */
+  link_pump(NULL, h, 5000, link_drew);
+  CTUI_TEST_ASSERT(
+      z.pid > 0 && link_drew() && g_link.cols == 120 && g_link.rows == 1,
+      "its first frame over the link: the clock, 120x1 (%s)", g_link.row0);
+  CTUI_TEST_ASSERT(g_link.defaults > 0 && g_link.bg != g_link.fg,
+                   "the look's face as the link's default colours "
+                   "(%06x on %06x)",
+                   (unsigned)g_link.fg, (unsigned)g_link.bg);
+  CTUI_TEST_ASSERT(asked((const char *[]){"\"cmd\":", NULL}) == asked_before,
+                   "nothing asked of a kitty: no padding, no background image");
+
+  CTUI_TEST_ASSERT(ctui_link_host_grid(h, 1, 100, 10, 20) == 0,
+                   "a new grid, 100x1");
+  link_pump(NULL, h, 5000, link_wide);
+  CTUI_TEST_ASSERT(link_wide(), "drawn again at 100 columns");
+
+  zone_kill(&z, SIGTERM);
+  int rc = -1;
+  for (int i = 0; i < 250 && rc < 0; i++) {
+    int status;
+    if (waitpid(z.pid, &status, WNOHANG) == z.pid) {
+      rc = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    }
+    /* (returns at once when the zone closed its end) */
+    link_pump(NULL, h, 20, NULL);
+    sleep_ms(20);
+  }
+  CTUI_TEST_ASSERT(rc == 0, "SIGTERM: it ends, cleanly (%d)", rc);
+  ctui_link_host_free(h);
+
+  /* the host going ends it too */
+  CTUI_TEST_ASSERT(socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) ==
+                       0,
+                   "another socketpair");
+  memset(&g_link, 0, sizeof g_link);
+  h = ctui_link_host_new(sp[0], &sinks);
+  ctui_link_host_grid(h, 1, 120, 10, 20);
+  g_link_fd = sp[1];
+  g_host_fd = sp[0];
+  z = child_start("bar", run_linked, "bar", 120, 1);
+  close(sp[1]);
+  link_pump(NULL, h, 5000, link_drew);
+  ctui_link_host_free(h);
+  rc = -1;
+  for (int i = 0; i < 250 && rc < 0; i++) {
+    int status;
+    if (waitpid(z.pid, &status, WNOHANG) == z.pid) {
+      rc = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+    }
+    sleep_ms(20);
+  }
+  CTUI_TEST_ASSERT(rc == 0, "the host closing its end: it ends (%d)", rc);
+  g_link_fd = -1;
+}
+
 /* a box file there at start wins over the argv's (a zone re-exec'd in
  * place after a move keeps its old argv); SIGUSR2 asks for that re-exec */
 static void test_reexec(void) {
@@ -542,6 +675,7 @@ int main(int argc, char **argv) {
 
   g_hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, NULL);
   test_bar();
+  test_link();
   test_reexec();
   test_hangup();
   test_widget_popup();

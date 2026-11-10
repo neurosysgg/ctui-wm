@@ -131,6 +131,10 @@ typedef struct {
   char sock[4096 + 32]; /* its remote-control socket */
   pid_t pid;            /* 0 = not running */
   int ready;            /* its socket answered since it started */
+  /* ctui-host (apps/host/), the "renderer": "ctui" zones' surfaces, not a
+   * kitty: its opts are the one word "ctui", its zones the supervisor's
+   * own children (each linked to it, watched by pidfd all the same) */
+  int ctui;
   long started_ms;
   long respawn_at_ms; /* 0 = no respawn scheduled */
   int crashes;
@@ -465,7 +469,7 @@ int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
  * --type=os-panel ...` */
 void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a);
 /* host h's hidden `kitten panel` command line */
-void ctui_wm_super_build_host_argv(const HOST *h, ARGV *a);
+void ctui_wm_super_build_host_argv(const SUPER *sv, const HOST *h, ARGV *a);
 /* the remote-control socket of the kitty c lives in */
 const char *ctui_wm_super_child_socket(const SUPER *sv, const CHILD *c);
 void ctui_wm_super_spawn(SUPER *sv, CHILD *c);
@@ -572,6 +576,9 @@ void ctui_wm_super_remember_outputs(SUPER *sv, const CTUI_WM_OUTPUT *outs,
 void ctui_wm_super_backoff(const char *what, long started_ms, int *crashes,
                            long *respawn_at_ms);
 void ctui_wm_super_host_spawn(SUPER *sv, HOST *h);
+/* one control message to ctui-host h (base/hostmsg.h), fd with it (-1:
+ * none), over a connection of its own: 0, or -1 */
+int ctui_wm_super_host_send(const HOST *h, const char *msg, size_t n, int fd);
 int ctui_wm_super_exited(int pidfd);
 void ctui_wm_super_stop_running(CHILD *children, int n, HOST *hosts, int nh);
 /* super_reload.c: gives c's surface the keyboard (0, or -1): exclusive

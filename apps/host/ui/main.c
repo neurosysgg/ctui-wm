@@ -1,0 +1,533 @@
+/* ctui-host: the panel host (notes/kittyless.md z5). The zones whose
+ * config says "renderer": "ctui" are drawn here instead of in a shared
+ * kitty: a layer surface each, painted by ctui's Vulkan backend on one
+ * device for them all, each linked to its zone process by ctui's
+ * src/link/ (the zone's frames, images and default colours in, its input
+ * out). The supervisor asks for the surfaces over a control socket
+ * (base/hostmsg.h, apps/host/hostctl.h); what the built-in font lacks
+ * comes from fontconfig + freetype (the lock's raster.c, kitty.conf's
+ * family first).
+ *
+ *   ctui-host --socket=PATH [-v]
+ *
+ * One process, its own binary: Vulkan and freetype stay out of the
+ * ctui-wm binary every zone runs. Signals, epoll, timerfd: POSIX + Linux */
+#define _GNU_SOURCE
+
+#include "hostctl.h"
+
+#include "link/link.h"
+#include "raster.h"
+#include "vk/present.h"
+#include "wl/layer.h"
+
+#include "ctui.h"
+
+#include <errno.h>
+#include <math.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/epoll.h>
+#include <sys/signalfd.h>
+#include <sys/socket.h>
+#include <sys/timerfd.h>
+#include <sys/un.h>
+#include <time.h>
+#include <unistd.h>
+
+/* what an epoll entry is */
+enum { W_LISTEN, W_CTL, W_DPY, W_REPEAT, W_ANIM, W_SIGNAL, W_LINK };
+
+typedef struct {
+  int kind;
+  int fd;
+  void *p; /* W_LINK: its SURF */
+} WATCH;
+
+typedef struct HOST HOST;
+
+typedef struct {
+  HOST *host;
+  char name[CTUI_WM_HOSTMSG_NAME];
+  char output[64], ns[96];
+  CTUI_WL *wl;
+  CTUI_VK_WIN *win;
+  CTUI_LINK_HOST *link;
+  WATCH watch;
+  int dead; /* gone: closed after the loop's round */
+} SURF;
+
+/* a fallback font at one size: the provider's, per em */
+typedef struct {
+  float em;
+  CTUI_WM_RASTER *r;
+} FONT;
+
+struct HOST {
+  int ep;
+  CTUI_WL_DPY *dpy;
+  CTUI_VK_GPU *gpu;
+  CTUI_WM_HOSTCTL *ctl;
+  WATCH listen, dpy_w, repeat_w, anim_w, sig_w;
+  WATCH *ctls[16];
+  char family[256];
+  FONT fonts[4];
+  int nfonts;
+  int quit;
+};
+
+static void watch_add(HOST *h, WATCH *w) {
+  struct epoll_event e = {.events = EPOLLIN, .data.ptr = w};
+  if (epoll_ctl(h->ep, EPOLL_CTL_ADD, w->fd, &e) != 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:HOST] - epoll for fd %d: %s\n", w->fd,
+              strerror(errno));
+  }
+}
+
+static void watch_del(HOST *h, WATCH *w) {
+  epoll_ctl(h->ep, EPOLL_CTL_DEL, w->fd, NULL);
+}
+
+/* --- what the font lacks --- */
+
+static CTUI_WM_RASTER *font_at(HOST *h, float em) {
+  for (int i = 0; i < h->nfonts; i++) {
+    if (fabsf(h->fonts[i].em - em) < 0.01f) {
+      return h->fonts[i].r;
+    }
+  }
+  /* a handful of scales at most (one an output); the oldest goes */
+  if (h->nfonts == (int)(sizeof h->fonts / sizeof *h->fonts)) {
+    ctui_wm_raster_free(h->fonts[0].r);
+    memmove(h->fonts, h->fonts + 1, (size_t)(h->nfonts - 1) * sizeof *h->fonts);
+    h->nfonts--;
+  }
+  CTUI_WM_RASTER *r = ctui_wm_raster_open(h->family, em);
+  h->fonts[h->nfonts++] = (FONT){em, r};
+  return r;
+}
+
+static int provide(void *ctx, uint32_t cp, int cells, int gw, int gh, int base,
+                   float em, uint8_t *cov) {
+  CTUI_WM_RASTER *r = font_at(ctx, em);
+  return r ? ctui_wm_raster_coverage(r, cp, cov, cells * gw, gh, base) : -1;
+}
+
+/* --- a surface --- */
+
+static void layer_of(const CTUI_WM_HOSTSET *s, CTUI_WL_LAYER *l) {
+  CTUI_WM_HOSTLAYER hl;
+  ctui_wm_hostset_layer(s, &hl);
+  *l = (CTUI_WL_LAYER){.output = s->output[0] ? s->output : NULL,
+                       .ns = s->ns[0] ? s->ns : "ctui-wm",
+                       .layer = s->layer,
+                       .anchor = hl.anchor,
+                       .w = hl.w,
+                       .h = hl.h,
+                       .margin_top = hl.margin[0],
+                       .margin_right = hl.margin[1],
+                       .margin_bottom = hl.margin[2],
+                       .margin_left = hl.margin[3],
+                       .exclusive = hl.exclusive,
+                       .keyboard = s->focus};
+}
+
+static void set_default(void *ctx, uint32_t fg, uint32_t bg) {
+  SURF *sf = ctx;
+  ctui_vk_set_default(ctui_vk_win_vk(sf->win), fg, bg);
+}
+
+/* the zone's grid at the surface's size now */
+static int surf_grid(SURF *sf, int rows, int cols) {
+  unsigned gw, gh, sw;
+  const uint32_t *slots;
+  ctui_vk_glyphs(ctui_vk_win_vk(sf->win), &gw, &gh, &slots, &sw);
+  return ctui_link_host_grid(sf->link, rows, cols, (int)gw, (int)gh);
+}
+
+static void surf_free(SURF *sf) {
+  if (sf->link) {
+    watch_del(sf->host, &sf->watch);
+    ctui_link_host_free(sf->link);
+  }
+  ctui_vk_win_free(sf->win);
+  if (sf->wl) {
+    ctui_wl_close(sf->wl);
+  }
+  free(sf);
+}
+
+static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
+                       int fd) {
+  HOST *h = ctx;
+  SURF *sf = calloc(1, sizeof *sf);
+  if (!sf) {
+    close(fd);
+    return NULL;
+  }
+  sf->host = h;
+  snprintf(sf->name, sizeof sf->name, "%s", name);
+  snprintf(sf->output, sizeof sf->output, "%s", s->output);
+  snprintf(sf->ns, sizeof sf->ns, "%s", s->ns);
+  char err[256] = "";
+  CTUI_WL_LAYER l;
+  layer_of(s, &l);
+  int rows = 0, cols = 0;
+  sf->wl = ctui_wl_layer(h->dpy, &l, err, sizeof err);
+  if (sf->wl) {
+    ctui_wl_set_user(sf->wl, sf);
+    sf->win = ctui_vk_win_new(h->gpu, sf->wl, &rows, &cols, err, sizeof err);
+  }
+  CTUI_LINK_HOST_SINKS sinks = {0};
+  if (sf->win) {
+    CTUI_VK *vk = ctui_vk_win_vk(sf->win);
+    ctui_vk_set_glyph_fn(vk, provide, h);
+    sinks = (CTUI_LINK_HOST_SINKS){.screen = ctui_vk_screen_sink(),
+                                   .screen_ctx = vk,
+                                   .gfx = ctui_vk_gfx_sink(),
+                                   .gfx_ctx = vk,
+                                   .set_default = set_default,
+                                   .ctx = sf};
+    sf->link = ctui_link_host_new(fd, &sinks);
+    fd = -1;
+  }
+  if (fd >= 0) {
+    close(fd);
+  }
+  if (!sf->link || surf_grid(sf, rows, cols) != 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:HOST] - %s: no surface: %s\n", name,
+              err[0] ? err : "its link didn't start");
+    surf_free(sf);
+    return NULL;
+  }
+  sf->watch =
+      (WATCH){.kind = W_LINK, .fd = ctui_link_host_fd(sf->link), .p = sf};
+  watch_add(h, &sf->watch);
+  ctui_logf(
+      E_INF, "[CTUI_WM:HOST] - %s: a surface on %s, %dx%d cells @ tick %d\n",
+      name, s->output[0] ? s->output : "?", cols, rows, ctui_tick_advance());
+  return sf;
+}
+
+static int surf_set(void *ctx, void *p, const CTUI_WM_HOSTSET *s) {
+  (void)ctx;
+  SURF *sf = p;
+  if (strcmp(sf->output, s->output) != 0 || strcmp(sf->ns, s->ns) != 0) {
+    /* a layer surface can't change those: the zone starts again */
+    ctui_logf(E_INF,
+              "[CTUI_WM:HOST] - %s: another output or namespace: "
+              "closed\n",
+              sf->name);
+    return -1;
+  }
+  CTUI_WL_LAYER l;
+  layer_of(s, &l);
+  return ctui_wl_layer_set(sf->wl, &l);
+}
+
+static void surf_close(void *ctx, void *p) {
+  (void)ctx;
+  SURF *sf = p;
+  ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: closed @ tick %d\n", sf->name,
+            ctui_tick_advance());
+  surf_free(sf);
+}
+
+static const CTUI_WM_HOSTCTL_OPS OPS = {surf_make, surf_set, surf_close};
+
+/* --- the loop --- */
+
+static uint64_t now_ns(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
+
+static void ctl_accept(HOST *h) {
+  int fd = accept4(h->listen.fd, NULL, NULL, SOCK_CLOEXEC | SOCK_NONBLOCK);
+  if (fd < 0) {
+    return;
+  }
+  for (size_t i = 0; i < sizeof h->ctls / sizeof *h->ctls; i++) {
+    if (!h->ctls[i]) {
+      WATCH *w = calloc(1, sizeof *w);
+      if (!w) {
+        break;
+      }
+      *w = (WATCH){.kind = W_CTL, .fd = fd};
+      h->ctls[i] = w;
+      watch_add(h, w);
+      return;
+    }
+  }
+  close(fd);
+}
+
+static void ctl_read(HOST *h, WATCH *w) {
+  char buf[CTUI_WM_HOSTMSG_MAX + 1];
+  for (;;) {
+    int fd;
+    long n = ctui_wm_hostmsg_recv(w->fd, buf, sizeof buf, &fd);
+    if (n > 0) {
+      ctui_wm_hostctl_msg(h->ctl, buf, (size_t)n, fd);
+      continue;
+    }
+    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+      return;
+    }
+    /* the supervisor went (a re-exec reconnects): its surfaces stay */
+    watch_del(h, w);
+    close(w->fd);
+    for (size_t i = 0; i < sizeof h->ctls / sizeof *h->ctls; i++) {
+      if (h->ctls[i] == w) {
+        h->ctls[i] = NULL;
+      }
+    }
+    free(w);
+    return;
+  }
+}
+
+/* the input queued, to its surfaces' zones */
+static void input(HOST *h) {
+  CTUI_EVENT ev;
+  CTUI_WL *on;
+  while (ctui_wl_dpy_next(h->dpy, &ev, &on)) {
+    SURF *sf = on ? ctui_wl_user(on) : NULL;
+    if (sf && sf->link && !sf->dead) {
+      ctui_link_host_event(sf->link, &ev);
+    }
+  }
+}
+
+/* every surface presented, then closed by the compositor or resized.
+ * The moving wipes' next column into *next (0: none); 1 when another
+ * round is due at once (a resize to paint, input the present queued) */
+static int frame(void **surfs, int n, uint64_t *next) {
+  uint64_t now = now_ns();
+  int again = 0;
+  *next = 0;
+  for (int i = 0; i < n; i++) {
+    SURF *sf = surfs[i];
+    if (sf->dead) {
+      continue;
+    }
+    uint64_t at = 0;
+    ctui_vk_win_present(sf->win, now, &at);
+    if (at && (!*next || at < *next)) {
+      *next = at;
+    }
+    /* after the present: Vulkan's may have read a configure */
+    if (ctui_wl_closed(sf->wl)) {
+      ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: closed by the compositor\n",
+                sf->name);
+      sf->dead = 1;
+      continue;
+    }
+    int pw, ph, rows, cols;
+    if (ctui_wl_size(sf->wl, &pw, &ph)) {
+      if (ctui_vk_win_resize(sf->win, &rows, &cols) != 0 ||
+          surf_grid(sf, rows, cols) != 0) {
+        sf->dead = 1;
+        continue;
+      }
+      again = 1;
+    }
+    again |= ctui_wl_queued(sf->wl) > 0;
+  }
+  return again;
+}
+
+static void reap(HOST *h, void **surfs, int n) {
+  for (int i = 0; i < n; i++) {
+    SURF *sf = surfs[i];
+    if (sf->dead) {
+      ctui_wm_hostctl_gone(h->ctl, sf);
+      surf_close(h, sf);
+    }
+  }
+}
+
+#define MAX_SURFS 256
+
+static int run(HOST *h) {
+  struct epoll_event ev[32];
+  void *surfs[MAX_SURFS];
+  while (!h->quit) {
+    input(h);
+    int n = ctui_wm_hostctl_surfaces(h->ctl, surfs, MAX_SURFS);
+    uint64_t next;
+    int again = frame(surfs, n, &next);
+    reap(h, surfs, n);
+    struct itimerspec it = {0};
+    it.it_value.tv_sec = (time_t)(next / 1000000000u);
+    it.it_value.tv_nsec = (long)(next % 1000000000u);
+    timerfd_settime(h->anim_w.fd, TFD_TIMER_ABSTIME, &it, NULL);
+    ctui_wl_dpy_flush(h->dpy);
+    int k = epoll_wait(h->ep, ev, 32, again ? 0 : -1);
+    if (k < 0 && errno != EINTR) {
+      ctui_logf(E_ERR, "[CTUI_WM:HOST] - epoll: %s\n", strerror(errno));
+      return 1;
+    }
+    /* the control messages last: one may close a surface whose link has
+     * an event in this batch */
+    for (int pass = 0; pass < 2; pass++) {
+      for (int i = 0; i < k; i++) {
+        WATCH *w = ev[i].data.ptr;
+        int ctl = w->kind == W_LISTEN || w->kind == W_CTL;
+        if (ctl != pass) {
+          continue;
+        }
+        switch (w->kind) {
+        case W_LISTEN:
+          ctl_accept(h);
+          break;
+        case W_CTL:
+          ctl_read(h, w);
+          break;
+        case W_DPY:
+          if (ctui_wl_dpy_dispatch(h->dpy) < 0) {
+            ctui_logf(E_ERR, "[CTUI_WM:HOST] - the compositor's gone\n");
+            return 1;
+          }
+          break;
+        case W_REPEAT:
+          ctui_wl_dpy_repeat(h->dpy);
+          break;
+        case W_ANIM: {
+          uint64_t x;
+          (void)!read(w->fd, &x, sizeof x);
+          break;
+        }
+        case W_SIGNAL: {
+          struct signalfd_siginfo si;
+          (void)!read(w->fd, &si, sizeof si);
+          h->quit = 1;
+          break;
+        }
+        case W_LINK: {
+          SURF *sf = w->p;
+          if (!sf->dead && ctui_link_host_read(sf->link) < 0) {
+            ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: its zone went\n", sf->name);
+            sf->dead = 1;
+          }
+          break;
+        }
+        }
+      }
+    }
+  }
+  return 0;
+}
+
+/* the control socket at path: bound fresh, listening */
+static int listen_at(const char *path) {
+  struct sockaddr_un sa = {.sun_family = AF_UNIX};
+  if (strlen(path) >= sizeof sa.sun_path) {
+    return -1;
+  }
+  memcpy(sa.sun_path, path, strlen(path) + 1);
+  int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+  unlink(path);
+  if (fd < 0 || bind(fd, (struct sockaddr *)&sa, sizeof sa) != 0 ||
+      listen(fd, 4) != 0) {
+    if (fd >= 0) {
+      close(fd);
+    }
+    return -1;
+  }
+  return fd;
+}
+
+static int usage(void) {
+  fprintf(stderr, "usage: ctui-host --socket=PATH [-v]\n");
+  return 2;
+}
+
+int main(int argc, char **argv) {
+  const char *path = NULL;
+  int verbosity = E_WRN | E_ERR;
+  for (int i = 1; i < argc; i++) {
+    if (strncmp(argv[i], "--socket=", 9) == 0 && argv[i][9]) {
+      path = argv[i] + 9;
+    } else if (strcmp(argv[i], "-v") == 0) {
+      verbosity = E_ALL;
+    } else {
+      return usage();
+    }
+  }
+  if (!path) {
+    return usage();
+  }
+  ctui_log_init(verbosity);
+  HOST h = {.ep = -1};
+  snprintf(h.family, sizeof h.family, "monospace");
+  double size = 11;
+  ctui_wm_raster_kitty_font(h.family, sizeof h.family, &size);
+  char err[256] = "";
+  int rc = 1;
+  sigset_t sigs;
+  sigemptyset(&sigs);
+  sigaddset(&sigs, SIGTERM);
+  sigaddset(&sigs, SIGINT);
+  sigaddset(&sigs, SIGHUP);
+  sigprocmask(SIG_BLOCK, &sigs, NULL);
+  signal(SIGPIPE, SIG_IGN);
+  h.ep = epoll_create1(EPOLL_CLOEXEC);
+  h.dpy = ctui_wl_connect(err, sizeof err);
+  if (h.dpy) {
+    ctui_wl_dpy_focus_events(h.dpy, 1);
+    h.gpu = ctui_vk_gpu_open(h.dpy, err, sizeof err);
+  }
+  h.ctl = ctui_wm_hostctl_new(&OPS, &h);
+  h.listen = (WATCH){.kind = W_LISTEN, .fd = listen_at(path)};
+  h.dpy_w = (WATCH){.kind = W_DPY, .fd = h.dpy ? ctui_wl_dpy_fd(h.dpy) : -1};
+  h.repeat_w = (WATCH){.kind = W_REPEAT,
+                       .fd = h.dpy ? ctui_wl_dpy_repeat_fd(h.dpy) : -1};
+  h.anim_w = (WATCH){
+      .kind = W_ANIM,
+      .fd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC)};
+  h.sig_w = (WATCH){.kind = W_SIGNAL,
+                    .fd = signalfd(-1, &sigs, SFD_NONBLOCK | SFD_CLOEXEC)};
+  if (!h.dpy || !h.gpu) {
+    ctui_logf(E_ERR, "[CTUI_WM:HOST] - %s\n", err);
+    fprintf(stderr, "ctui-host: %s\n", err);
+  } else if (h.ep < 0 || !h.ctl || h.listen.fd < 0 || h.anim_w.fd < 0 ||
+             h.sig_w.fd < 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:HOST] - can't listen at %s\n", path);
+    fprintf(stderr, "ctui-host: can't listen at %s\n", path);
+  } else {
+    WATCH *ws[] = {&h.listen, &h.dpy_w, &h.repeat_w, &h.anim_w, &h.sig_w};
+    for (size_t i = 0; i < sizeof ws / sizeof *ws; i++) {
+      watch_add(&h, ws[i]);
+    }
+    ctui_logf(E_INF,
+              "[CTUI_WM:HOST] - listening at %s, fallback font \"%s\" "
+              "@ tick %d\n",
+              path, h.family, ctui_tick_advance());
+    rc = run(&h);
+  }
+  ctui_wm_hostctl_free(h.ctl);
+  for (size_t i = 0; i < sizeof h.ctls / sizeof *h.ctls; i++) {
+    if (h.ctls[i]) {
+      close(h.ctls[i]->fd);
+      free(h.ctls[i]);
+    }
+  }
+  for (int i = 0; i < h.nfonts; i++) {
+    ctui_wm_raster_free(h.fonts[i].r);
+  }
+  if (h.listen.fd >= 0) {
+    close(h.listen.fd);
+    unlink(path);
+  }
+  ctui_vk_gpu_close(h.gpu);
+  if (h.dpy) {
+    ctui_wl_disconnect(h.dpy);
+  }
+  ctui_logf(E_INF, "[CTUI_WM:HOST] - done @ tick %d\n", ctui_tick_advance());
+  ctui_log_shutdown();
+  return rc;
+}

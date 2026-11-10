@@ -74,7 +74,9 @@ screens runner reads the apps' output with: fed whole and in pieces),
 nodes (control nodes: an app's lines to ctui-nodefs and a batch written
 from outside, the daemon's lines to ctui's library, the values' grammar
 round-tripped and key names, ctui's ui/ tree driven: input grammars and
-widget writes).
+widget writes), host (ctui-host: the supervisor's control messages
+through its surfaces table, fds passed or closed; a zone's link messages
+into the host's end of ctui's src/link/, image calls with memfds).
 """
 import argparse
 import concurrent.futures
@@ -465,6 +467,35 @@ def seeds(name):
                 b"\x02http://localhost/?state=1&code=ab%2Fc#x",
                 b"\x02http://localhost/?code_autorisation=q%3D&x=1",
                 b"\x02..AC/DC: \x01Live.. ", b"\x02" + "é".encode() * 70]
+    if name == "host":
+        import struct
+        ctl = (b"surface T-1/bar\noutput-name=T-1\nfocus-policy=on-demand\n"
+               b"layer=top\nedge=top\nlines=30px\nnamespace=dock")
+        free = (b"surface T-1/w\nlayer=background\nedge=none\nmargin-left=10"
+                b"\nmargin-top=50\ncolumns=900px\nlines=830px")
+        def msg(typ, body):
+            m = struct.pack("<II", typ, len(body)) + body
+            return struct.pack("<H", len(m)) + m
+        hello = msg(1, struct.pack("<III", 0x4b4c5443, 1, 16))
+        frame = msg(2, struct.pack("<II", 1, 1) + struct.pack("<HHH", 0, 0, 7))
+        whole = msg(2, struct.pack("<II", 1, 0))
+        default = msg(3, struct.pack("<II", 0xdcdcdc, 0x3a3a3a))
+        gfx = struct.pack("<II5i2i4i", 7, 0, 0, 0, 2, 1, 0, 2, 2, 0, 0, 0, 0)
+        display = msg(4, gfx)
+        rgba = msg(9, gfx)
+        place = msg(8, gfx + b"/nonexistent.png\0")
+        cluster = msg(15, struct.pack("<II", 0, 2) +
+                      struct.pack("<16I", 0x65, 0x301, *([0] * 14)))
+        # an odd-length message carries an fd: a surface's, padded to one
+        def odd(m):
+            return m if len(m) % 2 else m + b"\n"
+        return [b"\x00" + odd(ctl) + b"\0set T-1/bar\nlayer=overlay\0"
+                b"close T-1/bar",
+                b"\x00" + odd(free) + b"\0" + odd(ctl) + b"\0close T-1/w",
+                b"\x00surface T-1/x\0set T-1/none\nlayer=top",
+                b"\x01" + hello + default + frame + whole,
+                b"\x01" + hello + cluster + display + bytes(16),
+                b"\x01" + hello + rgba + place + bytes(16)]
     if name == "devices":
         pilot = (b'{"method":"getPilot","env":"pro","result":{"mac":'
                  b'"a8bb50aabbcc","rssi":-60,"state":true,"sceneId":0,'

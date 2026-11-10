@@ -78,6 +78,10 @@ ALLOWED = {
 }
 # (from, to) -> why it stays
 KNOWN = {
+    ('apps/host/ui', 'plugins/lock'):
+        'ctui-host draws what the font lacks with the lock\'s raster.c '
+        '(fontconfig + freetype: kitty.conf\'s family, its fallbacks), '
+        'linked in (APP_EXTRA_host)',
     ('plugins/river', 'plugins/lock'):
         'the frames draw with the lock\'s raster.c (freetype), linked into '
         'river.so too (Makefile RIVER_SHARED)',

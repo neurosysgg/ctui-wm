@@ -688,6 +688,13 @@ void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
   ctui_wm_super_panel_settings(c, &set);
   ctui_wm_super_argv_reset(a);
   char ns[CTUI_WM_ZONE_NAMESPACE_CAP];
+  if (c->host >= 0 && c->host < sv->host_count && sv->hosts[c->host].ctui) {
+    /* the zone itself, its link on fd 3 (super_spawn.c) */
+    ctui_wm_super_zone_cmd(sv, c, a);
+    ctui_wm_super_arg(a, "--link=3");
+    a->overflow |= set.overflow;
+    return;
+  }
   if (z->shared) {
     ctui_wm_super_arg(a, "launch");
     ctui_wm_super_arg(a, "--type=os-panel");
@@ -737,8 +744,29 @@ void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
 
 /* a hidden panel (it only exists to host the zones' os-panels) whose own
  * window just sleeps */
-void ctui_wm_super_build_host_argv(const HOST *h, ARGV *a) {
+/* ctui-host beside our own binary */
+static void ctui_host_argv(const SUPER *sv, const HOST *h, ARGV *a) {
+  char exe[sizeof sv->self_exe];
+  snprintf(exe, sizeof exe, "%s", sv->self_exe);
+  char *slash = strrchr(exe, '/');
+  if (slash) {
+    slash[1] = '\0';
+  } else {
+    exe[0] = '\0';
+  }
+  ctui_wm_super_arg(a, "%sctui-host", exe);
+  ctui_wm_super_arg(a, "--socket=%s", h->sock);
+  if (sv->verbosity & E_INF) {
+    ctui_wm_super_arg(a, "-v");
+  }
+}
+
+void ctui_wm_super_build_host_argv(const SUPER *sv, const HOST *h, ARGV *a) {
   ctui_wm_super_argv_reset(a);
+  if (h->ctui) {
+    ctui_host_argv(sv, h, a);
+    return;
+  }
   ctui_wm_super_arg(a, "kitten");
   ctui_wm_super_arg(a, "panel");
   ctui_wm_super_arg(a, "--start-as-hidden");
@@ -790,9 +818,24 @@ int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
                              HOST **out) {
   HOST *hosts = calloc((size_t)(n ? n : 1), sizeof(*hosts));
   int count = 0;
+  /* the "renderer": "ctui" zones: one ctui-host for them all */
+  int ctui = -1;
   for (int i = 0; i < n; i++) {
     CHILD *c = &children[i];
-    if (!c->cfg->shared) {
+    if (!c->cfg->shared || !c->cfg->ctui) {
+      continue;
+    }
+    if (ctui < 0) {
+      ctui = count++;
+      ctui_wm_super_argv_reset(&hosts[ctui].opts);
+      ctui_wm_super_arg(&hosts[ctui].opts, "ctui");
+      hosts[ctui].ctui = 1;
+    }
+    c->host = ctui;
+  }
+  for (int i = 0; i < n; i++) {
+    CHILD *c = &children[i];
+    if (!c->cfg->shared || c->cfg->ctui) {
       continue;
     }
     /* a zone's options apply to its whole kitty: it joins the first one
@@ -802,7 +845,7 @@ int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
     kitty_opts(c->cfg, &opts);
     for (c->host = 0; c->host < count; c->host++) {
       const ARGV *h = &hosts[c->host].opts;
-      int fits = 1;
+      int fits = !hosts[c->host].ctui;
       for (int k = 1; fits && k < opts.argc; k += 2) {
         int at = opt_find(h, opts.argv[k]);
         fits = at < 0 || strcmp(h->argv[at], opts.argv[k]) == 0;
@@ -824,7 +867,12 @@ int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
     }
   }
   for (int i = 0; i < count; i++) {
-    host_socket(sv, &hosts[i].opts, hosts[i].sock, sizeof hosts[i].sock);
+    if (hosts[i].ctui) {
+      snprintf(hosts[i].sock, sizeof hosts[i].sock, "%s/ctui-host.sock",
+               sv->runtime_dir);
+    } else {
+      host_socket(sv, &hosts[i].opts, hosts[i].sock, sizeof hosts[i].sock);
+    }
   }
   *out = hosts;
   return count;

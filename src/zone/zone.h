@@ -25,6 +25,13 @@ int ctui_wm_zone_parse_box(const char *s);
  * s isn't one. Its frame's look edge ends where the window does
  * (widgets/frame.h). */
 int ctui_wm_zone_parse_window(const char *s);
+/* the zone drawn through ctui's link on fd (`--link=FD`: ctui-host's
+ * surface, config.h's "renderer": "ctui") instead of a kitty's terminal:
+ * its grid from the host, the look's colours as the link's defaults, no
+ * kitty padding or background image (the bar is drawn under the cells).
+ * Before ctui_wm_zone_run(); -1 = a terminal (the default) */
+void ctui_wm_zone_set_link(int fd);
+
 /* whether ctui_wm_zone_run() returned because of a SIGUSR2: the
  * supervisor re-exec'd into a new build and wants this zone process to
  * follow, in place (same pid and window: a tab strip keeps its tab) */

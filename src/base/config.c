@@ -315,6 +315,17 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
                     "a terminal zone can't be \"shared\" -- it needs a kitty "
                     "of its own (its tabs, layouts and keys)");
   }
+  const char *renderer = ctui_json_str(ctui_json_get(v, "renderer"), "kitty");
+  z->ctui = strcmp(renderer, "ctui") == 0;
+  if (!z->ctui && strcmp(renderer, "kitty") != 0) {
+    return zone_err(err, cap, screen, name,
+                    "\"renderer\" is \"kitty\" or \"ctui\"");
+  }
+  if (z->ctui && !z->shared) {
+    return zone_err(err, cap, screen, name,
+                    "\"renderer\": \"ctui\" is for a shared zone (its "
+                    "surface is ctui-host's, there's no kitty of its own)");
+  }
   return 0;
 }
 

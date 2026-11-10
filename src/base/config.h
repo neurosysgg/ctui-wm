@@ -77,6 +77,11 @@ typedef struct {
                   * that have the same "kitty" options (~4 MB), instead of a
                   * `kitten panel` of its own (~80 MB). Default: on, except
                   * for terminal zones, which can't */
+  int ctui;      /* "renderer": "ctui": a layer surface of ctui-host's
+                  * (apps/host/, notes/kittyless.md), painted by ctui's
+                  * Vulkan backend and linked to the zone by ctui's
+                  * src/link/, instead of an os-panel in a shared kitty.
+                  * Default "kitty"; a shared zone only */
   int windows;   /* "windows": under river (the river plugin's WM), GUI
                   * windows on this screen fill this zone's rect instead of
                   * the whole output */

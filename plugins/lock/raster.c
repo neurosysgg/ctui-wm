@@ -174,6 +174,7 @@ void ctui_wm_raster_kitty_font(char *family, size_t cap, double *size) {
 typedef struct GLYPH {
   uint32_t cp;
   int w, h, left, top, advance;
+  int found;            /* a font has it */
   unsigned char *alpha; /* w*h coverage, NULL = nothing to draw */
   struct GLYPH *next;
 } GLYPH;
@@ -275,6 +276,7 @@ static GLYPH *glyph(CTUI_WM_RASTER *r, uint32_t cp) {
     return g;
   }
   FT_Bitmap *bm = &face->glyph->bitmap;
+  g->found = 1;
   g->advance = (int)(face->glyph->advance.x >> 6);
   if (bm->pixel_mode != FT_PIXEL_MODE_GRAY || !bm->width || !bm->rows) {
     return g;
@@ -292,6 +294,30 @@ static GLYPH *glyph(CTUI_WM_RASTER *r, uint32_t cp) {
            bm->buffer + (ptrdiff_t)y * bm->pitch, (size_t)g->w);
   }
   return g;
+}
+
+int ctui_wm_raster_coverage(CTUI_WM_RASTER *r, uint32_t cp, unsigned char *cov,
+                            int w, int h, int base) {
+  memset(cov, 0, (size_t)w * (size_t)h);
+  GLYPH *g = glyph(r, cp);
+  if (!g || !g->found) {
+    return -1;
+  }
+  int x0 = (w - g->advance) / 2 + g->left, y0 = base - g->top;
+  for (int y = 0; g->alpha && y < g->h; y++) {
+    int py = y0 + y;
+    if (py < 0 || py >= h) {
+      continue;
+    }
+    for (int x = 0; x < g->w; x++) {
+      int px = x0 + x;
+      if (px >= 0 && px < w) {
+        cov[(size_t)py * (size_t)w + (size_t)px] =
+            g->alpha[(size_t)y * (size_t)g->w + (size_t)x];
+      }
+    }
+  }
+  return 0;
 }
 
 CTUI_WM_RASTER *ctui_wm_raster_open(const char *family, double px) {

@@ -5,6 +5,8 @@
 
 #include "super/super_internal.h"
 
+#include "base/hostmsg.h"
+
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -100,7 +102,7 @@ void ctui_wm_super_backoff(const char *what, long started_ms, int *crashes,
 
 void ctui_wm_super_host_spawn(SUPER *sv, HOST *h) {
   ARGV a;
-  ctui_wm_super_build_host_argv(h, &a);
+  ctui_wm_super_build_host_argv(sv, h, &a);
   if (a.overflow) {
     ctui_logf(E_ERR,
               "[CTUI_WM:SUPER] - the kitty at %s: too many or too long "
@@ -110,7 +112,11 @@ void ctui_wm_super_host_spawn(SUPER *sv, HOST *h) {
     return;
   }
   unlink(h->sock);
-  pid_t pid = spawn_in(sv->state_dir, &a);
+  /* ctui-host logs to a ctui.log of its own, not the supervisor's */
+  char dir[sizeof sv->state_dir + 16];
+  snprintf(dir, sizeof dir, "%s%s", sv->state_dir, h->ctui ? "/ctui-host" : "");
+  ctui_wm_super_mkdir_p(dir);
+  pid_t pid = spawn_in(dir, &a);
   if (pid < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:SUPER] - fork failed for the kitty at %s: %s\n",
               h->sock, strerror(errno));
@@ -121,9 +127,8 @@ void ctui_wm_super_host_spawn(SUPER *sv, HOST *h) {
   h->ready = 0;
   h->started_ms = ctui_wm_super_now_ms();
   h->respawn_at_ms = 0;
-  ctui_logf(E_INF,
-            "[CTUI_WM:SUPER] - spawned the shared kitty at %s as pid %d\n",
-            h->sock, (int)pid);
+  ctui_logf(E_INF, "[CTUI_WM:SUPER] - spawned %s at %s as pid %d\n",
+            h->ctui ? "ctui-host" : "the shared kitty", h->sock, (int)pid);
 }
 
 /* whether h's socket takes connections yet (it does a moment after start) */
@@ -136,7 +141,8 @@ static int host_ready(HOST *h) {
     return 0;
   }
   memcpy(sa.sun_path, h->sock, strlen(h->sock) + 1);
-  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  int fd = socket(AF_UNIX,
+                  (h->ctui ? SOCK_SEQPACKET : SOCK_STREAM) | SOCK_CLOEXEC, 0);
   h->ready = fd >= 0 && connect(fd, (struct sockaddr *)&sa, sizeof sa) == 0;
   if (fd >= 0) {
     close(fd);
@@ -164,6 +170,96 @@ static pid_t window_pid(const CTUI_WM_KITTY *k, int id) {
   return pid;
 }
 
+int ctui_wm_super_host_send(const HOST *h, const char *msg, size_t n, int fd) {
+  struct sockaddr_un sa = {.sun_family = AF_UNIX};
+  if (strlen(h->sock) >= sizeof sa.sun_path) {
+    return -1;
+  }
+  memcpy(sa.sun_path, h->sock, strlen(h->sock) + 1);
+  int s = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+  int rc = s >= 0 && connect(s, (struct sockaddr *)&sa, sizeof sa) == 0
+               ? ctui_wm_hostmsg_send(s, msg, n, fd)
+               : -1;
+  if (s >= 0) {
+    close(s);
+  }
+  return rc;
+}
+
+/* what a ctui zone's process mustn't take for its own: the kitty the
+ * supervisor may have been started from */
+static const char *const KITTY_UNSET[] = {
+    "KITTY_LISTEN_ON",  "KITTY_WINDOW_ID",        "KITTY_PID",
+    "KITTY_PUBLIC_KEY", "KITTY_INSTALLATION_DIR", NULL};
+
+/* a "renderer": "ctui" zone: its surface asked of ctui-host with one end
+ * of a socketpair, the zone process ours with the other as its fd 3,
+ * watched by pidfd like a shared kitty's (so a re-exec hands it over the
+ * same way) */
+static void ctui_zone_spawn(SUPER *sv, CHILD *c, const char *logdir) {
+  HOST *h = &sv->hosts[c->host];
+  ARGV set, a;
+  ctui_wm_super_panel_settings(c, &set);
+  char ns[CTUI_WM_ZONE_NAMESPACE_CAP];
+  ctui_wm_super_arg(&set, "namespace=%s",
+                    ctui_wm_zone_namespace(c->screen, c->cfg, ns));
+  ctui_wm_super_build_argv(sv, c, &a);
+  char name[CTUI_WM_HOSTMSG_NAME], msg[CTUI_WM_HOSTMSG_MAX];
+  snprintf(name, sizeof name, "%s/%s", c->screen, c->zone);
+  int len = ctui_wm_hostmsg_build(msg, sizeof msg, "surface", name,
+                                  (const char *const *)set.argv, set.argc);
+  if (set.overflow || a.overflow || len < 0) {
+    ctui_logf(E_ERR,
+              "[CTUI_WM:SUPER] - %s: its settings don't fit; leaving it "
+              "down\n",
+              name);
+    c->respawn_at_ms = 0;
+    return;
+  }
+  long now = ctui_wm_super_now_ms();
+  c->started_ms = now;
+  int sp[2];
+  if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) != 0) {
+    ctui_wm_super_backoff(name, now, &c->crashes, &c->respawn_at_ms);
+    return;
+  }
+  int sent = ctui_wm_super_host_send(h, msg, (size_t)len, sp[0]);
+  close(sp[0]);
+  CTUI_WM_PROC p = {.pid = -1, .pidfd = -1};
+  int ok = sent == 0;
+  if (ok) {
+    CTUI_WM_SPAWN s = {.argv = (const char *const *)a.argv,
+                       .cwd = logdir,
+                       .env = KITTY_UNSET,
+                       .in = CTUI_WM_SPAWN_NULL,
+                       .out = CTUI_WM_SPAWN_NULL,
+                       .err = CTUI_WM_SPAWN_INHERIT,
+                       .pass_fd = sp[1],
+                       .flags = CTUI_WM_SPAWN_SESSION | CTUI_WM_SPAWN_PIDFD};
+    ok = ctui_wm_spawn(&s, &p) == 0 && p.pidfd >= 0;
+  }
+  close(sp[1]);
+  if (!ok) {
+    /* the host's end closes with ours: its surface goes too */
+    char what[320];
+    snprintf(what, sizeof what, "%s (%s)", name,
+             sent ? "ctui-host didn't take it" : "the zone didn't start");
+    if (p.pid > 0) {
+      kill(p.pid, SIGKILL);
+    }
+    ctui_wm_super_backoff(what, now, &c->crashes, &c->respawn_at_ms);
+    return;
+  }
+  c->pid = p.pid;
+  c->pidfd = p.pidfd;
+  c->respawn_at_ms = 0;
+  ctui_logf(E_INF,
+            "[CTUI_WM:SUPER] - started %s on ctui-host as pid %d (%dx%d @ "
+            "%d,%d, layer %s)\n",
+            name, (int)p.pid, c->rect.w, c->rect.h, c->rect.x, c->rect.y,
+            c->cfg->layer);
+}
+
 /* a shared zone: an os-panel in its host, once the host is up. The zone
  * process is kitty's child, not ours, so its exit comes from a pidfd */
 static void shared_spawn(SUPER *sv, CHILD *c, const char *logdir) {
@@ -176,6 +272,10 @@ static void shared_spawn(SUPER *sv, CHILD *c, const char *logdir) {
   }
   if (!host_ready(h)) {
     c->respawn_at_ms = now + (now - h->started_ms < 5000 ? 50 : 1000);
+    return;
+  }
+  if (h->ctui) {
+    ctui_zone_spawn(sv, c, logdir);
     return;
   }
   ARGV set, cmd;
@@ -521,9 +621,14 @@ int ctui_wm_super_start_all(SUPER *sv) {
       ctui_wm_super_spawn(sv, &sv->children[i]);
     }
   }
+  int ctui = 0;
+  for (int i = 0; i < sv->host_count; i++) {
+    ctui += sv->hosts[i].ctui;
+  }
   ctui_logf(E_INF,
-            "[CTUI_WM:SUPER] - %d zone(s), %d shared kitty(s) @ tick %d\n",
-            sv->child_count, sv->host_count, ctui_tick_advance());
+            "[CTUI_WM:SUPER] - %d zone(s), %d shared kitty(s)%s @ tick %d\n",
+            sv->child_count, sv->host_count - ctui, ctui ? ", ctui-host" : "",
+            ctui_tick_advance());
   ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_ZONES);
   return sv->child_count;
 }

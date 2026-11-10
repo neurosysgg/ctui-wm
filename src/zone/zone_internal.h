@@ -8,6 +8,7 @@
 
 #include "zone/zone.h"
 
+#include "link/link.h"
 #include "look/drawn.h"
 #include "look/look.h"
 
@@ -52,6 +53,13 @@ typedef struct {
     int sides; /* CTUI_LOOK_CTL_BAR's */
     int background;
   } face;
+  /* zone.c: drawn through ctui's link (fd >= 0, ctui_wm_zone_set_link()),
+   * open once the run starts; its first grid */
+  struct {
+    int fd;
+    CTUI_LINK *link;
+    int rows, cols;
+  } link;
 } CTUI_WM_ZONE_HERE;
 extern CTUI_WM_ZONE_HERE ctui_wm_zone_here;
 
