@@ -161,6 +161,10 @@ formatter, fewer bytes, the compare -- flush 20.8 -> 8.4 ms on recorded
 screens, checked by ctui's `CTUI_PTY_RECORD` + flushbench +
 check_flush_kitty.py; s7 in 256: ctui-daw measured on real-sized
 made-up projects -- its `genproj`, `make bench`, `make PROFILE=1`),
+`kittyless.md` off kitty: widget zones and popups as layer-shell
+surfaces painted by ctui's `src/vk/` in one host process, linked to
+the zones by a cell protocol; the terminal zone stays kitty (z0-z8,
+session 328; z0 measured: a VkDevice ~23 MB private per process),
 `nodes.md` control nodes: functions and parameters as a FUSE filesystem
 (typed, mirroring µOS's self-published `/proc` nodes; a study for µOS's
 kernel on the WM, the DAW after v0.1; n0-n6, session 321: n0 the design,

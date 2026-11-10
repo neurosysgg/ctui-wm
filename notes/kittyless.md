@@ -1,0 +1,231 @@
+# Off kitty: zones and popups on surfaces of our own
+
+Session 328 (2026-11-10). The user's question: how feasible is moving
+from kitty to ctui on Vulkan for (more or less) everything, with the
+window management (river and ctui-wm's WM) kept as it is? The answer,
+agreed with the user, is three stages:
+
+1. **Widget zones and popups** become layer-shell surfaces that ctui's
+   `src/vk/` paints. No terminal emulation is involved, and this stage
+   buys most of what there is to gain. **This note plans stage 1.**
+2. **The terminal zone stays kitty** until stage 1 has proven itself.
+3. **A terminal of our own: deferred** (the user's call) until
+   everything else has proven itself. If it ever happens, it would sit
+   on a VT library (libvterm, libghostty-vt), not a parser written
+   here. Terminal emulation stays a "don't" (notes/STACK.md "Widget
+   zones without kitty").
+
+The built-in apps are decided one at a time once stage 1 stands. For
+ctui-daw the user thinks we *should* do it: a window of its own on
+`src/vk/` (VK_DESIGN.md's host).
+
+## What there is to gain
+
+- **Memory: real, but smaller than first said.** Live on 2026-11-10
+  (`/proc/PID/smaps_rollup`), stage 1 replaces the **widget kitty**:
+  148 MB PSS, of which 129 MB is Private_Dirty. The terminal zone's
+  kitty (113 MB PSS, 82 MB private) stays. In the headless bench
+  (`memprobe.py bench zones widgets --headless`, a3dea70) the shared
+  kitty starts at 63 MB PSS with one zone and grows ~4 MB per zone (8
+  zones: 91 MB, 19 MB of VRAM), so most of the live figure comes from
+  two real screens at scale, the look and the images. A host's floor is
+  the driver: ~23 MB private, measured below. **What to expect:** on
+  the order of 100 MB live, to be confirmed at z7 against these
+  numbers, not assumed.
+- **No escape round trip.** A zone today encodes every frame as escapes
+  and kitty parses them again (notes/self-improving.md measured both
+  ends). Through the host, cells go to the card as cells, and frames can
+  follow the display's timing (VK_DESIGN.md's wipes).
+- **Input kitty takes for itself comes back:** shift+click,
+  ctrl+shift+letters, real hover and pointer shapes (notes/hover.md).
+  Drawn controls no longer need placeholder and image-under-text tricks
+  (gui_overhaul.md).
+- **The zones become our own children.** Today a shared zone is
+  kitty's child: its pid comes from `ls` and a pidfd
+  (`shared_spawn`, super_spawn.c:169).
+- **Upkeep.** Over time the kitty fork, the kitty-fork-watch hook, the
+  checks after every kitty update and the RC protocol's drift all go,
+  once the terminal zone is the only kitty left.
+- **CPU: little.** kitty sat at ~4 % of a core while a chat streamed
+  in the terminal zone. Unlike river (notes/compositor.md), kitty isn't
+  spinning in nvidia's GL driver.
+
+## Measured first: what a Vulkan device costs a process
+
+A scratch program created one instance and one device on the RTX 3070
+Ti (nvidia 615.78), then read `/proc/self/smaps_rollup`
+(2026-11-10):
+
+| | RSS | PSS |
+|---|---|---|
+| nothing yet | 2.3 MB | 0.3 MB |
+| instance, every ICD (nvidia + lavapipe) | 142 MB | 70 MB |
+| + device | 155 MB | 83 MB |
+| instance, nvidia's ICD only (`VK_DRIVER_FILES`) | 93 MB | 37 MB |
+| + device | 106 MB | 49 MB |
+
+With four such processes held at once, each showed ~23 MB
+Private_Dirty, ~83 MB Shared_Clean (the driver's libraries, counted
+once between them) and 5 MB of VRAM (`nvidia-smi`).
+
+So:
+- **One device per zone process is out.** Eight zones would pay
+  8 x (23 MB + 5 MB VRAM) on top of the shared libraries, which is
+  kitty's cost again.
+- **One process holds the device** and paints every zone's surface:
+  the **host**, our counterpart of today's shared widget kitty.
+- **The host loads nvidia's ICD only.** Leaving lavapipe out saves
+  ~50 MB RSS and ~33 MB PSS. A host sets `VK_LOADER_DRIVERS_DISABLE`
+  for lavapipe unless the user set a loader variable themselves, and
+  falls back to every driver when no device is found.
+
+## The shape
+
+```
+supervisor ──control socket──▶ host (one process: Wayland + Vulkan)
+     │   "a surface: output, layer, edge, margins, size,      │  a layer surface per zone / popup,
+     │    focus policy" + one end of a socketpair (SCM_RIGHTS)│  one CTUI_VK each, one VkDevice
+     ▼                                                         │
+zone process ◀───────────── the link (that socketpair) ───────┘
+  ctui app: screen sink + gfx sink + input source over the link
+```
+
+- **The host** is a ctui-wm subcommand (`ctui-wm host`). It holds one
+  Wayland connection, one VkDevice and, per zone or popup, a
+  `zwlr_layer_surface_v1` with its own swapchain and CTUI_VK. It spawns
+  nothing: every surface arrives over its control socket with the link
+  fd attached. It plays the part of today's `kitten panel
+  --start-as-hidden` host. Its requests replace kitty's: `launch
+  --type=os-panel` becomes "a surface", `resize-os-window` becomes "move
+  it", the focus flips become "its layer and focus policy", and "close"
+  stays close. The settings it takes are `ctui_wm_super_panel_settings`'
+  keys (super_zones.c:598), which already are the single source of a
+  zone's geometry.
+- **The link** is ctui work, because any ctui app could run on a host
+  this way, the built-in apps later included. It needs:
+  - **zone to host:** the screen sink's changed cells (runs of
+    `CTUI_CELL`) and the gfx sink's calls, with pixels in a memfd and
+    their sizes in the message. Also the requests a zone makes of kitty
+    today: default colours (OSC 10/11), the bar's background image
+    (`set-background-image`; under a sink, an image under the text),
+    padding, its own size (popups' `panel_set lines=`), and focus.
+  - **host to zone:** input as `CTUI_EVENT`s (keys, the pointer in
+    cells and pixels, focus in/out), and resize as rows, columns and
+    cell pixels. Cell pixels replace TIOCGWINSZ, and widgets read them
+    through `ctui_cell_px()` instead of their own ioctl (startview,
+    batview, volview, winlist, weather, layoutview).
+  - **the zone's side** has no tty: `ctui_init` gets a link mode
+    (`ctui_gfx_set_mode` + the sinks + an input source), the way
+    ctui-mus `-w` runs without `ctui_init()`.
+- **The zones become the supervisor's children.** It makes the
+  socketpair, spawns the zone with one end, and hands the other end to
+  the host with the surface's settings. A zone's restart leaves the
+  host alone. A host's restart restarts its zones, as the shared kitty's
+  death does today (re-linking them is possible later, not needed).
+- **One seam in ctui-wm** keeps both paths: the zone-side calls of
+  `kittyctl` (`set_padding`, `set_background`, `color8`, `panel_set`,
+  the focus) go through a "zone host" interface with a kitty backend
+  and a link backend. Supervisor side: per host,
+  `"renderer": "kitty" | "ctui"`, with kitty the default until the bench
+  says otherwise. The terminal zone is always kitty.
+- **Fonts.** The host paints with ctui's font: bundled JetBrains Mono
+  or `CTUI_FONT`. The kitty font's family and size come from kitty.conf,
+  as `ctui_wm_raster_kitty_font` reads them for the lock. Today's
+  `ttf.c` only covers the BMP and glyf outlines, with no fallback and
+  no colour. What the zones actually draw decides how much more is
+  needed (z4).
+
+## Steps
+
+Each step ends in its suites, `make check` and its notes. The ctui
+steps follow ctui's rules: `../ctui`, its PROGRESS.md, then the
+submodule bump here.
+
+- **z0, measured.** Done above: the device cost, the live kitties, and
+  the kitty baseline `memprobe.py bench zones widgets --headless` at
+  a3dea70 (1 / 2 / 4 / 8 zones: 65.7 / 69.9 / 79.3 / 96.1 MB total PSS;
+  widgets 69-70 MB, 0.0-0.2 % CPU). The same bench on the host is
+  z7's comparison.
+- **z1 (ctui), `src/wl`: several surfaces, layer shell.** Split
+  `CTUI_WL` into a connection (`CTUI_WL_DISPLAY`: registry, seat,
+  keyboard, pointer, outputs, the event ring) and its surfaces (an
+  xdg_toplevel as today, or a `zwlr_layer_surface_v1`). Today's
+  `ctui_wl_open()` stays as the one-window shorthand, so ctui-mus and
+  syNESthesia don't change.
+  - Bind `wl_output` with its names; the layer surface picks an output
+    by name.
+  - Vendor `wlr-layer-shell-unstable-v1.xml`: it isn't in
+    wayland-protocols, and river implements it.
+  - Keyboard and pointer enter / leave track their surface, and events
+    carry it.
+  - Layer settings: layer, anchor (edges), size, margins, exclusive
+    zone, keyboard interactivity; configure / ack / closed.
+  - Tests: what can run without a compositor (the settings to
+    requests), plus a case in a headless sway that opens two layer
+    surfaces and reads their configures.
+  - **Built (session 328, ../ctui, not committed yet):**
+    `CTUI_WL_DPY` + `CTUI_WL`, `src/wl/layer.{c,h}`, `wl_internal.h`,
+    `protocols/wlr-layer-shell-unstable-v1.xml`, and
+    tests/wl/layer_test.c (18, a headless sway on the CPU renderer;
+    clean under ASan + UBSan). ctui's suites pass;
+    `tools/compat_mus.sh` builds clean with screens identical, and
+    syNESthesia builds and passes against it. Left for z5: input routed
+    per surface, checked live with vkbd / vptr. Headless sway has no
+    input devices.
+- **z2 (ctui), the host into ctui.** ctui-mus's `src/gui/host/host.c`
+  (674 lines; only ctui.h, wl and vk) moves to `src/vk/` as several
+  surfaces over one device: instance, device and queue once, and a
+  swapchain plus CTUI_VK per surface. The ICD selection from z0 goes in
+  here. The gfx sink is process-wide (`ctui_gfx_set_sink`), so the host
+  calls each surface's CTUI_VK through its sink table, with a context of
+  its own. ctui-mus then uses ctui's host and drops its copy;
+  `tools/compat_mus.sh` checks it.
+- **z3 (ctui), the link.** The wire format, both ends (sinks + input
+  source on the client, feeding a CTUI_VK on the host), and
+  `ctui_init`'s link mode. Tests: both ends in one process over a
+  socketpair, the host side into a CTUI_VK under lavapipe as vk_test
+  does, pixel-exact against the same screen painted directly.
+- **z4 (ctui), the zones' glyphs.** Run the zones' and popups' screens
+  through the host's font and list what draws as a box (braille, block
+  elements, symbols, emoji in notifications). The fix is whatever that
+  list needs: more cmap formats, a fallback font through fontconfig in
+  the host only, maybe colour emoji. Measured, not guessed.
+- **z5 (ctui-wm), `ctui-wm host` and one zone on it.** The subcommand
+  (control socket, surfaces from the panel settings, the link), the
+  zone-host seam, and `"renderer": "ctui"` for a host's zones. The
+  supervisor spawns those zones itself. Checks:
+  - `tests/lifecycle_test.c` gains a fake host beside `kitty_fake.h`
+    (the requests logged the same way).
+  - `tests/zonerun_test.c` runs a zone over a link instead of a pty.
+  - a headless sway runs the real host.
+  - The bar, side by side, on DP-1 only (CLAUDE.md "Live panels").
+- **z6 (ctui-wm), popups on the host.** `overlay_launch` and the
+  widget, keyboard, tray, notification, OSD, switcher, shot, chooser and
+  layout-editor popups. Their `panel_set` resizing and focus (`dialog` /
+  `exclusive` / `not-allowed`) become host requests. Dismissal on focus
+  loss comes from the layer surface's keyboard leave.
+- **z7, measured and switched.** The full bench on both renderers
+  (`memprobe.py bench --log`, `compare`), then the user decides the
+  default. The kitty path stays until the ctui path has run live for a
+  while, then the widget kitty's code goes. The terminal zone's kitty
+  code stays.
+- **z8, later and optional.** The lock's `raster.c` (freetype on
+  wl_shm) onto the host's painting. The built-in apps one by one, the
+  user's call each (ctui-daw first): on the host through the link, or a
+  window of their own.
+
+## Risks and open questions
+
+- **nvidia and many swapchains.** Every surface holds a swapchain of 3
+  images. A 3840 x 40 bar is 0.6 MB an image, and popups come and go.
+  Measure VRAM at z5. If it bites, small and rarely-changing surfaces
+  could use wl_shm with the CPU reference painter (vk_test's host
+  reference) instead of a swapchain.
+- **Crash domain.** The host is one process for every panel, like
+  today's shared kitty, so nothing gets worse. The driver lives in the
+  host, never in the supervisor.
+- **Popup latency.** A popup today waits on kitty's launch. Over the
+  host it's one request, which should be faster. Measure it at z6.
+- **Focus on river.** Layer surfaces' keyboard interactivity
+  (exclusive / on-demand) through river-layer-shell is what the WM
+  already handles (plugins/river/rwm_seat.c), so it should carry over.
