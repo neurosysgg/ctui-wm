@@ -1914,6 +1914,41 @@ Estimate: a session each.
 
 ## Session log
 
+Session 328 (2026-11-10): **off kitty, planned and begun**
+(notes/kittyless.md, the user's call: stage 1 = widget zones and popups
+on surfaces of our own, the terminal zone stays kitty, a terminal of
+our own deferred, the apps one by one with ctui-daw first).
+- z0 measured. A VkDevice costs a process ~23 MB private + 5 MB VRAM on
+  nvidia, and the loader adds lavapipe (+33 MB PSS) unless it's told
+  not to. So one host process holds the device for every surface. The
+  live widget kitty is 148 MB PSS (the terminal's 113 MB stays). The
+  headless kitty baseline is 66-96 MB PSS for 1-8 zones. The first
+  "~250 + 225 MB" claim counted the terminal kitty too and was
+  corrected.
+- z1, ctui 1a1cfbf: `src/wl` with several surfaces on one connection,
+  events naming their surface, and `src/wl/layer.{c,h}` (wlr layer
+  shell, the XML vendored from kitty's copy: river's has an SPDX comment
+  wayland-scanner refuses). The commit's subject took its whole first
+  paragraph (no blank line after it); it was pushed already and left
+  as is.
+- z2, ctui 23064ab + 5cae7a9: `src/vk/present.h` (`CTUI_VK_GPU` one
+  device, `CTUI_VK_WIN` a presenter per surface) and ctui-mus's
+  `CTUI_HOST` promoted on top. ctui-mus 513ab69 uses it (make check
+  passes, compat screens identical; not pushed). UBSan found `qsort(NULL,
+  0)` in vk.c on the way.
+- z3, ctui 812cb09: `src/link/`, a ctui app drawn by another process:
+  sinks and an input source over a SOCK_SEQPACKET socket, a shared
+  memfd grid with one frame in flight, clusters by codepoints, pixels
+  in memfds, a host that never blocks. 29 checks, clean under ASan +
+  UBSan.
+- z4 measured. Live zones lack one glyph (◐); the gap is text from
+  outside (titles, notifications, tracks). The fix: a glyph hook in
+  ctui's vk, wide and non-BMP glyphs, a fontconfig + freetype provider
+  in the host. The host becomes its own binary (`ctui-host`), so Vulkan
+  and freetype stay out of every zone process.
+- tests/wl/headless.h: a headless sway for ctui's suites (the CPU
+  renderer, a short scratch runtime dir, no input devices).
+
 Session 327 (2026-11-10): **river's CPU measured; tidied after the GPU
 backend** (notes/compositor.md "Measured"; ctui's VK_DESIGN.md).
 - River at ~50 % of a core with syNESthesia at 4K 240 Hz is nvidia's
