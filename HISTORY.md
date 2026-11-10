@@ -1914,6 +1914,35 @@ Estimate: a session each.
 
 ## Session log
 
+Session 331 (2026-11-10): **off kitty: the widgets zone on the host,
+z6 begun** (notes/kittyless.md z5 "Session 331", z6).
+- grim captures ctui-host's surfaces on the live river now: every live
+  check this session is a DP-1 screenshot.
+- The widgets zone (a free one) on the host sat centred: a free zone was
+  anchored to all four edges with its size, and river centres that
+  whatever the margins. kitty does it only for a background panel
+  (stretched, exclusive -1); any other free panel is top-left at its size,
+  the margins placing it, exclusive as said (default -1). hostmsg.c now
+  mirrors glfw's layer_set_properties().
+- The user's two notes: the weather's graphs were gone (TIOCGWINSZ for
+  the cell size, which a linked zone hasn't: ctui_cell_px()), and the
+  background between the wells was black (the host's default cell; now
+  kitty's foreground / background with its 16 colours).
+- A ctui zone's widget popups and menus opened nowhere. First a kitty
+  zone of the same screen took them (a2f14a0; the clicks' grid through
+  `ctui_wm_winsize()`), then z6's first part (40d77eb): the supervisor
+  runs them on the host itself over a link (`ctui_wm_super_host_popup()`),
+  the host sizes `columns=` / `lines=` in its cells, a popup's own
+  resizes go over the link (`ctui_wm_panel_set()`'s hook) as a `set`.
+  On river an on-demand layer surface gets the keyboard only from a
+  click, kitty's popups too. Checked live: the network popup and the
+  start menu on the host, closed by a second click, a click elsewhere,
+  Esc.
+- `make check` after a SAN run leaves the plugins removed; `make test
+  T=` alone doesn't rebuild them (the viz-over-link case then fails):
+  a plain `make` first.
+- Next: the rest of z6 (the popups a screen picks), then z7.
+
 Session 330 (2026-11-10): **off kitty: the live bar fixed against
 HDMI's** (notes/kittyless.md z5).
 - The viz drew text bars: ctui's dispatch runs a widget's gfx renderer
