@@ -348,9 +348,10 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   stays kitty, a terminal of our own deferred; the apps decided one by
   one (ctui-daw first). z0 measured (a VkDevice ~23 MB private a
   process: one host, nvidia's ICD only; the live widget kitty 148 MB
-  PSS). z1 built in ../ctui (`src/wl`: several surfaces, layer shell;
-  not committed). Next: z2, ctui-mus's Vulkan host into ctui's
-  `src/vk/` as several swapchains over one device.
+  PSS). z1 (ctui 1a1cfbf: `src/wl`, several surfaces, layer shell) and
+  z2 (ctui 5cae7a9: `src/vk/present.h`, one device and a presenter per
+  surface; ctui-mus's host promoted, ctui-mus 513ab69) built. Next: z3,
+  the link (cells, images and input between a zone and the host).
 - **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
   built, every app reporting busy, and in 324 the widgets found as
   they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and

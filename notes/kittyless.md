@@ -180,6 +180,20 @@ submodule bump here.
   calls each surface's CTUI_VK through its sink table, with a context of
   its own. ctui-mus then uses ctui's host and drops its copy;
   `tools/compat_mus.sh` checks it.
+  - **Built (session 328): ctui 5cae7a9, ctui-mus 513ab69.**
+    - `src/vk/present.h`: `CTUI_VK_GPU` is the device;
+      `CTUI_VK_WIN` is a presenter per surface (`_new`, `_resize`,
+      `_present(now, &next)`).
+    - `src/vk/host.h`: the one-window `CTUI_HOST` on top, its API
+      unchanged.
+    - Lavapipe is left out with `VK_LOADER_DRIVERS_DISABLE=*lvp*` around
+      the instance's creation, unless the user chose drivers or nothing
+      else presents.
+    - tests/vk/present_test.c (17): two layer surfaces on one device in
+      a headless sway on lavapipe, with the validation layer clean.
+    - UBSan found `qsort(NULL, 0)` in vk.c on the way (23064ab).
+    - ctui-mus's `make check` passes; compat_mus.sh has its screens
+      identical.
 - **z3 (ctui), the link.** The wire format, both ends (sinks + input
   source on the client, feeding a CTUI_VK on the host), and
   `ctui_init`'s link mode. Tests: both ends in one process over a
