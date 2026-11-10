@@ -407,13 +407,27 @@ submodule bump here.
     - Tests: zonerun_test +4 (a widget popup over a link: drawn, its
       width fitted through the host, a focus-out closing it),
       hostmsg_test +3 (cells), lifecycle_test +2 (the request).
-    - Left for z6: the popups the screen picks (notifications, OSD,
-      keyboard popups, switcher, shot, tray menus centred, layout editor)
-      still go to a kitty zone (`overlay_host()` skips ctui zones), and
-      the chooser (ctui-files, another program) stays kitty's. Moving
-      them wants a rule for which screen's host (a screen without one
-      keeps kitty) -- the user's call at z7, or a `"popups"` setting.
-      Popup latency vs kitty not measured yet.
+    - Left then: the popups the screen picks, the chooser.
+  - **The rest (session 332): the popups a screen picks.** The rule: a
+    screen with a running ctui-host zone gets its popups on that host
+    (`overlay_host()` takes a ctui zone first, then a shared kitty's,
+    then any), so notifications, the OSD, the launcher, the clipboard,
+    prompts (agents), the switcher and a centred tray / session menu go
+    where the screen's zones are drawn; a screen without one keeps kitty.
+    Two stay kitty's whatever the screen (`ctui_wm_super_overlay_kitty()`):
+    the chooser (ctui-files, another program, launched as a kitty window)
+    and the screenshot popup (kitty's `set-background-opacity`, its
+    TIOCGWINSZ). Live on DP-1 (all its widget zones on the host since 331,
+    so until now its notifications fell back to HDMI's kitty): a
+    notification (CJK in it), the launcher (icons) and the clipboard
+    popup drawn by ctui-host at kitty's places, checked by screenshots.
+    Keyboard: the launcher, like kitty's on river, has it once clicked.
+    Tests: lifecycle_test +2 (the rule, kitty-only, a screen without
+    zones), zonerun_test +13 (each overlay over a link: hello, drawn, the
+    OSD's label, ended by the supervisor's word or its going).
+    Not done: the layout editor (its own `kitten panel`, super_layout.c),
+    the shot popup on the host (needs a transparent surface and its pixel
+    size from the link), popup latency vs kitty.
 - **z7, measured and switched.** The full bench on both renderers
   (`memprobe.py bench --log`, `compare`), then the user decides the
   default. The kitty path stays until the ctui path has run live for a

@@ -588,8 +588,13 @@ void ctui_wm_super_stop_running(CHILD *children, int n, HOST *hosts, int nh);
 int ctui_wm_super_focus_zone(SUPER *sv, const CHILD *c);
 int ctui_wm_super_zone_unflip(const SUPER *sv, const CHILD *c);
 
-/* super_overlay.c: windows opened in a running zone's kitty */
+/* super_overlay.c: windows opened in a running zone's kitty or on its
+ * ctui-host. The zone on screen (NULL: any; any screen's while screen has
+ * none running) an overlay goes to: a ctui-host one first, then a shared
+ * kitty's, then any */
 const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen);
+/* the same for an overlay only a kitty can hold: no ctui-host zone */
+const CHILD *ctui_wm_super_overlay_kitty(const SUPER *sv, const char *screen);
 /* where a popup placed by the zone at opens: at's kitty, or at's
  * ctui-host for a ctui zone (ctui_wm_super_host_popup()); for a terminal
  * zone (its strips would see the popup in their `ls`) another zone's on

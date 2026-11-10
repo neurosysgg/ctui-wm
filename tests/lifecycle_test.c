@@ -1052,6 +1052,16 @@ static void test_ctui(void) {
                        ctui_wm_super_popup_in(&sv, kbar) == kbar,
                    "a ctui zone's popup on its host, a kitty zone's in its "
                    "kitty");
+  /* the popups a screen picks (notifications, the OSD, ...): on the host
+   * its zones are drawn by; the ones only a kitty holds in kitty's */
+  const CHILD *oh = ctui_wm_super_overlay_host(&sv, "T-1");
+  const CHILD *ok = ctui_wm_super_overlay_kitty(&sv, "T-1");
+  CTUI_TEST_ASSERT(oh && oh->host == bar->host &&
+                       (kbar->pid > 0 ? ok == kbar : ok == NULL),
+                   "a screen's popups on its ctui-host (a kitty-only one in "
+                   "the shared kitty)");
+  CTUI_TEST_ASSERT(ctui_wm_super_overlay_host(&sv, "GONE-1") == oh,
+                   "a screen without zones: another's, the host's too");
   const char *pargs[] = {sv.self_exe, "widget-popup", "T-1/cbar/0", NULL};
   const char *ppanel[] = {"edge=none",  "layer=overlay", "margin-left=40",
                           "columns=48", "lines=14",      NULL};

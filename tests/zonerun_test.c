@@ -303,6 +303,7 @@ static void test_bar(void) {
 /* the host's end: the frames' text and size, the default colours */
 static struct {
   char row0[512];
+  char text[4096]; /* every row, a '\n' after each */
   int rows, cols, frames;
   uint32_t fg, bg;
   int defaults;
@@ -319,6 +320,17 @@ static int link_frame(void *ctx, const CTUI_SCREEN *s) {
     g_link.row0[o++] = ch >= ' ' && ch < 0x7f ? (char)ch : ch == 0 ? ' ' : '?';
   }
   g_link.row0[o] = '\0';
+  o = 0;
+  for (int r = 0; r < s->rows; r++) {
+    for (int c = 0; c < s->cols && o + 2 < sizeof g_link.text; c++) {
+      uint32_t ch = s->cells[r * s->cols + c].ch;
+      g_link.text[o++] = ch >= ' ' && ch < 0x7f ? (char)ch : ' ';
+    }
+    if (o + 2 < sizeof g_link.text) {
+      g_link.text[o++] = '\n';
+    }
+  }
+  g_link.text[o] = '\0';
   return 0;
 }
 
@@ -775,6 +787,84 @@ static void test_overlays(void) {
   }
 }
 
+/* the same overlays on ctui-host (notes/kittyless.md z6: the popups a
+ * screen picks), each over a link as the supervisor starts them there:
+ * its hello, drawn over the link (the OSD's label too), ended by the
+ * supervisor's word or its going */
+static const char *g_overlay;
+static int run_linked_overlay(const CTUI_WM_CONFIG *cfg, const char *name) {
+  close(g_host_fd);
+  ctui_wm_zone_set_link(g_link_fd);
+  return run_overlay_named(cfg, name);
+}
+static int overlay_up(void) {
+  char hello[64];
+  snprintf(hello, sizeof hello, "%s {\"hello\"", g_overlay);
+  return g_heard.s && strstr(g_heard.s, hello) && g_link.frames > 0;
+}
+static int link_volume(void) { return strstr(g_link.text, "Volume") != NULL; }
+
+static void test_link_overlays(void) {
+  CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){link_frame},
+                                .gfx = &g_gs,
+                                .set_default = link_default,
+                                .app = link_app};
+  for (size_t i = 0; i < sizeof OVERLAYS / sizeof *OVERLAYS; i++) {
+    int sp[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) != 0) {
+      CTUI_TEST_ASSERT(0, "a socketpair for %s's link", OVERLAYS[i].name);
+      return;
+    }
+    memset(&g_link, 0, sizeof g_link);
+    g_heard.len = 0;
+    g_heard.s[0] = '\0';
+    g_overlay = OVERLAYS[i].role;
+    CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
+    ctui_link_host_grid(h, 8, 50, 10, 20);
+    g_link_fd = sp[1];
+    g_host_fd = sp[0];
+    ZONE z = child_start(OVERLAYS[i].name, run_linked_overlay, OVERLAYS[i].name,
+                         50, 8);
+    close(sp[1]);
+    link_pump(NULL, h, 10000, overlay_up);
+    CTUI_TEST_ASSERT(overlay_up(),
+                     "%s on ctui-host: its hello, drawn over "
+                     "the link",
+                     OVERLAYS[i].name);
+    if (OVERLAYS[i].show) {
+      ctui_wm_hub_broadcast(g_hub, OVERLAYS[i].role, OVERLAYS[i].show);
+      link_pump(NULL, h, 5000, link_volume);
+      CTUI_TEST_ASSERT(link_volume(), "%s on ctui-host: shows it",
+                       OVERLAYS[i].name);
+    }
+    if (OVERLAYS[i].close) {
+      ctui_wm_hub_broadcast(g_hub, OVERLAYS[i].role, OVERLAYS[i].close);
+    } else {
+      ctui_wm_hub_close(g_hub);
+      g_hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, NULL);
+    }
+    int rc = -1;
+    for (int t = 0; t < 250 && rc < 0; t++) {
+      int status;
+      if (waitpid(z.pid, &status, WNOHANG) == z.pid) {
+        rc = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+      }
+      /* its pty read too: its last writes mustn't block it */
+      link_pump(NULL, h, 10, NULL);
+      drain(&z, 10);
+    }
+    CTUI_TEST_ASSERT(rc == 0, "%s on ctui-host: ends (%d)", OVERLAYS[i].name,
+                     rc);
+    if (rc < 0) {
+      zone_kill(&z, SIGKILL);
+      waitpid(z.pid, NULL, 0);
+    }
+    zone_close(&z);
+    ctui_link_host_free(h);
+    g_link_fd = -1;
+  }
+}
+
 /* the vms plugin's bar (libvirt's test driver: a running guest "test"):
  * a row per machine and the host's, a click asking the supervisor for
  * ctui-vms in a tab; without libvirt it says so */
@@ -879,6 +969,7 @@ int main(int argc, char **argv) {
   test_hangup();
   test_widget_popup();
   test_link_popup();
+  test_link_overlays();
   test_menu();
   test_overlays();
   test_vms();

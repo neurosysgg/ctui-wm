@@ -507,13 +507,16 @@ these zones itself, linked to the host by a socket of its own (ctui's
 - Text the built-in font lacks (CJK, emoji, symbols) comes from
   fontconfig, starting from kitty.conf's `font_family`. Colour emoji
   come out as outlines.
-- Popups (notifications, menus, a widget's full form) aren't opened from
-  these zones yet: they open in a kitty zone on the screen, if there is
-  one.
+- Popups run on `ctui-host` too: the ones these zones place (a widget's
+  full form, menus) and the ones a screen gets when it has such a zone
+  (notifications, the OSD, the launcher, the clipboard, prompts, the
+  window switcher, a centred tray or session menu). A screen without one
+  keeps them in its kitty. The screenshot popup and the file chooser
+  always open in a kitty (on the screen, or another screen's).
+- A popup on the host gets the keyboard on river only once clicked, as a
+  kitty popup does there; Esc then closes it.
 - On a re-exec of the supervisor these zones restart (a link can't cross
   an exec), instead of being kept as the kitty ones are.
-- `grim` doesn't capture `ctui-host`'s surfaces on a live river (nvidia);
-  it does in a headless sway or river (`tools/host_headless.sh`).
 - `ctui-host` logs to `~/.local/state/ctui-wm/ctui-host/ctui.log`; its
   socket is `$XDG_RUNTIME_DIR/ctui-wm/ctui-host.sock`.
 

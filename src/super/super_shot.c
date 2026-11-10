@@ -44,7 +44,7 @@ static void show(SUPER *sv, const CTUI_JSON *msg) {
   for (int k = 0; k < sv->known_count; k++) {
     known = known || strcmp(sv->known[k].name, output) == 0;
   }
-  const CHILD *host = known ? ctui_wm_super_overlay_host(sv, output) : NULL;
+  const CHILD *host = known ? ctui_wm_super_overlay_kitty(sv, output) : NULL;
   if (!*file || !host) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - screenshot: nowhere to show %s\n",
               file);

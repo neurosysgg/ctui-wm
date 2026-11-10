@@ -54,7 +54,7 @@ static int chooser_start(CTUI_WM_CHOOSER *ch, CTUI_WM_CHOOSER_REQ *q,
                          void *userdata) {
   (void)ch;
   SUPER *sv = userdata;
-  const CHILD *host = ctui_wm_super_overlay_host(sv, sv->cfg->launcher.screen);
+  const CHILD *host = ctui_wm_super_overlay_kitty(sv, sv->cfg->launcher.screen);
   if (!host) {
     ctui_log(E_WRN, "[CTUI_WM:FILES] - no running zone to show a chooser "
                     "in\n");

@@ -6,33 +6,45 @@
 
 #include <math.h>
 
-/* a running zone on screen (NULL = any), whose kitty will host an overlay
- * (the notification popup, the OSD). A shared zone if there is one: its
- * kitty is already the one many surfaces live in, and a terminal zone's
- * strips would see the overlay in their `ls` */
-static const CHILD *overlay_host(const SUPER *sv, const char *screen) {
-  const CHILD *any = NULL;
+/* a running zone on screen (NULL = any) to host an overlay (the
+ * notification popup, the OSD): a ctui-host zone first -- the screen's
+ * popups go where its zones are drawn (notes/kittyless.md z6) -- unless
+ * kitty_only (a popup that needs kitty: the chooser is another program,
+ * the screenshot's panel kitty's opacity); then a shared zone, whose
+ * kitty is already the one many surfaces live in (a terminal zone's
+ * strips would see the overlay in their `ls`); then any */
+static const CHILD *overlay_host(const SUPER *sv, const char *screen,
+                                 int kitty_only) {
+  const CHILD *shared = NULL, *any = NULL;
   for (int i = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
-    /* a ctui-host zone has no kitty to open a popup in (notes/
-     * kittyless.md z6) */
     int ctui = c->host >= 0 && sv->hosts[c->host].ctui;
-    if (c->pid > 0 && !c->parked && !ctui &&
-        (!screen || strcmp(c->screen, screen) == 0)) {
-      if (c->host >= 0) {
+    if (c->pid <= 0 || c->parked || (screen && strcmp(c->screen, screen))) {
+      continue;
+    }
+    if (ctui) {
+      if (!kitty_only) {
         return c;
       }
+    } else if (c->host >= 0) {
+      shared = shared ? shared : c;
+    } else {
       any = any ? any : c;
     }
   }
-  return any;
+  return shared ? shared : any;
 }
 
 /* overlay_host(), or any screen's while screen has none running (its
  * monitor unplugged): a popup elsewhere beats none */
 const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen) {
-  const CHILD *c = overlay_host(sv, screen);
-  return c || !screen ? c : overlay_host(sv, NULL);
+  const CHILD *c = overlay_host(sv, screen, 0);
+  return c || !screen ? c : overlay_host(sv, NULL, 0);
+}
+
+const CHILD *ctui_wm_super_overlay_kitty(const SUPER *sv, const char *screen) {
+  const CHILD *c = overlay_host(sv, screen, 1);
+  return c || !screen ? c : overlay_host(sv, NULL, 1);
 }
 
 const CHILD *ctui_wm_super_popup_in(const SUPER *sv, const CHILD *at) {
