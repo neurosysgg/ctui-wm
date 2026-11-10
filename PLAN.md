@@ -370,9 +370,16 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   host zone opened in a kitty zone meanwhile (`ctui_wm_winsize()`).
   z6 begun the same session: the popups a ctui zone places (widget
   popups, menus) run on ctui-host, the supervisor's own children over a
-  link. Next: the rest of z6 (the popups a screen picks: notifications,
-  OSD, keyboard popups, switcher, ...: a rule for which go to a host),
-  then z7.
+  link. Session 332: z6 finished (a screen with a host zone gets its
+  popups there; the chooser and the screenshot popup stay kitty's), z7
+  measured (headless 8 zones: 57 vs 94 MB PSS, 52 vs 19 MB VRAM; host
+  popups one frame later), the fractional scale fixed (ctui d300c4c,
+  251c8df) and HDMI-A-1's bars rehearsed headless at 1.5; DP-1's dock on
+  the host live. Next: HDMI's topbar and dock onto the host with the user
+  (its backdrop stays kitty's); the default renderer (the user's call);
+  optional: the host's VRAM (2 images need an acquire timeout first;
+  painting into the swapchain image), its extra popup frame, the shot
+  popup and the layout editor (need a see-through surface).
 - **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
   built, every app reporting busy, and in 324 the widgets found as
   they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and

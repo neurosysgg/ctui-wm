@@ -1914,6 +1914,42 @@ Estimate: a session each.
 
 ## Session log
 
+Session 332 (2026-11-11, the user asleep: "as much of the Vulkan work as
+you can, preferably on DP-1; we'll swap HDMI over tomorrow"): **off
+kitty: z6 finished, z7 measured, HDMI rehearsed** (notes/kittyless.md
+z6 "The rest", z7 "Measured", "HDMI-A-1 rehearsed").
+- z6 (636bacf): a screen with a ctui-host zone gets its popups there
+  (notifications, OSD, launcher, clipboard, prompts, switcher, a centred
+  menu); the chooser and the screenshot popup stay kitty's
+  (`ctui_wm_super_overlay_kitty()`). Found on the way: DP-1's
+  notifications had been going to HDMI's kitty since 331 (no kitty zone
+  left on DP-1). Live: a notification, the launcher and the clipboard
+  popup drawn by the host. zonerun_test's new link cases hung under ASan
+  only: the child blocked writing its unread pty at exit (the wait loop
+  drains it now).
+- z7 (e25e53e): `memprobe.py bench --renderer ctui`; nvidia-smi's `C+G`
+  rows (the host, river) were never counted. Headless, 8 zones: 57 vs
+  94 MB PSS, but 52 vs 19 MB VRAM (3 swapchain images + the painter's
+  surface buffer each); the host flat at 50-52 MB. Popups on the host
+  are one frame later than kitty's (45 / 61 ms vs 28 / 45, first pixels
+  / drawn); MAILBOX made no difference. The default renderer is the
+  user's call.
+- HDMI-A-1 runs at 1.5: the host's cell was 14 px to kitty's 13 (ctui
+  d300c4c: the advance rounded, kitty's cells measured at four scales)
+  and popups ~2 cells too wide (251c8df: a cell per output in device px
+  with its scale). The user's HDMI bars headless at 3840x2160 / 1.5:
+  0.055 % of the pixels differ from kitty's, a clicked popup at kitty's
+  place and size. `tools/host_headless.sh` takes `SCALE=` / `RENDERER=`.
+- DP-1's dock is on the host now (live config; backup
+  `config.json.bak-2026-11-11-dock`): its tasks match kitty's.
+- A mistake: a scratch latency script went to strace "the" ctui-host by
+  name and picked the live one; ptrace scope refused, nothing touched.
+  Scratch tools pick processes by their own socket or pid, never by name.
+- Next: HDMI's topbar and dock to `"renderer": "ctui"` with the user
+  (and its backdrop stays kitty's); then the default renderer, the host's
+  VRAM (fewer images / painting into the swapchain image) and its extra
+  frame if wanted.
+
 Session 331 (2026-11-10): **off kitty: the widgets zone on the host,
 z6 begun** (notes/kittyless.md z5 "Session 331", z6).
 - grim captures ctui-host's surfaces on the live river now: every live
