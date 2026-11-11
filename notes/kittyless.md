@@ -532,7 +532,39 @@ submodule bump here.
     63-64 MB -- up from z7's 50-52 at 636bacf, at HEAD as well, so
     not this change; not chased yet). Painting straight into the
     swapchain image (dropping the painter's surface-sized buffer, 11 MB
-    for that zone) is the next step down, not taken.
+    for that zone) is the next step down (taken in session 335, below).
+  - **The PSS "regression" was the boot, not the code (session 335).**
+    636bacf (z7's own build, in a worktree) measures 58-60 MB today, the
+    same as HEAD; and kitty went up alike (1 zone 64.9 -> 74.2, 8 zones
+    93.8 -> 105.0 MB total PSS). What moved is the nvidia libraries'
+    clean pages: ctui-host's smaps, 62.7 MB PSS = 30 MB private dirty +
+    ~32 MB of shared clean pages (libnvidia-gpucomp 72.8 MB shared -> 17
+    MB of its PSS, glcore 11, eglcore 6), and that share depends on how
+    many processes map them (6 after this boot's fresh start; z7 ran on
+    a 5-day boot with more GPU clients). So the bench now gives USS too
+    (`total USS`, the private pages), steady across boots. HEAD,
+    headless, kitty / ctui: 1 / 2 / 4 / 8 zones 51.1 / 55.1 / 64.4 / 81.4
+    vs 31.8 / 32.1 / 33.0 / 36.2 MB USS; the big widgets zone 52.7-55.2 vs
+    34.0-34.4. The live host (both screens' bars, the dock, the widgets
+    zone; 2 h up): 77.3 MB PSS, 37.0 MB private dirty, 17 MB private
+    clean (driver pages nobody else touched).
+  - **Painted straight into the swapchain images (session 335).** The
+    painter's surface-sized storage buffer is gone where the driver allows
+    storage swapchain images (nvidia on Wayland does: `STORAGE_BIT` in
+    the surface's usage, BGRA8 with storage, the feature
+    `shaderStorageImageWriteWithoutFormat`): ctui's `cells.comp` built a
+    second time with `-DDIRECT` stores into the image, each image painted
+    with this frame's tiles and the ones it's behind on (ctui
+    `ctui_vk_set_direct()` / `ctui_vk_record_image()`; `CTUI_VK_DIRECT=0`
+    the copy as before; the Makefile builds `cells_direct.spv.h` for
+    ctui-host). Headless bench, HEAD's build, direct / copy VRAM: 1 / 2 /
+    4 / 8 zones 14 / 17 / 24 / 37 vs 15 / 19 / 27 / 44 MB, the big
+    widgets zone 36 vs 47 (kitty: 28); PSS and USS the same (63.0 / 32.2
+    MB at 1 zone; the very first run after the shader changed read 109 /
+    78 MB once -- nvidia compiling it into its cache, not seen again).
+    The fullscreen-cover test (a headless sway at 1.5, bar + dock, a
+    fullscreen kitty over them, the launcher popup meanwhile) passes:
+    clocks current when uncovered, nothing held, 0 validation warnings.
 - **z8, later and optional.** The lock's `raster.c` (freetype on
   wl_shm) onto the host's painting. The built-in apps one by one, the
   user's call each (ctui-daw first): on the host through the link, or a

@@ -360,7 +360,8 @@ HOST_GEN_C = $(patsubst %,gen/%-protocol.c,$(HOST_NAMES)) \
 	gen/tablet-v2-protocol.c
 HOST_OBJ = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(HOST_CTUI_SRC))
 HOST_GEN = $(B)/host-gen
-HOST_SPV = $(HOST_GEN)/vk/shaders/cells.spv.h
+HOST_SPV = $(HOST_GEN)/vk/shaders/cells.spv.h \
+	$(HOST_GEN)/vk/shaders/cells_direct.spv.h
 HOST_FONT = $(HOST_GEN)/vk/fonts/JetBrainsMono-Regular.ttf.h
 APP_EXTRA_host = src/base/hostmsg.c plugins/lock/raster.c $(HOST_GEN_C)
 APP_OBJ_host = $(HOST_OBJ)
@@ -372,9 +373,13 @@ $(HOST_OBJ): $(HOST_GEN_H) $(HOST_SPV) $(HOST_FONT) \
 	gen/xdg-shell-client-protocol.h gen/fractional-scale-v1-client-protocol.h \
 	gen/viewporter-client-protocol.h gen/cursor-shape-v1-client-protocol.h \
 	gen/tablet-v2-client-protocol.h
-$(HOST_SPV): $(CTUI_DIR)/src/vk/shaders/cells.comp
+$(HOST_GEN)/vk/shaders/cells.spv.h: $(CTUI_DIR)/src/vk/shaders/cells.comp
 	@mkdir -p $(@D)
 	glslc --target-env=vulkan1.0 -O -mfmt=c -o $@ $<
+# the painter into the swapchain's images (ctui's vk.h ctui_vk_set_direct())
+$(HOST_GEN)/vk/shaders/cells_direct.spv.h: $(CTUI_DIR)/src/vk/shaders/cells.comp
+	@mkdir -p $(@D)
+	glslc --target-env=vulkan1.0 -O -mfmt=c -DDIRECT -o $@ $<
 $(HOST_FONT): $(CTUI_DIR)/src/vk/fonts/JetBrainsMono-Regular.ttf
 	@mkdir -p $(@D)
 	xxd -i -n ctui_vk_font_ttf $< | sed 's/^unsigned/static const unsigned/' > $@

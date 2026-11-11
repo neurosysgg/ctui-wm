@@ -26,7 +26,9 @@ a time:
               the kitten beside each kitty is kitty's own helper)
 
 Numbers are PSS (smaps_rollup: shared pages split between their users),
-summed per role over the supervisor's process tree, plus kitty's VRAM
+summed per role over the supervisor's process tree, plus their USS (private
+pages: steadier across boots -- a GPU library's clean pages split between
+however many processes map it move PSS by 10 MB; session 335), kitty's VRAM
 (nvidia-smi, or DRM fdinfo on other drivers). --log appends one JSON line
 per step, tagged with the git commit, so phases can be compared with
 `show`. Run it from a checkout with ./ctui-wm built; it refuses to start
@@ -179,7 +181,7 @@ def measure(root):
         p = ps.get(pid)
         if not p:
             continue
-        r = out.setdefault(role(p), dict(n=0, pss=0, rss=0, status_rss=0, cpu=0.0, vram=0))
+        r = out.setdefault(role(p), dict(n=0, pss=0, uss=0, rss=0, status_rss=0, cpu=0.0, vram=0))
         r['n'] += 1
         r['cpu'] += p['cpu']
         try:
@@ -187,6 +189,8 @@ def measure(root):
                 k, _, v = line.partition(':')
                 if k in ('Pss', 'Rss'):
                     r[k.lower()] += int(v.split()[0])
+                elif k in ('Private_Clean', 'Private_Dirty'):
+                    r['uss'] += int(v.split()[0])
         except OSError:
             pass
         try:  # readable for a non-dumpable process too (smaps isn't)
@@ -203,7 +207,7 @@ def measure(root):
 
 def header():
     return (f"{'step':>14} | " + ' | '.join(f'{r:>13}' for r in ROLES) +
-            ' |  VRAM | total PSS | notes')
+            ' |  VRAM | total PSS | total USS | notes')
 
 
 def row(step, roles, notes=''):
@@ -211,7 +215,9 @@ def row(step, roles, notes=''):
              else ' ' * 13 for r in ROLES]
     vram = sum(r['vram'] for r in roles.values()) / 1024
     total = sum(r['pss'] for r in roles.values()) / 1024
-    return f"{step:>14} | " + ' | '.join(cells) + f' | {vram:4.0f}M | {total:8.1f}M | {notes}'
+    uss = sum(r.get('uss', 0) for r in roles.values()) / 1024
+    return (f"{step:>14} | " + ' | '.join(cells) +
+            f' | {vram:4.0f}M | {total:8.1f}M | {uss:8.1f}M | {notes}')
 
 # --- driving a supervisor ----------------------------------------------
 
