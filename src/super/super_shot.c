@@ -44,7 +44,9 @@ static void show(SUPER *sv, const CTUI_JSON *msg) {
   for (int k = 0; k < sv->known_count; k++) {
     known = known || strcmp(sv->known[k].name, output) == 0;
   }
-  const CHILD *host = known ? ctui_wm_super_overlay_kitty(sv, output) : NULL;
+  /* on the screen's ctui-host when it has one (drawn see-through there,
+   * notes/kittyless.md z6b), else a kitty's */
+  const CHILD *host = known ? ctui_wm_super_overlay_host(sv, output) : NULL;
   if (!*file || !host) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - screenshot: nowhere to show %s\n",
               file);
@@ -66,7 +68,13 @@ static void show(SUPER *sv, const CTUI_JSON *msg) {
                          top,
                          cols,
                          lines,
+                         NULL,
                          NULL};
+  /* clear from its first frame on the host (in a kitty the popup makes
+   * its window so itself; kitten panel has no such setting) */
+  if (host->host >= 0 && sv->hosts[host->host].ctui) {
+    panel[8] = "opacity=0";
+  }
   ctui_wm_super_overlay_launch_target(sv, host, "shot-popup", file, "dialog",
                                       panel);
 }

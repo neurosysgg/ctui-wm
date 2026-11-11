@@ -16,6 +16,28 @@ void ctui_wm_hostset_init(CTUI_WM_HOSTSET *s) {
   s->layer = 1;
   s->focus = 2;
   s->excl = -1; /* kitten panel's --exclusive-zone default */
+  s->alpha = 255;
+}
+
+/* "0", "1", "0.55", "1.000": 0 to 1, up to 3 decimals, into 0 .. 255
+ * rounded (no strtod: its locale) */
+static int opacity(const char *v, int *alpha) {
+  if ((v[0] != '0' && v[0] != '1') || (v[1] && v[1] != '.') ||
+      (v[1] == '.' && !v[2])) {
+    return -1;
+  }
+  int milli = (v[0] - '0') * 1000, scale = 100;
+  for (const char *p = v[1] ? v + 2 : v + 1; *p; p++, scale /= 10) {
+    if (*p < '0' || *p > '9' || scale == 0) {
+      return -1;
+    }
+    milli += (*p - '0') * scale;
+  }
+  if (milli > 1000) {
+    return -1;
+  }
+  *alpha = (milli * 255 + 500) / 1000;
+  return 0;
 }
 
 static int word_of(const char *v, const char *const *words, int n) {
@@ -128,6 +150,9 @@ static int apply(CTUI_WM_HOSTSET *s, const char *key, const char *v) {
   }
   if (strcmp(key, "padding") == 0) {
     return padding(v, s->pad);
+  }
+  if (strcmp(key, "opacity") == 0) {
+    return opacity(v, &s->alpha);
   }
   return -1;
 }

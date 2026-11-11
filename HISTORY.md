@@ -1914,6 +1914,38 @@ Estimate: a session each.
 
 ## Session log
 
+Session 336 (2026-11-11): **off kitty, z6b: see-through surfaces on the
+host, the layout editor and the screenshot popup moved there**
+(notes/kittyless.md z6b "Built").
+- No "main loop stuck" in the journal.
+- ctui b2253d6: alpha through the painter as premultiplied RGBA
+  (`ctui_vk_set_opacity()`: kitty's background_opacity, only the default
+  background), bit-identical at 255; the swapchain's composite alpha
+  PRE_MULTIPLIED below 255, picked whenever one is due; the image arena
+  made smaller once the live images hold under a quarter of it. ctui
+  4e7275a: `ctui_look_png_load_max()` (the reader's limits were an
+  icon's: a 4K capture is 8.3 M px).
+- hostmsg's `opacity=F` (kitty's fraction); ctui-host applies it at a
+  surface's make and set. The layout editor on the screen's host at
+  0.55 (super_layout.c `host_editor()`), the kitten panel kept for a
+  screen without one. The shot popup on the host: its images through the
+  graphics sink (`display_px()`: the capture once, the frame per size),
+  its cell from `ctui_cell_px()`, clear from its first frame (the
+  supervisor asks `opacity=0`). Only the file chooser stays kitty's.
+- Found by the headless shots: the editor's first swapchain came out
+  opaque (the host sets the opacity after making the presenter) and sway
+  then culled the bar under it -- present.c now picks the alpha whenever
+  a swapchain is due (present_test's case fails on the old logic).
+- Checked headless against kitty (scratch scripts: a bar, `ctui-wm
+  layout edit` / `ctui-wm screenshot` with a scripted selection, grim):
+  the editor's background 22 x 0.55 = 12 as kitty's, the bar seen
+  through; the shot popup's frame and capture pixel-identical at scale 1
+  and 1.5 -- the only differences glyph edges.
+- Gates: make check (SAN, TSAN, plain: 120 suites, 6248 assertions;
+  lint clean after formatting), host fuzzed 3 min (1342 inputs, no
+  crash), every corpus replayed clean, compat_mus identical; ctui's 39
+  suites, png_test / vk_test under ASan + UBSan.
+
 Session 335 (2026-11-11): **off kitty: the PSS "regression" explained,
 painting into the swapchain images, popups drawn a frame sooner, the
 see-through study** (notes/kittyless.md z7 "The PSS regression was the

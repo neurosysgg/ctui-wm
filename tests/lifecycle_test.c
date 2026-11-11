@@ -1092,6 +1092,36 @@ static void test_ctui(void) {
                    "class as its namespace, its panel settings, its link");
   free(r);
 
+  /* the layout editor on the screen's host: over the whole output,
+   * see-through as kitty's 0.55 panel (z6b) */
+  char jerr[128];
+  CTUI_JSON *edit = ctui_json_parse("{\"action\":\"edit\"}", jerr, sizeof jerr);
+  ctui_wm_super_layout_command(&sv, -1, edit);
+  ctui_json_free(edit);
+  const char *const editor[] = {"surface T-1/~layout-editor.",
+                                "namespace=ctui-wm-layout|",
+                                "output-name=T-1|",
+                                "layer=overlay|",
+                                "columns=1920px|",
+                                "lines=1080px|",
+                                "focus-policy=exclusive|",
+                                "opacity=0.55|",
+                                " fd=1",
+                                NULL};
+  r = NULL;
+  for (int i = 0; i < 200; i++) {
+    free(r);
+    r = requests_in(hostdir);
+    if (asked(r, editor)) {
+      break;
+    }
+    sleep_ms(10);
+  }
+  CTUI_TEST_ASSERT(asked(r, editor),
+                   "the layout editor on the host: the output's size, the "
+                   "keyboard, see-through");
+  free(r);
+
   /* a host that stops taking connections (stuck on a surface: session
    * 334's watchdog kill) mustn't hang the supervisor: past its backlog
    * the asks fail at once, and none of them waits */

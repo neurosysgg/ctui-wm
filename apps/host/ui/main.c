@@ -361,6 +361,7 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
       ctui_vk_set_default(vk, h->pal[CTUI_WM_HOSTCTL_FG],
                           h->pal[CTUI_WM_HOSTCTL_BG]);
     }
+    ctui_vk_set_opacity(vk, (unsigned)s->alpha);
     if (surf_pad(sf, s, &rows, &cols) != 0) {
       snprintf(err, sizeof err, "no painter at its padding");
       ctui_vk_win_free(sf->win);
@@ -414,6 +415,9 @@ static int surf_set(void *ctx, void *p, const CTUI_WM_HOSTSET *s) {
   }
   CTUI_WL_LAYER l;
   layer_of(sf->host, s, &l);
+  /* see-through or not: repainted, the swapchain made again at the next
+   * present when it crosses opaque */
+  ctui_vk_set_opacity(ctui_vk_win_vk(sf->win), (unsigned)s->alpha);
   int rows = 0, cols = 0;
   int had = memcmp(sf->pad, s->pad, sizeof sf->pad) != 0;
   if (had &&

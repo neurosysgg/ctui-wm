@@ -10,7 +10,7 @@
  * notification popup, the OSD): a ctui-host zone first -- the screen's
  * popups go where its zones are drawn (notes/kittyless.md z6) -- unless
  * kitty_only (a popup that needs kitty: the chooser is another program,
- * the screenshot's panel kitty's opacity); then a shared zone, whose
+ * a terminal app of its own); then a shared zone, whose
  * kitty is already the one many surfaces live in (a terminal zone's
  * strips would see the overlay in their `ls`); then any */
 static const CHILD *overlay_host(const SUPER *sv, const char *screen,

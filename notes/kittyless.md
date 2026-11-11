@@ -586,8 +586,8 @@ submodule bump here.
     its first frame (a 1 ms timer; zonerun_test types into it). After:
     kitty 30.5 / 63.5, the host 47 / 47 -- the finished popup a frame
     before kitty's (kitty shows an empty window a frame earlier still).
-- **z6b, see-through surfaces (a study, session 335; nothing built, the
-  user's call to go ahead).** What's left on kitty of the popups: the
+- **z6b, see-through surfaces (the study in session 335, built in 336:
+  steps 1-4, below the study).** What's left on kitty of the popups: the
   screenshot popup and the layout editor, both seen through.
   - **What they use kitty for.** The layout editor is a `kitten panel`
     of its own over the whole output (super_layout.c `open_editors()`)
@@ -657,6 +657,33 @@ submodule bump here.
     the frame's pixel offsets through `display_px` versus shotview's own
     placements (screenshots in a kitty before and after; a -kitty
     screens script for the popup would make that repeatable).
+  - **Built (session 336).** Step 1 in ctui (b2253d6): cells.comp
+    carries alpha as premultiplied RGBA -- the base premultiplied once,
+    the colours' sums unchanged (premultiplied "over" is the same
+    formula), `over_a()` for the alpha; at 255 bit-identical (vk_test's
+    hashes). `ctui_vk_set_opacity()`, the CPU reference, vk_test on a
+    half-clear and a clear surface (buffer and RGBA / BGRA images),
+    present.c's composite alpha picked whenever a swapchain is due. That
+    last one was found by the headless shot: the host sets the opacity
+    after making the presenter, so the editor's first swapchain came out
+    opaque and sway culled the bar under it -- fixed, and present_test
+    has the case. The arena shrinking (vk_test: 8 MB -> 1 MB after a
+    1024² image goes; a popup's painter goes whole anyway, so this is for
+    long-lived surfaces). Step 2: `opacity=F` in hostmsg (kitty's
+    fraction, to 3 decimals, hand-parsed), applied at a surface's make and
+    set. Step 3: `host_editor()` in super_layout.c -- the editor on the
+    screen's ctui-host at 0.55, the kitten panel kept for a screen
+    without one (lifecycle_test). Step 4: shotview's images through the
+    graphics sink on the host (`display_px()` for the capture, sent once,
+    and the frame's pieces, sent per size; kitty keeps its own commands:
+    `display_px()` is sink-only), its cell from `ctui_cell_px()`,
+    `opacity=0` asked by the supervisor up front and by the popup over
+    the link; the capture decoded with ctui's new
+    `ctui_look_png_load_max()` (4e7275a: the reader's limits were an
+    icon's, 2048² and 16 MB). Checked headless against kitty: the editor's
+    background and the bar through it match (322 px of 838k differ, glyph
+    edges); the shot popup's frame and capture pixel-identical at scale 1
+    and 1.5 (the differences are the toolbar's and the bar's glyphs).
 - **z8, later and optional.** The lock's `raster.c` (freetype on
   wl_shm) onto the host's painting. The built-in apps one by one, the
   user's call each (ctui-daw first): on the host through the link, or a

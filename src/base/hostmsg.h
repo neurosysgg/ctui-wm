@@ -21,10 +21,12 @@
  * exclusive-zone), "namespace", the layer surface's (an os-panel's
  * --os-window-class), and "padding=T,R,B,L": the inset round the cells
  * in logical px (kitty's window padding, which a kitty zone sets
- * itself). An unknown key, a value out of range or a line past
- * CTUI_WM_HOSTMSG_MAX refuses the whole message. The host never
- * answers: a surface it can't make closes the link, so the zone exits
- * and comes back with its backoff. */
+ * itself), "opacity=F": the default background's, 0 to 1 as kitty's
+ * background_opacity (up to 3 decimals; 1, opaque, until said). An
+ * unknown key, a value out of range or a line past CTUI_WM_HOSTMSG_MAX
+ * refuses the whole message. The host never answers: a surface it can't
+ * make closes the link, so the zone exits and comes back with its
+ * backoff. */
 
 #define CTUI_WM_HOSTMSG_MAX 4096
 #define CTUI_WM_HOSTMSG_NAME 160
@@ -48,6 +50,7 @@ typedef struct {
   int override_excl;              /* override-exclusive-zone=yes */
   int excl;                       /* exclusive-zone (-1 unless said) */
   int pad[4]; /* padding: top, right, bottom, left, logical px */
+  int alpha;  /* opacity as 0 .. 255 (255 opaque) */
 } CTUI_WM_HOSTSET;
 
 /* the settings as a layer surface takes them (src/wl/layer.h's values) */

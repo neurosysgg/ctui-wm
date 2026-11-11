@@ -144,6 +144,23 @@ static void test_build_parse(void) {
                        s.pad[3] == 10 && s.columns == 900,
                    "padding: top, right, bottom, left in px, on top of the "
                    "rest");
+  /* kitty's background_opacity, as a fraction */
+  int was = s.alpha;
+  int a[5] = {0};
+  const char *const ops[] = {"set DP-1/w\nopacity=0.55",
+                             "set DP-1/w\nopacity=0", "set DP-1/w\nopacity=1",
+                             "set DP-1/w\nopacity=0.5",
+                             "set DP-1/w\nopacity=1.000"};
+  rc = 0;
+  for (int i = 0; i < 5; i++) {
+    rc |= parse(ops[i], &op, name, &s);
+    a[i] = s.alpha;
+  }
+  CTUI_TEST_ASSERT(was == 255 && rc == 0 && a[0] == 140 && a[1] == 0 &&
+                       a[2] == 255 && a[3] == 128 && a[4] == 255,
+                   "opacity: opaque until said, then kitty's fraction as "
+                   "alpha (%d %d %d %d %d)",
+                   a[0], a[1], a[2], a[3], a[4]);
 }
 
 static void test_refused(void) {
@@ -167,6 +184,15 @@ static void test_refused(void) {
       "surface DP-1/bar\npadding=1,-2,3,4",
       "surface DP-1/bar\npadding=1,2,,4",
       "surface DP-1/bar\npadding=1,2,3,4097",
+      "surface DP-1/bar\nopacity=",
+      "surface DP-1/bar\nopacity=1.5",
+      "surface DP-1/bar\nopacity=2",
+      "surface DP-1/bar\nopacity=-0.5",
+      "surface DP-1/bar\nopacity=0.",
+      "surface DP-1/bar\nopacity=.5",
+      "surface DP-1/bar\nopacity=0.5555",
+      "surface DP-1/bar\nopacity=0,5",
+      "surface DP-1/bar\nopacity=55%",
   };
   CTUI_WM_HOSTSET s;
   ctui_wm_hostset_init(&s);

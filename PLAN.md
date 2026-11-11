@@ -341,16 +341,16 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session (the user's call, session 335): see-through surfaces on
-the host** -- notes/kittyless.md z6b's steps 1-4 (alpha in the painter
-and the arena shrinking, an `opacity` host setting, the layout editor
-and the shot popup on the host). Then the off-kitty follow-ups (session
-335: the PSS "regression" was the boot's shared driver pages; painting
-into the swapchain images live; host popups drawn a frame before
-kitty's now): the shot popup and the layout editor on the host (a see-through
-surface), then z8 (the lock, the apps one by one, ctui-daw first). First
-thing either way: `journalctl --user -u ctui-wm | grep "main loop stuck"`
--- the stall reporter's word on any watchdog restart since.
+**Next session: the user's call.** Off kitty, what's left is z8
+(notes/kittyless.md: the lock's raster.c onto the host's painting, the
+built-in apps one by one, ctui-daw first) and the default renderer
+(kitty until everything's verified on the host: the user's call). Session
+336 built z6b -- see-through surfaces on the host, the layout editor and
+the shot popup moved there -- checked headless against kitty; the user
+hasn't seen them live yet (`super+shift+l`, `super+shift+s` on a screen
+with a host zone). First thing either way: `journalctl --user -u ctui-wm
+| grep "main loop stuck"` -- the stall reporter's word on any watchdog
+restart since.
 
 - **Off kitty: zones and popups on surfaces of our own** (session 328;
   notes/kittyless.md, the user's call): stage 1 = widget zones and
@@ -397,8 +397,11 @@ thing either way: `journalctl --user -u ctui-wm | grep "main loop stuck"`
   into the watchdog now and then (19:00, 19:26; cause unknown): the
   stall reporter (`super_stall.c`, live) names it in the journal next
   time (`journalctl --user -u ctui-wm | grep "main loop stuck"`); fix
-  what it names first. Optional: the shot popup and the
-  layout editor (need a see-through surface).
+  what it names first. Session 336: z6b built -- the painter's
+  see-through default background (ctui b2253d6), `opacity=` in the
+  host's settings, the layout editor and the shot popup on the host (the
+  capture through ctui's new `ctui_look_png_load_max()`, 4e7275a); only
+  the file chooser stays kitty's.
 - **WireGuard tunnels in the vpn widget** (session 333; notes/vpn.md
   "WireGuard tunnels of one's own"): built -- NM's wireguard
   connections imported from wg-quick `.conf`s (`ctui-wm vpn import`, the

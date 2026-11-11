@@ -510,9 +510,14 @@ these zones itself, linked to the host by a socket of its own (ctui's
 - Popups run on `ctui-host` too: the ones these zones place (a widget's
   full form, menus) and the ones a screen gets when it has such a zone
   (notifications, the OSD, the launcher, the clipboard, prompts, the
-  window switcher, a centred tray or session menu). A screen without one
-  keeps them in its kitty. The screenshot popup and the file chooser
-  always open in a kitty (on the screen, or another screen's).
+  window switcher, a centred tray or session menu, the screenshot popup,
+  the layout editor). A screen without one keeps them in its kitty. The
+  file chooser always opens in a kitty (on the screen, or another
+  screen's): it's another program.
+- See-through surfaces are drawn as kitty draws `background_opacity`:
+  only the default background is see-through, text, coloured cells and
+  pictures stay opaque. The layout editor is at kitty's 0.55, the
+  screenshot popup clear.
 - A popup on the host gets the keyboard on river only once clicked, as a
   kitty popup does there; Esc then closes it.
 - On a re-exec of the supervisor these zones restart (a link can't cross

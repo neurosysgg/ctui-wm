@@ -135,9 +135,45 @@ static void close_editors(SUPER *sv) {
   }
 }
 
-/* one editor per screen: a see-through `kitten panel` of its own over the
- * whole output (a shared kitty's opacity is all its windows'), for as long
- * as the editing lasts */
+/* the editor on the screen's ctui-host (notes/kittyless.md z6b): a
+ * see-through surface over the whole output, its default background at
+ * kitty's 0.55. 1 when it started; 0 when the screen has no ctui-host
+ * zone running */
+static int host_editor(SUPER *sv, const CHILD *c, const char *cfg) {
+  const CHILD *at = ctui_wm_super_overlay_host(sv, c->screen);
+  if (!at || strcmp(at->screen, c->screen) != 0 || at->host < 0 ||
+      !sv->hosts[at->host].ctui) {
+    return 0;
+  }
+  char out[96], cols[32], lines[32];
+  snprintf(out, sizeof out, "output-name=%s", c->screen);
+  snprintf(cols, sizeof cols, "columns=%dpx", c->out_w);
+  snprintf(lines, sizeof lines, "lines=%dpx", c->out_h);
+  const char *const panel[] = {out,
+                               "layer=overlay",
+                               "edge=none",
+                               "margin-left=0",
+                               "margin-top=0",
+                               cols,
+                               lines,
+                               "focus-policy=exclusive",
+                               "opacity=0.55",
+                               NULL};
+  const char *args[8] = {sv->self_exe, "layout-editor", cfg};
+  int n = 3;
+  if (sv->verbosity & E_INF) {
+    args[n++] = "-v";
+  }
+  args[n++] = c->screen;
+  args[n] = NULL;
+  char dir[4096 + 16];
+  snprintf(dir, sizeof dir, "%s/layout", sv->state_dir);
+  return ctui_wm_super_host_popup(sv, at, args, dir, "ctui-wm-layout", panel);
+}
+
+/* one editor per screen: on its ctui-host, else a see-through `kitten
+ * panel` of its own over the whole output (a shared kitty's opacity is
+ * all its windows'), for as long as the editing lasts */
 static void open_editors(SUPER *sv) {
   const CHILD *screens[16];
   int n = layout_screens(sv, screens, 16);
@@ -151,6 +187,11 @@ static void open_editors(SUPER *sv) {
     snprintf(cols, sizeof cols, "--columns=%dpx", c->out_w);
     snprintf(lines, sizeof lines, "--lines=%dpx", c->out_h);
     snprintf(cfg, sizeof cfg, "--config=%s", sv->config_path);
+    if (host_editor(sv, c, cfg)) {
+      ctui_logf(E_INF, "[CTUI_WM:LAYOUT] - editor on %s's ctui-host\n",
+                c->screen);
+      continue;
+    }
     /* like a zone's: for driving it from outside (tests) */
     snprintf(sock, sizeof sock, "--listen-on=unix:%s/layout-%s.sock",
              sv->runtime_dir, c->screen);

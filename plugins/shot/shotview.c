@@ -5,6 +5,7 @@
 
 #include "base/kittyctl.h"
 #include "base/spawn.h"
+#include "look/png.h"
 #include "widgets/runtime.h"
 
 #include <errno.h>
@@ -23,6 +24,10 @@
 #define SHOT_FRAME_ID 0x53b0e3u
 /* under the text, and the frame and strip over the capture */
 #define SHOT_IMAGE_Z -2
+/* the largest capture shown on ctui-host (decoded here): 64 M px, a 256
+ * MB file (an 8K screen's is 33 M px) */
+#define SHOT_MAX_AREA (64ll << 20)
+#define SHOT_MAX_FILE ((size_t)256 << 20)
 #define SHOT_BAR_Z -1
 
 static const char *const LABELS[CTUI_WM_SHOT_BUTTONS] = {
@@ -440,18 +445,35 @@ static unsigned char *frame_piece(const CTUI_WM_SHOTVIEW *v, int w, int h,
   return p;
 }
 
-/* the polaroid frame: light edges around the capture, the toolbar's row
- * its wide bottom, a soft shadow inside -- so a shot of a still screen
- * still reads as a picture lying on it. Pixel-exact: each piece is placed
- * at a cell plus a pixel offset. Sent once per grid size. */
-static void frame(CTUI_WIDGET *self, CTUI_BUF *b) {
-  CTUI_WM_SHOTVIEW *v = self->widget_data;
+/* the cell's device px: the terminal's (kitty), or the host's grid's
+ * (ctui-host: no tty). 0, or -1 */
+static int cell_px(int *cw, int *ch) {
+  if (ctui_gfx_sunk()) {
+    ctui_cell_px(cw, ch);
+    return *cw > 0 && *ch > 0 ? 0 : -1;
+  }
   struct winsize ws;
   if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || !ws.ws_col || !ws.ws_row ||
       !ws.ws_xpixel || !ws.ws_ypixel) {
+    return -1;
+  }
+  *cw = ws.ws_xpixel / ws.ws_col;
+  *ch = ws.ws_ypixel / ws.ws_row;
+  return 0;
+}
+
+/* the polaroid frame: light edges around the capture, the toolbar's row
+ * its wide bottom, a soft shadow inside -- so a shot of a still screen
+ * still reads as a picture lying on it. Pixel-exact: each piece is placed
+ * at a cell plus a pixel offset (kitty: b's commands), or at its pixels
+ * through ctui's graphics sink (ctui-host: b unused; a placement stays,
+ * so only a new size sends anything). Sent once per grid size. */
+static void frame(CTUI_WIDGET *self, CTUI_BUF *b) {
+  CTUI_WM_SHOTVIEW *v = self->widget_data;
+  int cw, ch, sunk = ctui_gfx_sunk();
+  if (cell_px(&cw, &ch) != 0) {
     return;
   }
-  int cw = ws.ws_xpixel / ws.ws_col, ch = ws.ws_ypixel / ws.ws_row;
   int gw = self->w * cw, gh = (self->h - 1) * ch; /* above the toolbar */
   int t = ch / 4 > 3 ? ch / 4 : 3, sh = t / 2 > 2 ? t / 2 : 2;
   if (gw < 4 * (t + sh) || gh < 2 * (t + sh)) {
@@ -468,7 +490,18 @@ static void frame(CTUI_WIDGET *self, CTUI_BUF *b) {
                 {t + sh, gh - sh, gw - 2 * (t + sh), sh, 3, 0},
                 {0, gh, gw, ch, 3, ch}};
   int resend = v->frame_w != gw || v->frame_h != gh;
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 5 && sunk && resend; i++) {
+    unsigned char *px = frame_piece(v, piece[i].w, piece[i].h, piece[i].edge,
+                                    piece[i].frame, sh);
+    if (px) {
+      ctui_gfx_display_px(self->y + 1, self->x + 1, self->w, self->h,
+                          piece[i].x, piece[i].y, piece[i].w, piece[i].h, px,
+                          piece[i].w, piece[i].h, SHOT_FRAME_ID + (unsigned)i,
+                          SHOT_BAR_Z);
+    }
+    free(px);
+  }
+  for (int i = 0; i < 5 && !sunk; i++) {
     unsigned id = SHOT_FRAME_ID + (unsigned)i;
     if (resend) {
       unsigned char *px = frame_piece(v, piece[i].w, piece[i].h, piece[i].edge,
@@ -492,8 +525,36 @@ static void frame(CTUI_WIDGET *self, CTUI_BUF *b) {
   v->frame_h = gh;
 }
 
+/* ctui-host: the capture decoded and shown at its own pixel size from the
+ * top-left cell through ctui's graphics sink, once (the host keeps it),
+ * then the frame */
+static void place_sunk(CTUI_WIDGET *self) {
+  CTUI_WM_SHOTVIEW *v = self->widget_data;
+  if (!v->placed) {
+    unsigned char *rgba = NULL;
+    int w = 0, h = 0;
+    /* a capture, not an icon: the size its header said, within reason */
+    long long area = (long long)v->img_w * v->img_h;
+    if (area > 0 && area <= SHOT_MAX_AREA &&
+        ctui_look_png_load_max(v->file, area, SHOT_MAX_FILE, &rgba, &w, &h) ==
+            0) {
+      ctui_gfx_display_px(self->y + 1, self->x + 1, self->w, self->h, 0, 0, w,
+                          h, rgba, w, h, SHOT_IMAGE_ID, SHOT_IMAGE_Z);
+    } else {
+      ctui_logf(E_ERR, "[CTUI_WM:SHOT] - can't read %s\n", v->file);
+    }
+    free(rgba);
+    v->placed = 1;
+  }
+  frame(self, NULL);
+}
+
 static void place(CTUI_WIDGET *self) {
   CTUI_WM_SHOTVIEW *v = self->widget_data;
+  if (ctui_gfx_sunk()) {
+    place_sunk(self);
+    return;
+  }
   CTUI_BUF b = {0};
   if (!v->placed) {
     CTUI_KITTY_GFX load = {
@@ -563,8 +624,14 @@ static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
 /* our window's background see-through: the grid holds whole cells only,
  * and the few pixels it leaves at the right and bottom edges would show
  * as a bar beside the capture; seen through, they show the screen (which
- * still looks like the capture) */
+ * still looks like the capture). On ctui-host our surface's own setting,
+ * over the link; in a kitty, its window's through remote control */
 static void see_through(void) {
+  if (ctui_gfx_sunk()) {
+    const char *const clear[] = {"opacity=0", NULL};
+    ctui_wm_panel_set(NULL, clear);
+    return;
+  }
   CTUI_WM_KITTY k;
   if (ctui_wm_kitty_from_env(&k) != 0 || !k.self_id) {
     return;
