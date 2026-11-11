@@ -446,6 +446,7 @@ static int reexec(SUPER *sv) {
   snprintf(handoff, sizeof handoff, "--handoff=%d", mfd);
   char *argv[] = {sv->self_exe, config, handoff,
                   sv->verbosity & E_INF ? "-v" : NULL, NULL};
+  ctui_wm_super_stall_stop();
   ctui_log_shutdown();
   watchdog_give_back(sv, 1);
   execv(sv->self_exe, argv);
@@ -711,38 +712,48 @@ static int loop_signal(SUPER *sv, LOOP *lp) {
 /* what poll found ready, to each source; nothing here reloads, so the
  * round's pollfds hold throughout */
 static void loop_dispatch(SUPER *sv, const LOOP *lp, ROUND *r) {
+  ctui_wm_super_stall_phase("zones");
   if (lp->running) {
     ctui_wm_super_zones_dispatch(sv, &r->pfds[r->zones_at], r->zones_n);
   }
   /* before the bus: a call there may end an authentication (its fd is
    * then closed; the stale pollfd matches no connection) */
+  ctui_wm_super_stall_phase("pkagent");
   if (r->pkagent_at >= 0 && sv->pkagent_on) {
     ctui_wm_pkagent_dispatch(&sv->pkagent, &r->pfds[r->pkagent_at],
                              r->pkagent_n);
   }
+  ctui_wm_super_stall_phase("bus");
   if (r->bus_at >= 0) {
     ctui_wm_bus_dispatch(sv->bus);
   }
+  ctui_wm_super_stall_phase("system bus");
   if (r->sysbus_at >= 0) {
     ctui_wm_bus_dispatch(sv->sysbus);
   }
+  ctui_wm_super_stall_phase("hub");
   if (r->hub_at >= 0) {
     ctui_wm_hub_dispatch(sv->hub, &r->pfds[r->hub_at], r->hub_n);
   }
+  ctui_wm_super_stall_phase("icons");
   if (r->icons_at >= 0) {
     ctui_wm_icons_dispatch(&sv->icons, &r->pfds[r->icons_at], r->icons_n);
   }
+  ctui_wm_super_stall_phase("windows");
   if (r->windows_at >= 0 && sv->windows_on) {
     ctui_wm_windows_dispatch(&sv->windows, &r->pfds[r->windows_at]);
   }
+  ctui_wm_super_stall_phase("idle");
   if (r->idle_at >= 0 && sv->idle_on) {
     ctui_wm_idle_dispatch(&sv->idle, &r->pfds[r->idle_at]);
   }
+  ctui_wm_super_stall_phase("brightness");
   if (r->brightness_at >= 0 && sv->battery_on) {
     ctui_wm_brightness_dispatch(&sv->battery.brightness,
                                 &r->pfds[r->brightness_at],
                                 ctui_wm_super_now_ms());
   }
+  ctui_wm_super_stall_phase("plugin services");
   for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
     if (r->psvc_at[i] >= 0 && sv->psvc[i] && sv->psvc[i]->dispatch) {
       sv->psvc[i]->dispatch(sv->psvc[i], &r->pfds[r->psvc_at[i]],
@@ -750,18 +761,22 @@ static void loop_dispatch(SUPER *sv, const LOOP *lp, ROUND *r) {
     }
   }
   long now = ctui_wm_super_now_ms();
+  ctui_wm_super_stall_phase("clipboard");
   if (r->wlclip_at >= 0 && sv->clip_on) {
     ctui_wm_wlclip_dispatch(&sv->wlclip, &r->pfds[r->wlclip_at], r->wlclip_n,
                             now);
   }
+  ctui_wm_super_stall_phase("volume");
   if (r->volume_at >= 0 && sv->volume_on) {
     ctui_wm_volume_dispatch(&sv->volume, &r->pfds[r->volume_at], r->volume_n,
                             now);
   }
+  ctui_wm_super_stall_phase("vpn");
   if (r->vpn_at >= 0 && sv->vpn_on) {
     ctui_wm_vpn_dispatch(&sv->vpn, &r->pfds[r->vpn_at], r->vpn_n, now);
   }
   /* last: a write through the files runs the services' commands */
+  ctui_wm_super_stall_phase("nodes");
   if (r->nodes_at >= 0) {
     ctui_wm_super_nodes_dispatch(sv, &r->pfds[r->nodes_at]);
   }
@@ -894,15 +909,23 @@ static void loop_round(SUPER *sv, LOOP *lp) {
     notify_systemd(sv, "WATCHDOG=1");
     lp->watchdog_at = now + lp->watchdog_ms;
   }
+  ctui_wm_super_stall_beat();
   long timeout = loop_timeout(sv, lp, now);
   ROUND r;
+  ctui_wm_super_stall_phase("prepare");
   loop_prepare(sv, lp, &r, &timeout);
-  if (poll(r.pfds, (nfds_t)r.n, (int)timeout) > 0 && r.pfds[0].revents &&
-      loop_signal(sv, lp)) {
+  ctui_wm_super_stall_phase("poll");
+  int ready = poll(r.pfds, (nfds_t)r.n, (int)timeout);
+  /* a long poll is the loop at rest, not a stall */
+  ctui_wm_super_stall_beat();
+  ctui_wm_super_stall_phase("signal");
+  if (ready > 0 && r.pfds[0].revents && loop_signal(sv, lp)) {
     return;
   }
   loop_dispatch(sv, lp, &r);
+  ctui_wm_super_stall_phase("outputs");
   loop_outputs(sv, lp, &r);
+  ctui_wm_super_stall_phase("tick");
   loop_tick(sv, lp);
 }
 
@@ -925,6 +948,9 @@ static int loop_start(SUPER *sv, LOOP *lp, const sigset_t *mask,
     return 1;
   }
   ctui_log_init(sv->verbosity);
+  if (lp->watchdog_ms) {
+    ctui_wm_super_stall_start(15000);
+  }
 
   sv->cfg = ctui_wm_config_load(sv->config_path, err, sizeof err);
   if (!sv->cfg) {
@@ -1013,6 +1039,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   while (lp.running) {
     loop_round(&sv, &lp);
   }
+  ctui_wm_super_stall_stop(); /* the teardown takes its time */
   loop_stop(&sv, &lp);
   return lp.failed ? 1 : 0;
 }

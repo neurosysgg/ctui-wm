@@ -583,6 +583,17 @@ void ctui_wm_super_host_spawn(SUPER *sv, HOST *h);
 /* one control message to ctui-host h (base/hostmsg.h), fd with it (-1:
  * none), over a connection of its own: 0, or -1 */
 int ctui_wm_super_host_send(const HOST *h, const char *msg, size_t n, int fd);
+
+/* super_stall.c: a thread reporting a main loop stuck past limit_ms (15
+ * s live: the phase, the syscall and its fd, the wait channel) before
+ * systemd's watchdog kills it without a word. Started with the
+ * watchdog; the loop beats each round and marks its phases (string
+ * literals) */
+void ctui_wm_super_stall_start(long limit_ms);
+void ctui_wm_super_stall_beat(void);
+/* no reports until the next beat: the loop's end, a re-exec */
+void ctui_wm_super_stall_stop(void);
+void ctui_wm_super_stall_phase(const char *what);
 int ctui_wm_super_exited(int pidfd);
 void ctui_wm_super_stop_running(CHILD *children, int n, HOST *hosts, int nh);
 /* super_reload.c: gives c's surface the keyboard (0, or -1): exclusive
