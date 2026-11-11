@@ -1914,6 +1914,39 @@ Estimate: a session each.
 
 ## Session log
 
+Session 334 (2026-11-11): **off kitty: HDMI tried live and backed out;
+the host never blocks on a hidden surface; 2 swapchain images**
+(notes/kittyless.md z7 "HDMI tried live", "VRAM down an image").
+- The user's calls: HDMI-A-1's bars onto the host now; the default
+  renderer stays kitty until everything's verified on the host; the
+  VRAM step yes.
+- The swap (config backup `config.json.bak-2026-11-11-hdmi`) by a
+  reload while a video played fullscreen on HDMI: the host blocked on
+  the hidden topbar (FIFO, no frame callbacks, an acquire with no
+  timeout), popups everywhere got no grid, the HDMI dock respawned every
+  5 s into the host's backlog, and the supervisor's blocking connect to
+  the host hung it: systemd's watchdog restarted the service, every
+  kitty with it (the user's session). In the restart river closed the
+  HDMI dock's surface at once (asked before the WM was back). Backed out
+  to kitty by a reload (the attempt kept as
+  `config.json.hdmi-ctui-attempt`); popups back.
+- ctui 8665554: presents paced by frame callbacks (`ctui_wl_frame()`,
+  the flush says when one came), a hidden surface's changes held, the
+  acquire bounded at 100 ms; present_test's test_hidden (a bar under a
+  fullscreen window in sway; the old code hangs in it). Then the
+  swapchain at the driver's minimum, 2: VRAM 52 -> 44 MB at 8 zones, 59
+  -> 47 for the big widgets zone, PSS unchanged. compat_mus identical.
+- ctui-wm: the host loop presents again when the flush says a callback
+  came; the supervisor's connects to a host non-blocking
+  (`host_connect()`; lifecycle_test: a SIGSTOPped fake host, the overflow
+  refused, nothing waits). End to end in a headless sway at 1.5: the
+  user's bar and dock shape on the host, a kitty fullscreen over them,
+  the launcher popup opens; their clocks current once it goes.
+- Noticed: ctui-host's PSS in the bench is 63-64 MB at HEAD, against
+  z7's 50-52 at 636bacf (not this session's change; not chased). Two
+  reloads at 18:27 / 18:28 before mine were someone else's (a re-exec:
+  `make install`).
+
 Session 333 (2026-11-11): **WireGuard tunnels in the vpn widget** (the
 user's ask: work credentials coming; notes/vpn.md "WireGuard tunnels of
 one's own", docs/services.md "WireGuard tunnels").

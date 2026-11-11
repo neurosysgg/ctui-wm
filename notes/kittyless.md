@@ -491,7 +491,48 @@ submodule bump here.
     to the host live too (config backup `config.json.bak-2026-11-11-dock`):
     its tasks match kitty's to the glyphs' anti-aliasing.
   - Left for the user: the default renderer (RAM says ctui-host, VRAM
-    and popup latency say kitty for now).
+    and popup latency say kitty for now). **The user's call (session
+    334): kitty stays the default until everything's verified on the
+    host.**
+  - **HDMI tried live, backed out (session 334).** HDMI-A-1's topbar and
+    dock went to the host by a reload while a video played fullscreen
+    there. River sends no frame callbacks to a layer surface under a
+    fullscreen window; the host presented FIFO with an acquire of no
+    timeout, so the topbar's clock (a frame a second) filled the queue
+    and the next present blocked the host's one thread for good. Every
+    popup's first grid then came too late (the zone gives up after 5 s:
+    "no grid from the host"), the dock respawned every 5 s, those
+    connects filled the host's backlog (4), and the supervisor's own
+    blocking `connect()` to it hung the main loop into systemd's 30 s
+    watchdog: the whole service restarted, every kitty with it. In the
+    restart the HDMI dock was asked for before the WM was back (river
+    0.4 closes layer surfaces until the WM binds river_layer_shell_v1:
+    "the compositor closed the layer surface at once"; a respawn heals
+    it). HDMI went back to kitty (`config.json.bak-2026-11-11-hdmi`;
+    the attempt kept as `config.json.hdmi-ctui-attempt`). Fixed:
+    - ctui: presents paced by frame callbacks (`ctui_wl_frame()`; a
+      presenter holds its changes while its last frame isn't taken, the
+      flush says when a callback came), the acquire bounded (100 ms).
+      present_test's test_hidden: a bar under a fullscreen window in
+      sway; the old present.c hangs there.
+    - the supervisor's connects to a host never wait
+      (`host_connect()`: SOCK_NONBLOCK, EAGAIN on a full backlog);
+      lifecycle_test stops the fake host (SIGSTOP): 16 popups asked,
+      the overflow refused, none waiting.
+    - a headless sway at 3840x2160 / 1.5, the user's bar and dock shape
+      on the host, a kitty made fullscreen over them: the launcher popup
+      opens over it while they're hidden, and their clocks are current
+      once it goes (scratch script).
+  - **VRAM down an image a surface (session 334).** Paced by the
+    callbacks a third image only waits: the swapchain takes the
+    driver's minimum, 2 at least (nvidia offers 2). `memprobe.py bench
+    zones widgets --headless --renderer ctui`, HEAD against this, VRAM:
+    1 / 2 / 4 / 8 zones 16 / 21 / 31 / 52 -> 15 / 19 / 27 / 44 MB, the
+    big widgets zone 59 -> 47 (kitty: 28). PSS the same both (ctui-host
+    63-64 MB -- up from z7's 50-52 at 636bacf, at HEAD as well, so
+    not this change; not chased yet). Painting straight into the
+    swapchain image (dropping the painter's surface-sized buffer, 11 MB
+    for that zone) is the next step down, not taken.
 - **z8, later and optional.** The lock's `raster.c` (freetype on
   wl_shm) onto the host's painting. The built-in apps one by one, the
   user's call each (ctui-daw first): on the host through the link, or a
@@ -499,9 +540,9 @@ submodule bump here.
 
 ## Risks and open questions
 
-- **nvidia and many swapchains.** Every surface holds a swapchain of 3
-  images. A 3840 x 40 bar is 0.6 MB an image, and popups come and go.
-  Measure VRAM at z5. If it bites, small and rarely-changing surfaces
+- **nvidia and many swapchains.** Every surface holds a swapchain of 2
+  images (3 until session 334). A 3840 x 40 bar is 0.6 MB an image, and
+  popups come and go. Measured at z7 and in session 334 (above). If it bites, small and rarely-changing surfaces
   could use wl_shm with the CPU reference painter (vk_test's host
   reference) instead of a swapchain.
 - **Crash domain.** The host is one process for every panel, like

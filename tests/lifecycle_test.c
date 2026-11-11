@@ -1092,6 +1092,33 @@ static void test_ctui(void) {
                    "class as its namespace, its panel settings, its link");
   free(r);
 
+  /* a host that stops taking connections (stuck on a surface: session
+   * 334's watchdog kill) mustn't hang the supervisor: past its backlog
+   * the asks fail at once, and none of them waits */
+  pid_t hp = sv.hosts[bar->host].pid;
+  kill(hp, SIGSTOP);
+  long t0 = ctui_wm_super_now_ms();
+  int refused = 0;
+  for (int i = 0; i < 16; i++) {
+    refused +=
+        ctui_wm_super_host_popup(&sv, bar, pargs, root, "dialog", ppanel) == 0;
+  }
+  long took = ctui_wm_super_now_ms() - t0;
+  kill(hp, SIGCONT);
+  CTUI_TEST_ASSERT(refused > 0 && took < 500,
+                   "a stopped host: %d of 16 popups refused, in %ld ms "
+                   "(none waited)",
+                   refused, took);
+  int again = 0;
+  for (int i = 0; i < 20 && !again; i++) {
+    again =
+        ctui_wm_super_host_popup(&sv, bar, pargs, root, "dialog", ppanel) == 1;
+    if (!again) {
+      sleep_ms(10);
+    }
+  }
+  CTUI_TEST_ASSERT(again, "going again: its popups taken again");
+
   pid_t was = bar->pid;
   kill(bar->pid, SIGKILL);
   for (int i = 0; i < 300 && bar->pid; i++) {

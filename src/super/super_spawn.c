@@ -132,19 +132,35 @@ void ctui_wm_super_host_spawn(SUPER *sv, HOST *h) {
             h->ctui ? "ctui-host" : "the shared kitty", h->sock, (int)pid);
 }
 
+/* a connection to h's socket that never waits: a host that doesn't
+ * accept (stuck, its backlog full) fails it at once with EAGAIN, where a
+ * blocking connect() would hang the main loop until the watchdog kills
+ * the service (session 334: a ctui-host blocked on a hidden surface). The
+ * fd (non-blocking, so a send can't wait either), or -1 */
+static int host_connect(const HOST *h) {
+  struct sockaddr_un sa = {.sun_family = AF_UNIX};
+  if (strlen(h->sock) >= sizeof sa.sun_path) {
+    return -1;
+  }
+  memcpy(sa.sun_path, h->sock, strlen(h->sock) + 1);
+  int fd = socket(AF_UNIX,
+                  (h->ctui ? SOCK_SEQPACKET : SOCK_STREAM) | SOCK_CLOEXEC |
+                      SOCK_NONBLOCK,
+                  0);
+  if (fd >= 0 && connect(fd, (struct sockaddr *)&sa, sizeof sa) != 0) {
+    close(fd);
+    fd = -1;
+  }
+  return fd;
+}
+
 /* whether h's socket takes connections yet (it does a moment after start) */
 static int host_ready(HOST *h) {
   if (h->ready) {
     return 1;
   }
-  struct sockaddr_un sa = {.sun_family = AF_UNIX};
-  if (strlen(h->sock) >= sizeof sa.sun_path) {
-    return 0;
-  }
-  memcpy(sa.sun_path, h->sock, strlen(h->sock) + 1);
-  int fd = socket(AF_UNIX,
-                  (h->ctui ? SOCK_SEQPACKET : SOCK_STREAM) | SOCK_CLOEXEC, 0);
-  h->ready = fd >= 0 && connect(fd, (struct sockaddr *)&sa, sizeof sa) == 0;
+  int fd = host_connect(h);
+  h->ready = fd >= 0;
   if (fd >= 0) {
     close(fd);
   }
@@ -172,15 +188,12 @@ static pid_t window_pid(const CTUI_WM_KITTY *k, int id) {
 }
 
 int ctui_wm_super_host_send(const HOST *h, const char *msg, size_t n, int fd) {
-  struct sockaddr_un sa = {.sun_family = AF_UNIX};
-  if (strlen(h->sock) >= sizeof sa.sun_path) {
-    return -1;
+  int s = host_connect(h);
+  int rc = s >= 0 ? ctui_wm_hostmsg_send(s, msg, n, fd) : -1;
+  if (rc != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - %s didn't take a message: %s\n",
+              h->sock, strerror(errno));
   }
-  memcpy(sa.sun_path, h->sock, strlen(h->sock) + 1);
-  int s = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
-  int rc = s >= 0 && connect(s, (struct sockaddr *)&sa, sizeof sa) == 0
-               ? ctui_wm_hostmsg_send(s, msg, n, fd)
-               : -1;
   if (s >= 0) {
     close(s);
   }

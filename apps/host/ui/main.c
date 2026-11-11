@@ -561,7 +561,9 @@ static int run(HOST *h) {
     it.it_value.tv_sec = (time_t)(next / 1000000000u);
     it.it_value.tv_nsec = (long)(next % 1000000000u);
     timerfd_settime(h->anim_w.fd, TFD_TIMER_ABSTIME, &it, NULL);
-    ctui_wl_dpy_flush(h->dpy);
+    /* a held frame's callback come in (a present read the connection):
+     * presented next round, not after the next wake */
+    again |= ctui_wl_dpy_flush(h->dpy);
     int k = epoll_wait(h->ep, ev, 32, again ? 0 : -1);
     if (k < 0 && errno != EINTR) {
       ctui_logf(E_ERR, "[CTUI_WM:HOST] - epoll: %s\n", strerror(errno));

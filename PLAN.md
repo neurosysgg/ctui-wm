@@ -375,11 +375,18 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   measured (headless 8 zones: 57 vs 94 MB PSS, 52 vs 19 MB VRAM; host
   popups one frame later), the fractional scale fixed (ctui d300c4c,
   251c8df) and HDMI-A-1's bars rehearsed headless at 1.5; DP-1's dock on
-  the host live. Next: HDMI's topbar and dock onto the host with the user
-  (its backdrop stays kitty's); the default renderer (the user's call);
-  optional: the host's VRAM (2 images need an acquire timeout first;
-  painting into the swapchain image), its extra popup frame, the shot
-  popup and the layout editor (need a see-through surface).
+  the host live. Session 334: HDMI's bars tried live and backed out --
+  under a fullscreen video the host blocked, the supervisor hung on it
+  into its watchdog; fixed (ctui 8665554: presents paced by frame
+  callbacks, the acquire bounded; the supervisor's connects to a host
+  never wait), and the swapchain down to 2 images (VRAM -8 to -12 MB).
+  The default renderer stays kitty until everything's verified on the
+  host (the user's call). Next: install, then HDMI's topbar and dock onto
+  the host again with the user, a fullscreen video on HDMI as the test
+  (`config.json.hdmi-ctui-attempt` is that config); optional: ctui-host's
+  PSS up since z7 (63 vs 51 MB, at HEAD before 334 too), painting into
+  the swapchain image, its extra popup frame, the shot popup and the
+  layout editor (need a see-through surface).
 - **WireGuard tunnels in the vpn widget** (session 333; notes/vpn.md
   "WireGuard tunnels of one's own"): built -- NM's wireguard
   connections imported from wg-quick `.conf`s (`ctui-wm vpn import`, the
