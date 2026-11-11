@@ -3,7 +3,9 @@
  * `vptr W H x1 y1 x2 y2 [steps] [ms]` moves to (x1,y1) (W x H: the output's
  * extents), presses, moves to (x2,y2) in steps ms apart, releases. The
  * same spot twice is a click; `vptr W H click x y [n]` is n clicks there
- * (2: a double click), without the drag's pauses. Needs
+ * (2: a double click), without the drag's pauses; `vptr W H move x y
+ * [ms]` only moves there (a hover) and stays ms (default 1000) before
+ * it goes, for a screenshot meanwhile (`grim -c` draws the cursor). Needs
  * zwlr_virtual_pointer_v1 (sway, river, most wlroots compositors). */
 #define _POSIX_C_SOURCE 200809L
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
@@ -43,16 +45,19 @@ static void nap(int ms) {
 }
 
 int main(int argc, char **argv) {
-  int click = argc > 3 && !strcmp(argv[3], "click");
+  int hover = argc > 3 && !strcmp(argv[3], "move");
+  int click = hover || (argc > 3 && !strcmp(argv[3], "click"));
   if (argc < (click ? 6 : 7)) {
     fprintf(stderr, "usage: vptr W H x1 y1 x2 y2 [steps] [ms]\n"
-                    "       vptr W H click x y [n]\n");
+                    "       vptr W H click x y [n]\n"
+                    "       vptr W H move x y [ms]\n");
     return 2;
   }
   unsigned W = atoi(argv[1]), H = atoi(argv[2]);
   int x1 = atoi(argv[3 + click]), y1 = atoi(argv[4 + click]);
   int x2 = click ? x1 : atoi(argv[5]), y2 = click ? y1 : atoi(argv[6]);
-  int clicks = click ? (argc > 6 ? atoi(argv[6]) : 1) : 0;
+  int clicks = click && !hover ? (argc > 6 ? atoi(argv[6]) : 1) : 0;
+  int hold = hover ? (argc > 6 ? atoi(argv[6]) : 1000) : 0;
   int steps = argc > 7 ? atoi(argv[7]) : 20, ms = argc > 8 ? atoi(argv[8]) : 30;
   struct wl_display *d = wl_display_connect(NULL);
   if (!d) {
@@ -95,7 +100,7 @@ int main(int argc, char **argv) {
       zwlr_virtual_pointer_v1_frame(p);
       wl_display_roundtrip(d);
     }
-    nap(100);
+    nap(hover ? hold : 100);
     zwlr_virtual_pointer_v1_destroy(p);
     wl_display_roundtrip(d);
     return 0;

@@ -306,6 +306,13 @@ static int cell_learn(HOST *h, SURF *sf) {
 
 /* the app's settings for its own surface, kept for after the round (a
  * set may close the surface, whose link is being read): the last wins */
+/* the zone's pointer shape (its widgets' hover: a hand on a button, an
+ * I-beam on text) on its surface, as a kitty shows its OSC 22 */
+static void surf_pointer(void *ctx, const char *name) {
+  SURF *sf = ctx;
+  ctui_wl_pointer_shape(sf->wl, name);
+}
+
 static void surf_app(void *ctx, const void *msg, size_t n) {
   SURF *sf = ctx;
   if (n == 0 || n >= CTUI_WM_HOSTMSG_MAX - CTUI_WM_HOSTMSG_NAME - 8 ||
@@ -380,6 +387,7 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
                                    .gfx_ctx = vk,
                                    .set_default = set_default,
                                    .app = surf_app,
+                                   .pointer = surf_pointer,
                                    .ctx = sf};
     sf->link = ctui_link_host_new(fd, &sinks);
     fd = -1;

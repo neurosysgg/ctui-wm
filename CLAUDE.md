@@ -359,7 +359,8 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
 - Pointer input headless (drag and drop, a click at a spot): `make
   tools/vptr`, then `vptr W H x1 y1 x2 y2` drags through the
   compositor's virtual pointer (sway, river), `vptr W H click x y [n]`
-  clicks n times (2: a double click). Keys: `make tools/vkbd`,
+  clicks n times (2: a double click), `vptr W H move x y [ms]` only
+  hovers there for ms (a hover shape: `grim -c` draws the cursor). Keys: `make tools/vkbd`,
   `vkbd super+f alt+F3 hold:alt Tab sleep:900 -- CMD` (chords, held
   modifiers, CMD run while they're held; `down:a sleep:800 up:a` a key
   held, its release too: kitty's key events; a popup it opened closes when

@@ -18,8 +18,10 @@
 #include "ctui.h"
 #include "host/hostctl.h"
 #include "link/link.h"
+#include "link/wire.h"
 
 #include <fcntl.h>
+#include <stddef.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -182,6 +184,12 @@ static void sink_default(void *ctx, uint32_t fg, uint32_t bg) {
   g_sum += fg ^ bg;
 }
 
+/* a pointer shape: every byte to its NUL read */
+static void sink_pointer(void *ctx, const char *name) {
+  (void)ctx;
+  g_sum += strlen(name);
+}
+
 static void sink_app(void *ctx, const void *msg, size_t n) {
   (void)ctx;
   if (n) {
@@ -198,7 +206,8 @@ static void link_msgs(const uint8_t *data, size_t size) {
   CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){sink_frame},
                                 .gfx = &GFX,
                                 .set_default = sink_default,
-                                .app = sink_app};
+                                .app = sink_app,
+                                .pointer = sink_pointer};
   CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
   if (!h || ctui_link_host_grid(h, 3, 7, 9, 20) != 0) {
     ctui_link_host_free(h);
@@ -229,7 +238,18 @@ static void link_msgs(const uint8_t *data, size_t size) {
       struct cmsghdr align;
     } u;
     memset(&u, 0, sizeof u);
-    struct iovec iov = {.iov_base = (void *)(data + at), .iov_len = n};
+    /* a HELLO's version the build's own: a link version bump mustn't
+     * turn the corpus into inputs refused at their first message */
+    static char msg[CTUI_LINK_MAX];
+    size_t vat = sizeof(CTUI_LINK_HDR) + offsetof(CTUI_LINK_M_HELLO, version);
+    const void *body = data + at;
+    if (type == CTUI_LINK_HELLO && n >= vat + 4 && n <= sizeof msg) {
+      memcpy(msg, data + at, n);
+      uint32_t v = CTUI_LINK_VERSION;
+      memcpy(msg + vat, &v, 4);
+      body = msg;
+    }
+    struct iovec iov = {.iov_base = (void *)body, .iov_len = n};
     struct msghdr mh = {.msg_iov = &iov, .msg_iovlen = 1};
     if (fd >= 0) {
       mh.msg_control = u.b;

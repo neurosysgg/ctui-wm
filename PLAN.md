@@ -344,13 +344,14 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 **Next session: the user's call.** Off kitty, what's left is z8
 (notes/kittyless.md: the lock's raster.c onto the host's painting, the
 built-in apps one by one, ctui-daw first) and the default renderer
-(kitty until everything's verified on the host: the user's call). Session
-336 built z6b -- see-through surfaces on the host, the layout editor and
-the shot popup moved there -- checked headless against kitty; the user
-hasn't seen them live yet (`super+shift+l`, `super+shift+s` on a screen
-with a host zone). First thing either way: `journalctl --user -u ctui-wm
-| grep "main loop stuck"` -- the stall reporter's word on any watchdog
-restart since.
+(kitty until everything's verified on the host: the user's call; the
+user wants it soon). Session 336 built z6b -- see-through surfaces on
+the host, the layout editor and the shot popup moved there (tried live
+by the user) -- and gave the host's zones their hover cursors back
+(ctui 7e75a11, which also fixed the host losing the pointer after a
+mouse went and came back). First thing either way: `journalctl --user
+-u ctui-wm | grep "main loop stuck"` -- the stall reporter's word on
+any watchdog restart since.
 
 - **Off kitty: zones and popups on surfaces of our own** (session 328;
   notes/kittyless.md, the user's call): stage 1 = widget zones and

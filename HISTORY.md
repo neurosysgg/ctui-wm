@@ -1945,6 +1945,19 @@ host, the layout editor and the screenshot popup moved there**
   lint clean after formatting), host fuzzed 3 min (1342 inputs, no
   crash), every corpus replayed clean, compat_mus identical; ctui's 39
   suites, png_test / vk_test under ASan + UBSan.
+- Later in 336, the user's report: no hover cursors on the host's zones.
+  `ctui_pointer_shape()` only wrote kitty's OSC 22, to a host zone's
+  /dev/null. ctui 7e75a11: `ctui_pointer_set_sink()`, the link's
+  POINTER message (version 2), the host's `pointer` sink,
+  `ctui_wl_pointer_shape()` (CSS names onto cursor-shape-v1, per
+  surface); ctui-host hands each zone's to its surface. Checked with a
+  new `vptr ... move` and `grim -c` in a headless sway, against kitty:
+  hand on the start button, arrow on text, hand again. The "again"
+  first failed: src/wl kept its wl_pointer when the seat lost the
+  device (vptr's going), so after it came back no enter ever came --
+  live, a replugged or woken mouse would have left the host's zones
+  without hover or clicks until it restarted. Fixed in the same commit
+  (devices released at the loss, asked for again).
 
 Session 335 (2026-11-11): **off kitty: the PSS "regression" explained,
 painting into the swapchain images, popups drawn a frame sooner, the
