@@ -341,6 +341,15 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+**Next session (the user's call, session 334): the off-kitty follow-ups**,
+in this order: ctui-host's PSS regression (63 vs z7's 51 MB: bisect
+636bacf..HEAD with `memprobe.py bench zones --headless --renderer ctui
+--quick`), then painting into the swapchain image (VRAM), the extra popup
+frame, the shot popup and the layout editor on the host (a see-through
+surface), then z8 (the lock, the apps one by one, ctui-daw first). First
+thing either way: `journalctl --user -u ctui-wm | grep "main loop stuck"`
+-- the stall reporter's word on any watchdog restart since.
+
 - **Off kitty: zones and popups on surfaces of our own** (session 328;
   notes/kittyless.md, the user's call): stage 1 = widget zones and
   popups as layer-shell surfaces painted by ctui's `src/vk/` in one host
