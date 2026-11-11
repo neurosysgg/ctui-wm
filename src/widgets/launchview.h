@@ -69,6 +69,8 @@ typedef struct {
   CTUI_WM_ZCOMP zsh;
   CTUI_IO_WATCH *zsh_watch;
   CTUI_TIMER *zsh_timer;
+  /* the apps and $PATH scanned once the first frame is out (~11 ms) */
+  CTUI_TIMER *scan;
   int zsh_pending; /* the list waits for zsh's answer to input */
   int zsh_late;    /* ... and went on without it (it's slow) */
   /* in a look: the line a sunken field, the selection the accent bar */

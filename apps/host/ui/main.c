@@ -64,10 +64,21 @@ typedef struct {
   int pad[4]; /* the inset asked, logical px */
   WATCH watch;
   int dead; /* gone: closed after the loop's round */
+  /* nothing presented until its app's first frame came (drawn) or
+   * FIRST_WAIT_NS went by since it was made (made_ns): a popup shows
+   * drawn from its first frame, not blank for one first */
+  int drawn;
+  uint64_t made_ns;
   /* its app's own settings ("lines=12\n..."; a popup fitting itself, as
    * it would `kitten @ resize-os-window`), applied after the round */
   char *app_set;
 } SURF;
+
+/* the longest a new surface waits for its app's first frame before it
+ * shows what it has (a zone stuck starting still shows) */
+#define FIRST_WAIT_NS 100000000u
+
+static uint64_t now_ns(void);
 
 /* a fallback font at one size: the provider's, per em */
 typedef struct {
@@ -309,6 +320,15 @@ static void surf_app(void *ctx, const void *msg, size_t n) {
   }
 }
 
+/* the app's frames into the painter, the first one noted */
+static int surf_frame(void *ctx, const CTUI_SCREEN *s) {
+  SURF *sf = ctx;
+  sf->drawn = 1;
+  return ctui_vk_screen_sink()->frame(ctui_vk_win_vk(sf->win), s);
+}
+
+static const CTUI_SCREEN_SINK SURF_SINK = {surf_frame};
+
 static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
                        int fd) {
   HOST *h = ctx;
@@ -318,6 +338,7 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
     return NULL;
   }
   sf->host = h;
+  sf->made_ns = now_ns();
   snprintf(sf->name, sizeof sf->name, "%s", name);
   snprintf(sf->output, sizeof sf->output, "%s", s->output);
   snprintf(sf->ns, sizeof sf->ns, "%s", s->ns);
@@ -352,8 +373,8 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
   }
   if (sf->win) {
     CTUI_VK *vk = ctui_vk_win_vk(sf->win);
-    sinks = (CTUI_LINK_HOST_SINKS){.screen = ctui_vk_screen_sink(),
-                                   .screen_ctx = vk,
+    sinks = (CTUI_LINK_HOST_SINKS){.screen = &SURF_SINK,
+                                   .screen_ctx = sf,
                                    .gfx = ctui_vk_gfx_sink(),
                                    .gfx_ctx = vk,
                                    .set_default = set_default,
@@ -490,7 +511,11 @@ static int frame(void **surfs, int n, uint64_t *next) {
       continue;
     }
     uint64_t at = 0;
-    ctui_vk_win_present(sf->win, now, &at);
+    if (!sf->drawn && now < sf->made_ns + FIRST_WAIT_NS) {
+      at = sf->made_ns + FIRST_WAIT_NS; /* shown then at the latest */
+    } else {
+      ctui_vk_win_present(sf->win, now, &at);
+    }
     if (at && (!*next || at < *next)) {
       *next = at;
     }

@@ -343,9 +343,8 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 **Next session (the user's call, session 334): the off-kitty follow-ups**,
 in this order (session 335: the PSS "regression" was the boot's shared
-driver pages; painting into the swapchain images built, -7 to -11 MB
-VRAM -- live once the user says), the extra popup
-frame, the shot popup and the layout editor on the host (a see-through
+driver pages; painting into the swapchain images live, -7 to -11 MB
+VRAM; host popups drawn a frame before kitty's now): the shot popup and the layout editor on the host (a see-through
 surface), then z8 (the lock, the apps one by one, ctui-daw first). First
 thing either way: `journalctl --user -u ctui-wm | grep "main loop stuck"`
 -- the stall reporter's word on any watchdog restart since.
@@ -395,7 +394,7 @@ thing either way: `journalctl --user -u ctui-wm | grep "main loop stuck"`
   into the watchdog now and then (19:00, 19:26; cause unknown): the
   stall reporter (`super_stall.c`, live) names it in the journal next
   time (`journalctl --user -u ctui-wm | grep "main loop stuck"`); fix
-  what it names first. Optional: its extra popup frame, the shot popup and the
+  what it names first. Optional: the shot popup and the
   layout editor (need a see-through surface).
 - **WireGuard tunnels in the vpn widget** (session 333; notes/vpn.md
   "WireGuard tunnels of one's own"): built -- NM's wireguard

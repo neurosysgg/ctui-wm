@@ -765,13 +765,35 @@ static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   return ctui_wm_launchview_load(lv, msg);
 }
 
-void ctui_wm_launchview_setup(CTUI_WIDGET *self) {
+/* what the list offers, read after the first frame: the apps' .desktop
+ * files and $PATH take ~11 ms, a frame of the popup's opening, and the
+ * empty prompt it opens with needs neither. A key typed meanwhile waits
+ * behind this (the run loop fires timers first) */
+static int handle_scan(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)ev;
   CTUI_WM_LAUNCHVIEW *lv = self->widget_data;
+  ctui_timer_cancel(lv->scan);
+  lv->scan = NULL;
   ctui_wm_apps_scan(&lv->l.apps, NULL);
   ctui_wm_launcher_scan_path(&lv->l, NULL);
   ctui_wm_sites_load(&lv->l.sites);
   unhide(lv);
+  int sel = lv->sel;
   ctui_wm_launchview_refresh(lv);
+  if (sel >= 0 && sel < lv->l.cand_count) {
+    lv->sel = sel;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:LAUNCHER] - %d apps, %d commands @ tick %d\n",
+            lv->l.apps.count, lv->l.exec_count, ctui_tick_advance());
+  return 1;
+}
+
+void ctui_wm_launchview_setup(CTUI_WIDGET *self) {
+  CTUI_WM_LAUNCHVIEW *lv = self->widget_data;
+  lv->scan = ctui_timer_register(1, self, handle_scan);
+  if (!lv->scan) {
+    handle_scan(self, NULL);
+  }
 
   lv->conn = (CTUI_WM_HUBCONN){
       .role = "launcher", .widget = self, .on_message = on_message};

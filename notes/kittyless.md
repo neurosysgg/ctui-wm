@@ -565,6 +565,27 @@ submodule bump here.
     The fullscreen-cover test (a headless sway at 1.5, bar + dock, a
     fullscreen kitty over them, the launcher popup meanwhile) passes:
     clocks current when uncovered, nothing held, 0 validation warnings.
+  - **Popup latency again (session 335).** Measured fresh: a headless sway
+    at 2560x1440, a bar zone, `ctui-wm launcher` x16, grim in a loop on a
+    400x24 strip of the popup's help row (each shot waits for the next
+    output frame, ~16 ms: the figures count display frames); before:
+    kitty first pixels median 31 ms, drawn 66; the host 46-47 / 63 --
+    one frame behind on the first pixels, even on drawn (session 332's
+    extra frame on drawn had gone with 334's pacing). A trace of the
+    host's steps (wall-clock ms into a file, scratch, gone) and its
+    Wayland traffic showed where: the presenter's swapchain made before
+    the grid went out (nvidia: 3-13 ms a swapchain), the launcher's
+    setup scanning the apps (4 ms) and $PATH (7 ms) before its first
+    frame, and a blank first frame presented 1.5 ms before the drawn
+    one, which then waited for the compositor's next frame. Three
+    changes: ctui makes the swapchain at the first present (the painter
+    sized at once, so the grid goes out ~5 ms after the request and the
+    zone draws while the driver works); ctui-host shows a new surface
+    only from its app's first frame (or after 100 ms: a zone stuck
+    starting still shows); the launcher reads the apps and $PATH after
+    its first frame (a 1 ms timer; zonerun_test types into it). After:
+    kitty 30.5 / 63.5, the host 47 / 47 -- the finished popup a frame
+    before kitty's (kitty shows an empty window a frame earlier still).
 - **z8, later and optional.** The lock's `raster.c` (freetype on
   wl_shm) onto the host's painting. The built-in apps one by one, the
   user's call each (ctui-daw first): on the host through the link, or a

@@ -787,6 +787,36 @@ static void test_overlays(void) {
   }
 }
 
+/* the launcher popup reads the apps and $PATH only after its first
+ * frame (launchview.c handle_scan): the list has them all the same once
+ * typed into -- here $PATH a dir holding one command of its own */
+static int run_launcher_path(const CTUI_WM_CONFIG *cfg, const char *dir) {
+  setenv("PATH", dir, 1);
+  ctui_wm_zone_parse_window("400x0@1");
+  return ctui_wm_launcher_popup_run(cfg, E_ALL);
+}
+
+static void test_launcher_scan(void) {
+  char dir[300], exe[340];
+  snprintf(dir, sizeof dir, "%s/scanpath", root);
+  mkdir(dir, 0700);
+  snprintf(exe, sizeof exe, "%s/zzscanprobe", dir);
+  write_text(exe, "#!/bin/sh\n");
+  chmod(exe, 0700);
+  g_heard.len = 0;
+  g_heard.s[0] = '\0';
+  ZONE z = child_start("launcher-scan", run_launcher_path, dir, 50, 8);
+  CTUI_TEST_ASSERT(await_text(&z, "launcher {\"hello\"", 0) == 0,
+                   "launcher: says hello");
+  (void)!write(z.master, "zzscan", 6);
+  CTUI_TEST_ASSERT(await_text(&z, "zzscanprobe", 1) == 0,
+                   "launcher: $PATH read after its first frame, its command "
+                   "offered once typed");
+  ctui_wm_hub_broadcast(g_hub, "launcher", "{\"launcher_close\":1}");
+  CTUI_TEST_ASSERT(zone_wait(&z) == 0, "launcher: closed, it ends");
+  zone_close(&z);
+}
+
 /* the same overlays on ctui-host (notes/kittyless.md z6: the popups a
  * screen picks), each over a link as the supervisor starts them there:
  * its hello, drawn over the link (the OSD's label too), ended by the
@@ -972,6 +1002,7 @@ int main(int argc, char **argv) {
   test_link_overlays();
   test_menu();
   test_overlays();
+  test_launcher_scan();
   test_vms();
   ctui_wm_hub_close(g_hub);
   free(g_heard.s);
