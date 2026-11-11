@@ -14,6 +14,11 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef TOP_HOST
+#include "base/kittyconf.h"
+#include "vk/host.h"
+#endif
+
 static long long mono_ms(void) {
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -21,12 +26,14 @@ static long long mono_ms(void) {
 }
 
 static void usage(FILE *f) {
-  fprintf(f, "usage: ctui-top [--config=PATH] [--every=MS] [--root=DIR]\n"
-             "       ctui-top dump [--root=DIR] [--every=MS] [--procs=N]\n"
-             "A resource monitor: CPU, memory, disks, network, processes.\n"
-             "--every: the tick (the config's \"top\": {\"every_ms\"}, else "
-             "2000);\n--root: read /proc and /sys under DIR (a fixture); dump: "
-             "one tick as text.\n");
+  fprintf(
+      f, "usage: ctui-top [-w] [--config=PATH] [--every=MS] [--root=DIR]\n"
+         "       ctui-top dump [--root=DIR] [--every=MS] [--procs=N]\n"
+         "A resource monitor: CPU, memory, disks, network, processes.\n"
+         "--every: the tick (the config's \"top\": {\"every_ms\"}, else "
+         "2000);\n--root: read /proc and /sys under DIR (a fixture); dump: "
+         "one tick as text.\n-w, --window: a window of its own, painted on the "
+         "GPU (ctui's vk/host.h), not the terminal.\n");
 }
 
 const char *ctui_wm_top_user(unsigned uid, void *ctx) {
@@ -342,7 +349,7 @@ int main(int argc, char **argv) {
     return 2;
   }
   const char *root = "";
-  int every = -1, nprocs = 20, dump_cmd = 0;
+  int every = -1, nprocs = 20, dump_cmd = 0, window = 0;
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
     if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
@@ -351,6 +358,8 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(a, "dump")) {
       dump_cmd = 1;
+    } else if (!strcmp(a, "-w") || !strcmp(a, "--window")) {
+      window = 1;
     } else if (!strncmp(a, "--root=", 7)) {
       root = a + 7;
     } else if (!strncmp(a, "--every=", 8)) {
@@ -387,13 +396,44 @@ int main(int argc, char **argv) {
                  : ui->every_ms > TOP_MAX_EVERY ? TOP_MAX_EVERY
                                                 : ui->every_ms;
 
-  CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
-  if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
-    fprintf(stderr, "ctui-top: can't set up the terminal\n");
-    return 1;
-  }
   int rows, cols;
-  ctui_get_termsize(&rows, &cols);
+#ifdef TOP_HOST
+  CTUI_HOST *host = NULL;
+#endif
+  if (window) {
+#ifdef TOP_HOST
+    /* no terminal: the window is the input and the screen, kitty's image
+     * calls (the look's graphs) go to the GPU through the host's sink,
+     * which takes them at exactly the kitty tier */
+    ctui_log_init(E_WRN | E_ERR);
+    char why[256];
+    host = ctui_host_open("System Monitor", "ctui-top", 1280, 800, &rows, &cols,
+                          why, sizeof why);
+    if (!host) {
+      fprintf(stderr, "ctui-top: no window: %s\n", why);
+      return 1;
+    }
+    ctui_gfx_set_mode(CTUI_GFX_KITTY);
+    ui->sh.window = 1;
+    /* kitty.conf's theme, as the app's colours look in a kitty */
+    uint32_t pal[CTUI_WM_KITTY_COLOURS];
+    if (ctui_wm_kitty_palette(pal) == 0) {
+      ctui_host_set_palette(host, pal);
+      ctui_host_set_default(host, pal[CTUI_WM_KITTY_FG], pal[CTUI_WM_KITTY_BG]);
+    }
+#else
+    fprintf(stderr, "ctui-top was built without the window (-w): Vulkan, "
+                    "glslc or xxd were missing\n");
+    return 2;
+#endif
+  } else {
+    CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
+    if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+      fprintf(stderr, "ctui-top: can't set up the terminal\n");
+      return 1;
+    }
+    ctui_get_termsize(&rows, &cols);
+  }
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   ui->screen = screen;
 
@@ -426,6 +466,9 @@ int main(int argc, char **argv) {
                             &ui->big_w,   &ui->status_w, &ui->menu_w,
                             &ui->dlg_w};
   if (ctui_app_init(&ui->app, widgets, 7, rows, cols) != 0) {
+#ifdef TOP_HOST
+    ctui_host_close(host);
+#endif
     ctui_shutdown();
     fprintf(stderr, "ctui-top: can't set up the app\n");
     return 1;
@@ -446,6 +489,11 @@ int main(int argc, char **argv) {
   ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY);
   ctui_mouse_pixels_enable();
 
+#ifdef TOP_HOST
+  if (host) {
+    ctui_host_attach(host, screen);
+  }
+#endif
   ctui_app_run(&ui->app, screen, 0);
 
   ctui_wm_appshell_done(&ui->sh);
@@ -455,6 +503,9 @@ int main(int argc, char **argv) {
   ctui_wm_top_boxes_free(ui);
   ctui_app_free(&ui->app);
   ctui_screen_free(screen);
+#ifdef TOP_HOST
+  ctui_host_close(host);
+#endif
   ctui_shutdown();
   ctui_wm_top_plist_free(&ui->pl);
   free(ui->core_hist);

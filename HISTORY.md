@@ -1914,6 +1914,45 @@ Estimate: a session each.
 
 ## Session log
 
+Session 337 (2026-11-11): **ctui-host the default renderer; what porting
+an app costs, ctui-top `-w`** (notes/kittyless.md "The default renderer",
+"z8 study").
+- No "main loop stuck" in the journal (the 18:33 / 19:00 / 19:26
+  watchdog restarts came before the reporter).
+- The default: a shared zone without `"renderer"` is ctui-host's
+  (config.c); terminal zones, zones of their own and the backdrop stay
+  kitty's. docs/config.md's section rewritten (no longer experimental;
+  without a Vulkan device the host logs why and its zones stay empty).
+  lifecycle_test's and zonerun_test's kitty zones say `"kitty"` now (the
+  first full run failed there: the shared panel had moved to the fake
+  host).
+- The study (a research pass over ctui-mus's and ctui-wm's git history):
+  both earlier ports were almost all core work (ctui-mus: +206 app lines
+  against ~7k in ctui; the zones: widgets +172 against ~6k in ctui and
+  ~4k in the supervisor / host).
+- ctui-top `-w`: `ctui_host_open()` at the KITTY tier, kitty's theme
+  (ctui `ctui_host_set_palette()`, +8, in ../ctui, uncommitted);
+  `CTUI_WM_APPSHELL.window` (the look on, no terminal title: its pop at
+  exit leaked into the launching shell); the theme reader moved from
+  ctui-host to `base/kittyconf.c` (`ctui_wm_kitty_palette()`, spawned
+  through spawn.h, a second after EOF before a kill). Checked headless:
+  shots against ctui-top in a kitty match but for the clock-driven
+  numbers; keys, a click, q.
+- Measured (headless, 30 s): the window 117 MB dirty / 61 MiB VRAM /
+  0.63 % CPU; a kitty of its own 177 MB / ~85 MiB / 1.5 %; ctui-top in a
+  terminal 26 MB.
+- Gates: make check on the bumped submodule (SAN, TSAN, plain, lint),
+  ctui's make test (39 suites).
+- The user tried `-w` (works; the live rescaling liked) and noted they run
+  ctui-top in the terminal zone, so a window of its own is moot for them.
+  The talk that followed: kitty on Vulkan (a fork: no; zink: a cheap
+  measurement, little to gain), a terminal of our own (libghostty-vt
+  reported at 1.0; panes on the host, ctui apps over the link), and the
+  host drawing app windows as the base for both -- the order in PLAN.md's
+  Next.
+- ctui 56d9360 pushed (`ctui_host_set_palette()`), the submodule bumped;
+  compat_mus: builds clean, 60 suites, screens identical.
+
 Session 336 (2026-11-11): **off kitty, z6b: see-through surfaces on the
 host, the layout editor and the screenshot popup moved there**
 (notes/kittyless.md z6b "Built").

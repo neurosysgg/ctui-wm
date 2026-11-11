@@ -17,6 +17,7 @@
 
 #define CELL_OUTPUTS 8 /* the outputs a cell is kept for */
 
+#include "base/kittyconf.h"
 #include "hostctl.h"
 
 #include "link/link.h"
@@ -97,7 +98,7 @@ struct HOST {
   FONT fonts[4];
   int nfonts;
   /* kitty's theme's colours, its foreground and background, when has_pal */
-  uint32_t pal[CTUI_WM_HOSTCTL_COLOURS];
+  uint32_t pal[CTUI_WM_KITTY_COLOURS];
   int has_pal;
   /* a cell per output, in device px at its scale, from the last surface
    * made there; what a size in cells (a popup's columns / lines) is.
@@ -145,61 +146,6 @@ static int provide(void *ctx, uint32_t cp, int cells, int gw, int gh, int base,
                    float em, uint8_t *cov) {
   CTUI_WM_RASTER *r = font_at(ctx, em);
   return r ? ctui_wm_raster_coverage(r, cp, cov, cells * gw, gh, base) : -1;
-}
-
-/* --- kitty's colours --- */
-
-/* the 16 colours of kitty.conf's theme from kitty itself (`kitty +runpy`,
- * ~50 ms, once): 0, or -1 (no kitty, or it said something else) */
-static int kitty_palette(uint32_t pal[CTUI_WM_HOSTCTL_COLOURS]) {
-  int p[2];
-  if (pipe2(p, O_CLOEXEC) != 0) {
-    return -1;
-  }
-  pid_t pid = fork();
-  if (pid == 0) {
-    dup2(p[1], STDOUT_FILENO);
-    int null = open("/dev/null", O_RDWR);
-    if (null >= 0) {
-      dup2(null, STDIN_FILENO);
-      dup2(null, STDERR_FILENO);
-    }
-    execlp("kitty", "kitty", "+runpy", CTUI_WM_HOSTCTL_PALETTE_PY,
-           (char *)NULL);
-    _exit(127);
-  }
-  close(p[1]);
-  char out[256];
-  size_t n = 0;
-  int ok = pid > 0;
-  /* 5 s at most: the host is up already, the zones wait for nothing */
-  while (ok) {
-    struct pollfd pf = {.fd = p[0], .events = POLLIN};
-    int r = poll(&pf, 1, 5000);
-    if (r < 0 && errno == EINTR) {
-      continue;
-    }
-    ssize_t k = r > 0 ? read(p[0], out + n, sizeof out - n) : -1;
-    if (k < 0 && errno == EINTR) {
-      continue;
-    }
-    if (k == 0) {
-      break;
-    }
-    ok = k > 0 && (n += (size_t)k) < sizeof out;
-  }
-  close(p[0]);
-  int status = -1;
-  if (pid > 0) {
-    if (!ok) {
-      kill(pid, SIGKILL);
-    }
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-    }
-  }
-  return ok && WIFEXITED(status) && WEXITSTATUS(status) == 0
-             ? ctui_wm_hostctl_palette(out, n, pal)
-             : -1;
 }
 
 /* --- a surface --- */
@@ -365,8 +311,8 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
     if (h->has_pal) {
       ctui_vk_set_palette(vk, h->pal);
       /* the default cell's, as in a kitty, until the zone says its own */
-      ctui_vk_set_default(vk, h->pal[CTUI_WM_HOSTCTL_FG],
-                          h->pal[CTUI_WM_HOSTCTL_BG]);
+      ctui_vk_set_default(vk, h->pal[CTUI_WM_KITTY_FG],
+                          h->pal[CTUI_WM_KITTY_BG]);
     }
     ctui_vk_set_opacity(vk, (unsigned)s->alpha);
     if (surf_pad(sf, s, &rows, &cols) != 0) {
@@ -701,7 +647,7 @@ int main(int argc, char **argv) {
   snprintf(h.family, sizeof h.family, "monospace");
   double size = 11;
   ctui_wm_raster_kitty_font(h.family, sizeof h.family, &size);
-  h.has_pal = kitty_palette(h.pal) == 0;
+  h.has_pal = ctui_wm_kitty_palette(h.pal) == 0;
   ctui_logf(h.has_pal ? E_INF : E_WRN, "[CTUI_WM:HOST] - %s @ tick %d\n",
             h.has_pal ? "kitty's 16 colours" : "no colours from kitty: xterm's",
             ctui_tick_advance());

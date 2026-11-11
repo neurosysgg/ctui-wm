@@ -684,10 +684,81 @@ submodule bump here.
     background and the bar through it match (322 px of 838k differ, glyph
     edges); the shot popup's frame and capture pixel-identical at scale 1
     and 1.5 (the differences are the toolbar's and the bar's glyphs).
+- **The default renderer (session 337, the user's call).** A shared zone
+  is `"renderer": "ctui"` unless it says `"kitty"`; a zone of its own, a
+  terminal zone and the backdrop stay kitty's (config.c; docs/config.md).
+  The live config named the renderer on every zone already, so nothing
+  changed on screen. The suites' kitty zones say `"kitty"` now.
 - **z8, later and optional.** The lock's `raster.c` (freetype on
   wl_shm) onto the host's painting. The built-in apps one by one, the
   user's call each (ctui-daw first): on the host through the link, or a
   window of their own.
+- **z8 study: what porting an app costs (session 337).** Two ports
+  measured from git, a third made.
+  - **ctui-mus `-w` (2026-11-09/10).** Its own sources, net: +206 / -12
+    in 6 files (Makefile +47, main.c +65, the spectrogram +61 and the seek
+    bar optional speed-ups). It staged ~1,530 more lines of host and
+    Wayland code (0754890) that later moved into ctui (74f0513, 5cae7a9).
+    ctui's side, 17 commits in one day: src/vk + src/wl +3,682, the graphics
+    sink / look / term +799, tests +1,945, docs +694, and a font swap. So
+    nearly all the work was core: the painter, the graphics sink (kitty's
+    image calls onto the GPU), the drawn look on it, the window.
+  - **ctui-wm's zones (z1-z6b, sessions 328-336).** ctui: 13 commits, vk /
+    wl / link +4,359, tests +1,754. ctui-wm: 13 commits -- apps/host
+    +1,049, src/base +581, src/super +441, src/zone +209, tests +1,263,
+    tools +482. The widgets themselves: +172 / -40 -- 9 one-line
+    `TIOCGWINSZ` -> `ctui_wm_winsize()` swaps (a2f14a0), the viz and the
+    weather onto `ctui_cell_px()`, three popups behind
+    `ctui_wm_panel_set()`, the shot popup's images through `display_px`.
+    What broke on the way, each found by a shot against kitty: the
+    graphics tier (the sink runs at exactly CTUI_GFX_KITTY), pixel sizes
+    without a tty, the theme's 16 colours and default background,
+    padding, the face, a free surface's anchoring, the cell at a
+    fractional scale, glyphs the font lacks, frame pacing under a
+    fullscreen window (the watchdog restarts), a frame of popup latency,
+    VRAM.
+  - **ctui-top `-w` (this session).** Built in an evening, the core
+    already there. App: `apps/top/ui/main.c` +64 / -13 (`-w`: `ctui_host_open()`,
+    the KITTY tier, `ctui_host_attach()` / `_close()`, the theme), the
+    Makefile +11 (the host's objects when HAVE_HOST, else `-w` says it
+    wasn't built in). Shared: `CTUI_WM_APPSHELL.window` (the look drawn
+    whatever the environment says about kitty; no terminal title, whose
+    pop at exit leaked `\e[23;2t` into the launching shell), kitty's theme
+    reader moved from ctui-host to `base/kittyconf.c`
+    (`ctui_wm_kitty_palette()`, both use it). ctui: +8,
+    `ctui_host_set_palette()` (ctui 56d9360; a window had no way to take the theme;
+    without it colour 4 was xterm's blue). Everything else worked first
+    time: the drawn graphs and meters (`ctui_drawn_live_*` has a sunk
+    path), `ctui_drawn_cell_px()` falling back to the host's cell, keys
+    (the filter, Esc, q), a click selecting its row. Not checked: the
+    pointer's readout over a graph, a resize, scale 1.5.
+  - **Its cost** (headless sway 1920x1080, the user's config, 30 s; USS
+    and Private_Dirty from smaps_rollup, VRAM from nvidia-smi):
+
+    | | dirty | USS | VRAM | CPU |
+    |---|---|---|---|---|
+    | `-w`, a window | 117 MB | 139 MB | 61 MiB | 0.63 % |
+    | a kitty of its own (+ 2 kittens) | 177 MB | 198 MB | ~85 MiB | 1.5 % |
+    | ctui-top alone (in that kitty) | 26 MB | 31 MB | -- | -- |
+
+    The window beats a kitty of its own (-60 MB, -24 MiB VRAM, half the
+    CPU) but costs ~+90 MB dirty and 61 MiB VRAM over a tab in a kitty
+    that's there anyway, which is how the user runs it. Where the ~90 MB
+    goes: no one block -- ~30 MB of `/dev/nvidiactl` mappings
+    (host-visible GPU memory, growing with the window), ~20 MB anonymous,
+    a few MB each of nvidia's libraries (gpucomp, cuda, glcore,
+    eglcore). It's well past z0's bare device (23 MB) and live ctui-host's
+    35 MB dirty with five bar-sized surfaces.
+  - **So, the cost of a port.** For an app on ctui's widgets and
+    appshell: ~60 lines and a Makefile block, plus whatever kitty-only
+    calls it makes (remote control, `TIOCGWINSZ`, escape sequences of its
+    own -- grep for them first). The cost that's left is memory: a
+    device per app process. Hosting app windows on ctui-host over the
+    link (xdg toplevels beside its layer surfaces; the app keeps no
+    device) would bring it down to the app plus a swapchain. That's a
+    host change, not an app change. The user's call (session 337): the
+    host draws app windows first, then (optionally) kitty under zink
+    measured, then a study of a terminal of our own (PLAN.md's Next).
 
 ## Risks and open questions
 

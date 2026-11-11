@@ -3,6 +3,7 @@
  * the settings as a layer surface's anchor, size and exclusive zone */
 
 #include "base/hostmsg.h"
+#include "base/kittyconf.h"
 #include "host/hostctl.h"
 
 #include "ctui.h"
@@ -236,26 +237,26 @@ static void test_refused(void) {
 }
 
 /* kitty's 16 colours, foreground and background as `kitty +runpy` prints
- * them for ctui-host */
+ * them for ctui-host and an app's window (base/kittyconf.h) */
 static void test_palette(void) {
-  enum { N = CTUI_WM_HOSTCTL_COLOURS, LEN = N * 8 };
+  enum { N = CTUI_WM_KITTY_COLOURS, LEN = N * 8 };
   char out[LEN + 1];
   for (int i = 0; i < N; i++) {
     snprintf(out + i * 8, 9, "#%06x\n", i == 4 ? 0xb294ff : i * 0x010101);
   }
   uint32_t pal[N] = {0};
-  CTUI_TEST_ASSERT(ctui_wm_hostctl_palette(out, LEN, pal) == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_kitty_palette_parse(out, LEN, pal) == 0 &&
                        pal[4] == 0xb294ff && pal[15] == 0x0f0f0f &&
-                       pal[CTUI_WM_HOSTCTL_BG] == 0x111111,
+                       pal[CTUI_WM_KITTY_BG] == 0x111111,
                    "18 lines: the theme's colours (%06x), its background "
                    "last",
                    pal[4]);
   uint32_t was = pal[4];
   out[4 * 8 + 3] = 'g';
-  int bad = ctui_wm_hostctl_palette(out, LEN, pal) == -1;
+  int bad = ctui_wm_kitty_palette_parse(out, LEN, pal) == -1;
   out[4 * 8 + 3] = '9';
-  bad += ctui_wm_hostctl_palette(out, 16 * 8, pal) == -1;
-  bad += ctui_wm_hostctl_palette("", 0, pal) == -1;
+  bad += ctui_wm_kitty_palette_parse(out, 16 * 8, pal) == -1;
+  bad += ctui_wm_kitty_palette_parse("", 0, pal) == -1;
   CTUI_TEST_ASSERT(bad == 3 && pal[4] == was,
                    "not hex, 16 lines (no foreground / background), nothing: "
                    "refused, the colours kept");

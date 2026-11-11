@@ -171,6 +171,10 @@ void ctui_wm_appshell_relayout(CTUI_APP *app) {
   }
 }
 
+/* the app in a window of its own (sh->window at setup): no terminal
+ * title (ctui_wm_appshell_title()) */
+static int g_windowed;
+
 void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
                             CTUI_WIDGET *owner) {
   if (sh->log_note[0]) {
@@ -180,10 +184,12 @@ void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
             sh->hub ? "answers" : "away", sh->popup ? "popup" : "window",
             ctui_tick_advance());
   app->quit_on_esc = 0;
-  /* the look: only where the terminal shows images (kitty); the hook
-   * declines otherwise and the widgets draw their glyphs */
-  ctui_icon_enable(sh->has_look &&
-                   (ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  g_windowed = sh->window;
+  /* the look: only where the terminal shows images (kitty) or in a window
+   * of the app's own; the hook declines otherwise and the widgets draw
+   * their glyphs */
+  ctui_icon_enable(sh->has_look && (sh->window || (ctui_gfx_detect_caps() &
+                                                   CTUI_GFX_KITTY) != 0));
   ctui_wm_lookicons_set(sh->has_look ? &sh->look : NULL);
   if (ctui_drawn_on()) {
     ctui_wm_appshell_under_hooks(sh, app);
@@ -267,7 +273,9 @@ static int spawn_detached(char *const argv[]) {
 }
 
 /* the terminal's title as we set it (one terminal a process: its title
- * stack popped at exit) */
+ * stack popped at exit); none in a window of the app's own (its title is
+ * the window's, and the pop at exit would land in the shell it came
+ * from) */
 static char g_title[256];
 
 static void title_pop(void) {
@@ -290,7 +298,7 @@ void ctui_wm_appshell_title(const char *title) {
     }
   }
   clean[n] = '\0';
-  if (strcmp(clean, g_title) == 0) {
+  if (g_windowed || strcmp(clean, g_title) == 0) {
     return;
   }
   static int pushed;

@@ -131,3 +131,72 @@ int ctui_wm_kitty_conf_check(const char *const *lines, int n, char **why) {
   free(out.s);
   return 0;
 }
+
+/* --- the theme's colours --- */
+
+static const char PALETTE_PY[] =
+    "from kitty.cli import create_default_opts\n"
+    "o = create_default_opts()\n"
+    "for n in ['color%d' % i for i in range(16)] + ['foreground', "
+    "'background']:\n"
+    "    c = getattr(o, n)\n"
+    "    print('#%02x%02x%02x' % (c.red, c.green, c.blue))\n";
+
+static int hex(char c) {
+  return c >= '0' && c <= '9'   ? c - '0'
+         : c >= 'a' && c <= 'f' ? c - 'a' + 10
+         : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                : -1;
+}
+
+int ctui_wm_kitty_palette_parse(const char *out, size_t n,
+                                uint32_t pal[CTUI_WM_KITTY_COLOURS]) {
+  uint32_t p[CTUI_WM_KITTY_COLOURS];
+  size_t at = 0;
+  for (int i = 0; i < CTUI_WM_KITTY_COLOURS; i++) {
+    if (n - at < 8 || out[at] != '#' || out[at + 7] != '\n') {
+      return -1;
+    }
+    uint32_t v = 0;
+    for (int k = 1; k <= 6; k++) {
+      int d = hex(out[at + k]);
+      if (d < 0) {
+        return -1;
+      }
+      v = v << 4 | (uint32_t)d;
+    }
+    p[i] = v;
+    at += 8;
+  }
+  if (at != n) {
+    return -1;
+  }
+  memcpy(pal, p, sizeof p);
+  return 0;
+}
+
+int ctui_wm_kitty_palette(uint32_t pal[CTUI_WM_KITTY_COLOURS]) {
+  const char *argv[] = {"kitty", "+runpy", PALETTE_PY, NULL};
+  CTUI_WM_SPAWN s = {
+      .argv = argv, .out = CTUI_WM_SPAWN_PIPE, .flags = CTUI_WM_SPAWN_GROUP};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:KITTY] - can't run kitty for its colours: %s\n",
+              strerror(errno));
+    return -1;
+  }
+  CTUI_BUF out = {0};
+  int rc = read_all(p.out, &out, now_ms() + KITTY_CONF_TIMEOUT_MS);
+  /* its stdout closed is not quite its exit: a moment for that */
+  int status = ctui_wm_spawn_wait(&p, rc == 0 ? 1000 : 0);
+  rc = rc == 0 && status == 0 && out.s
+           ? ctui_wm_kitty_palette_parse(out.s, out.len, pal)
+           : -1;
+  if (rc != 0) {
+    ctui_logf(E_WRN,
+              "[CTUI_WM:KITTY] - no colours from kitty (exit %d): %.200s\n",
+              status, out.s ? out.s : "no output");
+  }
+  free(out.s);
+  return rc;
+}

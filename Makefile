@@ -281,8 +281,16 @@ APP_LIBS_web = $(NET_LIBS) -lpthread
 APP_EXTRA_qobuz = $(NET_CLIENT_SRC)
 APP_CFLAGS_qobuz = $(NET_CFLAGS)
 APP_LIBS_qobuz = $(NET_LIBS) -lpthread
-# ctui-top: the machine's numbers, src/sys/ (the sysmon widget's too)
+# ctui-top: the machine's numbers, src/sys/ (the sysmon widget's too);
+# with ctui-host's tools, `-w` too: a window of its own on ctui's painter
+# (vk/host.h, the objects ctui-host links)
 APP_EXTRA_top = $(wildcard src/sys/*.c)
+ifeq ($(HAVE_HOST),1)
+APP_EXTRA_top += $(HOST_GEN_C) src/base/kittyconf.c
+APP_OBJ_top = $(HOST_OBJ)
+APP_CFLAGS_top = -DTOP_HOST $(shell pkg-config --cflags $(HOST_PKGS))
+APP_LIBS_top = $(shell pkg-config --libs $(HOST_PKGS)) -lwayland-client
+endif
 # ctui-photo: its engine is plugins/photo.so (ctui-rs), loaded at start;
 # its worker thread; the clipboard (ctui-files' wlsel: a picture copied as
 # PNG, one pasted as a new picture)
@@ -363,7 +371,8 @@ HOST_GEN = $(B)/host-gen
 HOST_SPV = $(HOST_GEN)/vk/shaders/cells.spv.h \
 	$(HOST_GEN)/vk/shaders/cells_direct.spv.h
 HOST_FONT = $(HOST_GEN)/vk/fonts/JetBrainsMono-Regular.ttf.h
-APP_EXTRA_host = src/base/hostmsg.c plugins/lock/raster.c $(HOST_GEN_C)
+APP_EXTRA_host = src/base/hostmsg.c src/base/kittyconf.c plugins/lock/raster.c \
+	$(HOST_GEN_C)
 APP_OBJ_host = $(HOST_OBJ)
 APP_CFLAGS_host = -Iplugins/lock $(shell pkg-config --cflags $(HOST_PKGS))
 APP_LIBS_host = $(shell pkg-config --libs $(HOST_PKGS)) -lwayland-client

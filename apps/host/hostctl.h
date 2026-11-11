@@ -43,17 +43,4 @@ int ctui_wm_hostctl_count(const CTUI_WM_HOSTCTL *c);
  * the caller goes over them); how many were put */
 int ctui_wm_hostctl_surfaces(const CTUI_WM_HOSTCTL *c, void **out, int max);
 
-/* kitty.conf's theme as the host paints it: color0-15, then foreground
- * and background (what a cell on the default takes, as in a kitty) */
-#define CTUI_WM_HOSTCTL_COLOURS 18
-#define CTUI_WM_HOSTCTL_FG 16
-#define CTUI_WM_HOSTCTL_BG 17
-/* the script `kitty +runpy` runs for those colours of kitty.conf's theme
- * (its includes, as kitty reads them): a "#rrggbb" line each, color0 on */
-extern const char CTUI_WM_HOSTCTL_PALETTE_PY[];
-/* that output (n bytes) into pal (0xRRGGBB): 0, or -1 (pal left alone)
- * unless it's CTUI_WM_HOSTCTL_COLOURS such lines exactly */
-int ctui_wm_hostctl_palette(const char *out, size_t n,
-                            uint32_t pal[CTUI_WM_HOSTCTL_COLOURS]);
-
 #endif

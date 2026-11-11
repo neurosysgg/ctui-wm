@@ -54,6 +54,10 @@ typedef struct {
   char log[CTUI_WM_APPSHELL_PATH];
   char log_note[768]; /* what init had to say, logged once the log opens */
   CTUI_UI *ui;        /* ui/ published (ctui_ui_auto()), NULL when not */
+  /* set by the app before setup when it runs in a window of its own
+   * (ctui's vk/host.h) instead of a terminal: the look is drawn there
+   * whatever the environment says about kitty */
+  int window;
 } CTUI_WM_APPSHELL;
 
 /* before ctui_init(): takes the shell flags out of argv, loads the colours,

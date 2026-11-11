@@ -341,17 +341,38 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session: the user's call.** Off kitty, what's left is z8
-(notes/kittyless.md: the lock's raster.c onto the host's painting, the
-built-in apps one by one, ctui-daw first) and the default renderer
-(kitty until everything's verified on the host: the user's call; the
-user wants it soon). Session 336 built z6b -- see-through surfaces on
+**Next session: the order agreed in session 337** (the user's call;
+notes/kittyless.md "z8 study"). Session 337 made ctui-host the default
+renderer for shared zones and ported ctui-top as the study (`-w`, a
+window of its own: ~60 app lines, ctui 56d9360 `ctui_host_set_palette()`;
+the user tried it: works, rescaling live). A window costs ~+90 MB dirty
+and 61 MiB VRAM per app on nvidia, and the user runs ctui-top in the
+terminal zone anyway. So:
+1. **ctui-host draws app windows** -- xdg toplevels beside its layer
+   surfaces, the apps linked to it (ctui's `src/link/`) instead of a
+   device each: ctui-top `-w` and ctui-daw its first clients. The base
+   for step 3 too.
+2. **Optional: kitty under zink** (Mesa's GL on Vulkan, installed:
+   Mesa 26.2.6's `zink_dri.so`), measured against kitty on nvidia's GL --
+   memory, VRAM, CPU, the kmalloc-64 leak's feed. A data point only: kitty
+   stays its own process and the supervisor's remote control stays.
+3. **A study: a terminal of our own** (stage 3 of notes/kittyless.md,
+   deferred until now): libghostty-vt verified first (reported 1.0, a
+   stable C ABI, MIT, kitty graphics decoding inside -- not confirmed from
+   a primary source); everything the terminal zone uses kitty for today
+   (mux.c's tabs and groups in kitty's user vars, the remote control and
+   watcher, the keyboard and graphics protocols our apps rely on,
+   scrollback / selection / search); panes as host surfaces, ctui apps in
+   them over the link with no VT round trip, foreign programs through the
+   VT library; built beside the kitty zone, opt-in, since this chat runs
+   there; our harness and screens as the conformance check against kitty.
+First thing either way: `journalctl --user -u ctui-wm | grep "main loop
+stuck"`.
+Earlier: Session 336 built z6b -- see-through surfaces on
 the host, the layout editor and the shot popup moved there (tried live
 by the user) -- and gave the host's zones their hover cursors back
 (ctui 7e75a11, which also fixed the host losing the pointer after a
-mouse went and came back). First thing either way: `journalctl --user
--u ctui-wm | grep "main loop stuck"` -- the stall reporter's word on
-any watchdog restart since.
+mouse went and came back).
 
 - **Off kitty: zones and popups on surfaces of our own** (session 328;
   notes/kittyless.md, the user's call): stage 1 = widget zones and
@@ -402,7 +423,9 @@ any watchdog restart since.
   see-through default background (ctui b2253d6), `opacity=` in the
   host's settings, the layout editor and the shot popup on the host (the
   capture through ctui's new `ctui_look_png_load_max()`, 4e7275a); only
-  the file chooser stays kitty's.
+  the file chooser stays kitty's. Session 337: the host the default for
+  shared zones (`"renderer": "kitty"` opts out); ctui-top `-w` as the
+  port study.
 - **WireGuard tunnels in the vpn widget** (session 333; notes/vpn.md
   "WireGuard tunnels of one's own"): built -- NM's wireguard
   connections imported from wg-quick `.conf`s (`ctui-wm vpn import`, the
