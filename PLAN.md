@@ -381,9 +381,12 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   callbacks, the acquire bounded; the supervisor's connects to a host
   never wait), and the swapchain down to 2 images (VRAM -8 to -12 MB).
   The default renderer stays kitty until everything's verified on the
-  host (the user's call). Next: install, then HDMI's topbar and dock onto
-  the host again with the user, a fullscreen video on HDMI as the test
-  (`config.json.hdmi-ctui-attempt` is that config); optional: ctui-host's
+  host (the user's call). HDMI's bars on the host live since (the
+  fullscreen test passed). Open: the supervisor's main loop still hangs
+  into the watchdog now and then (19:00, 19:26; cause unknown): the
+  stall reporter (`super_stall.c`, live) names it in the journal next
+  time (`journalctl --user -u ctui-wm | grep "main loop stuck"`); fix
+  what it names first. Optional: ctui-host's
   PSS up since z7 (63 vs 51 MB, at HEAD before 334 too), painting into
   the swapchain image, its extra popup frame, the shot popup and the
   layout editor (need a see-through surface).

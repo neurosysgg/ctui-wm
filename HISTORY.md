@@ -1942,6 +1942,14 @@ the host never blocks on a hidden surface; 2 swapchain images**
   refused, nothing waits). End to end in a headless sway at 1.5: the
   user's bar and dock shape on the host, a kitty fullscreen over them,
   the launcher popup opens; their clocks current once it goes.
+- HDMI's bars onto the host again (installed 19:05; the user played
+  fullscreen video over them, opened popups): the clock current
+  afterwards. But the watchdog killed the service twice more (19:00
+  with the old build, 19:26 with the new): the main loop stuck
+  somewhere else, the log silent. `src/super/super_stall.c` (691d25f): a
+  thread reporting a loop stuck 15 s -- its phase, syscall and fd, wait
+  channel -- to the log and the journal; installed live (re-exec).
+  Next: read the report at the next stall and fix what it names.
 - Noticed: ctui-host's PSS in the bench is 63-64 MB at HEAD, against
   z7's 50-52 at 636bacf (not this session's change; not chased). Two
   reloads at 18:27 / 18:28 before mine were someone else's (a re-exec:
