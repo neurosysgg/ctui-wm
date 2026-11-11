@@ -81,7 +81,8 @@ typedef struct {
                   * (apps/host/, notes/kittyless.md), painted by ctui's
                   * Vulkan backend and linked to the zone by ctui's
                   * src/link/, instead of an os-panel in a shared kitty.
-                  * Default "kitty"; a shared zone only */
+                  * A shared zone only, and its default (session 337);
+                  * "renderer": "kitty" keeps it in the shared kitty */
   int windows;   /* "windows": under river (the river plugin's WM), GUI
                   * windows on this screen fill this zone's rect instead of
                   * the whole output */

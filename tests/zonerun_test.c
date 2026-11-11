@@ -977,18 +977,18 @@ int main(int argc, char **argv) {
       "\"1280x720\", \"zones\": {\n"
       "  \"bar\": { \"rect\": { \"edge\": \"top\", \"height\": "
       "\"30px\" }, \"padding\": { \"top\": 2 },"
-      "    \"content\": { \"widget\": \"clock\" } },\n"
+      "    \"renderer\": \"kitty\", \"content\": { \"widget\": \"clock\" } },\n"
       "  \"free\": { \"rect\": { \"x\": \"0%\", \"y\": \"10%\", \"w\": "
-      "\"20%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
+      "\"20%\", \"h\": \"10%\" }, \"renderer\": \"kitty\", \"content\": { \"widget\": "
       "\"text\", \"text\": \"hi\" } },\n"
       "  \"vms\": { \"rect\": { \"x\": \"0%\", \"y\": \"30%\", \"w\": "
-      "\"40%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
+      "\"40%\", \"h\": \"10%\" }, \"renderer\": \"kitty\", \"content\": { \"widget\": "
       "\"vms\", \"uri\": \"test:///default\", \"every\": 0.5 } },\n"
       "  \"novms\": { \"rect\": { \"x\": \"0%\", \"y\": \"50%\", \"w\": "
-      "\"40%\", \"h\": \"10%\" }, \"content\": { \"widget\": "
+      "\"40%\", \"h\": \"10%\" }, \"renderer\": \"kitty\", \"content\": { \"widget\": "
       "\"vms\", \"uri\": \"nosuchdriver:///\" } },\n"
       "  \"viz\": { \"rect\": { \"x\": \"0%\", \"y\": \"70%\", \"w\": "
-      "\"20%\", \"h\": \"5%\" }, \"content\": { \"widget\": \"viz\" } }\n"
+      "\"20%\", \"h\": \"5%\" }, \"renderer\": \"kitty\", \"content\": { \"widget\": \"viz\" } }\n"
       "} } } }\n");
 
   g_hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, NULL);

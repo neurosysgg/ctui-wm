@@ -258,7 +258,8 @@ static int menu_item(const char *text, const char *label, unsigned *gen) {
 }
 
 /* the screen every config here has: a terminal zone, two widget zones in
- * kittys of their own, one in a shared kitty */
+ * kittys of their own, one in a shared kitty (named: ctui-host's is the
+ * default) */
 static const char CONFIG_A[] =
     "{ \"screens\": { \"T-1\": { \"size\": \"1920x1080\", \"zones\": {\n"
     "  \"term\": { \"rect\": { \"x\": \"0%\", \"y\": \"0%\", \"w\": \"50%\","
@@ -273,7 +274,7 @@ static const char CONFIG_A[] =
     "    \"50%\", \"h\": \"50%\" }, \"shared\": false,"
     "    \"content\": { \"widget\": \"clock\" } },\n"
     "  \"panel\": { \"rect\": { \"edge\": \"top\", \"height\": \"30px\" },"
-    "    \"content\": { \"widget\": \"clock\" } }\n"
+    "    \"renderer\": \"kitty\", \"content\": { \"widget\": \"clock\" } }\n"
     "} } } }\n";
 
 /* A edited: clock moved and resized, other's content changed, doomed dropped,
@@ -292,7 +293,7 @@ static const char CONFIG_B[] =
     "    \"50%\", \"h\": \"50%\" }, \"shared\": false,"
     "    \"content\": { \"widget\": \"clock\" } },\n"
     "  \"panel\": { \"rect\": { \"edge\": \"top\", \"height\": \"30px\" },"
-    "    \"content\": { \"widget\": \"clock\" } }\n"
+    "    \"renderer\": \"kitty\", \"content\": { \"widget\": \"clock\" } }\n"
     "} } } }\n";
 
 /* ctui_wm_super_check(path) with its stdout and stderr in out and err;
@@ -937,7 +938,7 @@ static const char CONFIG_CTUI[] =
     "\"20%\", \"h\": \"50%\" }, \"layer\": \"background\", \"renderer\": "
     "\"ctui\", \"content\": { \"widget\": \"text\", \"text\": \"hi\" } },\n"
     "  \"kbar\": { \"rect\": { \"edge\": \"bottom\", \"height\": \"30px\" },"
-    "    \"content\": { \"widget\": \"clock\" } }\n"
+    "    \"renderer\": \"kitty\", \"content\": { \"widget\": \"clock\" } }\n"
     "} } } }\n";
 
 /* the zones a config of ctui and kitty zones plans: one ctui-host for the

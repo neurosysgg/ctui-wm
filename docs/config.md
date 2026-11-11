@@ -488,17 +488,22 @@ kitten @ --to unix:$XDG_RUNTIME_DIR/ctui-wm/host-XXXXXXXX.sock get-text \
 A zone with a kitty of its own listens on
 `$XDG_RUNTIME_DIR/ctui-wm/SCREEN.ZONE.sock`.
 
-### `"renderer": "ctui"` (experimental)
+### `"renderer"`: `"ctui"` or `"kitty"`
 
-`"renderer": "ctui"` on a shared zone draws it without kitty: the zone
-becomes a layer surface of `ctui-host`, one process (beside the
+A shared zone is drawn without kitty by default (`"renderer": "ctui"`):
+the zone becomes a layer surface of `ctui-host`, one process (beside the
 `ctui-wm` binary) that paints every such zone with ctui's Vulkan backend
 on one GPU device. The supervisor starts `ctui-host` and starts each of
 these zones itself, linked to the host by a socket of its own (ctui's
-`src/link/`). The default is `"kitty"`.
+`src/link/`). `"renderer": "kitty"` keeps a shared zone in the shared
+kitty instead (as every zone was until 2026-11): an os-panel, its
+`"kitty"` options applied.
 
-- Only a shared zone can have it (a zone with `"shared": false` or a
-  terminal zone is refused).
+- Only a shared zone can be `"ctui"` (a zone with `"shared": false` or a
+  terminal zone is kitty's; `"ctui"` on one is refused). The screen's
+  `"backdrop"` stays in a kitty too.
+- `ctui-host` needs a Vulkan device; without one its zones stay empty
+  (it respawns, logging why): set `"renderer": "kitty"` there.
 - Its `"kitty"` options do nothing. Its `"padding"` is kept as kitty
   keeps it (pt at 96 dpi, so 7.5 pt is 10 px). In a look, its bar is
   drawn under the cells.
