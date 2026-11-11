@@ -5,6 +5,9 @@
 
 #include "super/super_internal.h"
 
+#include <pwd.h>
+#include <unistd.h>
+
 /* window list snapshots go out at most this often: a window retitling
  * itself several times a second (a spinner) would otherwise redraw every
  * window list as often */
@@ -385,6 +388,9 @@ void ctui_wm_super_network_send(SUPER *sv, int client) {
     ctui_wm_hub_broadcast(sv->hub, "network", b.s);
     sv->network_dirty = 0;
     sv->network_sent_ms = ctui_wm_super_now_ms();
+    if (sv->vpn_on) {
+      ctui_wm_super_vpn_send(sv, -2); /* only if its tunnels moved */
+    }
   } else {
     ctui_wm_hub_send(sv->hub, client, b.s);
   }
@@ -408,7 +414,8 @@ long ctui_wm_super_network_due(const SUPER *sv, long now) {
 
 /* starts/stops following NetworkManager to match the config */
 void ctui_wm_super_network_apply(SUPER *sv) {
-  if (sv->cfg->network && !sv->network_on) {
+  int want = sv->cfg->network || sv->cfg->vpn;
+  if (want && !sv->network_on) {
     if (!sv->sysbus) {
       sv->sysbus = ctui_wm_bus_open_system();
     }
@@ -417,7 +424,7 @@ void ctui_wm_super_network_apply(SUPER *sv) {
     sv->network.userdata = sv;
     sv->network_on =
         sv->sysbus && ctui_wm_network_bus(&sv->network, sv->sysbus) == 0;
-  } else if (!sv->cfg->network && sv->network_on) {
+  } else if (!want && sv->network_on) {
     ctui_wm_network_free(&sv->network);
     sv->network_on = 0;
     ctui_wm_super_network_send(sv, -1);
@@ -439,9 +446,26 @@ void ctui_wm_super_network_command(SUPER *sv, int client,
 
 /* --- the VPN (Mullvad) --- */
 
+/* client: one hub client, -1 everyone, -2 everyone if the WireGuard
+ * tunnels changed since the last snapshot */
 void ctui_wm_super_vpn_send(SUPER *sv, int client) {
+  CTUI_BUF wg = {0};
+  if (sv->network_on) {
+    ctui_buf_add(&wg, "\"wireguard\":", 12);
+    ctui_wm_network_wireguard_json(&sv->network, &wg);
+  }
+  int moved = strcmp(wg.s ? wg.s : "", sv->wg_sent ? sv->wg_sent : "") != 0;
+  if (client == -2 && !moved) {
+    free(wg.s);
+    return;
+  }
+  if (client < 0) {
+    free(sv->wg_sent);
+    sv->wg_sent = wg.s ? strdup(wg.s) : NULL;
+  }
   CTUI_BUF b = {0};
-  ctui_wm_vpn_json(&sv->vpn, &b);
+  ctui_wm_vpn_json_with(&sv->vpn, wg.s, &b);
+  free(wg.s);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "vpn", b.s);
     ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_VPN);
@@ -475,12 +499,97 @@ void ctui_wm_super_vpn_apply(SUPER *sv) {
     ctui_wm_vpn_free(&sv->vpn);
     sv->vpn_on = 0;
     ctui_wm_super_vpn_send(sv, -1);
+    free(sv->wg_sent);
+    sv->wg_sent = NULL;
   }
+}
+
+/* a .conf named by the popup: "~/" is home; at most 64 KiB */
+static char *read_conf(const char *path, size_t *len) {
+  char full[4096];
+  const char *home = getenv("HOME");
+  if (path[0] == '~' && path[1] == '/' && home) {
+    snprintf(full, sizeof full, "%s/%s", home, path + 2);
+  } else {
+    snprintf(full, sizeof full, "%s", path);
+  }
+  FILE *f = full[0] == '/' ? fopen(full, "rb") : NULL;
+  if (!f) {
+    return NULL;
+  }
+  size_t cap = 64 * 1024;
+  char *text = malloc(cap + 1);
+  *len = text ? fread(text, 1, cap + 1, f) : 0;
+  fclose(f);
+  if (text && *len > cap) {
+    free(text);
+    return NULL;
+  }
+  if (text) {
+    text[*len] = '\0';
+  }
+  return text;
+}
+
+/* the name a .conf at path gets by default: its file name, ".conf" off */
+static void conf_name(const char *path, char *out, size_t cap) {
+  const char *slash = strrchr(path, '/');
+  snprintf(out, cap, "%s", slash ? slash + 1 : path);
+  size_t len = strlen(out);
+  if (len > 5 && strcmp(out + len - 5, ".conf") == 0) {
+    out[len - 5] = '\0';
+  }
+}
+
+/* {"cmd":"vpn","action":"wg-up"|"wg-down"|"wg-delete","name"} (a name or
+ * a uuid), {"cmd":"vpn","action":"wg-import","name","conf"|"path"}: NM's
+ * WireGuard tunnels, apart from Mullvad */
+static void wireguard_command(SUPER *sv, const char *action,
+                              const CTUI_JSON *msg) {
+  if (!sv->network_on) {
+    return;
+  }
+  const char *name = ctui_json_str(ctui_json_get(msg, "name"), "");
+  if (strcmp(action, "wg-import") != 0) {
+    ctui_wm_network_wireguard(&sv->network, action, name, NULL, 0, NULL);
+    return;
+  }
+  const struct passwd *pw = getpwuid(getuid());
+  const char *user = pw ? pw->pw_name : "";
+  const CTUI_JSON *conf = ctui_json_get(msg, "conf");
+  if (conf && conf->type == CTUI_JSON_STRING) {
+    const char *text = ctui_json_str(conf, "");
+    ctui_wm_network_wireguard(&sv->network, action, name, text, strlen(text),
+                              user);
+    return;
+  }
+  const char *path = ctui_json_str(ctui_json_get(msg, "path"), "");
+  char fallback[256];
+  conf_name(path, fallback, sizeof fallback);
+  size_t len = 0;
+  char *text = path[0] ? read_conf(path, &len) : NULL;
+  if (!text) {
+    char why[320];
+    snprintf(why, sizeof why, "can't read %.200s", path[0] ? path : "(none)");
+    ctui_wm_network_set(&sv->network.wg_message, why);
+    ctui_wm_super_vpn_send(sv, -1);
+    return;
+  }
+  ctui_wm_network_wireguard(&sv->network, action, name[0] ? name : fallback,
+                            text, len, user);
+  /* the private key: not left in freed memory */
+  explicit_bzero(text, len);
+  free(text);
 }
 
 /* {"cmd":"vpn","action","country","city","hostname"} */
 void ctui_wm_super_vpn_command(SUPER *sv, int client, const CTUI_JSON *msg) {
   (void)client;
+  const char *action = ctui_json_str(ctui_json_get(msg, "action"), "");
+  if (sv->vpn_on && strncmp(action, "wg-", 3) == 0) {
+    wireguard_command(sv, action, msg);
+    return;
+  }
   if (sv->vpn_on) {
     ctui_wm_vpn_command(&sv->vpn,
                         ctui_json_str(ctui_json_get(msg, "action"), ""),

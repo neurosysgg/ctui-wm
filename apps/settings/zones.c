@@ -21,7 +21,7 @@ const CTUI_WM_WIDGET_KIND ctui_wm_widget_kinds[] = {
     {"battery", "power profiles, brightness, batteries", NULL, NULL},
     {"bluetooth", "Bluetooth devices", NULL, NULL},
     {"devices", "removable drives", NULL, NULL},
-    {"vpn", "Mullvad: the daemon, the tunnel, where it exits", NULL, NULL},
+    {"vpn", "Mullvad and WireGuard: tunnels, where they exit", NULL, NULL},
     {"clipboard", "the clipboard history", NULL, NULL},
     {"sysmon", "CPU, memory, GPU, network at a glance", NULL, NULL},
     {"weather", "open-meteo's forecast", "location",

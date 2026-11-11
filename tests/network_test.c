@@ -100,16 +100,116 @@ static void device(CTUI_WM_NETWORK *n, const char *path, const char *iface,
 /* --- the bus side: tools/nm_fake.py, the agent answering prompts --- */
 
 static char g_json[16384];
+static char g_wg[4096]; /* the WireGuard tunnels' JSON */
 
 static void bus_changed(CTUI_WM_NETWORK *n, void *userdata) {
   (void)userdata;
   CTUI_BUF out = {0};
   ctui_wm_network_json(n, &out);
   snprintf(g_json, sizeof g_json, "%s", out.s);
+  out.len = 0;
+  ctui_wm_network_wireguard_json(n, &out);
+  snprintf(g_wg, sizeof g_wg, "%s", out.s);
   free(out.s);
 }
 
 static int json_has(void *text) { return strstr(g_json, text) != NULL; }
+
+static int wg_has(void *text) { return strstr(g_wg, text) != NULL; }
+
+static int wg_has_not(void *text) { return !strstr(g_wg, text); }
+
+/* keys from WireGuard's own documentation: well-formed, nobody's */
+#define WG_PRIV "yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk="
+#define WG_PEER "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg="
+
+static const char WG_WORK[] = "[Interface]\n"
+                              "PrivateKey = " WG_PRIV "\n"
+                              "Address = 10.8.0.2/24, fd00:8::2/64\n"
+                              "DNS = 10.8.0.1, corp.example\n"
+                              "PostUp = iptables -A FORWARD\n"
+                              "\n"
+                              "[Peer]\n"
+                              "PublicKey = " WG_PEER "\n"
+                              "AllowedIPs = 10.8.0.0/24, 192.168.50.0/24\n"
+                              "Endpoint = vpn.example.com:51820\n"
+                              "PersistentKeepalive = 25\n";
+
+static void test_wireguard(BUS_FAKE *f, CTUI_WM_NETWORK *n) {
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_wireguard(n, "wg-import", "work", WG_WORK,
+                                sizeof WG_WORK - 1, "alice") == 0 &&
+          strstr(n->wg_message, "not run (wg-quick only): PostUp") &&
+          bus_fake_logged(f, "nm",
+                          "AddConnection2 wireguard work if=work auto=0 "
+                          "perm=user:alice: peers=vpn.example.com:51820 "
+                          "[10.8.0.0/24,192.168.50.0/24] ka=25 "
+                          "ipv4=manual:10.8.0.2/24 dns=1 search=corp.example "
+                          "ipv6=manual:fd00:8::2/64 dns=0 search=corp.example "
+                          "flags=1",
+                          3000),
+      "a .conf imported: NM got its settings, owned by the user, the "
+      "skipped PostUp said");
+  CTUI_TEST_ASSERT(
+      bus_fake_until(f, wg_has, "\"name\":\"work\",\"uuid\":\"", 3000) &&
+          strstr(g_wg, "\"state\":\"\",\"endpoint\":\"vpn.example.com:"
+                       "51820\",\"address\":\"10.8.0.2/24\",\"full\":false"),
+      "the tunnel back from GetSettings: endpoint, address (%s)", g_wg);
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_wireguard(n, "wg-up", "work", NULL, 0, NULL) == 0 &&
+          bus_fake_until(f, wg_has, "\"state\":\"connecting\"", 3000) &&
+          bus_fake_until(f, wg_has, "\"state\":\"connected\"", 3000),
+      "up by name: connecting, then connected (%s)", g_wg);
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_wireguard(n, "wg-down", "work", NULL, 0, NULL) == 0 &&
+          bus_fake_logged(f, "nm", "disconnected work", 3000) &&
+          bus_fake_until(f, wg_has, "\"state\":\"\"", 3000),
+      "and down");
+
+  /* the same name again: replaced, not a second one; full route now */
+  static const char full[] =
+      "[Interface]\nPrivateKey=" WG_PRIV "\nAddress=10.8.0.3/32\nDNS=10.8.0.1\n"
+      "[Peer]\nPublicKey=" WG_PEER
+      "\nAllowedIPs=0.0.0.0/0\nEndpoint=1.2.3.4:51820\n";
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_wireguard(n, "wg-import", "work", full, sizeof full - 1,
+                                "alice") == 0 &&
+          bus_fake_logged(f, "nm",
+                          "Update2 wireguard work if=work auto=0 "
+                          "perm=user:alice: peers=1.2.3.4:51820 [0.0.0.0/0] "
+                          "ipv4=manual:10.8.0.3/32 dns=1 search=~ prio=-50 "
+                          "ipv6=disabled: dns=0 search=",
+                          3000) &&
+          bus_fake_until(f, wg_has, "\"full\":true", 3000) &&
+          strstr(g_wg, "\"address\":\"10.8.0.3/32\"") &&
+          !strstr(strstr(g_wg, "work") + 4, "\"name\":\"work\""),
+      "re-imported: updated in place, every lookup to its DNS (%s)", g_wg);
+
+  CTUI_TEST_ASSERT(ctui_wm_network_wireguard(n, "wg-import", "broken",
+                                             "[Interface]\n", 12,
+                                             "alice") == -1 &&
+                       strstr(n->wg_message, "broken: no PrivateKey"),
+                   "a .conf that doesn't parse: refused, said why (%s)",
+                   n->wg_message ? n->wg_message : "");
+  CTUI_TEST_ASSERT(ctui_wm_network_wireguard(n, "wg-import", "refuse-me", full,
+                                             sizeof full - 1, "alice") == 0 &&
+                       bus_fake_until(f, wg_has,
+                                      "import refuse-me: refused for the test",
+                                      3000),
+                   "NM refused: its reason in the message (%s)", g_wg);
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_wireguard(n, "wg-up", "nope", NULL, 0, NULL) == -1 &&
+          ctui_wm_network_wireguard(n, "wg-down", "work", NULL, 0, NULL) ==
+              -1 &&
+          ctui_wm_network_wireguard(n, "wg-import", "", full, sizeof full - 1,
+                                    "alice") == -1,
+      "no such tunnel, one that isn't up, no name: refused");
+  CTUI_TEST_ASSERT(
+      ctui_wm_network_wireguard(n, "wg-delete", "work", NULL, 0, NULL) == 0 &&
+          bus_fake_logged(f, "nm", "Delete work", 3000) &&
+          bus_fake_until(f, wg_has_not, "\"name\":\"work\"", 3000),
+      "deleted");
+}
 
 static int has_not(void *text) { return !strstr(g_json, text); }
 
@@ -268,6 +368,8 @@ static void test_bus(void) {
           ctui_wm_network_command(&n, "teleport", NULL, NULL, 0) == -1 &&
           ctui_wm_network_command(&n, "forget", "", NULL, 0) == -1,
       "an unknown device or action: refused");
+
+  test_wireguard(&f, &n);
 
   bus_fake_signal(&f, "nm", SIGTERM);
   CTUI_TEST_ASSERT(bus_fake_until(&f, json_has, "\"loaded\":false", 3000) &&

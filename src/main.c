@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 
 #include "base/config.h"
+#include "base/fileread.h"
 #include "base/hub.h"
 #include "base/libc.h"
 #include "base/plugin.h"
@@ -9,6 +10,7 @@
 #include "docs.h"
 #include "launcher/run.h"
 #include "mux.h"
+#include "services/wgconf.h"
 #include "shot.h"
 #include "super/super.h"
 #include "xdg/icontheme.h"
@@ -83,6 +85,11 @@ static void usage(FILE *f) {
       "the focused\n"
       "                                              window (river): "
       "fullscreen, zone main, ...\n"
+      "       ctui-wm vpn import FILE [NAME] | up|down|delete NAME\n"
+      "                                              a WireGuard tunnel "
+      "(a wg-quick\n"
+      "                                              .conf; NAME: the "
+      "file's name)\n"
       "       ctui-wm layout [edit|close|save|revert]\n"
       "                                              the zone layout "
       "editor: toggle it,\n"
@@ -398,6 +405,82 @@ static int run_window(int argc, char **argv) {
   return rc;
 }
 
+/* `ctui-wm vpn import FILE [NAME]`, `ctui-wm vpn up|down|delete NAME`:
+ * the vpn widget's WireGuard tunnels (NetworkManager's). The .conf is
+ * read and checked here, so a mistake is said where it was typed; the
+ * supervisor gets its text. */
+static int run_vpn(int argc, char **argv) {
+  static const char *const actions[] = {"up", "down", "delete"};
+  if (argc < 2 || argc > 3) {
+    usage(stderr);
+    return 2;
+  }
+  CTUI_BUF cmd = {0};
+  int rc = 2;
+  if (strcmp(argv[0], "import") == 0) {
+    size_t len = 0;
+    char *text = ctui_wm_file_read(argv[1], &len);
+    CTUI_WM_WG_CONF c = {0};
+    char err[200];
+    if (!text || len > 32 * 1024) {
+      /* the hub's line is 64 KiB, escapes included */
+      fprintf(stderr, "ctui-wm vpn: can't read %s%s\n", argv[1],
+              text ? " (over 32 KiB)" : "");
+      free(text);
+      return 1;
+    }
+    if (ctui_wm_wgconf_parse(text, len, &c, err, sizeof err) < 0) {
+      fprintf(stderr, "ctui-wm vpn: %s: %s\n", argv[1], err);
+      ctui_wm_wgconf_free(&c);
+      free(text);
+      return 1;
+    }
+    if (c.skipped[0]) {
+      fprintf(stderr, "ctui-wm vpn: not run (wg-quick only): %s\n", c.skipped);
+    }
+    ctui_wm_wgconf_free(&c);
+    char name[256];
+    const char *base = strrchr(argv[1], '/');
+    snprintf(name, sizeof name, "%s",
+             argc > 2 ? argv[2]
+             : base   ? base + 1
+                      : argv[1]);
+    size_t n = strlen(name);
+    if (argc == 2 && n > 5 && strcmp(name + n - 5, ".conf") == 0) {
+      name[n - 5] = '\0';
+    }
+    ctui_buf_printf(&cmd,
+                    "{\"cmd\":\"vpn\",\"action\":\"wg-import\",\"name\":");
+    ctui_json_quote(&cmd, name);
+    ctui_buf_add(&cmd, ",\"conf\":", 8);
+    ctui_json_quote(&cmd, text);
+    ctui_buf_add(&cmd, "}", 1);
+    explicit_bzero(text, len);
+    free(text);
+    rc = 0;
+  } else if (argc == 2) {
+    for (size_t k = 0; k < sizeof actions / sizeof *actions; k++) {
+      if (strcmp(argv[0], actions[k]) == 0) {
+        ctui_buf_printf(&cmd, "{\"cmd\":\"vpn\",\"action\":\"wg-%s\",\"name\":",
+                        actions[k]);
+        ctui_json_quote(&cmd, argv[1]);
+        ctui_buf_add(&cmd, "}", 1);
+        rc = 0;
+      }
+    }
+  }
+  if (rc != 0) {
+    usage(stderr);
+  } else {
+    rc = tell(cmd.s);
+  }
+  if (cmd.s) {
+    explicit_bzero(cmd.s, strlen(cmd.s));
+  }
+  free(cmd.s);
+  return rc;
+}
+
 static int run_help(int argc, char **argv) {
   (void)argc;
   (void)argv;
@@ -410,11 +493,17 @@ static const struct {
   const char *word;
   int (*run)(int argc, char **argv);
 } COMMANDS[] = {
-    {"help", run_help},          {"ctl", run_ctl},
-    {"run", ctui_wm_run_main},   {"icon", run_icon},
-    {"open", ctui_wm_mime_main}, {"docs", ctui_wm_docs_main},
-    {"outputs", run_outputs},    {"session", run_session},
-    {"window", run_window},      {"layout", run_layout},
+    {"help", run_help},
+    {"ctl", run_ctl},
+    {"run", ctui_wm_run_main},
+    {"icon", run_icon},
+    {"open", ctui_wm_mime_main},
+    {"docs", ctui_wm_docs_main},
+    {"outputs", run_outputs},
+    {"session", run_session},
+    {"window", run_window},
+    {"layout", run_layout},
+    {"vpn", run_vpn},
 };
 
 /* the supervisor's messages from outside, see run_tell */

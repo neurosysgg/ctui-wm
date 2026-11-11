@@ -521,7 +521,7 @@ static CTUI_WIDGET *build_bluetooth(const CTUI_JSON *s, char *err, size_t cap) {
   return w;
 }
 
-/* --- "vpn": Mullvad (widgets/vpnview.h) --- */
+/* --- "vpn": Mullvad and WireGuard (widgets/vpnview.h) --- */
 
 static CTUI_WIDGET *build_vpn(const CTUI_JSON *s, char *err, size_t cap) {
   (void)err;

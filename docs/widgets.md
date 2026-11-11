@@ -610,18 +610,26 @@ the next try.
 
 ## vpn
 
-Mullvad: its daemon and the tunnel it keeps (see
-[services](services.md#vpn)). Needs `"vpn": {}`. Off and disconnected
-are two states: **off** is the daemon stopped, **disconnected** the
-daemon running with the tunnel down; the widget never shows one for the
-other.
+Mullvad (its daemon and the tunnel it keeps) and WireGuard tunnels of
+your own (NetworkManager's, imported from wg-quick `.conf`s), see
+[services](services.md#vpn). Needs `"vpn": {}`. The two are independent:
+a WireGuard tunnel goes up and down with Mullvad's daemon off, or
+without Mullvad. Mullvad's off and disconnected are two states: **off**
+is the daemon stopped, **disconnected** the daemon running with the
+tunnel down; the widget never shows one for the other.
 
-- 1 row: a shield and a word: the exit city while connected (`🛡
-  Zurich`), else the state (`🛡 disconnected`, `🛡 off`, `🛡
-  connecting…`). In a look the shield is drawn: greyed while off,
-  outlined without a tunnel, filled in the accent with one.
+- 1 row: a shield and a word: the exit city and the WireGuard tunnels
+  up (`🛡 Zurich`, `🛡 Zurich + work`, `🛡 work`), else the state (`🛡
+  disconnected`, `🛡 off`, `🛡 connecting…`). In a look the shield is
+  drawn: greyed with nothing that could connect, outlined without a
+  tunnel, filled in the accent with one (either kind).
 - 2+ rows, in cards (in a look: raised, the look's face inside; a
-  column in from each side). The first: `VPN` and the daemon's switch
+  column in from each side). With NetworkManager there, `WireGuard`
+  first, `Import` at its end: a row per tunnel, the shield, its name,
+  address and endpoint (dimmed), `Connect` (a button) or `✕` (`…` on
+  its way; it cancels). `Import` opens a path field under them (`~/` for
+  home; Enter imports, Esc or `✕` drops it). Then Mullvad's (only where
+  Mullvad is installed): `Mullvad` and the daemon's switch
   (with what off would do: `off disconnects first`, or `lockdown: stays
   on`), `↻` at the end while there's a tunnel; under it the shield and
   the exit (city, country; the relay under it, dimmed) with `✕` at the
@@ -634,8 +642,10 @@ other.
   city lists its servers at once. A server's row says who hosts it, or
   `Mullvad-owned`. A scrollbar in the last column when the cards don't
   fit. The constraint is dotted on the deepest row shown on its way. The
-  last thing that didn't happen (`not authorized`, the CLI's error) on
-  the last row.
+  last thing that didn't happen (`not authorized`, the CLI's error, a
+  `.conf` NM refused) on the last row, or, with Mullvad connected and a
+  WireGuard tunnel taking all traffic (`0.0.0.0/0`), `work takes all
+  traffic, inside Mullvad's`.
 
   The search filters as it's typed: countries and cities by name or code,
   servers by hostname; a match below a country or city opens it (`new`:
@@ -645,7 +655,7 @@ other.
 
 | key | type | default | meaning |
 |---|---|---|---|
-| `empty` | string | `"no vpn"` | shown without Mullvad; `""` for a bar |
+| `empty` | string | `"no vpn"` | shown without Mullvad or NetworkManager; `""` for a bar |
 | `fg`, `bg` | color | `default` | |
 | `dim_fg` | color | `blue` | off, notes |
 | `good_fg` | color | `green` | connected, the chosen country |
@@ -653,7 +663,9 @@ other.
 | `bad_fg` | color | `red` | an error |
 | `sel_fg`, `sel_bg` | color | `black`, `cyan` | the cursor without a look (in one: the accent bar, a button's dotted focus, a chip raised) |
 
-Mouse (2+ rows, left button): the switch starts or stops the daemon
+Mouse (2+ rows, left button): a tunnel's `Connect` (or its row) brings
+it up, its `✕` down; `Import` opens the path field. Mullvad's switch
+starts or stops its daemon
 (polkit asks the password; with the tunnel up it disconnects first;
 refused in lockdown mode). `↻` reconnects, `✕` disconnects, the button
 connects (or starts the daemon when it's off). A country's, city's or
@@ -663,8 +675,11 @@ wheel and the scrollbar (drag its thumb, click above or below it)
 scroll the cards. The pointer moves the cursor (hover). In one row, a
 left click opens the popup (see [Common rules](#common-rules)).
 
-Keys (2+ rows): one cursor goes over the switch, `↻`, the state's
-button or `✕`, then the cards' rows. `↑`/`↓` (Tab, shift+Tab) move it,
+Keys (2+ rows): one cursor goes over WireGuard's `Import` and tunnels,
+then Mullvad's switch, `↻`, the state's button or `✕`, then the cards'
+rows. On a tunnel Enter brings it up or down, Delete asks to delete it
+(`Delete work?`: Enter or the button deletes, anything else takes it
+back). With the path field open, typing goes there. `↑`/`↓` (Tab, shift+Tab) move it,
 PgUp/PgDn a page less one, Home/End the first and last row; `→` opens a
 country or city (or steps into it when open), `←` closes it (or steps up
 to the one it's in); Enter does what a click would. Typing goes to the

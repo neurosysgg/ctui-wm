@@ -129,6 +129,21 @@ def seeds(name):
         return [example, b'{"cmd":"notify","id":3,"a":[1,2.5e3,-0,true,null]}',
                 b'["\\u00e9\\ud83d\\ude00", {"k": "v\\n"}, 1e-7]',
                 b"// comment\n{\"a\": /* c */ 1,}\n"]
+    if name == "wgconf":
+        priv = b"yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk="
+        pub = b"xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg="
+        return [b"[Interface]\r\nPrivateKey = " + priv + b"\r\n"
+                b"Address = 10.8.0.2/24, fd00:8::2/64 # both\r\n"
+                b"DNS = 10.8.0.1, corp.example\r\nMTU = 1380\r\n"
+                b"FwMark = 0x10\r\nTable = off\r\nPostUp = true\r\n"
+                b"[Peer]\r\nPublicKey = " + pub + b"\r\nPresharedKey = " +
+                pub + b"\r\nAllowedIPs = 0.0.0.0/0, ::/0\r\n"
+                b"Endpoint = vpn.example.com:51820\r\n"
+                b"PersistentKeepalive = 25\r\n",
+                b"[interface]\nprivatekey=" + priv + b"\n[peer]\npublickey=" +
+                pub + b"\nendpoint=[2001:db8::1]:443\nallowedips=10.0.0.1\n",
+                b"[Interface]\nAddress = 10.0.0.1/33\n",
+                b"[Peer]\nEndpoint = a:b:1\n"]
     if name == "jsonrec":
         # cache lines as ctui-files writes them, and the reader's corners
         return [b'{"path":"/a/b.flac","size":1,"mtime_ns":0,"kind":"audio",'

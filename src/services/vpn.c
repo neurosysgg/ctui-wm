@@ -308,6 +308,11 @@ static void json_str(CTUI_BUF *out, const char *key, const char *value) {
 }
 
 void ctui_wm_vpn_json(const CTUI_WM_VPN *v, CTUI_BUF *out) {
+  ctui_wm_vpn_json_with(v, NULL, out);
+}
+
+void ctui_wm_vpn_json_with(const CTUI_WM_VPN *v, const char *extra,
+                           CTUI_BUF *out) {
   ctui_buf_printf(out, "{\"vpn\":{\"loaded\":%s,",
                   v->loaded ? "true" : "false");
   json_str(out, "shown", ctui_wm_vpn_shown(v));
@@ -358,6 +363,9 @@ void ctui_wm_vpn_json(const CTUI_WM_VPN *v, CTUI_BUF *out) {
   }
   ctui_buf_add(out, "],", 2);
   json_str(out, "message", v->message);
+  if (extra && extra[0]) {
+    ctui_buf_printf(out, ",%s", extra);
+  }
   ctui_buf_add(out, "}}", 2);
 }
 

@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "services/network.h"
+#include "services/network_internal.h"
 
 #include "json/json.h"
 
@@ -12,14 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CTUI_WM_NM_NAME "org.freedesktop.NetworkManager"
-#define CTUI_WM_NM_PATH "/org/freedesktop/NetworkManager"
 #define CTUI_WM_NM_ROOT "/org/freedesktop" /* its ObjectManager */
 #define CTUI_WM_NM_DEVICE CTUI_WM_NM_NAME ".Device"
 #define CTUI_WM_NM_WIRELESS CTUI_WM_NM_NAME ".Device.Wireless"
 #define CTUI_WM_NM_AP CTUI_WM_NM_NAME ".AccessPoint"
 #define CTUI_WM_NM_ACTIVE CTUI_WM_NM_NAME ".Connection.Active"
-#define CTUI_WM_NM_SAVED CTUI_WM_NM_NAME ".Settings.Connection"
 #define CTUI_WM_NM_WIFI_TYPE "802-11-wireless"
 
 /* the most networks the JSON lists */
@@ -67,6 +65,8 @@ static void changed(CTUI_WM_NETWORK *n) {
     n->changed(n, n->userdata);
   }
 }
+
+void ctui_wm_network_changed(CTUI_WM_NETWORK *n) { changed(n); }
 
 /* every store struct starts with its path: one find/add/remove for all */
 static void *find(void *arr, int count, size_t size, const char *path) {
@@ -133,6 +133,9 @@ static void saved_free(CTUI_WM_NET_SAVED *s) {
   free(s->id);
   free(s->type);
   free(s->ssid);
+  free(s->uuid);
+  free(s->endpoint);
+  free(s->address);
 }
 
 CTUI_WM_NET_DEVICE *ctui_wm_network_device(CTUI_WM_NETWORK *n,
@@ -631,11 +634,7 @@ static int read_props(CTUI_WM_NETWORK *n, KIND kind, void *obj,
 
 /* an async call's context: dropped if the store has been freed/re-joined
  * since. what: a path (GetSettings) or what the user asked (logging). */
-typedef struct {
-  CTUI_WM_NETWORK *n;
-  unsigned generation;
-  char what[];
-} CALL;
+typedef CTUI_WM_NET_CALL CALL;
 
 /* bumped when the calls in flight go stale (the service gone, the state
  * freed); process-wide on purpose: the async calls are floating and point
@@ -648,6 +647,7 @@ static CALL *call_new(CTUI_WM_NETWORK *n, const char *what) {
   CALL *c = malloc(sizeof(*c) + len + 1);
   c->n = n;
   c->generation = g_generation;
+  c->wg = 0;
   memcpy(c->what, what, len + 1);
   return c;
 }
@@ -671,6 +671,7 @@ static int settings_reply(sd_bus_message *msg, void *userdata,
                                       : NULL;
   int r = -1;
   if (s && !sd_bus_message_is_method_error(msg, NULL)) {
+    ctui_wm_network_wg_reset(s);
     r = sd_bus_message_enter_container(msg, 'a', "{sa{sv}}");
     while (r >= 0 &&
            (r = sd_bus_message_enter_container(msg, 'e', "sa{sv}")) > 0) {
@@ -686,15 +687,19 @@ static int settings_reply(sd_bus_message *msg, void *userdata,
             (r = sd_bus_message_peek_type(msg, &t, &type)) < 0) {
           break;
         }
-        r = 0;
         if (strcmp(group, "connection") == 0 && strcmp(key, "id") == 0) {
           r = read_string(msg, type, &s->id);
         } else if (strcmp(group, "connection") == 0 &&
                    strcmp(key, "type") == 0) {
           r = read_string(msg, type, &s->type);
+        } else if (strcmp(group, "connection") == 0 &&
+                   strcmp(key, "uuid") == 0) {
+          r = read_string(msg, type, &s->uuid);
         } else if (strcmp(group, CTUI_WM_NM_WIFI_TYPE) == 0 &&
                    strcmp(key, "ssid") == 0 && strcmp(type, "ay") == 0) {
           r = read_ssid(msg, 1, &s->ssid);
+        } else {
+          r = ctui_wm_network_wg_setting(s, group, key, type, msg);
         }
         if (r == 0) {
           r = sd_bus_message_skip(msg, "v");
@@ -1011,6 +1016,7 @@ void ctui_wm_network_free(CTUI_WM_NETWORK *n) {
   }
   ctui_wm_network_clear(n);
   free(n->owner);
+  free(n->wg_message);
   *n = (CTUI_WM_NETWORK){0};
   g_generation++;
 }
@@ -1026,14 +1032,17 @@ static int command_reply(sd_bus_message *msg, void *userdata,
     ctui_logf(E_WRN, "[CTUI_WM:NETWORK] - %s refused: %s\n", c->what,
               e->message);
   }
+  if (e && c->wg && call_live(c)) {
+    ctui_wm_network_wg_refused(c->n, c->what, e);
+  }
   free(c);
   return 0;
 }
 
 /* a method call on NM that may ask polkit (and its agent) for
  * permission; NULL on failure */
-static sd_bus_message *method(CTUI_WM_NETWORK *n, const char *path,
-                              const char *iface, const char *member) {
+sd_bus_message *ctui_wm_network_method(CTUI_WM_NETWORK *n, const char *path,
+                                       const char *iface, const char *member) {
   sd_bus_message *m = NULL;
   if (sd_bus_message_new_method_call(n->bus, &m, n->owner, path, iface,
                                      member) < 0) {
@@ -1043,10 +1052,12 @@ static sd_bus_message *method(CTUI_WM_NETWORK *n, const char *path,
   return m;
 }
 
-/* sends m (unref'd); what: for the log */
-static int send_call(CTUI_WM_NETWORK *n, sd_bus_message *m, int r,
-                     const char *what) {
+/* sends m (unref'd); what: for the log; wg: a refusal is the WireGuard
+ * message */
+int ctui_wm_network_send(CTUI_WM_NETWORK *n, sd_bus_message *m, int r,
+                         const char *what, int wg) {
   CALL *c = call_new(n, what);
+  c->wg = wg;
   if (r >= 0) {
     /* polkit may wait for the user: give it time */
     r = sd_bus_call_async(n->bus, NULL, m, command_reply, c, 120 * 1000000ULL);
@@ -1061,6 +1072,11 @@ static int send_call(CTUI_WM_NETWORK *n, sd_bus_message *m, int r,
   ctui_logf(E_INF, "[CTUI_WM:NETWORK] - %s @ tick %d\n", what,
             ctui_tick_advance());
   return 0;
+}
+
+static int send_call(CTUI_WM_NETWORK *n, sd_bus_message *m, int r,
+                     const char *what) {
+  return ctui_wm_network_send(n, m, r, what, 0);
 }
 
 static CTUI_WM_NET_DEVICE *device_named(CTUI_WM_NETWORK *n, const char *iface) {
@@ -1119,12 +1135,14 @@ static int connect_wifi(CTUI_WM_NETWORK *n, const char *ssid) {
   sd_bus_message *m;
   int r;
   if (saved) {
-    m = method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME, "ActivateConnection");
+    m = ctui_wm_network_method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME,
+                               "ActivateConnection");
     r = m ? sd_bus_message_append(m, "ooo", saved->path, d->path, ap) : -1;
   } else {
     /* NM fills in the rest from the access point, and asks a secret
      * agent for the password */
-    m = method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME, "AddAndActivateConnection");
+    m = ctui_wm_network_method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME,
+                               "AddAndActivateConnection");
     r = m ? sd_bus_message_append(m, "a{sa{sv}}oo", 0, d->path, ap) : -1;
   }
   return m ? send_call(n, m, r, what) : -1;
@@ -1139,7 +1157,8 @@ static int forget_wifi(CTUI_WM_NETWORK *n, const char *ssid) {
         strcmp(s->ssid, ssid) == 0) {
       char what[160];
       snprintf(what, sizeof what, "forget %.100s", ssid);
-      sd_bus_message *m = method(n, s->path, CTUI_WM_NM_SAVED, "Delete");
+      sd_bus_message *m =
+          ctui_wm_network_method(n, s->path, CTUI_WM_NM_SAVED, "Delete");
       sent |= m && send_call(n, m, 0, what) == 0;
     }
   }
@@ -1153,8 +1172,8 @@ static int disconnect_wifi(CTUI_WM_NETWORK *n, const char *ssid) {
     if (on && strcmp(on, ssid) == 0) {
       char what[160];
       snprintf(what, sizeof what, "disconnect %.100s", ssid);
-      sd_bus_message *m =
-          method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME, "DeactivateConnection");
+      sd_bus_message *m = ctui_wm_network_method(
+          n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME, "DeactivateConnection");
       return m ? send_call(n, m, sd_bus_message_append(m, "o", d->active), what)
                : -1;
     }
@@ -1169,7 +1188,8 @@ int ctui_wm_network_command(CTUI_WM_NETWORK *n, const char *action,
   }
   sd_bus_message *m;
   if (strcmp(action, "wifi") == 0) {
-    m = method(n, CTUI_WM_NM_PATH, "org.freedesktop.DBus.Properties", "Set");
+    m = ctui_wm_network_method(n, CTUI_WM_NM_PATH,
+                               "org.freedesktop.DBus.Properties", "Set");
     return m ? send_call(n, m,
                          sd_bus_message_append(m, "ssv", CTUI_WM_NM_NAME,
                                                "WirelessEnabled", "b", !!value),
@@ -1181,7 +1201,8 @@ int ctui_wm_network_command(CTUI_WM_NETWORK *n, const char *action,
     for (int i = 0; i < n->device_count; i++) {
       CTUI_WM_NET_DEVICE *d = &n->devices[i];
       if (is_wifi(d) && d->state > CTUI_WM_NM_DEVICE_UNAVAILABLE &&
-          (m = method(n, d->path, CTUI_WM_NM_WIRELESS, "RequestScan"))) {
+          (m = ctui_wm_network_method(n, d->path, CTUI_WM_NM_WIRELESS,
+                                      "RequestScan"))) {
         sent |=
             send_call(n, m, sd_bus_message_append(m, "a{sv}", 0), "scan") == 0;
       }
@@ -1206,7 +1227,8 @@ int ctui_wm_network_command(CTUI_WM_NETWORK *n, const char *action,
   snprintf(what, sizeof what, "%s %.100s", action, str(d->iface));
   if (connect) {
     /* "/": NM picks the best saved connection for the device */
-    m = method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME, "ActivateConnection");
+    m = ctui_wm_network_method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME,
+                               "ActivateConnection");
     return m ? send_call(n, m,
                          sd_bus_message_append(m, "ooo", "/", d->path, "/"),
                          what)
@@ -1215,7 +1237,8 @@ int ctui_wm_network_command(CTUI_WM_NETWORK *n, const char *action,
   if (!d->active || strcmp(d->active, "/") == 0) {
     return -1;
   }
-  m = method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME, "DeactivateConnection");
+  m = ctui_wm_network_method(n, CTUI_WM_NM_PATH, CTUI_WM_NM_NAME,
+                             "DeactivateConnection");
   return m ? send_call(n, m, sd_bus_message_append(m, "o", d->active), what)
            : -1;
 }

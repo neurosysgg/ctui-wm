@@ -185,3 +185,63 @@ Drawn by the look's controls (gui_overhaul.md), like the network popup.
 3. "off" and "disconnected" kept explicitly apart: off = the daemon
    stopped, entirely off; disconnected = the daemon running, the tunnel
    down.
+
+## WireGuard tunnels of one's own (session 333)
+
+The user's ask: a workplace's WireGuard credentials coming, so custom
+WireGuard connections (and their configuration) in the same widget.
+Built in session 333 (docs/services.md "WireGuard tunnels",
+docs/widgets.md "vpn").
+
+### Decisions (user, session 333)
+
+1. **NetworkManager holds them**, imported from wg-quick `.conf`s by a
+   parser of our own (`src/services/wgconf.c`): no root, no
+   wireguard-tools, no password -- a connection whose
+   `connection.permissions` is `user:NAME:` is polkit's
+   `settings.modify.own` (yes for an active session), and NM keeps the
+   private key in its root-only store. The other options weighed:
+   config.json listing `.conf` files synced into NM; wg-quick + systemd
+   (root, a password every time).
+2. **Cards above Mullvad's** in the same popup (not tabs, not a widget
+   of their own); the bar's shield lit by either.
+3. **Both at once allowed**, a warning when a tunnel taking all traffic
+   (`0.0.0.0/0` / `::/0`) is up while Mullvad is connected.
+4. (user, during the build) **Mullvad and WireGuard independent**: the
+   tunnels go up and down with Mullvad's daemon off or Mullvad missing;
+   the header's switch says `Mullvad` (it was `VPN`), and it is the only
+   thing that asks for a password.
+
+### How
+
+- The supervisor follows NM while `"network"` or `"vpn"` is on; the
+  network store reads a `wireguard` connection's uuid, first endpoint,
+  first address and whether a peer takes a whole family
+  (`src/services/network_wg.c`, network.c split off at 1200 lines).
+  The vpn snapshot carries `"wireguard":{...}` and is re-sent on a
+  network change only when that part moved (a Wi-Fi scan doesn't).
+- Import: `AddConnection2` (to disk), or `Update2` on the tunnel of the
+  same name (its uuid kept). Autoconnect off. A full tunnel with DNS gets
+  `dns-search ~` and `dns-priority -50` (every lookup through it, as
+  wg-quick's resolvconf). wg-quick's Pre/PostUp/Down and SaveConfig are
+  skipped and said; any other unknown key is an error with its line.
+- `ctui-wm vpn import FILE [NAME]` parses where it's typed (errors on
+  the terminal) and hands the supervisor the text; the popup's `Import`
+  takes a path the supervisor reads (`~/` for home, 64 KiB at most).
+- Checked against the real NM 1.58 (a scratch driver, a TEST-NET
+  endpoint and a /24 of its own, deleted after): import, up (activated),
+  down, the full variant updated (not activated), delete; nmcli showed
+  the permissions, autoconnect off, `corp.example,~` and -50.
+- The fuzzer (`tools/fuzz/wgconf.c`) found read_line copying past the
+  input on a line holding a NUL in its first minutes; fixed, the NUL
+  case in tests/wgconf_test.c.
+
+### Not done
+
+- Editing a tunnel's fields in a form (ctui-settings): re-importing an
+  edited `.conf` under the same name replaces it, which covers it for
+  now. An export back to `.conf` neither (NM's GetSecrets would give
+  the key).
+- A file chooser for `Import` (the portal's chooser is for apps; the
+  popup takes a typed path).
+- Tunnels in the control nodes (`vpn/` is Mullvad's).

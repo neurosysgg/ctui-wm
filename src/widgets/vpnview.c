@@ -1,7 +1,7 @@
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "widgets/vpnview.h"
+#include "widgets/vpnview_internal.h"
 
 #include "widgets/lookbits.h"
 
@@ -35,6 +35,7 @@ CTUI_WM_VPNVIEW ctui_wm_vpnview_make(void) {
                            .list_row = -1,
                            .bar_col = -1,
                            .search_row = -1,
+                           .deleting = -1,
                            .conn = {.fd = -1}};
 }
 
@@ -53,6 +54,7 @@ void ctui_wm_vpnview_clear(CTUI_WM_VPNVIEW *vv) {
     free(c->name);
   }
   free(vv->countries);
+  ctui_wm_vpnview_wg_clear(vv);
   free(vv->country);
   free(vv->city);
   free(vv->hostname);
@@ -173,6 +175,15 @@ int ctui_wm_vpnview_load(CTUI_WM_VPNVIEW *vv, const CTUI_JSON *msg) {
   }
   int nkept;
   KEPT *kept = kept_of(vv, &nkept);
+  /* the cursor on a tunnel and a deletion asked about follow it by uuid:
+   * the tunnels may come in another order */
+  int at = CTUI_WM_VPNVIEW_AT_TUNNEL - vv->cur;
+  char *cur_uuid = vv->cur <= CTUI_WM_VPNVIEW_AT_TUNNEL && at < vv->ntunnels
+                       ? strdup(vv->tunnels[at].uuid)
+                       : NULL;
+  char *del_uuid = vv->deleting >= 0 && vv->deleting < vv->ntunnels
+                       ? strdup(vv->tunnels[vv->deleting].uuid)
+                       : NULL;
   ctui_wm_vpnview_clear(vv);
   vv->loaded = ctui_json_bool(ctui_json_get(j, "loaded"), 0);
   snprintf(vv->shown, sizeof vv->shown, "%s",
@@ -194,6 +205,25 @@ int ctui_wm_vpnview_load(CTUI_WM_VPNVIEW *vv, const CTUI_JSON *msg) {
   snprintf(vv->relay_host, sizeof vv->relay_host, "%s",
            ctui_json_str(ctui_json_get(relay, "hostname"), ""));
   load_countries(vv, ctui_json_get(j, "countries"));
+  ctui_wm_vpnview_wg_load(vv, ctui_json_get(j, "wireguard"));
+  vv->deleting = -1;
+  if (cur_uuid) {
+    vv->cur = CTUI_WM_VPNVIEW_AT_NONE;
+  }
+  for (int i = 0; i < vv->ntunnels; i++) {
+    if (cur_uuid && strcmp(vv->tunnels[i].uuid, cur_uuid) == 0) {
+      vv->cur = CTUI_WM_VPNVIEW_AT_TUNNEL - i;
+    }
+    if (del_uuid && strcmp(vv->tunnels[i].uuid, del_uuid) == 0) {
+      vv->deleting = i;
+    }
+  }
+  if (vv->cur <= CTUI_WM_VPNVIEW_AT_TUNNEL &&
+      CTUI_WM_VPNVIEW_AT_TUNNEL - vv->cur >= vv->ntunnels) {
+    vv->cur = CTUI_WM_VPNVIEW_AT_NONE;
+  }
+  free(cur_uuid);
+  free(del_uuid);
   kept_apply(vv, kept, nkept);
   free(kept);
   ctui_wm_vpnview_rows(vv);
@@ -397,8 +427,8 @@ static const char *state_word(const CTUI_WM_VPNVIEW *vv) {
   return vv->shown;
 }
 
-static void add_hit(CTUI_WM_VPNVIEW *vv, int row, int col0, int col1,
-                    CTUI_WM_VPNVIEW_WHAT what, int item, int at) {
+void ctui_wm_vpnview_hit(CTUI_WM_VPNVIEW *vv, int row, int col0, int col1,
+                         CTUI_WM_VPNVIEW_WHAT what, int item, int at) {
   if (vv->hit_count < CTUI_WM_VPNVIEW_MAX_HITS && col1 > col0) {
     vv->hits[vv->hit_count++] = (CTUI_WM_VPNVIEW_HIT){.row = row,
                                                       .col0 = col0,
@@ -411,28 +441,62 @@ static void add_hit(CTUI_WM_VPNVIEW *vv, int row, int col0, int col1,
 
 /* --- drawing --- */
 
-/* one row: 🛡 Zurich / 🛡 disconnected */
+/* one row: 🛡 Zurich / 🛡 Zurich + work / 🛡 work / 🛡 disconnected --
+ * Mullvad's exit and the WireGuard tunnels up, either lighting the shield */
 static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        CTUI_WM_VPNVIEW *vv) {
-  int col = shield(self, comp, 0, 0, vv) + 1;
-  const char *what = is(vv, "connected") && vv->city[0]      ? vv->city
-                     : is(vv, "connected") && vv->country[0] ? vv->country
-                                                             : state_word(vv);
+  int mullvad = vv->shown[0] && !is(vv, "missing");
+  int up = is(vv, "connected");
+  int wg_up = ctui_wm_vpnview_wg_count(vv, "connected");
+  int wg_busy = ctui_wm_vpnview_wg_count(vv, "connecting") +
+                ctui_wm_vpnview_wg_count(vv, "disconnecting");
+  /* the shield: filled with any tunnel, greyed with nothing that can be */
+  unsigned char fg = up || wg_up ? vv->good_fg
+                     : wg_busy   ? vv->warn_fg
+                     : mullvad   ? tone(vv)
+                                 : vv->dim_fg;
+  int greyed = (!mullvad || daemon_down(vv)) && !vv->ntunnels;
+  int col =
+      ctui_drawn_picto(self, comp, 0, 0, CTUI_LOOK_PICTO_SHIELD, up || wg_up, 1,
+                       greyed, GLYPH_SHIELD, self->w, fg, vv->bg) +
+      1;
+  char what[160] = "";
+  if (up) {
+    snprintf(what, sizeof what, "%s", vv->city[0] ? vv->city : vv->country);
+  }
+  for (int i = 0; i < vv->ntunnels; i++) {
+    if (strcmp(vv->tunnels[i].state, "connected") == 0) {
+      size_t len = strlen(what);
+      snprintf(what + len, sizeof what - len, "%s%s", len ? " + " : "",
+               vv->tunnels[i].name);
+    }
+  }
+  if (!what[0]) {
+    snprintf(what, sizeof what, "%s",
+             mullvad && !daemon_down(vv) ? state_word(vv)
+             : wg_busy                   ? "connecting\xe2\x80\xa6"
+             : mullvad                   ? state_word(vv)
+             : vv->ntunnels              ? "disconnected"
+                                         : vv->empty);
+  }
   ctui_widget_puts_cut(self, comp, 0, col, what, self->w - col,
-                       is(vv, "connected") ? vv->fg : tone(vv), vv->bg);
+                       up || wg_up ? vv->fg
+                       : mullvad   ? tone(vv)
+                                   : vv->dim_fg,
+                       vv->bg);
 }
 
 /* the cards' edges sit in the outer columns, in a look: the text a column
  * in from each side */
-static int inset(const CTUI_WIDGET *self) {
+int ctui_wm_vpnview_inset(const CTUI_WIDGET *self) {
   return ctui_drawn_on() && self->w > 2;
 }
 
 /* a card over cols x rows cells from (row, 0), in a look: raised, the
  * look's face inside (else nothing) */
-static void card(CTUI_WIDGET *self, CTUI_WM_VPNVIEW *vv, int row, int rows,
-                 int cols) {
-  if (!inset(self) || rows <= 0) {
+void ctui_wm_vpnview_card(CTUI_WIDGET *self, CTUI_WM_VPNVIEW *vv, int row,
+                          int rows, int cols) {
+  if (!ctui_wm_vpnview_inset(self) || rows <= 0) {
     return;
   }
   const unsigned char *face = ctui_drawn_look()->color[CTUI_LOOK_FACE];
@@ -454,9 +518,10 @@ static void card(CTUI_WIDGET *self, CTUI_WM_VPNVIEW *vv, int row, int rows,
 
 /* the cursor on cols cells of row from col: the look's accent bar (its
  * text colour returned), else the cells filled in sel_bg (NULL) */
-static const unsigned char *cursor_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                                       CTUI_WM_VPNVIEW *vv, int row, int col,
-                                       int cols) {
+const unsigned char *ctui_wm_vpnview_cursor(CTUI_WIDGET *self,
+                                            CTUI_COMPOSITOR *comp,
+                                            CTUI_WM_VPNVIEW *vv, int row,
+                                            int col, int cols) {
   const unsigned char *rgb =
       ctui_wm_look_accent_bar(&vv->under, self, row, col, cols);
   for (int c = col; !rgb && c < col + cols; c++) {
@@ -467,9 +532,10 @@ static const unsigned char *cursor_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 
 /* text on the cursor (sel: rgb over the accent bar, else in sel_fg on
  * sel_bg), or as it is */
-static int put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-               const CTUI_WM_VPNVIEW *vv, int row, int col, const char *s,
-               int width, unsigned char fg, int sel, const unsigned char *rgb) {
+int ctui_wm_vpnview_put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                        const CTUI_WM_VPNVIEW *vv, int row, int col,
+                        const char *s, int width, unsigned char fg, int sel,
+                        const unsigned char *rgb) {
   if (sel && !rgb) {
     return ctui_widget_puts_cut(self, comp, row, col, s, width, vv->sel_fg,
                                 vv->sel_bg);
@@ -480,44 +546,50 @@ static int put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 
 /* a row's end mark (✕ ↻ ▾) ending at right: a chip in a look (raised
  * under the cursor), else the text in its last column (a hit over both) */
-static void end_chip(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                     const CTUI_WM_VPNVIEW *vv, int row, int right,
-                     CTUI_LOOK_GLYPH g, const char *text, unsigned char fg,
-                     int sel) {
+void ctui_wm_vpnview_chip(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                          const CTUI_WM_VPNVIEW *vv, int row, int right,
+                          CTUI_LOOK_GLYPH g, const char *text, unsigned char fg,
+                          int sel) {
   if (!ctui_drawn_chip(self, comp, row, right - CTUI_DRAWN_PICTO_COLS, g,
                        sel ? CTUI_LOOK_CTL_HOVER : 0, NULL,
                        CTUI_DRAWN_PICTO_COLS, fg, vv->bg)) {
-    put(self, comp, vv, row, right - 1, text, 1, fg, sel, NULL);
+    ctui_wm_vpnview_put(self, comp, vv, row, right - 1, text, 1, fg, sel, NULL);
   }
 }
 
-/* VPN [on]  off disconnects first                     ↻ */
+/* Mullvad [on]  off disconnects first                 ↻
+ * (the switch is the daemon's alone: WireGuard's tunnels don't need it) */
 static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                          CTUI_WM_VPNVIEW *vv, int in) {
+                          CTUI_WM_VPNVIEW *vv, int row, int in) {
   int right = self->w - in;
   int sel = vv->cur == CTUI_WM_VPNVIEW_AT_SWITCH;
+  vv->has_switch = 1;
   /* the switch's cursor on its label: a toggle draws none */
   const unsigned char *rgb =
-      sel ? cursor_bar(self, comp, vv, 0, in, right - in < 3 ? right - in : 3)
+      sel ? ctui_wm_vpnview_cursor(self, comp, vv, row, in,
+                                   right - in < 7 ? right - in : 7)
           : NULL;
-  int col =
-      in + put(self, comp, vv, 0, in, "VPN", right - in, vv->fg, sel, rgb) + 1;
+  int col = in +
+            ctui_wm_vpnview_put(self, comp, vv, row, in, "Mullvad", right - in,
+                                vv->fg, sel, rgb) +
+            1;
   int on = !daemon_down(vv);
   CTUI_LOOK_CONTROL toggle = {.kind = CTUI_LOOK_CTL_TOGGLE,
                               .flags = on ? CTUI_LOOK_CTL_CHECKED : 0};
   int w = ctui_drawn_or_text(
-      self, comp, 0, col, &toggle, CTUI_DRAWN_TOGGLE_COLS, on ? "on" : "off",
+      self, comp, row, col, &toggle, CTUI_DRAWN_TOGGLE_COLS, on ? "on" : "off",
       right - col, on ? vv->good_fg : vv->dim_fg, vv->bg);
-  add_hit(vv, 0, in, col + w, CTUI_WM_VPNVIEW_POWER, 0,
-          CTUI_WM_VPNVIEW_AT_SWITCH);
+  ctui_wm_vpnview_hit(vv, row, in, col + w, CTUI_WM_VPNVIEW_POWER, 0,
+                      CTUI_WM_VPNVIEW_AT_SWITCH);
   col += w + 1;
   /* ↻ at the end reconnects, the way network's scans */
   int end = right;
   if (tunnel_up(vv) && right >= col + 3) {
-    end_chip(self, comp, vv, 0, right, CTUI_LOOK_GLYPH_REFRESH, GLYPH_RECONNECT,
-             vv->fg, vv->cur == CTUI_WM_VPNVIEW_AT_RECONNECT);
-    add_hit(vv, 0, right - 2, right, CTUI_WM_VPNVIEW_RECONNECT, 0,
-            CTUI_WM_VPNVIEW_AT_RECONNECT);
+    ctui_wm_vpnview_chip(self, comp, vv, row, right, CTUI_LOOK_GLYPH_REFRESH,
+                         GLYPH_RECONNECT, vv->fg,
+                         vv->cur == CTUI_WM_VPNVIEW_AT_RECONNECT);
+    ctui_wm_vpnview_hit(vv, row, right - 2, right, CTUI_WM_VPNVIEW_RECONNECT, 0,
+                        CTUI_WM_VPNVIEW_AT_RECONNECT);
     vv->has_reconnect = 1;
     end -= 3;
   }
@@ -525,21 +597,20 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   const char *note = vv->locked_down && on ? "lockdown: stays on"
                      : tunnel_up(vv)       ? "off disconnects first"
                                            : "";
-  ctui_widget_puts_cut(self, comp, 0, col, note, end - col, vv->dim_fg, vv->bg);
+  ctui_widget_puts_cut(self, comp, row, col, note, end - col, vv->dim_fg,
+                       vv->bg);
 }
 
-/* the row's one action as a button ending at end: raised in a look (its
- * dotted focus under the cursor), else in brackets; the columns it took
- * (0: no room) */
-static int button(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, CTUI_WM_VPNVIEW *vv,
-                  int row, int end, const char *label,
-                  CTUI_WM_VPNVIEW_WHAT what) {
+/* a button ending at end: raised in a look (its dotted focus under the
+ * cursor), else in brackets; the columns it took (0: no room) */
+int ctui_wm_vpnview_button(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                           CTUI_WM_VPNVIEW *vv, int row, int end,
+                           const char *label, int sel) {
   int bw = ctui_utf8_width(label) + 2;
   int at = end - bw;
   if (at < 3 + 8) {
     return 0;
   }
-  int sel = vv->cur == CTUI_WM_VPNVIEW_AT_ACTION;
   if (ctui_wm_look_button(&vv->under, self, row, at, bw,
                           sel ? CTUI_LOOK_CTL_FOCUSED : 0)) {
     ctui_widget_puts_cut(self, comp, row, at + 1, label, bw - 2, vv->fg,
@@ -547,11 +618,23 @@ static int button(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, CTUI_WM_VPNVIEW *vv,
   } else {
     char text[64];
     snprintf(text, sizeof text, "[%s]", label);
-    put(self, comp, vv, row, at, text, bw, vv->fg, sel, NULL);
+    ctui_wm_vpnview_put(self, comp, vv, row, at, text, bw, vv->fg, sel, NULL);
   }
-  add_hit(vv, row, at, end, what, 0, CTUI_WM_VPNVIEW_AT_ACTION);
-  vv->has_action = 1;
-  vv->action = what;
+  return bw;
+}
+
+/* Mullvad's row's one action as a button ending at end */
+static int button(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, CTUI_WM_VPNVIEW *vv,
+                  int row, int end, const char *label,
+                  CTUI_WM_VPNVIEW_WHAT what) {
+  int bw = ctui_wm_vpnview_button(self, comp, vv, row, end, label,
+                                  vv->cur == CTUI_WM_VPNVIEW_AT_ACTION);
+  if (bw) {
+    ctui_wm_vpnview_hit(vv, row, end - bw, end, what, 0,
+                        CTUI_WM_VPNVIEW_AT_ACTION);
+    vv->has_action = 1;
+    vv->action = what;
+  }
   return bw;
 }
 
@@ -565,12 +648,13 @@ static int render_state(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   if (tunnel_up(vv)) {
     /* ✕ (… while connecting) drops the tunnel, as network's does */
     int busy = is(vv, "connecting");
-    end_chip(self, comp, vv, row, right,
-             busy ? CTUI_LOOK_GLYPH_BUSY : CTUI_LOOK_GLYPH_CLOSE,
-             busy ? GLYPH_BUSY : GLYPH_DISCONNECT, busy ? vv->warn_fg : vv->fg,
-             vv->cur == CTUI_WM_VPNVIEW_AT_ACTION);
-    add_hit(vv, row, right - 2, right, CTUI_WM_VPNVIEW_DISCONNECT, 0,
-            CTUI_WM_VPNVIEW_AT_ACTION);
+    ctui_wm_vpnview_chip(self, comp, vv, row, right,
+                         busy ? CTUI_LOOK_GLYPH_BUSY : CTUI_LOOK_GLYPH_CLOSE,
+                         busy ? GLYPH_BUSY : GLYPH_DISCONNECT,
+                         busy ? vv->warn_fg : vv->fg,
+                         vv->cur == CTUI_WM_VPNVIEW_AT_ACTION);
+    ctui_wm_vpnview_hit(vv, row, right - 2, right, CTUI_WM_VPNVIEW_DISCONNECT,
+                        0, CTUI_WM_VPNVIEW_AT_ACTION);
     vv->has_action = 1;
     vv->action = CTUI_WM_VPNVIEW_DISCONNECT;
     end -= 3;
@@ -609,10 +693,10 @@ static void render_search(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   ctui_wm_look_field(&vv->under, self, row, in, right - in);
   int end = right;
   if (vv->query[0] && right - in > 8) {
-    end_chip(self, comp, vv, row, right, CTUI_LOOK_GLYPH_CLOSE,
-             GLYPH_DISCONNECT, vv->dim_fg, 0);
-    add_hit(vv, row, right - 2, right, CTUI_WM_VPNVIEW_CLEAR, 0,
-            CTUI_WM_VPNVIEW_AT_NONE);
+    ctui_wm_vpnview_chip(self, comp, vv, row, right, CTUI_LOOK_GLYPH_CLOSE,
+                         GLYPH_DISCONNECT, vv->dim_fg, 0);
+    ctui_wm_vpnview_hit(vv, row, right - 2, right, CTUI_WM_VPNVIEW_CLEAR, 0,
+                        CTUI_WM_VPNVIEW_AT_NONE);
     end -= 3;
   }
   int col = in + 1;
@@ -671,13 +755,13 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       R->country >= 0 ? &vv->countries[R->country] : NULL;
   int sel = vv->cur == r;
   const unsigned char *rgb =
-      sel ? cursor_bar(self, comp, vv, row, in, right - in) : NULL;
+      sel ? ctui_wm_vpnview_cursor(self, comp, vv, row, in, right - in) : NULL;
   int end = right;
   if (R->openable && right - in > 8) {
-    end_chip(self, comp, vv, row, right,
-             R->open ? CTUI_LOOK_GLYPH_DOWN : CTUI_LOOK_GLYPH_PLAY,
-             R->open ? GLYPH_OPEN : GLYPH_CLOSED, vv->dim_fg, 0);
-    add_hit(vv, row, right - 2, right, CTUI_WM_VPNVIEW_OPEN, r, r);
+    ctui_wm_vpnview_chip(self, comp, vv, row, right,
+                         R->open ? CTUI_LOOK_GLYPH_DOWN : CTUI_LOOK_GLYPH_PLAY,
+                         R->open ? GLYPH_OPEN : GLYPH_CLOSED, vv->dim_fg, 0);
+    ctui_wm_vpnview_hit(vv, row, right - 2, right, CTUI_WM_VPNVIEW_OPEN, r, r);
     end -= 3;
   }
   const char *name;
@@ -699,7 +783,8 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     const char *by = s->owned ? "Mullvad-owned" : s->provider;
     int bw = ctui_utf8_width(by);
     if (bw && end - bw - 1 > in + indent + ctui_utf8_width(name)) {
-      put(self, comp, vv, row, end - bw, by, bw, vv->dim_fg, sel, rgb);
+      ctui_wm_vpnview_put(self, comp, vv, row, end - bw, by, bw, vv->dim_fg,
+                          sel, rgb);
       end -= bw + 1;
     }
   }
@@ -707,9 +792,10 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     ctui_drawn_picto(self, comp, row, in, CTUI_LOOK_PICTO_DOT, 1, 1, 0,
                      GLYPH_PICKED, 2, vv->good_fg, vv->bg);
   }
-  put(self, comp, vv, row, in + indent, name, end - (in + indent),
-      on_path(vv, R) ? vv->good_fg : fg, sel, rgb);
-  add_hit(vv, row, in, end, CTUI_WM_VPNVIEW_PICK, r, r);
+  ctui_wm_vpnview_put(self, comp, vv, row, in + indent, name,
+                      end - (in + indent), on_path(vv, R) ? vv->good_fg : fg,
+                      sel, rgb);
+  ctui_wm_vpnview_hit(vv, row, in, end, CTUI_WM_VPNVIEW_PICK, r, r);
 }
 
 /* the rows from r to its card's end: a country (or "Any country") with
@@ -750,7 +836,8 @@ static void render_cards(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     if (row >= card_end) {
       int left = card_rows(vv, r);
       card_end = row + left;
-      card(self, vv, row, left < end - row ? left : end - row, cols);
+      ctui_wm_vpnview_card(self, vv, row, left < end - row ? left : end - row,
+                           cols);
     }
     render_row(self, comp, vv, r, row, in, right);
   }
@@ -764,11 +851,12 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                    CTUI_WM_VPNVIEW *vv) {
   vv->hit_count = 0;
   vv->list_row = vv->bar_col = vv->search_row = -1;
-  vv->has_reconnect = vv->has_action = 0;
+  vv->has_switch = vv->has_reconnect = vv->has_action = vv->has_import = 0;
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
-  if (!vv->shown[0] || is(vv, "missing")) {
+  int mullvad = vv->shown[0] && !is(vv, "missing");
+  if (!mullvad && !vv->wg_loaded) {
     ctui_widget_puts_cut(self, comp, 0, 0, vv->empty, self->w, vv->dim_fg,
                          vv->bg);
     return;
@@ -777,20 +865,35 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     render_bar(self, comp, vv);
     return;
   }
-  int in = inset(self);
-  render_header(self, comp, vv, in);
-  int row = render_state(self, comp, vv, 1, in);
-  card(self, vv, 0, row, self->w);
-  /* a row between the state's card and the places' where there's room */
-  row += self->h >= 8;
-  /* the last row is the message's while there is one */
-  int end = self->h - (vv->message[0] ? 1 : 0);
-  if (!daemon_down(vv) && row < end) {
-    render_search(self, comp, vv, row, in);
-    render_cards(self, comp, vv, row + 1, end, in);
+  int in = ctui_wm_vpnview_inset(self);
+  /* the last row is a message's while there is one: WireGuard's (its
+   * failure, a full tunnel inside Mullvad's), else Mullvad's */
+  char buf[200];
+  const char *note =
+      ctui_wm_vpnview_wg_note(vv, is(vv, "connected"), buf, sizeof buf);
+  const char *message = note[0] ? note : mullvad ? vv->message : "";
+  int end = self->h - (message[0] ? 1 : 0);
+  int row = 0;
+  /* WireGuard's card first: NM's tunnels, whatever Mullvad's state */
+  if (vv->wg_loaded) {
+    row = ctui_wm_vpnview_wg_render(self, comp, vv, row, in);
+    /* a row between it and Mullvad's where there's room */
+    row += mullvad && self->h >= 12;
   }
-  if (vv->message[0]) {
-    ctui_widget_puts_cut(self, comp, self->h - 1, 0, vv->message, self->w,
+  if (mullvad && row + 1 < end) {
+    int top = row;
+    render_header(self, comp, vv, row, in);
+    row = render_state(self, comp, vv, row + 1, in);
+    ctui_wm_vpnview_card(self, vv, top, row - top, self->w);
+    /* a row between the state's card and the places' where there's room */
+    row += self->h >= 8;
+    if (!daemon_down(vv) && row < end) {
+      render_search(self, comp, vv, row, in);
+      render_cards(self, comp, vv, row + 1, end, in);
+    }
+  }
+  if (message[0]) {
+    ctui_widget_puts_cut(self, comp, self->h - 1, 0, message, self->w,
                          vv->warn_fg, vv->bg);
   }
 }
@@ -919,6 +1022,11 @@ static int act(CTUI_WM_VPNVIEW *vv, CTUI_WM_VPNVIEW_WHAT what, int item,
     return 2;
   case CTUI_WM_VPNVIEW_PICK:
     return pick(vv, item, out, cap);
+  case CTUI_WM_VPNVIEW_WG_UP:
+  case CTUI_WM_VPNVIEW_WG_DOWN:
+  case CTUI_WM_VPNVIEW_WG_DELETE:
+  case CTUI_WM_VPNVIEW_WG_IMPORT:
+    return ctui_wm_vpnview_wg_act(vv, what, item, out, cap);
   }
   snprintf(out, cap, "{\"cmd\":\"vpn\",\"action\":\"%s\"}", action);
   return 1;
@@ -961,11 +1069,13 @@ int ctui_wm_vpnview_hover(CTUI_WM_VPNVIEW *vv, int row, int col) {
   return 1;
 }
 
-/* the cursor delta stops on: the switch, ↻, the state's action (as the
- * last render showed them), then the rows */
+/* the cursor delta stops on: WireGuard's ＋ and tunnels, the switch, ↻,
+ * the state's action (as the last render showed them), then the rows */
 static void move(CTUI_WM_VPNVIEW *vv, int delta) {
-  int stops[3], ns = 0;
-  stops[ns++] = CTUI_WM_VPNVIEW_AT_SWITCH;
+  int stops[3 + 64], nwg = ctui_wm_vpnview_wg_stops(vv, stops, 64), ns = nwg;
+  if (vv->has_switch) {
+    stops[ns++] = CTUI_WM_VPNVIEW_AT_SWITCH;
+  }
   if (vv->has_reconnect) {
     stops[ns++] = CTUI_WM_VPNVIEW_AT_RECONNECT;
   }
@@ -979,8 +1089,9 @@ static void move(CTUI_WM_VPNVIEW *vv, int delta) {
   if (vv->cur >= 0) {
     pos = ns + vv->cur;
   }
-  if (pos < 0) { /* from nowhere: down to the rows, up to the action */
-    pos = delta > 0 ? (vv->nrows ? ns : 0) : ns - 1;
+  if (pos < 0) { /* from nowhere: down to WireGuard's first stop or the
+                  * rows, up to the last stop above the rows */
+    pos = delta > 0 ? (nwg || !vv->nrows ? 0 : ns) : ns - 1;
   } else {
     pos += delta;
     pos = pos < 0 ? 0 : pos >= total ? total - 1 : pos;
@@ -1048,6 +1159,10 @@ static int go(CTUI_WM_VPNVIEW *vv, int r) {
 
 int ctui_wm_vpnview_key(CTUI_WM_VPNVIEW *vv, const CTUI_KEYPRESS_EVENT_DATA *kp,
                         char *out, size_t cap) {
+  int wg = ctui_wm_vpnview_wg_key(vv, kp, out, cap);
+  if (wg >= 0) {
+    return wg;
+  }
   int r = vv->cur;
   int on_row = r >= 0 && r < vv->nrows;
   int page = vv->list_rows > 1 ? vv->list_rows - 1 : 1;
@@ -1090,7 +1205,7 @@ int ctui_wm_vpnview_key(CTUI_WM_VPNVIEW *vv, const CTUI_KEYPRESS_EVENT_DATA *kp,
     if (on_row) {
       return act(vv, CTUI_WM_VPNVIEW_PICK, r, out, cap);
     }
-    if (r == CTUI_WM_VPNVIEW_AT_SWITCH) {
+    if (r == CTUI_WM_VPNVIEW_AT_SWITCH && vv->has_switch) {
       return act(vv, CTUI_WM_VPNVIEW_POWER, 0, out, cap);
     }
     if (r == CTUI_WM_VPNVIEW_AT_RECONNECT && vv->has_reconnect) {

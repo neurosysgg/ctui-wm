@@ -8,13 +8,21 @@
 #include "ctui.h"
 #include "widgets/scrollbar.h"
 
-/* "widget": "vpn" -- Mullvad as the supervisor follows it (vpn.h), fed
- * by its hub. Off (the daemon stopped) and disconnected (the daemon up,
- * the tunnel down) are kept apart (notes/vpn.md).
+/* "widget": "vpn" -- Mullvad as the supervisor follows it (vpn.h), and
+ * NetworkManager's WireGuard tunnels (network.h), fed by its hub. The two
+ * are independent: a tunnel goes up and down with Mullvad's daemon off or
+ * missing. Off (the daemon stopped) and disconnected (the daemon up, the
+ * tunnel down) are kept apart (notes/vpn.md).
  *  - 1 row: a shield -- greyed off, outlined without a tunnel, filled
- *    in the accent with one -- and the exit city while connected, else
- *    the state in a word (a bar; a click opens the popup).
- *  - 2+ rows: a card (in a look: raised, the look's face) holding "VPN"
+ *    in the accent with one (Mullvad's or a WireGuard one) -- and the exit
+ *    city and the tunnels up, else the state in a word (a bar; a click
+ *    opens the popup).
+ *  - 2+ rows: with NM there, a "WireGuard" card first (vpnview_wg.c): ＋
+ *    at its end imports a .conf (a path field: Enter imports, Esc drops
+ *    it), then a row per tunnel -- the shield, the name, its address and
+ *    endpoint, "Connect" or ✕ (… on the way); Delete on a tunnel asks
+ *    to delete it, Enter (or the button) does. Then, with Mullvad there, a
+ *    card (in a look: raised, the look's face) holding "Mullvad"
  *    and the daemon's switch (with what off would do), ↻ at the end with
  *    a tunnel, then the shield and the exit (city, country; the relay
  *    under it), ✕ at the end with a tunnel, else the row's one action as
@@ -74,19 +82,32 @@ typedef struct {
   int openable;             /* it has something to open to */
 } CTUI_WM_VPNVIEW_ROW;
 
+/* a WireGuard tunnel, as NM has it */
+typedef struct {
+  char *name, *uuid, *endpoint, *address;
+  char state[16]; /* "connected", "connecting", "disconnecting" or "" */
+  int full;       /* the default route: everything goes through it */
+} CTUI_WM_VPNVIEW_TUNNEL;
+
 typedef enum {
   CTUI_WM_VPNVIEW_POWER, /* on, or off */
   CTUI_WM_VPNVIEW_CONNECT,
   CTUI_WM_VPNVIEW_DISCONNECT,
   CTUI_WM_VPNVIEW_RECONNECT,
-  CTUI_WM_VPNVIEW_PICK,  /* item: a row, its place made the exit */
-  CTUI_WM_VPNVIEW_OPEN,  /* item: a row, opened or closed */
-  CTUI_WM_VPNVIEW_CLEAR, /* the search's ✕ */
+  CTUI_WM_VPNVIEW_PICK,      /* item: a row, its place made the exit */
+  CTUI_WM_VPNVIEW_OPEN,      /* item: a row, opened or closed */
+  CTUI_WM_VPNVIEW_CLEAR,     /* the search's ✕ */
+  CTUI_WM_VPNVIEW_WG_UP,     /* item: a tunnel */
+  CTUI_WM_VPNVIEW_WG_DOWN,   /* item: a tunnel */
+  CTUI_WM_VPNVIEW_WG_DELETE, /* item: a tunnel, its deletion confirmed */
+  CTUI_WM_VPNVIEW_WG_IMPORT, /* the path field opened, or (in it) sent */
 } CTUI_WM_VPNVIEW_WHAT;
 
 /* the cursor (cur): a row's index, or one of these */
 enum {
+  CTUI_WM_VPNVIEW_AT_TUNNEL = -100, /* tunnel i: AT_TUNNEL - i */
   CTUI_WM_VPNVIEW_AT_NONE = -9,
+  CTUI_WM_VPNVIEW_AT_IMPORT = -4, /* WireGuard's ＋ (or its path field) */
   CTUI_WM_VPNVIEW_AT_SWITCH = -3,
   CTUI_WM_VPNVIEW_AT_RECONNECT = -2,
   CTUI_WM_VPNVIEW_AT_ACTION = -1, /* the state's button or ✕ */
@@ -102,6 +123,7 @@ typedef struct {
 
 #define CTUI_WM_VPNVIEW_MAX_HITS 96
 #define CTUI_WM_VPNVIEW_QUERY 64
+#define CTUI_WM_VPNVIEW_PATH 256
 
 typedef struct {
   unsigned char fg, bg, dim_fg, good_fg, warn_fg, bad_fg;
@@ -118,6 +140,15 @@ typedef struct {
   CTUI_WM_VPNVIEW_COUNTRY *countries;
   int count;
 
+  /* WireGuard (NM's, apart from Mullvad) */
+  int wg_loaded; /* NM is followed and there */
+  CTUI_WM_VPNVIEW_TUNNEL *tunnels;
+  int ntunnels;
+  char *wg_message;
+  int importing;                   /* the path field is open */
+  char path[CTUI_WM_VPNVIEW_PATH]; /* what's typed in it */
+  int deleting;                    /* the tunnel asked about, -1 none */
+
   char query[CTUI_WM_VPNVIEW_QUERY]; /* the search ("" none) */
   CTUI_WM_VPNVIEW_ROW *rows; /* the cards' rows (ctui_wm_vpnview_rows) */
   int nrows, cap_rows;
@@ -131,9 +162,11 @@ typedef struct {
   int bar_col;    /* the scrollbar's column (-1: none) */
   int search_row; /* the search field's row (-1: none shown) */
   CTUI_SCROLLBAR bar;
-  int has_reconnect, has_action; /* shown last render: the cursor's stops */
-  CTUI_WM_VPNVIEW_WHAT action;   /* what the state's action does */
-  CTUI_DRAWN_UNDER under;        /* the cards, the button, the cursor's bar */
+  int has_switch, has_reconnect, has_action; /* shown last render: the
+                                              * cursor's stops */
+  int has_import;                            /* WireGuard's card shown */
+  CTUI_WM_VPNVIEW_WHAT action;               /* what the state's action does */
+  CTUI_DRAWN_UNDER under; /* the cards, the button, the cursor's bar */
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_VPNVIEW;
 

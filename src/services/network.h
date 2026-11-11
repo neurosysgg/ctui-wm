@@ -61,7 +61,12 @@ typedef struct {
 typedef struct {
   char *path;
   char *id, *type, *ssid; /* ssid: Wi-Fi only */
-  int loaded;             /* GetSettings has answered */
+  char *uuid;
+  /* WireGuard only (network_wg.c): the first peer's endpoint, the first
+   * address, a peer taking all of a family (the tunnel the default route) */
+  char *endpoint, *address;
+  int full;
+  int loaded; /* GetSettings has answered */
 } CTUI_WM_NET_SAVED;
 
 typedef struct CTUI_WM_NETWORK CTUI_WM_NETWORK;
@@ -75,6 +80,7 @@ struct CTUI_WM_NETWORK {
   CTUI_WM_NET_ACTIVE *actives;
   CTUI_WM_NET_SAVED *saved;
   int device_count, ap_count, active_count, saved_count;
+  char *wg_message; /* the last WireGuard command that failed, and why */
   /* called after every change, e.g. to push the new state to the hub */
   void (*changed)(CTUI_WM_NETWORK *n, void *userdata);
   void *userdata;
@@ -127,5 +133,22 @@ int ctui_wm_network_bus(CTUI_WM_NETWORK *n, sd_bus *bus);
  */
 int ctui_wm_network_command(CTUI_WM_NETWORK *n, const char *action,
                             const char *ssid, const char *device, int value);
+
+/* --- WireGuard tunnels (network_wg.c): NM's "wireguard" connections, the
+ * vpn widget's own (notes/vpn.md "WireGuard") --- */
+
+/* {"loaded","tunnels":[{"name","uuid","state","endpoint","address",
+ *  "full"}],"message"}: the saved connections of type wireguard, by name;
+ * state "connected", "connecting", "disconnecting" or "" */
+void ctui_wm_network_wireguard_json(const CTUI_WM_NETWORK *n, CTUI_BUF *out);
+
+/* "wg-up" / "wg-down" / "wg-delete" the tunnel key names (its uuid or
+ * name), or "wg-import" a wg-quick .conf (conf, len bytes) as name: a new
+ * connection owned by user, or the tunnel of that name updated (its
+ * secrets too). Async; -1 if there's nothing to do it to (or the .conf
+ * doesn't parse), the reason in wg_message. */
+int ctui_wm_network_wireguard(CTUI_WM_NETWORK *n, const char *action,
+                              const char *key, const char *conf, size_t len,
+                              const char *user);
 
 #endif

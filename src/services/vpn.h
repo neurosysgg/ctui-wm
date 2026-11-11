@@ -144,6 +144,10 @@ const char *ctui_wm_vpn_shown(const CTUI_WM_VPN *v);
  * "owned"}]}]}],
  * "message"}} */
 void ctui_wm_vpn_json(const CTUI_WM_VPN *v, CTUI_BUF *out);
+/* the same with extra ("\"key\":value", NULL none) as the object's last
+ * member: the supervisor's WireGuard tunnels, which aren't Mullvad's */
+void ctui_wm_vpn_json_with(const CTUI_WM_VPN *v, const char *extra,
+                           CTUI_BUF *out);
 
 /* the user asked:
  *  - "on" / "off": the daemon started / stopped (off with the tunnel up

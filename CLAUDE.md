@@ -140,7 +140,9 @@ ctui-mus, fully (the user's calls, session 212: mixed playlists, Apple
 playlist edits, lyrics, the visualizers; c0-c6, c1-c3 built in 212,
 c4-c5 in 213, ctui-mus 8d1713f; c6 the visualizers' tap in 214, c7 the DSP later), `vpn.md` Mullvad in the shell (the daemon started on
 demand through systemd + polkit, its state from the CLI; v0-v2,
-nothing built, session 193), `hover.md` hover, pointer shapes and
+session 193, built in 194-205; WireGuard tunnels of one's own through
+NetworkManager, wg-quick `.conf`s imported, in the same widget, session
+333), `hover.md` hover, pointer shapes and
 scrollbars across the apps and widgets (h0-h5, nothing built, session
 196), `files-search.md` rich search in ctui-files (one query over names,
 types, sizes, dates and per-kind fields -- audio tags, EXIF, ...;

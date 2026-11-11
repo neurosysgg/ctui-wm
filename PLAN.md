@@ -380,6 +380,13 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
   optional: the host's VRAM (2 images need an acquire timeout first;
   painting into the swapchain image), its extra popup frame, the shot
   popup and the layout editor (need a see-through surface).
+- **WireGuard tunnels in the vpn widget** (session 333; notes/vpn.md
+  "WireGuard tunnels of one's own"): built -- NM's wireguard
+  connections imported from wg-quick `.conf`s (`ctui-wm vpn import`, the
+  popup's `Import`), a card above Mullvad's, independent of its daemon.
+  Next: the user's work `.conf` once it comes (their credentials: they
+  run the import); the live widget after a reload. Not done: a form to
+  edit a tunnel, `Import` through a file chooser, tunnels in the nodes.
 - **UI control over nodes** (sessions 323-324; notes/ui-nodes.md): u0-u3
   built, every app reporting busy, and in 324 the widgets found as
   they're drawn (w1-w3: ctui's draw hook, `ctui_ui_name()`, dialogs' and

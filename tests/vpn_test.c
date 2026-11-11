@@ -519,7 +519,7 @@ static void test_widget(void) {
   ctui_wm_vpn_relays(&v, RELAYS);
   view_load(&v, &vv);
   CTUI_SCREEN *screen = view_render(&vv, 14, 44);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "VPN on") &&
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Mullvad on") &&
                        ctui_test_row_contains(screen, 0, "lockdown") &&
                        ctui_test_row_contains(screen, 0, "\xe2\x86\xbb"),
                    "header: the switch, why off won't go, ↻");
@@ -628,7 +628,7 @@ static void test_widget(void) {
           key(&vv, CTUI_KEY_ENTER, 0, cmd) == 1 && strstr(cmd, "\"off\""),
       "↑ to ↻ and the switch (and no further): Enter on each");
   screen = view_render(&vv, 14, 44);
-  CTUI_TEST_ASSERT(on_cursor(screen, 0, 0) && !on_cursor(screen, 0, 4),
+  CTUI_TEST_ASSERT(on_cursor(screen, 0, 6) && !on_cursor(screen, 0, 8),
                    "the switch's cursor: on its label");
   ctui_screen_free(screen);
   CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_END, 0, cmd) == 2 &&
@@ -727,7 +727,7 @@ static void test_widget(void) {
   ctui_screen_free(screen);
   screen = view_render(&vv, 14, 44);
   int unders = vv.under.nput;
-  CTUI_TEST_ASSERT(drawn_at(screen, 0, 5, 4) && drawn_at(screen, 0, 41, 2) &&
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 9, 4) && drawn_at(screen, 0, 41, 2) &&
                        drawn_at(screen, 1, 1, 2) &&
                        drawn_at(screen, 1, 41, 2) &&
                        drawn_at(screen, 6, 41, 2) && drawn_at(screen, 9, 1, 2),
@@ -787,7 +787,7 @@ static void test_widget(void) {
   v.message = strdup("not authorized");
   view_load(&v, &vv);
   screen = view_render(&vv, 14, 44);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "VPN off") &&
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Mullvad off") &&
                        ctui_test_row_contains(screen, 1, "off") &&
                        ctui_test_row_contains(screen, 1, "[Turn on]") &&
                        !ctui_test_row_contains(screen, 1, "disconnected") &&
@@ -832,10 +832,187 @@ static void test_widget(void) {
   ctui_wm_vpn_free(&v);
 }
 
+/* the store's JSON with WireGuard's tunnels, as the supervisor sends it */
+static void wg_load(const CTUI_WM_VPN *v, CTUI_WM_VPNVIEW *vv, const char *wg) {
+  CTUI_BUF b = {0};
+  ctui_wm_vpn_json_with(v, wg, &b);
+  CTUI_JSON *msg = ctui_json_parse(b.s, NULL, 0);
+  CTUI_TEST_ASSERT(msg && ctui_wm_vpnview_load(vv, msg),
+                   "the widget takes the snapshot with tunnels");
+  ctui_json_free(msg);
+  free(b.s);
+}
+
+#define TUNNELS(work_state, message)                                           \
+  "\"wireguard\":{\"loaded\":true,\"tunnels\":["                               \
+  "{\"name\":\"home\",\"uuid\":\"u-home\",\"state\":\"\",\"endpoint\":"        \
+  "\"1.2.3.4:51820\",\"address\":\"10.9.0.5/32\",\"full\":false},"             \
+  "{\"name\":\"work\",\"uuid\":\"u-work\",\"state\":\"" work_state "\","       \
+  "\"endpoint\":\"vpn.example.com:51820\",\"address\":\"10.8.0.2/24\","        \
+  "\"full\":true}],\"message\":\"" message "\"}"
+
+#define WG_CMD(action, name)                                                   \
+  "{\"cmd\":\"vpn\",\"action\":\"" action "\",\"name\":\"" name "\"}"
+
+/* WireGuard's card: NM's tunnels, whatever Mullvad's daemon is doing */
+static void test_wg_widget(void) {
+  CTUI_WM_VPN v;
+  ctui_wm_vpn_init(&v);
+  CTUI_WM_VPNVIEW vv = ctui_wm_vpnview_make();
+  char cmd[256];
+
+  /* Mullvad's daemon off, one tunnel up */
+  ctui_wm_vpn_daemon(&v, "inactive", 0);
+  wg_load(&v, &vv, TUNNELS("connected", ""));
+  CTUI_SCREEN *screen = view_render(&vv, 20, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "WireGuard") &&
+                       ctui_test_row_contains(screen, 0, "[Import]") &&
+                       ctui_test_row_contains(screen, 1, "home") &&
+                       ctui_test_row_contains(screen, 1, "10.9.0.5/32") &&
+                       ctui_test_row_contains(screen, 1, "[Connect]") &&
+                       ctui_test_row_contains(screen, 2, "work") &&
+                       ctui_test_row_contains(screen, 2, "\xe2\x9c\x95"),
+                   "the tunnels on top: by name, address, endpoint; Connect "
+                   "or ✕");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 4, "Mullvad off") &&
+                       ctui_test_row_contains(screen, 5, "[Turn on]"),
+                   "Mullvad's card under it, its switch its own");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(clicks(&vv, 1, 40, WG_CMD("wg-up", "u-home")) &&
+                       clicks(&vv, 1, 10, WG_CMD("wg-up", "u-home")) &&
+                       clicks(&vv, 2, 43, WG_CMD("wg-down", "u-work")) &&
+                       !ctui_wm_vpnview_click(&vv, 2, 10, cmd, sizeof cmd) &&
+                       clicks(&vv, 5, 40,
+                              "{\"cmd\":\"vpn\",\"action\":"
+                              "\"on\"}"),
+                   "Connect (or the row) up, ✕ down, by uuid; Mullvad's "
+                   "button still its daemon's");
+  screen = view_render(&vv, 1, 30);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "\xf0\x9f\x9b\xa1 work"),
+                   "one row: the tunnel up, Mullvad's daemon off");
+  ctui_screen_free(screen);
+
+  /* Mullvad's connected too: the full tunnel said */
+  ctui_wm_vpn_daemon(&v, "active", 0);
+  ctui_wm_vpn_status(&v, CONNECTED);
+  wg_load(&v, &vv, TUNNELS("connected", ""));
+  screen = view_render(&vv, 20, 44);
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 19, "work takes all traffic, inside"),
+      "a full tunnel inside Mullvad's: the last row says so");
+  ctui_screen_free(screen);
+  screen = view_render(&vv, 1, 30);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Zurich + work"),
+                   "one row: both");
+  ctui_screen_free(screen);
+  wg_load(&v, &vv, TUNNELS("connecting", "import x: refused"));
+  screen = view_render(&vv, 20, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 2, "\xe2\x80\xa6") &&
+                       ctui_test_row_contains(screen, 19, "import x: refused"),
+                   "connecting: … (it cancels); WireGuard's failure on the "
+                   "last row");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(clicks(&vv, 2, 43, WG_CMD("wg-down", "u-work")),
+                   "… cancels");
+
+  /* no Mullvad at all: WireGuard alone */
+  CTUI_JSON *missing = ctui_json_parse(
+      "{\"vpn\":{\"shown\":\"missing\"," TUNNELS("", "") "}}", NULL, 0);
+  CTUI_TEST_ASSERT(ctui_wm_vpnview_load(&vv, missing),
+                   "Mullvad missing, tunnels there");
+  ctui_json_free(missing);
+  screen = view_render(&vv, 20, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 2, "[Connect]") &&
+                       !ctui_test_row_contains(screen, 4, "Mullvad"),
+                   "missing Mullvad: the tunnels alone");
+  ctui_screen_free(screen);
+  screen = view_render(&vv, 1, 30);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "disconnected") &&
+                       !ctui_test_row_contains(screen, 0, "no vpn"),
+                   "one row: disconnected, not \"no vpn\"");
+  ctui_screen_free(screen);
+
+  /* the keys: ↓ to Import, a path typed, Enter imports it */
+  screen = view_render(&vv, 20, 44);
+  ctui_screen_free(screen);
+  vv.cur = CTUI_WM_VPNVIEW_AT_NONE;
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_DOWN, 0, cmd) == 2 &&
+                       vv.cur == CTUI_WM_VPNVIEW_AT_IMPORT &&
+                       key(&vv, CTUI_KEY_ENTER, 0, cmd) == 2 && vv.importing &&
+                       strcmp(vv.path, "~/") == 0,
+                   "↓ to Import, Enter opens the field at ~/");
+  for (const char *p = "work.confx"; *p; p++) {
+    key(&vv, CTUI_KEY_CHAR, (uint32_t)*p, cmd);
+  }
+  key(&vv, CTUI_KEY_CHAR, 0x7f, cmd);
+  screen = view_render(&vv, 20, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 3, "~/work.conf") &&
+                       ctui_test_row_contains(screen, 0, "\xe2\x9c\x95"),
+                   "typed into the field (Backspace too); ✕ in the title "
+                   "drops it");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_ENTER, 0, cmd) == 1 &&
+                       strcmp(cmd, "{\"cmd\":\"vpn\",\"action\":\"wg-import\","
+                                   "\"path\":\"~/work.conf\"}") == 0 &&
+                       !vv.importing,
+                   "Enter imports the path, the field closes (%s)", cmd);
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_ENTER, 0, cmd) == 2 && vv.importing &&
+                       key(&vv, CTUI_KEY_ESC, 0, cmd) == 2 && !vv.importing,
+                   "Esc drops the field");
+
+  /* Delete on a tunnel asks; Enter deletes, anything else takes it back */
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_DOWN, 0, cmd) == 2 &&
+                       vv.cur == CTUI_WM_VPNVIEW_AT_TUNNEL &&
+                       key(&vv, CTUI_KEY_DELETE, 0, cmd) == 2 &&
+                       vv.deleting == 0,
+                   "↓ to the first tunnel, Delete asks");
+  screen = view_render(&vv, 20, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, "Delete home?") &&
+                       ctui_test_row_contains(screen, 1, "[Delete]"),
+                   "the row asks");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_ESC, 0, cmd) == 2 && vv.deleting == -1 &&
+                       key(&vv, CTUI_KEY_DELETE, 0, cmd) == 2 &&
+                       key(&vv, CTUI_KEY_ENTER, 0, cmd) == 1 &&
+                       strcmp(cmd, WG_CMD("wg-delete", "u-home")) == 0,
+                   "Esc takes it back; asked again, Enter deletes");
+  CTUI_TEST_ASSERT(key(&vv, CTUI_KEY_ENTER, 0, cmd) == 1 &&
+                       strcmp(cmd, WG_CMD("wg-up", "u-home")) == 0 &&
+                       key(&vv, CTUI_KEY_DOWN, 0, cmd) == 2 &&
+                       vv.cur == CTUI_WM_VPNVIEW_AT_TUNNEL - 1,
+                   "Enter on a tunnel down: up; ↓ to the next");
+
+  /* a new snapshot in another order: the cursor stays on its tunnel */
+  CTUI_JSON *swapped = ctui_json_parse(
+      "{\"vpn\":{\"shown\":\"missing\",\"wireguard\":{\"loaded\":true,"
+      "\"tunnels\":[{\"name\":\"aaa\",\"uuid\":\"u-aaa\"},{\"name\":"
+      "\"work\",\"uuid\":\"u-work\"}]}}}",
+      NULL, 0);
+  ctui_wm_vpnview_load(&vv, swapped);
+  ctui_json_free(swapped);
+  CTUI_TEST_ASSERT(vv.cur == CTUI_WM_VPNVIEW_AT_TUNNEL - 1 &&
+                       strcmp(vv.tunnels[1].name, "work") == 0,
+                   "the cursor follows its tunnel by uuid");
+
+  /* neither Mullvad nor NM: the empty text */
+  CTUI_JSON *none =
+      ctui_json_parse("{\"vpn\":{\"shown\":\"missing\"}}", NULL, 0);
+  ctui_wm_vpnview_load(&vv, none);
+  ctui_json_free(none);
+  screen = view_render(&vv, 20, 44);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "no vpn"),
+                   "nothing at all: the empty text");
+  ctui_screen_free(screen);
+
+  ctui_wm_vpnview_free(&vv);
+  ctui_wm_vpn_free(&v);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   test_store();
   test_widget();
+  test_wg_widget();
   test_service();
   return ctui_test_summary();
 }

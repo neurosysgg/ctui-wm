@@ -318,6 +318,8 @@ static void services_stop(SUPER *sv) {
   if (sv->vpn_on) {
     ctui_wm_vpn_free(&sv->vpn);
     sv->vpn_on = 0;
+    free(sv->wg_sent);
+    sv->wg_sent = NULL;
   }
   ctui_wm_super_psvc_stop(sv);
   ctui_wm_super_remote_stop(sv);

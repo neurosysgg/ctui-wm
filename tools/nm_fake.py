@@ -19,6 +19,12 @@ signalling with PropertiesChanged/InterfacesAdded/InterfacesRemoved:
       the (one) secret agent, by its sender
   DeactivateConnection        the device disconnects
   Settings.Connection.Delete  the saved connection goes away
+  Settings.AddConnection2 / Settings.Connection.Update2
+      a WireGuard connection (what ctui-wm's vpn widget imports) saved or
+      replaced: checked the way NM would (keys, peers), its settings
+      printed on one line with the secrets left out, which GetSettings
+      leaves out too; one with the id "refuse-me" is refused. Activating
+      it needs no device: connecting for 0.5 s, then connected
   Set WirelessEnabled         Wi-Fi off drops its connection and APs
   RequestScan                 0.5 s later strengths change and an AP
                               comes or goes
@@ -31,6 +37,7 @@ signalling with PropertiesChanged/InterfacesAdded/InterfacesRemoved:
 Needs dbus-python and PyGObject.
 """
 import argparse
+import base64
 import itertools
 import random
 import signal
@@ -155,6 +162,66 @@ class Device(Obj):
         GLib.timeout_add(500, self.fake.scan_done)
 
 
+SECRETS = ("private-key", "preshared-key")
+
+
+def without_secrets(settings):
+    out = dbus.Dictionary({}, signature="sa{sv}")
+    for group, values in settings.items():
+        kept = dbus.Dictionary({k: v for k, v in values.items()
+                                if k not in SECRETS}, signature="sv")
+        if group == "wireguard" and "peers" in kept:
+            kept["peers"] = dbus.Array(
+                [dbus.Dictionary({k: v for k, v in p.items()
+                                  if k not in SECRETS}, signature="sv")
+                 for p in kept["peers"]], signature="a{sv}")
+        out[group] = kept
+    return out
+
+
+def is_key(k):
+    try:
+        return len(k) == 44 and len(base64.b64decode(k, validate=True)) == 32
+    except ValueError:
+        return False
+
+
+def check_wireguard(settings):
+    """what NM would refuse, and a line saying what it got"""
+    c, wg = settings.get("connection", {}), settings.get("wireguard", {})
+    if c.get("type") != "wireguard" or not c.get("id"):
+        raise dbus.exceptions.DBusException(
+            "not a wireguard connection", name=NM + ".Settings.InvalidSetting")
+    if c["id"] == "refuse-me":
+        raise dbus.exceptions.DBusException(
+            "refused for the test", name=NM + ".Settings.PermissionDenied")
+    if not is_key(str(wg.get("private-key", ""))) or not wg.get("peers"):
+        raise dbus.exceptions.DBusException(
+            "wireguard.private-key / peers", name=NM + ".Settings.InvalidSetting")
+    peers = []
+    for p in wg["peers"]:
+        if not is_key(str(p.get("public-key", ""))):
+            raise dbus.exceptions.DBusException(
+                "peer public-key", name=NM + ".Settings.InvalidSetting")
+        peers.append(f"{p.get('endpoint', '-')} "
+                     f"[{','.join(map(str, p.get('allowed-ips', [])))}]"
+                     f"{' psk' if 'preshared-key' in p else ''}"
+                     f"{' ka=' + str(int(p['persistent-keepalive'])) if 'persistent-keepalive' in p else ''}")
+    ips = []
+    for fam in ("ipv4", "ipv6"):
+        g = settings.get(fam, {})
+        addrs = ",".join(f"{a['address']}/{int(a['prefix'])}"
+                         for a in g.get("address-data", []))
+        dns = len(g.get("dns", []))
+        ips.append(f"{fam}={g.get('method')}:{addrs} dns={dns} "
+                   f"search={','.join(map(str, g.get('dns-search', [])))}"
+                   f"{' prio=' + str(int(g['dns-priority'])) if 'dns-priority' in g else ''}")
+    return (f"wireguard {c['id']} if={c.get('interface-name')} "
+            f"auto={int(c.get('autoconnect', 1))} "
+            f"perm={','.join(map(str, c.get('permissions', [])))} "
+            f"peers={'; '.join(peers)} " + " ".join(ips))
+
+
 class Saved(Obj):
     def __init__(self, fake, path, settings):
         self.settings = settings
@@ -163,7 +230,15 @@ class Saved(Obj):
 
     @dbus.service.method(NM + ".Settings.Connection", out_signature="a{sa{sv}}")
     def GetSettings(self):
-        return self.settings
+        return without_secrets(self.settings)
+
+    @dbus.service.method(NM + ".Settings.Connection", in_signature="a{sa{sv}}ua{sv}",
+                         out_signature="a{sv}")
+    def Update2(self, settings, flags, args):
+        log(f"Update2 {check_wireguard(settings)} flags={int(flags)}")
+        self.settings = settings
+        self.Updated()
+        return dbus.Dictionary({}, signature="sv")
 
     @dbus.service.method(NM + ".Settings.Connection")
     def Delete(self):
@@ -174,6 +249,19 @@ class Saved(Obj):
     @dbus.service.signal(NM + ".Settings.Connection")
     def Updated(self):
         pass
+
+
+class Settings(dbus.service.Object):
+    def __init__(self, fake):
+        self.fake = fake
+        super().__init__(fake.bus, f"{BASE}/Settings")
+
+    @dbus.service.method(NM + ".Settings", in_signature="a{sa{sv}}ua{sv}",
+                         out_signature="oa{sv}")
+    def AddConnection2(self, settings, flags, args):
+        log(f"AddConnection2 {check_wireguard(settings)} flags={int(flags)}")
+        path = self.fake.add_settings(settings)
+        return dbus.ObjectPath(path), dbus.Dictionary({}, signature="sv")
 
 
 class Root(dbus.service.Object):
@@ -222,6 +310,7 @@ class Fake:
         self.eth = self.add(Device, f"{BASE}/Devices/2", {
             NM + ".Device": self.device_props("eth0", 1, 30)})
         self.saved = {}  # path -> Saved
+        self.settings_obj = Settings(self)
         self.home = self.add_saved("HomeNet", "802-11-wireless", "HomeNet")
         self.wired = self.add_saved("Wired connection 1", "802-3-ethernet")
         self.actives = {}  # path -> (Obj, device)
@@ -281,6 +370,31 @@ class Fake:
             self.root.InterfacesAdded(path, s.managed())
         return path
 
+    def add_settings(self, settings):
+        path = f"{BASE}/Settings/{next(self.ids)}"
+        s = Saved(self, path, settings)
+        self.objects.append(s)
+        self.saved[path] = s
+        self.root.InterfacesAdded(path, s.managed())
+        return path
+
+    def activate_tunnel(self, settings):
+        path = f"{BASE}/ActiveConnection/{next(self.ids)}"
+        cid = str(self.saved[settings].settings["connection"]["id"])
+        active = self.add(Obj, path, {NM + ".Connection.Active": {
+            "Id": cid, "Type": "wireguard", "State": dbus.UInt32(1),
+            "Connection": dbus.ObjectPath(settings), "Vpn": False}},
+            signal_it=True)
+        self.actives[path] = (active, None)
+
+        def done():
+            if path in self.actives:
+                active.set(NM + ".Connection.Active", State=dbus.UInt32(2))
+                log(f"connected {cid}")
+            return False
+        GLib.timeout_add(500, done)
+        return dbus.ObjectPath(path)
+
     def add_saved_for(self, ap_path):
         ssid = next(s for s, a in self.aps.items() if a.path == ap_path)
         if self.aps[ssid].props[NM + ".AccessPoint"]["Flags"] and \
@@ -338,6 +452,9 @@ class Fake:
         return bytes(w["ssid"]).decode() if w else None
 
     def activate(self, settings, device, ap, at_once=False, wait=False):
+        if settings in self.saved and \
+                self.saved[settings].settings["connection"]["type"] == "wireguard":
+            return self.activate_tunnel(settings)
         dev = self.wifi if device == self.wifi.path else self.eth
         if settings == "/":
             settings = self.wired
@@ -384,6 +501,10 @@ class Fake:
             raise dbus.exceptions.DBusException(
                 "not active", name=NM + ".ConnectionNotActive")
         active, dev = self.actives.pop(path)
+        if dev is None:  # a tunnel
+            self.remove(active)
+            log(f"disconnected {active.props[NM + '.Connection.Active']['Id']}")
+            return
         dev.set(NM + ".Device", State=dbus.UInt32(30),
                 ActiveConnection=dbus.ObjectPath("/"))
         if dev is self.wifi:

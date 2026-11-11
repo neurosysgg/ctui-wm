@@ -339,6 +339,50 @@ authorized", the CLI's error). Commands: `{"cmd":"vpn","action":"on"|
 its city; a
 connect asked while the daemon starts waits for it).
 
+### WireGuard tunnels
+
+The same widgets show WireGuard tunnels of your own (a workplace's, a
+provider's), apart from Mullvad: NetworkManager's `wireguard`
+connections. `"vpn": {}` follows NetworkManager for them, as
+`"network": {}` does, and they go up and down whatever Mullvad's daemon
+is doing, or with no Mullvad at all. No root, no wireguard-tools, no
+password: an imported tunnel is owned by you (`connection.permissions`
+`user:NAME:`), which polkit lets an active session manage itself, and
+NM keeps its private key in its root-only store
+(`/etc/NetworkManager/system-connections/`). Autoconnect is off.
+
+A tunnel comes from a wg-quick `.conf`, read by ctui-wm's own parser
+(`src/services/wgconf.c`): `[Interface]` `PrivateKey`, `Address`, `DNS`
+(addresses; anything else a search domain), `MTU`, `ListenPort`,
+`FwMark`, `Table` (`off`: no routes; a number: that table); `[Peer]`
+`PublicKey`, `PresharedKey`, `AllowedIPs`, `Endpoint`,
+`PersistentKeepalive`. wg-quick's scripts (`PreUp`, `PostUp`,
+`PreDown`, `PostDown`) and `SaveConfig` aren't run: they're skipped, and
+the message says so. Any other key, or a value that doesn't parse, is
+refused with its line. A peer taking `0.0.0.0/0` or `::/0` makes the
+tunnel the default route (NM's own policy routing), and with DNS servers
+every lookup goes to them (`dns-search` `~`, `dns-priority` -50), as
+wg-quick's resolvconf does. Importing a name that exists replaces that
+tunnel's settings (its secrets too), keeping its uuid.
+
+```sh
+ctui-wm vpn import ~/Downloads/work.conf [NAME]   # NAME: the file's name
+ctui-wm vpn up|down|delete NAME
+```
+
+or `Import` in the popup (a path, `~/` for home). The import is checked
+where it's typed (the CLI prints the line that's wrong); NM's refusals
+land in the popup's last row.
+
+The `vpn` snapshot carries them as `"wireguard":{"loaded","tunnels":
+[{"name","uuid","state","endpoint","address","full"}],"message"}`
+(`state` `connected`, `connecting`, `disconnecting` or `""`; `full` the
+default route; no secrets: NM's `GetSettings` leaves them out). It goes
+out again when a tunnel changes, not on every Wi-Fi scan. Commands:
+`{"cmd":"vpn","action":"wg-up"|"wg-down"|"wg-delete","name"}` (a name
+or a uuid), `{"cmd":"vpn","action":"wg-import","name","conf"|"path"}`
+(the `.conf`'s text, or a path the supervisor reads; at most 64 KiB).
+
 ## battery
 
 `"battery": {}` follows, for `battery` widgets:

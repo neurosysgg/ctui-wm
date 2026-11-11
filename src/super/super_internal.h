@@ -285,9 +285,13 @@ typedef struct {
   sd_bus *sysbus;
   CTUI_WM_NETWORK network;
   int network_on;
-  /* Mullvad's daemon (systemd, system bus) and tunnel (its CLI): vpn.h */
+  /* Mullvad's daemon (systemd, system bus) and tunnel (its CLI): vpn.h;
+   * the vpn snapshot carries NM's WireGuard tunnels too (network.h): NM is
+   * followed while either is configured, and wg_sent is the tunnels' JSON
+   * the last vpn snapshot had (a network change resends it when it moved) */
   CTUI_WM_VPN vpn;
   int vpn_on;
+  char *wg_sent;
   int network_dirty;
   long network_sent_ms;
   CTUI_WM_BATTERY battery; /* UPower + power profiles (battery.h), sysbus */

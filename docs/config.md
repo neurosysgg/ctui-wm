@@ -608,9 +608,10 @@ widgets. No keys.
 
 ## vpn
 
-`"vpn": {}`: follow Mullvad (its daemon's systemd unit, its CLI) for
-`vpn` widgets, and start/stop the daemon from them. No keys. See
-[services](services.md#vpn).
+`"vpn": {}`: follow Mullvad (its daemon's systemd unit, its CLI) and
+NetworkManager's WireGuard tunnels for `vpn` widgets: start/stop the
+daemon, import tunnels from wg-quick `.conf`s, bring them up and down.
+No keys. See [services](services.md#vpn).
 
 ## battery
 

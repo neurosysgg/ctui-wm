@@ -1914,6 +1914,39 @@ Estimate: a session each.
 
 ## Session log
 
+Session 333 (2026-11-11): **WireGuard tunnels in the vpn widget** (the
+user's ask: work credentials coming; notes/vpn.md "WireGuard tunnels of
+one's own", docs/services.md "WireGuard tunnels").
+- Last night's leftovers checked first: nothing uncommitted (ctui's
+  `.todo.md` is the user's own, from August); ctui-mus and c-serve each
+  one commit ahead of origin (8-10 Nov), left for the user.
+- The user's calls: NetworkManager holds the tunnels (imported from
+  wg-quick `.conf`s, owned by the user: no root, no password), cards
+  above Mullvad's, both at once with a warning for a full tunnel inside
+  Mullvad's -- and, during the build, the two independent: WireGuard up
+  and down with Mullvad's daemon off or missing, the switch relabelled
+  `Mullvad`.
+- `src/services/wgconf.c` (the `.conf` parser, NM's settings),
+  `network_wg.c` (the tunnels in the network store; network.c past 1200
+  lines, split with `network_internal.h`), the vpn snapshot's
+  `"wireguard"` (re-sent only when it moved), `wg-up` / `wg-down` /
+  `wg-delete` / `wg-import` on the hub, `ctui-wm vpn import|up|down|
+  delete`; `vpnview_wg.c` (the card, `Import`'s path field, Delete
+  asking first; vpnview.c's shared drawing behind `vpnview_internal.h`).
+- Tests: tools/nm_fake.py learned AddConnection2 / Update2 / tunnels
+  without a device (secrets left out of GetSettings, as NM does);
+  tests/wgconf_test.c; vpn_test's card, keys and Mullvad-missing cases.
+  Against the real NM 1.58 with a scratch driver (a TEST-NET endpoint, a
+  /24 of its own, deleted after): import, up, down, a full variant
+  updated, delete -- all accepted, nothing left.
+- The new fuzz target found read_line copying past the input on a line
+  holding a NUL (minutes in); fixed. The empty-input crash file it
+  reports after a run is libFuzzer's fork driver
+  (`secondsSinceProcessStartUp`), as in sessions 321-324.
+- Next: the user imports their work `.conf` (`! ./ctui-wm vpn import
+  ...`) after a reload; a form to edit tunnels if re-importing isn't
+  enough.
+
 Session 332 (2026-11-11, the user asleep: "as much of the Vulkan work as
 you can, preferably on DP-1; we'll swap HDMI over tomorrow"): **off
 kitty: z6 finished, z7 measured, HDMI rehearsed** (notes/kittyless.md
