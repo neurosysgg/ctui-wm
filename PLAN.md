@@ -341,10 +341,13 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session (the user's call, session 334): the off-kitty follow-ups**,
-in this order (session 335: the PSS "regression" was the boot's shared
-driver pages; painting into the swapchain images live, -7 to -11 MB
-VRAM; host popups drawn a frame before kitty's now): the shot popup and the layout editor on the host (a see-through
+**Next session (the user's call, session 335): see-through surfaces on
+the host** -- notes/kittyless.md z6b's steps 1-4 (alpha in the painter
+and the arena shrinking, an `opacity` host setting, the layout editor
+and the shot popup on the host). Then the off-kitty follow-ups (session
+335: the PSS "regression" was the boot's shared driver pages; painting
+into the swapchain images live; host popups drawn a frame before
+kitty's now): the shot popup and the layout editor on the host (a see-through
 surface), then z8 (the lock, the apps one by one, ctui-daw first). First
 thing either way: `journalctl --user -u ctui-wm | grep "main loop stuck"`
 -- the stall reporter's word on any watchdog restart since.

@@ -1914,6 +1914,43 @@ Estimate: a session each.
 
 ## Session log
 
+Session 335 (2026-11-11): **off kitty: the PSS "regression" explained,
+painting into the swapchain images, popups drawn a frame sooner, the
+see-through study** (notes/kittyless.md z7 "The PSS regression was the
+boot", "Painted straight into the swapchain images", "Popup latency
+again", z6b).
+- No "main loop stuck" in the journal since the stall reporter went live
+  (the last watchdog restart 19:26, before it).
+- PSS: 636bacf (z7's own build, in a worktree) measures 58-60 MB today,
+  as HEAD; kitty rose alike. ctui-host's smaps: ~30 MB private dirty,
+  the rest a share of nvidia's clean library pages, which follows how
+  many processes map them (a fresh boot at 17:40 after 5 days). The
+  bench gives USS too now (`total USS`, memprobe.py): host 32-36 vs
+  kitty 51-81 MB.
+- ctui 9b30ad1: the painter stores into the swapchain's images where
+  the driver allows (cells.comp -DDIRECT, `ctui_vk_set_direct()` /
+  `_set_images()` / `_record_image()`, `CTUI_VK_DIRECT=0` the copy);
+  vk_test against the reference across an RGBA and a BGRA image. VRAM
+  44 -> 37 MB at 8 zones, the big widgets zone 47 -> 36. Live 20:23 (30
+  MiB, 32 MB private dirty warm; the first start after a shader change
+  reads ~+15-45 MB while nvidia compiles it). ctui-wm 8fe75e4.
+- Popups: kitty vs host by grim in a loop (each shot waits a display
+  frame): before, the host a frame behind on first pixels, even on
+  drawn. Traced (wall-clock steps, Wayland traffic): the swapchain made
+  before the grid went out, the launcher's scans (apps 4 ms, $PATH 7)
+  before its first frame, a blank frame 1.5 ms ahead of the drawn one.
+  ctui 9d7fe89 makes the swapchain at the first present; ctui-host shows
+  a new surface from its app's first frame (100 ms at most); the
+  launcher scans after its first frame (zonerun_test types into it).
+  Drawn median: kitty 63.5 ms, the host 63 -> 47. ctui-wm 1704ab8, live
+  21:20.
+- The study of the last kitty popups (z6b): the layout editor draws
+  through the graphics sink already; the shot popup writes kitty
+  commands itself and asks TIOCGWINSZ; the host needs a background with
+  alpha (premultiplied, nvidia offers it) and an opacity setting; the
+  image arena only grows (a 4K capture would hold ~66 MB of VRAM). About
+  a session; the user's call: next session.
+
 Session 334 (2026-11-11): **off kitty: HDMI tried live and backed out;
 the host never blocks on a hidden surface; 2 swapchain images**
 (notes/kittyless.md z7 "HDMI tried live", "VRAM down an image").

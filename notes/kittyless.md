@@ -586,6 +586,77 @@ submodule bump here.
     its first frame (a 1 ms timer; zonerun_test types into it). After:
     kitty 30.5 / 63.5, the host 47 / 47 -- the finished popup a frame
     before kitty's (kitty shows an empty window a frame earlier still).
+- **z6b, see-through surfaces (a study, session 335; nothing built, the
+  user's call to go ahead).** What's left on kitty of the popups: the
+  screenshot popup and the layout editor, both seen through.
+  - **What they use kitty for.** The layout editor is a `kitten panel`
+    of its own over the whole output (super_layout.c `open_editors()`)
+    at `background_opacity=0.55`; it draws its lines as placeholder
+    images through ctui's graphics sink (backdrop.c,
+    `ctui_gfx_kitty_place_file()`) and gets its pixels from
+    `ctui_wm_winsize()`, so the host can already draw it. The shot popup
+    (plugins/shot/shotview.c) is a kitty overlay window
+    (`ctui_wm_super_overlay_kitty()`) made fully see-through after it
+    starts (`set-background-opacity 0` through kitty's remote control:
+    the few pixels whole cells leave at its right and bottom show the
+    screen, which looks like the capture); it writes its kitty image
+    commands to stdout itself (the capture at its own pixel size, five
+    frame pieces placed at pixel offsets) and reads its pixel size with
+    `ioctl(TIOCGWINSZ)` -- neither reaches the host over a link.
+  - **What the host lacks: a background with alpha.** Kitty's
+    `background_opacity` applies to cells with the default background
+    only; text, coloured cells and images stay opaque over it. In ctui's
+    painter (cells.comp) every pixel is opaque: `word()` writes alpha
+    255, `over()` / `blend()` composite RGB onto an opaque base. Needed:
+    a per-surface opacity (`ctui_vk_set_opacity()`), the default
+    background's alpha that, carried through the composite as
+    premultiplied RGBA (a glyph over a clear background: alpha = its
+    coverage; an image over it: alpha "over"), and the CPU reference in
+    vk_test doing the same. nvidia's Wayland swapchain offers
+    `COMPOSITE_ALPHA_PRE_MULTIPLIED` beside `OPAQUE` (vulkaninfo, this
+    session); present.c picks it for a surface below 1, and making the
+    swapchain again when that changes is already a `due` swapchain
+    (sizing() / make(), session 335). src/wl sets no opaque region, so
+    the compositor blends what it gets (river does: kitty's 0.55 panel
+    works live).
+  - **The steps.**
+    1. ctui: alpha in the painter (shader + reference + a test of a
+       half-clear surface: text, a coloured cell and an image over it),
+       `ctui_vk_set_opacity()`, the swapchain's composite alpha. Also the
+       image arena shrinking (it only grows: rebuilt at twice the live
+       images only when full, so a 4K capture's 33 MB would leave ~66 MB
+       of VRAM held after the popup closes) -- rebuilt smaller once the
+       live images fall under a quarter of it.
+    2. ctui-wm, the host: an `opacity` setting in the host's "set"
+       (hostset.c: the supervisor's, and an app's own through the link
+       like `columns=`), handed to its painter.
+    3. The layout editor on the host: super_layout.c opens it through
+       the overlay path on the screen's host (a full-output overlay
+       surface, keyboard exclusive, opacity 0.55) instead of a `kitten
+       panel`; kept on kitty for a screen without a host.
+    4. The shot popup: its images through ctui's graphics sink
+       (`ctui_gfx_display_px()` for the capture and the frame pieces --
+       the same calls kitty's sink turns into kitty commands, so one
+       path for both; screenshots in a kitty before and after: neither
+       overlay has a screens script yet), its pixels from
+       `ctui_wm_winsize()`, its see-through as an app setting
+       (`opacity=0`) on the host and kitty's remote control in a kitty;
+       then off `ctui_wm_super_overlay_kitty()`.
+  - **Cost.** About a session: step 1 the bulk (the composite with
+    alpha, ~150-250 lines with its test), 2-4 small each, with
+    lifecycle_test / zonerun_test / hostmsg_test cases and the headless
+    checks (screenshots over a coloured background, the fullscreen
+    cover). Memory while open only: the editor's surface is the
+    output's size (DP-1 2560x1440: 15 MB an image, 2 images; HDMI 4K: 33
+    MB an image), the capture's texels in the host's RAM and VRAM for as
+    long as the popup shows (the arena shrinking afterwards, step 1).
+    The chooser stays kitty's (ctui-files: another program, a terminal
+    app of its own).
+  - **Risks.** Glyph edges over a clear background (premultiplied done
+    right, they match kitty's; checked against a kitty screenshot);
+    the frame's pixel offsets through `display_px` versus shotview's own
+    placements (screenshots in a kitty before and after; a -kitty
+    screens script for the popup would make that repeatable).
 - **z8, later and optional.** The lock's `raster.c` (freetype on
   wl_shm) onto the host's painting. The built-in apps one by one, the
   user's call each (ctui-daw first): on the host through the link, or a
