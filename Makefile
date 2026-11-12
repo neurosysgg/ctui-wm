@@ -105,6 +105,22 @@ else
 NO_APPS += audio
 endif
 
+# ctui-term (apps/term/): a terminal of our own (notes/terminal.md), the
+# emulation libghostty-vt's -- built outside (Zig 0.17, its release
+# tarball; the note's t0) into GHOSTTY_VT_DIR, linked statically into
+# this binary and its test only. Without it both are left out.
+GHOSTTY_VT_DIR ?= $(HOME)/.local/opt/libghostty-vt-1.0.0
+GHOSTTY_VT_LIB = $(GHOSTTY_VT_DIR)/lib/libghostty-vt.a
+HAVE_GHOSTTY_VT := $(shell [ -f $(GHOSTTY_VT_DIR)/include/ghostty/vt.h ] && \
+	[ -f $(GHOSTTY_VT_LIB) ] && echo 1)
+ifeq ($(HAVE_GHOSTTY_VT),1)
+APP_CFLAGS_term = -I$(GHOSTTY_VT_DIR)/include
+APP_LIBS_term = $(GHOSTTY_VT_LIB)
+APP_EXTRA_term = src/base/kittyconf.c
+else
+NO_APPS += term
+endif
+
 # `make SAN=1 test`: AddressSanitizer + UBSan (leaks, overflows,
 # use-after-free, undefined behaviour at run time), objects of their own
 # (build/BUS-OPT-san/) beside the plain ones
@@ -657,7 +673,7 @@ TEST_RUN = $(if $(T),$(foreach t,$(TEST_BIN),\
 	$(if $(findstring $(T),$(notdir $t)),$t)),$(TEST_BIN))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c src/webview/*.c) \
 	$(wildcard src/markup/*.c) $(wildcard src/web/*.c) \
-	$(filter-out $(patsubst %,apps/%/%,$(filter-out host,$(NO_APPS))),$(wildcard apps/*/*.c)) \
+	$(filter-out $(patsubst %,apps/%/%,$(filter-out host,$(NO_APPS)) term),$(wildcard apps/*/*.c)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
 	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \
@@ -739,6 +755,8 @@ $(BIN)/test-files_form_test: plugins/meta.so
 $(BIN)/test-files_index_test: plugins/meta.so
 $(BIN)/test-files_tags_test: plugins/meta.so
 $(BIN)/test-photo_plugin_test: plugins/photo.so
+# libghostty-vt in ctui-term's own test only
+$(BIN)/test-term_test: $(call obj,$(wildcard apps/term/*.c)) $(GHOSTTY_VT_LIB)
 
 # the suites side by side (they share nothing: scratch dirs of their own),
 # a line each, a failed one's whole output (tools/run_tests.sh); every

@@ -1,0 +1,339 @@
+# A terminal of our own: ctui-term on libghostty-vt
+
+Session 339 (2026-11-12). Stage 3 of notes/kittyless.md, deferred until
+z1-z8 had proven the host (PLAN.md's Next, item 3). The question: can
+the terminal zone leave kitty too, with emulation from a library rather
+than a parser written here, and what does it take? Nothing built; the
+user's calls are at the end.
+
+## libghostty-vt, checked against its own sources
+
+The claims PLAN.md carried unconfirmed ("1.0, a stable C ABI, MIT,
+kitty graphics inside") hold. Checked against ghostty's repository
+(main at cf3a8a6, 2026-11-12) and the release tarball
+`libghostty-vt-1.0.0.tar.gz` (sha256 4a6ef758..., matching the
+release's SHA256SUMS; minisign isn't installed, so the signature on
+SHA256SUMS itself is unchecked):
+
+- **Released separately from Ghostty**, with tags `vt-X.Y.Z`, tarballs at
+  `release.files.ghostty.org/libghostty-vt/1.0.0/`, and a deps tarball
+  so the build runs offline (`zig build --system DEPS`). The source
+  tarball builds only the library; a git checkout needs `-Demit-lib-vt`.
+- **License**: MIT ("Mitchell Hashimoto, Ghostty contributors").
+- **ABI**: stable from 1.0 (vt.h). The SONAME is `libghostty-vt.so.1`,
+  every symbol is versioned (`@@GHOSTTY_VT_1.0`), only `ghostty_*` is
+  exported, and CI fails any ABI change that isn't an addition
+  (`test-lib-vt-abi`, golden manifests). Static `.a`, a pkg-config file
+  for each kind, and CMake config are installed too.
+- **Platforms**: tier 1 is "Linux x86_64 and aarch64 (glibc and musl)",
+  among others, so `make musl-check` stays possible.
+- **Runtime deps**: none beyond libc (it can even build freestanding).
+  The build needs **Zig 0.17.x exactly** (1.0.0 requires it). Arch's
+  `extra/zig` is 0.17.1 today. libghostty-vt itself isn't packaged in
+  Arch.
+- **Size**: about 382 k lines of Zig in the tarball's `src/`, but that is
+  the whole of ghostty's terminal core. 14.4 k lines of C headers, 31 C
+  examples.
+
+**What the C API covers** (include/ghostty/vt/*.h):
+
+| need | libghostty-vt |
+|---|---|
+| parse and keep state | `ghostty_terminal_new/vt_write/resize/reset`; scrollback by lines or bytes, with **idle compression** (`ghostty_terminal_compress`) |
+| the program's side effects | callbacks: write_pty (replies), bell, title, pwd, OSC 52 read/write, desktop notification, progress, unknown sequences, DA / XTVERSION / color scheme answers |
+| drawing | a render state: `begin_update/update/end_update`, dirty FALSE / PARTIAL / FULL plus per-row dirty, `row_iterator_next_dirty`, cells with style and colours, cursor, the selection |
+| images | the kitty graphics storage: RGBA (PNG decoded by **our** callback, `GHOSTTY_SYS_OPT_DECODE_PNG`; zlib inflated inside), placements from the render state including **virtual placements** (Unicode placeholders), animation, a generation counter as a cache key, shm / file / temp-file media switchable |
+| input | key encoder (kitty keyboard protocol flags read from the terminal: `set_from_terminal`), mouse encoder (SGR, pixels), focus, paste (bracketed 2004 and kitty's 5522, unsafe-paste check) |
+| selection / search / copy | word / line / OSC 133 output / all, press-drag gestures; a search with next/prev and viewport matches; a formatter (plain text, VT) |
+| save / restore | snapshots of a whole terminal, with scrollback kept compressed or restored page by page (draw first, history later) |
+
+**What it isn't**: no pty, no fork, no fonts, no GPU, no windows. Those
+are the embedder's. A terminal is not thread-safe (terminal.h), so a
+single loop owns it, or a lock does. For us that is a feature: ctui
+already has the loop (fd watches), the fonts and the painter (`src/vk`,
+z4's glyph provider), the windows and layer surfaces (`src/wl`), and
+the cross-process link (`src/link`).
+
+**Built and measured (t0, session 339, the user's go).** Zig 0.17.1 from
+ziglang.org (sha256 checked) is in `~/.local/opt/zig-x86_64-linux-0.17.1`.
+The library was built with `zig build --system ../libghostty-vt-1.0.0-deps
+-Doptimize=ReleaseFast` (native CPU) into
+`~/.local/opt/libghostty-vt-1.0.0`: 2 min 18 s, a 21.7 MB `.a` and an
+11.8 MB `.so` (1.6 MB text). A scratch probe (C, static link), with a
+200x60 pane and log-like lines (SGR 256 and truecolour, some CJK):
+
+| | |
+|---|---|
+| empty terminal | ~0.8 MB dirty |
+| 2 000 lines (kitty's default) | ~4.5 MB, compressed ~1.7 MB (0.8 ms) |
+| 10 000 lines | ~17 MB, compressed ~2.3 MB (4.7 ms) |
+| 100 000 lines | ~160 MB, compressed ~9 MB (53 ms) |
+| throughput, 113 MB of those lines | ~106 MB/s, the same in 4 KiB writes |
+| a full frame's walk (every cell: graphemes, fg, bg, style) | ~140 us |
+| an idle frame (update + dirty check) | 0.04 us |
+
+About 1.6 KB a line uncompressed at 200 columns. Compression is
+on-demand (the embedder calls it when idle) and the test lines repeat,
+so real logs compress less. The per-cell walk is a call per field. The
+RAW cell / `get_multi` path would be cheaper if a frame's 140 us ever
+matters (it's ~1 % of a 60 Hz frame).
+
+## What the terminal zone gets from kitty today
+
+Gathered in session 339. Paths and lines are as of 8cfca2a.
+
+1. **Remote control** (src/base/kittyctl.c, 741 lines). The wire protocol
+   is spoken directly; payloads are checked against kitty's spec, with
+   drift caught by tools/check_kitty_rc.py. The terminal zone sends `ls`
+   (the multiplexer's *only* state source), `launch`, `focus-window`,
+   `focus-tab`, `close-window`, `close-tab`, `set-user-vars`,
+   `set-window-title`, `detach-window`, and `action` (`layout_action
+   rotate/bias/move_to_screen_edge`, `move_tab_*`, `move_window`). It
+   also sends `resize-window` (the strip pinned to its rows: up to four
+   corrective rounds), `resize-os-window` (a reload keeping the shells),
+   `signal-child`, and `set-spacing`.
+2. **The watcher** (WATCHER_PY in super_zones.c, about 100 lines of Python
+   inside kitty). It hooks `on_tab_bar_dirty`, `on_set_user_var`
+   (including click-to-focus, which reads kitty's internal OS-window
+   sizes), `on_focus_change` and `on_close`, and nudges the strips with
+   SIGUSR1. tools/check_kitty_watcher.py guards the kitty internals it
+   touches. `atexit.py` replaces kitty's atexit kitten.
+3. **The multiplexer's state lives in kitty** (src/mux.c, 1329 lines;
+   widgets/tabstrip.c, 927). Each tab is a kitty tab with a strip window
+   (`ctui_wm=strip`) on top of a `splits` layout. Groups and the pane
+   headers are kitty user vars (`ctui_wm_group`, `ctui_wm_panes`,
+   `ctui_wm_click`). The order and history come from `ls`. Arrange parks
+   windows with detach-window and corrects them with rotate and bias.
+   The strip polices its own tab: fill, close when empty, de-duplicate,
+   pin, repair.
+4. **The launch**: `kitten panel` with `--listen-on`, `-o
+   enabled_layouts=splits`, `tab_bar_style=hidden`, the watcher, `-o
+   map=...` for each default key (each a `ctui-wm ctl` background
+   launch), and the zone's `"kitty"` options checked with `kitty +runpy`.
+   The user's kitty.conf applies. contrib/kitty is a kitty 0.49.2 fork
+   (the io_loop poll-timeout patch) with a PKGBUILD and a pacman hook.
+5. **Protocols our apps use**:
+   - kitty keyboard (flag 1; 15 unused)
+   - SGR mouse with 1016 pixels
+   - focus 1004
+   - kitty graphics: direct placements, Unicode placeholders, animation
+     frames, chunked / zlib / **shm** media
+   - OSC 72 drag and drop (ctui-files)
+   - OSC 22 pointer shapes
+   - OSC 52 clipboard writes
+   - OSC 2 and the title stack
+   - alt screen, truecolour, REP
+
+   None of ours use 2026, OSC 8, 133, 7, 99, or 2004.
+6. **What the user gets from kitty itself**: scrollback, selection,
+   search, clipboard, hints, URL clicks, kitty's own keys
+   (ctrl+shift+enter, ...), shell integration, kittens, border drags.
+   ctui-wm has no code for any of these. All of it is kitty's defaults
+   plus the user's kitty.conf. Claude Code runs in this zone.
+
+## The shape: ctui-term
+
+One process per terminal zone, `ctui-term` (`apps/term/`), a client of
+ctui-host like the widget zones. It owns its ptys and one libghostty-vt
+terminal per pane, and draws the zone as **one cell grid**: the strip, the
+panes and the borders, laid out by ctui's splits. The host paints that
+grid with the font and device it already has. No Vulkan in ctui-term,
+and no second device: the same split as z3/z4, and as z8's app windows.
+
+- **The multiplexer's state becomes ours.** mux.c's model (tabs, groups,
+  folds, pane headers, layouts, arrange, unsplit, move-pane) stops
+  being a projection of `ls` plus user vars. It becomes the state, kept
+  in ctui-term. Arrange is a tree edit, not detach / rotate / bias
+  rounds. The strip is a widget in the same process: no strip window, no
+  SIGUSR1 nudges, no repairer, no pinning rounds, no watcher.py. The
+  model code (groups' planning, presets) carries over. The kitty half
+  (kittyctl's terminal-zone calls, the watcher, the strips' policing)
+  goes.
+- **Control**: `ctui-wm ctl` and the hub talk to ctui-term over a socket
+  of its own: the same verbs (`tab N`, `pane N`, `layout`, `arrange`,
+  `group-*`, `move-pane`), not kitty RC. The river WM's super+shift+arrow
+  and zone-click go there too. Its tabs and panes publish as nodes
+  (notes/nodes.md, ui-nodes.md), which gives scripts and the harness
+  what `kitten @ ls` gave.
+- **Cells**: render-state rows become `CTUI_CELL`s. A mapping table is
+  needed: palette and RGB colours, bold / dim / italic / underline /
+  strike, inverse resolved before sending, graphemes as ctui's clusters,
+  and wide cells. **Gaps in CTUI_CELL**: underline styles (curly, double,
+  dotted, dashed), underline colour, overline, blink, OSC 8 links. The
+  attr byte has three bits free; a colour needs bytes. That is a ctui
+  change, and every app's cells would grow.
+- **Images**: placements from the render state go to the host as
+  images on the link's GFX messages. ctui's vk already places images
+  and fits Unicode placeholders into cells, so foreign `kitten icat`,
+  yazi or chafa draw through the same path. We supply the PNG decoder
+  (ctui's own). shm media lets ctui-photo's transport keep working
+  unchanged.
+- **Input**: keys from the host's wl keyboard go through libghostty's key
+  encoder into the pty, with kitty's flags taken from the pane's
+  terminal. Mouse and focus go through its encoders. Paste goes through
+  `ghostty_terminal_paste`. Selection uses its gestures. The clipboard
+  is the host's wl data device: a new piece in ctui's `src/wl`, since
+  only the clipboard widget's ext-data-control exists. Search uses its
+  search object with a find bar of ours. kitty's eaten chords come back
+  (ctrl+shift+E/O/R/S/..., shift+click: memory ctui-daw-kitty-chords).
+- **ctui apps without the VT round trip**, later and opt-in: an app
+  started in a pane finds `$CTUI_TERM_LINK` and attaches over
+  `src/link` like a hostwin. Its cells go to the host as cells, and the
+  pty only carries its stdio. Anything else, or an app over ssh, uses
+  the VT path. This is where the escape round trip (notes/
+  self-improving.md) disappears for our own apps.
+- **The look's rules hold**: the palette from the look, not a
+  kitty.conf, and the zone's `"kitty"` options become `"term"` options
+  (font size, scrollback, padding, cursor).
+
+## What we'd lose or have to rebuild
+
+- kitty's keys and features the user relies on without ctui-wm knowing:
+  scrollback, selection and copy, URL hints, search, ctrl+shift+enter
+  splits, border drags, shell integration (OSC 133 prompts: libghostty
+  parses them, so `select_output` / jump-to-prompt are possible).
+  **Ask the user which ones they use.**
+- kittens: `icat` works (it's the protocol). `kitten ssh` (terminfo and
+  shell integration over ssh) does not. Remote `kitten @` scripts stop.
+- `TERM`: `xterm-ghostty` (its terminfo is in ncurses 6.5+) or
+  `xterm-256color`. ctui's gfx.c detects graphics from `TERM` /
+  `KITTY_WINDOW_ID` only, so it needs a probe or a `CTUI_TERM` variable.
+- Font features: ctui's vk draws cells (no ligatures, colour emoji
+  open: notes/kittyless.md). That's fine for the shell. It's a visible
+  difference from kitty for anyone who uses ligatures.
+- Throughput: kitty's parser is SIMD and libghostty's is too (its build
+  info reports SIMD). A `cat` of a large file is the benchmark (t0).
+
+## What there is to gain
+
+- **Memory**: the terminal kitty measured 113 MB PSS / 82 MB private
+  (notes/kittyless.md). ctui-term adds no device. Its cost is the panes'
+  grids and scrollback (compressed when idle) and the host's share of
+  its glyphs. Expect most of the 82 MB back. Measure at t2, don't
+  assume.
+- **The last kitty gone** (with the backdrop's, a separate question):
+  no fork, no pacman hook, no RC / watcher drift checks, no `kitty
+  +runpy` per option check, and one less GL client (the kmalloc-64
+  leak's feed: memory kmalloc64-leak).
+- **The multiplexer simpler**: about 2000 lines of kitty wrangling
+  (kittyctl's terminal half, the watcher, the strip's policing, arrange's
+  rounds) out. A tree and a widget in.
+- **Tests in-process**: the harness already parses VT into `CTUI_CELL`s
+  (tools/harness/vt.c). libghostty-vt as a second, reference parser lets
+  every screen case run against both. The pane manager is ordinary ctui
+  code under `make test`, with no kitty fake.
+
+## Risks
+
+- **This chat runs in the terminal zone.** So ctui-term is built beside
+  it: a second terminal zone on DP-1 (config.c allows only one today, so
+  "one per kind" or a test-only escape), opt-in. Cutover happens only
+  after the user has worked in it, the same rule as the host's default
+  renderer (session 337).
+- **Conformance with real programs**: zsh with the user's prompt, nvim,
+  htop, ssh, tmux, Claude Code (a Node TUI: synchronized output 2026,
+  bracketed paste, the kitty keyboard protocol), our own apps, `less`
+  and `man`. libghostty is ghostty's own core, so this is mostly about
+  our mapping, not emulation bugs.
+- **Zig in the build**: a toolchain pinned to an exact minor per release.
+  It would be optional like ctui-rs (`GHOSTTY_VT_DIR`, else ctui-term
+  is left out), built from the release tarball plus its deps tarball,
+  with the checksums checked. Or link a system / AUR `libghostty-vt.so.1`
+  when one exists.
+- **The CTUI_CELL growth** for underline styles: every app's cells and
+  ctui-mus's compat check (tools/compat_mus.sh).
+
+## Steps
+
+- **t0, measure the library** (a scratch program, nothing in the tree):
+  build 1.0.0 (Zig 0.17.1), and measure:
+  - one terminal's memory empty, with 10 k lines, and with 100 k lines
+    compressed
+  - throughput on a 100 MB `cat`, compared with kitty's
+  - a render-state walk per frame
+  - ctui's harness screens fed through it and compared with
+    tools/harness/vt.c's grids
+
+  Exit: the numbers, and whether the API is as the headers say.
+- **t1, ctui-term alone**: one pane, a pty and zsh, drawn on a host
+  surface (a layer on DP-1 or an xdg window), with keys, mouse, resize,
+  scrollback scrolling, selection to the clipboard, and search.
+  Build-optional. Screens: the harness drives it through its nodes.
+  - **t1a built (session 339)**: `apps/term/`, three parts.
+    - `vt.{h,c}` (about 640 lines with pty) is libghostty mapped onto
+      ctui. Dirty rows from the render state are kept as a `CTUI_CELL`
+      grid; colours are resolved to RGB with the look's palette set into
+      the terminal, and a default bg stays `CTUI_COLOR_DEFAULT`. Clusters
+      become ctui's interned clusters and wide tails become
+      `CTUI_CELL_CONT`. Faint maps to dim, any underline style to
+      underline, and inverse swaps the resolved colours. ctui's key
+      events go through libghostty's key encoder: a legacy terminal's
+      ctrl bytes become ctrl+letter, US-layout keys come from
+      `base`/ASCII, and kitty's flags come from the program. The mouse
+      uses its encoder while the program tracks, and the wheel scrolls
+      the history otherwise.
+    - `pty.{h,c}` is posix_openpt, the child a session leader, with
+      `TERM=xterm-256color`, `TERM_PROGRAM=ctui-term`, and kitty's
+      variables unset.
+    - `ui/main.c` is the app: `-w` opens a window on ctui-host
+      (app/hostwin.h), otherwise it runs inside the terminal it was
+      started from. It has one pane, and the cursor is a block.
+  - Makefile: `GHOSTTY_VT_DIR` (default the `~/.local/opt` prefix) is
+    linked statically into ctui-term and `tests/term_test.c` only. Its
+    sources stay out of every other suite's link. Without the library
+    both are left out.
+  - tests/term_test.c (50) covers text and the cursor, a UTF-8 sequence
+    cut between writes, wide glyphs, clusters, the attributes and
+    colours, the look's red, scrollback and a resize, legacy keys,
+    application cursor keys, kitty's CSI u, key releases, SGR mouse,
+    replies (DA, CPR), the title, and sh on a real pty.
+  - Checked in a headless sway on its own ctui-host
+    (`CTUI_WM_HOST_SOCKET`, grim):
+    - colours, CJK, é, underline, inverse, the OSC 2 title in the
+      window's caption
+    - the user's zsh typed into through vkbd
+    - LazyVim's dashboard: truecolour, nerd-font icons through the
+      host's glyph provider, box drawing, keys reaching nvim
+
+    ctui-term's own process is ~2 MB private dirty, against the kitty
+    zone's 82 MB; the host's share for the window comes on top
+    (session 338: ~65 MB for a window, mostly content).
+    `ctui/tools/pty_harness.py`'s grid shows a cursor-forward over a
+    blank (`CSI C`) as nothing and drops combining marks. The bytes
+    were right: that is the Python harness, not ctui-term.
+  - **t1b, left**: selection (libghostty's gestures) to the clipboard
+    (ctui's `src/wl` has no data device yet), search with a find bar,
+    shift+PgUp / PgDn, synchronized output 2026 held off the frame,
+    bracketed paste, the cursor's shapes, a scrollbar, focus reports,
+    images (t3's), and the harness's C cases against kitty.
+- **t2, the multiplexer moved**: tabs, groups, the strip widget, splits
+  and the presets, arrange, unsplit, move-pane, `ctui-wm ctl` and the
+  hub over ctui-term's socket, the river WM's bindings. mux.c's model
+  becomes the state (its tests carry over). Measured against the kitty
+  zone.
+- **t3, images and our protocols**: kitty graphics through the host
+  (placements, placeholders, animation, shm), OSC 22 shapes, OSC 72
+  drag and drop, OSC 52. Our apps' screens in a ctui-term pane compared
+  with kitty's.
+- **t4, the link for ctui apps** (`$CTUI_TERM_LINK`): appshell attaches
+  instead of drawing escapes, with the pty for stdio only.
+- **t5, cutover**: the user's call after living in it. Then kittyctl's
+  terminal half, the watcher, contrib/kitty, and the RC / watcher checks
+  are retired. The backdrop's kitty is decided separately.
+
+Estimate: t0 is under a session, t1-t2 a session or two each, t3 one,
+t4 one, and t5 is the user's time.
+
+## The user's calls
+
+1. **Go on t0 and the plan**: given in session 339 ("let's go ahead
+   with this"). The library is built locally into `~/.local/opt`.
+2. **Which of kitty's own features you actually use** in the terminal
+   zone: scrollback search, URL hints, `kitten ssh`, ligatures, border
+   drags, kitty's own split / tab keys, anything in your kitty.conf
+   beyond fonts and colours.
+3. **The cell growth**: CTUI_CELL gains underline styles and colour
+   (every app), or ctui-term draws those itself as an overlay for its
+   panes only.
+4. **Zig in the toolchain**: optional, like ctui-rs (the proposal), or
+   wait for a distro package of libghostty-vt.

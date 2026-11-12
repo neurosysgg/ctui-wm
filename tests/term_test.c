@@ -1,0 +1,330 @@
+/* ctui-term's pane (notes/terminal.md t1): libghostty-vt's screen as
+ * ctui cells (text, colours, attributes, wide glyphs, the cursor, a
+ * resize), the keys and the mouse as the program asked for them (legacy,
+ * the kitty keyboard protocol, SGR), replies to queries, scrollback, and
+ * a real program on a pty */
+#define _GNU_SOURCE
+
+#include "term/pty.h"
+#include "term/vt.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <errno.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+static char replies[256];
+static size_t nreplies;
+static char title[256];
+
+static void on_reply(void *ctx, const void *data, size_t n) {
+  (void)ctx;
+  if (nreplies + n < sizeof replies) {
+    memcpy(replies + nreplies, data, n);
+    nreplies += n;
+    replies[nreplies] = '\0';
+  }
+}
+
+static void on_title(void *ctx, const char *t) {
+  (void)ctx;
+  snprintf(title, sizeof title, "%s", t);
+}
+
+static CTUI_WM_TERM_VT *mk(int rows, int cols, size_t lines) {
+  CTUI_WM_TERM_VT_HOOKS h = {on_reply, on_title, NULL};
+  CTUI_WM_TERM_VT *vt = ctui_wm_term_vt_new(rows, cols, lines, NULL, &h);
+  if (!vt) {
+    fprintf(stderr, "no terminal\n");
+    exit(1);
+  }
+  return vt;
+}
+
+static void feed(CTUI_WM_TERM_VT *vt, const char *s) {
+  ctui_wm_term_vt_feed(vt, s, strlen(s));
+}
+
+static const CTUI_CELL *cells(CTUI_WM_TERM_VT *vt, int *crow, int *ccol) {
+  int changed;
+  return ctui_wm_term_vt_cells(vt, &changed, crow, ccol);
+}
+
+static void test_text(void) {
+  CTUI_WM_TERM_VT *vt = mk(4, 20, 100);
+  feed(vt, "hello\r\nworld");
+  char text[512];
+  ctui_wm_term_vt_text(vt, text, sizeof text);
+  CTUI_TEST_ASSERT(strcmp(text, "hello\nworld\n\n\n") == 0,
+                   "its text, a line a row (%s)", text);
+  int cr, cc, changed;
+  ctui_wm_term_vt_cells(vt, &changed, &cr, &cc);
+  CTUI_TEST_ASSERT(cr == 1 && cc == 5, "the cursor after the text (%d,%d)", cr,
+                   cc);
+  ctui_wm_term_vt_cells(vt, &changed, &cr, &cc);
+  CTUI_TEST_ASSERT(!changed, "nothing changed: no rows redrawn");
+  feed(vt, "\x1b[?25l");
+  ctui_wm_term_vt_cells(vt, &changed, &cr, &cc);
+  CTUI_TEST_ASSERT(cr == -1 && cc == -1, "a hidden cursor isn't drawn");
+
+  /* a split UTF-8 sequence and a wide glyph */
+  feed(vt, "\x1b[H\x1b[2J\xe6\x97");
+  feed(vt, "\xa5x");
+  const CTUI_CELL *g = cells(vt, &cr, &cc);
+  CTUI_TEST_ASSERT(g[0].ch == 0x65e5 && g[1].ch == CTUI_CELL_CONT &&
+                       g[2].ch == 'x',
+                   "a wide glyph cut between writes: its cell, its tail, "
+                   "then x (%x %x %x)",
+                   g[0].ch, g[1].ch, g[2].ch);
+  /* a cluster: e + combining acute */
+  feed(vt, "\x1b[2;1He\xcc\x81!");
+  g = cells(vt, &cr, &cc);
+  int n = 0;
+  const uint32_t *cl = ctui_cell_cluster(g[20].ch, &n);
+  CTUI_TEST_ASSERT(cl && n == 2 && cl[0] == 'e' && cl[1] == 0x301 &&
+                       g[21].ch == '!',
+                   "a grapheme cluster as one of ctui's clusters");
+  ctui_wm_term_vt_free(vt);
+}
+
+static void test_style(void) {
+  CTUI_WM_TERM_VT *vt = mk(2, 10, 0);
+  feed(vt, "\x1b[1;3;4;9mA\x1b[0m\x1b[38;2;10;20;30mB\x1b[0m"
+           "\x1b[38;2;1;2;3;48;2;4;5;6mC\x1b[0m\x1b[2mD\x1b[0;7mE\x1b[0mF");
+  int cr, cc;
+  const CTUI_CELL *g = cells(vt, &cr, &cc);
+  CTUI_TEST_ASSERT(g[0].attr == (CTUI_ATTR_BOLD | CTUI_ATTR_ITALIC |
+                                 CTUI_ATTR_UNDERLINE | CTUI_ATTR_STRIKE),
+                   "bold, italic, underline and strike (%x)", g[0].attr);
+  CTUI_TEST_ASSERT(g[1].color_mode == CTUI_COLOR_MODE_RGB_FG &&
+                       g[1].fg_r == 10 && g[1].fg_g == 20 && g[1].fg_b == 30 &&
+                       g[1].bg == CTUI_COLOR_DEFAULT,
+                   "a truecolour fg over the default bg");
+  CTUI_TEST_ASSERT(g[2].color_mode == CTUI_COLOR_MODE_RGB && g[2].fg_b == 3 &&
+                       g[2].bg_r == 4 && g[2].bg_b == 6,
+                   "a truecolour fg and bg");
+  CTUI_TEST_ASSERT(g[3].attr == CTUI_ATTR_DIM, "faint is dim");
+  CTUI_TEST_ASSERT(g[4].color_mode == CTUI_COLOR_MODE_RGB,
+                   "inverse: the default colours swapped, as RGB");
+  CTUI_TEST_ASSERT(g[5].color_mode == CTUI_COLOR_MODE_BASIC &&
+                       g[5].fg == CTUI_COLOR_DEFAULT && g[5].attr == 0,
+                   "plain text in the default colours");
+
+  char text[128];
+  ctui_wm_term_vt_text(vt, text, sizeof text);
+  CTUI_TEST_ASSERT(strcmp(text, "ABCDEF\n\n") == 0, "the styled text (%s)",
+                   text);
+  feed(vt, "\r\n\x1b[31mred\x1b[0m x");
+  ctui_wm_term_vt_text(vt, text, sizeof text);
+  CTUI_TEST_ASSERT(strcmp(text, "ABCDEF\nred x\n") == 0,
+                   "a space after a styled run stays (%s)", text);
+  g = cells(vt, &cr, &cc);
+  CTUI_TEST_ASSERT(g[13].ch == ' ' && g[13].color_mode == CTUI_COLOR_MODE_BASIC,
+                   "the space a plain cell (%x mode %d)", g[13].ch,
+                   g[13].color_mode);
+
+  /* the look's palette: index 1 resolved to its colour */
+  uint32_t pal[18];
+  for (int i = 0; i < 18; i++) {
+    pal[i] = 0x010101u * (uint32_t)i;
+  }
+  pal[1] = 0xc04040;
+  CTUI_WM_TERM_VT *p = ctui_wm_term_vt_new(1, 4, 0, pal, NULL);
+  CTUI_TEST_ASSERT(p != NULL, "a terminal in the look's palette");
+  if (p) {
+    feed(p, "\x1b[31mR");
+    g = cells(p, &cr, &cc);
+    CTUI_TEST_ASSERT(g[0].color_mode == CTUI_COLOR_MODE_RGB_FG &&
+                         g[0].fg_r == 0xc0 && g[0].fg_g == 0x40,
+                     "red is the look's red");
+    ctui_wm_term_vt_free(p);
+  }
+  ctui_wm_term_vt_free(vt);
+}
+
+static void test_resize_scrollback(void) {
+  CTUI_WM_TERM_VT *vt = mk(3, 10, 100);
+  for (int i = 0; i < 10; i++) {
+    char l[16];
+    snprintf(l, sizeof l, "line %d\r\n", i);
+    feed(vt, l);
+  }
+  char text[512];
+  ctui_wm_term_vt_text(vt, text, sizeof text);
+  CTUI_TEST_ASSERT(strcmp(text, "line 8\nline 9\n\n") == 0,
+                   "the last lines on screen (%s)", text);
+  ctui_wm_term_vt_scroll(vt, -2);
+  ctui_wm_term_vt_text(vt, text, sizeof text);
+  CTUI_TEST_ASSERT(strcmp(text, "line 6\nline 7\nline 8\n") == 0,
+                   "scrolled back two rows (%s)", text);
+  CTUI_KEYPRESS_EVENT_DATA k = {.type = CTUI_KEY_CHAR, .ch = 'a'};
+  char out[64];
+  ctui_wm_term_vt_key(vt, &k, 0, out, sizeof out);
+  ctui_wm_term_vt_text(vt, text, sizeof text);
+  CTUI_TEST_ASSERT(strcmp(text, "line 8\nline 9\n\n") == 0,
+                   "typing brings the view back down (%s)", text);
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_resize(vt, 5, 20, 8, 16) == 0,
+                   "resized to 20x5");
+  int cr, cc;
+  cells(vt, &cr, &cc);
+  ctui_wm_term_vt_text(vt, text, sizeof text);
+  CTUI_TEST_ASSERT(
+      strstr(text, "line 9\n") != NULL && strstr(text, "line 6\n") != NULL,
+      "the history comes back down into a taller screen (%s)", text);
+  ctui_wm_term_vt_free(vt);
+}
+
+static size_t key(CTUI_WM_TERM_VT *vt, CTUI_KEYTYPE t, uint32_t ch,
+                  unsigned mods, char *out) {
+  CTUI_KEYPRESS_EVENT_DATA k = {.type = t, .ch = ch, .mods = mods};
+  size_t n = ctui_wm_term_vt_key(vt, &k, 0, out, 64);
+  out[n] = '\0';
+  return n;
+}
+
+static void test_keys(void) {
+  CTUI_WM_TERM_VT *vt = mk(2, 10, 0);
+  char o[65];
+  key(vt, CTUI_KEY_CHAR, 'a', 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "a") == 0, "a types a");
+  key(vt, CTUI_KEY_CHAR, 0x03, 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x03") == 0, "ctrl+c's byte stays ctrl+c");
+  key(vt, CTUI_KEY_CHAR, 'x', CTUI_MOD_ALT, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x1bx") == 0, "alt+x is ESC x");
+  key(vt, CTUI_KEY_UP, 0, 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[A") == 0, "up, normal cursor keys");
+  feed(vt, "\x1b[?1h");
+  key(vt, CTUI_KEY_UP, 0, 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x1bOA") == 0, "up, application cursor keys");
+  key(vt, CTUI_KEY_UP, 0, CTUI_MOD_CTRL, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[1;5A") == 0, "ctrl+up");
+  key(vt, CTUI_KEY_CHAR, 0x7f, 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x7f") == 0, "backspace is DEL");
+  key(vt, CTUI_KEY_F5, 0, 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[15~") == 0, "F5 (%s)", o + 1);
+  key(vt, CTUI_KEY_BACKTAB, 0, 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[Z") == 0, "shift+tab");
+  key(vt, CTUI_KEY_CHAR, 0xe9, 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\xc3\xa9") == 0, "é types its UTF-8");
+  key(vt, CTUI_KEY_CHAR, 'A', 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "A") == 0, "A types A");
+
+  /* the program asks for the kitty protocol's disambiguation */
+  feed(vt, "\x1b[>1u");
+  key(vt, CTUI_KEY_ENTER, 0, CTUI_MOD_CTRL, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[13;5u") == 0, "ctrl+enter as CSI u (%s)",
+                   o + 1);
+  key(vt, CTUI_KEY_CHAR, 0x03, 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[99;5u") == 0, "ctrl+c as CSI u (%s)", o + 1);
+  key(vt, CTUI_KEY_ESC, 0, 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[27u") == 0, "ESC as CSI u (%s)", o + 1);
+  key(vt, CTUI_KEY_CHAR, 'a', 0, o);
+  CTUI_TEST_ASSERT(strcmp(o, "a") == 0, "text stays text");
+  /* releases, once asked for (flags 2) */
+  feed(vt, "\x1b[=3;1u");
+  CTUI_KEYPRESS_EVENT_DATA k = {.type = CTUI_KEY_CHAR, .ch = 'a'};
+  size_t n = ctui_wm_term_vt_key(vt, &k, 1, o, 64);
+  o[n] = '\0';
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[97;1:3u") == 0, "a let go (%s)", o + 1);
+  ctui_wm_term_vt_free(vt);
+}
+
+static void test_mouse_replies(void) {
+  CTUI_WM_TERM_VT *vt = mk(5, 20, 100);
+  char o[64];
+  int scrolled = 0;
+  CTUI_MOUSE_EVENT_DATA m = {.action = CTUI_MOUSE_PRESS, .button = 0};
+  size_t n = ctui_wm_term_vt_mouse(vt, &m, 2, 3, -1, -1, 8, 16, &scrolled, o,
+                                   sizeof o);
+  CTUI_TEST_ASSERT(n == 0 && !scrolled,
+                   "a click goes nowhere while the program doesn't track");
+  feed(vt, "\x1b[?1000h\x1b[?1006h");
+  n = ctui_wm_term_vt_mouse(vt, &m, 2, 3, -1, -1, 8, 16, &scrolled, o,
+                            sizeof o);
+  o[n] = '\0';
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[<0;4;3M") == 0,
+                   "an SGR press at column 4, row 3 (%s)", o + 1);
+  m.action = CTUI_MOUSE_SCROLL_UP;
+  m.button = -1;
+  n = ctui_wm_term_vt_mouse(vt, &m, 0, 0, -1, -1, 8, 16, &scrolled, o,
+                            sizeof o);
+  o[n] = '\0';
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[<64;1;1M") == 0, "the wheel up (%s)", o + 1);
+
+  feed(vt, "\x1b[c");
+  CTUI_TEST_ASSERT(nreplies > 0 && strncmp(replies, "\x1b[?", 3) == 0,
+                   "primary device attributes answered (%s)", replies + 1);
+  nreplies = 0;
+  feed(vt, "\x1b[6n");
+  CTUI_TEST_ASSERT(strcmp(replies, "\x1b[1;1R") == 0,
+                   "the cursor position reported (%s)", replies + 1);
+  feed(vt, "\x1b]2;my title\x07");
+  CTUI_TEST_ASSERT(strcmp(title, "my title") == 0, "the title (%s)", title);
+  ctui_wm_term_vt_free(vt);
+}
+
+static int read_until(int fd, CTUI_WM_TERM_VT *vt, const char *want) {
+  char text[2048];
+  for (int i = 0; i < 300; i++) {
+    struct pollfd p = {fd, POLLIN, 0};
+    if (poll(&p, 1, 10) > 0) {
+      char buf[4096];
+      ssize_t n = read(fd, buf, sizeof buf);
+      if (n > 0) {
+        ctui_wm_term_vt_feed(vt, buf, (size_t)n);
+      } else if (n == 0 || (n < 0 && errno != EAGAIN)) {
+        break;
+      }
+    }
+    ctui_wm_term_vt_text(vt, text, sizeof text);
+    if (strstr(text, want)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static void test_pty(void) {
+  CTUI_WM_TERM_VT *vt = mk(6, 40, 100);
+  pid_t pid = 0;
+  char *argv[] = {"sh", "-c",
+                  "stty size; printf '%s\\n' \"$TERM:$TERM_PROGRAM\"; read l; "
+                  "echo got:$l",
+                  NULL};
+  int fd = ctui_wm_term_pty_spawn(argv, "/", NULL, 6, 40, 8, 16, &pid);
+  CTUI_TEST_ASSERT(fd >= 0 && pid > 0, "sh on a pty");
+  CTUI_TEST_ASSERT(read_until(fd, vt, "6 40"), "it sees a 40x6 terminal");
+  CTUI_TEST_ASSERT(read_until(fd, vt, "xterm-256color:ctui-term"),
+                   "TERM and TERM_PROGRAM set");
+  char o[64];
+  size_t n = key(vt, CTUI_KEY_CHAR, 'h', 0, o);
+  n += key(vt, CTUI_KEY_CHAR, 'i', 0, o + n);
+  n += key(vt, CTUI_KEY_ENTER, 0, 0, o + n);
+  CTUI_TEST_ASSERT(ctui_wm_term_pty_write(fd, o, n) == (long)n,
+                   "keys written to it");
+  CTUI_TEST_ASSERT(read_until(fd, vt, "got:hi"), "it read them");
+  int st = 0;
+  waitpid(pid, &st, 0);
+  CTUI_TEST_ASSERT(WIFEXITED(st) && WEXITSTATUS(st) == 0, "it ended well");
+  close(fd);
+  ctui_wm_term_vt_free(vt);
+}
+
+int main(void) {
+  ctui_log_init(E_WRN | E_ERR);
+  test_text();
+  test_style();
+  test_resize_scrollback();
+  test_keys();
+  test_mouse_replies();
+  test_pty();
+  return ctui_test_summary();
+}

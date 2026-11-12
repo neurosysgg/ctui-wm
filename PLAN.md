@@ -363,16 +363,18 @@ terminal zone anyway. So:
    optional and the user's (sudo): the kmalloc-64 leak's feed live, a
    zink kitty against an nvidia-GL one with root's slab counters (the
    same question for ctui-host's Vulkan).
-3. **A study: a terminal of our own** (stage 3 of notes/kittyless.md,
-   deferred until now): libghostty-vt verified first (reported 1.0, a
-   stable C ABI, MIT, kitty graphics decoding inside -- not confirmed from
-   a primary source); everything the terminal zone uses kitty for today
-   (mux.c's tabs and groups in kitty's user vars, the remote control and
-   watcher, the keyboard and graphics protocols our apps rely on,
-   scrollback / selection / search); panes as host surfaces, ctui apps in
-   them over the link with no VT round trip, foreign programs through the
-   VT library; built beside the kitty zone, opt-in, since this chat runs
-   there; our harness and screens as the conformance check against kitty.
+3. ~~A study: a terminal of our own~~ **written in session 339**
+   (notes/terminal.md): libghostty-vt 1.0.0 checked against its sources
+   (MIT, a versioned stable ABI, musl tier 1, kitty graphics with
+   placeholders, selection / search / scrollback compression; no pty,
+   fonts or GPU -- ours); the terminal zone's kitty use inventoried;
+   `ctui-term` as a host client drawing one cell grid, mux.c's model
+   the state instead of kitty's user vars; t0-t5. The user's go given;
+   **t0 measured and t1a built in session 339** (`ctui-term`, `-w` a
+   window on ctui-host; zsh and LazyVim checked headless). **Next: t1b**
+   (selection + clipboard, search, synchronized output, paste; the
+   note's list), then t2 (the multiplexer). Still the user's calls:
+   which kitty features they use, CTUI_CELL's underline styles.
 First thing either way: `journalctl --user -u ctui-wm | grep "main loop
 stuck"`.
 Earlier: Session 336 built z6b -- see-through surfaces on

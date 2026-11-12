@@ -1914,6 +1914,31 @@ Estimate: a session each.
 
 ## Session log
 
+Session 339 (2026-11-12): **session 338 committed (8cfca2a, make check
+green: 121 suites, 6265); the terminal study** (notes/terminal.md).
+- libghostty-vt 1.0.0 checked from primary sources: ghostty main
+  cf3a8a6's headers and PACKAGING-LIBGHOSTTY.md, the release tarball
+  (sha256 against the release's SHA256SUMS; minisign not installed).
+  MIT, SONAME .so.1 with versioned symbols and an ABI CI check, glibc
+  and musl tier 1, Zig 0.17.x to build (Arch extra has 0.17.1), no
+  runtime deps.
+- The terminal zone's kitty use inventoried (RC verbs, the watcher,
+  mux.c's state in user vars, launch options, our apps' protocols,
+  what the user gets from kitty alone).
+- Proposed `ctui-term` (a host client, one cell grid, the mux's model
+  as its state), t0-t5. Building the downloaded library was refused by
+  the auto-mode classifier: t0 waited on the user.
+- The user's go: session 338's build installed, ctui-host restarted
+  (pkill -x, back on the new binary). Zig 0.17.1 and libghostty-vt
+  1.0.0 built into ~/.local/opt.
+- t0 measured (notes/terminal.md): ~1.6 KB a 200-column line raw,
+  compressed ~10x on log-like lines, ~106 MB/s, ~140 us for a full
+  frame's walk.
+- t1a built: `ctui-term` (apps/term: vt, pty, ui), linked statically and
+  optionally (GHOSTTY_VT_DIR), tests/term_test.c (50). Headless on a
+  ctui-host of its own: the shell, the user's zsh, and LazyVim drawn,
+  keys through.
+
 Session 338 (2026-11-11): **z8 step 1, ctui-host draws app windows**
 (notes/kittyless.md "z8 step 1").
 - No "main loop stuck" in the journal.
