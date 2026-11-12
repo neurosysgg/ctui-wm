@@ -1914,6 +1914,49 @@ Estimate: a session each.
 
 ## Session log
 
+Session 343 (2026-11-12/13): **Alt+Tab again, the zone's super keys,
+t3's pictures, the launcher's tabs, OSC 52, the measurement** (the user
+asleep from the super keys on: "feel free to continue autonomously").
+- Alt+Tab did nothing live: the switcher shows from two entries, and
+  with DP-1/main on ctui-term the list had one (HDMI's fullscreen
+  window) -- only the kitty strip told the supervisor the terminal's
+  tabs. ctui-term now sends the same `state` (dedup'd, again after a
+  reconnect); the supervisor lists a ctui-term zone as the terminal;
+  the window list's clicks reach it by `tab-id` / `pane-id` /
+  `group-id`. The switcher no longer lists the terminal's tabs under
+  its entries (a pointless scrollbar, with kitty too).
+- Super keys: ctui b902878 `CTUI_MOD_SUPER` (wl's Logo, CSI u's bit 8,
+  `super+` in key names; `ctui_key_parse("shift+g")` now 'G', as every
+  input path gives it). The supervisor passes the zone's merged keys as
+  `--key='CHORD VERB'`, ctui-term runs them as ctl verbs first. Every
+  default chord and the user's `ctrl+shift+alt+h` checked headless in
+  river through vkbd. a6b2657.
+- t3: kitty graphics through the host (notes/terminal.md "t3"): vt.c's
+  media, ctui's PNG reader, placeholders blanked, animation ticks, the
+  placements clipped to the pane and cropped; ui/termpics.c sends the
+  changed ones with `display_px`, deletes gone or hidden ones. ctui
+  a0b98fe takes `TERM_PROGRAM=ctui-term` as kitty (ctui-top's graphs).
+  `kitten icat`, a picture scrolled half out, ctui-top, a GIF checked
+  headless. screens.py / compat_mus.sh drop TERM_PROGRAM (run inside
+  ctui-term, the new side picked the kitty tier: ctui-mus's art
+  differed). bff48c4.
+- The launcher's shift+Enter / Terminal=true apps / ctrl+Enter's
+  windows go to a ctui-term zone when it's the terminal
+  (`ctui_wm_super_terminal_any()`; ctui-term's `launch DIR<tab>LINE`).
+  f1fa03f; tools/fuzz.py termctl 3 min (one empty-input artifact that
+  doesn't reproduce), all corpora replayed clean.
+- The measurement (memprobe `--term ctui`, headless): 60 tabs 477 ->
+  274 MB PSS, 10 tabs x 2000 lines kitty 309 MB vs ctui-term 45 MB, a
+  new tab 14-32 -> 2-3 ms. 4200b62.
+- OSC 52 / 1337 / 5522 writes to the clipboard (wlsel), reads refused.
+  ba81369.
+- Not built, proposed instead (PLAN item 5): ctui-term surviving an
+  unplugged monitor -- the host keeping a zone's link without a
+  surface; the same machinery as the parked host re-exec.
+- Each step: make check (ASan, TSan, plain, lint) green, compat_mus
+  clean; installed after each commit (no sanitizer libraries linked),
+  nothing restarted: the user's reload brings it.
+
 Session 342 (2026-11-12): **the main zone on ctui-term live; the
 cursor's blink, bold / italic faces, a selection a row low**
 (notes/terminal.md "t1c, the cursor's blink", "Bold / italic faces").
