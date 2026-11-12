@@ -116,9 +116,11 @@ HAVE_GHOSTTY_VT := $(shell [ -f $(GHOSTTY_VT_DIR)/include/ghostty/vt.h ] && \
 ifeq ($(HAVE_GHOSTTY_VT),1)
 APP_CFLAGS_term = -I$(GHOSTTY_VT_DIR)/include
 APP_LIBS_term = $(GHOSTTY_VT_LIB) -lwayland-client
-# the look's palette (kitty's), the clipboard (ctui-files' wlsel)
+# the look's palette (kitty's), the clipboard (ctui-files' wlsel), the
+# multiplexer's planners (mux.c) and its strip's drawing (tabstrip.c)
 APP_EXTRA_term = src/base/kittyconf.c src/compositor/wlsel.c \
-	gen/ext-data-control-v1-protocol.c
+	gen/ext-data-control-v1-protocol.c src/mux.c src/widgets/tabstrip.c \
+	src/widgets/hover.c src/widgets/lookbits.c src/base/winsize.c
 else
 NO_APPS += term
 endif
@@ -712,6 +714,7 @@ $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/archive -Iplugins/meta -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) \
 	$(MOZ_CFLAGS) $(IMG_CFLAGS) $(SVG_CFLAGS) $(QJS_CFLAGS) -I$(CTUI_DIR)/tools
 $(BIN)/fuzz-vt: $(HARNESS_OBJ)
+$(BIN)/fuzz-termctl: $(call obj,apps/term/termmux.c apps/term/termctl.c)
 $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
@@ -759,6 +762,8 @@ $(BIN)/test-files_tags_test: plugins/meta.so
 $(BIN)/test-photo_plugin_test: plugins/photo.so
 # libghostty-vt in ctui-term's own test only
 $(BIN)/test-term_test: $(call obj,$(wildcard apps/term/*.c)) $(GHOSTTY_VT_LIB)
+# ctui-term's multiplexer: pure, so built without libghostty too
+$(BIN)/test-termmux_test: $(call obj,apps/term/termmux.c apps/term/termctl.c)
 
 # the suites side by side (they share nothing: scratch dirs of their own),
 # a line each, a failed one's whole output (tools/run_tests.sh); every

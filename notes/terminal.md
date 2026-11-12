@@ -348,6 +348,103 @@ and no second device: the same split as z3/z4, and as z8's app windows.
   hub over ctui-term's socket, the river WM's bindings. mux.c's model
   becomes the state (its tests carry over). Measured against the kitty
   zone.
+  - **t2a and t2b built (session 340)**, the model and the panes:
+    - `apps/term/termmux.{h,c}` is the state, pure C. A tab is a binary
+      tree of panes (a split side by side or one above the other, a
+      bias for its first child). Tabs carry mux.h's group path and the
+      split tab's header (folded, layout, name). A pane has an id, its
+      title, its cwd, a focus serial and the UI's data (freed through a
+      hook).
+    - mux.c's planners are reused as they are, not copied:
+      `ctui_wm_term_mux_view()` projects the state as a `CTUI_WM_MUX`
+      (every tab "has a strip", a window a pane), and the plans come
+      back through `_regroup()` (paths, then the active tab's move) and
+      `_move_runs()`. Group left / ungroup / fold / dissolve / rename /
+      move group / move tab / go to group and `ctui_wm_mux_summary()`
+      work over it. mux.c is linked into ctui-term (its kitty half
+      gc'd); tools/deps.py's KNOWN says so.
+    - The geometry is the model's: a split gives its first child
+      `bias` of what's left after a one-cell border, at least a cell a
+      side; under 3 cells the bigger share takes all. `_at()` finds a
+      cell's pane, `_neighbour()` the pane across the border that way
+      (the most overlap, then the one focused last), `_move_pane()`
+      swaps two leaves (pointers stay valid), `_grow()` moves the
+      nearest border on that side.
+    - Presets as kitty's `layout`: halves, stack, 55/27.5 (the new pane
+      a third), quad. Arrange rebuilds the tree from
+      `ctui_wm_mux_arrange_plan()`'s cells (the focused pane first);
+      panes past the preset's cells now share its last one evenly
+      instead of halving each time as kitty's splits did. Unsplit moves
+      the leaves into tabs of their own after the tab, in its groups.
+    - tests/termmux_test.c (68 checks) needs no libghostty: tabs, the
+      layout in cells, borders, directions, moves, growing, presets,
+      arrange, unsplit, groups, the summary.
+    - `ui/main.c` draws the active tab as one grid: each pane's cells
+      at its place, the borders as box drawing joined at their T's,
+      the focused pane's in the accent (#8058c8), the rest grey. A pane
+      is a terminal, a pty and a find bar of its own; output from a
+      hidden tab's pane doesn't redraw. A resize reaches every pane's
+      pty; focus reports follow the focused pane; the window's title is
+      the focused pane's. A click focuses a pane; a selection's drag
+      stays with its pane. A program that ends closes its pane, the
+      last one ctui-term (its exit status ours).
+    - Its keys for now (the control socket is t2d): ctrl+shift+t,
+      ctrl+shift+Enter, ctrl+shift+alt+1/3/4, ctrl+shift+w,
+      ctrl+shift+left/right, ctrl+alt+arrows. ctrl+shift+alt+2 doesn't
+      arrive in a window: xkb's Control turns shift+2's `@` into NUL
+      and ctui's `ctui_wl_key_event()` drops a key whose cp is 0. The
+      fix is ctui's: fall back to the keysym's own character
+      (`xkb_keysym_to_utf32()`) when ctrl made it 0.
+    - Checked headless on a ctui-host of its own (vkbd, grim): a split,
+      quad, focus by direction, 55/27.5 inside a quarter, a new tab and
+      back, a pane closed (the one focused before it takes the focus,
+      its sibling the space).
+  - **t2c built (session 340)**, the strip:
+    - `apps/term/ui/termstrip.c` keeps a `CTUI_WM_TABSTRIP` whose `mux`
+      is refilled from `ctui_wm_term_mux_view()` before each draw;
+      widgets/tabstrip.c's render draws it unchanged (its `in_kitty` set,
+      `drawn` on) and leaves its `hits`, which the clicks here act on:
+      the terminal zone's meanings, against the model instead of kitty.
+      tabstrip.c, hover.c, lookbits.c and winsize.c are linked into
+      ctui-term; nothing of the kitty half is called.
+    - The right-click menus are ctui's popmenu, drawn by an overlay
+      widget over the grid (default style: ctui-term has no appshell
+      look yet), with the zone's items. "Rename..." asks on the bottom
+      row. `apps/term/ui/term_ui.h` holds the state main.c and
+      termstrip.c share.
+    - A pane is titled by its program's name until it sets a title.
+    - Checked headless: the strip with a group and a split tab; clicks on
+      tabs, a header (go there, then fold); the tab, header and group
+      menus by letter (group with the left, rename, move right, arrange
+      as quarters, new tab, unsplit). `tools/vptr`'s click took a button
+      for it.
+  - **t2d built (session 340)**, control:
+    - `apps/term/termctl.{h,c}`: the verbs, pure, over the mux (a hook
+      to start a shell in a new pane, another for the menu and prompt
+      the screen asks with). The zone's verbs plus `ls` (the window
+      list's JSON), `focus DIR`, `move-tab`, `close-pane`; kitty's
+      `top` / `bottom` taken for up / down.
+    - `apps/term/ui/termsock.c`: the socket (`--listen=PATH`, default
+      `$XDG_RUNTIME_DIR/ctui-wm/term-PID.sock`, 0600), a line in and a
+      line out. Bound before the first pane starts, so every pane has
+      `$CTUI_WM_TERM_SOCKET` (and `$CTUI_WM_TERM_PANE`). SIGTERM / SIGHUP
+      now leave the loop the normal way, so the socket goes and the
+      shells are hung up on.
+    - `ctui-wm ctl` sends its words there with `--to=term:PATH`, or on
+      its own when `$CTUI_WM_TERM_SOCKET` is set (no `--to`); exit 0 / 1
+      / 2 as before.
+    - Nodes: with `$CTUI_UI_NODES`, `ui/` (node/ui.h) plus `term/tabs`
+      (kept current) and `term/ctl` (a trigger: the verb, its reply;
+      EINVAL unknown, EIO failed).
+    - tests/termmux_test.c 68 -> 83 checks; `tools/fuzz/termctl.c` (a
+      line at a time against a mux of tabs, groups and splits, the model
+      checked after each line), 5 minutes clean. Its empty "crash"
+      artifact is libFuzzer's fork driver crashing at its own end
+      (`secondsSinceProcessStartUp`), as `host`'s does.
+    - The river WM's super+shift+arrow and zone-click go to a terminal
+      zone, so they wait for t2e.
+  - **Left in t2**: t2e the zone (opt-in; the WM's bindings), the
+    measurement.
 - **t3, images and our protocols**: kitty graphics through the host
   (placements, placeholders, animation, shm), OSC 22 shapes, OSC 72
   drag and drop, OSC 52. Our apps' screens in a ctui-term pane compared
@@ -374,3 +471,6 @@ t4 one, and t5 is the user's time.
    panes only.
 4. **Zig in the toolchain**: optional, like ctui-rs (the proposal), or
    wait for a distro package of libghostty-vt.
+5. **How a ctui-term zone is configured** (session 340): `"renderer":
+   "ctui"` on the terminal zone, as the widget zones have it, not a kind
+   of its own.

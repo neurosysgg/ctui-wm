@@ -1,24 +1,31 @@
-/* ctui-term: a terminal of our own (notes/terminal.md t1) -- one pane, a
- * program on a pty, emulated by libghostty-vt (apps/term/vt.h), drawn as
- * ctui cells: `-w` a window on the desktop's ctui-host (app/hostwin.h:
- * its Vulkan, no device of ours), else inside the terminal it's started
- * from (the harness's, a check against kitty).
+/* ctui-term: a terminal of our own (notes/terminal.md t1-t2) -- tabs of
+ * panes (apps/term/termmux.h), each a program on a pty emulated by
+ * libghostty-vt (apps/term/vt.h), the active tab drawn as one grid of
+ * ctui cells with borders between its panes: `-w` a window on the
+ * desktop's ctui-host (app/hostwin.h: its Vulkan, no device of ours), else
+ * inside the terminal it's started from (the harness's, a check against
+ * kitty).
  *
- * Its own keys, ahead of the program's: ctrl+shift+c copies the
- * selection, ctrl+shift+v pastes, ctrl+shift+f finds (Enter / Down the
+ * Its own keys, ahead of the program's (docs/term.md "Keys"):
+ * ctrl+shift+c / v copy and paste, ctrl+shift+f finds (Enter / Down the
  * next match, shift+Enter / Up the one before, Esc closes), shift+PgUp /
- * PgDn / Home / End scroll the history. The left button selects (shift
- * with it while the program takes the mouse). */
+ * PgDn / Home / End scroll the history; ctrl+shift+t a new tab,
+ * ctrl+shift+Enter a split beside, ctrl+shift+alt+1..4 the presets
+ * (halves, stack, 55/27.5, quad), ctrl+shift+w closes the pane,
+ * ctrl+shift+left / right the tab before / after, ctrl+alt+arrows the
+ * pane that way. The left button
+ * focuses a pane and selects (shift with it while the program takes the
+ * mouse). */
 #define _GNU_SOURCE
 
 #include "app/hostwin.h"
-#include "base/kittyconf.h"
 #include "compositor/wlsel.h"
 #include "ctui.h"
 #include "pty.h"
-#include "vt.h"
+#include "term_ui.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,30 +33,6 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
-
-#define TERM_SCROLLBACK 10000
-#define TERM_PASTE_MS 500
-#define TERM_TICK_MS 100
-
-typedef struct {
-  CTUI_APP app;
-  CTUI_SCREEN *screen;
-  CTUI_WIDGET pane_w;
-  CTUI_WM_TERM_VT *vt;
-  CTUI_IO_WATCH *watch;
-  CTUI_WM_HOSTWIN *hostwin;
-  int fd;
-  pid_t pid;
-  int rows, cols;
-  int status;
-  int selecting;       /* the left button down on the text */
-  const char *pointer; /* the shape last asked for */
-  /* the find bar: open, its needle, where it is */
-  int finding;
-  char needle[256];
-  int found; /* the search's answer: -1 none */
-  size_t index, total;
-} TERM_UI;
 
 static TERM_UI term_ui; /* the app's one state object: the hooks' context */
 
@@ -59,20 +42,224 @@ static uint64_t now_ns(void) {
   return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
 }
 
-static void pane_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  TERM_UI *ui = self->widget_data;
-  self->x = 0;
-  self->y = 0;
-  self->w = comp->cols;
-  self->h = comp->rows;
-  if (ui->vt && (comp->rows != ui->rows || comp->cols != ui->cols)) {
-    int cw = 0, ch = 0;
-    ctui_cell_px(&cw, &ch);
-    ui->rows = comp->rows;
-    ui->cols = comp->cols;
-    ctui_wm_term_vt_resize(ui->vt, ui->rows, ui->cols, cw, ch);
-    ctui_wm_term_pty_resize(ui->fd, ui->rows, ui->cols, cw, ch);
+static CTUI_WM_TERM_RECT area_of(const TERM_UI *ui) {
+  return (CTUI_WM_TERM_RECT){0, 0, ui->cols, ui->rows};
+}
+
+static TERM_PANE *pane_data(const TERM_UI *ui, int pane_id) {
+  CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_pane(&ui->mux, pane_id, NULL);
+  return p ? p->data : NULL;
+}
+
+static TERM_PANE *focused_pane(const TERM_UI *ui) {
+  CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_focused(&ui->mux);
+  return p ? p->data : NULL;
+}
+
+/* the active tab laid out: its places into pl, their count */
+static int places(const TERM_UI *ui, CTUI_WM_TERM_PLACE *pl) {
+  CTUI_WM_TERM_TAB *t = ctui_wm_term_mux_active(&ui->mux);
+  int n = t ? ctui_wm_term_mux_layout(t, area_of(ui), pl, TERM_MAX_PLACES) : 0;
+  return n < TERM_MAX_PLACES ? n : TERM_MAX_PLACES;
+}
+
+static void send(TERM_PANE *tp, const char *b, size_t n) {
+  if (n && ctui_wm_term_pty_write(tp->fd, b, n) < (long)n) {
+    ctui_logf(E_WRN, "[CTUI_WM:TERM] - pane %d's pty took %zu bytes short\n",
+              tp->id, n);
   }
+}
+
+/* the window's title: the focused pane's */
+static void retitle(TERM_UI *ui) {
+  CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_focused(&ui->mux);
+  const char *t = p && p->title ? p->title : "ctui-term";
+  if (!ui->hostwin || (ui->title && strcmp(ui->title, t) == 0)) {
+    return;
+  }
+  free(ui->title);
+  ui->title = strdup(t);
+  ctui_wm_hostwin_title(ui->hostwin, t);
+}
+
+/* the focus reports: the pane that had it told it's gone, the one that
+ * has it now told (while the window has the keyboard) */
+static void tell_focus(TERM_UI *ui) {
+  TERM_PANE *f = ui->focused ? focused_pane(ui) : NULL;
+  int now = f ? f->id : 0;
+  if (now == ui->told) {
+    return;
+  }
+  char out[8];
+  TERM_PANE *was = ui->told ? pane_data(ui, ui->told) : NULL;
+  if (was) {
+    size_t n = ctui_wm_term_vt_focus(was->vt, 0, out, sizeof out);
+    send(was, out, n);
+  }
+  if (f) {
+    size_t n = ctui_wm_term_vt_focus(f->vt, 1, out, sizeof out);
+    send(f, out, n);
+  }
+  ui->told = now;
+}
+
+/* --- panes --- */
+
+static void on_reply(void *ctx, const void *data, size_t n) {
+  send(ctx, data, n);
+}
+
+static void on_title(void *ctx, const char *title) {
+  TERM_PANE *tp = ctx;
+  CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_pane(&tp->ui->mux, tp->id, NULL);
+  if (p) {
+    ctui_wm_term_mux_set_title(p, title);
+  }
+  retitle(tp->ui);
+  term_nodes_update(tp->ui);
+}
+
+static int on_pty(CTUI_WIDGET *self, CTUI_EVENT *ev);
+
+/* the mux's free_data: the program hung up on and reaped if it's gone
+ * (the tick reaps the rest) */
+static void pane_free(void *data) {
+  TERM_PANE *tp = data;
+  TERM_UI *ui = tp->ui;
+  if (tp->watch) {
+    ctui_io_unwatch(tp->watch);
+  }
+  if (tp->fd >= 0) {
+    close(tp->fd);
+  }
+  if (tp->pid > 0) {
+    kill(tp->pid, SIGHUP);
+    int st;
+    if (waitpid(tp->pid, &st, WNOHANG) == tp->pid) {
+      ui->status = WIFEXITED(st) ? WEXITSTATUS(st) : 0;
+    } else if (ui->reaps < TERM_MAX_REAP) {
+      ui->reap[ui->reaps++] = tp->pid;
+    }
+  }
+  if (ui->told == tp->id) {
+    ui->told = 0;
+  }
+  if (ui->grab == tp->id) {
+    ui->grab = 0;
+  }
+  ctui_wm_term_vt_free(tp->vt);
+  free(tp);
+}
+
+/* a terminal and a program for the mux's new pane p, sized rows x cols
+ * until the layout says otherwise. 0/-1 */
+static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
+                      int cols) {
+  TERM_PANE *tp = calloc(1, sizeof *tp);
+  tp->ui = ui;
+  tp->id = p->id;
+  tp->fd = -1;
+  tp->found = -1;
+  rows = rows > 0 ? rows : 1;
+  cols = cols > 0 ? cols : 1;
+  CTUI_WM_TERM_VT_HOOKS hooks = {on_reply, on_title, tp};
+  int cw = 0, ch = 0;
+  ctui_cell_px(&cw, &ch);
+  tp->vt = ctui_wm_term_vt_new(rows, cols, TERM_SCROLLBACK,
+                               ui->have_pal ? ui->pal : NULL, &hooks);
+  /* where `ctui-wm ctl` finds us from inside, and which pane it's in */
+  char sock_env[256], pane_env[48];
+  char *env[3] = {NULL};
+  int ne = 0;
+  if (ui->sock_path &&
+      snprintf(sock_env, sizeof sock_env, "%s=%s", CTUI_WM_TERM_SOCKET_ENV,
+               ui->sock_path) < (int)sizeof sock_env) {
+    env[ne++] = sock_env;
+  }
+  snprintf(pane_env, sizeof pane_env, "%s=%d", CTUI_WM_TERM_PANE_ENV, p->id);
+  env[ne++] = pane_env;
+  tp->fd = tp->vt ? ctui_wm_term_pty_spawn(prog, p->cwd, env, rows, cols, cw,
+                                           ch, &tp->pid)
+                  : -1;
+  if (tp->fd < 0) {
+    ctui_wm_term_vt_free(tp->vt);
+    free(tp);
+    return -1;
+  }
+  ctui_wm_term_vt_resize(tp->vt, rows, cols, cw, ch);
+  tp->rows = rows;
+  tp->cols = cols;
+  /* before ctui_app_init() (the first pane), main() watches it */
+  tp->watch = ui->running
+                  ? ctui_io_watch(tp->fd, CTUI_IO_READ, &ui->grid_w, on_pty)
+                  : NULL;
+  p->data = tp;
+  if (!p->title) {
+    /* the program's name until it sets a title (kitty's way) */
+    const char *slash = strrchr(prog[0], '/');
+    ctui_wm_term_mux_set_title(p, slash ? slash + 1 : prog[0]);
+  }
+  return 0;
+}
+
+int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *p) {
+  if (!p) {
+    return -1;
+  }
+  if (pane_start(ui, p, ui->shell, ui->rows / 2, ui->cols / 2) != 0) {
+    ctui_wm_term_mux_close(&ui->mux, p->id);
+    return -1;
+  }
+  return 0;
+}
+
+/* every pane of the active tab at its place's size */
+static void fit(TERM_UI *ui) {
+  CTUI_WM_TERM_PLACE pl[TERM_MAX_PLACES];
+  int n = places(ui, pl), cw = 0, ch = 0;
+  ctui_cell_px(&cw, &ch);
+  for (int i = 0; i < n; i++) {
+    TERM_PANE *tp = pl[i].pane ? pl[i].pane->data : NULL;
+    if (tp && (tp->rows != pl[i].r.h || tp->cols != pl[i].r.w)) {
+      tp->rows = pl[i].r.h;
+      tp->cols = pl[i].r.w;
+      ctui_wm_term_vt_resize(tp->vt, tp->rows, tp->cols, cw, ch);
+      ctui_wm_term_pty_resize(tp->fd, tp->rows, tp->cols, cw, ch);
+    }
+  }
+}
+
+void term_ui_changed(TERM_UI *ui) {
+  if (!ui->mux.tab_count) {
+    ctui_app_quit();
+    return;
+  }
+  fit(ui);
+  retitle(ui);
+  tell_focus(ui);
+  term_nodes_update(ui);
+}
+
+/* --- drawing --- */
+
+void term_ui_pointer(TERM_UI *ui, const char *shape) {
+  if (!ui->pointer || strcmp(shape, ui->pointer) != 0) {
+    ui->pointer = shape;
+    ctui_pointer_shape(shape);
+  }
+}
+
+/* under the strip, the rest of the screen (all of it if that's all) */
+static void grid_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  TERM_UI *ui = self->widget_data;
+  int top = ui->strip_rows < comp->rows ? ui->strip_rows : 0;
+  self->x = 0;
+  self->y = top;
+  self->w = comp->cols;
+  self->h = comp->rows - top;
+  ui->rows = self->h;
+  ui->cols = self->w;
+  fit(ui);
 }
 
 static void swap_colours(CTUI_CELL *c) {
@@ -96,34 +283,36 @@ static void paint(CTUI_CELL *c, unsigned rgb_bg) {
   c->bg_b = (unsigned char)rgb_bg;
 }
 
-static void find_bar(TERM_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+static void find_bar(TERM_PANE *tp, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                     CTUI_WM_TERM_RECT r) {
   CTUI_CELL st;
   memset(&st, 0, sizeof st);
   paint(&st, 0xd0d0d0);
-  int y = self->h - 1;
-  for (int x = 0; x < self->w; x++) {
+  int y = r.y + r.h - 1;
+  for (int x = r.x; x < r.x + r.w; x++) {
     ctui_widget_putc_cell(self, comp, y, x, ' ', &st);
   }
   char line[400];
-  if (ui->found < 0) {
-    snprintf(line, sizeof line, " Find: %s\xe2\x96\x8f  %s", ui->needle,
-             ui->needle[0] ? "no matches" : "");
+  if (tp->found < 0) {
+    snprintf(line, sizeof line, " Find: %s\xe2\x96\x8f  %s", tp->needle,
+             tp->needle[0] ? "no matches" : "");
   } else {
-    snprintf(line, sizeof line, " Find: %s\xe2\x96\x8f  %zu of %zu", ui->needle,
-             ui->index + 1, ui->total);
+    snprintf(line, sizeof line, " Find: %s\xe2\x96\x8f  %zu of %zu", tp->needle,
+             tp->index + 1, tp->total);
   }
-  ctui_widget_puts_cut_cell(self, comp, y, 0, line, self->w, &st);
+  ctui_widget_puts_cut_cell(self, comp, y, r.x, line, r.w, &st);
 }
 
-static void pane_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  TERM_UI *ui = self->widget_data;
-  int changed, crow, ccol;
-  const CTUI_CELL *g = ctui_wm_term_vt_cells(ui->vt, &changed, &crow, &ccol);
-  const unsigned char *marks = ctui_wm_term_vt_marks(ui->vt);
-  int rows = ui->rows < self->h ? ui->rows : self->h;
-  int cols = ui->cols < self->w ? ui->cols : self->w;
+static void pane_draw(TERM_PANE *tp, int focused, CTUI_WIDGET *self,
+                      CTUI_COMPOSITOR *comp, CTUI_WM_TERM_RECT r) {
+  int changed_rows, crow, ccol;
+  const CTUI_CELL *g =
+      ctui_wm_term_vt_cells(tp->vt, &changed_rows, &crow, &ccol);
+  const unsigned char *marks = ctui_wm_term_vt_marks(tp->vt);
+  int rows = tp->rows < r.h ? tp->rows : r.h;
+  int cols = tp->cols < r.w ? tp->cols : r.w;
   for (int y = 0; y < rows; y++) {
-    size_t at = (size_t)y * (size_t)ui->cols;
+    size_t at = (size_t)y * (size_t)tp->cols;
     for (int x = 0; x < cols; x++) {
       if (g[at + (size_t)x].ch == CTUI_CELL_CONT) {
         continue;
@@ -142,48 +331,127 @@ static void pane_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       default:
         break;
       }
-      if (y == crow && x == ccol) {
+      if (focused && y == crow && x == ccol) {
         swap_colours(&c); /* the cursor: a block */
       }
-      ctui_widget_putc_cell(self, comp, y, x, c.ch, &c);
+      ctui_widget_putc_cell(self, comp, r.y + y, r.x + x, c.ch, &c);
     }
   }
-  if (ui->finding) {
-    find_bar(ui, self, comp);
-  }
-  const char *p = ctui_wm_term_vt_pointer(ui->vt);
-  if (p != ui->pointer) {
-    ui->pointer = p;
-    ctui_pointer_shape(p);
+  if (tp->finding) {
+    find_bar(tp, self, comp, r);
   }
 }
 
-static void send(TERM_UI *ui, const char *b, size_t n) {
-  if (n && ctui_wm_term_pty_write(ui->fd, b, n) < (long)n) {
-    ctui_logf(E_WRN, "[CTUI_WM:TERM] - the pty took %zu bytes short\n", n);
+/* the borders as box drawing: a vertical one (a side split's) joins what's
+ * above and below it and a horizontal one beside it; a horizontal one the
+ * other way round. kind: 0 none, 1 vertical, 2 horizontal, a cell each */
+static void borders_draw(TERM_UI *ui, const unsigned char *kind,
+                         const unsigned char *lit, CTUI_WIDGET *self,
+                         CTUI_COMPOSITOR *comp) {
+  /* by arms: up 1, down 2, left 4, right 8 */
+  static const uint32_t BOX[16] = {
+      0x2500, 0x2502, 0x2502, 0x2502, 0x2500, 0x2518, 0x2510, 0x2524,
+      0x2500, 0x2514, 0x250c, 0x251c, 0x2500, 0x2534, 0x252c, 0x253c};
+  int W = ui->cols, H = ui->rows;
+  CTUI_CELL st;
+  memset(&st, 0, sizeof st);
+  for (int y = 0; y < H; y++) {
+    for (int x = 0; x < W; x++) {
+      int k = kind[y * W + x];
+      if (!k) {
+        continue;
+      }
+      int up = y > 0 ? kind[(y - 1) * W + x] : 0;
+      int down = y + 1 < H ? kind[(y + 1) * W + x] : 0;
+      int left = x > 0 ? kind[y * W + x - 1] : 0;
+      int right = x + 1 < W ? kind[y * W + x + 1] : 0;
+      int arms;
+      if (k == 1) {
+        arms = (up ? 1 : 0) | (down ? 2 : 0) | (left == 2 ? 4 : 0) |
+               (right == 2 ? 8 : 0);
+        arms |= arms & 3 ? 0 : 3;
+      } else {
+        arms = (left ? 4 : 0) | (right ? 8 : 0) | (up == 1 ? 1 : 0) |
+               (down == 1 ? 2 : 0);
+        arms |= arms & 12 ? 0 : 12;
+      }
+      unsigned rgb = lit[y * W + x] ? TERM_ACCENT : TERM_BORDER;
+      st.color_mode = CTUI_COLOR_MODE_RGB_FG;
+      st.fg_r = (unsigned char)(rgb >> 16);
+      st.fg_g = (unsigned char)(rgb >> 8);
+      st.fg_b = (unsigned char)rgb;
+      ctui_widget_putc_cell(self, comp, y, x, BOX[arms], &st);
+    }
   }
 }
 
-static void on_reply(void *ctx, const void *data, size_t n) {
-  send(ctx, data, n);
-}
-
-static void on_title(void *ctx, const char *title) {
-  TERM_UI *ui = ctx;
-  if (ui->hostwin) {
-    ctui_wm_hostwin_title(ui->hostwin, title);
+static void grid_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  TERM_UI *ui = self->widget_data;
+  CTUI_WM_TERM_PLACE pl[TERM_MAX_PLACES];
+  fit(ui);
+  int n = places(ui, pl);
+  TERM_PANE *f = focused_pane(ui);
+  const CTUI_WM_TERM_RECT *fr = NULL;
+  size_t cells = (size_t)ui->rows * (size_t)ui->cols;
+  unsigned char *kind = calloc(cells ? cells : 1, 1);
+  unsigned char *lit = calloc(cells ? cells : 1, 1);
+  for (int i = 0; i < n; i++) {
+    if (pl[i].pane) {
+      TERM_PANE *tp = pl[i].pane->data;
+      fr = tp == f ? &pl[i].r : fr;
+      pane_draw(tp, tp == f, self, comp, pl[i].r);
+      continue;
+    }
+    const CTUI_WM_TERM_RECT *r = &pl[i].r;
+    for (int y = r->y; y < r->y + r->h; y++) {
+      for (int x = r->x; x < r->x + r->w; x++) {
+        kind[y * ui->cols + x] = pl[i].split == CTUI_WM_TERM_SIDE ? 1 : 2;
+      }
+    }
+  }
+  /* the focused pane's edges in the accent */
+  for (int y = fr ? fr->y - 1 : 0; fr && y <= fr->y + fr->h; y++) {
+    for (int x = fr->x - 1; x <= fr->x + fr->w; x++) {
+      if (y >= 0 && y < ui->rows && x >= 0 && x < ui->cols) {
+        lit[y * ui->cols + x] = 1;
+      }
+    }
+  }
+  borders_draw(ui, kind, lit, self, comp);
+  free(kind);
+  free(lit);
+  if (!ui->over_strip) {
+    term_ui_pointer(ui, f ? ctui_wm_term_vt_pointer(f->vt) : "text");
   }
 }
+
+/* --- the program's side --- */
 
 static int on_pty(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   TERM_UI *ui = self->widget_data;
-  (void)ev;
+  const CTUI_IO_EVENT_DATA *io = ev->event_data;
+  TERM_PANE *tp = NULL;
+  CTUI_WM_TERM_TAB *tab = NULL;
+  for (int i = 0; !tp && i < ui->mux.tab_count; i++) {
+    CTUI_WM_TERM_PANE *ps[TERM_MAX_PLACES];
+    int n = ctui_wm_term_mux_panes(ui->mux.tabs[i], ps, TERM_MAX_PLACES);
+    for (int j = 0; j < n && j < TERM_MAX_PLACES; j++) {
+      TERM_PANE *d = ps[j]->data;
+      if (d && d->fd == io->fd) {
+        tp = d;
+        tab = ui->mux.tabs[i];
+      }
+    }
+  }
+  if (!tp) {
+    return 0;
+  }
   char buf[65536];
   int got = 0;
   for (int i = 0; i < 16; i++) {
-    ssize_t n = read(ui->fd, buf, sizeof buf);
+    ssize_t n = read(tp->fd, buf, sizeof buf);
     if (n > 0) {
-      ctui_wm_term_vt_feed(ui->vt, buf, (size_t)n);
+      ctui_wm_term_vt_feed(tp->vt, buf, (size_t)n);
       got = 1;
       continue;
     }
@@ -191,29 +459,40 @@ static int on_pty(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       break;
     }
     /* EOF / EIO: the program and everything on its pty are gone */
-    ctui_logf(E_INF, "[CTUI_WM:TERM] - the program ended\n");
-    ctui_io_unwatch(ui->watch);
-    ui->watch = NULL;
-    ctui_app_quit();
-    break;
+    ctui_logf(E_INF, "[CTUI_WM:TERM] - pane %d's program ended\n", tp->id);
+    ctui_wm_term_mux_close(&ui->mux, tp->id);
+    term_ui_changed(ui);
+    return 1;
   }
-  return got;
+  return got && tab == ctui_wm_term_mux_active(&ui->mux);
 }
 
-/* a held frame's time up with nothing more coming: draw it anyway */
+/* a held frame's time up with nothing more coming: draw it anyway; the
+ * programs hung up on reaped */
 static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   TERM_UI *ui = self->widget_data;
   (void)ev;
-  int changed, crow, ccol;
-  ctui_wm_term_vt_cells(ui->vt, &changed, &crow, &ccol);
-  return changed;
+  for (int i = 0; i < ui->reaps; i++) {
+    if (waitpid(ui->reap[i], NULL, WNOHANG) != 0) {
+      ui->reap[i--] = ui->reap[--ui->reaps];
+    }
+  }
+  CTUI_WM_TERM_TAB *t = ctui_wm_term_mux_active(&ui->mux);
+  CTUI_WM_TERM_PANE *ps[TERM_MAX_PLACES];
+  int n = t ? ctui_wm_term_mux_panes(t, ps, TERM_MAX_PLACES) : 0, any = 0;
+  for (int i = 0; i < n && i < TERM_MAX_PLACES; i++) {
+    int ch, crow, ccol;
+    ctui_wm_term_vt_cells(((TERM_PANE *)ps[i]->data)->vt, &ch, &crow, &ccol);
+    any |= ch;
+  }
+  return any;
 }
 
 /* --- the clipboard --- */
 
-static void copy(TERM_UI *ui) {
+static void copy(TERM_PANE *tp) {
   size_t n = 0;
-  char *text = ctui_wm_term_vt_selection(ui->vt, &n);
+  char *text = ctui_wm_term_vt_selection(tp->vt, &n);
   if (!text) {
     return;
   }
@@ -227,7 +506,7 @@ static void copy(TERM_UI *ui) {
   free(text);
 }
 
-static void paste(TERM_UI *ui) {
+static void paste(TERM_PANE *tp) {
   static const char *const want[] = {"text/plain;charset=utf-8", "text/plain",
                                      "UTF8_STRING", "TEXT"};
   char *data = NULL, *out = NULL;
@@ -236,106 +515,206 @@ static void paste(TERM_UI *ui) {
   if (ctui_wm_wlsel_get(want, 4, TERM_PASTE_MS, &data, &len, &which) != 0) {
     return;
   }
-  size_t n = ctui_wm_term_vt_paste(ui->vt, data, len, &out);
-  send(ui, out, n);
+  size_t n = ctui_wm_term_vt_paste(tp->vt, data, len, &out);
+  send(tp, out, n);
   free(out);
   free(data);
 }
 
 /* --- keys --- */
 
-static void find_run(TERM_UI *ui, int dir) {
-  ui->found =
-      ctui_wm_term_vt_search(ui->vt, ui->needle, dir, &ui->index, &ui->total);
+static void find_run(TERM_PANE *tp, int dir) {
+  tp->found =
+      ctui_wm_term_vt_search(tp->vt, tp->needle, dir, &tp->index, &tp->total);
 }
 
-static int find_key(TERM_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *k) {
-  size_t n = strlen(ui->needle);
+static int find_key(TERM_PANE *tp, const CTUI_KEYPRESS_EVENT_DATA *k) {
+  size_t n = strlen(tp->needle);
   switch (k->type) {
   case CTUI_KEY_ESC:
-    ui->finding = 0;
-    ctui_wm_term_vt_search_end(ui->vt);
+    tp->finding = 0;
+    ctui_wm_term_vt_search_end(tp->vt);
     return 1;
   case CTUI_KEY_ENTER:
-    find_run(ui, (k->mods & CTUI_MOD_SHIFT) ? -1 : 1);
+    find_run(tp, (k->mods & CTUI_MOD_SHIFT) ? -1 : 1);
     return 1;
   case CTUI_KEY_DOWN:
-    find_run(ui, 1);
+    find_run(tp, 1);
     return 1;
   case CTUI_KEY_UP:
-    find_run(ui, -1);
+    find_run(tp, -1);
     return 1;
   case CTUI_KEY_CHAR:
     if (k->ch == 0x7f || k->ch == 0x08) {
-      while (n > 0 && (ui->needle[n - 1] & 0xc0) == 0x80) {
+      while (n > 0 && (tp->needle[n - 1] & 0xc0) == 0x80) {
         n--;
       }
-      ui->needle[n ? n - 1 : 0] = '\0';
-    } else if (k->ch >= 0x20 && n + 5 < sizeof ui->needle) {
-      n += (size_t)ctui_utf8_encode(k->ch, ui->needle + n);
-      ui->needle[n] = '\0';
+      tp->needle[n ? n - 1 : 0] = '\0';
+    } else if (k->ch >= 0x20 && n + 5 < sizeof tp->needle) {
+      n += (size_t)ctui_utf8_encode(k->ch, tp->needle + n);
+      tp->needle[n] = '\0';
     } else {
       return 0;
     }
-    find_run(ui, 0);
+    find_run(tp, 0);
     return 1;
   default:
     return 0;
   }
 }
 
-/* ctui-term's own keys: 1 when one was */
-static int own_key(TERM_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *k) {
+static void tab_step(TERM_UI *ui, int by) {
+  int n = ui->mux.tab_count;
+  if (n) {
+    ctui_wm_term_mux_focus_tab(&ui->mux,
+                               ui->mux.tabs[(ui->mux.active + by + n) % n]->id);
+  }
+}
+
+/* a digit key, shifted or not (the US layout's place): 1-9, else 0 */
+static int digit_of(const CTUI_KEYPRESS_EVENT_DATA *k) {
+  static const char SHIFTED[] = "!@#$%^&*(";
+  uint32_t c = k->base ? k->base : k->ch;
+  if (c >= '1' && c <= '9') {
+    return (int)(c - '0');
+  }
+  const char *s = c < 0x80 && c ? strchr(SHIFTED, (int)c) : NULL;
+  return s ? (int)(s - SHIFTED) + 1 : 0;
+}
+
+/* the multiplexer's chords: 1 when one was (the mux changed) */
+static int mux_key(TERM_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *k) {
+  static const char *const PRESETS[] = {"halves", "stack", "55/27.5", "quad"};
+  int shift = (k->mods & CTUI_MOD_SHIFT) != 0;
+  int alt = (k->mods & CTUI_MOD_ALT) != 0;
+  int ctrl = (k->mods & CTUI_MOD_CTRL) != 0;
+  CTUI_WM_TERM_PANE *f = ctui_wm_term_mux_focused(&ui->mux);
+  if (ctrl && alt && !shift) {
+    static const CTUI_WM_TERM_DIR DIRS[] = {
+        [CTUI_KEY_LEFT] = CTUI_WM_TERM_LEFT,
+        [CTUI_KEY_RIGHT] = CTUI_WM_TERM_RIGHT,
+        [CTUI_KEY_UP] = CTUI_WM_TERM_UP,
+        [CTUI_KEY_DOWN] = CTUI_WM_TERM_DOWN};
+    if (k->type == CTUI_KEY_LEFT || k->type == CTUI_KEY_RIGHT ||
+        k->type == CTUI_KEY_UP || k->type == CTUI_KEY_DOWN) {
+      ctui_wm_term_mux_focus_dir(&ui->mux, area_of(ui), DIRS[k->type]);
+      return 1;
+    }
+  }
+  /* ctrl+shift+alt+digit: the digit's shifted character, its shift
+   * dropped (the character says it) */
+  int d = ctrl && alt && k->type == CTUI_KEY_CHAR ? digit_of(k) : 0;
+  if (d >= 1 && d <= 4 && f) {
+    CTUI_WM_TERM_PANE *made[3];
+    int m = ctui_wm_term_mux_preset(&ui->mux, PRESETS[d - 1], made);
+    for (int i = 0; i < m; i++) {
+      term_ui_spawn(ui, made[i]);
+    }
+    return 1;
+  }
+  if (!shift || alt || (!ctrl && k->type != CTUI_KEY_CHAR)) {
+    return 0;
+  }
+  switch (k->type) {
+  case CTUI_KEY_ENTER:
+    if (ctrl && f) {
+      CTUI_WM_TERM_PANE *p =
+          ctui_wm_term_mux_split(&ui->mux, f->id, CTUI_WM_TERM_SIDE, 0.5);
+      if (term_ui_spawn(ui, p) == 0) {
+        ctui_wm_term_mux_focus(&ui->mux, p->id);
+      }
+      return 1;
+    }
+    return 0;
+  case CTUI_KEY_LEFT:
+  case CTUI_KEY_RIGHT:
+    tab_step(ui, k->type == CTUI_KEY_LEFT ? -1 : 1);
+    return 1;
+  case CTUI_KEY_CHAR:
+    break;
+  default:
+    return 0;
+  }
+  /* ctrl+shift+letter: its control byte with shift (ctui's way) */
+  switch (k->ch) {
+  case 0x14: /* t */
+    term_ui_spawn(ui, ctui_wm_term_mux_new_tab(&ui->mux, f ? f->cwd : NULL));
+    return 1;
+  case 0x17: /* w */
+    if (f) {
+      ctui_wm_term_mux_close(&ui->mux, f->id);
+    }
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+/* the pane's own keys (copy, paste, find, the history): 1 when one was */
+static int pane_key(TERM_PANE *tp, const CTUI_KEYPRESS_EVENT_DATA *k) {
   int shift = (k->mods & CTUI_MOD_SHIFT) != 0;
   if (k->type == CTUI_KEY_CHAR && shift && !(k->mods & CTUI_MOD_ALT)) {
-    /* ctrl+shift+letter: its control byte with shift (ctui's way) */
     switch (k->ch) {
     case 0x03:
-      copy(ui);
+      copy(tp);
       return 1;
     case 0x16:
-      paste(ui);
+      paste(tp);
       return 1;
     case 0x06:
-      ui->finding = 1;
-      find_run(ui, 0);
+      tp->finding = 1;
+      find_run(tp, 0);
       return 1;
     default:
       break;
     }
   }
   if (shift && !(k->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT))) {
-    int page = ui->rows > 2 ? ui->rows - 1 : 1;
+    int page = tp->rows > 2 ? tp->rows - 1 : 1;
     switch (k->type) {
     case CTUI_KEY_PGUP:
-      ctui_wm_term_vt_scroll(ui->vt, -page);
+      ctui_wm_term_vt_scroll(tp->vt, -page);
       return 1;
     case CTUI_KEY_PGDN:
-      ctui_wm_term_vt_scroll(ui->vt, page);
+      ctui_wm_term_vt_scroll(tp->vt, page);
       return 1;
     case CTUI_KEY_HOME:
-      ctui_wm_term_vt_scroll(ui->vt, -0x7fffffff);
+      ctui_wm_term_vt_scroll(tp->vt, -0x7fffffff);
       return 1;
     case CTUI_KEY_END:
-      ctui_wm_term_vt_scroll(ui->vt, 0x7fffffff);
+      ctui_wm_term_vt_scroll(tp->vt, 0x7fffffff);
       return 1;
     default:
       break;
     }
   }
-  return ui->finding && find_key(ui, k);
+  return tp->finding && find_key(tp, k);
 }
 
 static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   TERM_UI *ui = self->widget_data;
   const CTUI_KEYPRESS_EVENT_DATA *k = ev->event_data;
   int release = ev->type == CTUI_KEYRELEASE_EVENT;
-  if (!release && own_key(ui, k)) {
+  if (!release && term_strip_key(ui, k)) {
+    return 1;
+  }
+  if (release && term_strip_modal(ui)) {
+    return 0;
+  }
+  if (!release && mux_key(ui, k)) {
+    term_ui_changed(ui);
+    return 1;
+  }
+  TERM_PANE *tp = focused_pane(ui);
+  if (!tp) {
+    return 0;
+  }
+  if (!release && pane_key(tp, k)) {
     return 1;
   }
   char out[128];
-  size_t n = ctui_wm_term_vt_key(ui->vt, k, release, out, sizeof out);
-  send(ui, out, n);
+  size_t n = ctui_wm_term_vt_key(tp->vt, k, release, out, sizeof out);
+  send(tp, out, n);
   return n > 0;
 }
 
@@ -344,38 +723,66 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   TERM_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
-  int cw = 0, ch = 0, scrolled = 0;
+  int cw = 0, ch = 0, scrolled = 0, redraw = 0;
+  if (term_strip_modal(ui) ||
+      (!ui->grab && !ctui_widget_contains(self, m->row, m->col))) {
+    return 0;
+  }
   ctui_cell_px(&cw, &ch);
-  int row = m->row - self->y, col = m->col - self->x;
   int left = m->button == 0;
-  if (!ui->selecting &&
+  /* a selection's drag and release stay with the pane it began in */
+  TERM_PANE *tp = ui->grab ? pane_data(ui, ui->grab) : NULL;
+  CTUI_WM_TERM_RECT r = {0, 0, 0, 0};
+  CTUI_WM_TERM_PLACE pl[TERM_MAX_PLACES];
+  int n = places(ui, pl);
+  for (int i = 0; i < n; i++) {
+    const CTUI_WM_TERM_RECT *q = &pl[i].r;
+    int inside = m->col - self->x >= q->x && m->col - self->x < q->x + q->w &&
+                 m->row - self->y >= q->y && m->row - self->y < q->y + q->h;
+    if (pl[i].pane && (tp ? pl[i].pane->data == tp : inside)) {
+      tp = pl[i].pane->data;
+      r = *q;
+    }
+  }
+  if (!tp) {
+    return 0;
+  }
+  if (m->action == CTUI_MOUSE_PRESS && tp != focused_pane(ui)) {
+    ctui_wm_term_mux_focus(&ui->mux, tp->id);
+    term_ui_changed(ui);
+    redraw = 1;
+  }
+  int row = m->row - self->y - r.y, col = m->col - self->x - r.x;
+  int px = m->px >= 0 ? m->px - r.x * cw : -1;
+  int py = m->py >= 0 ? m->py - r.y * ch : -1;
+  if (!ui->grab &&
       !(left && m->action == CTUI_MOUSE_PRESS && (m->mods & CTUI_MOD_SHIFT))) {
     /* the program's, while it tracks the mouse (shift takes the button
      * back for a selection); else the wheel scrolls the history */
     char out[64];
-    size_t n = ctui_wm_term_vt_mouse(ui->vt, m, row, col, m->px, m->py, cw, ch,
-                                     &scrolled, out, sizeof out);
-    if (n || scrolled) {
-      send(ui, out, n);
-      return scrolled;
+    size_t sent = ctui_wm_term_vt_mouse(tp->vt, m, row, col, px, py, cw, ch,
+                                        &scrolled, out, sizeof out);
+    if (sent || scrolled) {
+      send(tp, out, sent);
+      return scrolled || redraw;
     }
     if (!left || m->action != CTUI_MOUSE_PRESS) {
-      return 0;
+      return redraw;
     }
   }
   if (m->action == CTUI_MOUSE_PRESS && left) {
-    ui->selecting = 1;
-    ctui_wm_term_vt_select(ui->vt, CTUI_WM_TERM_SEL_PRESS, row, col, m->px,
-                           m->py, cw, ch, now_ns());
-  } else if (m->action == CTUI_MOUSE_MOTION && ui->selecting) {
-    ctui_wm_term_vt_select(ui->vt, CTUI_WM_TERM_SEL_DRAG, row, col, m->px,
-                           m->py, cw, ch, now_ns());
-  } else if (m->action == CTUI_MOUSE_RELEASE && ui->selecting) {
-    ui->selecting = 0;
-    ctui_wm_term_vt_select(ui->vt, CTUI_WM_TERM_SEL_RELEASE, row, col, m->px,
-                           m->py, cw, ch, now_ns());
+    ui->grab = tp->id;
+    ctui_wm_term_vt_select(tp->vt, CTUI_WM_TERM_SEL_PRESS, row, col, px, py, cw,
+                           ch, now_ns());
+  } else if (m->action == CTUI_MOUSE_MOTION && ui->grab) {
+    ctui_wm_term_vt_select(tp->vt, CTUI_WM_TERM_SEL_DRAG, row, col, px, py, cw,
+                           ch, now_ns());
+  } else if (m->action == CTUI_MOUSE_RELEASE && ui->grab) {
+    ui->grab = 0;
+    ctui_wm_term_vt_select(tp->vt, CTUI_WM_TERM_SEL_RELEASE, row, col, px, py,
+                           cw, ch, now_ns());
   } else {
-    return 0;
+    return redraw;
   }
   return 1;
 }
@@ -383,29 +790,66 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 static int on_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   TERM_UI *ui = self->widget_data;
   const CTUI_FOCUS_EVENT_DATA *f = ev->event_data;
-  char out[8];
-  size_t n = ctui_wm_term_vt_focus(ui->vt, f->focused, out, sizeof out);
-  send(ui, out, n);
+  ui->focused = f->focused;
+  tell_focus(ui);
   return 0;
 }
 
+/* SIGTERM / SIGHUP: out of the loop the normal way (the programs hung
+ * up on, the socket removed), through a self-pipe */
+static int term_quit_pipe[2] = {-1, -1};
+
+static void on_quit_signal(int sig) {
+  (void)sig;
+  int saved = errno;
+  if (write(term_quit_pipe[1], "q", 1) < 0) {
+    /* nothing to do in a handler */
+  }
+  errno = saved;
+}
+
+static int on_quit(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  (void)ev;
+  ctui_app_quit();
+  return 0;
+}
+
+static void quit_on_signals(TERM_UI *ui) {
+  if (pipe2(term_quit_pipe, O_CLOEXEC | O_NONBLOCK) != 0) {
+    return;
+  }
+  struct sigaction sa = {.sa_handler = on_quit_signal};
+  sigemptyset(&sa.sa_mask);
+  sigaction(SIGTERM, &sa, NULL);
+  sigaction(SIGHUP, &sa, NULL);
+  ctui_io_watch(term_quit_pipe[0], CTUI_IO_READ, &ui->grid_w, on_quit);
+}
+
 static void usage(void) {
-  fputs("usage: ctui-term [-w] [-e PROGRAM [ARGS...]]\n"
-        "  -w  a window on the desktop's ctui-host, else in this terminal\n"
-        "  -e  the program to run (default: $SHELL)\n",
+  fputs("usage: ctui-term [-w] [--listen=PATH] [-e PROGRAM [ARGS...]]\n"
+        "  -w        a window on the desktop's ctui-host, else in this "
+        "terminal\n"
+        "  --listen  the control socket `ctui-wm ctl` talks to (default:\n"
+        "            $XDG_RUNTIME_DIR/ctui-wm/term-PID.sock)\n"
+        "  -e        the first pane's program (default: $SHELL)\n",
         stderr);
 }
 
 int main(int argc, char **argv) {
   TERM_UI *ui = &term_ui;
   int window = 0;
-  char *shell[] = {getenv("SHELL") ? getenv("SHELL") : "/bin/sh", NULL};
-  char **prog = shell;
+  const char *listen_at = NULL;
+  ui->listen_fd = -1;
+  ui->shell[0] = getenv("SHELL") ? getenv("SHELL") : "/bin/sh";
+  ui->prog = ui->shell;
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "-w") == 0) {
       window = 1;
+    } else if (strncmp(argv[i], "--listen=", 9) == 0 && argv[i][9]) {
+      listen_at = argv[i] + 9;
     } else if (strcmp(argv[i], "-e") == 0 && i + 1 < argc) {
-      prog = argv + i + 1;
+      ui->prog = argv + i + 1;
       break;
     } else {
       usage();
@@ -431,43 +875,51 @@ int main(int argc, char **argv) {
     }
     ctui_get_termsize(&rows, &cols);
   }
-
-  uint32_t pal[CTUI_WM_KITTY_COLOURS];
-  int have_pal = ctui_wm_kitty_palette(pal) == 0;
-  CTUI_WM_TERM_VT_HOOKS hooks = {on_reply, on_title, ui};
-  int cw = 0, ch = 0;
-  ctui_cell_px(&cw, &ch);
-  ui->vt = ctui_wm_term_vt_new(rows, cols, TERM_SCROLLBACK,
-                               have_pal ? pal : NULL, &hooks);
   ui->rows = rows;
   ui->cols = cols;
-  ui->found = -1;
-  ui->fd = ui->vt ? ctui_wm_term_pty_spawn(prog, NULL, NULL, rows, cols, cw, ch,
-                                           &ui->pid)
-                  : -1;
-  if (ui->fd < 0) {
+  ui->have_pal = ctui_wm_kitty_palette(ui->pal) == 0;
+  if (term_sock_open(ui, listen_at) != 0) {
+    fprintf(stderr, "ctui-term: no control socket (ctui-wm ctl won't reach "
+                    "it)\n");
+  }
+
+  ctui_wm_term_mux_init(&ui->mux, pane_free);
+  CTUI_WM_TERM_PANE *first = ctui_wm_term_mux_new_tab(&ui->mux, NULL);
+  if (pane_start(ui, first, ui->prog, rows, cols) != 0) {
+    term_sock_close(ui);
+    ctui_wm_term_mux_free(&ui->mux);
     ctui_wm_hostwin_close(ui->hostwin);
     ctui_shutdown();
-    ctui_wm_term_vt_free(ui->vt);
-    fprintf(stderr, "ctui-term: can't start %s\n", prog[0]);
+    fprintf(stderr, "ctui-term: can't start %s\n", ui->prog[0]);
     return 1;
   }
-  ctui_wm_term_vt_resize(ui->vt, rows, cols, cw, ch);
 
+  ui->strip = ctui_wm_tabstrip_make();
+  ui->strip.in_kitty = 1; /* drawn from our own mux: nothing to ask */
+  ui->strip.drawn = 1;
+  ui->strip_rows = ui->strip.rows;
   ui->screen = ctui_screen_create(rows, cols);
-  ui->pane_w = ctui_widget_make(0, 0, 0, 0, ui, pane_render, pane_layout);
-  CTUI_WIDGET *widgets[] = {&ui->pane_w};
-  if (ctui_app_init(&ui->app, widgets, 1, rows, cols) != 0) {
+  ui->strip_w =
+      ctui_widget_make(0, 0, 0, 0, ui, term_strip_render, term_strip_layout);
+  ui->grid_w = ctui_widget_make(0, 0, 0, 0, ui, grid_render, grid_layout);
+  ui->overlay_w = ctui_widget_make(0, 0, 0, 0, ui, term_overlay_render,
+                                   term_overlay_layout);
+  CTUI_WIDGET *widgets[] = {&ui->strip_w, &ui->grid_w, &ui->overlay_w};
+  if (ctui_app_init(&ui->app, widgets, 3, rows, cols) != 0) {
     fprintf(stderr, "ctui-term: can't set up the app\n");
     return 1;
   }
+  ui->running = 1;
   ui->app.quit_on_esc = 0;
-  ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->pane_w, on_key);
-  ctui_event_register("input", CTUI_KEYRELEASE_EVENT, &ui->pane_w, on_key);
-  ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->pane_w, on_mouse);
-  ctui_event_register("input", CTUI_FOCUS_EVENT, &ui->pane_w, on_focus);
-  ui->watch = ctui_io_watch(ui->fd, CTUI_IO_READ, &ui->pane_w, on_pty);
-  ctui_timer_register(TERM_TICK_MS, &ui->pane_w, on_tick);
+  ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->grid_w, on_key);
+  ctui_event_register("input", CTUI_KEYRELEASE_EVENT, &ui->grid_w, on_key);
+  ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->grid_w, on_mouse);
+  ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->strip_w,
+                      term_strip_mouse);
+  ctui_event_register("input", CTUI_FOCUS_EVENT, &ui->grid_w, on_focus);
+  TERM_PANE *tp = first->data;
+  tp->watch = ctui_io_watch(tp->fd, CTUI_IO_READ, &ui->grid_w, on_pty);
+  ctui_timer_register(TERM_TICK_MS, &ui->grid_w, on_tick);
   ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY);
   ctui_mouse_pixels_enable();
   ctui_focus_enable();
@@ -476,18 +928,35 @@ int main(int argc, char **argv) {
   } else {
     ctui_wm_hostwin_attach(ui->hostwin, ui->screen);
   }
+  term_sock_watch(ui);
+  quit_on_signals(ui);
+  term_nodes_open(ui);
   ctui_app_run(&ui->app, ui->screen, 0);
+  term_sock_close(ui);
+  term_nodes_close(ui);
 
-  if (ui->watch) {
-    ctui_io_unwatch(ui->watch);
+  /* every pane's program hung up on, then waited for */
+  pid_t pids[TERM_MAX_PLACES];
+  int np = 0;
+  for (int i = 0; i < ui->mux.tab_count; i++) {
+    CTUI_WM_TERM_PANE *ps[TERM_MAX_PLACES];
+    int n = ctui_wm_term_mux_panes(ui->mux.tabs[i], ps, TERM_MAX_PLACES);
+    for (int j = 0; j < n && j < TERM_MAX_PLACES && np < TERM_MAX_PLACES; j++) {
+      pids[np++] = ((TERM_PANE *)ps[j]->data)->pid;
+    }
   }
-  close(ui->fd);
-  kill(ui->pid, SIGHUP);
-  waitpid(ui->pid, &ui->status, 0);
+  ctui_wm_term_mux_free(&ui->mux);
+  ctui_wm_mux_free(&ui->strip.mux);
+  for (int i = 0; i < np; i++) {
+    int st;
+    if (waitpid(pids[i], &st, 0) == pids[i]) {
+      ui->status = WIFEXITED(st) ? WEXITSTATUS(st) : 0;
+    }
+  }
   ctui_app_free(&ui->app);
   ctui_wm_hostwin_close(ui->hostwin);
   ctui_screen_free(ui->screen);
   ctui_shutdown();
-  ctui_wm_term_vt_free(ui->vt);
-  return WIFEXITED(ui->status) ? WEXITSTATUS(ui->status) : 0;
+  free(ui->title);
+  return ui->status;
 }

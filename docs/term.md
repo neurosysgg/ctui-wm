@@ -5,12 +5,15 @@
 library. The drawing is ctui's: in a window, the desktop's `ctui-host`
 paints the cells on its Vulkan device, so ctui-term opens no GPU context
 of its own. It is the start of the terminal zone without kitty
-(notes/terminal.md), and for now it is one pane in a window of its own.
-It doesn't replace the [terminal zone](terminal.md).
+(notes/terminal.md). It holds tabs of panes, the panes split side by side
+or one above the other, in a window of its own, with the terminal zone's
+tab strip on top (tab groups, a split tab's panes under its header). It
+doesn't replace the [terminal zone](terminal.md) yet.
 
 ```sh
 ctui-term -w                 # a window on the desktop, your $SHELL in it
-ctui-term -w -e htop         # another program
+ctui-term -w -e htop         # another program in the first pane (later
+                             # panes and tabs get $SHELL)
 ctui-term                    # inside the terminal you're in (for tests)
 ```
 
@@ -30,6 +33,15 @@ Everything goes to the program except these:
 | ctrl+shift+f | finds in the screen and its history |
 | shift+PgUp / PgDn | scrolls the history a page |
 | shift+Home / End | the top of the history / back to the bottom |
+| ctrl+shift+t | a new tab, in the focused pane's directory |
+| ctrl+shift+Enter | splits the focused pane: a new one on its right, focused |
+| ctrl+shift+alt+1 / 3 / 4 | splits the focused pane into a preset: halves, 55/27.5 (the new pane a third), quad |
+| ctrl+shift+w | closes the focused pane (its tab, if it's the last) |
+| ctrl+shift+left / right | the tab before / after (wrapping) |
+| ctrl+alt+arrows | focuses the pane that way |
+
+ctrl+shift+alt+2 (stack) doesn't reach ctui-term in a window yet: ctrl
+turns shift+2's `@` into a NUL, which ctui's Wayland keys drop.
 
 Typing or pasting brings the view back to the bottom.
 
@@ -38,8 +50,72 @@ yellow and the one it's on is orange. Enter or Down goes to the next
 match, shift+Enter or Up to the one before, and Esc closes the bar and
 returns to the bottom.
 
+## The tab strip
+
+The top row is the same strip the [terminal zone](terminal.md#the-tab-strip)
+has, drawn from ctui-term's own tabs: a tab per entry (numbered by place,
+titled by its program until the program sets a title), a split tab as a
+header (`▾ Split`, or the layout it was arranged as) with an entry per
+pane, tab groups as headers around their tabs, and `+`.
+
+| click | does |
+|---|---|
+| left on a tab or a pane | goes there |
+| middle on a tab or a pane | closes it |
+| left on `+` | a new tab |
+| the wheel | the tab before / after (wrapping) |
+| left on a header | goes there (a group: its tab used last); there already, folds / unfolds it |
+| middle on a header | closes all of it |
+| right on a tab or a pane | its menu: **Arrange as** (Halves, Stack, Two thirds \| one third, Quarters; from the pane clicked), **Rename...**, **New tab**, **Close tab**, **Group with the tab on the left**, **Leave** its group |
+| right on a split tab's header | **Fold** / **Unfold**, **Rename...**, **Move left** / **right**, **Arrange as**, **Unsplit (panes to tabs)**, **Close its N panes** |
+| right on a group's header | **Fold** / **Unfold**, **Rename...**, **Move left** / **right**, **Ungroup (keep the tabs)**, **Close its tabs** |
+
+The menus take their underlined letters, the arrows and Enter, or the
+mouse. **Rename...** asks on the bottom row: Enter renames, Esc cancels,
+ctrl+u clears.
+
+## Driving it from outside
+
+ctui-term listens on a socket of its own, the way kitty's `listen_on`
+does: `--listen=PATH`, or `$XDG_RUNTIME_DIR/ctui-wm/term-PID.sock` by
+default (private to you; removed when it ends). Every pane gets it in
+`$CTUI_WM_TERM_SOCKET`, and its own id in `$CTUI_WM_TERM_PANE`.
+`ctui-wm ctl` uses it on its own inside a pane, or with
+`--to=term:PATH` from anywhere:
+
+```sh
+ctui-wm ctl layout quad          # the focused pane into quarters
+ctui-wm ctl arrange halves       # the tab rebuilt as halves
+ctui-wm ctl ls                   # the tabs and panes, as JSON
+ctui-wm ctl --to=term:/run/user/1000/ctui-wm/term-4242.sock tab 2
+```
+
+The verbs are the [terminal zone's](terminal.md#ctui-wm-ctl) (`new-tab`,
+`layout NAME`, `arrange NAME`, `group`, `ungroup`, `fold`,
+`move-group left|right`, `unsplit`, `rename-group [NAME]`,
+`rename [NAME]`, `tab N`, `pane N`, `arrange-menu`, `move-pane DIR`),
+plus:
+
+| verb | does |
+|---|---|
+| `ls` | the tabs as the window list sees them: groups, tabs, a split tab's panes, as JSON |
+| `focus left\|right\|up\|down` | the focus to the pane that way |
+| `move-tab left\|right` | the active tab past its neighbour, staying in its groups |
+| `close-pane` | the focused pane closed |
+
+`arrange-menu`, and `rename` / `rename-group` without a name, open
+ctui-term's own menu or prompt. `ctl` exits 0 when it was done, 1 when it
+couldn't be (it says why), 2 for a verb it doesn't know.
+
+With `CTUI_UI_NODES=1` (and a nodes daemon: [nodes](nodes.md)) ctui-term
+also publishes its screen as `ui/` like every app, plus `term/tabs` (what
+`ls` says, kept current) and `term/ctl` (write a verb, read its reply).
+
 ## The mouse
 
+- **Panes**: a click focuses the pane under it (and goes on to it, as
+  below). The focused pane's borders are drawn in the accent. A
+  selection stays in the pane it began in.
 - **Selecting**: drag with the left button. A double click selects a
   word, a triple click a line. A cell counts once the pointer is past
   its middle, as in kitty.

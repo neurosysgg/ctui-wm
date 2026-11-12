@@ -24,6 +24,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 static void usage(FILE *f) {
@@ -118,6 +120,14 @@ static void usage(FILE *f) {
       "                                       pane N | arrange-menu\n"
       "                                              drive a terminal "
       "zone\n"
+      "       ctui-wm ctl [--to=term:SOCKET] ... | ls | focus DIR |\n"
+      "                                       move-pane DIR | move-tab "
+      "left|right |\n"
+      "                                       close-pane\n"
+      "                                              drive a ctui-term "
+      "(found in\n"
+      "                                              $CTUI_WM_TERM_SOCKET "
+      "inside one)\n"
       "       ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...\n"
       "                                              run COMMAND, "
       "notify if it fails\n"
@@ -191,15 +201,69 @@ static int run_outputs(int argc, char **argv) {
   return 0;
 }
 
+/* ctui-term's control socket in a pane's environment (apps/term/termctl.h's
+ * CTUI_WM_TERM_SOCKET_ENV: the apps' headers stay out of here) */
+#define CTL_TERM_SOCKET_ENV "CTUI_WM_TERM_SOCKET"
+
+/* the words sent to a ctui-term's socket as a line, its reply printed
+ * (`ls`'s on stdout, a failure's on stderr): 0 ok, 1 failed, 2 unknown */
+static int ctl_term(const char *path, int argc, char **argv) {
+  struct sockaddr_un a = {.sun_family = AF_UNIX};
+  if (strlen(path) >= sizeof a.sun_path) {
+    fprintf(stderr, "ctui-wm ctl: socket path too long\n");
+    return 2;
+  }
+  memcpy(a.sun_path, path, strlen(path) + 1);
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0 || connect(fd, (struct sockaddr *)&a, sizeof a) != 0) {
+    fprintf(stderr, "ctui-wm ctl: no ctui-term at %s\n", path);
+    if (fd >= 0) {
+      close(fd);
+    }
+    return 1;
+  }
+  CTUI_BUF line = {0};
+  for (int i = 0; i < argc; i++) {
+    ctui_buf_printf(&line, "%s%s", i ? " " : "", argv[i]);
+  }
+  ctui_buf_add(&line, "\n", 1);
+  CTUI_BUF reply = {0};
+  if (write(fd, line.s, line.len) == (ssize_t)line.len) {
+    char buf[4096];
+    ssize_t n;
+    while ((n = read(fd, buf, sizeof buf)) > 0) {
+      ctui_buf_add(&reply, buf, (size_t)n);
+    }
+  }
+  close(fd);
+  free(line.s);
+  const char *r = reply.s ? reply.s : "";
+  int rc = strncmp(r, "ok", 2) == 0        ? 0
+           : strncmp(r, "unknown", 7) == 0 ? 2
+           : *r == '['                     ? 0
+                                           : 1;
+  if (*r == '[') {
+    fputs(r, stdout);
+  } else if (rc) {
+    fprintf(stderr, "ctui-wm ctl: %s", *r ? r : "no answer\n");
+  }
+  free(reply.s);
+  return rc;
+}
+
 /* `ctui-wm ctl ...`: one multiplexer action against a terminal zone's
- * kitty, for keybindings (the supervisor maps them to this) */
+ * kitty, for keybindings (the supervisor maps them to this) -- or against
+ * a ctui-term, over its own socket */
 static int run_ctl(int argc, char **argv) {
   CTUI_WM_KITTY k;
   int have_to = 0, verbosity = E_WRN | E_ERR;
+  const char *term = NULL;
   int i = 0;
   for (; i < argc && argv[i][0] == '-'; i++) {
-    if (strncmp(argv[i], "--to=unix:", 10) == 0 &&
-        strlen(argv[i] + 10) < sizeof k.path) {
+    if (strncmp(argv[i], "--to=term:", 10) == 0 && argv[i][10]) {
+      term = argv[i] + 10;
+    } else if (strncmp(argv[i], "--to=unix:", 10) == 0 &&
+               strlen(argv[i] + 10) < sizeof k.path) {
       memset(&k, 0, sizeof k);
       snprintf(k.path, sizeof k.path, "%s", argv[i] + 10);
       have_to = 1;
@@ -209,6 +273,18 @@ static int run_ctl(int argc, char **argv) {
       usage(stderr);
       return 2;
     }
+  }
+  /* inside a ctui-term (and not told a kitty): its socket */
+  const char *env = getenv(CTL_TERM_SOCKET_ENV);
+  if (!term && !have_to && env && *env) {
+    term = env;
+  }
+  if (term) {
+    if (i >= argc) {
+      usage(stderr);
+      return 2;
+    }
+    return ctl_term(term, argc - i, argv + i);
   }
   if (!have_to && ctui_wm_kitty_from_env(&k) != 0) {
     fprintf(stderr, "ctui-wm ctl: no --to and no $KITTY_LISTEN_ON\n");

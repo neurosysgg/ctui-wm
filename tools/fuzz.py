@@ -76,7 +76,9 @@ from outside, the daemon's lines to ctui's library, the values' grammar
 round-tripped and key names, ctui's ui/ tree driven: input grammars and
 widget writes), host (ctui-host: the supervisor's control messages
 through its surfaces table, fds passed or closed; a zone's link messages
-into the host's end of ctui's src/link/, image calls with memfds).
+into the host's end of ctui's src/link/, image calls with memfds),
+termctl (ctui-term's control verbs, a line at a time against a mux of
+tabs, groups and splits: the model checked after each).
 """
 import argparse
 import concurrent.futures
@@ -808,6 +810,15 @@ def seeds(name):
                         0xd0, 6, 7, 4, 0x53, 2, 8, 5, 0xc1, 7, 9, 6]) +
                  b"<div><p><a href=x>a</a><b>b</b></p><ul><li>1<li>2</ul>"
                  b"</div>"])
+    if name == "termctl":
+        return [b"ls\nnew-tab\nlayout quad\npane 3\nmove-pane top\n"
+                b"focus right\nrename  a b \n",
+                b"group\nfold\nmove-group right\nungroup\ntab 2\n"
+                b"arrange halves\nunsplit\nclose-pane\nls\n",
+                b"layout 55/27.5\narrange quad\nrename-group x\n"
+                b"move-tab left\narrange-menu\nrename\ntab 99\n"
+                b"close-pane\nclose-pane\nclose-pane\nclose-pane\nls\n",
+                b"bogus\n\n   \nlayout\npane -1\nfocus nowhere\n"]
     if name == "nodes":
         # an app's lines (with an ack for the batch's write), a batch; the
         # daemon's lines to an app; types and writes

@@ -341,44 +341,40 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session (handoff from 339): ctui-term's t2, the multiplexer**
-(notes/terminal.md "The shape" and "Steps"). The user tried t1b live
-("works"). Where things stand:
-- ctui-term is one pane: `apps/term/vt.{h,c}` (libghostty's screen as
-  CTUI_CELLs, plus keys, mouse, selection, paste, search),
-  `apps/term/pty.{h,c}`, and `apps/term/ui/main.c` (the app, its own
-  keys, the find bar). libghostty-vt 1.0.0 is in
-  `~/.local/opt/libghostty-vt-1.0.0` and Zig 0.17.1 in
-  `~/.local/opt/zig-x86_64-linux-0.17.1`. The Makefile finds it through
-  `GHOSTTY_VT_DIR` and links it into ctui-term and test-term_test only.
+**Next session (handoff from 340): ctui-term's t2e, as a zone** (all of t2a-t2d committed)
+(notes/terminal.md "Steps", t2). Session 340 built t2a (the model:
+`apps/term/termmux.{h,c}`, a pane tree per tab, mux.c's planners over a
+`CTUI_WM_MUX` view of it, tests/termmux_test.c), t2b (panes in the one
+grid: `apps/term/ui/main.c`, a terminal + pty per pane, box-drawn
+borders, the focused one in the accent, its own chords), t2c (the
+strip: `apps/term/ui/termstrip.c`, tabstrip.c's drawing over the view,
+its clicks and menus, the rename prompt) and t2d (control:
+`apps/term/termctl.c`'s verbs, `ui/termsock.c`'s socket and nodes,
+`ctui-wm ctl --to=term:` / `$CTUI_WM_TERM_SOCKET`). Where things stand:
+- libghostty-vt 1.0.0 is in `~/.local/opt/libghostty-vt-1.0.0` and Zig
+  0.17.1 in `~/.local/opt/zig-x86_64-linux-0.17.1`; the Makefile finds it
+  through `GHOSTTY_VT_DIR` and links it into ctui-term and test-term_test
+  only (test-termmux_test needs none).
 - Checking headless: a scratch sway, `ctui-host --socket=$R/host.sock`,
-  `CTUI_WM_HOST_SOCKET=$R/host.sock ctui-term -w -e ...`, driven with
-  `tools/vkbd` / `tools/vptr`, the clipboard read back with
-  `tools/wlclip_tool paste`, shots with grim. Rows are 20 px under a
-  ~27 px caption at 1920x1080. Rebuild ctui-host too after a ctui pull:
-  it is the one that turns keys into events.
+  `CTUI_WM_HOST_SOCKET=$R/host.sock ctui-term -w`, keys with `tools/vkbd`
+  (keysym names: letters, `space`, `Return`, `shift+apostrophe` for a
+  quote), clicks with `tools/vptr ... click X Y 1 right`, shots with grim
+  (rows 20 px, columns 9 px at 1280x720). Every vkbd run is a focus loss
+  when it exits. The Python pty harness mangles ctui-term's grid (its
+  cursor-forward gap): use the host or the C harness.
 
-t2's pieces, in order:
-1. **The model.** A pane tree per tab (splits with a bias), tabs with
-   groups / folds / names. mux.c's planning (groups' ops, the presets
-   halves / stack / 55-27.5 / quad, arrange, unsplit, move-pane) is
-   reused against that state instead of `ls` + user vars. Pure C under
-   `make test`.
-2. **Panes in the one grid.** A CTUI_WM_TERM_VT and a pty each, laid
-   out by the tree, with borders between them. Focus and keys go to the
-   focused pane, a resize reaches every pty, and each pane has its own
-   selection and find.
-3. **The strip.** widgets/tabstrip.c's drawing over the model: tabs,
-   group and pane headers, clicks. No strip window and no SIGUSR1
-   nudges.
-4. **Control.** A socket of ctui-term's own for `ctui-wm ctl` (`tab N`,
-   `pane N`, `layout`, `arrange`, `group-*`, `move-pane`), the river
-   WM's super+shift+arrow / zone-click, tabs and panes as nodes
-   (node/ui.h).
-5. **As a zone, opt-in.** A second terminal zone on DP-1 next to the
-   kitty one. config.c allows only one terminal zone today (the
-   config.c:988-1060 checks). It needs a `"renderer": "ctui"` terminal,
-   or a separate kind, and the user's call on which.
+What's left of t2, in order:
+1. **t2e, as a zone, opt-in.** A second terminal zone on DP-1 next to the
+   kitty one, with the river WM's super+shift+arrow / zone-click going to
+   its socket. **The user's call (session 340): `"renderer": "ctui"` on
+   the terminal zone**, as the widget zones have it (not a kind of its
+   own). config.c allows only one terminal zone today (the
+   config.c:988-1060 checks): a second one, the ctui-rendered, is
+   allowed while both live side by side.
+2. A ctui fix on the way: ctrl+shift+alt+2 never arrives in a window
+   (ctrl makes `@` a NUL, `ctui_wl_key_event()` drops cp 0); fall back to
+   `xkb_keysym_to_utf32(sym)` (in ../ctui, its tests, pushed, then the
+   submodule bumped; ctui-mus's compat check).
 
 Measure against the kitty zone at the end (memprobe). Open questions for
 the user: which of kitty's own features they use (scrollback search is

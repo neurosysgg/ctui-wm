@@ -1914,6 +1914,71 @@ Estimate: a session each.
 
 ## Session log
 
+Session 340 (2026-11-12): **ctui-term's t2a-t2d: the multiplexer's
+model, panes in the one grid, the strip, control** (notes/terminal.md
+"Steps", t2).
+- No "main loop stuck" in the journal over the last two days.
+- t2a: `apps/term/termmux.{h,c}`, the state (a pane tree per tab, split
+  side by side or stacked with a bias; group paths and the split tab's
+  header as mux.h's). mux.c's planners reused through a `CTUI_WM_MUX`
+  view (every tab "has a strip": the planners only act on those), the
+  plans written back by `_regroup()` / `_move_runs()`. Geometry in cells
+  with one-cell borders, neighbours across a border, leaves swapped,
+  borders grown. Presets as kitty's `layout`; arrange from mux.c's
+  cells, the panes past a preset's cells sharing its last one evenly.
+  tests/termmux_test.c, 68 checks, no libghostty needed. mux.c linked
+  into ctui-term (deps.py KNOWN).
+- t2b: `apps/term/ui/main.c` around the model: a terminal + pty + find
+  bar per pane, the active tab drawn as one grid with box-drawn borders
+  (the focused pane's in the accent), resizes to every pane's pty, focus
+  reports following the focused pane, clicks focusing, a selection
+  staying in its pane, a pane closing when its program ends (the last
+  one ends ctui-term with its status). Chords until t2d's socket:
+  ctrl+shift+t / Enter / w / left / right, ctrl+shift+alt+1/3/4,
+  ctrl+alt+arrows. docs/term.md.
+- Found: ctrl+shift+alt+2 never arrives in a window -- xkb's Control
+  makes shift+2's `@` a NUL and ctui's `ctui_wl_key_event()` drops cp 0.
+  A ctui fix, left for the next session (PLAN.md Next, item 4). The
+  other digits arrive as their shifted characters with ctrl+alt (shift
+  dropped: the character says it).
+- Checked on a headless ctui-host (vkbd, grim): split, quad, focus by
+  direction, 55/27.5 inside a quarter, a new tab and back, a pane
+  closed. The Python pty harness mangles ctui-term's grid (its
+  cursor-forward gap), so the host it is.
+- make check: 123 suites, 6402 checks under ASan / TSan / plain; lint's
+  one new cppcheck finding (an argument filled in the same call) fixed.
+- The user: "great stuff", keep going (they'll look later; nothing
+  committed yet).
+- t2c: the strip (`apps/term/ui/termstrip.c`, `term_ui.h` the state
+  shared with main.c). tabstrip.c's render draws a `CTUI_WM_TABSTRIP`
+  whose `mux` is the view, refilled before each draw; its `hits` drive
+  the zone's clicks against the model. Right-click menus as the zone's
+  (tab, split header, group header) on ctui's popmenu in an overlay
+  widget; "Rename..." a prompt on the bottom row. A pane titled by its
+  program until it sets one. `tools/vptr click ... [left|middle|right]`
+  for the right clicks. Checked headless: grouping, renaming, moving a
+  group, arrange as quarters, new tab, unsplit, folding by a header.
+  Found on the way: "Rename..." and "Move right" shared R (the letter
+  then only moves): "Move ri&ght".
+- make check again green (123 suites, 6402); one clang-tidy widening
+  cast fixed after.
+- t2d: control. `apps/term/termctl.{h,c}` (the zone's verbs plus `ls`,
+  `focus DIR`, `move-tab`, `close-pane`; pure, hooks for a shell and for
+  the screen's menu / prompt), `apps/term/ui/termsock.c` (the socket,
+  `--listen=PATH` or `$XDG_RUNTIME_DIR/ctui-wm/term-PID.sock`, in every
+  pane's `$CTUI_WM_TERM_SOCKET`; with `$CTUI_UI_NODES`, ui/ plus
+  term/tabs and term/ctl). `ctui-wm ctl --to=term:PATH`, or on its own
+  inside a pane. SIGTERM / SIGHUP now leave ctui-term's loop the normal
+  way (the socket removed, the shells hung up on). termmux_test 68 -> 83
+  checks; tools/fuzz/termctl.c, 5 minutes clean -- its empty "crash" is
+  libFuzzer's fork driver crashing at its own end
+  (`secondsSinceProcessStartUp`), as host's is. Checked by hand: ctl
+  through the socket and term/ctl through `uinodes`.
+- make check green (123 suites, 6417); the analyzer's one new finding (a
+  second getenv() it couldn't tie to the first) fixed after.
+- The user's call for t2e: `"renderer": "ctui"` on the terminal zone
+  (option 1, not a kind of its own). t2a-t2d committed; t2e next session.
+
 Session 339 (2026-11-12): **session 338 committed (8cfca2a, make check
 green: 121 suites, 6265); the terminal study** (notes/terminal.md).
 - libghostty-vt 1.0.0 checked from primary sources: ghostty main

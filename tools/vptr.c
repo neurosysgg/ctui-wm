@@ -2,8 +2,9 @@
  * testing what needs a real pointer (drag and drop, a click at a spot):
  * `vptr W H x1 y1 x2 y2 [steps] [ms]` moves to (x1,y1) (W x H: the output's
  * extents), presses, moves to (x2,y2) in steps ms apart, releases. The
- * same spot twice is a click; `vptr W H click x y [n]` is n clicks there
- * (2: a double click), without the drag's pauses; `vptr W H move x y
+ * same spot twice is a click; `vptr W H click x y [n] [left|middle|right]`
+ * is n clicks there (2: a double click) with that button (left by
+ * default), without the drag's pauses; `vptr W H move x y
  * [ms]` only moves there (a hover) and stays ms (default 1000) before
  * it goes, for a screenshot meanwhile (`grim -c` draws the cursor). Needs
  * zwlr_virtual_pointer_v1 (sway, river, most wlroots compositors). */
@@ -49,7 +50,7 @@ int main(int argc, char **argv) {
   int click = hover || (argc > 3 && !strcmp(argv[3], "click"));
   if (argc < (click ? 6 : 7)) {
     fprintf(stderr, "usage: vptr W H x1 y1 x2 y2 [steps] [ms]\n"
-                    "       vptr W H click x y [n]\n"
+                    "       vptr W H click x y [n] [left|middle|right]\n"
                     "       vptr W H move x y [ms]\n");
     return 2;
   }
@@ -58,6 +59,10 @@ int main(int argc, char **argv) {
   int x2 = click ? x1 : atoi(argv[5]), y2 = click ? y1 : atoi(argv[6]);
   int clicks = click && !hover ? (argc > 6 ? atoi(argv[6]) : 1) : 0;
   int hold = hover ? (argc > 6 ? atoi(argv[6]) : 1000) : 0;
+  const char *which = click && !hover && argc > 7 ? argv[7] : "left";
+  unsigned button = !strcmp(which, "right")    ? BTN_RIGHT
+                    : !strcmp(which, "middle") ? BTN_MIDDLE
+                                               : BTN_LEFT;
   int steps = argc > 7 ? atoi(argv[7]) : 20, ms = argc > 8 ? atoi(argv[8]) : 30;
   struct wl_display *d = wl_display_connect(NULL);
   if (!d) {
@@ -90,12 +95,12 @@ int main(int argc, char **argv) {
     for (int i = 0; i < clicks; i++) {
       if (i)
         nap(100);
-      zwlr_virtual_pointer_v1_button(p, now(), BTN_LEFT,
+      zwlr_virtual_pointer_v1_button(p, now(), button,
                                      WL_POINTER_BUTTON_STATE_PRESSED);
       zwlr_virtual_pointer_v1_frame(p);
       wl_display_roundtrip(d);
       nap(30);
-      zwlr_virtual_pointer_v1_button(p, now(), BTN_LEFT,
+      zwlr_virtual_pointer_v1_button(p, now(), button,
                                      WL_POINTER_BUTTON_STATE_RELEASED);
       zwlr_virtual_pointer_v1_frame(p);
       wl_display_roundtrip(d);

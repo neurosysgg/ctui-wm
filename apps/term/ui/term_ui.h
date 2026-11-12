@@ -1,0 +1,127 @@
+#ifndef CTUI_WM_TERM_UI_H
+#define CTUI_WM_TERM_UI_H
+
+/* ctui-term's screen: the state main.c and termstrip.c share */
+
+#include "app/hostwin.h"
+#include "base/kittyconf.h"
+#include "ctui.h"
+#include "node/ui.h"
+#include "termctl.h"
+#include "termmux.h"
+#include "vt.h"
+#include "widgets/popmenu.h"
+#include "widgets/tabstrip.h"
+
+#include <sys/types.h>
+
+#define TERM_SCROLLBACK 10000
+#define TERM_PASTE_MS 500
+#define TERM_TICK_MS 100
+#define TERM_MAX_PLACES 128
+#define TERM_MAX_REAP 64
+/* the borders: the focused pane's in the look's accent, the rest grey */
+#define TERM_ACCENT 0x8058c8
+#define TERM_BORDER 0x585858
+
+typedef struct TERM_UI TERM_UI;
+
+/* a pane's terminal: the mux's CTUI_WM_TERM_PANE.data */
+typedef struct {
+  TERM_UI *ui;
+  int id; /* the mux's pane id */
+  CTUI_WM_TERM_VT *vt;
+  CTUI_IO_WATCH *watch;
+  int fd;
+  pid_t pid;
+  int rows, cols;
+  /* the find bar: open, its needle, where it is */
+  int finding;
+  char needle[256];
+  int found; /* the search's answer: -1 none */
+  size_t index, total;
+} TERM_PANE;
+
+struct TERM_UI {
+  CTUI_APP app;
+  CTUI_SCREEN *screen;
+  CTUI_WIDGET strip_w; /* the top strip_rows: termstrip.c */
+  CTUI_WIDGET grid_w;
+  CTUI_WM_TABSTRIP strip;
+  int strip_rows;
+  CTUI_WM_HOSTWIN *hostwin;
+  CTUI_WM_TERM_MUX mux;
+  char **prog;    /* the first pane's program; later ones get the shell */
+  char *shell[2]; /* $SHELL */
+  uint32_t pal[CTUI_WM_KITTY_COLOURS];
+  int have_pal;
+  int rows, cols;
+  int status;          /* the last program's exit, for ours */
+  int grab;            /* the pane a left press went to (a selection), 0 */
+  int focused;         /* the window has the keyboard */
+  int told;            /* the pane last told it has the focus, 0 */
+  const char *pointer; /* the shape last asked for */
+  char *title;         /* the window's, last set */
+  int over_strip;      /* the pointer is over the strip */
+  int running;         /* ctui_app_init() done: panes get watched */
+  /* the strip's right-click menu (termstrip.c), drawn over everything by
+   * overlay_w, and what it's for */
+  CTUI_WIDGET overlay_w;
+  CTUI_POPMENU menu;
+  CTUI_POPMENU_ITEM items[16], arrange[4];
+  char labels[2][96];
+  int menu_tab, menu_group;
+  /* the control socket (termsock.c): `ctui-wm ctl`'s verbs */
+  int listen_fd;
+  CTUI_IO_WATCH *listen_watch;
+  char *sock_path;
+  /* ui/ and term/ as control nodes ($CTUI_UI_NODES; termsock.c) */
+  CTUI_UI *uinodes;
+  CTUI_NODE *n_tabs;
+  /* the rename prompt on the last row: 0 none, else what it renames */
+  int renaming, rename_id;
+  char rename[128];
+  /* programs hung up on and not gone yet: the tick reaps them */
+  pid_t reap[TERM_MAX_REAP];
+  int reaps;
+};
+
+/* after a change to the mux: sizes, the title, the focus reports; quits
+ * when the last tab went */
+void term_ui_changed(TERM_UI *ui);
+/* a pane the mux just made: a shell in it, or it goes again. 0/-1 */
+int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *p);
+/* the pointer's shape (a CSS cursor name), asked for when it changes */
+void term_ui_pointer(TERM_UI *ui, const char *shape);
+
+/* the tab strip (termstrip.c): its widget's render and layout, and the
+ * mouse over it (1 when something changed) */
+void term_strip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void term_strip_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+int term_strip_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+/* the menu and the rename prompt: their keys first (1 when taken), the
+ * overlay widget (full size, last) drawing them */
+int term_strip_key(TERM_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *k);
+int term_strip_modal(const TERM_UI *ui);
+void term_overlay_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void term_overlay_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+/* "arrange-menu", "rename", "rename-group" asked for by a verb: the
+ * active tab's menu of presets, the prompt. 0/-1 */
+int term_strip_ask(TERM_UI *ui, const char *what);
+
+/* the control socket (termsock.c): listening at path (made unique and
+ * private under $XDG_RUNTIME_DIR/ctui-wm/ when NULL; 0/-1), its clients
+ * taken once ctui_app_init() ran (term_sock_watch()); closed and removed
+ * at the end */
+int term_sock_open(TERM_UI *ui, const char *path);
+void term_sock_watch(TERM_UI *ui);
+void term_sock_close(TERM_UI *ui);
+/* the nodes, when $CTUI_UI_NODES asks for them: ui/ (node/ui.h),
+ * term/tabs (`ls`'s JSON, kept current) and term/ctl (a verb written, its
+ * reply read back); after ctui_app_init(). term_nodes_update() after a
+ * change, term_nodes_close() before ctui_app_free() */
+void term_nodes_open(TERM_UI *ui);
+void term_nodes_update(TERM_UI *ui);
+void term_nodes_close(TERM_UI *ui);
+
+#endif

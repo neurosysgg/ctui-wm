@@ -103,6 +103,10 @@ KNOWN = {
         'pwgraph.c (linked in: APP_EXTRA_audio)',
     ('apps/settings/ui', 'plugins/river'):
         'the same: its pages name the WM\'s actions and keys (rules.h)',
+    ('apps/term', 'src'):
+        'ctui-term\'s multiplexer (termmux.c) plans groups, moves and '
+        'presets with mux.c\'s planners over a view of its own state '
+        '(mux.c linked in: APP_EXTRA_term; its kitty half gc\'d)',
 }
 
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
