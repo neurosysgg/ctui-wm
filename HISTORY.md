@@ -1914,6 +1914,38 @@ Estimate: a session each.
 
 ## Session log
 
+Session 338 (2026-11-11): **z8 step 1, ctui-host draws app windows**
+(notes/kittyless.md "z8 step 1").
+- No "main loop stuck" in the journal.
+- base/hostmsg: a `window NAME` op (an xdg toplevel, its link's socket
+  passed as a surface's), `title` / `app-id` keys; a window only by an
+  `app/...` name, a surface never by one. hostctl makes it as a surface;
+  ctui-host's surf_make() opens ctui_wl_window() on its one connection
+  instead of a layer, surf_set() takes only the title (the app's own,
+  over the link's app messages).
+- The app's end: `src/app/hostwin.{h,c}` (connect, socketpair, the
+  message, stdout to /dev/null, ctui_link_open(); no Vulkan, in every
+  app's library; `$CTUI_WM_HOST_SOCKET` overrides the socket). ctui-top
+  `-w` tries it first, a device of its own as the fallback. The first
+  close segfaulted: ctui_link_close() hands the screen its sink back, so
+  it goes before ctui_screen_free().
+- Checked headless (sway 1920 x 1080): drawn, closed by the compositor
+  -> the app exits 0; the fallback without a host too. Measured: the app
+  23 MB dirty + the host +65 MB / +50 MiB VRAM, against 114 MB / 59 MiB
+  with a device of its own: ~26 MB and ~9 MiB an app (the host's +65:
+  30 MB host-visible staging, 17 anon, 16 heap -- content, not device).
+- tests/hostwin_test.c (17: the message, the names, hostctl, the app
+  against a forked fake host over a real link); a window seed for the
+  host fuzz target, 3 min clean. docs/top.md `-w`, docs/config.md.
+- Gates: make check (SAN, TSAN, plain: 121 suites, 6265; lint after
+  `make format`).
+- Installed live; ctui-host restarted (pkill -x), its zones back.
+- z8 step 2, kitty under zink (notes/kittyless.md "z8 step 2"): zink
+  falls back to llvmpipe unless nvidia's EGL vendor file is listed too
+  (its Vulkan ICD is libGLX_nvidia); then kitty costs 153 vs 116 MB dirty
+  and +180 vs +104 MiB VRAM, the same CPU (sway's 2.5 -> 1.0 %). The
+  leak's feed isn't measurable headless (nvkms, the real display's path).
+
 Session 337 (2026-11-11): **ctui-host the default renderer; what porting
 an app costs, ctui-top `-w`** (notes/kittyless.md "The default renderer",
 "z8 study").

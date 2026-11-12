@@ -14,6 +14,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "app/hostwin.h"
+
 #ifdef TOP_HOST
 #include "base/kittyconf.h"
 #include "vk/host.h"
@@ -26,14 +28,15 @@ static long long mono_ms(void) {
 }
 
 static void usage(FILE *f) {
-  fprintf(
-      f, "usage: ctui-top [-w] [--config=PATH] [--every=MS] [--root=DIR]\n"
-         "       ctui-top dump [--root=DIR] [--every=MS] [--procs=N]\n"
-         "A resource monitor: CPU, memory, disks, network, processes.\n"
-         "--every: the tick (the config's \"top\": {\"every_ms\"}, else "
-         "2000);\n--root: read /proc and /sys under DIR (a fixture); dump: "
-         "one tick as text.\n-w, --window: a window of its own, painted on the "
-         "GPU (ctui's vk/host.h), not the terminal.\n");
+  fprintf(f,
+          "usage: ctui-top [-w] [--config=PATH] [--every=MS] [--root=DIR]\n"
+          "       ctui-top dump [--root=DIR] [--every=MS] [--procs=N]\n"
+          "A resource monitor: CPU, memory, disks, network, processes.\n"
+          "--every: the tick (the config's \"top\": {\"every_ms\"}, else "
+          "2000);\n--root: read /proc and /sys under DIR (a fixture); dump: "
+          "one tick as text.\n-w, --window: a window, not the terminal: drawn "
+          "by the desktop's ctui-host, else on a GPU device of its own (ctui's "
+          "vk/host.h).\n");
 }
 
 const char *ctui_wm_top_user(unsigned uid, void *ctx) {
@@ -397,16 +400,26 @@ int main(int argc, char **argv) {
                                                 : ui->every_ms;
 
   int rows, cols;
+  CTUI_WM_HOSTWIN *hostwin = NULL;
+  char why[256] = "";
 #ifdef TOP_HOST
   CTUI_HOST *host = NULL;
 #endif
   if (window) {
-#ifdef TOP_HOST
     /* no terminal: the window is the input and the screen, kitty's image
-     * calls (the look's graphs) go to the GPU through the host's sink,
-     * which takes them at exactly the kitty tier */
+     * calls (the look's graphs) go to the GPU at exactly the kitty tier.
+     * The desktop's ctui-host first (no device of our own), the theme
+     * its */
     ctui_log_init(E_WRN | E_ERR);
-    char why[256];
+    hostwin = ctui_wm_hostwin_open("System Monitor", "ctui-top", 1280, 800,
+                                   &rows, &cols, why, sizeof why);
+    if (hostwin) {
+      ui->sh.window = 1;
+    }
+  }
+  if (window && !hostwin) {
+#ifdef TOP_HOST
+    ctui_logf(E_INF, "[CTUI_WM:TOP] - %s: a device of its own\n", why);
     host = ctui_host_open("System Monitor", "ctui-top", 1280, 800, &rows, &cols,
                           why, sizeof why);
     if (!host) {
@@ -422,11 +435,13 @@ int main(int argc, char **argv) {
       ctui_host_set_default(host, pal[CTUI_WM_KITTY_FG], pal[CTUI_WM_KITTY_BG]);
     }
 #else
-    fprintf(stderr, "ctui-top was built without the window (-w): Vulkan, "
-                    "glslc or xxd were missing\n");
+    fprintf(stderr,
+            "ctui-top: no window: %s (and built without one of its own: "
+            "Vulkan, glslc or xxd were missing)\n",
+            why);
     return 2;
 #endif
-  } else {
+  } else if (!window) {
     CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
     if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
       fprintf(stderr, "ctui-top: can't set up the terminal\n");
@@ -466,6 +481,7 @@ int main(int argc, char **argv) {
                             &ui->big_w,   &ui->status_w, &ui->menu_w,
                             &ui->dlg_w};
   if (ctui_app_init(&ui->app, widgets, 7, rows, cols) != 0) {
+    ctui_wm_hostwin_close(hostwin);
 #ifdef TOP_HOST
     ctui_host_close(host);
 #endif
@@ -489,6 +505,9 @@ int main(int argc, char **argv) {
   ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY);
   ctui_mouse_pixels_enable();
 
+  if (hostwin) {
+    ctui_wm_hostwin_attach(hostwin, screen);
+  }
 #ifdef TOP_HOST
   if (host) {
     ctui_host_attach(host, screen);
@@ -502,6 +521,8 @@ int main(int argc, char **argv) {
   ctui_wm_top_big_close(ui);
   ctui_wm_top_boxes_free(ui);
   ctui_app_free(&ui->app);
+  /* the link gives the screen its sink back: before it's freed */
+  ctui_wm_hostwin_close(hostwin);
   ctui_screen_free(screen);
 #ifdef TOP_HOST
   ctui_host_close(host);

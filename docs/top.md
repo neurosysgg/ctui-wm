@@ -142,6 +142,12 @@ A click on a column's header sorts by it (again: the other way).
   check against `ps`, `free` or btop.
 - `--config=PATH`: another ctui-wm config (its `"top"`, `"apps"` and
   `"look"`).
+- `-w`, `--window`: a window instead of the terminal. On the shell it's
+  drawn by `ctui-host` (the panel host, [config](config.md#renderer-ctui-or-kitty)):
+  no GPU device of its own, the theme's colours its zones'. Without a
+  running `ctui-host` it opens a device of its own (~90 MB more and
+  ~60 MiB of VRAM on nvidia). Closing the window quits; so does the host
+  restarting.
 
 ## Config
 

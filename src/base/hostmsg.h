@@ -16,12 +16,19 @@
  *   set      NAME's settings changed (a move, a focus flip): only the
  *            lines given, on top of what it has
  *   close    NAME's surface gone (its zone stopped)
+ *   window   an app's window (notes/kittyless.md z8): an xdg toplevel
+ *            for NAME, drawn as a surface's is, its link's socket passed
+ *            as surface's; sent by the app itself (app/hostwin.h), NAME
+ *            "app/..." -- the only names a window takes, and ones a
+ *            surface never does. A "set" of it takes "title" (the app's
+ *            own, over its link); the layer keys mean nothing to it
  * The keys are kitten panel's (output-name, focus-policy, layer, edge,
  * lines / columns in px, margin-*, override-exclusive-zone,
  * exclusive-zone), "namespace", the layer surface's (an os-panel's
  * --os-window-class), and "padding=T,R,B,L": the inset round the cells
  * in logical px (kitty's window padding, which a kitty zone sets
- * itself), "opacity=F": the default background's, 0 to 1 as kitty's
+ * itself), "title" and "app-id" (a window's: xdg's; no newline in
+ * them), "opacity=F": the default background's, 0 to 1 as kitty's
  * background_opacity (up to 3 decimals; 1, opaque, until said). An
  * unknown key, a value out of range or a line past CTUI_WM_HOSTMSG_MAX
  * refuses the whole message. The host never answers: a surface it can't
@@ -35,7 +42,11 @@ typedef enum {
   CTUI_WM_HOSTMSG_SURFACE,
   CTUI_WM_HOSTMSG_SET,
   CTUI_WM_HOSTMSG_CLOSE,
+  CTUI_WM_HOSTMSG_WINDOW,
 } CTUI_WM_HOSTMSG_OP;
+
+/* a window's names start with this; a surface's never do */
+#define CTUI_WM_HOSTMSG_APP "app/"
 
 /* a surface's settings, as kitten panel's */
 typedef struct {
@@ -51,6 +62,8 @@ typedef struct {
   int excl;                       /* exclusive-zone (-1 unless said) */
   int pad[4]; /* padding: top, right, bottom, left, logical px */
   int alpha;  /* opacity as 0 .. 255 (255 opaque) */
+  int window; /* a "window" op's: an xdg toplevel, not a layer */
+  char title[256], app_id[128]; /* a window's ("" not said) */
 } CTUI_WM_HOSTSET;
 
 /* the settings as a layer surface takes them (src/wl/layer.h's values) */

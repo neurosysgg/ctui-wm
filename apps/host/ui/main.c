@@ -7,7 +7,10 @@
  * (base/hostmsg.h, apps/host/hostctl.h); what the built-in font lacks
  * comes from fontconfig + freetype (the lock's raster.c, kitty.conf's
  * family first); the 16 colours from kitty's theme, the padding from the
- * zone's config, as a kitty would draw them.
+ * zone's config, as a kitty would draw them. An app may ask for a
+ * window of its own the same way (z8: "window app/..."), its frames over
+ * the link as a zone's: an xdg toplevel beside the layers, on the same
+ * device, so the app keeps none (app/hostwin.h).
  *
  *   ctui-host --socket=PATH [-v]
  *
@@ -63,6 +66,8 @@ typedef struct {
   CTUI_VK_WIN *win;
   CTUI_LINK_HOST *link;
   int pad[4]; /* the inset asked, logical px */
+  int window; /* an app's xdg toplevel, not a layer */
+  char title[256];
   WATCH watch;
   int dead; /* gone: closed after the loop's round */
   /* nothing presented until its app's first frame came (drawn) or
@@ -299,7 +304,18 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
   CTUI_WL_LAYER l;
   layer_of(h, s, &l);
   int rows = 0, cols = 0;
-  sf->wl = ctui_wl_layer(h->dpy, &l, err, sizeof err);
+  sf->window = s->window;
+  if (s->window) {
+    /* its size as a free panel's would be (px, or cells of the last cell
+     * learned and the padding), 1024 x 640 when not said */
+    snprintf(sf->title, sizeof sf->title, "%s", s->title);
+    sf->wl = ctui_wl_window(h->dpy, s->title[0] ? s->title : name,
+                            s->app_id[0] ? s->app_id : "ctui-wm",
+                            l.w > 0 ? l.w : 1024, l.h > 0 ? l.h : 640, err,
+                            sizeof err);
+  } else {
+    sf->wl = ctui_wl_layer(h->dpy, &l, err, sizeof err);
+  }
   if (sf->wl) {
     ctui_wl_set_user(sf->wl, sf);
     sf->win = ctui_vk_win_new(h->gpu, sf->wl, &rows, &cols, err, sizeof err);
@@ -319,7 +335,8 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
       snprintf(err, sizeof err, "no painter at its padding");
       ctui_vk_win_free(sf->win);
       sf->win = NULL;
-    } else if (cell_learn(h, sf) && (s->columns_cells || s->lines_cells)) {
+    } else if (cell_learn(h, sf) && !s->window &&
+               (s->columns_cells || s->lines_cells)) {
       /* asked at a guessed cell: again at the real one */
       layer_of(h, s, &l);
       ctui_wl_layer_set(sf->wl, &l);
@@ -350,15 +367,24 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
   sf->watch =
       (WATCH){.kind = W_LINK, .fd = ctui_link_host_fd(sf->link), .p = sf};
   watch_add(h, &sf->watch);
-  ctui_logf(
-      E_INF, "[CTUI_WM:HOST] - %s: a surface on %s, %dx%d cells @ tick %d\n",
-      name, s->output[0] ? s->output : "?", cols, rows, ctui_tick_advance());
+  ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: a %s on %s, %dx%d cells @ tick %d\n",
+            name, s->window ? "window" : "surface",
+            s->output[0] ? s->output : "?", cols, rows, ctui_tick_advance());
   return sf;
 }
 
 static int surf_set(void *ctx, void *p, const CTUI_WM_HOSTSET *s) {
   (void)ctx;
   SURF *sf = p;
+  if (sf->window) {
+    /* a window takes only its title (the app's own); the compositor
+     * places and sizes it */
+    if (strcmp(sf->title, s->title) != 0) {
+      snprintf(sf->title, sizeof sf->title, "%s", s->title);
+      ctui_wl_title(sf->wl, sf->title);
+    }
+    return 0;
+  }
   if (strcmp(sf->output, s->output) != 0 || strcmp(sf->ns, s->ns) != 0) {
     /* a layer surface can't change those: the zone starts again */
     ctui_logf(E_INF,

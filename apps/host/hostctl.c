@@ -71,12 +71,14 @@ int ctui_wm_hostctl_msg(CTUI_WM_HOSTCTL *c, const char *msg, size_t n, int fd) {
     s = c->v[i].set;
     ctui_wm_hostmsg_parse(msg, n, &op, name, &s, err, sizeof err);
   }
-  if (op != CTUI_WM_HOSTMSG_SURFACE && fd >= 0) {
+  int make = op == CTUI_WM_HOSTMSG_SURFACE || op == CTUI_WM_HOSTMSG_WINDOW;
+  if (!make && fd >= 0) {
     close(fd);
     fd = -1;
   }
   switch (op) {
   case CTUI_WM_HOSTMSG_SURFACE:
+  case CTUI_WM_HOSTMSG_WINDOW:
     if (fd < 0) {
       ctui_logf(E_WRN, "[CTUI_WM:HOST] - %s: a surface without its link\n",
                 name);

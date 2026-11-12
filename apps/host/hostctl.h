@@ -29,8 +29,9 @@ void ctui_wm_hostctl_free(CTUI_WM_HOSTCTL *c);
 
 /* one control message (n bytes) and the fd it carried (-1: none; ours
  * from here: passed on or closed): "surface" makes NAME's (closing one it
- * had), "set" applies its lines, "close" closes it. 0, or -1 for a
- * message refused (logged; fd closed) */
+ * had), "window" an app's (its settings' window set: make's to tell), "set"
+ * applies its lines, "close" closes it. 0, or -1 for a message refused (logged;
+ * fd closed) */
 int ctui_wm_hostctl_msg(CTUI_WM_HOSTCTL *c, const char *msg, size_t n, int fd);
 
 /* surf ended on its own (its zone went, the compositor closed it): the

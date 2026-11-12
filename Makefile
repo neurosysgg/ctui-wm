@@ -225,7 +225,7 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
 APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/webview/*.c src/markup/*.c src/web/*.c) src/base/jsonedit.c src/base/fileread.c src/base/md5.c src/base/sha2.c \
-	src/base/charset.c src/base/plugin.c \
+	src/base/charset.c src/base/plugin.c src/base/hostmsg.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
 	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c \
 	src/widgets/lookicons.c \
@@ -282,8 +282,9 @@ APP_EXTRA_qobuz = $(NET_CLIENT_SRC)
 APP_CFLAGS_qobuz = $(NET_CFLAGS)
 APP_LIBS_qobuz = $(NET_LIBS) -lpthread
 # ctui-top: the machine's numbers, src/sys/ (the sysmon widget's too);
-# with ctui-host's tools, `-w` too: a window of its own on ctui's painter
-# (vk/host.h, the objects ctui-host links)
+# `-w` a window on the desktop's ctui-host (app/hostwin.h), else, with
+# ctui-host's tools, one of its own on ctui's painter (vk/host.h, the
+# objects ctui-host links)
 APP_EXTRA_top = $(wildcard src/sys/*.c)
 ifeq ($(HAVE_HOST),1)
 APP_EXTRA_top += $(HOST_GEN_C) src/base/kittyconf.c
@@ -371,7 +372,7 @@ HOST_GEN = $(B)/host-gen
 HOST_SPV = $(HOST_GEN)/vk/shaders/cells.spv.h \
 	$(HOST_GEN)/vk/shaders/cells_direct.spv.h
 HOST_FONT = $(HOST_GEN)/vk/fonts/JetBrainsMono-Regular.ttf.h
-APP_EXTRA_host = src/base/hostmsg.c src/base/kittyconf.c plugins/lock/raster.c \
+APP_EXTRA_host = src/base/kittyconf.c plugins/lock/raster.c \
 	$(HOST_GEN_C)
 APP_OBJ_host = $(HOST_OBJ)
 APP_CFLAGS_host = -Iplugins/lock $(shell pkg-config --cflags $(HOST_PKGS))

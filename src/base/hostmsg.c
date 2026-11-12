@@ -154,6 +154,12 @@ static int apply(CTUI_WM_HOSTSET *s, const char *key, const char *v) {
   if (strcmp(key, "opacity") == 0) {
     return opacity(v, &s->alpha);
   }
+  if (strcmp(key, "title") == 0) {
+    return copy_to(s->title, sizeof s->title, v);
+  }
+  if (strcmp(key, "app-id") == 0) {
+    return copy_to(s->app_id, sizeof s->app_id, v);
+  }
   return -1;
 }
 
@@ -176,15 +182,25 @@ int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
     *next++ = '\0';
   }
   char *sp = strchr(line, ' ');
-  static const char *const ops[] = {"surface", "set", "close"};
+  static const char *const ops[] = {"surface", "set", "close", "window"};
   int o = -1;
   if (sp) {
     *sp = '\0';
-    o = word_of(line, ops, 3);
+    o = word_of(line, ops, 4);
   }
   if (o < 0 || !sp[1] || strchr(sp + 1, ' ') ||
       copy_to(name, CTUI_WM_HOSTMSG_NAME, sp + 1) != 0) {
-    snprintf(err, cap, "not \"surface|set|close SCREEN/ZONE\"");
+    snprintf(err, cap, "not \"surface|set|close|window NAME\"");
+    return -1;
+  }
+  /* an app's window never takes a zone's surface's name, nor the other
+   * way round */
+  int app =
+      strncmp(name, CTUI_WM_HOSTMSG_APP, strlen(CTUI_WM_HOSTMSG_APP)) == 0;
+  if ((o == CTUI_WM_HOSTMSG_WINDOW && !app) ||
+      (o == CTUI_WM_HOSTMSG_SURFACE && app)) {
+    snprintf(err, cap, "a %s named \"%.40s\"",
+             o == CTUI_WM_HOSTMSG_WINDOW ? "window" : "surface", name);
     return -1;
   }
   CTUI_WM_HOSTSET t = *s;
@@ -203,6 +219,9 @@ int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
       snprintf(err, cap, "the setting \"%.40s\" refused", line);
       return -1;
     }
+  }
+  if (o == CTUI_WM_HOSTMSG_WINDOW) {
+    t.window = 1;
   }
   *op = (CTUI_WM_HOSTMSG_OP)o;
   *s = t;

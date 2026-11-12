@@ -508,6 +508,11 @@ def seeds(name):
                 b"close T-1/bar",
                 b"\x00" + odd(free) + b"\0" + odd(ctl) + b"\0close T-1/w",
                 b"\x00surface T-1/x\0set T-1/none\nlayer=top",
+                # an app's window (z8): made, its title set, a surface by
+                # its name refused
+                b"\x00" + odd(b"window app/7.1\ntitle=Top\napp-id=ctui-top\n"
+                              b"columns=800px\nlines=600px") +
+                b"\0set app/7.1\ntitle=Top 2\0surface app/7.1\0close app/7.1",
                 b"\x01" + hello + default + frame + whole,
                 b"\x01" + hello + cluster + display + bytes(16),
                 b"\x01" + hello + rgba + place + bytes(16)]

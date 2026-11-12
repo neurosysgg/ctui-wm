@@ -759,6 +759,84 @@ submodule bump here.
     host change, not an app change. The user's call (session 337): the
     host draws app windows first, then (optionally) kitty under zink
     measured, then a study of a terminal of our own (PLAN.md's Next).
+- **z8 step 1: the host draws app windows (session 338).** An app asks
+  ctui-host for a window itself: `window app/PID.N` on the host's
+  control socket (base/hostmsg.h; `title`, `app-id`, `columns` / `lines`
+  in px), its link's socket passed with it, as the supervisor's
+  `surface` is. The host makes an xdg toplevel instead of a layer
+  (ctui_wl_window() on its one connection) and draws it as a zone's
+  surface: the same painter, palette, fallback font and pointer shapes;
+  a `set` of it takes only `title` (the app's, over the link's app
+  messages, as a popup's own settings come). Names keep the two apart:
+  a window only `app/...`, a surface never. The app's end is
+  `src/app/hostwin.{h,c}` (~150 lines: connect, socketpair, the
+  message, stdout to /dev/null, ctui_link_open()); it needs no Vulkan,
+  so it's in every app's library. ctui-top `-w` tries it first and
+  falls back to a device of its own (vk/host.h) when no host answers.
+  The compositor's close ends the link, so the app's loop ends; the
+  host restarting does the same. Checked headless (sway, 1920 x 1080,
+  the window tiled full screen): drawn as `-w` alone draws it, closed
+  cleanly (the first try crashed: ctui_link_close() gives the screen its
+  sink back, so it goes before ctui_screen_free() -- hostwin.h says so).
+  Tests: tests/hostwin_test.c (the message, the names, hostctl, the app
+  against a forked fake host over a real link); the host fuzz target
+  has a window seed.
+  - **What it saves** (same setup, Private_Dirty / VRAM from
+    nvidia-smi):
+
+    | | app | host | VRAM |
+    |---|---|---|---|
+    | host alone, no surfaces | -- | 29 MB | 9 MiB |
+    | `-w` on the host | 23 MB | 94 MB (+65) | 59 MiB (+50) |
+    | `-w`, a device of its own | 114 MB | -- | 59 MiB |
+
+    So a window on the host costs ~23 + 65 = 88 MB against 114 MB, and
+    the same VRAM bar the device's ~9 MiB: ~26 MB dirty and ~9 MiB an
+    app. Less than the study hoped ("the app plus a swapchain"): most of
+    a window's cost is its content, not the device. The host's +65 MB:
+    +30 MB `/dev/nvidiactl` (host-visible memory: the staging buffers,
+    vk.c's stage_room(), grown to 1.5 x the largest upload and kept --
+    ctui-top re-uploads its 35 graphs every tick, so they're used),
+    +17 MB anonymous, +16 MB heap. Shrinking what a big window's images
+    hold (staging, the arena, the CPU copies) is ctui vk work and would
+    help both paths; not taken here.
+
+- **z8 step 2: kitty under zink, measured (session 338).** Mesa 26.2.6's
+  zink on nvidia 615.78, kitty 0.50, a headless sway (1920 x 1080), the
+  user's kitty.conf, ctui-top `--every=250` inside (redrawing, graphics),
+  60 s after 20 s; each mode twice, the runs within 2 MB / 0.05 %.
+  - **Getting zink at all.** `MESA_LOADER_DRIVER_OVERRIDE=zink` with
+    `__EGL_VENDOR_LIBRARY_FILENAMES` naming only Mesa's 50_mesa.json
+    falls back to llvmpipe ("ZINK: failed to choose pdev"): nvidia's
+    Vulkan ICD is libGLX_nvidia.so.0, and with nvidia's EGL vendor not
+    loaded its vk_icdGetInstanceProcAddr gives no vkCreateInstance
+    (VK_LOADER_DEBUG=error says so). Both vendor files, Mesa's first
+    (`50_mesa.json:10_nvidia.json`), and zink gets the card: "zink Vulkan
+    1.4(NVIDIA GeForce RTX 3070 Ti (NVIDIA_PROPRIETARY))".
+  - **The numbers** (kitty alone; its kittens and ctui-top the same
+    either way):
+
+    | | dirty | USS | VRAM (GPU used, + at start) | kitty CPU | sway CPU |
+    |---|---|---|---|---|---|
+    | nvidia's GL | 116 MB | 128 MB | +104 MiB | 1.9 % | 2.5 % |
+    | zink | 153 MB | 269 MB | +180 MiB | 1.85 % | 1.0 % |
+
+    zink costs +37 MB dirty, +140 MB USS (mostly clean: Mesa's gallium
+    and LLVM, file-backed) and +76 MiB VRAM -- both GL drivers' worth
+    loaded in one process, and zink's own Vulkan device besides. kitty's
+    CPU is the same; sway's falls (2.5 -> 1.0 %), presumably the buffers
+    zink hands it (formats or modifiers it takes without a copy) -- not
+    looked into, and live river composites on Vulkan, not sway's GLES.
+  - **The kmalloc-64 leak's feed: not measurable headless.** Slab
+    (/proc/meminfo; the per-cache counters are root's) moved under 0.1 MB
+    a minute either way, against the live leak's ~0.6 MB: its allocation
+    is nvkms_alloc, the modeset path a real display's commits go
+    through, which a headless sway never takes. Measuring it means a
+    zink kitty on the live desktop and root's slab counters (sudo: the
+    user's), A/B against an nvidia-GL kitty.
+  - **So**: no reason to move kitty onto zink for memory or VRAM. What's
+    left is the leak, worth it only if zink's Vulkan path doesn't feed it
+    -- the same question for ctui-host, also a Vulkan client.
 
 ## Risks and open questions
 

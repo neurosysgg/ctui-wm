@@ -527,6 +527,9 @@ kitty instead (as every zone was until 2026-11): an os-panel, its
   kitty popup does there; Esc then closes it.
 - On a re-exec of the supervisor these zones restart (a link can't cross
   an exec), instead of being kept as the kitty ones are.
+- An app can have its window drawn there too (`ctui-top -w`): a
+  window like any other, the host's device and colours, no device of its
+  own. It closes when `ctui-host` restarts.
 - `ctui-host` logs to `~/.local/state/ctui-wm/ctui-host/ctui.log`; its
   socket is `$XDG_RUNTIME_DIR/ctui-wm/ctui-host.sock`.
 

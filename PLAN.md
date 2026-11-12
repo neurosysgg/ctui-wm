@@ -348,14 +348,21 @@ window of its own: ~60 app lines, ctui 56d9360 `ctui_host_set_palette()`;
 the user tried it: works, rescaling live). A window costs ~+90 MB dirty
 and 61 MiB VRAM per app on nvidia, and the user runs ctui-top in the
 terminal zone anyway. So:
-1. **ctui-host draws app windows** -- xdg toplevels beside its layer
-   surfaces, the apps linked to it (ctui's `src/link/`) instead of a
-   device each: ctui-top `-w` and ctui-daw its first clients. The base
-   for step 3 too.
-2. **Optional: kitty under zink** (Mesa's GL on Vulkan, installed:
-   Mesa 26.2.6's `zink_dri.so`), measured against kitty on nvidia's GL --
-   memory, VRAM, CPU, the kmalloc-64 leak's feed. A data point only: kitty
-   stays its own process and the supervisor's remote control stays.
+1. ~~ctui-host draws app windows~~ **built in session 338** for ctui-top
+   `-w` (`window app/PID.N`, `src/app/hostwin.h`; notes/kittyless.md
+   "z8 step 1"). Measured: ~26 MB dirty and ~9 MiB VRAM saved an app,
+   not ~90 -- a window's cost is mostly its content (staging buffers,
+   heap). Left: the user trying it live; ctui-daw (its own repo, links
+   only ctui, in its v0.1 freeze) needs the app's end promoted to ctui
+   first (the message is ctui-wm's hostmsg) -- its turn after v0.1;
+   optional: a big window's images holding less in ctui's vk (staging
+   kept at 1.5 x the largest upload).
+2. ~~Kitty under zink~~ **measured in session 338** (notes/kittyless.md
+   "z8 step 2"): +37 MB dirty, +76 MiB VRAM, the same CPU -- no gain.
+   zink needs both EGL vendor files (Mesa's first), else llvmpipe. Left,
+   optional and the user's (sudo): the kmalloc-64 leak's feed live, a
+   zink kitty against an nvidia-GL one with root's slab counters (the
+   same question for ctui-host's Vulkan).
 3. **A study: a terminal of our own** (stage 3 of notes/kittyless.md,
    deferred until now): libghostty-vt verified first (reported 1.0, a
    stable C ABI, MIT, kitty graphics decoding inside -- not confirmed from
