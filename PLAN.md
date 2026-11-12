@@ -365,10 +365,14 @@ selection a row low in a drag was fixed on the way. Where things stand:
   user while this chat runs in the zone.
 
 What's left, in order:
-1. **The zone's `"keys"`** in ctui-term: super+A / G / R, super+1-9
-   panes, super+ctrl+1-9 tabs, the user's `ctrl+shift+alt+h` (super
-   chords need a super modifier in ctui's key events: a ctui change
-   first, wl and CSI u).
+1. ~~The zone's `"keys"`~~ **built in session 343**: ctui's
+   `CTUI_MOD_SUPER` (wl's Logo, CSI u's bit 8, `super+` in key names;
+   shift+letter parsed as its capital), the supervisor passing the
+   merged table as `--key='CHORD VERB'`, ctui-term running them as ctl
+   verbs before its own keys. Checked headless in river (every chord's
+   verb ran). Not committed / installed yet: ctui first (commit, push,
+   bump), then `make install` -- an installed ctui-term built on the
+   old ctui would refuse `--key=super+...` and exit.
 2. **t3, images**: kitty graphics through the host (ctui-top's graphs).
 3. **ctui-host re-exec in place**, parked (the user's call in 342: "leave
    it for now"): on a reload whose ctui-host binary changed, the host
@@ -381,8 +385,12 @@ What's left, in order:
    replayed). About a session.
 4. **The measurement** against the kitty zone (memprobe; the host's
    share counted too). ctui-term itself is 3.5 MB PSS.
-5. **The rest of the zone's integration**: the window list / Alt+Tab /
-   the launcher's tabs for ctui-term, parking on an unplugged monitor.
+5. **The rest of the zone's integration**: the launcher's tabs for
+   ctui-term, parking on an unplugged monitor. (The window list and
+   Alt+Tab done in session 343: ctui-term reports its tabs' `state` as
+   the kitty strip did -- without it the live switcher had one entry and
+   never showed --, `tab-id` / `pane-id` / `group-id` for the list's
+   clicks; the switcher no longer lists the terminal's tabs under it.)
 
 Open questions for the user: which of kitty's own features they use
 (scrollback search is covered now), and underline styles in CTUI_CELL vs

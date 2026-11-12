@@ -60,8 +60,11 @@ struct TERM_UI {
    * to the panes as move-pane */
   const char *zone;
   CTUI_WM_HUBCONN hub;
-  int hub_told; /* the focus it last heard, -1 none */
+  int hub_told;    /* the focus it last heard, -1 none */
+  char *hub_state; /* the tabs' state it last heard (NULL: none) */
+  int hub_dirty;   /* the tabs may have changed since */
   CTUI_WM_TERM_MUX mux;
+  CTUI_WM_TERM_KEYS keys; /* a zone's "keys" (--key=), run as verbs */
   char **prog;    /* the first pane's program; later ones get the shell */
   char *shell[2]; /* $SHELL */
   uint32_t pal[CTUI_WM_KITTY_COLOURS];
@@ -126,14 +129,21 @@ int term_strip_ask(TERM_UI *ui, const char *what);
  * private under $XDG_RUNTIME_DIR/ctui-wm/ when NULL; 0/-1), its clients
  * taken once ctui_app_init() ran (term_sock_watch()); closed and removed
  * at the end */
+/* a verb line (termctl.h) done on the mux, as the socket's are; its
+ * CTUI_WM_TERM_CTL_* (the reply logged, the screen told) */
+int term_ctl_run(TERM_UI *ui, const char *line);
 int term_sock_open(TERM_UI *ui, const char *path);
 void term_sock_watch(TERM_UI *ui);
 void term_sock_close(TERM_UI *ui);
 /* a zone's hub connection (--zone): started after ctui_app_init();
- * term_hub_focus() tells it the keyboard's whereabouts when that changed
- * since it last heard (the tick retries one it missed) */
+ * term_hub_report() tells it the keyboard's whereabouts and the tabs (the
+ * window list, Alt+Tab: what the kitty zone's strip says) when they
+ * changed since it last heard (the tick retries one it missed);
+ * term_hub_dirty() marks the tabs as maybe changed */
 void term_hub_start(TERM_UI *ui);
-void term_hub_focus(TERM_UI *ui);
+void term_hub_report(TERM_UI *ui);
+void term_hub_dirty(TERM_UI *ui);
+void term_hub_free(TERM_UI *ui);
 /* the nodes, when $CTUI_UI_NODES asks for them: ui/ (node/ui.h),
  * term/tabs (`ls`'s JSON, kept current) and term/ctl (a verb written, its
  * reply read back); after ctui_app_init(). term_nodes_update() after a

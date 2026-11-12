@@ -118,6 +118,7 @@ static void on_title(void *ctx, const char *title) {
   }
   retitle(tp->ui);
   term_nodes_update(tp->ui);
+  term_hub_dirty(tp->ui); /* the tick tells the window list */
 }
 
 static int on_pty(CTUI_WIDGET *self, CTUI_EVENT *ev);
@@ -239,6 +240,8 @@ void term_ui_changed(TERM_UI *ui) {
   retitle(ui);
   tell_focus(ui);
   term_nodes_update(ui);
+  term_hub_dirty(ui);
+  term_hub_report(ui);
 }
 
 /* --- drawing --- */
@@ -501,7 +504,7 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       ui->reap[i--] = ui->reap[--ui->reaps];
     }
   }
-  term_hub_focus(ui); /* one the hub wasn't there for */
+  term_hub_report(ui); /* one the hub wasn't there for */
   CTUI_WM_TERM_TAB *t = ctui_wm_term_mux_active(&ui->mux);
   CTUI_WM_TERM_PANE *ps[TERM_MAX_PLACES];
   int n = t ? ctui_wm_term_mux_panes(t, ps, TERM_MAX_PLACES) : 0, any = 0;
@@ -723,6 +726,13 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   const CTUI_KEYPRESS_EVENT_DATA *k = ev->event_data;
   int release = ev->type == CTUI_KEYRELEASE_EVENT;
   int lit = release ? 0 : blink_restart(ui);
+  const char *bound = release || term_strip_modal(ui)
+                          ? NULL
+                          : ctui_wm_term_keys_find(&ui->keys, k);
+  if (bound) {
+    term_ctl_run(ui, bound);
+    return 1;
+  }
   if (!release && term_strip_key(ui, k)) {
     return 1;
   }
@@ -823,7 +833,8 @@ static int on_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   ui->focused = f->focused;
   int lit = blink_restart(ui);
   tell_focus(ui);
-  term_hub_focus(ui);
+  term_hub_dirty(ui);
+  term_hub_report(ui);
   return lit;
 }
 
@@ -861,6 +872,7 @@ static void quit_on_signals(TERM_UI *ui) {
 static void usage(void) {
   fputs("usage: ctui-term [-v] [-w | --link=FD --zone=SCREEN/ZONE] "
         "[--listen=PATH]\n"
+        "                 [--key='CHORD VERB'...]\n"
         "                 [-e PROGRAM [ARGS...]]\n"
         "  -w        a window on the desktop's ctui-host, else in this "
         "terminal\n"
@@ -869,6 +881,9 @@ static void usage(void) {
         "            on FD; --zone its name, for the keyboard it reports\n"
         "  --listen  the control socket `ctui-wm ctl` talks to (default:\n"
         "            $XDG_RUNTIME_DIR/ctui-wm/term-PID.sock)\n"
+        "  --key     \"CHORD VERB...\": the chord runs the verb (as `ctui-wm "
+        "ctl`);\n"
+        "            again for more (a zone's \"keys\": the supervisor's)\n"
         "  -e        the first pane's program (default: $SHELL)\n",
         stderr);
 }
@@ -891,6 +906,11 @@ int main(int argc, char **argv) {
       ui->zone = argv[i] + 7;
     } else if (strncmp(argv[i], "--listen=", 9) == 0 && argv[i][9]) {
       listen_at = argv[i] + 9;
+    } else if (strncmp(argv[i], "--key=", 6) == 0) {
+      if (ctui_wm_term_keys_add(&ui->keys, argv[i] + 6) != 0) {
+        fprintf(stderr, "ctui-term: no such key in \"%s\"\n", argv[i] + 6);
+        return 2;
+      }
     } else if (strcmp(argv[i], "-e") == 0 && i + 1 < argc) {
       ui->prog = argv + i + 1;
       break;
@@ -1020,5 +1040,7 @@ int main(int argc, char **argv) {
   ctui_screen_free(ui->screen);
   ctui_shutdown();
   free(ui->title);
+  term_hub_free(ui);
+  ctui_wm_term_keys_free(&ui->keys);
   return ui->status;
 }

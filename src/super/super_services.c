@@ -67,9 +67,22 @@ static void windows_changed(CTUI_WM_WINDOWS *ws, void *userdata) {
 
 /* --- the terminal zone in the window list --- */
 
+/* the terminal zone the window list shows: the kitty one, else a
+ * ctui-term's (which the launcher can't open tabs in) */
+static const CHILD *listed_terminal(const SUPER *sv) {
+  const CHILD *c = ctui_wm_super_terminal_zone(sv);
+  for (int i = 0; !c && i < sv->child_count; i++) {
+    const CHILD *t = &sv->children[i];
+    if (t->cfg->terminal && t->cfg->ctui && !t->parked) {
+      c = t;
+    }
+  }
+  return c;
+}
+
 /* the terminal zone if it's running and named zone ("SCREEN/ZONE") */
 static const CHILD *terminal_named(const SUPER *sv, const char *zone) {
-  const CHILD *c = ctui_wm_super_terminal_zone(sv);
+  const CHILD *c = listed_terminal(sv);
   char name[130];
   if (!c || c->pid <= 0) {
     return NULL;
@@ -110,9 +123,28 @@ void ctui_wm_super_terminal_focused(SUPER *sv) {
 
 void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id,
                                   int group_id) {
-  const CHILD *c = ctui_wm_super_terminal_zone(sv);
+  const CHILD *c = listed_terminal(sv);
   if (!c || c->pid <= 0) {
     ctui_log(E_WRN, "[CTUI_WM:SUPER] - no running terminal zone to focus\n");
+    return;
+  }
+  if (c->cfg->ctui) {
+    /* ctui-term: its own verbs (docs/term.md), then the keyboard */
+    char line[48];
+    line[0] = '\0';
+    if (window_id > 0) {
+      snprintf(line, sizeof line, "pane-id %d", window_id);
+    } else if (group_id > 0) {
+      snprintf(line, sizeof line, "group-id %d", group_id);
+    } else if (tab_id > 0) {
+      snprintf(line, sizeof line, "tab-id %d", tab_id);
+    }
+    if (line[0]) {
+      ctui_wm_super_term_send(c, line);
+    }
+    if (ctui_wm_super_focus_zone(sv, c) == 0) {
+      ctui_wm_super_terminal_focused(sv);
+    }
     return;
   }
   CTUI_WM_KITTY k = {0};

@@ -421,6 +421,7 @@ int ctui_wm_switcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   wl->title = NULL;
   wl->pinned = 0;
   wl->follow = 1;
+  wl->kitties = 0; /* the terminal is an entry here, not its tabs below */
   wl->fg = ctui_wm_color(ctui_json_get(s, "fg"), wl->fg);
   wl->bg = ctui_wm_color(ctui_json_get(s, "bg"), wl->bg);
   wl->active_fg = ctui_wm_color(ctui_json_get(s, "sel_fg"), wl->active_fg);

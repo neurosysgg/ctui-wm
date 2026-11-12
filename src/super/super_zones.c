@@ -522,6 +522,22 @@ static void term_cmd(const SUPER *sv, const CHILD *c, ARGV *a) {
   }
   ctui_wm_super_arg(a, "--listen=%s", ctui_wm_zone_socket(c->screen, c->zone));
   ctui_wm_super_arg(a, "--zone=%s/%s", c->screen, c->zone);
+  /* the keys as kitty's maps (terminal_args()): the defaults the zone's
+   * "keys" leaves alone, then those ("" unbinds: not passed) */
+  const CTUI_JSON *keys = ctui_json_get(c->cfg->content, "keys");
+  for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
+    if (!ctui_json_get(keys, DEFAULT_KEYS[i][0])) {
+      ctui_wm_super_arg(a, "--key=%s %s", DEFAULT_KEYS[i][0],
+                        DEFAULT_KEYS[i][1]);
+    }
+  }
+  for (int i = 0; keys && keys->type == CTUI_JSON_OBJECT && i < keys->count;
+       i++) {
+    const char *ctl = ctui_json_str(&keys->items[i], "");
+    if (*ctl) {
+      ctui_wm_super_arg(a, "--key=%s %s", keys->keys[i], ctl);
+    }
+  }
 }
 
 /* the zone's "kitty" option overrides, as `-o name=value` pairs */

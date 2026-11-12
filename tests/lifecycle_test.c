@@ -1266,7 +1266,8 @@ static const char CONFIG_TERM[] =
     "{ \"screens\": { \"T-1\": { \"size\": \"1920x1080\", \"zones\": {\n"
     "  \"cterm\": { \"rect\": { \"x\": \"0%\", \"y\": \"0%\", \"w\": "
     "\"50%\", \"h\": \"100%\" }, \"renderer\": \"ctui\", "
-    "\"content\": { \"widget\": \"terminal\" } }\n"
+    "\"content\": { \"widget\": \"terminal\", \"keys\": { \"super+a\": \"\", "
+    "\"ctrl+shift+alt+h\": \"layout halves\" } } }\n"
     "} } } }\n";
 
 static void hub_tab(SUPER *sv, const char *json) {
@@ -1319,11 +1320,17 @@ static void test_term_ctui(void) {
   char *a = argv_of(&sv, "cterm");
   char want[4300];
   snprintf(want, sizeof want,
-           "--listen=%s/T-1.cterm.sock\n--zone=T-1/cterm\n"
-           "--link=3\n",
+           "--listen=%s/T-1.cterm.sock\n--zone=T-1/cterm\n--key=ctrl+shift+t "
+           "new-tab\n",
            sv.runtime_dir);
-  CTUI_TEST_ASSERT(a && strcmp(a, want) == 0,
-                   "ctui-term: its control socket, its name, its link (%s)",
+  CTUI_TEST_ASSERT(a && strncmp(a, want, strlen(want)) == 0 &&
+                       strstr(a, "\n--key=super+g group\n") &&
+                       strstr(a, "\n--key=super+ctrl+9 tab 9\n") &&
+                       !strstr(a, "--key=super+a ") &&
+                       strstr(a, "\n--key=ctrl+shift+alt+h layout halves\n"
+                                 "--link=3\n"),
+                   "ctui-term: its control socket, its name, the keys (the "
+                   "defaults, the zone's; \"\" unbinds), its link (%s)",
                    a ? a : "-");
   free(a);
   char hostdir[4200];
@@ -1372,6 +1379,25 @@ static void test_term_ctui(void) {
   hub_tab(&sv, "{\"action\":\"focus\",\"zone\":\"T-1/cterm\","
                "\"focused\":false}");
   CTUI_TEST_ASSERT(ctui_wm_super_term_keys(&sv) == NULL, "its own clears it");
+  /* the window list and Alt+Tab: its tabs' state lists it, a click on a
+   * tab goes to its socket by id */
+  sv.windows_on = 1;
+  hub_tab(&sv, "{\"action\":\"state\",\"zone\":\"T-1/cterm\","
+               "\"focused\":false,\"tabs\":[{\"tab\":1,\"title\":\"zsh\","
+               "\"active\":false},{\"tab\":2,\"title\":\"vim\","
+               "\"active\":true}]}");
+  CTUI_TEST_ASSERT(sv.windows.term_zone &&
+                       strcmp(sv.windows.term_zone, "T-1/cterm") == 0 &&
+                       strcmp(sv.windows.term_title, "vim") == 0,
+                   "its tabs' state: in the window list, titled by its "
+                   "active tab");
+  ctui_wm_super_terminal_focus(&sv, 1, 0, 0);
+  l = term_lines(&sv, "cterm", "tab-id 1");
+  CTUI_TEST_ASSERT(l && strstr(l, "\ntab-id 1\n"),
+                   "a click on its tab: tab-id on its socket (%s)",
+                   l ? l : "-");
+  free(l);
+  sv.windows_on = 0;
   hub_tab(&sv, "{\"action\":\"focus\",\"zone\":\"T-1/cterm\","
                "\"focused\":true}");
   pid_t was = t->pid;

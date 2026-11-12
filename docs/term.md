@@ -106,6 +106,7 @@ plus:
 | `focus left\|right\|up\|down` | the focus to the pane that way |
 | `move-tab left\|right` | the active tab past its neighbour, staying in its groups |
 | `close-pane` | the focused pane closed |
+| `tab-id ID` / `pane-id ID` / `group-id ID` | that tab, pane or group (its tab used last) focused, by the id `ls` gives: the window list's clicks |
 
 `arrange-menu`, and `rename` / `rename-group` without a name, open
 ctui-term's own menu or prompt. `ctl` exits 0 when it was done, 1 when it
@@ -128,10 +129,12 @@ own:
 ```
 
 - One such zone, beside the kitty terminal zone (one of each), while
-  the two are tried side by side. `"kitty"` options are refused on it,
-  and its `"keys"` don't apply yet (ctui-term's own keys above do).
+  the two are tried side by side. `"kitty"` options are refused on it.
+  Its `"keys"` work as the kitty zone's (docs/terminal.md: super+a,
+  super+g, super+1-9, super+ctrl+1-9, ... and your own), passed as
+  `--key='CHORD VERB'`; they come before ctui-term's own keys above.
 - The supervisor asks ctui-host for its surface and starts `ctui-term
-  --link=3 --listen=... --zone=SCREEN/ZONE` beside its own binary, in
+  --link=3 --listen=... --zone=SCREEN/ZONE --key=...` beside its own binary, in
   the zone's state folder (its `ctui.log`); the first shell starts in
   your home. It comes back after a crash as a zone does; a reload that
   changes the zone's place or size moves it in place, its shells kept.
@@ -142,9 +145,13 @@ own:
 - It tells the supervisor when it has the keyboard, so the window
   manager's `move DIR` (super+shift+arrow) swaps its panes then, as in
   the kitty zone. A click focuses the pane under it.
-- Not yet: it isn't the window list's or Alt+Tab's terminal, the
-  launcher's shift+Enter opens tabs in the kitty one, and an unplugged
-  monitor stops it with its shells (the kitty zone is parked instead).
+- It reports its tabs as the kitty zone's strip does, so it is the
+  window list's and Alt+Tab's terminal when there's no kitty one; a
+  click on one of its tabs there goes to it (`tab-id` / `pane-id` /
+  `group-id`).
+- Not yet: the launcher's shift+Enter opens tabs in the kitty one, and
+  an unplugged monitor stops it with its shells (the kitty zone is
+  parked instead).
 
 ## The mouse
 

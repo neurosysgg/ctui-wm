@@ -4,6 +4,8 @@
 
 #include "termctl.h"
 
+#include "core/keyname.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -134,6 +136,20 @@ static int run(CTUI_WM_TERM_MUX *m, const char *action, const char *param,
     }
     return ok(reply);
   }
+  /* by id, as the supervisor's window list names them (the tabs' state) */
+  if (strcmp(action, "tab-id") == 0 && n > 0) {
+    return ctui_wm_term_mux_focus_tab(m, n) == 0 ? ok(reply)
+                                                 : fail(reply, "no such tab");
+  }
+  if (strcmp(action, "pane-id") == 0 && n > 0) {
+    return ctui_wm_term_mux_focus(m, n) == 0 ? ok(reply)
+                                             : fail(reply, "no such pane");
+  }
+  if (strcmp(action, "group-id") == 0 && n > 0) {
+    return ctui_wm_term_mux_goto_group(m, n) == 0
+               ? ok(reply)
+               : fail(reply, "no such group");
+  }
   if (strcmp(action, "focus") == 0 && dir_of(param, &dir) == 0) {
     ctui_wm_term_mux_focus_dir(m, c->area, dir);
     return ok(reply);
@@ -200,4 +216,65 @@ int ctui_wm_term_ctl(CTUI_WM_TERM_MUX *m, const char *line,
   free(action);
   free(param);
   return rc;
+}
+
+/* --- a zone's keys --- */
+
+static int same_key(const CTUI_KEYPRESS_EVENT_DATA *a,
+                    const CTUI_KEYPRESS_EVENT_DATA *b) {
+  return a->type == b->type && a->ch == b->ch && a->mods == b->mods;
+}
+
+int ctui_wm_term_keys_add(CTUI_WM_TERM_KEYS *ks, const char *spec) {
+  size_t n = strcspn(spec, " ");
+  CTUI_KEYPRESS_EVENT_DATA k;
+  if (ctui_key_parse(spec, n, &k) != 0) {
+    return -1;
+  }
+  const char *line = spec + n;
+  while (*line == ' ') {
+    line++;
+  }
+  for (int i = 0; i < ks->count; i++) {
+    if (same_key(&ks->keys[i].key, &k)) {
+      free(ks->keys[i].line);
+      ks->keys[i] = ks->keys[--ks->count];
+      break;
+    }
+  }
+  if (!*line) {
+    return 0; /* unbound */
+  }
+  CTUI_WM_TERM_KEY *grown =
+      realloc(ks->keys, (size_t)(ks->count + 1) * sizeof *grown);
+  char *copy = strdup(line);
+  if (!grown || !copy) {
+    free(copy);
+    if (grown) {
+      ks->keys = grown;
+    }
+    return -1;
+  }
+  ks->keys = grown;
+  ks->keys[ks->count++] = (CTUI_WM_TERM_KEY){.key = k, .line = copy};
+  return 0;
+}
+
+const char *ctui_wm_term_keys_find(const CTUI_WM_TERM_KEYS *ks,
+                                   const CTUI_KEYPRESS_EVENT_DATA *k) {
+  for (int i = 0; i < ks->count; i++) {
+    if (same_key(&ks->keys[i].key, k)) {
+      return ks->keys[i].line;
+    }
+  }
+  return NULL;
+}
+
+void ctui_wm_term_keys_free(CTUI_WM_TERM_KEYS *ks) {
+  for (int i = 0; i < ks->count; i++) {
+    free(ks->keys[i].line);
+  }
+  free(ks->keys);
+  ks->keys = NULL;
+  ks->count = 0;
 }

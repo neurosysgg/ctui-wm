@@ -572,7 +572,88 @@ static void test_ctl(void) {
   ctui_wm_term_mux_free(&m);
 }
 
+/* the ids the window list's clicks name (the tabs' state, `ls`) */
+static void test_ctl_ids(void) {
+  CTUI_WM_TERM_MUX m;
+  const char *r;
+  ctui_wm_term_mux_init(&m, NULL);
+  ctui_wm_term_mux_new_tab(&m, "/w");
+  ctl(&m, "layout halves", &r);
+  CTUI_WM_TERM_PANE *second = ctui_wm_term_mux_nth(m.tabs[0], 2);
+  ctl(&m, "new-tab", &r);
+  int tab2 = m.tabs[1]->id;
+  ctui_wm_term_mux_focus_tab(&m, m.tabs[0]->id);
+  char line[32];
+  snprintf(line, sizeof line, "tab-id %d", tab2);
+  CTUI_TEST_ASSERT(second && ctl(&m, line, &r) == 0 &&
+                       ctui_wm_term_mux_active(&m)->id == tab2,
+                   "tab-id: that tab");
+  snprintf(line, sizeof line, "pane-id %d", second ? second->id : 0);
+  CTUI_TEST_ASSERT(ctl(&m, line, &r) == 0 &&
+                       ctui_wm_term_mux_active(&m) == m.tabs[0] &&
+                       ctui_wm_term_mux_focused(&m) == second,
+                   "pane-id: that pane, its tab with it");
+  CTUI_TEST_ASSERT(ctl(&m, "pane-id 99", &r) == 1 &&
+                       ctl(&m, "tab-id 99", &r) == 1 &&
+                       ctl(&m, "group-id 42", &r) == 1 &&
+                       ctl(&m, "pane-id", &r) == CTUI_WM_TERM_CTL_UNKNOWN,
+                   "an unknown id fails; no id is no verb");
+  /* a third tab, then tabs 1 and 2 grouped (group joins the tab on the
+   * left) with tab 2 used last in it; then tab 3, outside */
+  ctl(&m, "new-tab", &r);
+  int tab3 = ctui_wm_term_mux_active(&m)->id;
+  snprintf(line, sizeof line, "tab-id %d", tab2);
+  ctl(&m, line, &r);
+  ctl(&m, "group", &r);
+  int group = ctui_wm_term_mux_active(&m)->depth
+                  ? ctui_wm_term_mux_active(&m)->groups[0].id
+                  : 0;
+  ctui_wm_term_mux_focus_tab(&m, tab3);
+  snprintf(line, sizeof line, "group-id %d", group);
+  CTUI_TEST_ASSERT(group && ctui_wm_term_mux_tab(&m, tab3)->depth == 0 &&
+                       ctl(&m, line, &r) == 0 &&
+                       ctui_wm_term_mux_active(&m)->id == tab2,
+                   "group-id: its tab used last");
+  ctui_wm_term_mux_free(&m);
+}
+
+/* a zone's keys: chords parsed as ctui does, matched as events come */
+static void test_keys(void) {
+  CTUI_WM_TERM_KEYS ks = {0};
+  CTUI_TEST_ASSERT(
+      ctui_wm_term_keys_add(&ks, "super+a arrange-menu") == 0 &&
+          ctui_wm_term_keys_add(&ks, "super+ctrl+2 tab 2") == 0 &&
+          ctui_wm_term_keys_add(&ks, "super+shift+g ungroup") == 0 &&
+          ctui_wm_term_keys_add(&ks, "hyper+a x") == -1 && ks.count == 3,
+      "chords added; an unknown modifier refused");
+  CTUI_KEYPRESS_EVENT_DATA a = {.type = CTUI_KEY_CHAR,
+                                .ch = 'a',
+                                .mods = CTUI_MOD_SUPER},
+                           two = {.type = CTUI_KEY_CHAR,
+                                  .ch = '2',
+                                  .mods = CTUI_MOD_SUPER | CTUI_MOD_CTRL,
+                                  .base = '2'},
+                           g = {.type = CTUI_KEY_CHAR,
+                                .ch = 'G',
+                                .mods = CTUI_MOD_SUPER},
+                           plain = {.type = CTUI_KEY_CHAR, .ch = 'a'};
+  const char *v = ctui_wm_term_keys_find(&ks, &two);
+  CTUI_TEST_ASSERT(v && strcmp(v, "tab 2") == 0 &&
+                       ctui_wm_term_keys_find(&ks, &g) &&
+                       !ctui_wm_term_keys_find(&ks, &plain),
+                   "events matched as a window gives them (super+shift+g "
+                   "its capital), a plain a not");
+  CTUI_TEST_ASSERT(ctui_wm_term_keys_add(&ks, "super+a  layout quad") == 0 &&
+                       strcmp(ctui_wm_term_keys_find(&ks, &a), "layout quad") ==
+                           0 &&
+                       ctui_wm_term_keys_add(&ks, "super+a") == 0 &&
+                       !ctui_wm_term_keys_find(&ks, &a) && ks.count == 2,
+                   "a chord again replaces it; alone, unbinds it");
+  ctui_wm_term_keys_free(&ks);
+}
+
 int main(void) {
+  test_keys();
   test_tabs();
   test_split_layout();
   test_directions();
@@ -580,5 +661,6 @@ int main(void) {
   test_unsplit();
   test_groups();
   test_ctl();
+  test_ctl_ids();
   return ctui_test_summary();
 }

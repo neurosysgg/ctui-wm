@@ -29,6 +29,29 @@ static int ctl_ask(void *ctx, const char *what) {
   return term_strip_ask(ctx, what);
 }
 
+static int ctl_line(TERM_UI *ui, const char *line, CTUI_BUF *reply) {
+  CTUI_WM_TERM_CTL c = {.spawn = ctl_spawn,
+                        .ask = ctl_ask,
+                        .ctx = ui,
+                        .area = {0, 0, ui->cols, ui->rows}};
+  int rc = ctui_wm_term_ctl(&ui->mux, line, &c, reply);
+  ctui_logf(E_INF, "[CTUI_WM:TERM] - ctl \"%.*s\": %d @ tick %d\n",
+            (int)strcspn(line, "\n"), line, rc, ctui_tick_advance());
+  term_ui_changed(ui);
+  return rc;
+}
+
+int term_ctl_run(TERM_UI *ui, const char *line) {
+  CTUI_BUF reply = {0};
+  int rc = ctl_line(ui, line, &reply);
+  if (rc != CTUI_WM_TERM_CTL_OK) {
+    ctui_logf(E_WRN, "[CTUI_WM:TERM] - \"%s\": %s\n", line,
+              reply.s ? reply.s : "");
+  }
+  free(reply.s);
+  return rc;
+}
+
 /* the client's line, NUL-ended, into buf; its length, -1 if none came */
 static int read_line(int fd, char *buf, size_t cap) {
   size_t n = 0;
@@ -64,13 +87,7 @@ static int on_client(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int redraw = 0;
   if (read_line(fd, line, sizeof line) > 0) {
     CTUI_BUF reply = {0};
-    CTUI_WM_TERM_CTL c = {.spawn = ctl_spawn,
-                          .ask = ctl_ask,
-                          .ctx = ui,
-                          .area = {0, 0, ui->cols, ui->rows}};
-    int rc = ctui_wm_term_ctl(&ui->mux, line, &c, &reply);
-    ctui_logf(E_INF, "[CTUI_WM:TERM] - ctl \"%.*s\": %d @ tick %d\n",
-              (int)strcspn(line, "\n"), line, rc, ctui_tick_advance());
+    ctl_line(ui, line, &reply);
     ctui_buf_add(&reply, "\n", 1);
     /* a client gone before its reply mustn't SIGPIPE us (the
      * supervisor's move-pane never waits for one) */
@@ -78,7 +95,6 @@ static int on_client(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       ctui_logf(E_DBG, "[CTUI_WM:TERM] - a ctl client left early\n");
     }
     free(reply.s);
-    term_ui_changed(ui);
     redraw = 1;
   }
   close(fd);
@@ -152,7 +168,10 @@ void term_sock_close(TERM_UI *ui) {
 static int on_hub(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
   TERM_UI *ui = conn->userdata;
   if (!msg) {
-    ui->hub_told = -1; /* a supervisor back hears it again */
+    /* a supervisor back hears it all again */
+    ui->hub_told = -1;
+    free(ui->hub_state);
+    ui->hub_state = NULL;
   }
   return 0;
 }
@@ -166,12 +185,15 @@ void term_hub_start(TERM_UI *ui) {
                               .on_message = on_hub,
                               .userdata = ui};
   ui->hub_told = -1;
+  ui->hub_dirty = 1;
   ctui_wm_hubconn_start(&ui->hub);
 }
 
-void term_hub_focus(TERM_UI *ui) {
-  if (!ui->zone || ui->hub_told == ui->focused ||
-      !ctui_wm_hubconn_connected(&ui->hub)) {
+void term_hub_dirty(TERM_UI *ui) { ui->hub_dirty = 1; }
+
+/* where the keyboard is: the WM's super+shift+arrow comes to the panes */
+static void report_focus(TERM_UI *ui) {
+  if (ui->hub_told == ui->focused) {
     return;
   }
   CTUI_BUF b = {0};
@@ -182,6 +204,49 @@ void term_hub_focus(TERM_UI *ui) {
     ui->hub_told = ui->focused;
   }
   free(b.s);
+}
+
+/* the tabs and the focus for the window list and Alt+Tab, as the kitty
+ * zone's strip says them (tabstrip.c report()) */
+static void report_state(TERM_UI *ui) {
+  if (!ui->hub_dirty && ui->hub_state) {
+    return;
+  }
+  CTUI_WM_MUX v;
+  CTUI_BUF b = {0};
+  ctui_wm_term_mux_view(&ui->mux, &v);
+  ctui_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"state\",\"zone\":");
+  ctui_json_quote(&b, ui->zone);
+  ctui_buf_printf(&b,
+                  ",\"focused\":%s,\"tabs\":", ui->focused ? "true" : "false");
+  ctui_wm_mux_summary(&v, &b);
+  ctui_wm_mux_free(&v);
+  ctui_buf_add(&b, "}", 1);
+  if (ui->hub_state && strcmp(ui->hub_state, b.s) == 0) {
+    ui->hub_dirty = 0;
+    free(b.s);
+    return;
+  }
+  if (ctui_wm_hubconn_send(&ui->hub, b.s) != 0) {
+    free(b.s); /* the tick tries again */
+    return;
+  }
+  free(ui->hub_state);
+  ui->hub_state = b.s;
+  ui->hub_dirty = 0;
+}
+
+void term_hub_report(TERM_UI *ui) {
+  if (!ui->zone || !ctui_wm_hubconn_connected(&ui->hub)) {
+    return;
+  }
+  report_focus(ui);
+  report_state(ui);
+}
+
+void term_hub_free(TERM_UI *ui) {
+  free(ui->hub_state);
+  ui->hub_state = NULL;
 }
 
 /* --- the nodes --- */

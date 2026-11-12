@@ -8,6 +8,7 @@
  * needs the screen (a shell started in a new pane, a menu or a prompt
  * drawn) goes through the hooks. */
 
+#include "core/event.h"
 #include "termmux.h"
 
 /* the socket's name in a pane's environment, and the pane's id */
@@ -34,5 +35,28 @@ enum {
  * reply ("ok", the state for `ls`, else why). CTUI_WM_TERM_CTL_* */
 int ctui_wm_term_ctl(CTUI_WM_TERM_MUX *m, const char *line,
                      const CTUI_WM_TERM_CTL *c, CTUI_BUF *reply);
+
+/* --- a zone's keys: chords run as verbs --- */
+
+/* a terminal zone's "keys" (docs/terminal.md), the defaults merged in by
+ * the supervisor, each a chord as ctui's keyname.h parses it and the
+ * verb line it runs */
+typedef struct {
+  CTUI_KEYPRESS_EVENT_DATA key;
+  char *line;
+} CTUI_WM_TERM_KEY;
+
+typedef struct {
+  CTUI_WM_TERM_KEY *keys;
+  int count;
+} CTUI_WM_TERM_KEYS;
+
+/* spec "CHORD VERB..." (`--key=`): a binding, replacing the chord's
+ * earlier one; "CHORD" alone unbinds it. 0, or -1 (no such chord) */
+int ctui_wm_term_keys_add(CTUI_WM_TERM_KEYS *ks, const char *spec);
+/* the verb line k is bound to, NULL if none */
+const char *ctui_wm_term_keys_find(const CTUI_WM_TERM_KEYS *ks,
+                                   const CTUI_KEYPRESS_EVENT_DATA *k);
+void ctui_wm_term_keys_free(CTUI_WM_TERM_KEYS *ks);
 
 #endif
