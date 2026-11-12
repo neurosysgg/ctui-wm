@@ -267,6 +267,9 @@ def main():
 
     scratch = tempfile.mkdtemp(prefix="ctui-screens-", dir="/tmp")
     env = dict(os.environ, SCRATCH=scratch)
+    # the terminal this runs in decides nothing: ctui takes ctui-term
+    # (TERM_PROGRAM) for kitty, as it does KITTY_WINDOW_ID
+    env.pop("TERM_PROGRAM", None)
     if args.only:
         env["ONLY"] = args.only
     differ = 0

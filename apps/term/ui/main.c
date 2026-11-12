@@ -128,6 +128,7 @@ static int on_pty(CTUI_WIDGET *self, CTUI_EVENT *ev);
 static void pane_free(void *data) {
   TERM_PANE *tp = data;
   TERM_UI *ui = tp->ui;
+  term_pics_drop(tp);
   if (tp->watch) {
     ctui_io_unwatch(tp->watch);
   }
@@ -344,6 +345,7 @@ static void pane_draw(TERM_PANE *tp, int focused, CTUI_WIDGET *self,
   if (tp->finding) {
     find_bar(tp, self, comp, r);
   }
+  term_pics_draw(tp, self->y + r.y, self->x + r.x);
 }
 
 /* the borders as box drawing: a vertical one (a side split's) joins what's
@@ -393,6 +395,7 @@ static void grid_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   TERM_UI *ui = self->widget_data;
   CTUI_WM_TERM_PLACE pl[TERM_MAX_PLACES];
   fit(ui);
+  ui->frame++;
   int n = places(ui, pl);
   TERM_PANE *f = focused_pane(ui);
   const CTUI_WM_TERM_RECT *fr = NULL;
@@ -424,6 +427,7 @@ static void grid_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   borders_draw(ui, kind, lit, self, comp);
   free(kind);
   free(lit);
+  term_pics_hide(ui); /* another tab's pictures */
   if (!ui->over_strip) {
     term_ui_pointer(ui, f ? ctui_wm_term_vt_pointer(f->vt) : "text");
   }
@@ -510,8 +514,10 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int n = t ? ctui_wm_term_mux_panes(t, ps, TERM_MAX_PLACES) : 0, any = 0;
   for (int i = 0; i < n && i < TERM_MAX_PLACES; i++) {
     int ch, crow, ccol;
-    ctui_wm_term_vt_cells(((TERM_PANE *)ps[i]->data)->vt, &ch, &crow, &ccol);
-    any |= ch;
+    CTUI_WM_TERM_VT *vt = ((TERM_PANE *)ps[i]->data)->vt;
+    ctui_wm_term_vt_cells(vt, &ch, &crow, &ccol);
+    /* an animation's frame due: drawn again (its picture sent) */
+    any |= ch || ctui_wm_term_vt_frame_due(vt) >= 0;
   }
   return blink_step(ui) | any;
 }

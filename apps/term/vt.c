@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 #include "vt.h"
 
+#include "look/png.h"
+
 #include <ghostty/vt.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,7 +29,35 @@ struct CTUI_WM_TERM_VT {
   GhosttySelectionGesture gesture;
   GhosttySelectionGestureEvent gev[3]; /* press, drag, release */
   GhosttySearch search;                /* a find bar's, NULL closed */
+  GhosttyRenderStateImageIterator imgs;
+  uint64_t place_gen; /* the placements' generation last listed */
+  int images_dirty;   /* a resize, a scroll: list them again */
+  long frame_due;     /* ms to an animation's next frame, -1 none */
 };
+
+/* the kitty graphics protocol's PNGs, decoded by ctui's reader into the
+ * library's buffer (it frees it) */
+static bool decode_png(void *ud, const GhosttyAllocator *a, const uint8_t *data,
+                       size_t len, GhosttySysImage *out) {
+  (void)ud;
+  unsigned char *rgba = NULL;
+  int w = 0, h = 0;
+  if (ctui_look_png_decode(data, len, &rgba, &w, &h) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:TERM] - a PNG picture didn't decode\n");
+    return false;
+  }
+  size_t n = (size_t)w * (size_t)h * 4u;
+  uint8_t *buf = ghostty_alloc(a, n);
+  if (buf) {
+    memcpy(buf, rgba, n);
+    *out = (GhosttySysImage){.width = (uint32_t)w,
+                             .height = (uint32_t)h,
+                             .data = buf,
+                             .data_len = n};
+  }
+  free(rgba);
+  return buf != NULL;
+}
 
 static uint64_t now_ms(void) {
   struct timespec ts;
@@ -121,6 +151,27 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
   if (hooks) {
     vt->hooks = *hooks;
   }
+  static int png_set;
+  if (!png_set) {
+    png_set = 1;
+    ghostty_sys_set(GHOSTTY_SYS_OPT_DECODE_PNG, (const void *)decode_png);
+  }
+  /* pictures by every medium kitty takes: a file, a temporary file, shared
+   * memory (ctui's own apps send theirs that way) */
+  bool yes = true;
+  ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_FILE,
+                       &yes);
+  ghostty_terminal_set(
+      vt->t, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_SHARED_MEM, &yes);
+  const char *tmp = getenv("TMPDIR");
+  tmp = tmp && *tmp ? tmp : "/tmp";
+  GhosttyString tdir = {.ptr = (const uint8_t *)tmp, .len = strlen(tmp)};
+  ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE,
+                       &tdir);
+  uint64_t limit = CTUI_WM_TERM_IMAGE_BYTES;
+  ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT,
+                       &limit);
+  vt->frame_due = -1;
   size_t unl = SIZE_MAX;
   ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &unl);
   ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES,
@@ -146,6 +197,8 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
   if (ghostty_render_state_new(NULL, &vt->rs) != GHOSTTY_SUCCESS ||
       ghostty_render_state_row_iterator_new(NULL, &vt->it) != GHOSTTY_SUCCESS ||
       ghostty_render_state_row_cells_new(NULL, &vt->cells) != GHOSTTY_SUCCESS ||
+      ghostty_render_state_image_iterator_new(NULL, &vt->imgs) !=
+          GHOSTTY_SUCCESS ||
       ghostty_key_encoder_new(NULL, &vt->keys) != GHOSTTY_SUCCESS ||
       ghostty_key_event_new(NULL, &vt->key) != GHOSTTY_SUCCESS ||
       ghostty_mouse_encoder_new(NULL, &vt->mouse) != GHOSTTY_SUCCESS ||
@@ -194,6 +247,9 @@ void ctui_wm_term_vt_free(CTUI_WM_TERM_VT *vt) {
   ghostty_key_event_free(vt->key);
   ghostty_key_encoder_free(vt->keys);
   ghostty_render_state_row_cells_free(vt->cells);
+  if (vt->imgs) {
+    ghostty_render_state_image_iterator_free(vt->imgs);
+  }
   ghostty_render_state_row_iterator_free(vt->it);
   ghostty_render_state_free(vt->rs);
   ghostty_terminal_free(vt->t);
@@ -221,6 +277,7 @@ int ctui_wm_term_vt_resize(CTUI_WM_TERM_VT *vt, int rows, int cols, int cw,
   if ((rows != vt->rows || cols != vt->cols) && alloc_grid(vt, rows, cols)) {
     return -1;
   }
+  vt->images_dirty = 1;
   return 0;
 }
 
@@ -259,6 +316,9 @@ static void draw_cell(CTUI_WM_TERM_VT *vt, CTUI_CELL *c) {
           vt->cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_BUF, &g) !=
           GHOSTTY_SUCCESS ||
       g.len == 0) {
+    c->ch = ' ';
+  } else if (cp[0] == CTUI_WM_TERM_PLACEHOLDER) {
+    /* a picture's placeholder: the picture draws there, not the glyph */
     c->ch = ' ';
   } else if (g.len == 1) {
     c->ch = cp[0];
@@ -324,6 +384,15 @@ const CTUI_CELL *ctui_wm_term_vt_cells(CTUI_WM_TERM_VT *vt, int *changed,
   if (vt->held && now_ms() - vt->held_since < CTUI_WM_TERM_HOLD_MS) {
     *crow = *ccol = -1;
     return vt->grid;
+  }
+  GhosttyKittyGraphics kg = NULL;
+  uint64_t next = 0, now = now_ms();
+  vt->frame_due = -1;
+  if (ghostty_terminal_get(vt->t, GHOSTTY_TERMINAL_DATA_KITTY_GRAPHICS, &kg) ==
+          GHOSTTY_SUCCESS &&
+      ghostty_kitty_graphics_animation_tick(kg, now, &next) ==
+          GHOSTTY_SUCCESS) {
+    vt->frame_due = next > now ? (long)(next - now) : 0;
   }
   ghostty_render_state_update(vt->rs, vt->t);
   GhosttyRenderStateDirty d = GHOSTTY_RENDER_STATE_DIRTY_FALSE;
@@ -588,6 +657,7 @@ size_t ctui_wm_term_vt_key(CTUI_WM_TERM_VT *vt,
 /* --- the mouse --- */
 
 void ctui_wm_term_vt_scroll(CTUI_WM_TERM_VT *vt, int delta) {
+  vt->images_dirty = 1;
   GhosttyTerminalScrollViewport b = {
       .tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_DELTA, .value = {.delta = delta}};
   ghostty_terminal_scroll_viewport(vt->t, b);
@@ -942,4 +1012,197 @@ int ctui_wm_term_vt_cursor_blinks(CTUI_WM_TERM_VT *vt) {
   ghostty_render_state_get(vt->rs, GHOSTTY_RENDER_STATE_DATA_CURSOR_BLINKING,
                            &b);
   return b;
+}
+
+/* --- pictures --- */
+
+int ctui_wm_term_vt_clip(CTUI_WM_TERM_VT_IMAGE *im, long X0, long Y0, long pw,
+                         long ph, int rows, int cols, int cw, int ch) {
+  if (pw <= 0 || ph <= 0 || cw <= 0 || ch <= 0 || im->sw <= 0 || im->sh <= 0) {
+    return -1;
+  }
+  long W = (long)cols * cw, H = (long)rows * ch;
+  long x0 = X0 > 0 ? X0 : 0, y0 = Y0 > 0 ? Y0 : 0;
+  long x1 = X0 + pw < W ? X0 + pw : W, y1 = Y0 + ph < H ? Y0 + ph : H;
+  if (x1 <= x0 || y1 <= y0) {
+    return -1;
+  }
+  /* the source part the visible rect shows, at least a pixel */
+  double fx = (double)im->sw / (double)pw, fy = (double)im->sh / (double)ph;
+  int sx = im->sx + (int)((double)(x0 - X0) * fx);
+  int sy = im->sy + (int)((double)(y0 - Y0) * fy);
+  int sx1 = im->sx + (int)((double)(x1 - X0) * fx + 0.5);
+  int sy1 = im->sy + (int)((double)(y1 - Y0) * fy + 0.5);
+  sx1 = sx1 > im->sx + im->sw ? im->sx + im->sw : sx1;
+  sy1 = sy1 > im->sy + im->sh ? im->sy + im->sh : sy1;
+  im->sx = sx;
+  im->sy = sy;
+  im->sw = sx1 > sx ? sx1 - sx : 1;
+  im->sh = sy1 > sy ? sy1 - sy : 1;
+  im->col = (int)(x0 / cw);
+  im->row = (int)(y0 / ch);
+  im->x = (int)(x0 - (long)im->col * cw);
+  im->y = (int)(y0 - (long)im->row * ch);
+  im->w = (int)(x1 - x0);
+  im->h = (int)(y1 - y0);
+  im->cols = (int)((x1 + cw - 1) / cw) - im->col;
+  im->rows = (int)((y1 + ch - 1) / ch) - im->row;
+  return 0;
+}
+
+int ctui_wm_term_vt_images(CTUI_WM_TERM_VT *vt, CTUI_WM_TERM_VT_IMAGE *out,
+                           int cap, int *changed) {
+  uint64_t gen = 0;
+  ghostty_render_state_get(
+      vt->rs, GHOSTTY_RENDER_STATE_DATA_IMAGE_PLACEMENTS_GENERATION, &gen);
+  /* an animation's frame changes an image's generation, not the list's */
+  *changed = gen != vt->place_gen || vt->images_dirty || vt->frame_due >= 0;
+  vt->place_gen = gen;
+  vt->images_dirty = 0;
+  if (ghostty_render_state_get(vt->rs, GHOSTTY_RENDER_STATE_DATA_IMAGE_ITERATOR,
+                               &vt->imgs) != GHOSTTY_SUCCESS) {
+    return 0;
+  }
+  int n = 0;
+  while (ghostty_render_state_image_iterator_next(vt->imgs)) {
+    GhosttyImageProtocol proto = GHOSTTY_IMAGE_PROTOCOL_KITTY;
+    uint32_t id = 0, pid = 0, gw = 0, gh = 0, ox = 0, oy = 0, pw = 0, ph = 0,
+             sx = 0, sy = 0, sw = 0, sh = 0;
+    int32_t z = 0, vcol = 0, vrow = 0;
+    uint64_t igen = 0;
+    GhosttyRenderStateImageIterator it = vt->imgs;
+    ghostty_render_state_image_get(it, GHOSTTY_RENDER_STATE_IMAGE_DATA_PROTOCOL,
+                                   &proto);
+    if (proto != GHOSTTY_IMAGE_PROTOCOL_KITTY ||
+        ghostty_render_state_image_get(it,
+                                       GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_ID,
+                                       &id) != GHOSTTY_SUCCESS) {
+      continue;
+    }
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_IMAGE_GENERATION, &igen);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_KITTY_PLACEMENT_ID, &pid);
+    ghostty_render_state_image_get(it, GHOSTTY_RENDER_STATE_IMAGE_DATA_Z, &z);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_VIEWPORT_COL, &vcol);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_VIEWPORT_ROW, &vrow);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_GRID_COLS, &gw);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_GRID_ROWS, &gh);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_X, &ox);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_CELL_OFFSET_Y, &oy);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_WIDTH, &pw);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_PIXEL_HEIGHT, &ph);
+    ghostty_render_state_image_get(it, GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_X,
+                                   &sx);
+    ghostty_render_state_image_get(it, GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_Y,
+                                   &sy);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_WIDTH, &sw);
+    ghostty_render_state_image_get(
+        it, GHOSTTY_RENDER_STATE_IMAGE_DATA_SOURCE_HEIGHT, &sh);
+    (void)gw;
+    (void)gh;
+    CTUI_WM_TERM_VT_IMAGE im = {.id = id,
+                                .placement = pid,
+                                .gen = igen,
+                                .sx = (int)sx,
+                                .sy = (int)sy,
+                                .sw = (int)sw,
+                                .sh = (int)sh,
+                                .z = z};
+    long X0 = (long)vcol * vt->cw + ox, Y0 = (long)vrow * vt->ch + oy;
+    if (ctui_wm_term_vt_clip(&im, X0, Y0, pw, ph, vt->rows, vt->cols, vt->cw,
+                             vt->ch) != 0) {
+      continue;
+    }
+    if (n < cap) {
+      out[n] = im;
+    }
+    n++;
+  }
+  return n;
+}
+
+unsigned char *ctui_wm_term_vt_image_rgba(CTUI_WM_TERM_VT *vt,
+                                          const CTUI_WM_TERM_VT_IMAGE *im,
+                                          int *width, int *height) {
+  GhosttyKittyGraphics kg = NULL;
+  if (ghostty_terminal_get(vt->t, GHOSTTY_TERMINAL_DATA_KITTY_GRAPHICS, &kg) !=
+      GHOSTTY_SUCCESS) {
+    return NULL;
+  }
+  GhosttyKittyGraphicsImage img = ghostty_kitty_graphics_image(kg, im->id);
+  uint32_t iw = 0, ih = 0;
+  GhosttyKittyImageFormat fmt = GHOSTTY_KITTY_IMAGE_FORMAT_RGBA;
+  GhosttyString px = {0};
+  if (!img ||
+      ghostty_kitty_graphics_image_get(img,
+                                       GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_WIDTH,
+                                       &iw) != GHOSTTY_SUCCESS ||
+      ghostty_kitty_graphics_image_get(img,
+                                       GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_HEIGHT,
+                                       &ih) != GHOSTTY_SUCCESS ||
+      ghostty_kitty_graphics_image_get(img,
+                                       GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_FORMAT,
+                                       &fmt) != GHOSTTY_SUCCESS ||
+      ghostty_kitty_graphics_image_get(img,
+                                       GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_PIXELS,
+                                       &px) != GHOSTTY_SUCCESS) {
+    return NULL;
+  }
+  int bpp = fmt == GHOSTTY_KITTY_IMAGE_FORMAT_RGBA         ? 4
+            : fmt == GHOSTTY_KITTY_IMAGE_FORMAT_RGB        ? 3
+            : fmt == GHOSTTY_KITTY_IMAGE_FORMAT_GRAY_ALPHA ? 2
+            : fmt == GHOSTTY_KITTY_IMAGE_FORMAT_GRAY       ? 1
+                                                           : 0;
+  /* the part, inside the image */
+  int x0 = im->sx < 0 ? 0 : im->sx, y0 = im->sy < 0 ? 0 : im->sy;
+  int x1 = im->sx + im->sw, y1 = im->sy + im->sh;
+  x1 = x1 > (int)iw ? (int)iw : x1;
+  y1 = y1 > (int)ih ? (int)ih : y1;
+  if (!bpp || x1 <= x0 || y1 <= y0 ||
+      px.len < (size_t)iw * (size_t)ih * (size_t)bpp) {
+    return NULL;
+  }
+  int w = x1 - x0, h = y1 - y0;
+  unsigned char *out = malloc((size_t)w * (size_t)h * 4u);
+  if (!out) {
+    return NULL;
+  }
+  for (int y = 0; y < h; y++) {
+    const uint8_t *src =
+        px.ptr + ((size_t)(y0 + y) * iw + (size_t)x0) * (size_t)bpp;
+    unsigned char *dst = out + (size_t)y * (size_t)w * 4u;
+    for (int x = 0; x < w; x++, src += bpp, dst += 4) {
+      switch (bpp) {
+      case 4:
+        memcpy(dst, src, 4);
+        break;
+      case 3:
+        dst[0] = src[0], dst[1] = src[1], dst[2] = src[2], dst[3] = 255;
+        break;
+      case 2:
+        dst[0] = dst[1] = dst[2] = src[0], dst[3] = src[1];
+        break;
+      default:
+        dst[0] = dst[1] = dst[2] = src[0], dst[3] = 255;
+        break;
+      }
+    }
+  }
+  *width = w;
+  *height = h;
+  return out;
+}
+
+long ctui_wm_term_vt_frame_due(const CTUI_WM_TERM_VT *vt) {
+  return vt->frame_due;
 }

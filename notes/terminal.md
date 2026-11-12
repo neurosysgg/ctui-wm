@@ -512,6 +512,22 @@ and no second device: the same split as z3/z4, and as z8's app windows.
   (placements, placeholders, animation, shm), OSC 22 shapes, OSC 72
   drag and drop, OSC 52. Our apps' screens in a ctui-term pane compared
   with kitty's.
+  - **Built in session 343 (images)**: vt.c turns on every medium
+    (file, temp file, shm; kitty's 320 MB quota), decodes PNGs with
+    ctui's `ctui_look_png_decode()` (`GHOSTTY_SYS_OPT_DECODE_PNG`),
+    blanks placeholder cells, ticks animations before each render-state
+    update, and lists the render state's placements clipped to the pane
+    (`ctui_wm_term_vt_images()`, `_clip()`: cells, a px rect in them,
+    the source part) with their pixels cropped to RGBA on demand.
+    ui/termpics.c keeps each pane's pictures on the host:
+    `ctui_gfx_display_px()` (the link's G_PX, a memfd) for a new or
+    moved one, `ctui_gfx_kitty_delete()` for one gone or a hidden tab's,
+    ids from 0x60000000. ctui's `ctui_gfx_detect_caps()` takes
+    `TERM_PROGRAM=ctui-term` as kitty, so ctui-top draws its graphs.
+    Checked headless in river: `kitten icat` (a PNG, its size in
+    pixels), a picture scrolled half out (cropped at the pane's top),
+    ctui-top's graphs, a GIF animating. Left: OSC 22 is done (t1);
+    OSC 72, OSC 52, a side-by-side with kitty's screens.
 - **t4, the link for ctui apps** (`$CTUI_TERM_LINK`): appshell attaches
   instead of drawing escapes, with the pty for stdio only.
 - **t5, cutover**: the user's call after living in it. Then kittyctl's

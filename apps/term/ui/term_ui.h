@@ -45,6 +45,11 @@ typedef struct {
   char needle[256];
   int found; /* the search's answer: -1 none */
   size_t index, total;
+  /* its pictures on the host (termpics.c): what each shows, its id there,
+   * the frame they were last drawn in */
+  struct TERM_PIC *pics;
+  int npics;
+  unsigned pics_frame;
 } TERM_PANE;
 
 struct TERM_UI {
@@ -100,6 +105,7 @@ struct TERM_UI {
   /* programs hung up on and not gone yet: the tick reaps them */
   pid_t reap[TERM_MAX_REAP];
   int reaps;
+  unsigned frame; /* grid_render()'s count: panes not drawn in it hide */
 };
 
 /* after a change to the mux: sizes, the title, the focus reports; quits
@@ -109,6 +115,15 @@ void term_ui_changed(TERM_UI *ui);
 int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *p);
 /* the pointer's shape (a CSS cursor name), asked for when it changes */
 void term_ui_pointer(TERM_UI *ui, const char *shape);
+
+/* a pane's pictures (termpics.c, the kitty graphics protocol): sent to
+ * the host where they changed, the pane's top left cell at row0, col0 of
+ * the screen (0-based); after its cells in a frame. term_pics_hide()
+ * takes away those of panes the frame didn't draw (another tab's),
+ * term_pics_drop() a pane's own */
+void term_pics_draw(TERM_PANE *tp, int row0, int col0);
+void term_pics_hide(TERM_UI *ui);
+void term_pics_drop(TERM_PANE *tp);
 
 /* the tab strip (termstrip.c): its widget's render and layout, and the
  * mouse over it (1 when something changed) */

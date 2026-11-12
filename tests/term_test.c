@@ -10,6 +10,7 @@
 
 #include "ctui.h"
 #include "ctui_test.h"
+#include "look/png.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -461,6 +462,109 @@ static void test_cursor_blink(void) {
   ctui_wm_term_vt_free(vt);
 }
 
+/* base64 for the test's file path (a=T,t=f takes it encoded) */
+static void b64(const char *in, char *out) {
+  static const char A[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  size_t n = strlen(in), o = 0;
+  for (size_t i = 0; i < n; i += 3) {
+    unsigned v = (unsigned char)in[i] << 16;
+    v |= i + 1 < n ? (unsigned char)in[i + 1] << 8 : 0;
+    v |= i + 2 < n ? (unsigned char)in[i + 2] : 0;
+    out[o++] = A[v >> 18 & 63];
+    out[o++] = A[v >> 12 & 63];
+    out[o++] = i + 1 < n ? A[v >> 6 & 63] : '=';
+    out[o++] = i + 2 < n ? A[v & 63] : '=';
+  }
+  out[o] = '\0';
+}
+
+/* t3: the kitty graphics protocol's pictures as the pane shows them */
+static void test_images(void) {
+  CTUI_WM_TERM_VT_IMAGE im = {.sw = 4, .sh = 4};
+  CTUI_TEST_ASSERT(
+      ctui_wm_term_vt_clip(&im, -5, 190, 40, 40, 10, 20, 10, 20) == 0 &&
+          im.row == 9 && im.col == 0 && im.x == 0 && im.y == 10 && im.w == 35 &&
+          im.h == 10 && im.cols == 4 && im.rows == 1 && im.sx == 0 &&
+          im.sy == 0 && im.sh == 1,
+      "clipped at the left and the bottom: the visible rect, its cells, "
+      "its source rows (%d,%d %dx%d +%d+%d; src %d,%d %dx%d)",
+      im.row, im.col, im.w, im.h, im.x, im.y, im.sx, im.sy, im.sw, im.sh);
+  im = (CTUI_WM_TERM_VT_IMAGE){.sw = 4, .sh = 4};
+  CTUI_TEST_ASSERT(
+      ctui_wm_term_vt_clip(&im, 0, 200, 40, 40, 10, 20, 10, 20) == -1 &&
+          ctui_wm_term_vt_clip(&im, 0, 0, 0, 40, 10, 20, 10, 20) == -1,
+      "below the pane, or no size: nothing");
+
+  CTUI_WM_TERM_VT *vt = mk(10, 20, 100);
+  ctui_wm_term_vt_resize(vt, 10, 20, 10, 20);
+  int r, c, changed = 0;
+  /* 2x2 RGBA (red green / blue white) over 4x2 cells at row 3, col 4 */
+  feed(vt, "\x1b[3;4H\x1b_Ga=T,f=32,s=2,v=2,i=7,c=4,r=2,q=2;"
+           "/wAA/wD/AP8AAP///////w==\x1b\\");
+  cells(vt, &r, &c);
+  CTUI_WM_TERM_VT_IMAGE out[4];
+  int n = ctui_wm_term_vt_images(vt, out, 4, &changed);
+  CTUI_TEST_ASSERT(
+      n == 1 && changed && out[0].id == 7 && out[0].row == 2 &&
+          out[0].col == 3 && out[0].cols == 4 && out[0].rows == 2 &&
+          out[0].x == 0 && out[0].y == 0 && out[0].w == 40 && out[0].h == 40 &&
+          out[0].sw == 2 && out[0].sh == 2 && out[0].gen != 0,
+      "a=T: placed at the cursor, scaled to its 4x2 cells (n %d)", n);
+  int w = 0, h = 0;
+  unsigned char *px =
+      n ? ctui_wm_term_vt_image_rgba(vt, &out[0], &w, &h) : NULL;
+  CTUI_TEST_ASSERT(px && w == 2 && h == 2 && px[0] == 255 && px[1] == 0 &&
+                       px[5] == 255 && px[10] == 255 && px[12] == 255 &&
+                       px[15] == 255,
+                   "its pixels as RGBA");
+  free(px);
+  cells(vt, &r, &c);
+  ctui_wm_term_vt_images(vt, out, 4, &changed);
+  CTUI_TEST_ASSERT(!changed, "nothing new: unchanged");
+
+  /* a PNG from a file (t=f), which ctui's reader decodes */
+  char path[] = "/tmp/ctui-term-test-XXXXXX.png", enc[128], esc[256];
+  int fd = mkstemps(path, 4);
+  close(fd);
+  unsigned char rgb3[3 * 4] = {0, 0, 255, 255, 0, 0, 255, 0, 0, 0, 255};
+  CTUI_TEST_ASSERT(ctui_look_png_write(path, rgb3, 3, 1) == 0, "a PNG made");
+  b64(path, enc);
+  snprintf(esc, sizeof esc,
+           "\x1b[1;1H\x1b_Ga=T,f=100,t=f,i=8,c=3,r=1,q=2;%s\x1b\\", enc);
+  feed(vt, esc);
+  cells(vt, &r, &c);
+  n = ctui_wm_term_vt_images(vt, out, 4, &changed);
+  int got = -1;
+  for (int i = 0; i < n; i++) {
+    got = out[i].id == 8 ? i : got;
+  }
+  px = got >= 0 ? ctui_wm_term_vt_image_rgba(vt, &out[got], &w, &h) : NULL;
+  CTUI_TEST_ASSERT(changed && n == 2 && px && w == 3 && h == 1 && px[2] == 255,
+                   "a PNG file: decoded, placed beside the other (n %d)", n);
+  free(px);
+  unlink(path);
+
+  /* a virtual placement shown by placeholder cells: blank in the grid */
+  feed(vt, "\x1b[2J\x1b[1;1H\x1b_Ga=T,U=1,f=32,s=2,v=2,i=9,c=2,r=1,q=2;"
+           "/wAA/wD/AP8AAP///////w==\x1b\\"
+           "\x1b[38;5;9m\xf4\x8e\xbb\xae\xcc\x85\xcc\x85"
+           "\xf4\x8e\xbb\xae\xcc\x85\xcc\x8d\x1b[m");
+  const CTUI_CELL *g = cells(vt, &r, &c);
+  n = ctui_wm_term_vt_images(vt, out, 4, &changed);
+  got = -1;
+  for (int i = 0; i < n; i++) {
+    got = out[i].id == 9 ? i : got;
+  }
+  CTUI_TEST_ASSERT(g[0].ch == ' ' && g[1].ch == ' ' && got >= 0 &&
+                       out[got].row == 0 && out[got].col == 0 &&
+                       out[got].z == -1,
+                   "placeholders: blank cells, the picture over them "
+                   "(n %d, cell 0x%x)",
+                   n, g[0].ch);
+  ctui_wm_term_vt_free(vt);
+}
+
 int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   test_text();
@@ -471,6 +575,7 @@ int main(void) {
   test_select();
   test_paste_focus_pointer();
   test_cursor_blink();
+  test_images();
   test_search_hold();
   test_pty();
   return ctui_test_summary();

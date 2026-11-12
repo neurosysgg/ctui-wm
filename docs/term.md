@@ -179,13 +179,19 @@ libghostty-vt gives xterm's sequences and the modern ones:
 - synchronized output: a program's update is drawn whole, for at most
   500 ms
 - titles (shown in the window's caption)
+- pictures, kitty's graphics protocol: `kitten icat`, ctui's own apps'
+  graphs and images (ctui sees `TERM_PROGRAM=ctui-term` as kitty),
+  placements and Unicode placeholders, animation; sent directly, from a
+  file, a temporary file or shared memory; PNGs decoded by ctui's
+  reader. Up to kitty's 320 MB of pictures a screen. They're drawn by
+  the host, cropped to the pane: a picture scrolled half out shows its
+  half
 
 The history keeps 10 000 lines. `TERM` is `xterm-256color`, and
 `TERM_PROGRAM` is `ctui-term`.
 
-Not yet: tabs and splits (the terminal zone's, to come), images (the
-kitty graphics protocol), underline styles beyond a plain underline, a
-program writing to the clipboard (OSC 52), and ligatures.
+Not yet: underline styles beyond a plain underline, a program writing
+to the clipboard (OSC 52), and ligatures.
 
 ## Building
 

@@ -12,6 +12,9 @@
 # suite or a screen that differs (the diff is printed: a deliberate ctui
 # change can explain it). The scratch dir (in RAM here) goes afterwards.
 set -eu
+# the terminal this runs in decides nothing: ctui takes ctui-term
+# (TERM_PROGRAM) and kitty (KITTY_WINDOW_ID) for kitty's graphics
+unset TERM_PROGRAM KITTY_WINDOW_ID
 here=$(cd "$(dirname "$0")/.." && pwd)
 mus=$(realpath "${1:-$HOME/Projects/ctui-mus}")
 ctui=$(realpath "${2:-$here/../ctui}")

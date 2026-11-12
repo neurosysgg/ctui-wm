@@ -51,6 +51,11 @@ const CTUI_CELL *ctui_wm_term_vt_cells(CTUI_WM_TERM_VT *vt, int *changed,
 
 #define CTUI_WM_TERM_HOLD_MS 500
 
+/* a kitty picture's placeholder character (its cells show the picture) */
+#define CTUI_WM_TERM_PLACEHOLDER 0x10EEEEu
+/* the pictures a screen keeps, at most (kitty's quota: 320 MB) */
+#define CTUI_WM_TERM_IMAGE_BYTES (320ull * 1000 * 1000)
+
 /* what's drawn over a cell (the grid's own colours stay the program's) */
 enum {
   CTUI_WM_TERM_MARK_NONE = 0,
@@ -139,5 +144,43 @@ const char *ctui_wm_term_vt_pointer(CTUI_WM_TERM_VT *vt);
  * program's DECSCUSR (CSI 2 q, a steady block) or mode 12 changes it.
  * As of the last ctui_wm_term_vt_cells() */
 int ctui_wm_term_vt_cursor_blinks(CTUI_WM_TERM_VT *vt);
+
+/* --- pictures (the kitty graphics protocol, notes/terminal.md t3) --- */
+
+/* one placement as the pane shows it, clipped to its rows x cols: the
+ * part sx, sy, sw x sh of image id (pixels as of generation gen) drawn
+ * into w x h px at x, y px from the top left of cell (row, col), which
+ * with the cells right and below it (cols x rows) covers it; z kitty's
+ * (below 0 under the text, below CTUI_GFX_KITTY_Z_UNDER_BG under the
+ * cells' backgrounds too). Two equal ones draw the same */
+typedef struct {
+  uint32_t id, placement;
+  uint64_t gen;
+  int sx, sy, sw, sh;
+  int row, col, cols, rows;
+  int x, y, w, h;
+  int z;
+} CTUI_WM_TERM_VT_IMAGE;
+
+/* the placements as of the last ctui_wm_term_vt_cells(), into out (up to
+ * cap; their count, all of them); *changed 1 when they may differ from
+ * the last call's (0 when they're surely the same) */
+int ctui_wm_term_vt_images(CTUI_WM_TERM_VT *vt, CTUI_WM_TERM_VT_IMAGE *out,
+                           int cap, int *changed);
+/* im's part as width x height RGBA, malloc'd; NULL if its pixels aren't
+ * there (yet). Valid until the terminal next changes, as the list is */
+unsigned char *ctui_wm_term_vt_image_rgba(CTUI_WM_TERM_VT *vt,
+                                          const CTUI_WM_TERM_VT_IMAGE *im,
+                                          int *width, int *height);
+/* ms until an animation's next frame is due (as of the last cells()), -1
+ * none playing */
+long ctui_wm_term_vt_frame_due(const CTUI_WM_TERM_VT *vt);
+
+/* clips a placement drawn at px rect (X0, Y0, pw, ph) of the pane (its
+ * origin the top-left cell's corner; px of cw x ch cells, rows x cols of
+ * them) and its source part into im's cells and rects: 0, or -1 when no
+ * part of it shows. Pure, for the tests */
+int ctui_wm_term_vt_clip(CTUI_WM_TERM_VT_IMAGE *im, long X0, long Y0, long pw,
+                         long ph, int rows, int cols, int cw, int ch);
 
 #endif
