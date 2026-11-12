@@ -169,11 +169,11 @@ void ctui_wm_super_zone_click(SUPER *sv, int client, const CTUI_JSON *msg) {
   int y = ctui_json_int(ctui_json_get(msg, "y"), -1);
   for (int i = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
-    const char *widget =
-        ctui_json_str(ctui_json_get(c->cfg->content, "widget"), "");
+    /* ctui-term focuses the pane under a click itself */
     if (c->parked || c->pid <= 0 || strcmp(c->screen, output) != 0 ||
-        strcmp(widget, "terminal") != 0 || x < c->rect.x || y < c->rect.y ||
-        x >= c->rect.x + c->rect.w || y >= c->rect.y + c->rect.h) {
+        !ctui_wm_zone_kitty_terminal(c->cfg) || x < c->rect.x ||
+        y < c->rect.y || x >= c->rect.x + c->rect.w ||
+        y >= c->rect.y + c->rect.h) {
       continue;
     }
     CTUI_WM_KITTY k;
@@ -565,8 +565,24 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_JSON *msg) {
     ctui_wm_super_terminal_state(sv, msg);
     return;
   }
+  if (strcmp(action, "focus") == 0) {
+    ctui_wm_super_term_focus(sv, msg);
+    return;
+  }
   if (strcmp(action, "move-pane") == 0) {
-    /* shift+super+arrow while the terminal has the keyboard (the WM) */
+    /* shift+super+arrow while the terminal has the keyboard (the WM): a
+     * ctui-term's said so itself, else kitty's */
+    const char *dir = ctui_json_str(ctui_json_get(msg, "dir"), "");
+    const CHILD *t = ctui_wm_super_term_keys(sv);
+    if (t) {
+      char line[64];
+      if (strcmp(dir, "left") == 0 || strcmp(dir, "right") == 0 ||
+          strcmp(dir, "top") == 0 || strcmp(dir, "bottom") == 0) {
+        snprintf(line, sizeof line, "move-pane %s", dir);
+        ctui_wm_super_term_send(t, line);
+      }
+      return;
+    }
     const CHILD *c = ctui_wm_super_terminal_zone(sv);
     if (c && c->pid > 0) {
       CTUI_WM_KITTY k;
@@ -598,8 +614,7 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_JSON *msg) {
       z = &s->zones[i];
     }
   }
-  if (!z || strcmp(ctui_json_str(ctui_json_get(z->content, "widget"), ""),
-                   "terminal") != 0) {
+  if (!z || !ctui_wm_zone_kitty_terminal(z)) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - tab menu: %s/%s is no terminal zone\n",
               sv->click.screen, sv->click.zone);
     return;

@@ -135,4 +135,9 @@ size_t ctui_wm_term_vt_focus(CTUI_WM_TERM_VT *vt, int focused, char *out,
  * for ctui_pointer_shape(): "text" over the text by default */
 const char *ctui_wm_term_vt_pointer(CTUI_WM_TERM_VT *vt);
 
+/* whether the cursor blinks: by default it does (kitty's default), a
+ * program's DECSCUSR (CSI 2 q, a steady block) or mode 12 changes it.
+ * As of the last ctui_wm_term_vt_cells() */
+int ctui_wm_term_vt_cursor_blinks(CTUI_WM_TERM_VT *vt);
+
 #endif

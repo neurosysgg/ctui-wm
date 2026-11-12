@@ -48,11 +48,7 @@ const CHILD *ctui_wm_super_overlay_kitty(const SUPER *sv, const char *screen) {
 }
 
 const CHILD *ctui_wm_super_popup_in(const SUPER *sv, const CHILD *at) {
-  int terminal =
-      at->cfg &&
-      strcmp(ctui_json_str(ctui_json_get(at->cfg->content, "widget"), ""),
-             "terminal") == 0;
-  if (!terminal) {
+  if (!at->cfg || !ctui_wm_zone_kitty_terminal(at->cfg)) {
     return at; /* a ctui-host zone's too: on the host (z6) */
   }
   const CHILD *in = ctui_wm_super_overlay_host(sv, at->screen);

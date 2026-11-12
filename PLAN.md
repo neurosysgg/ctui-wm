@@ -341,44 +341,52 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session (handoff from 340): ctui-term's t2e, as a zone** (all of t2a-t2d committed)
-(notes/terminal.md "Steps", t2). Session 340 built t2a (the model:
-`apps/term/termmux.{h,c}`, a pane tree per tab, mux.c's planners over a
-`CTUI_WM_MUX` view of it, tests/termmux_test.c), t2b (panes in the one
-grid: `apps/term/ui/main.c`, a terminal + pty per pane, box-drawn
-borders, the focused one in the accent, its own chords), t2c (the
-strip: `apps/term/ui/termstrip.c`, tabstrip.c's drawing over the view,
-its clicks and menus, the rename prompt) and t2d (control:
-`apps/term/termctl.c`'s verbs, `ui/termsock.c`'s socket and nodes,
-`ctui-wm ctl --to=term:` / `$CTUI_WM_TERM_SOCKET`). Where things stand:
+**Next session (handoff from 342): the zone's super keys, then t3**
+(notes/terminal.md "Steps"). Since session 342 the user runs DP-1's main
+zone itself on ctui-term (`"renderer": "ctui"` on the terminal zone; this
+chat lives in it). Their first notes, in the order agreed: the cursor's
+blink (built), real bold / italic (built: ctui 9673b9d), the zone's super
+keys, then pixel graphics (t3: ctui-top shows truecolor only). A
+selection a row low in a drag was fixed on the way. Where things stand:
 - libghostty-vt 1.0.0 is in `~/.local/opt/libghostty-vt-1.0.0` and Zig
   0.17.1 in `~/.local/opt/zig-x86_64-linux-0.17.1`; the Makefile finds it
-  through `GHOSTTY_VT_DIR` and links it into ctui-term and test-term_test
-  only (test-termmux_test needs none).
-- Checking headless: a scratch sway, `ctui-host --socket=$R/host.sock`,
-  `CTUI_WM_HOST_SOCKET=$R/host.sock ctui-term -w`, keys with `tools/vkbd`
-  (keysym names: letters, `space`, `Return`, `shift+apostrophe` for a
-  quote), clicks with `tools/vptr ... click X Y 1 right`, shots with grim
-  (rows 20 px, columns 9 px at 1280x720). Every vkbd run is a focus loss
-  when it exits. The Python pty harness mangles ctui-term's grid (its
-  cursor-forward gap): use the host or the C harness.
+  through `GHOSTTY_VT_DIR`.
+- Checking headless: a headless river running a scratch supervisor with
+  `"windows": {}` (else no WM: river closes the layer surfaces) and a
+  `"renderer": "ctui"` terminal zone, `SHELL` a script printing
+  fixtures; vptr / vkbd (held open with `sleep:N`: its keyboard going is
+  a focus loss) / grim / wlclip_tool, `ctui-wm ctl --to=term:$K/ctui-wm/
+  HEADLESS-1.ZONE.sock ls` / `layout halves`. A window alone:
+  `ctui-host --socket=...` in a headless sway and
+  `CTUI_WM_HOST_SOCKET=... ctui-term -w`.
+- Live: a reload restarts ctui-term (its shells go), not ctui-host; a
+  ctui-host change needs it restarted, which takes every ctui zone's
+  process with it (the link closing ends their loop). Leave both to the
+  user while this chat runs in the zone.
 
-What's left of t2, in order:
-1. **t2e, as a zone, opt-in.** A second terminal zone on DP-1 next to the
-   kitty one, with the river WM's super+shift+arrow / zone-click going to
-   its socket. **The user's call (session 340): `"renderer": "ctui"` on
-   the terminal zone**, as the widget zones have it (not a kind of its
-   own). config.c allows only one terminal zone today (the
-   config.c:988-1060 checks): a second one, the ctui-rendered, is
-   allowed while both live side by side.
-2. A ctui fix on the way: ctrl+shift+alt+2 never arrives in a window
-   (ctrl makes `@` a NUL, `ctui_wl_key_event()` drops cp 0); fall back to
-   `xkb_keysym_to_utf32(sym)` (in ../ctui, its tests, pushed, then the
-   submodule bumped; ctui-mus's compat check).
+What's left, in order:
+1. **The zone's `"keys"`** in ctui-term: super+A / G / R, super+1-9
+   panes, super+ctrl+1-9 tabs, the user's `ctrl+shift+alt+h` (super
+   chords need a super modifier in ctui's key events: a ctui change
+   first, wl and CSI u).
+2. **t3, images**: kitty graphics through the host (ctui-top's graphs).
+3. **ctui-host re-exec in place**, parked (the user's call in 342: "leave
+   it for now"): on a reload whose ctui-host binary changed, the host
+   re-execs keeping its links, grids and listening socket (a handoff
+   memfd as the supervisor's), rebuilds its Wayland surfaces and painters
+   from the same grids, and asks the apps over the link to send their
+   images again (a new link message in ctui). The zones' processes never
+   notice; the surfaces flicker once. ctui-term's own update keeping its
+   shells is a different, bigger thing (ptys handed over, the screens
+   replayed). About a session.
+4. **The measurement** against the kitty zone (memprobe; the host's
+   share counted too). ctui-term itself is 3.5 MB PSS.
+5. **The rest of the zone's integration**: the window list / Alt+Tab /
+   the launcher's tabs for ctui-term, parking on an unplugged monitor.
 
-Measure against the kitty zone at the end (memprobe). Open questions for
-the user: which of kitty's own features they use (scrollback search is
-covered now), and underline styles in CTUI_CELL vs drawn by ctui-term.
+Open questions for the user: which of kitty's own features they use
+(scrollback search is covered now), and underline styles in CTUI_CELL vs
+drawn by ctui-term.
 
 **Earlier: the order agreed in session 337** (the user's call;
 notes/kittyless.md "z8 study"). Session 337 made ctui-host the default

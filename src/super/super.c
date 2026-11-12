@@ -1031,7 +1031,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       .clip_pop = {.role = "clippopup", .close_msg = "{\"clipboard_close\":1}"},
       .launch_pop = {.role = "launcher", .close_msg = "{\"launcher_close\":1}"},
       .prompt_pop = {.role = "prompt", .close_msg = "{\"prompt\":null}"},
-      .launch_icon_client = -1};
+      .launch_icon_client = -1,
+      .wm_panes_sent = -1};
   LOOP lp = {.sfd = -1, .running = 1};
   if (loop_start(&sv, &lp, &mask, handoff_fd) != 0) {
     return 1;

@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -1216,6 +1217,226 @@ static void test_ctui(void) {
   }
 }
 
+/* --- "renderer": "ctui" on a terminal: ctui-term's zone (t2e) --- */
+
+/* a fake ctui-term: listens where --listen says, each connection's line
+ * appended to ./lines (its zone's dir), "ok" back as the real one does */
+static int term_fake_main(int argc, char **argv) {
+  const char *path = NULL;
+  for (int i = 0; i < argc; i++) {
+    if (strncmp(argv[i], "--listen=", 9) == 0) {
+      path = argv[i] + 9;
+    }
+  }
+  prctl(PR_SET_PDEATHSIG, SIGTERM);
+  struct sockaddr_un sa = {.sun_family = AF_UNIX};
+  if (!path || strlen(path) >= sizeof sa.sun_path) {
+    return 2;
+  }
+  memcpy(sa.sun_path, path, strlen(path) + 1);
+  int ls = socket(AF_UNIX, SOCK_STREAM, 0);
+  unlink(path);
+  if (ls < 0 || bind(ls, (struct sockaddr *)&sa, sizeof sa) != 0 ||
+      listen(ls, 8) != 0) {
+    return 1;
+  }
+  for (;;) {
+    int c = accept(ls, NULL, NULL);
+    if (c < 0) {
+      continue;
+    }
+    char buf[512];
+    size_t n = 0;
+    ssize_t got;
+    while (n < sizeof buf - 1 &&
+           (got = read(c, buf + n, sizeof buf - 1 - n)) > 0) {
+      n += (size_t)got;
+    }
+    FILE *f = fopen("lines", "a");
+    if (f) {
+      fwrite(buf, 1, n, f);
+      fclose(f);
+    }
+    (void)!send(c, "ok\n", 3, MSG_NOSIGNAL);
+    close(c);
+  }
+}
+
+static const char CONFIG_TERM[] =
+    "{ \"screens\": { \"T-1\": { \"size\": \"1920x1080\", \"zones\": {\n"
+    "  \"cterm\": { \"rect\": { \"x\": \"0%\", \"y\": \"0%\", \"w\": "
+    "\"50%\", \"h\": \"100%\" }, \"renderer\": \"ctui\", "
+    "\"content\": { \"widget\": \"terminal\" } }\n"
+    "} } } }\n";
+
+static void hub_tab(SUPER *sv, const char *json) {
+  char jerr[128];
+  CTUI_JSON *m = ctui_json_parse(json, jerr, sizeof jerr);
+  ctui_wm_super_tab_command(sv, -1, m);
+  ctui_json_free(m);
+}
+
+/* the lines the fake ctui-term in zone's dir got, waiting for want */
+static char *term_lines(const SUPER *sv, const char *zone, const char *want) {
+  char path[4096 + 160];
+  snprintf(path, sizeof path, "%s/lines", zone_dir(sv, zone));
+  char *t = NULL;
+  for (int i = 0; i < 200; i++) {
+    free(t);
+    t = read_text(path);
+    if (t && want && strstr(t, want)) {
+      break;
+    }
+    sleep_ms(10);
+  }
+  return t;
+}
+
+/* a terminal zone ctui-term draws on ctui-host: its surface asked of the
+ * host, ctui-term beside our binary with its link, socket and name; not
+ * "the terminal" kitty's code means (launcher, popups, tab menus); the
+ * keyboard it reports routing the WM's move-pane to its socket; the
+ * config's rules for it */
+static void test_term_ctui(void) {
+  char path[600];
+  snprintf(path, sizeof path, "%s/term.json", root);
+  write_text(path, CONFIG_TERM);
+  static SUPER sv;
+  sv.config_path = path;
+  sv.wm_panes_sent = -1;
+  ctui_wm_super_init_dirs(&sv);
+  snprintf(sv.self_exe, sizeof sv.self_exe, "%s/bin/ctui-wm", root);
+  char err[256] = "";
+  sv.cfg = ctui_wm_config_load(path, err, sizeof err);
+  CTUI_TEST_ASSERT(sv.cfg != NULL, "a ctui terminal zone loads (%s)", err);
+  int n = ctui_wm_super_start_all(&sv);
+  CHILD *t = child(&sv, "cterm");
+  CTUI_TEST_ASSERT(n == 1 && sv.host_count == 1 && t && t->host == 0 &&
+                       sv.hosts[0].ctui,
+                   "its zone on ctui-host");
+  CTUI_TEST_ASSERT(await_running(&sv, &t, "cterm") == 0 && t->pidfd >= 0,
+                   "running once the host answers, a pidfd on it");
+  char *a = argv_of(&sv, "cterm");
+  char want[4300];
+  snprintf(want, sizeof want,
+           "--listen=%s/T-1.cterm.sock\n--zone=T-1/cterm\n"
+           "--link=3\n",
+           sv.runtime_dir);
+  CTUI_TEST_ASSERT(a && strcmp(a, want) == 0,
+                   "ctui-term: its control socket, its name, its link (%s)",
+                   a ? a : "-");
+  free(a);
+  char hostdir[4200];
+  snprintf(hostdir, sizeof hostdir, "%s/ctui-host", sv.state_dir);
+  char *r = NULL;
+  for (int i = 0; i < 200; i++) {
+    free(r);
+    r = requests_in(hostdir);
+    if (asked(r, (const char *[]){"surface T-1/cterm|", NULL})) {
+      break;
+    }
+    sleep_ms(10);
+  }
+  CTUI_TEST_ASSERT(
+      asked(r, (const char *[]){"surface T-1/cterm|", "columns=960px|",
+                                "lines=1080px|", " fd=1", NULL}),
+      "its surface asked of the host, its link with it");
+  free(r);
+  CTUI_TEST_ASSERT(ctui_wm_super_terminal_zone(&sv) == NULL &&
+                       ctui_wm_super_popup_in(&sv, t) == t,
+                   "not kitty's terminal: no launcher tabs, popups on its "
+                   "host");
+
+  struct stat st;
+  for (int i = 0;
+       i < 200 && stat(ctui_wm_zone_socket("T-1", "cterm"), &st) != 0; i++) {
+    sleep_ms(10);
+  }
+  CTUI_TEST_ASSERT(ctui_wm_super_term_keys(&sv) == NULL, "no keyboard yet");
+  hub_tab(&sv, "{\"action\":\"move-pane\",\"dir\":\"left\"}");
+  hub_tab(&sv, "{\"action\":\"focus\",\"zone\":\"T-1/cterm\","
+               "\"focused\":true}");
+  CTUI_TEST_ASSERT(ctui_wm_super_term_keys(&sv) == t, "its keyboard heard");
+  hub_tab(&sv, "{\"action\":\"move-pane\",\"dir\":\"sideways\"}");
+  hub_tab(&sv, "{\"action\":\"move-pane\",\"dir\":\"top\"}");
+  char *l = term_lines(&sv, "cterm", "move-pane top");
+  CTUI_TEST_ASSERT(l && strcmp(l, "move-pane top\n") == 0,
+                   "the WM's move-pane on its socket, only while it has the "
+                   "keyboard, a known way only (%s)",
+                   l ? l : "-");
+  free(l);
+  hub_tab(&sv, "{\"action\":\"focus\",\"zone\":\"T-1/other\","
+               "\"focused\":false}");
+  CTUI_TEST_ASSERT(ctui_wm_super_term_keys(&sv) == t,
+                   "another zone's focus-out leaves it");
+  hub_tab(&sv, "{\"action\":\"focus\",\"zone\":\"T-1/cterm\","
+               "\"focused\":false}");
+  CTUI_TEST_ASSERT(ctui_wm_super_term_keys(&sv) == NULL, "its own clears it");
+  hub_tab(&sv, "{\"action\":\"focus\",\"zone\":\"T-1/cterm\","
+               "\"focused\":true}");
+  pid_t was = t->pid;
+  kill(t->pid, SIGKILL);
+  for (int i = 0; i < 300 && t->pid; i++) {
+    struct pollfd pfds[16];
+    int np = ctui_wm_super_zones_prepare(&sv, pfds, 16);
+    if (poll(pfds, (nfds_t)np, 10) > 0) {
+      ctui_wm_super_zones_dispatch(&sv, pfds, np);
+    }
+    ctui_wm_super_reap(&sv);
+  }
+  CTUI_TEST_ASSERT(t->pid == 0 && ctui_wm_super_term_keys(&sv) == NULL,
+                   "gone, its keyboard with it");
+  ctui_wm_super_stop_all(&sv);
+  ctui_wm_super_reap(&sv);
+  CTUI_TEST_ASSERT(gone(was) && sv.child_count == 0, "all stopped");
+  ctui_wm_config_free(sv.cfg);
+
+  /* one kitty terminal and one ctui-term side by side; never two of a
+   * kind, nor kitty options on ctui-term */
+  static const char *const cases[][2] = {
+      {"\"a\": { \"rect\": { \"edge\": \"top\", \"height\": \"30%\" }, "
+       "\"content\": { \"widget\": \"terminal\" } }, \"b\": { \"rect\": { "
+       "\"edge\": \"bottom\", \"height\": \"30%\" }, \"renderer\": "
+       "\"ctui\", \"content\": { \"widget\": \"terminal\" } }",
+       NULL},
+      {"\"a\": { \"rect\": { \"edge\": \"top\", \"height\": \"30%\" }, "
+       "\"content\": { \"widget\": \"terminal\" } }, \"b\": { \"rect\": { "
+       "\"edge\": \"bottom\", \"height\": \"30%\" }, \"content\": { "
+       "\"widget\": \"terminal\" } }",
+       "only one \"terminal\" zone is"},
+      {"\"a\": { \"rect\": { \"edge\": \"top\", \"height\": \"30%\" }, "
+       "\"renderer\": \"ctui\", \"content\": { \"widget\": \"terminal\" } "
+       "}, \"b\": { \"rect\": { \"edge\": \"bottom\", \"height\": "
+       "\"30%\" }, \"renderer\": \"ctui\", \"content\": { \"widget\": "
+       "\"terminal\" } }",
+       "with \"renderer\": \"ctui\" is"},
+      {"\"a\": { \"rect\": { \"edge\": \"top\", \"height\": \"30%\" }, "
+       "\"renderer\": \"ctui\", \"kitty\": { \"font_size\": 9 }, "
+       "\"content\": { \"widget\": \"terminal\" } }",
+       "no kitty to take"},
+  };
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+    CTUI_BUF b = {0};
+    ctui_buf_printf(&b, "{ \"screens\": { \"T-1\": { \"zones\": { %s } } } }",
+                    cases[i][0]);
+    write_text(path, b.s);
+    free(b.s);
+    char e[512] = "";
+    CTUI_WM_CONFIG *c = ctui_wm_config_load(path, e, sizeof e);
+    if (!cases[i][1]) {
+      int kinds = c && ctui_wm_zone_kitty_terminal(&c->screens[0].zones[0]) &&
+                  c->screens[0].zones[1].terminal &&
+                  c->screens[0].zones[1].ctui &&
+                  !ctui_wm_zone_kitty_terminal(&c->screens[0].zones[1]);
+      CTUI_TEST_ASSERT(kinds, "a kitty terminal beside a ctui-term (%s)", e);
+    } else {
+      CTUI_TEST_ASSERT(!c && strstr(e, cases[i][1]), "refused: %s (%s)",
+                       cases[i][1], e);
+    }
+    ctui_wm_config_free(c);
+  }
+}
+
 /* a re-exec: the new image takes over every zone the config describes
  * the same way, stops what it dropped */
 static void test_handoff(SUPER *sv) {
@@ -1302,6 +1523,9 @@ int main(int argc, char **argv) {
   if (argc > 1 && strcmp(argv[1], "fake-host") == 0) {
     return host_fake_main(argc - 2, argv + 2);
   }
+  if (argc > 1 && strcmp(argv[1], "fake-term") == 0) {
+    return term_fake_main(argc - 2, argv + 2);
+  }
   ctui_log_init(E_ALL);
   if (!mkdtemp(root)) {
     perror("mkdtemp");
@@ -1334,6 +1558,11 @@ int main(int argc, char **argv) {
   write_text(path, "#!/bin/sh\n"
                    "printf '%s\\n' \"$@\" > argv\n"
                    "exec \"$CTUI_WM_TEST_SELF\" fake-host \"$@\"\n");
+  chmod(path, 0755);
+  snprintf(path, sizeof path, "%s/ctui-term", bin);
+  write_text(path, "#!/bin/sh\n"
+                   "printf '%s\\n' \"$@\" > argv\n"
+                   "exec \"$CTUI_WM_TEST_SELF\" fake-term \"$@\"\n");
   chmod(path, 0755);
   snprintf(path, sizeof path, "%s/ctui-wm", bin);
   write_text(path, "#!/bin/sh\n"
@@ -1368,6 +1597,7 @@ int main(int argc, char **argv) {
   test_host_exit(&sv);
   test_handoff(&sv);
   test_ctui();
+  test_term_ctui();
 
   if (getenv("CTUI_WM_TEST_KEEP")) {
     return ctui_test_summary();

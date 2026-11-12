@@ -442,6 +442,25 @@ static void test_search_hold(void) {
   ctui_wm_term_vt_free(vt);
 }
 
+static void test_cursor_blink(void) {
+  CTUI_WM_TERM_VT *vt = mk(4, 20, 100);
+  int r, c;
+  cells(vt, &r, &c);
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_cursor_blinks(vt),
+                   "blinking from the start");
+  feed(vt, "\x1b[2 q");
+  cells(vt, &r, &c);
+  CTUI_TEST_ASSERT(!ctui_wm_term_vt_cursor_blinks(vt), "CSI 2 q: steady");
+  feed(vt, "\x1b[0 q");
+  cells(vt, &r, &c);
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_cursor_blinks(vt),
+                   "CSI 0 q: the default, blinking");
+  feed(vt, "\x1b[?12l");
+  cells(vt, &r, &c);
+  CTUI_TEST_ASSERT(!ctui_wm_term_vt_cursor_blinks(vt), "mode 12 off: steady");
+  ctui_wm_term_vt_free(vt);
+}
+
 int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   test_text();
@@ -451,6 +470,7 @@ int main(void) {
   test_mouse_replies();
   test_select();
   test_paste_focus_pointer();
+  test_cursor_blink();
   test_search_hold();
   test_pty();
   return ctui_test_summary();

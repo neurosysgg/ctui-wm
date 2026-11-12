@@ -378,7 +378,9 @@ holding more. The object has a `"widget"` name and that widget's options:
 All widgets and their options are in [widgets](widgets.md). A
 `"terminal"` widget must be the zone's whole content (not inside a
 `column` or `row`), and there is one terminal zone at most in the whole
-config; see [terminal](terminal.md).
+config; see [terminal](terminal.md). While ctui-term is being tried
+beside kitty, a second one with `"renderer": "ctui"` is allowed: see
+[a ctui-term zone](term.md#as-a-terminal-zone).
 
 ## column and row
 
@@ -499,8 +501,10 @@ these zones itself, linked to the host by a socket of its own (ctui's
 kitty instead (as every zone was until 2026-11): an os-panel, its
 `"kitty"` options applied.
 
-- Only a shared zone can be `"ctui"` (a zone with `"shared": false` or a
-  terminal zone is kitty's; `"ctui"` on one is refused). The screen's
+- Only a shared zone can be `"ctui"` (a zone with `"shared": false` is
+  kitty's; `"ctui"` on one is refused), and a terminal zone, which is
+  then [ctui-term's](term.md#as-a-terminal-zone) instead of a kitty of
+  its own (one such zone, beside the kitty one). The screen's
   `"backdrop"` stays in a kitty too.
 - `ctui-host` needs a Vulkan device; without one its zones stay empty
   (it respawns, logging why): set `"renderer": "kitty"` there.
@@ -512,6 +516,10 @@ kitty instead (as every zone was until 2026-11): an os-panel, its
 - Text the built-in font lacks (CJK, emoji, symbols) comes from
   fontconfig, starting from kitty.conf's `font_family`. Colour emoji
   come out as outlines.
+- Bold, italic and bold italic text use the bold / italic faces of
+  kitty.conf's `font_family`, where the family has them as fonts of
+  their own (fontconfig finds them; variable fonts aren't read). Without
+  one, bold is the regular glyph thickened a pixel and italic is upright.
 - Popups run on `ctui-host` too: the ones these zones place (a widget's
   full form, menus) and the ones a screen gets when it has such a zone
   (notifications, the OSD, the launcher, the clipboard, prompts, the

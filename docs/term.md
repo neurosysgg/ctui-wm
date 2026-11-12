@@ -8,7 +8,8 @@ of its own. It is the start of the terminal zone without kitty
 (notes/terminal.md). It holds tabs of panes, the panes split side by side
 or one above the other, in a window of its own, with the terminal zone's
 tab strip on top (tab groups, a split tab's panes under its header). It
-doesn't replace the [terminal zone](terminal.md) yet.
+can be a terminal zone of its own beside the kitty one ([below](#as-a-terminal-zone));
+it doesn't replace the [terminal zone](terminal.md) yet.
 
 ```sh
 ctui-term -w                 # a window on the desktop, your $SHELL in it
@@ -35,15 +36,18 @@ Everything goes to the program except these:
 | shift+Home / End | the top of the history / back to the bottom |
 | ctrl+shift+t | a new tab, in the focused pane's directory |
 | ctrl+shift+Enter | splits the focused pane: a new one on its right, focused |
-| ctrl+shift+alt+1 / 3 / 4 | splits the focused pane into a preset: halves, 55/27.5 (the new pane a third), quad |
+| ctrl+shift+alt+1 / 2 / 3 / 4 | splits the focused pane into a preset: halves, stack, 55/27.5 (the new pane a third), quad |
 | ctrl+shift+w | closes the focused pane (its tab, if it's the last) |
 | ctrl+shift+left / right | the tab before / after (wrapping) |
 | ctrl+alt+arrows | focuses the pane that way |
 
-ctrl+shift+alt+2 (stack) doesn't reach ctui-term in a window yet: ctrl
-turns shift+2's `@` into a NUL, which ctui's Wayland keys drop.
-
 Typing or pasting brings the view back to the bottom.
+
+The cursor is a block. It blinks as kitty's does by default (half a
+second on, half off) while the window has the keyboard, stays solid
+for a moment after every key, and stops blinking after 15 seconds
+without one. A program can ask for a steady cursor (`CSI 2 q`, mode 12
+off) and gets it.
 
 In the find bar, typing searches as you go. The matches on screen are
 yellow and the one it's on is orange. Enter or Down goes to the next
@@ -110,6 +114,37 @@ couldn't be (it says why), 2 for a verb it doesn't know.
 With `CTUI_UI_NODES=1` (and a nodes daemon: [nodes](nodes.md)) ctui-term
 also publishes its screen as `ui/` like every app, plus `term/tabs` (what
 `ls` says, kept current) and `term/ctl` (write a verb, read its reply).
+
+## As a terminal zone
+
+A terminal zone with `"renderer": "ctui"` is ctui-term's, drawn on the
+desktop's ctui-host as the widget zones are, instead of a kitty of its
+own:
+
+```jsonc
+"term2": { "rect": { "x": "50%", "y": "3%", "w": "50%", "h": "97%" },
+           "layer": "bottom", "renderer": "ctui",
+           "content": { "widget": "terminal" } }
+```
+
+- One such zone, beside the kitty terminal zone (one of each), while
+  the two are tried side by side. `"kitty"` options are refused on it,
+  and its `"keys"` don't apply yet (ctui-term's own keys above do).
+- The supervisor asks ctui-host for its surface and starts `ctui-term
+  --link=3 --listen=... --zone=SCREEN/ZONE` beside its own binary, in
+  the zone's state folder (its `ctui.log`); the first shell starts in
+  your home. It comes back after a crash as a zone does; a reload that
+  changes the zone's place or size moves it in place, its shells kept.
+- Its control socket is where a kitty terminal's would be,
+  `$XDG_RUNTIME_DIR/ctui-wm/SCREEN.ZONE.sock`, so `ctui-wm ctl
+  --to=term:$XDG_RUNTIME_DIR/ctui-wm/DP-1.term2.sock ...` reaches it from
+  anywhere (and plain `ctui-wm ctl` inside its panes).
+- It tells the supervisor when it has the keyboard, so the window
+  manager's `move DIR` (super+shift+arrow) swaps its panes then, as in
+  the kitty zone. A click focuses the pane under it.
+- Not yet: it isn't the window list's or Alt+Tab's terminal, the
+  launcher's shift+Enter opens tabs in the kitty one, and an unplugged
+  monitor stops it with its shells (the kitty zone is parked instead).
 
 ## The mouse
 

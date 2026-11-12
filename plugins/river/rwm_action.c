@@ -258,7 +258,7 @@ void ctui_wm_rwm_seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_MOVE: {
     int dx = 0, dy = 0;
     ctui_wm_rwm_move_dir(k->arg, &dx, &dy);
-    if (r->term_focused) {
+    if (r->term_focused || r->panes_focused) {
       /* the terminal has the keyboard: its panes, the supervisor's */
       CTUI_BUF b = {0};
       ctui_buf_printf(&b,

@@ -51,9 +51,10 @@ const CHILD *ctui_wm_super_terminal_zone(const SUPER *sv) {
     const CHILD *c = &sv->children[i];
     char name[130];
     snprintf(name, sizeof name, "%s/%s", c->screen, c->zone);
-    const char *widget =
-        ctui_json_str(ctui_json_get(c->cfg->content, "widget"), "");
-    if (want ? strcmp(want, name) == 0 : strcmp(widget, "terminal") == 0) {
+    if (c->cfg->terminal && c->cfg->ctui) {
+      continue; /* ctui-term: no kitty to open tabs in */
+    }
+    if (want ? strcmp(want, name) == 0 : c->cfg->terminal) {
       return c->parked ? NULL : c;
     }
   }

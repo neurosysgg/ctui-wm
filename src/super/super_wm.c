@@ -278,6 +278,7 @@ void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_JSON *msg) {
     }
     ctui_wm_windows_reset(&sv->windows);
     ctui_wm_super_terminal_wm(sv, 1);
+    ctui_wm_super_panes_wm(sv, 1);
     return;
   }
   ctui_wm_windows_event(&sv->windows, msg);

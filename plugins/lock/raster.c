@@ -320,6 +320,65 @@ int ctui_wm_raster_coverage(CTUI_WM_RASTER *r, uint32_t cp, unsigned char *cov,
   return 0;
 }
 
+/* family through fontconfig with weight and slant: the match, NULL */
+static FcPattern *styled_match(const char *family, int weight, int slant) {
+  FcPattern *p = FcNameParse((const FcChar8 *)family);
+  if (!p) {
+    return NULL;
+  }
+  FcPatternDel(p, FC_WEIGHT);
+  FcPatternDel(p, FC_SLANT);
+  FcPatternAddInteger(p, FC_WEIGHT, weight);
+  FcPatternAddInteger(p, FC_SLANT, slant);
+  FcConfigSubstitute(NULL, p, FcMatchPattern);
+  FcDefaultSubstitute(p);
+  FcResult res;
+  FcPattern *best = FcFontMatch(NULL, p, &res);
+  FcPatternDestroy(p);
+  return best;
+}
+
+int ctui_wm_raster_face_file(const char *family, int bold, int italic,
+                             char *path, size_t cap) {
+  if (!FcInit()) {
+    return -1;
+  }
+  family = family ? family : "monospace";
+  FcPattern *reg = styled_match(family, FC_WEIGHT_REGULAR, FC_SLANT_ROMAN);
+  FcPattern *best =
+      styled_match(family, bold ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR,
+                   italic ? FC_SLANT_ITALIC : FC_SLANT_ROMAN);
+  FcChar8 *rfam = NULL, *fam = NULL, *file = NULL;
+  int weight = 0, slant = 0, index = 0;
+  FcBool emb = FcFalse, var = FcFalse;
+  int ok = reg && best &&
+           FcPatternGetString(reg, FC_FAMILY, 0, &rfam) == FcResultMatch &&
+           FcPatternGetString(best, FC_FAMILY, 0, &fam) == FcResultMatch &&
+           strcmp((const char *)rfam, (const char *)fam) == 0 &&
+           FcPatternGetString(best, FC_FILE, 0, &file) == FcResultMatch &&
+           FcPatternGetInteger(best, FC_WEIGHT, 0, &weight) == FcResultMatch &&
+           FcPatternGetInteger(best, FC_SLANT, 0, &slant) == FcResultMatch;
+  if (ok) {
+    FcPatternGetInteger(best, FC_INDEX, 0, &index);
+    FcPatternGetBool(best, FC_EMBOLDEN, 0, &emb);
+    FcPatternGetBool(best, FC_VARIABLE, 0, &var);
+  }
+  ok = ok && index == 0 && !emb && !var &&
+       (bold ? weight >= FC_WEIGHT_DEMIBOLD : weight < FC_WEIGHT_DEMIBOLD) &&
+       (italic ? slant != FC_SLANT_ROMAN : slant == FC_SLANT_ROMAN) &&
+       strlen((const char *)file) < cap;
+  if (ok) {
+    snprintf(path, cap, "%s", (const char *)file);
+  }
+  if (reg) {
+    FcPatternDestroy(reg);
+  }
+  if (best) {
+    FcPatternDestroy(best);
+  }
+  return ok ? 0 : -1;
+}
+
 CTUI_WM_RASTER *ctui_wm_raster_open(const char *family, double px) {
   CTUI_WM_RASTER *r = calloc(1, sizeof *r);
   if (!r || FT_Init_FreeType(&r->ft) != 0 || !FcInit()) {

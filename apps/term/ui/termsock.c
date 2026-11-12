@@ -72,8 +72,10 @@ static int on_client(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ctui_logf(E_INF, "[CTUI_WM:TERM] - ctl \"%.*s\": %d @ tick %d\n",
               (int)strcspn(line, "\n"), line, rc, ctui_tick_advance());
     ctui_buf_add(&reply, "\n", 1);
-    if (write(fd, reply.s, reply.len) < 0) {
-      ctui_logf(E_WRN, "[CTUI_WM:TERM] - a ctl client left early\n");
+    /* a client gone before its reply mustn't SIGPIPE us (the
+     * supervisor's move-pane never waits for one) */
+    if (send(fd, reply.s, reply.len, MSG_NOSIGNAL) < 0) {
+      ctui_logf(E_DBG, "[CTUI_WM:TERM] - a ctl client left early\n");
     }
     free(reply.s);
     term_ui_changed(ui);
@@ -143,6 +145,43 @@ void term_sock_close(TERM_UI *ui) {
     free(ui->sock_path);
     ui->sock_path = NULL;
   }
+}
+
+/* --- the hub, a zone's: where the keyboard is --- */
+
+static int on_hub(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
+  TERM_UI *ui = conn->userdata;
+  if (!msg) {
+    ui->hub_told = -1; /* a supervisor back hears it again */
+  }
+  return 0;
+}
+
+void term_hub_start(TERM_UI *ui) {
+  if (!ui->zone) {
+    return;
+  }
+  ui->hub = (CTUI_WM_HUBCONN){.role = "term",
+                              .widget = &ui->overlay_w,
+                              .on_message = on_hub,
+                              .userdata = ui};
+  ui->hub_told = -1;
+  ctui_wm_hubconn_start(&ui->hub);
+}
+
+void term_hub_focus(TERM_UI *ui) {
+  if (!ui->zone || ui->hub_told == ui->focused ||
+      !ctui_wm_hubconn_connected(&ui->hub)) {
+    return;
+  }
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"focus\",\"zone\":");
+  ctui_json_quote(&b, ui->zone);
+  ctui_buf_printf(&b, ",\"focused\":%s}", ui->focused ? "true" : "false");
+  if (ctui_wm_hubconn_send(&ui->hub, b.s) == 0) {
+    ui->hub_told = ui->focused;
+  }
+  free(b.s);
 }
 
 /* --- the nodes --- */

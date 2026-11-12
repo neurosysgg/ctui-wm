@@ -114,6 +114,18 @@ CTUI_WM_HOSTWIN *ctui_wm_hostwin_open(const char *title, const char *app_id,
     free(hw);
     return NULL;
   }
+  free(hw);
+  return ctui_wm_hostwin_adopt(sp[1], rows, cols, err, n);
+}
+
+CTUI_WM_HOSTWIN *ctui_wm_hostwin_adopt(int fd, int *rows, int *cols, char *err,
+                                       size_t n) {
+  CTUI_WM_HOSTWIN *hw = calloc(1, sizeof *hw);
+  if (!hw) {
+    snprintf(err, n, "out of memory");
+    close(fd);
+    return NULL;
+  }
   /* what ctui writes for a terminal (mouse modes, a title) reaches no
    * shell, as vk/host.h's */
   fflush(stdout);
@@ -123,7 +135,7 @@ CTUI_WM_HOSTWIN *ctui_wm_hostwin_open(const char *title, const char *app_id,
     dup2(null, STDOUT_FILENO);
     close(null);
   }
-  hw->link = ctui_link_open(sp[1], CTUI_GFX_KITTY, rows, cols, err, n);
+  hw->link = ctui_link_open(fd, CTUI_GFX_KITTY, rows, cols, err, n);
   if (!hw->link) {
     ctui_wm_hostwin_close(hw);
     return NULL;

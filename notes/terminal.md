@@ -338,6 +338,15 @@ and no second device: the same split as z3/z4, and as z8's app windows.
       history copies three lines, "line 29" finds 11 matches marked, and
       shift+PgUp and ctrl+shift+v work.
     - docs/term.md.
+  - **Bold / italic faces** (session 342): ctui's `ctui_vk_set_face()`
+    (the faces drawn by its own rasterizer, the shader's smear only
+    without one), ctui-host mapping kitty.conf's family's bold / italic
+    / bold italic files once (raster.c's `ctui_wm_raster_face_file()`:
+    the family's own, no variable fonts or collections).
+  - **t1c, the cursor's blink** (session 342): kitty's defaults (500 ms,
+    still after 15 s without a key, solid on a key and the focus back),
+    libghostty's CURSOR_BLINKING for DECSCUSR / mode 12, the default
+    blinking; the tick (100 ms) steps it.
   - **t1c, left**: a scrollbar, the cursor's shapes (bar, underline,
     hollow when unfocused), a program's OSC 52 writes to the clipboard,
     a selection autoscrolling past the edge, copy to the primary
@@ -443,8 +452,62 @@ and no second device: the same split as z3/z4, and as z8's app windows.
       (`secondsSinceProcessStartUp`), as `host`'s does.
     - The river WM's super+shift+arrow and zone-click go to a terminal
       zone, so they wait for t2e.
-  - **Left in t2**: t2e the zone (opt-in; the WM's bindings), the
-    measurement.
+  - **t2e built (session 341)**, the zone, opt-in (docs/term.md "As a
+    terminal zone"):
+    - Config: `"renderer": "ctui"` on a terminal zone (the user's call),
+      `CTUI_WM_ZONE.terminal` beside `.ctui`, and
+      `ctui_wm_zone_kitty_terminal()` for "the terminal" kitty's code
+      means. One kitty terminal and one ctui-term at most; `"kitty"`
+      options refused on ctui-term's.
+    - The supervisor plans it onto ctui-host as a shared ctui zone
+      (`plan_hosts` takes every `ctui` zone), asks the host for its
+      surface the same way, and runs `ctui-term --link=3
+      --listen=SCREEN.ZONE.sock --zone=SCREEN/ZONE` beside its binary
+      (super_zones.c's `term_cmd()`). The control socket sits where a
+      kitty terminal's remote control would. The kitty-only paths skip
+      it: the launcher's tabs, popups through the overlay kitty, the
+      strip's tab menus, zone-click's pane var, parking on an unplugged
+      monitor (ctui-host drops a gone output's surface, so it stops with
+      its shells, as a widget zone does).
+    - ctui-term: `--link=FD` adopts the supervisor's link
+      (`ctui_wm_hostwin_adopt()`, hostwin.c's open now goes through it),
+      `--zone` connects to the hub (role `term`) and reports its
+      keyboard focus (`{"cmd":"tab","action":"focus","zone","focused"}`,
+      again after the hub comes back, through the tick), `-v`. The first
+      shell starts in `$HOME` (the zone's cwd is its log folder). No
+      caption to title on a layer.
+    - The WM's keys: the supervisor keeps which ctui-term has the
+      keyboard (`term_keys`) and tells river `{"wm":"panes","x"}` when
+      that changes (and to a new WM); river's `move DIR` sends
+      move-pane while `panes_focused` as while the kitty terminal has
+      the keyboard; the supervisor sends `move-pane DIR` to ctui-term's
+      socket without waiting (`ctui_wm_super_term_send()`: non-blocking
+      connect, MSG_NOSIGNAL). A zone-click needs nothing: ctui-term
+      focuses the pane under a click itself.
+    - Fixed on the way: ctui-term's socket answered with `write()`, so a
+      client gone before its reply killed it with SIGPIPE; `send(...,
+      MSG_NOSIGNAL)` now. And the ctui fix (ctui be7a7cd):
+      ctrl+shift+alt+2 arrives in a window -- with ctrl held, a key
+      whose character xkb's Control emptied takes the keysym's own,
+      '@'..'_' folded to their control byte as CSI u's are; a window's
+      keys carry `base` (`ctui_wl_key_base()`: the unshifted character
+      in the keymap's first layout), which tells ctui-term the NUL was
+      the 2 key.
+    - tests/lifecycle_test.c (+13): a fake `ctui-term` recording its
+      socket's lines; the argv, the surface asked, not kitty's terminal,
+      focus in / out (another zone's out leaves it), move-pane only
+      while focused and only a known way, the focus gone with the
+      process, the config's four cases. ctui's wl_test: ctrl+@,
+      ctrl+space, the keymap's ctrl+shift+2 and bases.
+    - Checked headless in river (a scratch supervisor, a bar and the
+      ctui-term zone): a click, typing, a split, super+shift+Left
+      swapping the panes through the WM, the supervisor and the socket;
+      ctrl+shift+alt+2's stack. The zone's ctui-term: 3.5 MB PSS, 1.3
+      MB private dirty.
+  - **Left in t2**: the measurement against the kitty zone (memprobe:
+    the host's share for the zone too); the window list / Alt+Tab /
+    launcher entry for ctui-term; the zone's `"keys"` (super chords
+    need a super modifier in ctui's key events).
 - **t3, images and our protocols**: kitty graphics through the host
   (placements, placeholders, animation, shm), OSC 22 shapes, OSC 72
   drag and drop, OSC 52. Our apps' screens in a ctui-term pane compared

@@ -5,7 +5,11 @@
 
 #include "super/super_internal.h"
 
+#include <errno.h>
 #include <pwd.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 /* window list snapshots go out at most this often: a window retitling
@@ -153,6 +157,76 @@ void ctui_wm_super_terminal_wm(SUPER *sv, int force) {
   ctui_buf_printf(&b, ",\"x\":%d}", focused);
   ctui_wm_hub_broadcast(sv->hub, "wm", b.s);
   free(b.s);
+}
+
+/* --- a ctui-term zone (t2e) --- */
+
+const CHILD *ctui_wm_super_term_keys(const SUPER *sv) {
+  if (!sv->term_keys[0]) {
+    return NULL;
+  }
+  for (int i = 0; i < sv->child_count; i++) {
+    const CHILD *c = &sv->children[i];
+    char name[130];
+    snprintf(name, sizeof name, "%s/%s", c->screen, c->zone);
+    if (c->pid > 0 && c->cfg->terminal && c->cfg->ctui &&
+        strcmp(name, sv->term_keys) == 0) {
+      return c;
+    }
+  }
+  return NULL;
+}
+
+void ctui_wm_super_term_focus(SUPER *sv, const CTUI_JSON *msg) {
+  const char *zone = ctui_json_str(ctui_json_get(msg, "zone"), "");
+  int focused = ctui_json_bool(ctui_json_get(msg, "focused"), 0);
+  if (focused) {
+    snprintf(sv->term_keys, sizeof sv->term_keys, "%s", zone);
+  } else if (strcmp(sv->term_keys, zone) == 0) {
+    /* only its own: a focus-in elsewhere may have come first */
+    sv->term_keys[0] = '\0';
+  }
+  ctui_logf(E_DBG, "[CTUI_WM:SUPER] - %s %s the keyboard\n", zone,
+            focused ? "has" : "lost");
+  ctui_wm_super_panes_wm(sv, 0);
+}
+
+void ctui_wm_super_panes_wm(SUPER *sv, int force) {
+  if (ctui_wm_hub_count(sv->hub, "wm") == 0) {
+    return;
+  }
+  int on = ctui_wm_super_term_keys(sv) != NULL;
+  if (!force && on == sv->wm_panes_sent) {
+    return;
+  }
+  sv->wm_panes_sent = on;
+  ctui_wm_hub_broadcast(sv->hub, "wm",
+                        on ? "{\"wm\":\"panes\",\"x\":1}"
+                           : "{\"wm\":\"panes\",\"x\":0}");
+}
+
+int ctui_wm_super_term_send(const CHILD *c, const char *line) {
+  const char *path = ctui_wm_zone_socket(c->screen, c->zone);
+  struct sockaddr_un a = {.sun_family = AF_UNIX};
+  size_t len = strlen(path), n = strlen(line);
+  if (len >= sizeof a.sun_path) {
+    return -1;
+  }
+  memcpy(a.sun_path, path, len + 1);
+  /* never waits: a listening unix socket connects at once, or says
+   * EAGAIN with its backlog full; the line fits the socket's buffer */
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+  int ok = fd >= 0 && connect(fd, (struct sockaddr *)&a, sizeof a) == 0 &&
+           send(fd, line, n, MSG_NOSIGNAL | MSG_DONTWAIT) == (ssize_t)n &&
+           send(fd, "\n", 1, MSG_NOSIGNAL | MSG_DONTWAIT) == 1;
+  if (!ok) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - %s/%s didn't take \"%s\": %s\n",
+              c->screen, c->zone, line, strerror(errno));
+  }
+  if (fd >= 0) {
+    close(fd);
+  }
+  return ok ? 0 : -1;
 }
 
 /* ms until an owed snapshot may go out (-1: none owed) */

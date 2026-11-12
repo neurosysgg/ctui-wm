@@ -31,6 +31,12 @@ CTUI_WM_HOSTWIN *ctui_wm_hostwin_open(const char *title, const char *app_id,
                                       int w, int h, int *rows, int *cols,
                                       char *err, size_t n);
 
+/* the same over a link's end someone else asked the host for: fd, a
+ * zone's surface the supervisor made (its --link=FD, super_spawn.c).
+ * NULL when the link doesn't start (why in err; fd closed) */
+CTUI_WM_HOSTWIN *ctui_wm_hostwin_adopt(int fd, int *rows, int *cols, char *err,
+                                       size_t n);
+
 /* screen's frames to the window, its input to ctui_input_loop(), before
  * ctui_app_run() */
 void ctui_wm_hostwin_attach(CTUI_WM_HOSTWIN *w, CTUI_SCREEN *screen);

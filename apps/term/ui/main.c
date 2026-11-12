@@ -74,7 +74,8 @@ static void send(TERM_PANE *tp, const char *b, size_t n) {
 static void retitle(TERM_UI *ui) {
   CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_focused(&ui->mux);
   const char *t = p && p->title ? p->title : "ctui-term";
-  if (!ui->hostwin || (ui->title && strcmp(ui->title, t) == 0)) {
+  /* a zone's surface has no caption to show it */
+  if (!ui->hostwin || ui->zone || (ui->title && strcmp(ui->title, t) == 0)) {
     return;
   }
   free(ui->title);
@@ -331,7 +332,7 @@ static void pane_draw(TERM_PANE *tp, int focused, CTUI_WIDGET *self,
       default:
         break;
       }
-      if (focused && y == crow && x == ccol) {
+      if (focused && !tp->ui->blink_off && y == crow && x == ccol) {
         swap_colours(&c); /* the cursor: a block */
       }
       ctui_widget_putc_cell(self, comp, r.y + y, r.x + x, c.ch, &c);
@@ -467,8 +468,31 @@ static int on_pty(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return got && tab == ctui_wm_term_mux_active(&ui->mux);
 }
 
+/* the cursor solid again (a key, the focus back), blinking from now */
+static int blink_restart(TERM_UI *ui) {
+  ui->blink_from = now_ns() / 1000000u;
+  int was = ui->blink_off;
+  ui->blink_off = 0;
+  return was;
+}
+
+/* the cursor's half now: off in every second TERM_BLINK_MS while the
+ * window has the keyboard, the program lets it blink and a key came
+ * within TERM_BLINK_STOP_MS. 1 when that changed */
+static int blink_step(TERM_UI *ui) {
+  TERM_PANE *f = focused_pane(ui);
+  uint64_t t = now_ns() / 1000000u - ui->blink_from;
+  int off = ui->focused && f && ctui_wm_term_vt_cursor_blinks(f->vt) &&
+            t < TERM_BLINK_STOP_MS && (t / TERM_BLINK_MS) % 2 == 1;
+  if (off == ui->blink_off) {
+    return 0;
+  }
+  ui->blink_off = off;
+  return 1;
+}
+
 /* a held frame's time up with nothing more coming: draw it anyway; the
- * programs hung up on reaped */
+ * programs hung up on reaped; the cursor's blink */
 static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   TERM_UI *ui = self->widget_data;
   (void)ev;
@@ -477,6 +501,7 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       ui->reap[i--] = ui->reap[--ui->reaps];
     }
   }
+  term_hub_focus(ui); /* one the hub wasn't there for */
   CTUI_WM_TERM_TAB *t = ctui_wm_term_mux_active(&ui->mux);
   CTUI_WM_TERM_PANE *ps[TERM_MAX_PLACES];
   int n = t ? ctui_wm_term_mux_panes(t, ps, TERM_MAX_PLACES) : 0, any = 0;
@@ -485,7 +510,7 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ctui_wm_term_vt_cells(((TERM_PANE *)ps[i]->data)->vt, &ch, &crow, &ccol);
     any |= ch;
   }
-  return any;
+  return blink_step(ui) | any;
 }
 
 /* --- the clipboard --- */
@@ -602,8 +627,10 @@ static int mux_key(TERM_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *k) {
     }
   }
   /* ctrl+shift+alt+digit: the digit's shifted character, its shift
-   * dropped (the character says it) */
-  int d = ctrl && alt && k->type == CTUI_KEY_CHAR ? digit_of(k) : 0;
+   * dropped (the character says it); 2's '@' comes as its control byte,
+   * NUL, the ctrl in it (its base says 2) */
+  int ctl = ctrl || (k->type == CTUI_KEY_CHAR && k->ch == 0);
+  int d = ctl && alt && k->type == CTUI_KEY_CHAR ? digit_of(k) : 0;
   if (d >= 1 && d <= 4 && f) {
     CTUI_WM_TERM_PANE *made[3];
     int m = ctui_wm_term_mux_preset(&ui->mux, PRESETS[d - 1], made);
@@ -695,6 +722,7 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   TERM_UI *ui = self->widget_data;
   const CTUI_KEYPRESS_EVENT_DATA *k = ev->event_data;
   int release = ev->type == CTUI_KEYRELEASE_EVENT;
+  int lit = release ? 0 : blink_restart(ui);
   if (!release && term_strip_key(ui, k)) {
     return 1;
   }
@@ -715,7 +743,7 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   char out[128];
   size_t n = ctui_wm_term_vt_key(tp->vt, k, release, out, sizeof out);
   send(tp, out, n);
-  return n > 0;
+  return n > 0 || lit;
 }
 
 /* --- the mouse --- */
@@ -753,8 +781,10 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     redraw = 1;
   }
   int row = m->row - self->y - r.y, col = m->col - self->x - r.x;
-  int px = m->px >= 0 ? m->px - r.x * cw : -1;
-  int py = m->py >= 0 ? m->py - r.y * ch : -1;
+  /* the window's pixels from the pane's corner: the grid's own place
+   * (under the strip) too, as row and col take it */
+  int px = m->px >= 0 ? m->px - (self->x + r.x) * cw : -1;
+  int py = m->py >= 0 ? m->py - (self->y + r.y) * ch : -1;
   if (!ui->grab &&
       !(left && m->action == CTUI_MOUSE_PRESS && (m->mods & CTUI_MOD_SHIFT))) {
     /* the program's, while it tracks the mouse (shift takes the button
@@ -791,8 +821,10 @@ static int on_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   TERM_UI *ui = self->widget_data;
   const CTUI_FOCUS_EVENT_DATA *f = ev->event_data;
   ui->focused = f->focused;
+  int lit = blink_restart(ui);
   tell_focus(ui);
-  return 0;
+  term_hub_focus(ui);
+  return lit;
 }
 
 /* SIGTERM / SIGHUP: out of the loop the normal way (the programs hung
@@ -827,9 +859,14 @@ static void quit_on_signals(TERM_UI *ui) {
 }
 
 static void usage(void) {
-  fputs("usage: ctui-term [-w] [--listen=PATH] [-e PROGRAM [ARGS...]]\n"
+  fputs("usage: ctui-term [-v] [-w | --link=FD --zone=SCREEN/ZONE] "
+        "[--listen=PATH]\n"
+        "                 [-e PROGRAM [ARGS...]]\n"
         "  -w        a window on the desktop's ctui-host, else in this "
         "terminal\n"
+        "  --link    a zone's surface the supervisor asked ctui-host for, "
+        "its link\n"
+        "            on FD; --zone its name, for the keyboard it reports\n"
         "  --listen  the control socket `ctui-wm ctl` talks to (default:\n"
         "            $XDG_RUNTIME_DIR/ctui-wm/term-PID.sock)\n"
         "  -e        the first pane's program (default: $SHELL)\n",
@@ -838,7 +875,7 @@ static void usage(void) {
 
 int main(int argc, char **argv) {
   TERM_UI *ui = &term_ui;
-  int window = 0;
+  int window = 0, link_fd = -1, verbose = 0;
   const char *listen_at = NULL;
   ui->listen_fd = -1;
   ui->shell[0] = getenv("SHELL") ? getenv("SHELL") : "/bin/sh";
@@ -846,6 +883,12 @@ int main(int argc, char **argv) {
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "-w") == 0) {
       window = 1;
+    } else if (strcmp(argv[i], "-v") == 0) {
+      verbose = 1;
+    } else if (strncmp(argv[i], "--link=", 7) == 0 && argv[i][7]) {
+      link_fd = atoi(argv[i] + 7);
+    } else if (strncmp(argv[i], "--zone=", 7) == 0 && argv[i][7]) {
+      ui->zone = argv[i] + 7;
     } else if (strncmp(argv[i], "--listen=", 9) == 0 && argv[i][9]) {
       listen_at = argv[i] + 9;
     } else if (strcmp(argv[i], "-e") == 0 && i + 1 < argc) {
@@ -857,10 +900,25 @@ int main(int argc, char **argv) {
     }
   }
 
+  if ((link_fd >= 0) != (ui->zone != NULL) || (window && link_fd >= 0)) {
+    usage();
+    return 2;
+  }
   int rows = 24, cols = 80;
   char why[256] = "";
-  if (window) {
-    ctui_log_init(E_WRN | E_ERR);
+  unsigned levels = E_WRN | E_ERR | (verbose ? E_INF : 0u);
+  if (link_fd >= 0) {
+    ctui_log_init(levels);
+    ui->hostwin = ctui_wm_hostwin_adopt(link_fd, &rows, &cols, why, sizeof why);
+    if (!ui->hostwin) {
+      fprintf(stderr, "ctui-term: %s: no link on fd %d: %s\n", ui->zone,
+              link_fd, why);
+      return 1;
+    }
+    ctui_logf(E_INF, "[CTUI_WM:TERM] - %s through the link: %dx%d\n", ui->zone,
+              cols, rows);
+  } else if (window) {
+    ctui_log_init(levels);
     ui->hostwin = ctui_wm_hostwin_open("Terminal", "ctui-term", 1200, 760,
                                        &rows, &cols, why, sizeof why);
     if (!ui->hostwin) {
@@ -869,7 +927,7 @@ int main(int argc, char **argv) {
     }
   } else {
     CTUI_GFX_MODE gfx = CTUI_GFX_TRUECOLOR;
-    if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+    if (ctui_init(levels, &gfx) != 0) {
       fprintf(stderr, "ctui-term: can't set up the terminal\n");
       return 1;
     }
@@ -884,7 +942,10 @@ int main(int argc, char **argv) {
   }
 
   ctui_wm_term_mux_init(&ui->mux, pane_free);
-  CTUI_WM_TERM_PANE *first = ctui_wm_term_mux_new_tab(&ui->mux, NULL);
+  /* a zone's cwd is its log's folder: its first shell starts at home, as
+   * kitty's does */
+  CTUI_WM_TERM_PANE *first =
+      ctui_wm_term_mux_new_tab(&ui->mux, ui->zone ? getenv("HOME") : NULL);
   if (pane_start(ui, first, ui->prog, rows, cols) != 0) {
     term_sock_close(ui);
     ctui_wm_term_mux_free(&ui->mux);
@@ -929,6 +990,7 @@ int main(int argc, char **argv) {
     ctui_wm_hostwin_attach(ui->hostwin, ui->screen);
   }
   term_sock_watch(ui);
+  term_hub_start(ui);
   quit_on_signals(ui);
   term_nodes_open(ui);
   ctui_app_run(&ui->app, ui->screen, 0);

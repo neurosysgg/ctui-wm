@@ -204,6 +204,9 @@ struct RWM {
   char term[48];
   int term_focused;
   unsigned term_seq, focus_seq;
+  /* a ctui-term zone has the keyboard ({"wm":"panes"}): its panes take
+   * super+shift+arrow, as the terminal zone's do */
+  int panes_focused;
   int finished;
   /* the hub */
   int hub_fd;

@@ -4,6 +4,7 @@
 /* ctui-term's screen: the state main.c and termstrip.c share */
 
 #include "app/hostwin.h"
+#include "base/hubconn.h"
 #include "base/kittyconf.h"
 #include "ctui.h"
 #include "node/ui.h"
@@ -18,6 +19,10 @@
 #define TERM_SCROLLBACK 10000
 #define TERM_PASTE_MS 500
 #define TERM_TICK_MS 100
+/* the cursor's blink, kitty's defaults: on and off a half each, still
+ * after that long without a key */
+#define TERM_BLINK_MS 500
+#define TERM_BLINK_STOP_MS 15000
 #define TERM_MAX_PLACES 128
 #define TERM_MAX_REAP 64
 /* the borders: the focused pane's in the look's accent, the rest grey */
@@ -50,6 +55,12 @@ struct TERM_UI {
   CTUI_WM_TABSTRIP strip;
   int strip_rows;
   CTUI_WM_HOSTWIN *hostwin;
+  /* a zone ("SCREEN/ZONE", --zone): the supervisor's hub hears where
+   * the keyboard is (termsock.c), so the WM's super+shift+arrow comes
+   * to the panes as move-pane */
+  const char *zone;
+  CTUI_WM_HUBCONN hub;
+  int hub_told; /* the focus it last heard, -1 none */
   CTUI_WM_TERM_MUX mux;
   char **prog;    /* the first pane's program; later ones get the shell */
   char *shell[2]; /* $SHELL */
@@ -59,6 +70,8 @@ struct TERM_UI {
   int status;          /* the last program's exit, for ours */
   int grab;            /* the pane a left press went to (a selection), 0 */
   int focused;         /* the window has the keyboard */
+  uint64_t blink_from; /* ms: the last key (or the focus), blinking from */
+  int blink_off;       /* the cursor in its off half: not drawn */
   int told;            /* the pane last told it has the focus, 0 */
   const char *pointer; /* the shape last asked for */
   char *title;         /* the window's, last set */
@@ -116,6 +129,11 @@ int term_strip_ask(TERM_UI *ui, const char *what);
 int term_sock_open(TERM_UI *ui, const char *path);
 void term_sock_watch(TERM_UI *ui);
 void term_sock_close(TERM_UI *ui);
+/* a zone's hub connection (--zone): started after ctui_app_init();
+ * term_hub_focus() tells it the keyboard's whereabouts when that changed
+ * since it last heard (the tick retries one it missed) */
+void term_hub_start(TERM_UI *ui);
+void term_hub_focus(TERM_UI *ui);
 /* the nodes, when $CTUI_UI_NODES asks for them: ui/ (node/ui.h),
  * term/tabs (`ls`'s JSON, kept current) and term/ctl (a verb written, its
  * reply read back); after ctui_app_init(). term_nodes_update() after a

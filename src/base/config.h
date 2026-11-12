@@ -81,8 +81,12 @@ typedef struct {
                   * (apps/host/, notes/kittyless.md), painted by ctui's
                   * Vulkan backend and linked to the zone by ctui's
                   * src/link/, instead of an os-panel in a shared kitty.
-                  * A shared zone only, and its default (session 337);
-                  * "renderer": "kitty" keeps it in the shared kitty */
+                  * A shared zone's default (session 337; "renderer":
+                  * "kitty" keeps it in the shared kitty), and a
+                  * terminal's on request (ctui-term) */
+  int terminal;  /* its content is the "terminal" widget: kitty's terminal
+                  * zone, or with ctui set ctui-term on a surface of
+                  * ctui-host's (notes/terminal.md t2e) */
   int windows;   /* "windows": under river (the river plugin's WM), GUI
                   * windows on this screen fill this zone's rect instead of
                   * the whole output */
@@ -346,8 +350,16 @@ const char *ctui_wm_runtime_dir(void);
  * every terminal kitty, their hub.sock answer the polkit prompt */
 int ctui_wm_runtime_dir_trusted(char *err, size_t err_cap);
 
+/* the terminal zone kitty runs, the one the window list, Alt+Tab, the
+ * launcher and the strips' kitty half mean; a "renderer": "ctui" one is
+ * ctui-term's, which does all that itself (t2e) */
+static inline int ctui_wm_zone_kitty_terminal(const CTUI_WM_ZONE *z) {
+  return z->terminal && !z->ctui;
+}
+
 /* where screen/zone's kitty listens for remote control:
- * $XDG_RUNTIME_DIR/ctui-wm/<screen>.<zone>.sock. Returns a static buffer. */
+ * $XDG_RUNTIME_DIR/ctui-wm/<screen>.<zone>.sock (a ctui-term zone's control
+ * socket too). Returns a static buffer. */
 const char *ctui_wm_zone_socket(const char *screen, const char *zone);
 /* where the supervisor writes screen/zone's box ("WxH@SCALE", as its
  * `--box`) when it moves the zone in place, a resize too: the zone reads

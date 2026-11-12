@@ -36,6 +36,14 @@ uint32_t ctui_wm_palette_bg(const CTUI_WM_PALETTE *pal, const CTUI_CELL *c);
  * left alone and *size too when not */
 void ctui_wm_raster_kitty_font(char *family, size_t cap, double *size);
 
+/* family's own face in bold and / or italic as one font file, through
+ * fontconfig: its path into path (cap bytes), 0. -1 when the family has
+ * no such face of its own (fontconfig would hand another family's, or
+ * embolden / slant the regular one), it's a variable font or one face of
+ * a collection: for ctui's TrueType reader (ctui_vk_set_face()) */
+int ctui_wm_raster_face_file(const char *family, int bold, int italic,
+                             char *path, size_t cap);
+
 typedef struct CTUI_WM_RASTER CTUI_WM_RASTER;
 
 /* family through fontconfig ("monospace" if NULL), px the font's pixel

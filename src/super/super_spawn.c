@@ -557,6 +557,9 @@ void ctui_wm_super_zones_dispatch(SUPER *sv, const struct pollfd *pfds, int n) {
        * that fd, and a new pidfd may have its number now */
       if (c->pidfd == pfds[p].fd && ctui_wm_super_exited(c->pidfd)) {
         child_exited(c, -1);
+        /* a ctui-term that had the keyboard: the WM's keys move windows
+         * again */
+        ctui_wm_super_panes_wm(sv, 0);
       }
     }
   }

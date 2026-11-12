@@ -276,6 +276,10 @@ typedef struct {
   /* what the WM was last told about the terminal zone ("ZONE|focused"):
    * its Alt+Tab entry (ctui_wm_super_terminal_wm()) */
   char wm_term_sent[160];
+  /* the ctui-term zone ("SCREEN/ZONE") that said it has the keyboard,
+   * "" none; what the WM was last told of it (-1 nothing yet) */
+  char term_keys[130];
+  int wm_panes_sent;
   CTUI_WM_MEDIA media; /* MPRIS players (media.h) */
   int media_on;
   CTUI_WM_VOLUME volume; /* audio devices and streams (volume.h) */
@@ -730,6 +734,16 @@ void ctui_wm_super_terminal_focused(SUPER *sv);
 void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id,
                                   int group_id);
 void ctui_wm_super_terminal_wm(SUPER *sv, int force);
+/* a ctui-term zone (notes/terminal.md t2e): its {"cmd":"tab","action":
+ * "focus","zone","focused"} kept; the running one with the keyboard, or
+ * NULL; the WM told whether one has it ({"wm":"panes","x"}: its
+ * super+shift+arrow then comes as move-pane), if that changed (force:
+ * anyway); a line of ctl words to its control socket, not waiting for
+ * the reply: 0/-1 */
+void ctui_wm_super_term_focus(SUPER *sv, const CTUI_JSON *msg);
+const CHILD *ctui_wm_super_term_keys(const SUPER *sv);
+void ctui_wm_super_panes_wm(SUPER *sv, int force);
+int ctui_wm_super_term_send(const CHILD *c, const char *line);
 void ctui_wm_super_media_apply(SUPER *sv);
 void ctui_wm_super_media_send(SUPER *sv, int client);
 void ctui_wm_super_media_command(SUPER *sv, int client, const CTUI_JSON *msg);

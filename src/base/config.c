@@ -316,19 +316,27 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
                     "of its own (its tabs, layouts and keys)");
   }
   /* a shared zone is ctui-host's by default (session 337: the host
-   * verified on both screens); a zone of its own and a terminal stay
-   * kitty's, they can't be anything else */
+   * verified on both screens); a zone of its own stays kitty's. A
+   * terminal is kitty's unless it says "ctui": ctui-term on a surface of
+   * ctui-host's (notes/terminal.md t2e) */
   const char *renderer =
       ctui_json_str(ctui_json_get(v, "renderer"), z->shared ? "ctui" : "kitty");
   z->ctui = strcmp(renderer, "ctui") == 0;
+  z->terminal = terminal;
   if (!z->ctui && strcmp(renderer, "kitty") != 0) {
     return zone_err(err, cap, screen, name,
                     "\"renderer\" is \"kitty\" or \"ctui\"");
   }
-  if (z->ctui && !z->shared) {
+  if (z->ctui && !z->shared && !terminal) {
     return zone_err(err, cap, screen, name,
-                    "\"renderer\": \"ctui\" is for a shared zone (its "
-                    "surface is ctui-host's, there's no kitty of its own)");
+                    "\"renderer\": \"ctui\" is for a shared zone or a "
+                    "terminal (its surface is ctui-host's, there's no kitty "
+                    "of its own)");
+  }
+  if (z->ctui && terminal && z->kitty) {
+    return zone_err(err, cap, screen, name,
+                    "a \"renderer\": \"ctui\" terminal has no kitty to take "
+                    "\"kitty\" options");
   }
   return 0;
 }
@@ -985,9 +993,10 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
 
   cfg->screens = calloc((size_t)screens->count, sizeof(*cfg->screens));
   cfg->screen_count = screens->count;
-  /* one terminal zone at most: the window list, Alt+Tab and the launcher
-   * treat it as "the terminal" (docs/config.md) */
-  const char *term_screen = NULL, *term_zone = NULL;
+  /* one kitty terminal zone at most: the window list, Alt+Tab and the
+   * launcher treat it as "the terminal" (docs/config.md); and one
+   * ctui-term beside it while the two live side by side (t2e) */
+  const char *term_screen[2] = {NULL, NULL}, *term_zone[2] = {NULL, NULL};
   for (int s = 0; s < screens->count; s++) {
     CTUI_WM_SCREEN *scr = &cfg->screens[s];
     const CTUI_JSON *sv = &screens->items[s];
@@ -1050,21 +1059,22 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
         ctui_wm_config_free(cfg);
         return NULL;
       }
-      if (strcmp(
-              ctui_json_str(ctui_json_get(scr->zones[z].content, "widget"), ""),
-              "terminal") != 0) {
+      if (!scr->zones[z].terminal) {
         continue;
       }
-      if (term_zone) {
+      int kind = scr->zones[z].ctui;
+      if (term_zone[kind]) {
         snprintf(err, err_cap,
-                 "%s/%s: only one \"terminal\" zone is supported (%s/%s "
+                 "%s/%s: only one \"terminal\" zone%s is supported (%s/%s "
                  "is one)",
-                 scr->name, zones->keys[z], term_screen, term_zone);
+                 scr->name, zones->keys[z],
+                 kind ? " with \"renderer\": \"ctui\"" : "", term_screen[kind],
+                 term_zone[kind]);
         ctui_wm_config_free(cfg);
         return NULL;
       }
-      term_screen = scr->name;
-      term_zone = zones->keys[z];
+      term_screen[kind] = scr->name;
+      term_zone[kind] = zones->keys[z];
     }
     if (load_backdrop(scr, ctui_json_get(sv, "backdrop"), err, err_cap)) {
       ctui_wm_config_free(cfg);

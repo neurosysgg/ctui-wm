@@ -294,9 +294,10 @@ void ctui_wm_super_remember_outputs(SUPER *sv, const CTUI_WM_OUTPUT *outs,
   }
 }
 
+/* kitty's: a ctui-term zone's surface goes with its output (ctui-host
+ * closes it), so it stops as a widget zone does */
 static int is_terminal(const CTUI_WM_ZONE *z) {
-  return strcmp(ctui_json_str(ctui_json_get(z->content, "widget"), ""),
-                "terminal") == 0;
+  return ctui_wm_zone_kitty_terminal(z);
 }
 
 /* resolves every zone of every configured screen that's actually
@@ -503,6 +504,26 @@ static void terminal_args(const SUPER *sv, const CHILD *c, ARGV *a) {
   }
 }
 
+/* a "renderer": "ctui" terminal: ctui-term beside our own binary, its
+ * control socket where a kitty terminal's remote control would be (the
+ * supervisor's move-pane goes there), its name for the focus it reports */
+static void term_cmd(const SUPER *sv, const CHILD *c, ARGV *a) {
+  char exe[sizeof sv->self_exe];
+  snprintf(exe, sizeof exe, "%s", sv->self_exe);
+  char *slash = strrchr(exe, '/');
+  if (slash) {
+    slash[1] = '\0';
+  } else {
+    exe[0] = '\0';
+  }
+  ctui_wm_super_arg(a, "%sctui-term", exe);
+  if (sv->verbosity & E_INF) {
+    ctui_wm_super_arg(a, "-v");
+  }
+  ctui_wm_super_arg(a, "--listen=%s", ctui_wm_zone_socket(c->screen, c->zone));
+  ctui_wm_super_arg(a, "--zone=%s/%s", c->screen, c->zone);
+}
+
 /* the zone's "kitty" option overrides, as `-o name=value` pairs */
 void ctui_wm_super_kitty_opt(const char *key, const CTUI_JSON *v, char sep,
                              char *out, size_t cap) {
@@ -690,7 +711,11 @@ void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
   char ns[CTUI_WM_ZONE_NAMESPACE_CAP];
   if (c->host >= 0 && c->host < sv->host_count && sv->hosts[c->host].ctui) {
     /* the zone itself, its link on fd 3 (super_spawn.c) */
-    ctui_wm_super_zone_cmd(sv, c, a);
+    if (z->terminal) {
+      term_cmd(sv, c, a);
+    } else {
+      ctui_wm_super_zone_cmd(sv, c, a);
+    }
     ctui_wm_super_arg(a, "--link=3");
     a->overflow |= set.overflow;
     return;
@@ -822,7 +847,7 @@ int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
   int ctui = -1;
   for (int i = 0; i < n; i++) {
     CHILD *c = &children[i];
-    if (!c->cfg->shared || !c->cfg->ctui) {
+    if (!c->cfg->ctui) {
       continue;
     }
     if (ctui < 0) {

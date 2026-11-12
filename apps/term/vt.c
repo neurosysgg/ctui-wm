@@ -132,6 +132,12 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
                        (const void *)on_title);
   ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_RENDER_HOLD,
                        (const void *)on_hold);
+  /* blinking until a program says otherwise, as in kitty: CSI 0 q's
+   * default, and the start's (a reset to it) */
+  bool blink = true;
+  ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_DEFAULT_CURSOR_BLINK,
+                       &blink);
+  ghostty_terminal_vt_write(vt->t, (const uint8_t *)"\x1b[0 q", 5);
   if (pal) {
     set_palette(vt, pal);
   }
@@ -929,4 +935,11 @@ void ctui_wm_term_vt_search_end(CTUI_WM_TERM_VT *vt) {
 
 const unsigned char *ctui_wm_term_vt_marks(const CTUI_WM_TERM_VT *vt) {
   return vt->marks;
+}
+
+int ctui_wm_term_vt_cursor_blinks(CTUI_WM_TERM_VT *vt) {
+  bool b = false;
+  ghostty_render_state_get(vt->rs, GHOSTTY_RENDER_STATE_DATA_CURSOR_BLINKING,
+                           &b);
+  return b;
 }

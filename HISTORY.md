@@ -1914,6 +1914,64 @@ Estimate: a session each.
 
 ## Session log
 
+Session 342 (2026-11-12): **the main zone on ctui-term live; the
+cursor's blink, bold / italic faces, a selection a row low**
+(notes/terminal.md "t1c, the cursor's blink", "Bold / italic faces").
+- No "main loop stuck" in the journal over the last two days.
+- The user set `"renderer": "ctui"` on DP-1's main zone; the reload
+  kept the old binary (`check` of the installed 18:25 build refused a
+  ctui terminal zone), so t2e's tree was installed (`make install`
+  after `make test`). Their notes, the order agreed: the cursor's blink,
+  bold, the zone's super keys (`"keys"`), t3's graphics.
+- The blink: kitty's defaults (500 ms, still after 15 s without a key,
+  solid on a key and the focus back) on ctui-term's tick, libghostty's
+  CURSOR_BLINKING for DECSCUSR / mode 12, blinking the default
+  (`DEFAULT_CURSOR_BLINK` + a CSI 0 q at start).
+- Bold / italic: ctui 9673b9d `ctui_vk_set_face()` (pushed): styled
+  TrueType faces drawn by ctui's own rasterizer, the face in a slot's
+  key, the shader's smear only without a bold face. ctui-host maps
+  kitty.conf's family's bold / italic / bold italic files once (raster.c
+  `ctui_wm_raster_face_file()`: fontconfig, the family's own, no
+  variable fonts or collections). A ctui-host restart picks it up
+  (a reload doesn't restart it).
+- A drag's selection a row low (in Claude Code's pane): the pixel
+  position handed to libghostty's gesture didn't subtract the grid's
+  place under the strip; its row / col did. Reproduced nowhere headless
+  (window, zone, split, history, scrolled), fixed and confirmed live by
+  the user.
+- make check: 123 suites, 6438 checks under ASan / TSan / plain, lint
+  clean (against ctui 9673b9d); ctui's suites and its vk test under
+  ASan + UBSan (only libdbus / driver leaks from the instance's setup);
+  tools/compat_mus.sh clean.
+
+Session 341 (2026-11-12): **ctui-term's t2e: a terminal zone of its
+own, `"renderer": "ctui"`** (notes/terminal.md "t2e built").
+- No "main loop stuck" in the journal over the last two days.
+- Config: `"renderer": "ctui"` allowed on a terminal zone (the user's
+  call in 340); one kitty terminal and one ctui-term at most; `"kitty"`
+  options refused on ctui-term's. `CTUI_WM_ZONE.terminal`,
+  `ctui_wm_zone_kitty_terminal()` for the paths that mean kitty's
+  (launcher tabs, popups, tab menus, zone-click, parking).
+- The supervisor: the zone on ctui-host like a shared ctui zone,
+  `ctui-term --link=3 --listen=SCREEN.ZONE.sock --zone=SCREEN/ZONE`
+  as its process. ctui-term reports its keyboard over the hub; the
+  supervisor tells river (`{"wm":"panes"}`), whose `move DIR` then
+  comes back as move-pane, sent to ctui-term's socket without waiting.
+  `ctui_wm_hostwin_adopt()` for a link someone else asked for.
+- Fixed: ctui-term died of SIGPIPE when a control client left before
+  its reply (`send(..., MSG_NOSIGNAL)`). ctui be7a7cd (pushed):
+  ctrl+shift+alt+2 reaches a window (xkb's Control had emptied '@';
+  now its control byte, as CSI u decodes it) and a window's keys carry
+  `base`.
+- Checked in a headless river with a scratch supervisor: typing, a
+  split, super+shift+Left moving a pane through river -> supervisor ->
+  socket, ctrl+shift+alt+2's stack. ctui-term 3.5 MB PSS.
+- make check: 123 suites, 6434 checks under ASan / TSan / plain, lint
+  clean; ctui's suites; tools/compat_mus.sh clean (screens identical).
+- Left in t2 (PLAN.md Next): the user trying it live, the memprobe
+  measurement, the window list / Alt+Tab / launcher and the zone's
+  `"keys"` for ctui-term.
+
 Session 340 (2026-11-12): **ctui-term's t2a-t2d: the multiplexer's
 model, panes in the one grid, the strip, control** (notes/terminal.md
 "Steps", t2).

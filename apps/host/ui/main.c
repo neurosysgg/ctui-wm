@@ -39,8 +39,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/mman.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/timerfd.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -100,6 +102,12 @@ struct HOST {
   WATCH listen, dpy_w, repeat_w, anim_w, sig_w;
   WATCH *ctls[16];
   char family[256];
+  /* the family's bold, italic and bold italic faces (ctui_vk_set_face(),
+   * by CTUI_ATTR_BOLD | ITALIC - 1), mapped once for every surface */
+  struct {
+    void *data;
+    size_t size;
+  } faces[3];
   FONT fonts[4];
   int nfonts;
   /* kitty's theme's colours, its foreground and background, when has_pal */
@@ -126,6 +134,59 @@ static void watch_add(HOST *h, WATCH *w) {
 
 static void watch_del(HOST *h, WATCH *w) {
   epoll_ctl(h->ep, EPOLL_CTL_DEL, w->fd, NULL);
+}
+
+/* --- the styled faces --- */
+
+/* the family's bold / italic files mapped, where it has them as fonts of
+ * their own (else bold stays the painter's smear, italic upright) */
+static void faces_load(HOST *h) {
+  static const char *const what[3] = {"bold", "italic", "bold italic"};
+  for (int i = 0; i < 3; i++) {
+    char path[4096];
+    int bold = (i + 1) & 1, italic = (i + 1) & 2;
+    if (ctui_wm_raster_face_file(h->family, bold, italic, path, sizeof path) !=
+        0) {
+      ctui_logf(E_INF, "[CTUI_WM:HOST] - \"%s\" has no %s face of its own\n",
+                h->family, what[i]);
+      continue;
+    }
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    struct stat st;
+    void *m = MAP_FAILED;
+    if (fd >= 0 && fstat(fd, &st) == 0 && st.st_size > 0) {
+      m = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    }
+    if (fd >= 0) {
+      close(fd);
+    }
+    if (m == MAP_FAILED) {
+      ctui_logf(E_WRN, "[CTUI_WM:HOST] - %s face %s unreadable\n", what[i],
+                path);
+      continue;
+    }
+    h->faces[i].data = m;
+    h->faces[i].size = (size_t)st.st_size;
+    ctui_logf(E_INF, "[CTUI_WM:HOST] - %s face %s\n", what[i], path);
+  }
+}
+
+static void faces_set(const HOST *h, CTUI_VK *vk) {
+  static const unsigned attrs[3] = {CTUI_ATTR_BOLD, CTUI_ATTR_ITALIC,
+                                    CTUI_ATTR_BOLD | CTUI_ATTR_ITALIC};
+  for (int i = 0; i < 3; i++) {
+    if (h->faces[i].data) {
+      ctui_vk_set_face(vk, attrs[i], h->faces[i].data, h->faces[i].size);
+    }
+  }
+}
+
+static void faces_free(HOST *h) {
+  for (int i = 0; i < 3; i++) {
+    if (h->faces[i].data) {
+      munmap(h->faces[i].data, h->faces[i].size);
+    }
+  }
 }
 
 /* --- what the font lacks --- */
@@ -324,6 +385,7 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
   if (sf->win) {
     CTUI_VK *vk = ctui_vk_win_vk(sf->win);
     ctui_vk_set_glyph_fn(vk, provide, h);
+    faces_set(h, vk);
     if (h->has_pal) {
       ctui_vk_set_palette(vk, h->pal);
       /* the default cell's, as in a kitty, until the zone says its own */
@@ -673,6 +735,7 @@ int main(int argc, char **argv) {
   snprintf(h.family, sizeof h.family, "monospace");
   double size = 11;
   ctui_wm_raster_kitty_font(h.family, sizeof h.family, &size);
+  faces_load(&h);
   h.has_pal = ctui_wm_kitty_palette(h.pal) == 0;
   ctui_logf(h.has_pal ? E_INF : E_WRN, "[CTUI_WM:HOST] - %s @ tick %d\n",
             h.has_pal ? "kitty's 16 colours" : "no colours from kitty: xterm's",
@@ -730,6 +793,7 @@ int main(int argc, char **argv) {
   for (int i = 0; i < h.nfonts; i++) {
     ctui_wm_raster_free(h.fonts[i].r);
   }
+  faces_free(&h);
   if (h.listen.fd >= 0) {
     close(h.listen.fd);
     unlink(path);

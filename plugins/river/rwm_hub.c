@@ -225,6 +225,10 @@ void ctui_wm_rwm_hub_commands(RWM *r, SEAT *seat) {
                 r->term_focused ? ", focused" : "");
       continue;
     }
+    if (strcmp(c->action, "panes") == 0) {
+      r->panes_focused = c->x != 0;
+      continue;
+    }
     if (strcmp(c->action, "exit") == 0) {
       /* the session menu's Log out */
       river_window_manager_v1_exit_session(r->wm);
