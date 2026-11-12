@@ -16,12 +16,21 @@
 
 typedef struct CTUI_WM_TERM_VT CTUI_WM_TERM_VT;
 
+/* one representation of what a program puts on the clipboard */
+typedef struct {
+  const char *mime;
+  const char *data;
+  size_t len;
+} CTUI_WM_TERM_VT_CLIP;
+
 /* what the program asks of its terminal: bytes back to it (answers to
- * queries) and its title changing (both may be NULL) */
+ * queries), its title changing, and (OSC 52, kitty's 5522) the clipboard
+ * set to items -- n 0: emptied; 0 done, -1 not (any may be NULL) */
 typedef struct {
   void (*reply)(void *ctx, const void *data, size_t n);
   void (*title)(void *ctx, const char *title);
   void *ctx;
+  int (*clip)(void *ctx, const CTUI_WM_TERM_VT_CLIP *items, int n);
 } CTUI_WM_TERM_VT_HOOKS;
 
 /* a rows x cols terminal keeping scrollback lines of history; pal the

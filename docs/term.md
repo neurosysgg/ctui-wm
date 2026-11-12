@@ -193,8 +193,12 @@ libghostty-vt gives xterm's sequences and the modern ones:
 The history keeps 10 000 lines. `TERM` is `xterm-256color`, and
 `TERM_PROGRAM` is `ctui-term`.
 
-Not yet: underline styles beyond a plain underline, a program writing
-to the clipboard (OSC 52), and ligatures.
+- a program setting the clipboard: OSC 52, iTerm2's OSC 1337 Copy,
+  kitty's OSC 5522 (the standard clipboard; text also under the names
+  X11 apps ask for). Reading it (OSC 52 `?`) is refused
+
+Not yet: underline styles beyond a plain underline, the primary
+selection from a program, and ligatures.
 
 ## Building
 

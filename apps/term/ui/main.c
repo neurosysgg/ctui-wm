@@ -123,6 +123,36 @@ static void on_title(void *ctx, const char *title) {
 
 static int on_pty(CTUI_WIDGET *self, CTUI_EVENT *ev);
 
+/* a program setting the clipboard (OSC 52): served as ours is, text
+ * under the names X11 apps ask for too */
+static int on_clip(void *ctx, const CTUI_WM_TERM_VT_CLIP *items, int n) {
+  (void)ctx;
+  if (n == 0) {
+    return ctui_wm_wlsel_clear();
+  }
+  CTUI_WM_WLSEL_ITEM out[12];
+  int m = 0;
+  const CTUI_WM_TERM_VT_CLIP *text = NULL;
+  for (int i = 0; i < n && m < 8; i++) {
+    out[m++] = (CTUI_WM_WLSEL_ITEM){items[i].mime, items[i].data, items[i].len};
+    if (strncmp(items[i].mime, "text/plain", 10) == 0 && !text) {
+      text = &items[i];
+    }
+  }
+  static const char *const ALSO[] = {"text/plain;charset=utf-8", "text/plain",
+                                     "UTF8_STRING", "TEXT"};
+  for (size_t a = 0; text && a < sizeof ALSO / sizeof *ALSO; a++) {
+    int have = 0;
+    for (int i = 0; i < m; i++) {
+      have |= strcmp(out[i].mime, ALSO[a]) == 0;
+    }
+    if (!have) {
+      out[m++] = (CTUI_WM_WLSEL_ITEM){ALSO[a], text->data, text->len};
+    }
+  }
+  return ctui_wm_wlsel_serve(out, m);
+}
+
 /* the mux's free_data: the program hung up on and reaped if it's gone
  * (the tick reaps the rest) */
 static void pane_free(void *data) {
@@ -165,7 +195,7 @@ static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
   tp->found = -1;
   rows = rows > 0 ? rows : 1;
   cols = cols > 0 ? cols : 1;
-  CTUI_WM_TERM_VT_HOOKS hooks = {on_reply, on_title, tp};
+  CTUI_WM_TERM_VT_HOOKS hooks = {on_reply, on_title, tp, on_clip};
   int cw = 0, ch = 0;
   ctui_cell_px(&cw, &ch);
   tp->vt = ctui_wm_term_vt_new(rows, cols, TERM_SCROLLBACK,

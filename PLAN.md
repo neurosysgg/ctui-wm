@@ -377,8 +377,8 @@ What's left, in order:
    kitty graphics through the host -- placements clipped and cropped,
    placeholders, animation, every medium, PNGs by ctui's reader; ctui
    sees `TERM_PROGRAM=ctui-term` as kitty, so ctui-top draws its graphs.
-   Checked headless (icat, scrolling, ctui-top, a GIF). Left of t3: OSC
-   52 writes, OSC 72 drag and drop.
+   Checked headless (icat, scrolling, ctui-top, a GIF). OSC 52 writes
+   too. Left of t3: OSC 72 drag and drop.
 3. **ctui-host re-exec in place**, parked (the user's call in 342: "leave
    it for now"): on a reload whose ctui-host binary changed, the host
    re-execs keeping its links, grids and listening socket (a handoff

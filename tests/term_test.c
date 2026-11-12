@@ -41,7 +41,7 @@ static void on_title(void *ctx, const char *t) {
 }
 
 static CTUI_WM_TERM_VT *mk(int rows, int cols, size_t lines) {
-  CTUI_WM_TERM_VT_HOOKS h = {on_reply, on_title, NULL};
+  CTUI_WM_TERM_VT_HOOKS h = {on_reply, on_title, NULL, NULL};
   CTUI_WM_TERM_VT *vt = ctui_wm_term_vt_new(rows, cols, lines, NULL, &h);
   if (!vt) {
     fprintf(stderr, "no terminal\n");
@@ -565,6 +565,34 @@ static void test_images(void) {
   ctui_wm_term_vt_free(vt);
 }
 
+static char clipped[64], clipped_mime[64];
+static int clips;
+
+static int on_clip(void *ctx, const CTUI_WM_TERM_VT_CLIP *items, int n) {
+  (void)ctx;
+  clips++;
+  clipped[0] = clipped_mime[0] = '\0';
+  if (n > 0) {
+    snprintf(clipped, sizeof clipped, "%.*s", (int)items[0].len, items[0].data);
+    snprintf(clipped_mime, sizeof clipped_mime, "%s", items[0].mime);
+  }
+  return 0;
+}
+
+/* OSC 52: a program setting the clipboard, decoded, to the hook */
+static void test_osc52(void) {
+  CTUI_WM_TERM_VT_HOOKS h = {on_reply, on_title, NULL, on_clip};
+  CTUI_WM_TERM_VT *vt = ctui_wm_term_vt_new(4, 20, 10, NULL, &h);
+  feed(vt, "\x1b]52;c;aGVsbG8gd29ybGQ=\x07");
+  CTUI_TEST_ASSERT(clips == 1 && strcmp(clipped, "hello world") == 0 &&
+                       strncmp(clipped_mime, "text/plain", 10) == 0,
+                   "OSC 52 c: the text, decoded, as text/plain (%s, %s)",
+                   clipped, clipped_mime);
+  feed(vt, "\x1b]52;p;b3RoZXI=\x07");
+  CTUI_TEST_ASSERT(clips == 1, "OSC 52 p (primary): not served");
+  ctui_wm_term_vt_free(vt);
+}
+
 int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   test_text();
@@ -576,6 +604,7 @@ int main(void) {
   test_paste_focus_pointer();
   test_cursor_blink();
   test_images();
+  test_osc52();
   test_search_hold();
   test_pty();
   return ctui_test_summary();

@@ -526,8 +526,10 @@ and no second device: the same split as z3/z4, and as z8's app windows.
     `TERM_PROGRAM=ctui-term` as kitty, so ctui-top draws its graphs.
     Checked headless in river: `kitten icat` (a PNG, its size in
     pixels), a picture scrolled half out (cropped at the pane's top),
-    ctui-top's graphs, a GIF animating. Left: OSC 22 is done (t1);
-    OSC 72, OSC 52, a side-by-side with kitty's screens.
+    ctui-top's graphs, a GIF animating. OSC 52 writes too (libghostty's
+    `CLIPBOARD_WRITE`, normalized from OSC 52 / 1337 / 5522, served by
+    wlsel; checked headless with wlclip_tool). Left: OSC 72 (drag and
+    drop), a side-by-side with kitty's screens.
 - **The measurement against the kitty zone** (session 343, memprobe's
   new `--term ctui`; headless sway, 2560x1440, the same rect; mem.jsonl
   rows tagged "term"). The supervisor's whole tree, the host's share

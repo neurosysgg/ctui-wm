@@ -95,6 +95,42 @@ static void on_title(GhosttyTerminal t, void *ud) {
   vt->hooks.title(vt->hooks.ctx, buf);
 }
 
+/* a program's clipboard write: the standard clipboard's, as one set of
+ * representations (the selection and primary ones aren't served) */
+static void on_clip(GhosttyTerminal t, void *ud,
+                    const GhosttyClipboardWrite *w) {
+  (void)t;
+  CTUI_WM_TERM_VT *vt = ud;
+  GhosttyClipboardWriteReply r = GHOSTTY_INIT_SIZED(GhosttyClipboardWriteReply);
+  r.result = GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED;
+  CTUI_WM_TERM_VT_CLIP items[8];
+  int n = 0;
+  char *mimes = NULL; /* the MIME names NUL-ended, side by side */
+  if (vt->hooks.clip && w->location == GHOSTTY_CLIPBOARD_LOCATION_STANDARD &&
+      w->contents_len <= 8) {
+    size_t total = 0;
+    for (size_t i = 0; i < w->contents_len; i++) {
+      total += w->contents[i].mime.len + 1;
+    }
+    mimes = malloc(total ? total : 1);
+    for (size_t i = 0, at = 0; mimes && i < w->contents_len; i++) {
+      const GhosttyClipboardContent *c = &w->contents[i];
+      memcpy(mimes + at, c->mime.ptr, c->mime.len);
+      mimes[at + c->mime.len] = '\0';
+      items[n++] = (CTUI_WM_TERM_VT_CLIP){mimes + at, (const char *)c->data.ptr,
+                                          c->data.len};
+      at += c->mime.len + 1;
+    }
+    if (mimes) {
+      r.result = vt->hooks.clip(vt->hooks.ctx, items, n) == 0
+                     ? GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS
+                     : GHOSTTY_CLIPBOARD_WRITE_RESULT_IO_ERROR;
+    }
+  }
+  free(mimes);
+  w->reply(w, &r);
+}
+
 static GhosttyColorRgb rgb_of(uint32_t c) {
   return (GhosttyColorRgb){(uint8_t)(c >> 16), (uint8_t)(c >> 8), (uint8_t)c};
 }
@@ -183,6 +219,10 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
                        (const void *)on_title);
   ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_RENDER_HOLD,
                        (const void *)on_hold);
+  if (vt->hooks.clip) {
+    ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE,
+                         (const void *)on_clip);
+  }
   /* blinking until a program says otherwise, as in kitty: CSI 0 q's
    * default, and the start's (a reset to it) */
   bool blink = true;
