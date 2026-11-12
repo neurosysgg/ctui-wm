@@ -1,8 +1,10 @@
+#define _GNU_SOURCE
 #include "vt.h"
 
 #include <ghostty/vt.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 struct CTUI_WM_TERM_VT {
   GhosttyTerminal t;
@@ -18,7 +20,27 @@ struct CTUI_WM_TERM_VT {
   int mouse_held;         /* a button down: motion is a drag */
   GhosttyColorRgb fg, bg; /* the defaults, for inverse and lone colours */
   CTUI_CELL *grid;
+  unsigned char *marks; /* CTUI_WM_TERM_MARK_* a cell, over the grid */
+  int redraw;           /* every row again (a resize, the marks moved) */
+  int held;             /* the program holds its output (mode 2026) */
+  uint64_t held_since;  /* ms */
+  GhosttySelectionGesture gesture;
+  GhosttySelectionGestureEvent gev[3]; /* press, drag, release */
+  GhosttySearch search;                /* a find bar's, NULL closed */
 };
+
+static uint64_t now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
+}
+
+static void on_hold(GhosttyTerminal t, void *ud, bool held) {
+  (void)t;
+  CTUI_WM_TERM_VT *vt = ud;
+  vt->held = held;
+  vt->held_since = held ? now_ms() : 0;
+}
 
 static void on_reply(GhosttyTerminal t, void *ud, const uint8_t *data,
                      size_t n) {
@@ -69,10 +91,18 @@ static int alloc_grid(CTUI_WM_TERM_VT *vt, int rows, int cols) {
   for (int i = 0; i < rows * cols; i++) {
     g[i].ch = ' ';
   }
+  unsigned char *m = calloc((size_t)rows * (size_t)cols, 1);
+  if (!m) {
+    free(g);
+    return -1;
+  }
   free(vt->grid);
+  free(vt->marks);
   vt->grid = g;
+  vt->marks = m;
   vt->rows = rows;
   vt->cols = cols;
+  vt->redraw = 1;
   return 0;
 }
 
@@ -100,6 +130,8 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
                        (const void *)on_reply);
   ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED,
                        (const void *)on_title);
+  ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_RENDER_HOLD,
+                       (const void *)on_hold);
   if (pal) {
     set_palette(vt, pal);
   }
@@ -112,11 +144,29 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
       ghostty_key_event_new(NULL, &vt->key) != GHOSTTY_SUCCESS ||
       ghostty_mouse_encoder_new(NULL, &vt->mouse) != GHOSTTY_SUCCESS ||
       ghostty_mouse_event_new(NULL, &vt->mev) != GHOSTTY_SUCCESS ||
+      ghostty_selection_gesture_new(NULL, &vt->gesture) != GHOSTTY_SUCCESS ||
+      ghostty_selection_gesture_event_new(
+          NULL, &vt->gev[0], GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_PRESS) !=
+          GHOSTTY_SUCCESS ||
+      ghostty_selection_gesture_event_new(
+          NULL, &vt->gev[1], GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_DRAG) !=
+          GHOSTTY_SUCCESS ||
+      ghostty_selection_gesture_event_new(
+          NULL, &vt->gev[2], GHOSTTY_SELECTION_GESTURE_EVENT_TYPE_RELEASE) !=
+          GHOSTTY_SUCCESS ||
       alloc_grid(vt, rows, cols) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:TERM] - out of memory for a terminal\n");
     ctui_wm_term_vt_free(vt);
     return NULL;
   }
+  /* a double / triple click: within half a second and a few pixels */
+  uint64_t interval = CTUI_WM_TERM_CLICK_MS * 1000000ull;
+  double dist = 6.0;
+  ghostty_selection_gesture_event_set(
+      vt->gev[0], GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REPEAT_INTERVAL_NS,
+      &interval);
+  ghostty_selection_gesture_event_set(
+      vt->gev[0], GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REPEAT_DISTANCE, &dist);
   ctui_logf(E_INF, "[CTUI_WM:TERM] - a %dx%d terminal, %zu lines kept\n", cols,
             rows, scrollback);
   return vt;
@@ -125,6 +175,13 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
 void ctui_wm_term_vt_free(CTUI_WM_TERM_VT *vt) {
   if (!vt) {
     return;
+  }
+  ghostty_search_free(vt->search);
+  for (int i = 0; i < 3; i++) {
+    ghostty_selection_gesture_event_free(vt->gev[i]);
+  }
+  if (vt->gesture) {
+    ghostty_selection_gesture_free(vt->gesture, vt->t);
   }
   ghostty_mouse_event_free(vt->mev);
   ghostty_mouse_encoder_free(vt->mouse);
@@ -135,6 +192,7 @@ void ctui_wm_term_vt_free(CTUI_WM_TERM_VT *vt) {
   ghostty_render_state_free(vt->rs);
   ghostty_terminal_free(vt->t);
   free(vt->grid);
+  free(vt->marks);
   free(vt);
 }
 
@@ -204,6 +262,7 @@ static void draw_cell(CTUI_WM_TERM_VT *vt, CTUI_CELL *c) {
     for (size_t i = 0; i < g.len && i < 16 && n + 4 < sizeof u; i++) {
       n += (size_t)ctui_utf8_encode(cp[i], u + n);
     }
+    u[n] = '\0'; /* the cluster reader looks at the byte past the end */
     int w = 0;
     ctui_utf8_cluster(u, n, &c->ch, &w);
   }
@@ -251,33 +310,47 @@ static void draw_cell(CTUI_WM_TERM_VT *vt, CTUI_CELL *c) {
   put_colours(c, has_fg, fg, has_bg, bg);
 }
 
+static void mark_matches(CTUI_WM_TERM_VT *vt);
+
 const CTUI_CELL *ctui_wm_term_vt_cells(CTUI_WM_TERM_VT *vt, int *changed,
                                        int *crow, int *ccol) {
   *changed = 0;
+  if (vt->held && now_ms() - vt->held_since < CTUI_WM_TERM_HOLD_MS) {
+    *crow = *ccol = -1;
+    return vt->grid;
+  }
   ghostty_render_state_update(vt->rs, vt->t);
   GhosttyRenderStateDirty d = GHOSTTY_RENDER_STATE_DIRTY_FALSE;
   ghostty_render_state_get(vt->rs, GHOSTTY_RENDER_STATE_DATA_DIRTY, &d);
-  if (d != GHOSTTY_RENDER_STATE_DIRTY_FALSE &&
+  if ((d != GHOSTTY_RENDER_STATE_DIRTY_FALSE || vt->redraw) &&
       ghostty_render_state_get(vt->rs, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR,
                                &vt->it) == GHOSTTY_SUCCESS) {
-    int full = d == GHOSTTY_RENDER_STATE_DIRTY_FULL;
-    int y = 0;
-    for (;; y++) {
-      uint16_t dy = 0;
-      if (full) {
-        if (!ghostty_render_state_row_iterator_next(vt->it)) {
-          break;
+    int full = d == GHOSTTY_RENDER_STATE_DIRTY_FULL || vt->redraw;
+    memset(vt->marks, 0, (size_t)vt->rows * (size_t)vt->cols);
+    /* every row: a dirty one's cells again, each its selection */
+    for (int y = 0;
+         y < vt->rows && ghostty_render_state_row_iterator_next(vt->it); y++) {
+      GhosttyRenderStateRowSelection sel =
+          GHOSTTY_INIT_SIZED(GhosttyRenderStateRowSelection);
+      if (ghostty_render_state_row_get(vt->it,
+                                       GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION,
+                                       &sel) == GHOSTTY_SUCCESS) {
+        for (int x = sel.start_x; x <= sel.end_x && x < vt->cols; x++) {
+          vt->marks[(size_t)y * (size_t)vt->cols + (size_t)x] =
+              CTUI_WM_TERM_MARK_SELECTED;
         }
-        dy = (uint16_t)y;
-      } else if (!ghostty_render_state_row_iterator_next_dirty(vt->it, &dy)) {
-        break;
       }
-      if (dy >= vt->rows || ghostty_render_state_row_get(
-                                vt->it, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS,
-                                &vt->cells) != GHOSTTY_SUCCESS) {
+      bool dirty = full;
+      if (!dirty) {
+        ghostty_render_state_row_get(
+            vt->it, GHOSTTY_RENDER_STATE_ROW_DATA_DIRTY, &dirty);
+      }
+      if (!dirty || ghostty_render_state_row_get(
+                        vt->it, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS,
+                        &vt->cells) != GHOSTTY_SUCCESS) {
         continue;
       }
-      CTUI_CELL *row = vt->grid + (size_t)dy * (size_t)vt->cols;
+      CTUI_CELL *row = vt->grid + (size_t)y * (size_t)vt->cols;
       int x = 0;
       for (; x < vt->cols && ghostty_render_state_row_cells_next(vt->cells);
            x++) {
@@ -291,8 +364,12 @@ const CTUI_CELL *ctui_wm_term_vt_cells(CTUI_WM_TERM_VT *vt, int *changed,
       ghostty_render_state_row_set(vt->it, GHOSTTY_RENDER_STATE_ROW_OPT_DIRTY,
                                    &clean);
     }
+    if (vt->search) {
+      mark_matches(vt);
+    }
     GhosttyRenderStateDirty none = GHOSTTY_RENDER_STATE_DIRTY_FALSE;
     ghostty_render_state_set(vt->rs, GHOSTTY_RENDER_STATE_OPT_DIRTY, &none);
+    vt->redraw = 0;
     *changed = 1;
   }
 
@@ -616,4 +693,240 @@ size_t ctui_wm_term_vt_text(CTUI_WM_TERM_VT *vt, char *out, size_t cap) {
     out[n] = '\0';
   }
   return n;
+}
+
+/* --- selecting --- */
+
+static int ref_at(CTUI_WM_TERM_VT *vt, int row, int col, GhosttyGridRef *ref) {
+  row = row < 0 ? 0 : row >= vt->rows ? vt->rows - 1 : row;
+  col = col < 0 ? 0 : col >= vt->cols ? vt->cols - 1 : col;
+  GhosttyPoint p = {
+      .tag = GHOSTTY_POINT_TAG_VIEWPORT,
+      .value = {.coordinate = {.x = (uint16_t)col, .y = (uint32_t)row}}};
+  memset(ref, 0, sizeof *ref);
+  return ghostty_terminal_grid_ref(vt->t, p, ref) == GHOSTTY_SUCCESS ? 0 : -1;
+}
+
+void ctui_wm_term_vt_select(CTUI_WM_TERM_VT *vt, int what, int row, int col,
+                            int px, int py, int cw, int ch, uint64_t t_ns) {
+  cw = cw > 0 ? cw : 8;
+  ch = ch > 0 ? ch : 16;
+  GhosttyGridRef ref;
+  if (ref_at(vt, row, col, &ref) != 0) {
+    return;
+  }
+  GhosttySelectionGestureEvent ev = vt->gev[what];
+  ghostty_selection_gesture_event_set(
+      ev, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_REF, &ref);
+  if (what != CTUI_WM_TERM_SEL_RELEASE) {
+    GhosttySurfacePosition pos = {px >= 0 ? px : col * cw + cw / 2,
+                                  py >= 0 ? py : row * ch + ch / 2};
+    ghostty_selection_gesture_event_set(
+        ev, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_POSITION, &pos);
+  }
+  if (what == CTUI_WM_TERM_SEL_PRESS) {
+    ghostty_selection_gesture_event_set(
+        ev, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_TIME_NS, &t_ns);
+  } else if (what == CTUI_WM_TERM_SEL_DRAG) {
+    GhosttySelectionGestureGeometry geo = {.columns = (uint32_t)vt->cols,
+                                           .cell_width = (uint32_t)cw,
+                                           .padding_left = 0,
+                                           .screen_height =
+                                               (uint32_t)(vt->rows * ch)};
+    ghostty_selection_gesture_event_set(
+        ev, GHOSTTY_SELECTION_GESTURE_EVENT_OPT_GEOMETRY, &geo);
+  }
+  GhosttySelection sel;
+  memset(&sel, 0, sizeof sel);
+  GhosttyResult r =
+      ghostty_selection_gesture_event(vt->gesture, vt->t, ev, &sel);
+  if (r == GHOSTTY_SUCCESS) {
+    ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_SELECTION, &sel);
+  } else if (what == CTUI_WM_TERM_SEL_PRESS) {
+    /* a single press selects nothing yet: the old selection goes */
+    ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_SELECTION, NULL);
+  }
+  vt->redraw = 1;
+}
+
+void ctui_wm_term_vt_select_clear(CTUI_WM_TERM_VT *vt) {
+  ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_SELECTION, NULL);
+  vt->redraw = 1;
+}
+
+char *ctui_wm_term_vt_selection(CTUI_WM_TERM_VT *vt, size_t *len) {
+  GhosttySelection sel;
+  memset(&sel, 0, sizeof sel);
+  if (ghostty_terminal_get(vt->t, GHOSTTY_TERMINAL_DATA_SELECTION, &sel) !=
+      GHOSTTY_SUCCESS) {
+    return NULL;
+  }
+  GhosttyFormatter f = NULL;
+  if (ghostty_formatter_terminal_new(NULL, &f, vt->t) != GHOSTTY_SUCCESS) {
+    return NULL;
+  }
+  GhosttyFormatterFormat emit = GHOSTTY_FORMATTER_FORMAT_PLAIN;
+  bool yes = true;
+  ghostty_formatter_set(f, GHOSTTY_FORMATTER_OPT_EMIT, &emit);
+  ghostty_formatter_set(f, GHOSTTY_FORMATTER_OPT_TRIM, &yes);
+  ghostty_formatter_set(f, GHOSTTY_FORMATTER_OPT_UNWRAP, &yes);
+  ghostty_formatter_set(f, GHOSTTY_FORMATTER_OPT_SELECTION, &sel);
+  uint8_t *buf = NULL;
+  size_t n = 0;
+  char *out = NULL;
+  if (ghostty_formatter_format_alloc(f, NULL, &buf, &n) == GHOSTTY_SUCCESS &&
+      n > 0 && (out = malloc(n + 1))) {
+    memcpy(out, buf, n);
+    out[n] = '\0';
+    *len = n;
+  }
+  if (buf) {
+    ghostty_free(NULL, buf, n);
+  }
+  ghostty_formatter_free(f);
+  return out;
+}
+
+/* --- pasting, focus, the pointer --- */
+
+static int mode_on(CTUI_WM_TERM_VT *vt, GhosttyMode m) {
+  GhosttyTerminalModeConfig c = {.mode = m, .value = false};
+  return ghostty_terminal_get(vt->t, GHOSTTY_TERMINAL_DATA_MODE, &c) ==
+             GHOSTTY_SUCCESS &&
+         c.value;
+}
+
+size_t ctui_wm_term_vt_paste(CTUI_WM_TERM_VT *vt, char *data, size_t n,
+                             char **out) {
+  *out = NULL;
+  bool br = mode_on(vt, GHOSTTY_MODE_BRACKETED_PASTE);
+  size_t need = 0;
+  GhosttyResult r = ghostty_paste_encode(data, n, br, NULL, 0, &need);
+  if (r != GHOSTTY_OUT_OF_SPACE || need == 0) {
+    return 0;
+  }
+  uint8_t *b = malloc(need);
+  size_t w = 0;
+  if (!b || ghostty_paste_encode(data, n, br, b, need, &w) != GHOSTTY_SUCCESS) {
+    free(b);
+    return 0;
+  }
+  *out = (char *)b;
+  GhosttyTerminalScrollViewport bottom = {
+      .tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM};
+  ghostty_terminal_scroll_viewport(vt->t, bottom);
+  return w;
+}
+
+size_t ctui_wm_term_vt_focus(CTUI_WM_TERM_VT *vt, int focused, char *out,
+                             size_t cap) {
+  size_t n = 0;
+  if (!mode_on(vt, GHOSTTY_MODE_FOCUS_EVENT) ||
+      ghostty_focus_encode(focused ? GHOSTTY_FOCUS_GAINED : GHOSTTY_FOCUS_LOST,
+                           (uint8_t *)out, cap, &n) != GHOSTTY_SUCCESS) {
+    return 0;
+  }
+  return n;
+}
+
+const char *ctui_wm_term_vt_pointer(CTUI_WM_TERM_VT *vt) {
+  /* GhosttyMouseShape's order, as CSS names (ctui_pointer_shape()'s) */
+  static const char *const names[] = {
+      "text",      "context-menu",  "help",        "pointer",
+      "progress",  "wait",          "cell",        "crosshair",
+      "text",      "vertical-text", "alias",       "copy",
+      "move",      "no-drop",       "not-allowed", "grab",
+      "grabbing",  "all-scroll",    "col-resize",  "row-resize",
+      "n-resize",  "e-resize",      "s-resize",    "w-resize",
+      "ne-resize", "nw-resize",     "se-resize",   "sw-resize",
+      "ew-resize", "ns-resize",     "nesw-resize", "nwse-resize",
+      "zoom-in",   "zoom-out"};
+  GhosttyMouseShape s = GHOSTTY_MOUSE_SHAPE_DEFAULT;
+  ghostty_terminal_get(vt->t, GHOSTTY_TERMINAL_DATA_MOUSE_SHAPE, &s);
+  return (size_t)s < sizeof names / sizeof *names ? names[s] : "text";
+}
+
+/* --- searching --- */
+
+static void mark_span(CTUI_WM_TERM_VT *vt, const GhosttySelection *m,
+                      unsigned char mark) {
+  GhosttyPointCoordinate a, b;
+  if (ghostty_terminal_point_from_grid_ref(vt->t, &m->start,
+                                           GHOSTTY_POINT_TAG_VIEWPORT,
+                                           &a) != GHOSTTY_SUCCESS ||
+      ghostty_terminal_point_from_grid_ref(
+          vt->t, &m->end, GHOSTTY_POINT_TAG_VIEWPORT, &b) != GHOSTTY_SUCCESS) {
+    return;
+  }
+  size_t from = (size_t)a.y * (size_t)vt->cols + a.x;
+  size_t to = (size_t)b.y * (size_t)vt->cols + b.x;
+  size_t all = (size_t)vt->rows * (size_t)vt->cols;
+  for (size_t i = from; i <= to && i < all; i++) {
+    vt->marks[i] = mark;
+  }
+}
+
+static void mark_matches(CTUI_WM_TERM_VT *vt) {
+  if (ghostty_search_feed(vt->search) != GHOSTTY_SUCCESS) {
+    return;
+  }
+  GhosttySelection on[128];
+  GhosttySelectionBuffer buf = {.ptr = on, .cap = 128};
+  if (ghostty_search_get(vt->search, GHOSTTY_SEARCH_DATA_VIEWPORT_MATCHES,
+                         &buf) == GHOSTTY_SUCCESS) {
+    for (size_t i = 0; i < buf.len && i < buf.cap; i++) {
+      mark_span(vt, &on[i], CTUI_WM_TERM_MARK_MATCH);
+    }
+  }
+  GhosttySelection cur;
+  memset(&cur, 0, sizeof cur);
+  if (ghostty_search_get(vt->search, GHOSTTY_SEARCH_DATA_SELECTED_MATCH,
+                         &cur) == GHOSTTY_SUCCESS) {
+    mark_span(vt, &cur, CTUI_WM_TERM_MARK_CURRENT);
+  }
+}
+
+int ctui_wm_term_vt_search(CTUI_WM_TERM_VT *vt, const char *needle, int dir,
+                           size_t *index, size_t *total) {
+  *index = 0;
+  *total = 0;
+  if (!vt->search) {
+    if (ghostty_search_new(NULL, &vt->search, vt->t) != GHOSTTY_SUCCESS) {
+      vt->search = NULL;
+      return -1;
+    }
+    /* select_next / prev scroll to their match: the default policy
+     * (GHOSTTY_SEARCH_SCROLL_IF_NEEDED) */
+  }
+  vt->redraw = 1;
+  if (dir == 0) {
+    GhosttyString n = {(const uint8_t *)needle, strlen(needle)};
+    ghostty_search_set(vt->search, GHOSTTY_SEARCH_OPT_NEEDLE, &n);
+  }
+  if (!*needle || ghostty_search_run(vt->search) != GHOSTTY_SUCCESS ||
+      ghostty_search_get(vt->search, GHOSTTY_SEARCH_DATA_TOTAL_MATCHES,
+                         total) != GHOSTTY_SUCCESS ||
+      *total == 0) {
+    return -1;
+  }
+  if ((dir < 0 ? ghostty_search_select_prev(vt->search)
+               : ghostty_search_select_next(vt->search)) != GHOSTTY_SUCCESS ||
+      ghostty_search_get(vt->search, GHOSTTY_SEARCH_DATA_SELECTED_INDEX,
+                         index) != GHOSTTY_SUCCESS) {
+    return -1;
+  }
+  return 0;
+}
+
+void ctui_wm_term_vt_search_end(CTUI_WM_TERM_VT *vt) {
+  ghostty_search_free(vt->search);
+  vt->search = NULL;
+  vt->redraw = 1;
+  GhosttyTerminalScrollViewport bottom = {
+      .tag = GHOSTTY_TERMINAL_SCROLL_VIEWPORT_BOTTOM};
+  ghostty_terminal_scroll_viewport(vt->t, bottom);
+}
+
+const unsigned char *ctui_wm_term_vt_marks(const CTUI_WM_TERM_VT *vt) {
+  return vt->marks;
 }

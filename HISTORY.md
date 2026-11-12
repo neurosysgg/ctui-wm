@@ -1937,7 +1937,19 @@ green: 121 suites, 6265); the terminal study** (notes/terminal.md).
 - t1a built: `ctui-term` (apps/term: vt, pty, ui), linked statically and
   optionally (GHOSTTY_VT_DIR), tests/term_test.c (50). Headless on a
   ctui-host of its own: the shell, the user's zsh, and LazyVim drawn,
-  keys through.
+  keys through. Committed (99e2072).
+- t1b built: selection (libghostty's gestures, marks over the grid),
+  copy / paste over wlsel, a find bar, shift+PgUp etc., focus reports,
+  mode 2026's hold, OSC 22. term_test 50 -> 69. ctui 661c66d (pushed):
+  the host's ctrl+shift+letter keeps shift, as CSI u decodes it; the
+  submodule bumped. Headless: a word and three history lines copied and
+  read back, find's 11 matches marked, a paste. docs/term.md.
+- make check's SAN pass caught the find marks differing from the plain
+  build; valgrind named two uninitialised reads of mine.
+  `GHOSTTY_SEARCH_OPT_SELECT_SCROLL` takes a 4-byte enum, not a bool, so
+  the call went (its default scrolls). `ctui_utf8_cluster()` reads the
+  byte at its length, so the grapheme buffer gets a NUL. term_test is now
+  clean under valgrind too.
 
 Session 338 (2026-11-11): **z8 step 1, ctui-host draws app windows**
 (notes/kittyless.md "z8 step 1").

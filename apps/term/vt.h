@@ -43,9 +43,24 @@ int ctui_wm_term_vt_resize(CTUI_WM_TERM_VT *vt, int rows, int cols, int cw,
 /* the screen as cells now: the rows that changed since the last call
  * brought up to date. Returns the grid (rows x cols, row-major) and
  * whether anything changed; the cursor's cell into *crow / *ccol, -1
- * when hidden or scrolled away */
+ * when hidden or scrolled away. While the program holds its output
+ * (synchronized output, mode 2026) the grid stays as it was, up to
+ * CTUI_WM_TERM_HOLD_MS */
 const CTUI_CELL *ctui_wm_term_vt_cells(CTUI_WM_TERM_VT *vt, int *changed,
                                        int *crow, int *ccol);
+
+#define CTUI_WM_TERM_HOLD_MS 500
+
+/* what's drawn over a cell (the grid's own colours stay the program's) */
+enum {
+  CTUI_WM_TERM_MARK_NONE = 0,
+  CTUI_WM_TERM_MARK_SELECTED, /* in the selection */
+  CTUI_WM_TERM_MARK_MATCH,    /* a search's match on screen */
+  CTUI_WM_TERM_MARK_CURRENT,  /* the match the search is on */
+};
+
+/* the marks of the last ctui_wm_term_vt_cells(), a byte a cell */
+const unsigned char *ctui_wm_term_vt_marks(const CTUI_WM_TERM_VT *vt);
 
 /* the bytes a key sends the program into out (cap bytes): their count,
  * 0 for none. release: a key let go (sent only when the program asked
@@ -66,7 +81,58 @@ size_t ctui_wm_term_vt_mouse(CTUI_WM_TERM_VT *vt,
 /* the view moved by delta rows (negative: back into the history) */
 void ctui_wm_term_vt_scroll(CTUI_WM_TERM_VT *vt, int delta);
 
-/* the screen's text, a line per row (the tests', a selection's later) */
+/* the screen's text, a line per row (the tests') */
 size_t ctui_wm_term_vt_text(CTUI_WM_TERM_VT *vt, char *out, size_t cap);
+
+/* --- selecting with the mouse (libghostty's gestures: a drag selects
+ * cells, a double click a word, a triple click a line) --- */
+
+/* a repeat click's most time apart (a double click a word, a triple a
+ * line) */
+#define CTUI_WM_TERM_CLICK_MS 500
+
+enum {
+  CTUI_WM_TERM_SEL_PRESS,
+  CTUI_WM_TERM_SEL_DRAG,
+  CTUI_WM_TERM_SEL_RELEASE,
+};
+
+/* the left button at the pane's cell (row, col), pixel (px, py) (-1:
+ * from the cell), a cell cw x ch pixels, t_ns a monotonic time (repeat
+ * clicks). A press clears the selection the last one made */
+void ctui_wm_term_vt_select(CTUI_WM_TERM_VT *vt, int what, int row, int col,
+                            int px, int py, int cw, int ch, uint64_t t_ns);
+
+/* the selection's text (malloc'd, NUL-ended, trailing blanks trimmed,
+ * wrapped lines joined), NULL when nothing is selected */
+char *ctui_wm_term_vt_selection(CTUI_WM_TERM_VT *vt, size_t *len);
+void ctui_wm_term_vt_select_clear(CTUI_WM_TERM_VT *vt);
+
+/* --- pasting, searching, focus, the pointer --- */
+
+/* text pasted (data modified in place: unsafe bytes blanked) as the
+ * program asked for it -- bracketed (mode 2004) or newlines as CR: the
+ * bytes for the pty (malloc'd) into *out, their count; 0 for none */
+size_t ctui_wm_term_vt_paste(CTUI_WM_TERM_VT *vt, char *data, size_t n,
+                             char **out);
+
+/* a search for needle (UTF-8, as typed) through the screen and history:
+ * dir 1 the next match (older lines first, as a find bar goes up), -1
+ * the one before, 0 the needle changed. The view scrolls to the match,
+ * its matches on screen marked. Its place into *index (0-based) of
+ * *total; -1 without matches */
+int ctui_wm_term_vt_search(CTUI_WM_TERM_VT *vt, const char *needle, int dir,
+                           size_t *index, size_t *total);
+/* the search closed, the view back at the bottom */
+void ctui_wm_term_vt_search_end(CTUI_WM_TERM_VT *vt);
+
+/* the focus came or went: the bytes for the program when it asked for
+ * focus reports (mode 1004), else 0 */
+size_t ctui_wm_term_vt_focus(CTUI_WM_TERM_VT *vt, int focused, char *out,
+                             size_t cap);
+
+/* the pointer shape the program asked for (OSC 22), as a CSS cursor name
+ * for ctui_pointer_shape(): "text" over the text by default */
+const char *ctui_wm_term_vt_pointer(CTUI_WM_TERM_VT *vt);
 
 #endif

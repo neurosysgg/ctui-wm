@@ -301,11 +301,48 @@ and no second device: the same split as z3/z4, and as z8's app windows.
     `ctui/tools/pty_harness.py`'s grid shows a cursor-forward over a
     blank (`CSI C`) as nothing and drops combining marks. The bytes
     were right: that is the Python harness, not ctui-term.
-  - **t1b, left**: selection (libghostty's gestures) to the clipboard
-    (ctui's `src/wl` has no data device yet), search with a find bar,
-    shift+PgUp / PgDn, synchronized output 2026 held off the frame,
-    bracketed paste, the cursor's shapes, a scrollbar, focus reports,
-    images (t3's), and the harness's C cases against kitty.
+  - **t1b built (session 339)**:
+    - **Selection.** libghostty's gestures: press, drag and release, a
+      double click for a word and a triple for a line, repeats within
+      500 ms and 6 px. A cell counts past its middle, as in kitty. The
+      selection is the terminal's own, read back per row from the render
+      state into a mark a cell; the grid stays the program's.
+    - **Copy and paste.** ctrl+shift+c / v go over ctui-files' wlsel
+      (ext-data-control). There was no data device to build: the
+      protocol needs no focus serial. The paste goes through
+      `ghostty_paste_encode`: bracketed under mode 2004, unsafe bytes
+      blanked, newlines as CR otherwise.
+    - **Find.** ctrl+shift+f opens a find bar on the last row,
+      libghostty's search with select-scroll. Its matches on screen are
+      marked (yellow, the current one orange). Esc closes it and the
+      view returns to the bottom.
+    - **The history.** shift+PgUp / PgDn / Home / End scroll it.
+    - **Programs and the mouse.** The mouse goes to a program that
+      tracks it unless shift is held.
+    - **Focus, synchronized output, the pointer.** Focus reports under
+      mode 1004. Mode 2026 holds the frame through libghostty's
+      `RENDER_HOLD`, up to 500 ms, with a 100 ms tick so a hold that
+      times out still gets drawn. OSC 22's shapes go to
+      `ctui_pointer_shape()`, the I-beam by default.
+    - **A ctui fix on the way** (ctui 661c66d, pushed). The host's
+      `ctui_wl_key_event()` dropped shift from every character, so a
+      window's ctrl+shift+C was ctrl+C. A control byte typed with shift
+      now keeps `CTUI_MOD_SHIFT`, as core/input.c already decodes
+      kitty's CSI u.
+    - tests/term_test.c is 50 -> 69 checks: a drag, a word, two lines,
+      clear, the marks, plain and bracketed paste, focus, OSC 22, search
+      (3 matches, next, the current one marked, none, closed),
+      synchronized output held and released.
+    - Headless on a ctui-host of its own (vkbd / vptr / wlclip_tool):
+      a double click copies "selection", a drag over the scrolled-back
+      history copies three lines, "line 29" finds 11 matches marked, and
+      shift+PgUp and ctrl+shift+v work.
+    - docs/term.md.
+  - **t1c, left**: a scrollbar, the cursor's shapes (bar, underline,
+    hollow when unfocused), a program's OSC 52 writes to the clipboard,
+    a selection autoscrolling past the edge, copy to the primary
+    selection and a middle-click paste, the harness's C cases against
+    kitty, images (t3's).
 - **t2, the multiplexer moved**: tabs, groups, the strip widget, splits
   and the presets, arrange, unsplit, move-pane, `ctui-wm ctl` and the
   hub over ctui-term's socket, the river WM's bindings. mux.c's model

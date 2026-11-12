@@ -169,8 +169,9 @@ the zones by a cell protocol; the terminal zone stays kitty (z0-z8,
 session 328; z0 measured: a VkDevice ~23 MB private per process),
 `terminal.md` a terminal of our own (kittyless stage 3: `ctui-term` on
 libghostty-vt 1.0 as a host client, the mux's state its own; the library
-checked, kitty's use inventoried; t0-t5; t0 measured and t1a built in
-session 339: `ctui-term`, apps/term, libghostty from GHOSTTY_VT_DIR),
+checked, kitty's use inventoried; t0-t5; t0 measured, t1a and t1b built
+in session 339: `ctui-term`, apps/term, libghostty from GHOSTTY_VT_DIR,
+docs/term.md),
 `nodes.md` control nodes: functions and parameters as a FUSE filesystem
 (typed, mirroring µOS's self-published `/proc` nodes; a study for µOS's
 kernel on the WM, the DAW after v0.1; n0-n6, session 321: n0 the design,

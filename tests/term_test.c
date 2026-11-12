@@ -318,6 +318,130 @@ static void test_pty(void) {
   ctui_wm_term_vt_free(vt);
 }
 
+static void test_select(void) {
+  CTUI_WM_TERM_VT *vt = mk(4, 20, 100);
+  feed(vt, "hello world\r\nsecond line");
+  size_t n = 0;
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_selection(vt, &n) == NULL,
+                   "nothing selected yet");
+  uint64_t t = 1000000000u;
+  ctui_wm_term_vt_select(vt, CTUI_WM_TERM_SEL_PRESS, 0, 0, -1, -1, 10, 20, t);
+  /* a cell counts once the pointer is past its middle, as in kitty: the
+   * drag ends at o's right edge */
+  ctui_wm_term_vt_select(vt, CTUI_WM_TERM_SEL_DRAG, 0, 4, 48, 10, 10, 20, t);
+  ctui_wm_term_vt_select(vt, CTUI_WM_TERM_SEL_RELEASE, 0, 4, 48, 10, 10, 20, t);
+  char *s = ctui_wm_term_vt_selection(vt, &n);
+  CTUI_TEST_ASSERT(s && strcmp(s, "hello") == 0 && n == 5,
+                   "a drag over hello (%s)", s ? s : "-");
+  free(s);
+  int cr, cc;
+  cells(vt, &cr, &cc);
+  const unsigned char *m = ctui_wm_term_vt_marks(vt);
+  CTUI_TEST_ASSERT(m[0] == CTUI_WM_TERM_MARK_SELECTED &&
+                       m[4] == CTUI_WM_TERM_MARK_SELECTED &&
+                       m[5] == CTUI_WM_TERM_MARK_NONE,
+                   "its cells marked, the rest not");
+
+  /* a double click on "world": the word */
+  t += 2000000000u;
+  for (int i = 0; i < 2; i++) {
+    ctui_wm_term_vt_select(vt, CTUI_WM_TERM_SEL_PRESS, 0, 7, -1, -1, 10, 20,
+                           t + (uint64_t)i * 100000000u);
+    ctui_wm_term_vt_select(vt, CTUI_WM_TERM_SEL_RELEASE, 0, 7, -1, -1, 10, 20,
+                           t + (uint64_t)i * 100000000u);
+  }
+  s = ctui_wm_term_vt_selection(vt, &n);
+  CTUI_TEST_ASSERT(s && strcmp(s, "world") == 0, "a double click: a word (%s)",
+                   s ? s : "-");
+  free(s);
+  /* across two lines */
+  t += 2000000000u;
+  ctui_wm_term_vt_select(vt, CTUI_WM_TERM_SEL_PRESS, 0, 6, -1, -1, 10, 20, t);
+  ctui_wm_term_vt_select(vt, CTUI_WM_TERM_SEL_DRAG, 1, 5, 58, 30, 10, 20, t);
+  s = ctui_wm_term_vt_selection(vt, &n);
+  CTUI_TEST_ASSERT(s && strcmp(s, "world\nsecond") == 0,
+                   "over a line's end (%s)", s ? s : "-");
+  free(s);
+  ctui_wm_term_vt_select_clear(vt);
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_selection(vt, &n) == NULL, "cleared");
+  ctui_wm_term_vt_free(vt);
+}
+
+static void test_paste_focus_pointer(void) {
+  CTUI_WM_TERM_VT *vt = mk(4, 20, 100);
+  char text[] = "a\nb\x1b";
+  char *out = NULL;
+  size_t n = ctui_wm_term_vt_paste(vt, text, strlen(text), &out);
+  CTUI_TEST_ASSERT(n == 4 && out && memcmp(out, "a\rb ", 4) == 0,
+                   "a plain paste: newlines as CR, ESC blanked");
+  free(out);
+  feed(vt, "\x1b[?2004h");
+  char text2[] = "ls";
+  n = ctui_wm_term_vt_paste(vt, text2, 2, &out);
+  CTUI_TEST_ASSERT(n == 14 && out &&
+                       memcmp(out, "\x1b[200~ls\x1b[201~", 14) == 0,
+                   "a bracketed paste");
+  free(out);
+  char o[16];
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_focus(vt, 1, o, sizeof o) == 0,
+                   "no focus reports unless asked");
+  feed(vt, "\x1b[?1004h");
+  n = ctui_wm_term_vt_focus(vt, 0, o, sizeof o);
+  CTUI_TEST_ASSERT(n == 3 && memcmp(o, "\x1b[O", 3) == 0, "the focus lost");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_term_vt_pointer(vt), "text") == 0,
+                   "the I-beam over text");
+  feed(vt, "\x1b]22;pointer\x1b\\");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_term_vt_pointer(vt), "pointer") == 0,
+                   "OSC 22's hand (%s)", ctui_wm_term_vt_pointer(vt));
+  ctui_wm_term_vt_free(vt);
+}
+
+static void test_search_hold(void) {
+  CTUI_WM_TERM_VT *vt = mk(3, 20, 100);
+  for (int i = 0; i < 8; i++) {
+    char l[32];
+    snprintf(l, sizeof l, "%s %d\r\n", i % 3 ? "info" : "error", i);
+    feed(vt, l);
+  }
+  size_t idx = 0, total = 0;
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_search(vt, "error", 0, &idx, &total) == 0 &&
+                       total == 3,
+                   "three matches for error (%zu)", total);
+  size_t first = idx;
+  ctui_wm_term_vt_search(vt, "error", 1, &idx, &total);
+  CTUI_TEST_ASSERT(idx != first, "the next match (%zu after %zu)", idx, first);
+  int cr, cc;
+  cells(vt, &cr, &cc);
+  const unsigned char *m = ctui_wm_term_vt_marks(vt);
+  int cur = 0;
+  for (int i = 0; i < 60; i++) {
+    cur += m[i] == CTUI_WM_TERM_MARK_CURRENT;
+  }
+  CTUI_TEST_ASSERT(cur == 5, "the match it's on, marked on screen (%d)", cur);
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_search(vt, "nothing", 0, &idx, &total) == -1,
+                   "no matches");
+  ctui_wm_term_vt_search_end(vt);
+  cells(vt, &cr, &cc);
+  m = ctui_wm_term_vt_marks(vt);
+  cur = 0;
+  for (int i = 0; i < 60; i++) {
+    cur += m[i] != 0;
+  }
+  CTUI_TEST_ASSERT(cur == 0, "the marks gone with the search");
+
+  /* synchronized output: the screen waits for the end of the update */
+  feed(vt, "\x1b[2J\x1b[H\x1b[?2026hhalf");
+  char text[256];
+  ctui_wm_term_vt_text(vt, text, sizeof text);
+  CTUI_TEST_ASSERT(strstr(text, "half") == NULL,
+                   "held: the half-drawn frame not shown (%s)", text);
+  feed(vt, " done\x1b[?2026l");
+  ctui_wm_term_vt_text(vt, text, sizeof text);
+  CTUI_TEST_ASSERT(strncmp(text, "half done", 9) == 0,
+                   "released: the whole frame (%s)", text);
+  ctui_wm_term_vt_free(vt);
+}
+
 int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   test_text();
@@ -325,6 +449,9 @@ int main(void) {
   test_resize_scrollback();
   test_keys();
   test_mouse_replies();
+  test_select();
+  test_paste_focus_pointer();
+  test_search_hold();
   test_pty();
   return ctui_test_summary();
 }

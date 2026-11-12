@@ -115,8 +115,10 @@ HAVE_GHOSTTY_VT := $(shell [ -f $(GHOSTTY_VT_DIR)/include/ghostty/vt.h ] && \
 	[ -f $(GHOSTTY_VT_LIB) ] && echo 1)
 ifeq ($(HAVE_GHOSTTY_VT),1)
 APP_CFLAGS_term = -I$(GHOSTTY_VT_DIR)/include
-APP_LIBS_term = $(GHOSTTY_VT_LIB)
-APP_EXTRA_term = src/base/kittyconf.c
+APP_LIBS_term = $(GHOSTTY_VT_LIB) -lwayland-client
+# the look's palette (kitty's), the clipboard (ctui-files' wlsel)
+APP_EXTRA_term = src/base/kittyconf.c src/compositor/wlsel.c \
+	gen/ext-data-control-v1-protocol.c
 else
 NO_APPS += term
 endif

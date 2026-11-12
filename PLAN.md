@@ -371,9 +371,11 @@ terminal zone anyway. So:
    `ctui-term` as a host client drawing one cell grid, mux.c's model
    the state instead of kitty's user vars; t0-t5. The user's go given;
    **t0 measured and t1a built in session 339** (`ctui-term`, `-w` a
-   window on ctui-host; zsh and LazyVim checked headless). **Next: t1b**
-   (selection + clipboard, search, synchronized output, paste; the
-   note's list), then t2 (the multiplexer). Still the user's calls:
+   window on ctui-host; zsh and LazyVim checked headless) **and t1b**
+   (selection, copy / paste, find, history keys, focus, synchronized
+   output, pointer shapes; docs/term.md; ctui 661c66d's ctrl+shift fix).
+   **Next: t2** (the multiplexer moved into ctui-term), t1c's small
+   leftovers when they're in the way (the note). Still the user's calls:
    which kitty features they use, CTUI_CELL's underline styles.
 First thing either way: `journalctl --user -u ctui-wm | grep "main loop
 stuck"`.
