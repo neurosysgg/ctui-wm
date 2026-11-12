@@ -572,6 +572,42 @@ static void test_ctl(void) {
   ctui_wm_term_mux_free(&m);
 }
 
+static char spawned_line[64];
+
+static int fake_spawn_line(void *ctx, CTUI_WM_TERM_PANE *p, const char *line) {
+  (void)ctx;
+  (void)p;
+  snprintf(spawned_line, sizeof spawned_line, "%s", line);
+  return 0;
+}
+
+/* launch DIR<TAB>LINE: the launcher's shift+Enter into a new tab */
+static void test_ctl_launch(void) {
+  CTUI_WM_TERM_MUX m;
+  CTUI_BUF b = {0};
+  ctui_wm_term_mux_init(&m, NULL);
+  ctui_wm_term_mux_new_tab(&m, "/w");
+  CTUI_WM_TERM_CTL c = {
+      .spawn = fake_spawn, .spawn_line = fake_spawn_line, .area = AREA};
+  spawned = 0;
+  int rc = ctui_wm_term_ctl(&m, "launch /srv/my dir\thtop -d 5\n", &c, &b);
+  CTUI_TEST_ASSERT(
+      rc == 0 && m.tab_count == 2 &&
+          strcmp(ctui_wm_term_mux_focused(&m)->cwd, "/srv/my dir") == 0 &&
+          strcmp(spawned_line, "htop -d 5") == 0 && spawned == 0,
+      "launch: a tab in the folder (spaces kept), the line run");
+  rc = ctui_wm_term_ctl(&m, "launch /tmp", &c, &b);
+  CTUI_TEST_ASSERT(rc == 0 && m.tab_count == 3 && spawned == 1 &&
+                       strcmp(ctui_wm_term_mux_focused(&m)->cwd, "/tmp") == 0,
+                   "launch DIR alone: a shell there");
+  c.spawn_line = NULL;
+  rc = ctui_wm_term_ctl(&m, "launch /tmp\tls", &c, &b);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_TERM_CTL_FAILED && m.tab_count == 3,
+                   "no way to run a line: refused, no tab");
+  free(b.s);
+  ctui_wm_term_mux_free(&m);
+}
+
 /* the ids the window list's clicks name (the tabs' state, `ls`) */
 static void test_ctl_ids(void) {
   CTUI_WM_TERM_MUX m;
@@ -662,5 +698,6 @@ int main(void) {
   test_groups();
   test_ctl();
   test_ctl_ids();
+  test_ctl_launch();
   return ctui_test_summary();
 }

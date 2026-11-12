@@ -18,6 +18,9 @@
 typedef struct {
   /* a shell in the mux's new pane p; 0, or -1 (p is closed again) */
   int (*spawn)(void *ctx, CTUI_WM_TERM_PANE *p);
+  /* the same running line first, in an interactive shell that stays
+   * (`launch`); NULL: `launch` with a line fails */
+  int (*spawn_line)(void *ctx, CTUI_WM_TERM_PANE *p, const char *line);
   /* "arrange-menu", "rename", "rename-group" with no name: the screen's
    * own menu or prompt; 0/-1. NULL: those fail */
   int (*ask)(void *ctx, const char *what);
@@ -30,6 +33,10 @@ enum {
   CTUI_WM_TERM_CTL_FAILED = 1, /* a known verb that couldn't be done */
   CTUI_WM_TERM_CTL_UNKNOWN = 2,
 };
+
+/* `launch DIR<TAB>LINE`'s separator: a new tab in DIR running LINE (the
+ * launcher's shift+Enter); `launch DIR` a shell there */
+#define CTUI_WM_TERM_LAUNCH_SEP '\t'
 
 /* line (words, a newline or not) done on m; the reply's text appended to
  * reply ("ok", the state for `ls`, else why). CTUI_WM_TERM_CTL_* */

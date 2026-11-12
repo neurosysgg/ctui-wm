@@ -216,6 +216,31 @@ int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *p) {
   return 0;
 }
 
+int term_ui_spawn_line(TERM_UI *ui, CTUI_WM_TERM_PANE *p, const char *line) {
+  if (!p) {
+    return -1;
+  }
+  /* the line in an interactive shell (aliases work) that stays, so its
+   * output does too -- the kitty zone's strip's way (tabstrip.c
+   * fill_tab()): eval'd from an argument, so a stray quote can't eat
+   * the exec */
+  const char *sh = ui->shell[0];
+  const char *base = strrchr(sh, '/');
+  int fish = strcmp(base ? base + 1 : sh, "fish") == 0;
+  char *argv[] = {(char *)sh,
+                  "-ic",
+                  fish ? "eval $argv[2]; exec $argv[1]"
+                       : "eval \"$1\"; exec \"$0\"",
+                  (char *)sh,
+                  (char *)line,
+                  NULL};
+  if (pane_start(ui, p, argv, ui->rows / 2, ui->cols / 2) != 0) {
+    ctui_wm_term_mux_close(&ui->mux, p->id);
+    return -1;
+  }
+  return 0;
+}
+
 /* every pane of the active tab at its place's size */
 static void fit(TERM_UI *ui) {
   CTUI_WM_TERM_PLACE pl[TERM_MAX_PLACES];

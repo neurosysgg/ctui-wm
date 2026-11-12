@@ -1398,6 +1398,17 @@ static void test_term_ctui(void) {
                    l ? l : "-");
   free(l);
   sv.windows_on = 0;
+  /* the launcher's shift+Enter: a tab of ctui-term's, by its launch verb */
+  CTUI_TEST_ASSERT(ctui_wm_super_terminal_any(&sv) == t,
+                   "the terminal the launcher aims at");
+  ctui_wm_super_launcher_run(&sv, "line", "htop -d 5", "tab", "htop -d 5");
+  char want_l[600];
+  snprintf(want_l, sizeof want_l, "\nlaunch %s\thtop -d 5\n", getenv("HOME"));
+  l = term_lines(&sv, "cterm", "htop -d 5");
+  CTUI_TEST_ASSERT(l && strstr(l, want_l),
+                   "shift+Enter: launch HOME<tab>LINE on its socket (%s)",
+                   l ? l : "-");
+  free(l);
   hub_tab(&sv, "{\"action\":\"focus\",\"zone\":\"T-1/cterm\","
                "\"focused\":true}");
   pid_t was = t->pid;

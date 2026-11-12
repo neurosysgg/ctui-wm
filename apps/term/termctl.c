@@ -69,6 +69,24 @@ static int run(CTUI_WM_TERM_MUX *m, const char *action, const char *param,
     ctui_wm_mux_free(&v);
     return CTUI_WM_TERM_CTL_OK;
   }
+  if (strcmp(action, "launch") == 0 && param) {
+    char *folder = strdup(param);
+    char *line = folder ? strchr(folder, CTUI_WM_TERM_LAUNCH_SEP) : NULL;
+    if (line) {
+      *line++ = '\0';
+    }
+    int rc = -1;
+    if (folder && (!line || !*line || c->spawn_line)) {
+      CTUI_WM_TERM_PANE *p =
+          ctui_wm_term_mux_new_tab(m, *folder ? folder : (f ? f->cwd : NULL));
+      rc = !p              ? -1
+           : line && *line ? c->spawn_line(c->ctx, p, line)
+           : c->spawn      ? c->spawn(c->ctx, p)
+                           : 0;
+    }
+    free(folder);
+    return rc == 0 ? ok(reply) : fail(reply, "it didn't start");
+  }
   if (strcmp(action, "new-tab") == 0 && !param) {
     CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_new_tab(m, f ? f->cwd : NULL);
     spawn_all(c, &p, 1);

@@ -67,22 +67,9 @@ static void windows_changed(CTUI_WM_WINDOWS *ws, void *userdata) {
 
 /* --- the terminal zone in the window list --- */
 
-/* the terminal zone the window list shows: the kitty one, else a
- * ctui-term's (which the launcher can't open tabs in) */
-static const CHILD *listed_terminal(const SUPER *sv) {
-  const CHILD *c = ctui_wm_super_terminal_zone(sv);
-  for (int i = 0; !c && i < sv->child_count; i++) {
-    const CHILD *t = &sv->children[i];
-    if (t->cfg->terminal && t->cfg->ctui && !t->parked) {
-      c = t;
-    }
-  }
-  return c;
-}
-
 /* the terminal zone if it's running and named zone ("SCREEN/ZONE") */
 static const CHILD *terminal_named(const SUPER *sv, const char *zone) {
-  const CHILD *c = listed_terminal(sv);
+  const CHILD *c = ctui_wm_super_terminal_any(sv);
   char name[130];
   if (!c || c->pid <= 0) {
     return NULL;
@@ -123,7 +110,7 @@ void ctui_wm_super_terminal_focused(SUPER *sv) {
 
 void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id,
                                   int group_id) {
-  const CHILD *c = listed_terminal(sv);
+  const CHILD *c = ctui_wm_super_terminal_any(sv);
   if (!c || c->pid <= 0) {
     ctui_log(E_WRN, "[CTUI_WM:SUPER] - no running terminal zone to focus\n");
     return;

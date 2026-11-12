@@ -390,8 +390,9 @@ What's left, in order:
    replayed). About a session.
 4. **The measurement** against the kitty zone (memprobe; the host's
    share counted too). ctui-term itself is 3.5 MB PSS.
-5. **The rest of the zone's integration**: the launcher's tabs for
-   ctui-term, parking on an unplugged monitor. (The window list and
+5. **The rest of the zone's integration**: parking on an unplugged
+   monitor. (The launcher's tabs done in session 343: `launch
+   DIR<tab>LINE`, `ctui_wm_super_terminal_any()`. The window list and
    Alt+Tab done in session 343: ctui-term reports its tabs' `state` as
    the kitty strip did -- without it the live switcher had one entry and
    never showed --, `tab-id` / `pane-id` / `group-id` for the list's

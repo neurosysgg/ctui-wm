@@ -61,12 +61,58 @@ const CHILD *ctui_wm_super_terminal_zone(const SUPER *sv) {
   return NULL;
 }
 
+const CHILD *ctui_wm_super_terminal_any(const SUPER *sv) {
+  const CHILD *c = ctui_wm_super_terminal_zone(sv);
+  const char *want = sv->cfg->launcher.zone;
+  for (int i = 0; !c && i < sv->child_count; i++) {
+    const CHILD *t = &sv->children[i];
+    char name[130];
+    snprintf(name, sizeof name, "%s/%s", t->screen, t->zone);
+    if (t->cfg->terminal && t->cfg->ctui && !t->parked &&
+        (!want || strcmp(want, name) == 0)) {
+      c = t;
+    }
+  }
+  return c;
+}
+
+/* a ctui-term zone's new tab: its `launch` verb (docs/term.md) */
+static int term_tab(const CHILD *z, const char *cwd, const char *line) {
+  line = line ? line : "";
+  if (strchr(cwd, '\n') || strchr(cwd, '\t') || strchr(line, '\n')) {
+    ctui_log(E_WRN, "[CTUI_WM:LAUNCHER] - a line or folder ctui-term's "
+                    "launch can't carry\n");
+    return -1;
+  }
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "launch %s\t%s", cwd, line);
+  int rc = ctui_wm_super_term_send(z, b.s);
+  free(b.s);
+  return rc;
+}
+
 /* opens a tab in the terminal zone running line, in cwd (NULL: home) */
 static void launcher_tab(SUPER *sv, const char *cwd, const char *line) {
-  const CHILD *z = ctui_wm_super_terminal_zone(sv);
+  const CHILD *z = ctui_wm_super_terminal_any(sv);
   if (!z || z->pid <= 0) {
     ctui_log(E_WRN, "[CTUI_WM:LAUNCHER] - no running terminal zone for a "
                     "tab\n");
+    return;
+  }
+  if (!cwd) {
+    cwd = sv->launcher_on ? sv->launcher.home : getenv("HOME");
+  }
+  if (z->cfg->ctui) {
+    int rc = term_tab(z, cwd ? cwd : "", line);
+    ctui_logf(rc == 0 ? E_INF : E_WRN,
+              "[CTUI_WM:LAUNCHER] - tab in %s/%s for \"%s\": %s @ tick %d\n",
+              z->screen, z->zone, line, rc == 0 ? "ok" : "failed",
+              ctui_tick_advance());
+    if (rc == 0) {
+      char name[130];
+      snprintf(name, sizeof name, "%s/%s", z->screen, z->zone);
+      ctui_wm_super_zone_focus_later(sv, name, CTUI_WM_SUPER_REFOCUS_MS);
+    }
     return;
   }
   CTUI_WM_KITTY k = {0};
@@ -77,9 +123,6 @@ static void launcher_tab(SUPER *sv, const char *cwd, const char *line) {
     ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't read %s/%s's tabs\n",
               z->screen, z->zone);
     return;
-  }
-  if (!cwd) {
-    cwd = sv->launcher_on ? sv->launcher.home : getenv("HOME");
   }
   int rc = ctui_wm_mux_new_tab(&k, &mux, cwd, line);
   ctui_logf(rc == 0 ? E_INF : E_WRN,
@@ -164,7 +207,7 @@ static int descends_from(pid_t pid, pid_t ancestor) {
 /* moves windows that arrived for a pending ctrl+Enter into the zone */
 void ctui_wm_super_place_check(SUPER *sv) {
   long now = ctui_wm_super_now_ms();
-  const CHILD *z = sv->place_count ? ctui_wm_super_terminal_zone(sv) : NULL;
+  const CHILD *z = sv->place_count ? ctui_wm_super_terminal_any(sv) : NULL;
   for (int i = 0; i < sv->place_count; i++) {
     PLACE *p = &sv->places[i];
     const CTUI_WM_WINDOW *hit = NULL;

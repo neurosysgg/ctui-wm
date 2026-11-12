@@ -501,6 +501,10 @@ void ctui_wm_super_zone_focus_later(SUPER *sv, const char *name, long in_ms);
  * zone (shift/ctrl+Enter aim at it, it has the keyboard at login); NULL if
  * there's none (or its monitor is gone) */
 const CHILD *ctui_wm_super_terminal_zone(const SUPER *sv);
+/* that, else a ctui-term zone ("renderer": "ctui"; the launcher's "zone"
+ * if it names one): the terminal the window list shows and the
+ * launcher's tabs and windows go to */
+const CHILD *ctui_wm_super_terminal_any(const SUPER *sv);
 void ctui_wm_super_zones_tick(SUPER *sv, long now);
 int ctui_wm_super_start_all(SUPER *sv);
 void ctui_wm_super_stop_all(SUPER *sv);

@@ -212,7 +212,7 @@ Everything runs detached: its own session, `$HOME` as the working
 directory, stdin on `/dev/null`, wrapped in `ctui-wm run` (below).
 
 shift+Enter opens a new tab in the terminal zone (`zone`, else the first
-`terminal` zone) and runs the command there in an interactive shell (so
+`terminal` zone; a [ctui-term](term.md) one when there's no kitty one) and runs the command there in an interactive shell (so
 aliases work); when it ends, that shell stays with its output. An app
 runs its `Exec` line the same way. Opened paths ignore shift and ctrl
 (one whose default app is `Terminal=true` opens in a tab anyway). Without a running terminal zone nothing happens (a

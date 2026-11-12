@@ -106,6 +106,7 @@ plus:
 | `focus left\|right\|up\|down` | the focus to the pane that way |
 | `move-tab left\|right` | the active tab past its neighbour, staying in its groups |
 | `close-pane` | the focused pane closed |
+| `launch DIR`, `launch DIR<tab>LINE` | a new tab in DIR (empty: the focused pane's), a shell there, or LINE run in an interactive shell that stays: the launcher's shift+Enter |
 | `tab-id ID` / `pane-id ID` / `group-id ID` | that tab, pane or group (its tab used last) focused, by the id `ls` gives: the window list's clicks |
 
 `arrange-menu`, and `rename` / `rename-group` without a name, open
@@ -149,9 +150,11 @@ own:
   window list's and Alt+Tab's terminal when there's no kitty one; a
   click on one of its tabs there goes to it (`tab-id` / `pane-id` /
   `group-id`).
-- Not yet: the launcher's shift+Enter opens tabs in the kitty one, and
-  an unplugged monitor stops it with its shells (the kitty zone is
-  parked instead).
+- The launcher's shift+Enter (and a `Terminal=true` app) opens its tab
+  here when there's no kitty terminal zone, or when the launcher's
+  `"zone"` names this one; ctrl+Enter places windows over it.
+- Not yet: an unplugged monitor stops it with its shells (the kitty
+  zone is parked instead).
 
 ## The mouse
 

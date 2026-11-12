@@ -25,12 +25,17 @@ static int ctl_spawn(void *ctx, CTUI_WM_TERM_PANE *p) {
   return term_ui_spawn(ctx, p);
 }
 
+static int ctl_spawn_line(void *ctx, CTUI_WM_TERM_PANE *p, const char *line) {
+  return term_ui_spawn_line(ctx, p, line);
+}
+
 static int ctl_ask(void *ctx, const char *what) {
   return term_strip_ask(ctx, what);
 }
 
 static int ctl_line(TERM_UI *ui, const char *line, CTUI_BUF *reply) {
   CTUI_WM_TERM_CTL c = {.spawn = ctl_spawn,
+                        .spawn_line = ctl_spawn_line,
                         .ask = ctl_ask,
                         .ctx = ui,
                         .area = {0, 0, ui->cols, ui->rows}};
@@ -260,6 +265,7 @@ static int on_ctl_node(CTUI_NODE *n, const CTUI_NODE_VALUE *v, CTUI_BUF *reply,
   TERM_UI *ui = user;
   (void)n;
   CTUI_WM_TERM_CTL c = {.spawn = ctl_spawn,
+                        .spawn_line = ctl_spawn_line,
                         .ask = ctl_ask,
                         .ctx = ui,
                         .area = {0, 0, ui->cols, ui->rows}};

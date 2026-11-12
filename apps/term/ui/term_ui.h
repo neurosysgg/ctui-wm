@@ -113,6 +113,8 @@ struct TERM_UI {
 void term_ui_changed(TERM_UI *ui);
 /* a pane the mux just made: a shell in it, or it goes again. 0/-1 */
 int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *p);
+/* the same running line first, in an interactive shell that stays */
+int term_ui_spawn_line(TERM_UI *ui, CTUI_WM_TERM_PANE *p, const char *line);
 /* the pointer's shape (a CSS cursor name), asked for when it changes */
 void term_ui_pointer(TERM_UI *ui, const char *shape);
 
