@@ -528,6 +528,26 @@ and no second device: the same split as z3/z4, and as z8's app windows.
     pixels), a picture scrolled half out (cropped at the pane's top),
     ctui-top's graphs, a GIF animating. Left: OSC 22 is done (t1);
     OSC 72, OSC 52, a side-by-side with kitty's screens.
+- **The measurement against the kitty zone** (session 343, memprobe's
+  new `--term ctui`; headless sway, 2560x1440, the same rect; mem.jsonl
+  rows tagged "term"). The supervisor's whole tree, the host's share
+  counted (here it draws only the terminal: live it's shared with the
+  widget zones already, so there the host's ~80 MB isn't new):
+
+  | | kitty zone | ctui-term zone |
+  |---|---|---|
+  | 1 tab, PSS / USS | 98.9 / 64.2 MB | 88.6 / 44.1 MB |
+  | 10 tabs | 155.5 / 118.7 MB | 117.7 / 71.7 MB |
+  | 60 tabs | 476.7 / 437.9 MB | 274.3 / 226.5 MB |
+  | per tab past the first (terminal + strip) | ~4.3 MB | ~1.0 MB |
+  | 10 tabs + 2000 lines x 230 cols each | 308.8 MB kitty | 45.3 MB ctui-term (9 shells printing, not 10) |
+  | new tab / `ls` | 14-32 ms / 4.7-21 ms | 2-3 ms / 0.2-0.3 ms |
+  | VRAM | 35 MiB | 36 MiB (the host) |
+
+  Live the saving is about kitty's whole terminal process (94 MB PSS
+  at one tab, growing ~3.8 MB a tab and ~9 KB a scrollback line of
+  230 cells) against ctui-term's (4.5 MB, ~1 MB a tab, ~1.7 KB a line,
+  libghostty's compressed pages) and one more surface on the host.
 - **t4, the link for ctui apps** (`$CTUI_TERM_LINK`): appshell attaches
   instead of drawing escapes, with the pty for stdio only.
 - **t5, cutover**: the user's call after living in it. Then kittyctl's

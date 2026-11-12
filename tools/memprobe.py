@@ -37,6 +37,10 @@ share sockets). --own-kitty starts widget zones the pre-sharing way ("shared":
 false), for comparison. --renderer ctui draws every widget zone with ctui-host
 instead of the shared kitty ("renderer": "ctui", notes/kittyless.md z7): its
 own column, its VRAM counted like kitty's; the steps are tagged "ctui".
+--term ctui makes the terminal zone a ctui-term on ctui-host ("renderer":
+"ctui" on it, notes/terminal.md; tagged "term"): tabs through its own
+socket, scrollback printed by tabs `launch`ed with the line (the first
+tab stays idle), ctui-term counted under zone/strip.
 
 --headless runs it all in a headless sway of its own instead (one output,
 HEADLESS-1, default 2560x1440 like DP-1, GPU renderer so kitty draws as it
@@ -90,6 +94,7 @@ HZ = os.sysconf('SC_CLK_TCK')
 ROLES = ['kitty', 'kitten', 'ctui-host', 'zone/strip', 'shells']
 OWN_KITTY = False  # bench --own-kitty
 RENDERER = 'kitty'  # bench --renderer
+TERM = 'kitty'  # bench --term
 
 # --- measuring ---------------------------------------------------------
 
@@ -127,6 +132,8 @@ def role(p):
         return 'ctui-host'
     if p['comm'] == 'ctui-wm':
         return 'zone/strip' if p['cmd'][1:2] == ['zone'] else 'super'
+    if p['comm'] == 'ctui-term':
+        return 'zone/strip'  # the terminal zone's own process
     if p['comm'] in ('zsh', 'bash', 'sh', 'fish'):
         return 'shells'
     return 'other'
@@ -268,7 +275,26 @@ def linked_zone(screen, zone):
                for p in procs().values())
 
 
+def term_raw(s, line):
+    """one line to a ctui-term's control socket, its reply"""
+    c = socket.socket(socket.AF_UNIX)
+    c.connect(s)
+    c.sendall(line.encode() + b'\n')
+    buf = b''
+    while True:
+        chunk = c.recv(1 << 20)
+        if not chunk:
+            break
+        buf += chunk
+    c.close()
+    return buf
+
+
 def ls(s):
+    if TERM == 'ctui':
+        # its tabs as the window list has them: a tab's own entry
+        return [t for t in json.loads(term_raw(s, 'ls'))
+                if 'tab' in t and 'window' not in t]
     buf = ls_raw(s)
     return json.loads(json.loads(buf[len('\x1bP@kitty-cmd'):-2])['data'])[0]['tabs']
 
@@ -277,14 +303,15 @@ def ls_ms(s, runs=7):
     ts = []
     for _ in range(runs):
         t = time.perf_counter()
-        ls_raw(s)
+        term_raw(s, 'ls') if TERM == 'ctui' else ls_raw(s)
         ts.append((time.perf_counter() - t) * 1000)
     return sorted(ts)[runs // 2]
 
 
 def ctl(sv, s, *args):
     # cwd: ctl writes its ctui.log there
-    subprocess.run([EXE, 'ctl', f'--to=unix:{s}', *args], cwd=sv.dir, capture_output=True)
+    to = f'--to=term:{s}' if TERM == 'ctui' else f'--to=unix:{s}'
+    subprocess.run([EXE, 'ctl', to, *args], cwd=sv.dir, capture_output=True)
 
 
 class Supervisor:
@@ -340,8 +367,15 @@ MAIN_RECT = {'x': '17%', 'y': '1.6%', 'w': '82.5%', 'h': '91%'}
 
 
 def terminal_zone():
-    return {'main': {'rect': MAIN_RECT, 'layer': 'bottom',
-                     'content': {'widget': 'terminal'}}}
+    z = {'rect': MAIN_RECT, 'layer': 'bottom', 'content': {'widget': 'terminal'}}
+    if TERM == 'ctui':
+        z['renderer'] = 'ctui'
+    return {'main': z}
+
+
+def print_line(lines):
+    return (f"python3 -c 'print(chr(10).join(str(i).ljust(230, \"x\") "
+            f"for i in range({lines})))'")
 
 
 def sc_zones(a, emit):
@@ -372,7 +406,28 @@ def sc_tabs(a, emit):
                  dict(tabs=got, new_tab_ms=per, ls_ms=ls_ms(s)))
 
 
+def sc_scrollback_term(a, emit):
+    """ctui-term's: no send-text, so each step's tabs are launched printing
+    their lines, in a supervisor of its own"""
+    tabs = 3 if a.quick else 10
+    for lines in [0] + ([1000] if a.quick else [1000, 2000]):
+        with Supervisor(a.screen, terminal_zone(), a.state) as sv:
+            s = sock(a.screen, 'main')
+            for _ in range(tabs - 1):
+                if lines:
+                    ctl(sv, s, 'launch', f'{sv.dir}\t{print_line(lines)}')
+                else:
+                    ctl(sv, s, 'new-tab')
+                time.sleep(0.15)
+            time.sleep(5 if lines else 3)
+            emit(f'{tabs} tabs x {lines}', sv.measure(),
+                 f'+{lines} lines in {tabs - 1} shells' if lines else '')
+
+
 def sc_scrollback(a, emit):
+    if TERM == 'ctui':
+        sc_scrollback_term(a, emit)
+        return
     with Supervisor(a.screen, terminal_zone(), a.state) as sv:
         s, tabs = sock(a.screen, 'main'), 3 if a.quick else 10
         for _ in range(tabs - 1):
@@ -384,8 +439,7 @@ def sc_scrollback(a, emit):
         for lines in ([1000] if a.quick else [1000, 2000]):
             for wid in shells:
                 kitten(s, 'send-text', '--match', f'id:{wid}',
-                       f"python3 -c 'print(chr(10).join(str(i).ljust(230, \"x\") "
-                       f"for i in range({lines})))'\\r")
+                       print_line(lines) + '\\r')
             time.sleep(5)
             emit(f'{tabs} tabs x {lines}', sv.measure(), f'+{lines} lines each shell')
 
@@ -1145,6 +1199,8 @@ def main():
                    help='widget zones get a kitty each ("shared": false), as before')
     b.add_argument('--renderer', choices=('kitty', 'ctui'), default='kitty',
                    help='what draws the widget zones (ctui: ctui-host)')
+    b.add_argument('--term', choices=('kitty', 'ctui'), default='kitty',
+                   help='what the terminal zone is (ctui: ctui-term on ctui-host)')
     b.add_argument('--headless', nargs='?', const='2560x1440', metavar='WxH',
                    help='in a headless sway of its own (default 2560x1440)')
     c = sub.add_parser('compare')
@@ -1222,9 +1278,10 @@ def main():
         sys.exit(f"memprobe: unknown scenario {', '.join(bad)}")
     a.state = tempfile.gettempdir()
     a.compositor = compositor
-    global OWN_KITTY, RENDERER
+    global OWN_KITTY, RENDERER, TERM
     OWN_KITTY = a.own_kitty
     RENDERER = a.renderer
+    TERM = a.term
     if OWN_KITTY and RENDERER == 'ctui':
         sys.exit('memprobe: --own-kitty or --renderer ctui, not both')
     rev, stamp = git_rev(), time.strftime('%Y-%m-%d %H:%M')
@@ -1237,6 +1294,8 @@ def main():
                 step += ' own'
             elif RENDERER == 'ctui':
                 step += ' ctui'
+            if TERM == 'ctui':
+                step += ' term'
             print(row(step, roles, notes), flush=True)
             if a.log:
                 with open(a.log, 'a') as f:

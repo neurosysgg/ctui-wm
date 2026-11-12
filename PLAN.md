@@ -388,8 +388,10 @@ What's left, in order:
    notice; the surfaces flicker once. ctui-term's own update keeping its
    shells is a different, bigger thing (ptys handed over, the screens
    replayed). About a session.
-4. **The measurement** against the kitty zone (memprobe; the host's
-   share counted too). ctui-term itself is 3.5 MB PSS.
+4. ~~The measurement~~ **done in session 343** (notes/terminal.md "The
+   measurement against the kitty zone"; memprobe `--term ctui`): 60 tabs
+   477 -> 274 MB PSS, 10 tabs with 2000 lines each kitty 309 MB vs
+   ctui-term 45 MB, new tab 14-32 -> 2-3 ms.
 5. **The rest of the zone's integration**: parking on an unplugged
    monitor. (The launcher's tabs done in session 343: `launch
    DIR<tab>LINE`, `ctui_wm_super_terminal_any()`. The window list and
