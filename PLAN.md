@@ -341,7 +341,50 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session: the order agreed in session 337** (the user's call;
+**Next session (handoff from 339): ctui-term's t2, the multiplexer**
+(notes/terminal.md "The shape" and "Steps"). The user tried t1b live
+("works"). Where things stand:
+- ctui-term is one pane: `apps/term/vt.{h,c}` (libghostty's screen as
+  CTUI_CELLs, plus keys, mouse, selection, paste, search),
+  `apps/term/pty.{h,c}`, and `apps/term/ui/main.c` (the app, its own
+  keys, the find bar). libghostty-vt 1.0.0 is in
+  `~/.local/opt/libghostty-vt-1.0.0` and Zig 0.17.1 in
+  `~/.local/opt/zig-x86_64-linux-0.17.1`. The Makefile finds it through
+  `GHOSTTY_VT_DIR` and links it into ctui-term and test-term_test only.
+- Checking headless: a scratch sway, `ctui-host --socket=$R/host.sock`,
+  `CTUI_WM_HOST_SOCKET=$R/host.sock ctui-term -w -e ...`, driven with
+  `tools/vkbd` / `tools/vptr`, the clipboard read back with
+  `tools/wlclip_tool paste`, shots with grim. Rows are 20 px under a
+  ~27 px caption at 1920x1080. Rebuild ctui-host too after a ctui pull:
+  it is the one that turns keys into events.
+
+t2's pieces, in order:
+1. **The model.** A pane tree per tab (splits with a bias), tabs with
+   groups / folds / names. mux.c's planning (groups' ops, the presets
+   halves / stack / 55-27.5 / quad, arrange, unsplit, move-pane) is
+   reused against that state instead of `ls` + user vars. Pure C under
+   `make test`.
+2. **Panes in the one grid.** A CTUI_WM_TERM_VT and a pty each, laid
+   out by the tree, with borders between them. Focus and keys go to the
+   focused pane, a resize reaches every pty, and each pane has its own
+   selection and find.
+3. **The strip.** widgets/tabstrip.c's drawing over the model: tabs,
+   group and pane headers, clicks. No strip window and no SIGUSR1
+   nudges.
+4. **Control.** A socket of ctui-term's own for `ctui-wm ctl` (`tab N`,
+   `pane N`, `layout`, `arrange`, `group-*`, `move-pane`), the river
+   WM's super+shift+arrow / zone-click, tabs and panes as nodes
+   (node/ui.h).
+5. **As a zone, opt-in.** A second terminal zone on DP-1 next to the
+   kitty one. config.c allows only one terminal zone today (the
+   config.c:988-1060 checks). It needs a `"renderer": "ctui"` terminal,
+   or a separate kind, and the user's call on which.
+
+Measure against the kitty zone at the end (memprobe). Open questions for
+the user: which of kitty's own features they use (scrollback search is
+covered now), and underline styles in CTUI_CELL vs drawn by ctui-term.
+
+**Earlier: the order agreed in session 337** (the user's call;
 notes/kittyless.md "z8 study"). Session 337 made ctui-host the default
 renderer for shared zones and ported ctui-top as the study (`-w`, a
 window of its own: ~60 app lines, ctui 56d9360 `ctui_host_set_palette()`;
