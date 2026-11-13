@@ -550,6 +550,46 @@ and no second device: the same split as z3/z4, and as z8's app windows.
   at one tab, growing ~3.8 MB a tab and ~9 KB a scrollback line of
   230 cells) against ctui-term's (4.5 MB, ~1 MB a tab, ~1.7 KB a line,
   libghostty's compressed pages) and one more surface on the host.
+- **ctui-host re-exec and parking** (session 344; PLAN's items 3 and
+  5, one mechanism): a ctui zone's link survives its surface.
+  - ctui's link (ctui `CTUI_LINK_RESET`): a host that lost what the app
+    gave it says so; the app sends its default colours and pointer
+    again, replays its live images from a table its end keeps (each
+    image's last defining call, puts, wipes; pixels a copy) and forgets
+    which clusters it told; its first frame after any GRID is every
+    cell. The host's end: `ctui_link_host_adopt()` (a link whose HELLO
+    came before), `_set_sinks()` (none: frames acked into nothing),
+    `_reset()`.
+  - ctui-host: a surface can be detached (no Wayland surface or painter,
+    the link kept) and attached again (made, RESET, a grid). hostmsg's
+    new ops: `park NAME` (detached until an attach), `attach NAME` (all
+    its settings, no fd), `exec host`. A layer surface the compositor
+    closes is detached and closed after 4 s unless parked; a window the
+    user closes goes at once.
+  - **Parking**: the supervisor parks ctui terminal zones as kitty's
+    (`is_terminal()` now any terminal zone); its reload sends `park` when
+    a running one's screen is gone and `attach` with the zone's settings
+    when it's back (another size too), keeping the process. Checked
+    headless: a ctui terminal zone on a second sway output, the output
+    disabled past the grace and enabled: the same shell pid, the screen
+    back. (With no output left at all the supervisor still stops every
+    zone: a VT switch.)
+  - **ctui-host re-exec**: `exec host` writes a handoff memfd -- the
+    link format (CTUI_LINK_VERSION, sizeof CTUI_CELL), the listening and
+    control sockets, each surface's link, kind, state (attached /
+    parked / gone) and settings as hostmsg lines
+    (`ctui_wm_hostset_lines()`, parsing back to the same) --, marks every
+    other fd close-on-exec (the NVIDIA driver leaves a pipe pair
+    inheritable: +2 fds an exec otherwise) and execs /proc/self/exe's
+    path (" (deleted)" stripped: the new build). The new image's
+    `--handoff=FD` adopts each link (another link format: closed, the
+    zone restarts) and attaches it. The supervisor's reload compares the
+    installed ctui-host's inode with /proc/PID/exe's and asks. Checked
+    headless: ctui-top in ctui-term redrawn whole after the exec (frames,
+    faces, meters, graphs), fds and memory flat over three execs; and
+    through the supervisor: a new inode + SIGHUP, the zone's shell kept.
+  - A detached surface costs its app's replay copies of its images (a
+    ctui-term picture is held twice: libghostty's and the link's).
 - **t4, the link for ctui apps** (`$CTUI_TERM_LINK`): appshell attaches
   instead of drawing escapes, with the pty for stdio only.
 - **t5, cutover**: the user's call after living in it. Then kittyctl's

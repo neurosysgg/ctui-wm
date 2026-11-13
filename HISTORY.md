@@ -1915,7 +1915,8 @@ Estimate: a session each.
 ## Session log
 
 Session 344 (2026-11-13): **after the reboot: super keys, the sweep's
-EGL, ctui-top's look in ctui-term, a slower start**.
+EGL, ctui-top's look in ctui-term, a slower start; then OSC 22's
+pointer shapes, ctui-host re-exec and parking (PLAN items 3, 5)**.
 - Super+A and the zone's other super chords did nothing live: ctui-host
   was the 22:34 build, from before ctui b902878 (wl's Logo is read in
   the host, the link copies the mods through). 343's handoff had said
@@ -1934,6 +1935,30 @@ EGL, ctui-top's look in ctui-term, a slower start**.
   before the supervisor starts; none on 615 / kernel 7.2. Not ours; the
   user's call (kept). Its NVML keeps 56 bytes per nvmlInit(): top_test
   under SAN=1 failed, suppressed in tools/lsan.supp (`nvml_sample`).
+- Draggable bars in ctui apps inside ctui-term showed no grab cursor:
+  ctui sends OSC 22 as kitty's `=name`, libghostty takes only a bare
+  name, so every app shape was dropped. apps/term/osc22.c rewrites
+  kitty's operators on the way in (`=` / `>` the name, `<` default, the
+  first fallback), a stream filter split reads can't fool; its own
+  fuzz target (osc22: whole and in pieces the same, none left), term_test
+  cases; checked headless: `grab` reaches the host.
+- PLAN items 3 and 5 together, the user's go: ctui-host re-execs keeping
+  every zone's link, and a ctui terminal zone parks across an unplug.
+  ctui (link): `CTUI_LINK_RESET` -- the app replays its live images
+  (a replay table of each image's last call), default colours, pointer,
+  clusters, and fills the next grid whole; `ctui_link_host_adopt()`,
+  `_set_sinks()`, `_reset()`; its logger close-on-exec. ctui-host:
+  surfaces detach / attach, hostmsg's `park` / `attach` / `exec`, a
+  compositor-closed layer surface kept 4 s for a park, the handoff
+  memfd (settings as lines: `ctui_wm_hostset_lines()`), every other fd
+  close-on-exec before the exec (the driver's inheritable pipe). The
+  supervisor: ctui terminal zones park, its reload sends park / attach
+  and `exec host` when the installed ctui-host's inode differs.
+  Checked headless: ctui-top in ctui-term whole after an exec, three
+  execs with fds and memory flat; a ctui terminal zone's output disabled
+  past the grace and enabled (same shell pid, screen back); a new inode +
+  SIGHUP through the supervisor (the shell kept). notes/terminal.md
+  "ctui-host re-exec and parking", docs/term.md.
 
 Session 343 (2026-11-12/13): **Alt+Tab again, the zone's super keys,
 t3's pictures, the launcher's tabs, OSC 52, the measurement** (the user

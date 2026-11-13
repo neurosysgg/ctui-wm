@@ -153,8 +153,18 @@ own:
 - The launcher's shift+Enter (and a `Terminal=true` app) opens its tab
   here when there's no kitty terminal zone, or when the launcher's
   `"zone"` names this one; ctrl+Enter places windows over it.
-- Not yet: an unplugged monitor stops it with its shells (the kitty
-  zone is parked instead).
+- An unplugged monitor parks it, as the kitty zone is: ctui-host keeps
+  its link without a surface (it draws into nothing meanwhile), its
+  shells go on running, and when the monitor is back its surface is
+  made again with everything on it -- the kitty zone's shells survive
+  the absence too, but it restarts on the replug. Only the supervisor
+  parks it: a surface the compositor closes for any other reason closes
+  after a few seconds, as before.
+- A new ctui-host installed (`make install`) takes over at the next
+  reload without restarting a zone: the supervisor sees the running host
+  is an older build and has it re-exec in place, handing on its sockets
+  and every zone's link; each surface flickers once and is redrawn whole.
+  A new ctui-term still needs ctui-term restarted (its shells go).
 
 ## The mouse
 

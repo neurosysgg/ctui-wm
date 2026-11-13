@@ -341,7 +341,15 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session (handoff from 343)**: the user tries it live -- a reload
+**Next session (handoff from 344)**: session 344 built items 3 and 5
+(ctui-host re-exec, parking) and two ctui-term fixes (ctui-top's
+pictures past 64, OSC 22's `=name` pointer shapes); the user tries them
+live. The first time, the running ctui-host predates RESET: it has to
+be restarted once by hand (its zones go), after which a reload hands
+new builds over. An unplugged monitor with ctui-term is the live check
+of parking. Below, 343's handoff as it was.
+
+**Handoff from 343**: the user tries it live -- a reload
 restarts ctui-term (its shells go) and picks up the installed build;
 the super keys also need ctui-host restarted (ctui b902878's Logo
 modifier is read in src/wl, inside the host: a host from before it
@@ -381,36 +389,24 @@ What's left, in order:
    sees `TERM_PROGRAM=ctui-term` as kitty, so ctui-top draws its graphs.
    Checked headless (icat, scrolling, ctui-top, a GIF). OSC 52 writes
    too. Left of t3: OSC 72 drag and drop.
-3. **ctui-host re-exec in place**, parked (the user's call in 342: "leave
-   it for now"): on a reload whose ctui-host binary changed, the host
-   re-execs keeping its links, grids and listening socket (a handoff
-   memfd as the supervisor's), rebuilds its Wayland surfaces and painters
-   from the same grids, and asks the apps over the link to send their
-   images again (a new link message in ctui). The zones' processes never
-   notice; the surfaces flicker once. ctui-term's own update keeping its
-   shells is a different, bigger thing (ptys handed over, the screens
-   replayed). About a session.
+3. ~~ctui-host re-exec in place~~ **built in session 344** with item 5
+   (notes/terminal.md "ctui-host re-exec and parking"): ctui's link
+   RESET (the app sends it all again), the host's handoff memfd and
+   `exec host`, the supervisor asking at a reload when the installed
+   ctui-host is newer. A new ctui-term still restarts its shells (ptys
+   handed over, screens replayed: bigger, not planned).
 4. ~~The measurement~~ **done in session 343** (notes/terminal.md "The
    measurement against the kitty zone"; memprobe `--term ctui`): 60 tabs
    477 -> 274 MB PSS, 10 tabs with 2000 lines each kitty 309 MB vs
    ctui-term 45 MB, new tab 14-32 -> 2-3 ms.
-5. **ctui-term surviving an unplugged monitor** (the user's call; a
-   proposal from session 343). Today ctui-host closes the zone's surface
-   with its output, the link closes and ctui-term exits, shells and all;
-   the kitty zone is parked instead (its shells outlive the absence, not
-   the replug: kitty loses its surface). ctui-term could survive both:
-   the host keeps the zone's link and latest grid with no surface (frames
-   acked into nothing, input none), the supervisor parks the child as
-   it does kitty's, and on the replug asks the host to attach a new
-   surface to that link (a new hostmsg op, `attach NAME`) instead of
-   restarting it: the grid repainted, ctui-term told the new size. The
-   same machinery as item 3's re-exec (surfaces rebuilt from kept grids),
-   so the two could share a session. (The launcher's tabs, the window
-   list and Alt+Tab were done in 343.)
+5. ~~ctui-term surviving an unplugged monitor~~ **built in session 344**:
+   `park` / `attach` (ctui-host keeps the link without a surface), the
+   supervisor parking ctui terminal zones as kitty's. Checked headless
+   (an output disabled and enabled); live, an unplug is the user's.
 
 Open questions for the user: which of kitty's own features they use
 (scrollback search is covered now), underline styles in CTUI_CELL vs
-drawn by ctui-term, item 5 (parking) yes / no / with item 3.
+drawn by ctui-term.
 
 **Earlier: the order agreed in session 337** (the user's call;
 notes/kittyless.md "z8 study"). Session 337 made ctui-host the default
