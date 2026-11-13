@@ -543,6 +543,10 @@ static void test_images(void) {
   CTUI_TEST_ASSERT(changed && n == 2 && px && w == 3 && h == 1 && px[2] == 255,
                    "a PNG file: decoded, placed beside the other (n %d)", n);
   free(px);
+  /* termpics reads a pane's placements on the stack, then all of them
+   * when the count says there are more (ctui-top's look: well over 64) */
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_images(vt, out, 1, &changed) == 2,
+                   "past the cap: the whole count");
   unlink(path);
 
   /* a virtual placement shown by placeholder cells: blank in the grid */

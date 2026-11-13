@@ -14,8 +14,10 @@
  * border's have the top bit set) */
 #define TERM_PIC_ID_BASE 0x60000000u
 #define TERM_PIC_ID_SPAN 0x10000000u
-/* the placements a pane shows at most */
-#define TERM_PICS_MAX 64
+/* placements read on the stack; a pane showing more (ctui-top's look:
+ * its graphs, frames and faces are well over a hundred) reads them again
+ * into the heap */
+#define TERM_PICS_STACK 64
 
 struct TERM_PIC {
   CTUI_WM_TERM_VT_IMAGE im;
@@ -48,11 +50,8 @@ void term_pics_drop(TERM_PANE *tp) {
   tp->npics = 0;
 }
 
-void term_pics_draw(TERM_PANE *tp, int row0, int col0) {
-  CTUI_WM_TERM_VT_IMAGE ims[TERM_PICS_MAX];
-  int changed = 0;
-  int n = ctui_wm_term_vt_images(tp->vt, ims, TERM_PICS_MAX, &changed);
-  n = n < TERM_PICS_MAX ? n : TERM_PICS_MAX;
+static void draw_list(TERM_PANE *tp, int row0, int col0,
+                      const CTUI_WM_TERM_VT_IMAGE *ims, int n, int changed) {
   int moved =
       tp->npics && (tp->pics[0].row0 != row0 || tp->pics[0].col0 != col0);
   tp->pics_frame = tp->ui->frame;
@@ -108,6 +107,27 @@ void term_pics_draw(TERM_PANE *tp, int row0, int col0) {
   free(tp->pics);
   tp->pics = now;
   tp->npics = m;
+}
+
+void term_pics_draw(TERM_PANE *tp, int row0, int col0) {
+  CTUI_WM_TERM_VT_IMAGE stack[TERM_PICS_STACK];
+  int changed = 0;
+  int n = ctui_wm_term_vt_images(tp->vt, stack, TERM_PICS_STACK, &changed);
+  if (n <= TERM_PICS_STACK) {
+    draw_list(tp, row0, col0, stack, n, changed);
+    return;
+  }
+  /* the list is the same until the terminal next changes: read it whole
+   * (this call's changed is 0, the first one's counts) */
+  CTUI_WM_TERM_VT_IMAGE *ims = malloc((size_t)n * sizeof *ims);
+  if (!ims) {
+    draw_list(tp, row0, col0, stack, TERM_PICS_STACK, changed);
+    return;
+  }
+  int again = 0;
+  int m = ctui_wm_term_vt_images(tp->vt, ims, n, &again);
+  draw_list(tp, row0, col0, ims, m < n ? m : n, changed);
+  free(ims);
 }
 
 void term_pics_hide(TERM_UI *ui) {
