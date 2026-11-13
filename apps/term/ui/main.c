@@ -19,8 +19,12 @@
 #define _GNU_SOURCE
 
 #include "app/hostwin.h"
+#include "base/config.h"
 #include "compositor/wlsel.h"
 #include "ctui.h"
+#include "look/drawn.h"
+#include "look/icon.h"
+#include "look/lookconf.h"
 #include "pty.h"
 #include "term_ui.h"
 
@@ -930,10 +934,32 @@ static void quit_on_signals(TERM_UI *ui) {
   ctui_io_watch(term_quit_pipe[0], CTUI_IO_READ, &ui->grid_w, on_quit);
 }
 
+/* ctui-wm's "look" (its config's), the strip's tabs drawn in it -- as
+ * the kitty zone's strip is -- where pictures reach the screen: the
+ * host's (a zone, a window), or a kitty's */
+static void look_load(const char *path, int hosted) {
+  char err[512] = "";
+  CTUI_WM_CONFIG *cfg = ctui_wm_config_load(
+      path ? path : ctui_wm_config_default_path(), err, sizeof err);
+  CTUI_LOOK look;
+  char lerr[160];
+  int has = cfg && ctui_look_parse(cfg->look, &look, lerr, sizeof lerr) == 1;
+  ctui_icon_enable(has &&
+                   (hosted || (ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0));
+  ctui_drawn_set_dir(ctui_wm_runtime_dir());
+  ctui_drawn_set_look(has ? &look : NULL);
+  ctui_logf(E_INF, "[CTUI_WM:TERM] - the look: %s @ tick %d\n",
+            ctui_drawn_on() ? "drawn"
+            : has           ? "text (no pictures here)"
+                            : "none",
+            ctui_tick_advance());
+  ctui_wm_config_free(cfg);
+}
+
 static void usage(void) {
   fputs("usage: ctui-term [-v] [-w | --link=FD --zone=SCREEN/ZONE] "
         "[--listen=PATH]\n"
-        "                 [--key='CHORD VERB'...]\n"
+        "                 [--key='CHORD VERB'...] [--config=PATH]\n"
         "                 [-e PROGRAM [ARGS...]]\n"
         "  -w        a window on the desktop's ctui-host, else in this "
         "terminal\n"
@@ -945,6 +971,8 @@ static void usage(void) {
         "  --key     \"CHORD VERB...\": the chord runs the verb (as `ctui-wm "
         "ctl`);\n"
         "            again for more (a zone's \"keys\": the supervisor's)\n"
+        "  --config  ctui-wm's config, for its \"look\" (default: "
+        "ctui-wm's own)\n"
         "  -e        the first pane's program (default: $SHELL)\n",
         stderr);
 }
@@ -952,7 +980,7 @@ static void usage(void) {
 int main(int argc, char **argv) {
   TERM_UI *ui = &term_ui;
   int window = 0, link_fd = -1, verbose = 0;
-  const char *listen_at = NULL;
+  const char *listen_at = NULL, *config = NULL;
   ui->listen_fd = -1;
   ui->shell[0] = getenv("SHELL") ? getenv("SHELL") : "/bin/sh";
   ui->prog = ui->shell;
@@ -965,6 +993,8 @@ int main(int argc, char **argv) {
       link_fd = atoi(argv[i] + 7);
     } else if (strncmp(argv[i], "--zone=", 7) == 0 && argv[i][7]) {
       ui->zone = argv[i] + 7;
+    } else if (strncmp(argv[i], "--config=", 9) == 0 && argv[i][9]) {
+      config = argv[i] + 9;
     } else if (strncmp(argv[i], "--listen=", 9) == 0 && argv[i][9]) {
       listen_at = argv[i] + 9;
     } else if (strncmp(argv[i], "--key=", 6) == 0) {
@@ -1017,6 +1047,7 @@ int main(int argc, char **argv) {
   ui->rows = rows;
   ui->cols = cols;
   ui->have_pal = ctui_wm_kitty_palette(ui->pal) == 0;
+  look_load(config, ui->hostwin != NULL);
   if (term_sock_open(ui, listen_at) != 0) {
     fprintf(stderr, "ctui-term: no control socket (ctui-wm ctl won't reach "
                     "it)\n");

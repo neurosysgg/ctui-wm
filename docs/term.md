@@ -60,7 +60,11 @@ The top row is the same strip the [terminal zone](terminal.md#the-tab-strip)
 has, drawn from ctui-term's own tabs: a tab per entry (numbered by place,
 titled by its program until the program sets a title), a split tab as a
 header (`▾ Split`, or the layout it was arranged as) with an entry per
-pane, tab groups as headers around their tabs, and `+`.
+pane, tab groups as headers around their tabs, and `+`. With a `"look"`
+in ctui-wm's config (`--config=PATH`, else ctui-wm's own) its tabs are
+drawn in it as the kitty zone's are -- buttons, the active one raised --
+wherever pictures reach the screen (a zone, `-w`, a kitty); text
+otherwise.
 
 | click | does |
 |---|---|
