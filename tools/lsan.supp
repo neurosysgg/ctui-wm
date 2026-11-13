@@ -15,3 +15,7 @@ leak:pw_context_load_module
 leak:libfontconfig.so
 leak:libpango
 leak:librsvg
+# NVIDIA's NVML from 620.70 on: nvmlInit() keeps 56 bytes per init past
+# nvmlShutdown(). Its frames show as "<unknown module>" (unloaded by the
+# report), so it goes by our caller, which allocates nothing itself
+leak:nvml_sample
