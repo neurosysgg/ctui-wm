@@ -1916,7 +1916,9 @@ Estimate: a session each.
 
 Session 345 (2026-11-13): **OSC 72, drag and drop, in ctui-term** (t3's
 last piece; the user's order from 344) -- committed (ctui 154f46f,
-ctui-wm 0fc5e76) -- **then t4: ctui apps over a pane's link**.
+ctui-wm 0fc5e76) -- **then t4: ctui apps over a pane's link** (ctui
+d3daa63, ctui-wm f28a620; the user confirmed both live) **and underline
+styles in the cell**.
 - ctui (src/wl/dnd.c): wl_data_device on a connection, bound on demand
   from the globals wl.c leaves unbound, so ctui-mus (which lists only
   wl.c) builds as before -- wl.c keeps the left button's press serial
@@ -1957,6 +1959,25 @@ ctui-wm 0fc5e76) -- **then t4: ctui apps over a pane's link**.
 - Left: the drag's picture (kitty's text / RGBA / PNG icon; the host
   would draw it on a surface of its own), a real drag with ctui-files
   live (the user's: ctui-host and ctui-term restarted first).
+- Then the underline styles, the user's call "add them to existing apps"
+  (ctui 5ba6c7a): `CTUI_CELL` 16 -> 20 bytes -- the style in attr's top
+  three bits (`CTUI_ATTR_UL()`, single 0), `ul_mode` + `ul_r/g/b` its own
+  colour --; the flush's 4:N / 58 / 59 only to terminals known to draw
+  them (else plain 4); src/vk/'s 4th word a cell and the five shapes (one
+  integer rule in vk.c and cells.comp; curly flattened to gh/14 after a
+  look at it); the pty harness reads them (and keeps 32 SGR parameters:
+  16 cut a full one). ctui-term maps libghostty's styles and 58 onto
+  them (term_test). The apps: the markup engine's CSS --
+  `text-decoration-style` (solid / double / wavy / dotted / dashed),
+  `text-decoration-color` as a hue (the look's colours, as the text's),
+  the shorthand's style and colour (it resets them, as CSS does),
+  `abbr[title]` dotted as browsers draw it -- in a run's attr (now 16
+  bits: the style and hue in its high byte) through spans and runs to
+  the view's cells: ctui-web, ctui-feeds' and ctui-mail's readers.
+  Checked headless: the four styles and colours in ctui-term
+  (`printf`). Live: a host and its apps must be of the same build (the
+  link's HELLO checks the cell's size) -- the next ctui-host restart
+  after installing restarts every ctui zone once.
 - t4 (notes/terminal.md "Built in session 345" under t4): ctui-term's
   `term-PID.link` socket and `$CTUI_TERM_LINK` in every pane; an app
   taken only as its pane's foreground job (tty_nr + tcgetpgrp);

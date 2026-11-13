@@ -365,6 +365,24 @@ static void put_colours(CTUI_CELL *c, int has_fg, GhosttyColorRgb fg,
   c->bg_r = bg.r, c->bg_g = bg.g, c->bg_b = bg.b;
 }
 
+/* libghostty's underline (4:N) as ctui's: the attr bits, its style */
+static unsigned ul_attr(int ul) {
+  switch (ul) {
+  case GHOSTTY_SGR_UNDERLINE_NONE:
+    return 0;
+  case GHOSTTY_SGR_UNDERLINE_DOUBLE:
+    return CTUI_ATTR_UL(CTUI_UL_DOUBLE);
+  case GHOSTTY_SGR_UNDERLINE_CURLY:
+    return CTUI_ATTR_UL(CTUI_UL_CURLY);
+  case GHOSTTY_SGR_UNDERLINE_DOTTED:
+    return CTUI_ATTR_UL(CTUI_UL_DOTTED);
+  case GHOSTTY_SGR_UNDERLINE_DASHED:
+    return CTUI_ATTR_UL(CTUI_UL_DASHED);
+  default:
+    return CTUI_ATTR_UNDERLINE;
+  }
+}
+
 static void draw_cell(CTUI_WM_TERM_VT *vt, CTUI_CELL *c) {
   GhosttyCell raw = 0;
   GhosttyCellWide wide = GHOSTTY_CELL_WIDE_NARROW;
@@ -426,10 +444,17 @@ static void draw_cell(CTUI_WM_TERM_VT *vt, CTUI_CELL *c) {
                         ((st.flags & GHOSTTY_STYLE_FLAG_STRIKETHROUGH)
                              ? CTUI_ATTR_STRIKE
                              : 0) |
-                        (GHOSTTY_STYLE_UNDERLINE(st) !=
-                                 GHOSTTY_SGR_UNDERLINE_NONE
-                             ? CTUI_ATTR_UNDERLINE
-                             : 0));
+                        ul_attr(GHOSTTY_STYLE_UNDERLINE(st)));
+    /* the underline's own colour (58) */
+    if (st.underline_color.tag == GHOSTTY_STYLE_COLOR_PALETTE) {
+      c->ul_mode = CTUI_COLOR_MODE_256;
+      c->ul_r = st.underline_color.value.palette;
+    } else if (st.underline_color.tag == GHOSTTY_STYLE_COLOR_RGB) {
+      c->ul_mode = CTUI_COLOR_MODE_RGB;
+      c->ul_r = st.underline_color.value.rgb.r;
+      c->ul_g = st.underline_color.value.rgb.g;
+      c->ul_b = st.underline_color.value.rgb.b;
+    }
     if (st.flags & GHOSTTY_STYLE_FLAG_INVISIBLE) {
       c->ch = ' ';
     }

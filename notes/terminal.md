@@ -161,7 +161,12 @@ and no second device: the same split as z3/z4, and as z8's app windows.
   and wide cells. **Gaps in CTUI_CELL**: underline styles (curly, double,
   dotted, dashed), underline colour, overline, blink, OSC 8 links. The
   attr byte has three bits free; a colour needs bytes. That is a ctui
-  change, and every app's cells would grow.
+  change, and every app's cells would grow. **Underline styles and
+  colours closed in session 345** (ctui 5ba6c7a: the style in attr's
+  three bits, `ul_mode` + `ul_r/g/b`, the cell 16 -> 20 bytes; ctui-term
+  maps libghostty's 4:N / 58 onto them; ctui-web's CSS
+  `text-decoration-style` / `-color` too). Overline, blink, OSC 8 stay
+  open.
 - **Images**: placements from the render state go to the host as
   images on the link's GFX messages. ctui's vk already places images
   and fits Unicode placeholders into cells, so foreign `kitten icat`,

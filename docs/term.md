@@ -249,8 +249,10 @@ The history keeps 10 000 lines. `TERM` is `xterm-256color`, and
   kitty's OSC 5522 (the standard clipboard; text also under the names
   X11 apps ask for). Reading it (OSC 52 `?`) is refused
 
-Not yet: underline styles beyond a plain underline, the primary
-selection from a program, and ligatures.
+- underline styles (4:N: double, curly, dotted, dashed) and their colour
+  (58 / 59), drawn by the host
+
+Not yet: the primary selection from a program, and ligatures.
 
 ## Building
 

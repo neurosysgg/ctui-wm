@@ -132,6 +132,25 @@ static void test_style(void) {
                    "the space a plain cell (%x mode %d)", g[13].ch,
                    g[13].color_mode);
 
+  /* underlines' styles (4:N) and their colour (58) */
+  CTUI_WM_TERM_VT *u = mk(1, 8, 0);
+  feed(u, "\x1b[4:3;58;2;255;0;0ma\x1b[4:2;58;5;33mb\x1b[4:4;59mc"
+          "\x1b[4:5md\x1b[4me\x1b[0mf");
+  g = cells(u, &cr, &cc);
+  CTUI_TEST_ASSERT(g[0].attr == CTUI_ATTR_UL(CTUI_UL_CURLY) &&
+                       g[0].ul_mode == CTUI_COLOR_MODE_RGB &&
+                       g[0].ul_r == 255 && g[0].ul_g == 0,
+                   "curly in red (%x, mode %d)", g[0].attr, g[0].ul_mode);
+  CTUI_TEST_ASSERT(g[1].attr == CTUI_ATTR_UL(CTUI_UL_DOUBLE) &&
+                       g[1].ul_mode == CTUI_COLOR_MODE_256 && g[1].ul_r == 33,
+                   "double in 256's 33");
+  CTUI_TEST_ASSERT(g[2].attr == CTUI_ATTR_UL(CTUI_UL_DOTTED) &&
+                       g[2].ul_mode == 0 &&
+                       g[3].attr == CTUI_ATTR_UL(CTUI_UL_DASHED) &&
+                       g[4].attr == CTUI_ATTR_UNDERLINE && g[5].attr == 0,
+                   "dotted in the text's colour (59), dashed, single, none");
+  ctui_wm_term_vt_free(u);
+
   /* the look's palette: index 1 resolved to its colour */
   uint32_t pal[18];
   for (int i = 0; i < 18; i++) {

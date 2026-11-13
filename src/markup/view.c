@@ -621,23 +621,47 @@ static void focus_at(CTUI_WM_MARKUP_VIEW *v, int row, int col, int end,
   }
 }
 
-/* x's attributes for a cell: the markup's own (blink) left out */
-static unsigned char run_attr(const CTUI_WM_MARKUP_RUN *x) {
-  return (unsigned char)(x->attr & ~CTUI_WM_MARKUP_ATTR_BLINK);
+/* x's attributes onto cell: the markup's own (blink) left out; an
+ * underline's style (CSS's text-decoration-style) and its own colour (its
+ * hue's role's, text-decoration-color) */
+static void run_attr(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x,
+                     CTUI_CELL *cell) {
+  cell->attr |= (unsigned char)(x->attr & 0xffu & ~CTUI_WM_MARKUP_ATTR_BLINK);
+  if (!(cell->attr & CTUI_ATTR_UNDERLINE)) {
+    return;
+  }
+  cell->attr = (unsigned char)((cell->attr & ~CTUI_ATTR_UL_MASK) |
+                               CTUI_ATTR_UL(CTUI_WM_CSS_UL_STYLE(x->attr)));
+  unsigned hue = CTUI_WM_CSS_UL_HUE(x->attr);
+  if (!hue) {
+    return;
+  }
+  CTUI_CELL h = ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role((int)hue));
+  if (h.color_mode == CTUI_COLOR_MODE_RGB ||
+      h.color_mode == CTUI_COLOR_MODE_RGB_FG) {
+    cell->ul_mode = CTUI_COLOR_MODE_RGB;
+    cell->ul_r = h.fg_r, cell->ul_g = h.fg_g, cell->ul_b = h.fg_b;
+  } else if (h.color_mode == CTUI_COLOR_MODE_256) {
+    cell->ul_mode = CTUI_COLOR_MODE_256;
+    cell->ul_r = h.fg;
+  } else if (h.fg != CTUI_COLOR_DEFAULT) {
+    cell->ul_mode = CTUI_COLOR_MODE_256; /* a basic colour's index */
+    cell->ul_r = (unsigned char)(h.fg - 1);
+  }
 }
 
 /* the cell x is drawn in: its role's, its hue's colour, selected; its
  * background where controls are drawn */
 static CTUI_CELL run_cell(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
   CTUI_CELL cell = ctui_wm_markup_view_cell(v, link_role(v, x));
-  cell.attr |= run_attr(x);
+  run_attr(v, x, &cell);
   if (x->hue &&
       (x->role == CTUI_WM_MARKUP_TEXT || x->role == CTUI_WM_MARKUP_CODE)) {
     hue_fg(&cell, ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(x->hue)));
   }
   if (selected(v, x)) {
     cell = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_SEL);
-    cell.attr |= run_attr(x);
+    run_attr(v, x, &cell);
   } else if (v->controls && x->bg && x->bg < CTUI_WM_CSS_PANELS) {
     paint_bg(&cell, v->panels[x->bg]);
   }
@@ -1012,7 +1036,7 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
             x->role == CTUI_WM_MARKUP_DIM || (x->ctl & CTUI_WM_MARKUP_CTL_OFF);
         CTUI_CELL cell = ctui_wm_markup_view_cell(
             v, off ? CTUI_WM_MARKUP_DIM : CTUI_WM_MARKUP_CONTROL);
-        cell.attr |= run_attr(x);
+        run_attr(v, x, &cell);
         bare(&cell);
         const char *s = v->lines.text + x->off;
         int end = x->ctl & CTUI_WM_MARKUP_CTL_EDGE
@@ -1039,7 +1063,7 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
       if (focused(v, x)) {
         /* the selected link in its colours, a focus rectangle under it */
         CTUI_CELL cell = ctui_wm_markup_view_cell(v, link_role(v, x));
-        cell.attr |= run_attr(x);
+        run_attr(v, x, &cell);
         uint32_t ground =
             x->bg && x->bg < CTUI_WM_CSS_PANELS ? v->panels[x->bg] : 0;
         uint32_t ink = cell_fg(&cell);
