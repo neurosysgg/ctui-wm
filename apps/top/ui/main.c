@@ -442,12 +442,13 @@ int main(int argc, char **argv) {
     return 2;
 #endif
   } else if (!window) {
+    /* a ctui-term pane's link when there's one, else the terminal */
     CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
-    if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+    if (ctui_wm_appshell_start(&ui->sh, E_WRN | E_ERR, &gfx, &rows, &cols) !=
+        0) {
       fprintf(stderr, "ctui-top: can't set up the terminal\n");
       return 1;
     }
-    ctui_get_termsize(&rows, &cols);
   }
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   ui->screen = screen;
@@ -508,6 +509,7 @@ int main(int argc, char **argv) {
   if (hostwin) {
     ctui_wm_hostwin_attach(hostwin, screen);
   }
+  ctui_wm_appshell_attach(&ui->sh, screen);
 #ifdef TOP_HOST
   if (host) {
     ctui_host_attach(host, screen);
@@ -523,6 +525,7 @@ int main(int argc, char **argv) {
   ctui_app_free(&ui->app);
   /* the link gives the screen its sink back: before it's freed */
   ctui_wm_hostwin_close(hostwin);
+  ctui_wm_appshell_stop(&ui->sh);
   ctui_screen_free(screen);
 #ifdef TOP_HOST
   ctui_host_close(host);

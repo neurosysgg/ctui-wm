@@ -484,15 +484,7 @@ void ctui_wm_feeds_rd_copy(FEEDS_UI *ui, int row) {
     return;
   }
   size_t n = strlen(s);
-  size_t bl = ctui_util_base64_len(n);
-  char *b = malloc(bl + 1);
-  if (!b) {
-    return;
-  }
-  ctui_util_base64_encode((const unsigned char *)s, n, b, bl + 1);
-  printf("\x1b]52;c;%s\x07", b);
-  fflush(stdout);
-  free(b);
+  ctui_wm_appshell_copy(s, n);
   ctui_wm_feeds_rd_status(ui, 0, "copied %s", s);
 }
 
@@ -945,12 +937,12 @@ int ctui_wm_feeds_ui_reader(CTUI_WM_APPSHELL *sh, const char *folder,
   ctui_wm_page_init(&ui->item, ui->fx);
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
-  if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+  int rows, cols;
+  /* a ctui-term pane's link when there's one, else the terminal */
+  if (ctui_wm_appshell_start(ui->sh, E_WRN | E_ERR, &gfx, &rows, &cols) != 0) {
     fprintf(stderr, "ctui-feeds: can't set up the terminal\n");
     return 1;
   }
-  int rows, cols;
-  ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   ui->header_w =
       ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_feeds_rd_header_render,
@@ -1019,6 +1011,7 @@ int ctui_wm_feeds_ui_reader(CTUI_WM_APPSHELL *sh, const char *folder,
                             "site's, @user@host)");
   }
 
+  ctui_wm_appshell_attach(ui->sh, screen);
   ctui_app_run(&ui->app, screen, 0);
 
   ctui_wm_appshell_done(ui->sh);
@@ -1038,6 +1031,7 @@ int ctui_wm_feeds_ui_reader(CTUI_WM_APPSHELL *sh, const char *folder,
   free(ui->dirty);
   ctui_wm_feeds_rd_side_free(ui);
   ctui_app_free(&ui->app);
+  ctui_wm_appshell_stop(ui->sh); /* the link gives the screen its sink back */
   ctui_screen_free(screen);
   ctui_shutdown();
   ctui_wm_feeds_free(&ui->st);

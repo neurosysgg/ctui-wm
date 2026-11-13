@@ -171,7 +171,8 @@ session 328; z0 measured: a VkDevice ~23 MB private per process),
 libghostty-vt 1.0 as a host client, the mux's state its own; the library
 checked, kitty's use inventoried; t0-t5; t0 measured, t1a and t1b built
 in session 339: `ctui-term`, apps/term, libghostty from GHOSTTY_VT_DIR,
-docs/term.md),
+docs/term.md; t2-t3 in 340-345, OSC 72 drag and drop and t4 -- our apps
+over a pane's link, `$CTUI_TERM_LINK` -- in 345),
 `nodes.md` control nodes: functions and parameters as a FUSE filesystem
 (typed, mirroring µOS's self-published `/proc` nodes; a study for µOS's
 kernel on the WM, the DAW after v0.1; n0-n6, session 321: n0 the design,

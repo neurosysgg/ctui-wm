@@ -37,6 +37,24 @@ CTUI_WM_HOSTWIN *ctui_wm_hostwin_open(const char *title, const char *app_id,
 CTUI_WM_HOSTWIN *ctui_wm_hostwin_adopt(int fd, int *rows, int *cols, char *err,
                                        size_t n);
 
+/* the environment a ctui-term pane's programs get: its link socket, for a
+ * ctui app started there to draw over (notes/terminal.md t4) */
+#define CTUI_WM_TERM_LINK_ENV "CTUI_TERM_LINK"
+/* the same over the link of the ctui-term pane the app runs in
+ * ($CTUI_TERM_LINK): its cells drawn by the terminal as they are, input
+ * as events, the pty only for stdio. NULL when there's none, stdin /
+ * stdout aren't a terminal, or the terminal refused (it isn't the
+ * pane's foreground program): the caller takes the terminal (ctui_init()) */
+CTUI_WM_HOSTWIN *ctui_wm_hostwin_term(int *rows, int *cols, char *err,
+                                      size_t n);
+int ctui_wm_hostwin_is_term(const CTUI_WM_HOSTWIN *w);
+/* an OSC escape (ESC ] CODE ; ... ST or BEL, whole) the app would write to
+ * its terminal, over the link instead: 0, or -1 (not one, no host that
+ * takes them) */
+int ctui_wm_hostwin_osc(CTUI_WM_HOSTWIN *w, const char *bytes, size_t n);
+/* a pane's app stepping aside for a program on its pty (an editor) and
+ * back: stdout the pty meanwhile, the pane showing its terminal */
+void ctui_wm_hostwin_aside(CTUI_WM_HOSTWIN *w, int on);
 /* screen's frames to the window, its input to ctui_input_loop(), before
  * ctui_app_run() */
 void ctui_wm_hostwin_attach(CTUI_WM_HOSTWIN *w, CTUI_SCREEN *screen);

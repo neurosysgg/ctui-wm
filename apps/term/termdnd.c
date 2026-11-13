@@ -146,8 +146,10 @@ struct CTUI_WM_TERM_DND {
   int dropped, drop_pane;
   char dropped_types[MIMES];
   int reqs[MAX_REQUESTS], nreqs, reading;
-  /* the gesture: the pane the left button went down on (0: none), where */
+  /* the gesture: the pane the left button went down on (0: none), where
+   * in the window and in the pane (what t=o names: the drag's start) */
   int g_pane, gx, gy;
+  CTUI_WM_TERM_DND_AT g_at;
   /* our drag: 0 none, 1 its types being said, 2 being built, 3 START
    * sent, 4 on; the pane, its actions, its types, the chunked code being
    * read (its type's index, -1 a picture; B64 state) */
@@ -233,21 +235,33 @@ static void put(CTUI_WM_TERM_DND *d, int pane, const char *b, size_t n) {
   }
 }
 
-/* ESC ] 72 ; keys [:i=] [; payload] ESC \ to pane */
+/* ESC ] 72 ; keys [:i=] [; payload] ESC \ to pane, whole in one write
+ * (a pane's linked app takes it as one OSC) */
 static void code(CTUI_WM_TERM_DND *d, int pane, unsigned id, const char *keys,
                  const char *payload, size_t n) {
-  char head[160];
+  char head[160], stack[CHUNK + 200];
   int h = id ? snprintf(head, sizeof head, "\x1b]72;%s:i=%u", keys, id)
              : snprintf(head, sizeof head, "\x1b]72;%s", keys);
   if (h < 0 || (size_t)h >= sizeof head) {
     return;
   }
-  put(d, pane, head, (size_t)h);
-  if (payload) {
-    put(d, pane, ";", 1);
-    put(d, pane, payload, n);
+  size_t len = (size_t)h + (payload ? 1 + n : 0) + 2;
+  char *b = len <= sizeof stack ? stack : malloc(len);
+  if (!b) {
+    return;
   }
-  put(d, pane, "\x1b\\", 2);
+  memcpy(b, head, (size_t)h);
+  size_t at = (size_t)h;
+  if (payload) {
+    b[at++] = ';';
+    memcpy(b + at, payload, n);
+    at += n;
+  }
+  memcpy(b + at, "\x1b\\", 2);
+  put(d, pane, b, len);
+  if (b != stack) {
+    free(b);
+  }
 }
 
 static unsigned id_a(const CTUI_WM_TERM_DND *d, int pane) {
@@ -932,6 +946,8 @@ void ctui_wm_term_dnd_code(CTUI_WM_TERM_DND *d, int pane, const char *body,
   const char *payload = semi ? semi + 1 : NULL;
   KEYS k;
   keys_parse(body, mlen, &k);
+  ctui_logf(E_INF, "[CTUI_WM:TERM] - dnd pane %d: %.*s\n", pane,
+            (int)(n < 120 ? n : 120), body);
   PANE *p = pane_of(d, pane, 1);
   if (!p) {
     return;
@@ -996,6 +1012,8 @@ void ctui_wm_term_dnd_code(CTUI_WM_TERM_DND *d, int pane, const char *body,
 
 void ctui_wm_term_dnd_host(CTUI_WM_TERM_DND *d, const CTUI_LINK_DND *m,
                            const char *mimes, int fd) {
+  ctui_logf(E_INF, "[CTUI_WM:TERM] - dnd host %u (%s)%s\n", m->kind,
+            mimes ? mimes : "", fd >= 0 ? " + fd" : "");
   switch (m->kind) {
   case CTUI_LINK_DND_CAN:
     d->can = 1;
@@ -1078,6 +1096,7 @@ int ctui_wm_term_dnd_mouse(CTUI_WM_TERM_DND *d, int action,
     d->g_pane = p && p->offers && d->can ? at->pane : 0;
     d->gx = wpx;
     d->gy = wpy;
+    d->g_at = *at;
     return 0;
   }
   if (action == CTUI_MOUSE_RELEASE || !d->g_pane) {
@@ -1096,9 +1115,9 @@ int ctui_wm_term_dnd_mouse(CTUI_WM_TERM_DND *d, int action,
   }
   drag_clear(d);
   char k[128];
-  snprintf(k, sizeof k, "t=o:x=%d:y=%d:X=%d:Y=%d",
-           at->pane == pane ? at->col : 0, at->pane == pane ? at->row : 0,
-           at->pane == pane ? at->px : 0, at->pane == pane ? at->py : 0);
+  /* where it started: what's dragged is what the press was on */
+  snprintf(k, sizeof k, "t=o:x=%d:y=%d:X=%d:Y=%d", d->g_at.col, d->g_at.row,
+           d->g_at.px, d->g_at.py);
   code(d, pane, id_o(d, pane), k, NULL, 0);
   return 1;
 }

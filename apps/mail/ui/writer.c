@@ -473,17 +473,7 @@ static void focus(MAIL_UI *ui, int f) {
   ui->wr.focus = f < F_FROM ? F_FROM : f > F_BODY ? F_BODY : f;
 }
 
-static void copy_out(const char *s, size_t n) {
-  size_t bl = ctui_util_base64_len(n);
-  char *b = malloc(bl + 1);
-  if (!b) {
-    return;
-  }
-  ctui_util_base64_encode((const unsigned char *)s, n, b, bl + 1);
-  printf("\x1b]52;c;%s\x07", b);
-  fflush(stdout);
-  free(b);
-}
+static void copy_out(const char *s, size_t n) { ctui_wm_appshell_copy(s, n); }
 
 /* ctrl+c / ctrl+x: the body's selection to the clipboard (the terminal's,
  * OSC 52); pasting is the terminal's too (ctrl+shift+v types it in) */

@@ -1915,7 +1915,8 @@ Estimate: a session each.
 ## Session log
 
 Session 345 (2026-11-13): **OSC 72, drag and drop, in ctui-term** (t3's
-last piece; the user's order from 344).
+last piece; the user's order from 344) -- committed (ctui 154f46f,
+ctui-wm 0fc5e76) -- **then t4: ctui apps over a pane's link**.
 - ctui (src/wl/dnd.c): wl_data_device on a connection, bound on demand
   from the globals wl.c leaves unbound, so ctui-mus (which lists only
   wl.c) builds as before -- wl.c keeps the left button's press serial
@@ -1956,6 +1957,26 @@ last piece; the user's order from 344).
 - Left: the drag's picture (kitty's text / RGBA / PNG icon; the host
   would draw it on a surface of its own), a real drag with ctui-files
   live (the user's: ctui-host and ctui-term restarted first).
+- t4 (notes/terminal.md "Built in session 345" under t4): ctui-term's
+  `term-PID.link` socket and `$CTUI_TERM_LINK` in every pane; an app
+  taken only as its pane's foreground job (tty_nr + tcgetpgrp);
+  ui/termlink.c hosts it -- cells into the pane (placeholder ids
+  rewritten), pictures forwarded with the pane's origin and ids of ours,
+  hidden with another tab, a RESET when shown / moved / resized; input
+  as events; its title the tab's; stepping aside for an editor. ctui
+  d3daa63: OSCs over the link both ways, DND_CAN before the grid (ctui-
+  host too). appshell's `_start()` / `_attach()` / `_stop()` / `_copy()`
+  / `_osc()`; ctui-files, -top, -settings, -vms, -git, -mail, -feeds,
+  -audio on it (ctui-photo, ctui-web not yet). ctui-files' drag and drop
+  on in ctui-term (TERM_PROGRAM) and through appshell; termdnd writes a
+  code whole, and its t=o names the press's cell (what's dragged is what
+  the press was on: a drag started upwards picked the row above). Test
+  harnesses unset CTUI_TERM_LINK. A crash at ctui-term's exit (a linked
+  pane's title given back through a mux being freed) found and fixed on
+  the way. hostwin_test: the term link refused off a terminal, OSCs
+  over a link. Checked headless: ctui-top, ctui-files, keys, back to the
+  shell, a drag and drop through the link, tabs, a split, an editor
+  aside.
 
 Session 344 (2026-11-13): **after the reboot: super keys, the sweep's
 EGL, ctui-top's look in ctui-term, a slower start; then OSC 22's

@@ -60,6 +60,26 @@ typedef struct {
   int window;
 } CTUI_WM_APPSHELL;
 
+/* the app's screen, after init: over the link of the ctui-term pane it
+ * runs in when there's one ($CTUI_TERM_LINK: its cells drawn as they are,
+ * input as events -- notes/terminal.md t4; the look drawn, *gfx
+ * CTUI_GFX_KITTY), else the terminal (ctui_init(verbosity, gfx)); its
+ * size into rows x cols. 0, or -1 (no terminal either) */
+int ctui_wm_appshell_start(CTUI_WM_APPSHELL *sh, int verbosity,
+                           CTUI_GFX_MODE *gfx, int *rows, int *cols);
+/* screen's frames to the pane's link (nothing on a terminal): after
+ * ctui_app_init(), before ctui_app_run() */
+void ctui_wm_appshell_attach(CTUI_WM_APPSHELL *sh, CTUI_SCREEN *screen);
+/* after ctui_app_run(), before the screen's freed: the link closed */
+void ctui_wm_appshell_stop(CTUI_WM_APPSHELL *sh);
+/* 1 while the app draws over a pane's link */
+int ctui_wm_appshell_linked(void);
+/* an OSC escape (whole: ESC ] ... ST or BEL) to the terminal, or over
+ * the link when there's one (OSC 52's copy, kitty's 72) */
+void ctui_wm_appshell_osc(const char *bytes, size_t n);
+/* s (n bytes) onto the clipboard: OSC 52, as above */
+void ctui_wm_appshell_copy(const char *s, size_t n);
+
 /* before ctui_init(): takes the shell flags out of argv, loads the colours,
  * points ctui's log at the state dir (creating it). 0, or -1 for a bad
  * flag (a message on stderr) */

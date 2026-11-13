@@ -170,6 +170,31 @@ own:
   and every zone's link; each surface flickers once and is redrawn whole.
   A new ctui-term still needs ctui-term restarted (its shells go).
 
+## ctui apps in a pane
+
+ctui-wm's own apps (ctui-files, ctui-top, ctui-settings, ctui-vms,
+ctui-git, ctui-mail, ctui-feeds, ctui-audio) started in a pane don't draw
+with escape codes: they find `$CTUI_TERM_LINK` (ctui-term's socket, set
+in every pane) and send their cells to ctui-term as cells, the way they
+would to ctui-host in a window of their own. The pane shows them as they
+are -- the look's controls and pictures included, passed on to the host
+--, keys, the mouse and focus go to them as events, and the pty only
+carries their stdio.
+
+- Only the pane's own foreground program is taken: ctui-term checks that
+  the app's terminal is that pane's and that it's in front. Anything
+  else -- an app inside tmux, over ssh, behind a pipe, in another
+  terminal started from the pane -- draws on its terminal as before.
+- Its title is the tab's while it runs; the one before comes back when
+  it ends.
+- An app that runs a program on its own terminal (an editor, with no
+  hub to open it in a new tab) steps aside: the pane shows its terminal
+  until the program ends, then the app again.
+- Drag and drop and clipboard copies (OSC 72, OSC 52) go over the link
+  as the app would write them to a terminal.
+- ctui-photo and ctui-web still draw on their terminal (not tried over
+  the link yet). ctui-mus too (its own ctui).
+
 ## The mouse
 
 - **Panes**: a click focuses the pane under it (and goes on to it, as

@@ -11,6 +11,8 @@
 # its parent's buffered lines a second time, after the totals)
 jobs=$1
 shift
+# a suite's apps never draw over the link of the ctui-term pane this runs in
+unset CTUI_TERM_LINK
 out=build/test
 rm -rf "$out"
 mkdir -p "$out"

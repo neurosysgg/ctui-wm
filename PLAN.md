@@ -341,21 +341,20 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session (handoff from 345)**: **t4** (ctui apps in ctui-term
-linked to the host, not escapes; notes/terminal.md), then the underline
-styles (curly / dotted / dashed, their colour) in CTUI_CELL for every
-app -- the user's call: "add them to existing apps" (ctui work: the
-cell, the flush's SGR 4:N / 58, src/vk's painter, ctui-term's libghostty
-styles onto them; mind ctui-mus's compat and the cell's size in the
-link's HELLO).
-Session 345 built OSC 72, drag and drop, in ctui-term (t3's last piece;
-notes/terminal.md "Built in session 345"): ctui's src/wl/dnd.c and the
-link's `CTUI_LINK_DND`, ctui-host routing them, ctui-term's osc72.c /
-termdnd.c / ui/termdrop.c. Checked headless (a drag from a pane dropped
-on itself, both directions through the compositor). Live it needs
-**ctui-host restarted** (the host's code: its `exec host` re-exec keeps
-the zones) and ctui-term restarted (a reload); then a real drag with
-ctui-files is the user's. Left: the drag's picture (kitty's icon).
+**Next session (handoff from 345)**: the underline styles (curly /
+dotted / dashed, their colour) in CTUI_CELL for every app -- the user's
+call: "add them to existing apps" (ctui work: the cell, the flush's SGR
+4:N / 58, src/vk's painter, ctui-term's libghostty styles onto them; mind
+ctui-mus's compat and the cell's size in the link's HELLO).
+Session 345 built OSC 72 drag and drop in ctui-term (t3's last piece)
+and **t4** -- ctui-wm's apps in a ctui-term pane draw over its link
+(notes/terminal.md, docs/term.md "ctui apps in a pane"). Both checked
+headless. **The user tests both live together**: ctui-host restarted
+(its code changed: `exec host` keeps the zones), ctui-term restarted (a
+reload; its shells go), the apps reinstalled -- then ctui-files in a pane
+(drags in and out, its look), ctui-top, an editor from ctui-files.
+Left: the drag's picture (kitty's icon), ctui-photo / ctui-web over the
+link, ctui-mus (its ctui pin) later.
 
 **Handoff from 344** (as it was): the user's order: OSC 72 drag
 and drop into ctui-term (t3's last piece) -- **built in 345** --, then

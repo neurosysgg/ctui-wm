@@ -771,17 +771,26 @@ static int on_osc(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return o->code == 72 && ctui_wm_files_dnd_osc(&ui->dnd, o->text);
 }
 
+/* drag and drop's codes to the terminal, or over a ctui-term pane's link */
+static void dnd_write(const char *s, size_t n, void *ud) {
+  (void)ud;
+  ctui_wm_appshell_osc(s, n);
+}
+
 void ctui_wm_files_ui_input_setup(FILES_UI *ui) {
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &ui->header_w, on_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->header_w, on_mouse);
   ctui_event_register("input", CTUI_OSC_EVENT, &ui->header_w, on_osc);
-  /* kitty 0.47+ speaks the drag and drop protocol; others never answer */
-  const char *term = getenv("TERM");
+  /* kitty 0.47+ and ctui-term speak the drag and drop protocol; others
+   * never answer */
+  const char *term = getenv("TERM"), *prog = getenv("TERM_PROGRAM");
   ui->dnd = (CTUI_WM_FILES_DND){.target = dnd_target,
                                 .source = dnd_source,
                                 .dropped = dnd_dropped,
+                                .write = dnd_write,
                                 .ud = ui};
-  ui->dnd_ok =
-      getenv("KITTY_WINDOW_ID") || (term && !strcmp(term, "xterm-kitty"));
+  ui->dnd_ok = getenv("KITTY_WINDOW_ID") ||
+               (term && !strcmp(term, "xterm-kitty")) ||
+               (prog && !strcmp(prog, "ctui-term"));
   ctui_wm_files_dnd_enable(&ui->dnd, ui->dnd_ok);
 }

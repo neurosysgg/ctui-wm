@@ -621,6 +621,38 @@ and no second device: the same split as z3/z4, and as z8's app windows.
     ctui-term picture is held twice: libghostty's and the link's).
 - **t4, the link for ctui apps** (`$CTUI_TERM_LINK`): appshell attaches
   instead of drawing escapes, with the pty for stdio only.
+  - **Built in session 345**: ctui-term listens on
+    `$XDG_RUNTIME_DIR/ctui-wm/term-PID.link` (SOCK_SEQPACKET) and sets
+    `CTUI_TERM_LINK` in each pane. An app connects
+    (`ctui_wm_hostwin_term()`: stdin and stdout a terminal, else the VT
+    path); ctui-term takes it only when the peer's controlling terminal
+    (/proc/PID/stat's tty_nr) is a pane's pty and its process group that
+    pty's foreground one -- tmux, ssh, a pipe or another terminal inside
+    a pane fall back on the escapes. ui/termlink.c is the link's host
+    end per pane: the frames' cells drawn in the pane's place (a
+    placeholder cell's image id rewritten to ours), pictures forwarded to
+    ctui-host through ctui-term's own graphics calls with the pane's
+    origin added and ids of ours (24 bits from 0x400000: the apps' icon
+    slots count from 1 as ctui-term's do), hidden with another tab and
+    sent again by a link RESET when shown, moved or resized; keys, the
+    mouse (the pane's cells and pixels) and focus as link events; the
+    app's title the tab's (the old one back at its end); `term=aside` /
+    `term=back` app messages for ctui_wm_appshell_run_here() (stdout the
+    pty meanwhile, the pane its terminal); apps stacked (one started
+    while another's aside). ctui's link got OSCs both ways (an app's
+    drag and drop and OSC 52 copies; answers as CTUI_OSC_EVENTs), and
+    `DND_CAN` goes before the grid. The apps start through
+    `ctui_wm_appshell_start()` / `_attach()` / `_stop()`, OSC 52 copies
+    through `ctui_wm_appshell_copy()`; ctui-files' drag and drop writes
+    through appshell (and is on in ctui-term on the VT path too, by
+    `TERM_PROGRAM`). The test harnesses unset `CTUI_TERM_LINK`.
+    Checked headless (sway, ctui-host, `ctui-term -w`): ctui-top's look
+    and graphs, ctui-files' icons, keys, `q` back to the shell, a file
+    dragged onto a folder in ctui-files through the link, tabs (the
+    hidden app's pictures gone, back on return), a split (ctui-top
+    resized, its graphs placed), an editor run aside. Not linked yet:
+    ctui-photo and ctui-web (their picture paths over two links not
+    tried), ctui-mus (its own ctui pin).
 - **t5, cutover**: the user's call after living in it. Then kittyctl's
   terminal half, the watcher, contrib/kitty, and the RC / watcher checks
   are retired. The backdrop's kitty is decided separately.

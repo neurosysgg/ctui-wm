@@ -119,12 +119,12 @@ int main(int argc, char **argv) {
   free(text);
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
-  if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+  int rows, cols;
+  /* a ctui-term pane's link when there's one, else the terminal */
+  if (ctui_wm_appshell_start(&ui->sh, E_WRN | E_ERR, &gfx, &rows, &cols) != 0) {
     fprintf(stderr, "ctui-settings: can't set up the terminal\n");
     return 1;
   }
-  int rows, cols;
-  ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
 
   ui->side_w = ctui_widget_make(0, 0, 0, 0, &ui->side, ctui_tabs_render,
@@ -197,6 +197,7 @@ int main(int argc, char **argv) {
   ctui_event_register("input", CTUI_MOUSE_EVENT, &ui->side_w,
                       ctui_wm_settings_on_mouse);
 
+  ctui_wm_appshell_attach(&ui->sh, screen);
   ctui_app_run(&ui->app, screen, 0);
 
   ctui_wm_appshell_done(&ui->sh);
@@ -208,6 +209,7 @@ int main(int argc, char **argv) {
   }
   ctui_wm_settings_pick_close(ui);
   ctui_app_free(&ui->app);
+  ctui_wm_appshell_stop(&ui->sh); /* the link gives the screen its sink back */
   ctui_screen_free(screen);
   ctui_shutdown();
   int unsaved = 0;

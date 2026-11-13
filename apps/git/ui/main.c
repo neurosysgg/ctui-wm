@@ -209,12 +209,12 @@ int main(int argc, char **argv) {
     return 1;
   }
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
-  if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+  int rows, cols;
+  /* a ctui-term pane's link when there's one, else the terminal */
+  if (ctui_wm_appshell_start(&ui->sh, E_WRN | E_ERR, &gfx, &rows, &cols) != 0) {
     fprintf(stderr, "ctui-git: can't set up the terminal\n");
     return 1;
   }
-  int rows, cols;
-  ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
 
   ui->repo_table.style = &ui->sh.style;
@@ -287,6 +287,7 @@ int main(int argc, char **argv) {
     }
   }
 
+  ctui_wm_appshell_attach(&ui->sh, screen);
   ctui_app_run(&ui->app, screen, 0);
 
   ctui_wm_appshell_done(&ui->sh);
@@ -316,6 +317,7 @@ int main(int argc, char **argv) {
   ctui_wm_git_view_free(&ui->cv);
   ctui_wm_git_repos_free(ui);
   ctui_app_free(&ui->app);
+  ctui_wm_appshell_stop(&ui->sh); /* the link gives the screen its sink back */
   ctui_screen_free(screen);
   ctui_shutdown();
   ctui_wm_config_free(ui->cfg);

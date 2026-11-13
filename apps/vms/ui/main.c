@@ -229,12 +229,12 @@ int main(int argc, char **argv) {
   ui->uri = uri ? uri : cfg_uri ? cfg_uri : DEFAULT_URI;
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
-  if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+  int rows, cols;
+  /* a ctui-term pane's link when there's one, else the terminal */
+  if (ctui_wm_appshell_start(&ui->sh, E_WRN | E_ERR, &gfx, &rows, &cols) != 0) {
     fprintf(stderr, "ctui-vms: can't set up the terminal\n");
     return 1;
   }
-  int rows, cols;
-  ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
 
   ui->header_w = ctui_widget_make(0, 0, 0, 0, ui, ctui_wm_vms_header_render,
@@ -289,6 +289,7 @@ int main(int argc, char **argv) {
   ui->stats =
       ctui_timer_register(STATS_MS, &ui->header_w, ctui_wm_vms_on_stats);
 
+  ctui_wm_appshell_attach(&ui->sh, screen);
   ctui_app_run(&ui->app, screen, 0);
 
   ctui_wm_appshell_done(&ui->sh);
@@ -307,6 +308,7 @@ int main(int argc, char **argv) {
   }
   ctui_drawn_live_free(&ui->cpu_graph);
   ctui_app_free(&ui->app);
+  ctui_wm_appshell_stop(&ui->sh); /* the link gives the screen its sink back */
   ctui_screen_free(screen);
   ctui_shutdown();
   ctui_wm_config_free(ui->cfg);

@@ -105,7 +105,8 @@ def record(binary, out, secs):
     if pid == 0:
         for k in list(os.environ):
             if k.startswith("KITTY_") or k in ("TERMINFO", "COLORTERM",
-                                               "TERM_PROGRAM"):
+                                               "TERM_PROGRAM",
+                                               "CTUI_TERM_LINK"):
                 del os.environ[k]
         os.environ["TERM"] = "xterm-256color"
         os.execv(binary, [binary])

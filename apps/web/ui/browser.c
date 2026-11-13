@@ -129,15 +129,7 @@ void ctui_wm_web_br_open_outside(WEB_UI *ui, const char *url) {
 }
 
 void ctui_wm_web_br_copy(WEB_UI *ui, const char *s) {
-  size_t n = strlen(s), bl = ctui_util_base64_len(n);
-  char *b = malloc(bl + 1);
-  if (!b) {
-    return;
-  }
-  ctui_util_base64_encode((const unsigned char *)s, n, b, bl + 1);
-  printf("\x1b]52;c;%s\x07", b);
-  fflush(stdout);
-  free(b);
+  ctui_wm_appshell_copy(s, strlen(s));
   ctui_wm_web_br_status(ui, 0, "copied %s", s);
 }
 

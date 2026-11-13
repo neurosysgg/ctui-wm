@@ -409,12 +409,12 @@ int main(int argc, char **argv) {
   }
 
   CTUI_GFX_MODE gfx = CTUI_GFX_KITTY;
-  if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+  int rows, cols;
+  /* a ctui-term pane's link when there's one, else the terminal */
+  if (ctui_wm_appshell_start(&ui->sh, E_WRN | E_ERR, &gfx, &rows, &cols) != 0) {
     fprintf(stderr, "ctui-audio: can't set up the terminal\n");
     return 1;
   }
-  int rows, cols;
-  ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   ui->dlg.style = &ui->sh.style;
 
@@ -467,6 +467,7 @@ int main(int argc, char **argv) {
     ctui_wm_audio_leftovers(ui, kept, left);
   }
 
+  ctui_wm_appshell_attach(&ui->sh, screen);
   ctui_app_run(&ui->app, screen, 0);
 
   ctui_wm_appshell_done(&ui->sh);
@@ -484,6 +485,7 @@ int main(int argc, char **argv) {
   ctui_wm_audio_images_free(ui);
   ctui_wm_audio_text_free(ui);
   ctui_app_free(&ui->app);
+  ctui_wm_appshell_stop(&ui->sh); /* the link gives the screen its sink back */
   ctui_screen_free(screen);
   ctui_shutdown();
   return 0;

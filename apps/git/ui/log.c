@@ -277,13 +277,5 @@ void ctui_wm_git_cv_file(GIT_UI *ui, int dir) {
 /* the text to the terminal's clipboard (OSC 52: kitty writes it) */
 void ctui_wm_git_clip(const char *s) {
   size_t n = strlen(s);
-  size_t bl = ctui_util_base64_len(n);
-  char *b = malloc(bl + 1);
-  if (!b) {
-    return;
-  }
-  ctui_util_base64_encode((const unsigned char *)s, n, b, bl + 1);
-  printf("\x1b]52;c;%s\x07", b);
-  fflush(stdout);
-  free(b);
+  ctui_wm_appshell_copy(s, n);
 }

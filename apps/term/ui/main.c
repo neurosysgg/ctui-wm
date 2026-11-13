@@ -120,13 +120,17 @@ static void tell_focus(TERM_UI *ui) {
   }
   char out[8];
   TERM_PANE *was = ui->told ? pane_data(ui, ui->told) : NULL;
-  if (was) {
-    size_t n = ctui_wm_term_vt_focus(was->vt, 0, out, sizeof out);
-    send(was, out, n);
-  }
-  if (f) {
-    size_t n = ctui_wm_term_vt_focus(f->vt, 1, out, sizeof out);
-    send(f, out, n);
+  for (int i = 0; i < 2; i++) {
+    TERM_PANE *tp = i ? f : was;
+    if (!tp) {
+      continue;
+    }
+    CTUI_FOCUS_EVENT_DATA fd = {.focused = i};
+    CTUI_EVENT fev = {.type = CTUI_FOCUS_EVENT, .event_data = &fd};
+    if (!term_link_event(tp, &fev)) {
+      size_t n = ctui_wm_term_vt_focus(tp->vt, i, out, sizeof out);
+      send(tp, out, n);
+    }
   }
   ui->told = now;
 }
@@ -145,8 +149,7 @@ static void on_dnd(void *ctx, const char *body, size_t n) {
   }
 }
 
-static void on_title(void *ctx, const char *title) {
-  TERM_PANE *tp = ctx;
+void term_ui_pane_title(TERM_PANE *tp, const char *title) {
   CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_pane(&tp->ui->mux, tp->id, NULL);
   if (p) {
     ctui_wm_term_mux_set_title(p, title);
@@ -154,6 +157,15 @@ static void on_title(void *ctx, const char *title) {
   retitle(tp->ui);
   term_nodes_update(tp->ui);
   term_hub_dirty(tp->ui); /* the tick tells the window list */
+}
+
+const char *term_ui_pane_title_of(TERM_PANE *tp) {
+  CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_pane(&tp->ui->mux, tp->id, NULL);
+  return p ? p->title : NULL;
+}
+
+static void on_title(void *ctx, const char *title) {
+  term_ui_pane_title(ctx, title);
 }
 
 static int on_pty(CTUI_WIDGET *self, CTUI_EVENT *ev);
@@ -188,12 +200,19 @@ static int on_clip(void *ctx, const CTUI_WM_TERM_VT_CLIP *items, int n) {
   return ctui_wm_wlsel_serve(out, m);
 }
 
+void term_ui_clip_text(TERM_UI *ui, const char *data, size_t n) {
+  (void)ui;
+  CTUI_WM_TERM_VT_CLIP c = {"text/plain;charset=utf-8", data, n};
+  on_clip(NULL, &c, 1);
+}
+
 /* the mux's free_data: the program hung up on and reaped if it's gone
  * (the tick reaps the rest) */
 static void pane_free(void *data) {
   TERM_PANE *tp = data;
   TERM_UI *ui = tp->ui;
   term_pics_drop(tp);
+  term_link_pane_gone(tp);
   if (ui->dnd) {
     ctui_wm_term_dnd_pane_gone(ui->dnd, tp->id);
   }
@@ -239,8 +258,8 @@ static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
   tp->vt = ctui_wm_term_vt_new(rows, cols, TERM_SCROLLBACK,
                                ui->have_pal ? ui->pal : NULL, &hooks);
   /* where `ctui-wm ctl` finds us from inside, and which pane it's in */
-  char sock_env[256], pane_env[48];
-  char *env[3] = {NULL};
+  char sock_env[256], pane_env[48], link_env[256];
+  char *env[4] = {NULL};
   int ne = 0;
   if (ui->sock_path &&
       snprintf(sock_env, sizeof sock_env, "%s=%s", CTUI_WM_TERM_SOCKET_ENV,
@@ -249,6 +268,12 @@ static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
   }
   snprintf(pane_env, sizeof pane_env, "%s=%d", CTUI_WM_TERM_PANE_ENV, p->id);
   env[ne++] = pane_env;
+  /* where a ctui app started here draws over the link (termlink.c) */
+  if (ui->link_path &&
+      snprintf(link_env, sizeof link_env, "%s=%s", CTUI_WM_TERM_LINK_ENV,
+               ui->link_path) < (int)sizeof link_env) {
+    env[ne++] = link_env;
+  }
   tp->fd = tp->vt ? ctui_wm_term_pty_spawn(prog, p->cwd, env, rows, cols, cw,
                                            ch, &tp->pid)
                   : -1;
@@ -321,6 +346,7 @@ static void fit(TERM_UI *ui) {
       tp->cols = pl[i].r.w;
       ctui_wm_term_vt_resize(tp->vt, tp->rows, tp->cols, cw, ch);
       ctui_wm_term_pty_resize(tp->fd, tp->rows, tp->cols, cw, ch);
+      term_link_resized(tp);
     }
   }
 }
@@ -403,6 +429,10 @@ static void find_bar(TERM_PANE *tp, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 
 static void pane_draw(TERM_PANE *tp, int focused, CTUI_WIDGET *self,
                       CTUI_COMPOSITOR *comp, CTUI_WM_TERM_RECT r) {
+  if (term_link_shown(tp)) {
+    term_link_draw(tp, self, comp, r); /* a ctui app's own cells */
+    return;
+  }
   int changed_rows, crow, ccol;
   const CTUI_CELL *g =
       ctui_wm_term_vt_cells(tp->vt, &changed_rows, &crow, &ccol);
@@ -521,8 +551,10 @@ static void grid_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   free(kind);
   free(lit);
   term_pics_hide(ui); /* another tab's pictures */
+  term_link_frame_done(ui);
   if (!ui->over_strip) {
-    term_ui_pointer(ui, f ? ctui_wm_term_vt_pointer(f->vt) : "text");
+    const char *lp = f ? term_link_pointer(f) : NULL;
+    term_ui_pointer(ui, lp ? lp : f ? ctui_wm_term_vt_pointer(f->vt) : "text");
   }
 }
 
@@ -853,6 +885,9 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!tp) {
     return 0;
   }
+  if (term_link_event(tp, ev)) {
+    return 1; /* a ctui app's, as it is */
+  }
   if (!release && pane_key(tp, k)) {
     return 1;
   }
@@ -906,6 +941,18 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
      * its mouse reports go on as they would */
     CTUI_WM_TERM_DND_AT at = {tp->id, row, col, px, py};
     ctui_wm_term_dnd_mouse(ui->dnd, (int)m->action, &at, m->px, m->py);
+  }
+  if (term_link_shown(tp)) {
+    /* a ctui app's: at its own cells and pixels */
+    CTUI_MOUSE_EVENT_DATA lm = *m;
+    lm.row = row;
+    lm.col = col;
+    lm.px = px;
+    lm.py = py;
+    CTUI_EVENT lev = *ev;
+    lev.event_data = &lm;
+    term_link_event(tp, &lev);
+    return redraw;
   }
   if (!ui->grab &&
       !(left && m->action == CTUI_MOUSE_PRESS && (m->mods & CTUI_MOD_SHIFT))) {
@@ -1095,6 +1142,7 @@ int main(int argc, char **argv) {
   ui->cols = cols;
   ui->have_pal = ctui_wm_kitty_palette(ui->pal) == 0;
   look_load(config, ui->hostwin != NULL);
+  term_link_open(ui); /* before the first pane: its programs get its path */
   if (term_sock_open(ui, listen_at) != 0) {
     fprintf(stderr, "ctui-term: no control socket (ctui-wm ctl won't reach "
                     "it)\n");
@@ -1109,6 +1157,7 @@ int main(int argc, char **argv) {
       ctui_wm_term_mux_new_tab(&ui->mux, ui->zone ? getenv("HOME") : NULL);
   if (pane_start(ui, first, ui->prog, rows, cols) != 0) {
     term_sock_close(ui);
+    term_link_close(ui);
     ctui_wm_term_mux_free(&ui->mux);
     term_drop_free(ui);
     ctui_wm_hostwin_close(ui->hostwin);
@@ -1152,11 +1201,13 @@ int main(int argc, char **argv) {
     ctui_wm_hostwin_attach(ui->hostwin, ui->screen);
   }
   term_sock_watch(ui);
+  term_link_watch(ui);
   term_hub_start(ui);
   quit_on_signals(ui);
   term_nodes_open(ui);
   ctui_app_run(&ui->app, ui->screen, 0);
   term_sock_close(ui);
+  term_link_close(ui);
   term_nodes_close(ui);
 
   /* every pane's program hung up on, then waited for */

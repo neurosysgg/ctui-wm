@@ -32,6 +32,8 @@
 #define TERM_BORDER 0x585858
 
 typedef struct TERM_UI TERM_UI;
+/* a ctui app drawing a pane over the link (termlink.c) */
+typedef struct TERM_LINKED TERM_LINKED;
 struct CTUI_LINK;
 struct CTUI_WM_TERM_DND;
 
@@ -54,6 +56,9 @@ typedef struct {
   struct TERM_PIC *pics;
   int npics;
   unsigned pics_frame;
+  /* a ctui app on its pty drawing over the link instead (termlink.c);
+   * NULL: the terminal's cells */
+  TERM_LINKED *linked;
 } TERM_PANE;
 
 struct TERM_UI {
@@ -119,6 +124,10 @@ struct TERM_UI {
     CTUI_IO_WATCH *w;
   } dnd_w[TERM_DND_WATCHES];
   int dnd_nw;
+  /* the socket ctui apps in the panes link to ($CTUI_TERM_LINK) */
+  int link_fd;
+  CTUI_IO_WATCH *link_watch;
+  char *link_path;
 };
 
 /* after a change to the mux: sizes, the title, the focus reports; quits
@@ -135,6 +144,37 @@ void term_ui_pointer(TERM_UI *ui, const char *shape);
  * place in the grid (r: the grid widget's cells) -- NULL for none */
 TERM_PANE *term_ui_pane(TERM_UI *ui, int id);
 TERM_PANE *term_ui_pane_at(TERM_UI *ui, int row, int col, CTUI_WM_TERM_RECT *r);
+
+/* a pane's title (its program set it), the clipboard set to text (a
+ * program's OSC 52): main.c's, for the link too */
+void term_ui_pane_title(TERM_PANE *tp, const char *title);
+const char *term_ui_pane_title_of(TERM_PANE *tp);
+void term_ui_clip_text(TERM_UI *ui, const char *data, size_t n);
+
+/* ctui apps over the link (termlink.c, notes/terminal.md t4): the socket
+ * ($CTUI_TERM_LINK for the panes) opened before the first pane, watched
+ * once the loop runs, closed at the end */
+int term_link_open(TERM_UI *ui);
+void term_link_watch(TERM_UI *ui);
+void term_link_close(TERM_UI *ui);
+/* the pane's app when it's drawing it (not aside), NULL */
+TERM_LINKED *term_link_shown(const TERM_PANE *tp);
+/* its cells into the pane's place r (the widget's), its pictures there */
+void term_link_draw(TERM_PANE *tp, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                    CTUI_WM_TERM_RECT r);
+/* after a frame: the pictures of linked panes it didn't draw go */
+void term_link_frame_done(TERM_UI *ui);
+/* the pointer's shape it asked for (NULL: not linked) */
+const char *term_link_pointer(const TERM_PANE *tp);
+/* the pane's size changed: the app's grid follows */
+void term_link_resized(TERM_PANE *tp);
+/* input for the pane (keys, the mouse at the pane's cells, focus): 1 when
+ * its app took it */
+int term_link_event(TERM_PANE *tp, const CTUI_EVENT *ev);
+/* a whole OSC 72 code for the pane (termdnd's): 1 when its app took it */
+int term_link_osc(TERM_PANE *tp, const char *b, size_t n);
+/* the pane going: its apps' links closed */
+void term_link_pane_gone(TERM_PANE *tp);
 
 /* drag and drop over the window (termdrop.c): on link (NULL: none);
  * before the panes start, after they've gone */

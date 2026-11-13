@@ -270,6 +270,8 @@ def main():
     # the terminal this runs in decides nothing: ctui takes ctui-term
     # (TERM_PROGRAM) for kitty, as it does KITTY_WINDOW_ID
     env.pop("TERM_PROGRAM", None)
+    # nor draw over a ctui-term pane's link (its apps would try it)
+    env.pop("CTUI_TERM_LINK", None)
     if args.only:
         env["ONLY"] = args.only
     differ = 0

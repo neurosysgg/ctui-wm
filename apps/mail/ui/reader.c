@@ -1120,12 +1120,12 @@ int ctui_wm_mail_ui_reader(CTUI_WM_APPSHELL *sh, const char *profile_arg) {
   ctui_wm_mail_ui_close_vault(&m);
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
-  if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+  int rows, cols;
+  /* a ctui-term pane's link when there's one, else the terminal */
+  if (ctui_wm_appshell_start(ui->sh, E_WRN | E_ERR, &gfx, &rows, &cols) != 0) {
     fprintf(stderr, "ctui-mail: can't set up the terminal\n");
     return 1;
   }
-  int rows, cols;
-  ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   ui->list.ctx = ui;
   ui->list.cell = ctui_wm_mail_rd_cell;
@@ -1222,6 +1222,7 @@ int ctui_wm_mail_ui_reader(CTUI_WM_APPSHELL *sh, const char *profile_arg) {
                ui->auto_acc); /* the cached one, while its session connects */
   }
 
+  ctui_wm_appshell_attach(ui->sh, screen);
   ctui_app_run(&ui->app, screen, 0);
 
   ctui_wm_appshell_done(ui->sh);
@@ -1255,6 +1256,7 @@ int ctui_wm_mail_ui_reader(CTUI_WM_APPSHELL *sh, const char *profile_arg) {
   pthread_mutex_unlock(&ui->evlock);
   ctui_wm_mail_rd_tmp_remove(ui);
   ctui_app_free(&ui->app);
+  ctui_wm_appshell_stop(ui->sh); /* the link gives the screen its sink back */
   ctui_screen_free(screen);
   ctui_shutdown();
   /* a session still stuck holds its account: the process ends under it */

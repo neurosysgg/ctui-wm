@@ -337,11 +337,11 @@ static void test_drag(void) {
                        0,
                    "moved less than the threshold: not yet");
   at.col = 4;
-  CTUI_TEST_ASSERT(ctui_wm_term_dnd_mouse(d, CTUI_MOUSE_MOTION, &at, 445, 45) ==
-                           1 &&
-                       !strcmp(pane_out[2], "\x1b]72;t=o:x=4:y=1:X=30:Y=25"
-                                            "\x1b\\"),
-                   "past it: t=o to the pane (%s)", pane_out[2] + 1);
+  CTUI_TEST_ASSERT(
+      ctui_wm_term_dnd_mouse(d, CTUI_MOUSE_MOTION, &at, 445, 45) == 1 &&
+          !strcmp(pane_out[2], "\x1b]72;t=o:x=3:y=1:X=30:Y=25"
+                               "\x1b\\"),
+      "past it: t=o to the pane, where it started (%s)", pane_out[2] + 1);
   CTUI_TEST_ASSERT(ctui_wm_term_dnd_mouse(d, CTUI_MOUSE_MOTION, &at, 480, 45) ==
                        0,
                    "once a press");

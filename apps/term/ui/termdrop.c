@@ -13,6 +13,9 @@
 static long to_pane(void *ctx, int pane, const char *b, size_t n) {
   TERM_UI *ui = ctx;
   TERM_PANE *tp = term_ui_pane(ui, pane);
+  if (tp && term_link_osc(tp, b, n)) {
+    return (long)n; /* its ctui app's, over the link */
+  }
   return tp && tp->fd >= 0 ? ctui_wm_term_pty_write(tp->fd, b, n) : -1;
 }
 

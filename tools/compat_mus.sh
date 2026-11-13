@@ -14,7 +14,7 @@
 set -eu
 # the terminal this runs in decides nothing: ctui takes ctui-term
 # (TERM_PROGRAM) and kitty (KITTY_WINDOW_ID) for kitty's graphics
-unset TERM_PROGRAM KITTY_WINDOW_ID
+unset TERM_PROGRAM KITTY_WINDOW_ID CTUI_TERM_LINK
 here=$(cd "$(dirname "$0")/.." && pwd)
 mus=$(realpath "${1:-$HOME/Projects/ctui-mus}")
 ctui=$(realpath "${2:-$here/../ctui}")

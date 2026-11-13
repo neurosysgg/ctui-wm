@@ -614,13 +614,15 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
   if (fd >= 0) {
     close(fd);
   }
+  if (sf->link) {
+    surf_dnd_can(sf); /* before the grid: the app takes it while it starts */
+  }
   if (!sf->link || surf_grid(sf, rows, cols) != 0) {
     ctui_logf(E_ERR, "[CTUI_WM:HOST] - %s: no surface: %s\n", name,
               err[0] ? err : "its link didn't start");
     surf_free(sf);
     return NULL;
   }
-  surf_dnd_can(sf);
   surf_watch(sf);
   ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: a %s on %s, %dx%d cells @ tick %d\n",
             name, s->window ? "window" : "surface",
@@ -656,10 +658,13 @@ static int surf_attach(SURF *sf, const CTUI_WM_HOSTSET *s) {
   ctui_link_host_set_sinks(sf->link, &sinks);
   sf->parked = 0;
   sf->gone_ns = 0;
-  if (ctui_link_host_reset(sf->link) != 0 || surf_grid(sf, rows, cols) != 0) {
+  if (ctui_link_host_reset(sf->link) != 0) {
     return -1;
   }
-  surf_dnd_can(sf);
+  surf_dnd_can(sf); /* after the reset (which forgets it), before the grid */
+  if (surf_grid(sf, rows, cols) != 0) {
+    return -1;
+  }
   ctui_logf(E_INF,
             "[CTUI_WM:HOST] - %s: its %s again on %s, %dx%d cells @ tick %d\n",
             sf->name, s->window ? "window" : "surface",

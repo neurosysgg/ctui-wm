@@ -2,6 +2,8 @@
 
 #include "app/appshell_internal.h"
 
+#include "app/hostwin.h"
+
 #include "base/config.h"
 #include "base/hub.h"
 #include "base/kittyctl.h"
@@ -174,6 +176,75 @@ void ctui_wm_appshell_relayout(CTUI_APP *app) {
 /* the app in a window of its own (sh->window at setup): no terminal
  * title (ctui_wm_appshell_title()) */
 static int g_windowed;
+/* a ctui-term pane's link the app draws over (ctui_wm_appshell_start()) */
+static CTUI_WM_HOSTWIN *g_term;
+
+int ctui_wm_appshell_start(CTUI_WM_APPSHELL *sh, int verbosity,
+                           CTUI_GFX_MODE *gfx, int *rows, int *cols) {
+  char why[160] = "";
+  const char *link = getenv(CTUI_WM_TERM_LINK_ENV);
+  if (link && *link) {
+    ctui_log_init(verbosity);
+    g_term = ctui_wm_hostwin_term(rows, cols, why, sizeof why);
+    if (g_term) {
+      sh->window = 1; /* the look drawn: ctui-term's host shows images */
+      if (gfx) {
+        *gfx = CTUI_GFX_KITTY;
+      }
+      ctui_logf(E_INF, "[CTUI_WM:APP] - %s over ctui-term's link: %dx%d\n",
+                sh->name, *cols, *rows);
+      return 0;
+    }
+    ctui_logf(E_INF, "[CTUI_WM:APP] - %s: the terminal (%s)\n", sh->name, why);
+  }
+  CTUI_GFX_MODE dflt = CTUI_GFX_ANSI16;
+  if (ctui_init(verbosity, gfx ? gfx : &dflt) != 0) {
+    return -1;
+  }
+  ctui_get_termsize(rows, cols);
+  return 0;
+}
+
+void ctui_wm_appshell_attach(CTUI_WM_APPSHELL *sh, CTUI_SCREEN *screen) {
+  (void)sh;
+  if (g_term) {
+    ctui_wm_hostwin_attach(g_term, screen);
+  }
+}
+
+void ctui_wm_appshell_stop(CTUI_WM_APPSHELL *sh) {
+  (void)sh;
+  ctui_wm_hostwin_close(g_term);
+  g_term = NULL;
+}
+
+int ctui_wm_appshell_linked(void) { return g_term != NULL; }
+
+void ctui_wm_appshell_copy(const char *s, size_t n) {
+  size_t bl = ctui_util_base64_len(n);
+  char *b = malloc(bl + 16);
+  if (!b) {
+    return;
+  }
+  memcpy(b, "\x1b]52;c;", 7);
+  size_t e =
+      ctui_util_base64_encode((const unsigned char *)s, n, b + 7, bl + 1);
+  b[7 + e] = '\x07';
+  ctui_wm_appshell_osc(b, 8 + e);
+  free(b);
+}
+
+void ctui_wm_appshell_osc(const char *bytes, size_t n) {
+  if (g_term) {
+    if (ctui_wm_hostwin_osc(g_term, bytes, n) != 0) {
+      /* a host that went (codes at the end), or one that never said */
+      ctui_log(E_INF, "[CTUI_WM:APP] - an OSC the link didn't take\n");
+    }
+    return;
+  }
+  fwrite(bytes, 1, n, stdout);
+  fflush(stdout);
+}
 
 void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
                             CTUI_WIDGET *owner) {
@@ -298,6 +369,11 @@ void ctui_wm_appshell_title(const char *title) {
     }
   }
   clean[n] = '\0';
+  if (g_term && strcmp(clean, g_title) != 0) {
+    memcpy(g_title, clean, n + 1);
+    ctui_wm_hostwin_title(g_term, clean); /* the pane's */
+    return;
+  }
   if (g_windowed || strcmp(clean, g_title) == 0) {
     return;
   }
@@ -312,7 +388,11 @@ void ctui_wm_appshell_title(const char *title) {
 }
 
 int ctui_wm_appshell_run_here(const char *cwd, char *const argv[]) {
-  ctui_suspend();
+  if (g_term) {
+    ctui_wm_hostwin_aside(g_term, 1); /* the pane shows its terminal */
+  } else {
+    ctui_suspend();
+  }
   CTUI_WM_SPAWN s = {.argv = (const char *const *)argv,
                      .cwd = cwd,
                      .in = CTUI_WM_SPAWN_INHERIT,
@@ -325,9 +405,13 @@ int ctui_wm_appshell_run_here(const char *cwd, char *const argv[]) {
   } else {
     fprintf(stderr, "can't run %s: %s\n", argv[0], strerror(errno));
   }
-  ctui_resume();
-  if (g_title[0]) {
-    title_write(); /* an editor or a shell may have set its own */
+  if (g_term) {
+    ctui_wm_hostwin_aside(g_term, 0);
+  } else {
+    ctui_resume();
+    if (g_title[0]) {
+      title_write(); /* an editor or a shell may have set its own */
+    }
   }
   ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:APP] - ran %s here: %d\n",
             argv[0], rc);

@@ -21,6 +21,8 @@
 struct CTUI_WM_HOSTWIN {
   CTUI_LINK *link;
   int saved_out; /* stdout while the window's open */
+  int term;      /* a ctui-term pane's (ctui_wm_hostwin_term()) */
+  int aside;     /* stepped aside for a program on the pane's pty */
 };
 
 /* v up to its first newline into out (cap bytes), "" for NULL */
@@ -116,6 +118,82 @@ CTUI_WM_HOSTWIN *ctui_wm_hostwin_open(const char *title, const char *app_id,
   }
   free(hw);
   return ctui_wm_hostwin_adopt(sp[1], rows, cols, err, n);
+}
+
+CTUI_WM_HOSTWIN *ctui_wm_hostwin_term(int *rows, int *cols, char *err,
+                                      size_t n) {
+  const char *path = getenv(CTUI_WM_TERM_LINK_ENV);
+  struct sockaddr_un sa = {.sun_family = AF_UNIX};
+  if (!path || !*path || strlen(path) >= sizeof sa.sun_path) {
+    snprintf(err, n, "no ctui-term link");
+    return NULL;
+  }
+  /* only on the pane's own terminal (a pager, a pipe: the VT path) */
+  if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
+    snprintf(err, n, "not on a terminal");
+    return NULL;
+  }
+  memcpy(sa.sun_path, path, strlen(path) + 1);
+  int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+  if (fd < 0 || connect(fd, (struct sockaddr *)&sa, sizeof sa) != 0) {
+    snprintf(err, n, "no ctui-term at %s: %s", path, strerror(errno));
+    if (fd >= 0) {
+      close(fd);
+    }
+    return NULL;
+  }
+  CTUI_WM_HOSTWIN *hw = ctui_wm_hostwin_adopt(fd, rows, cols, err, n);
+  if (hw) {
+    hw->term = 1;
+  }
+  return hw;
+}
+
+int ctui_wm_hostwin_is_term(const CTUI_WM_HOSTWIN *w) { return w && w->term; }
+
+int ctui_wm_hostwin_osc(CTUI_WM_HOSTWIN *w, const char *bytes, size_t n) {
+  /* ESC ] CODE ; TEXT (ESC \ | BEL) */
+  if (!w || !w->link || n < 4 || bytes[0] != 0x1b || bytes[1] != ']') {
+    return -1;
+  }
+  size_t end = n;
+  if (bytes[end - 1] == 0x07) {
+    end--;
+  } else if (end >= 2 && bytes[end - 2] == 0x1b && bytes[end - 1] == '\\') {
+    end -= 2;
+  } else {
+    return -1;
+  }
+  size_t at = 2;
+  int code = 0, digits = 0;
+  while (at < end && bytes[at] >= '0' && bytes[at] <= '9' && digits < 6) {
+    code = code * 10 + (bytes[at++] - '0');
+    digits++;
+  }
+  if (!digits || at >= end || bytes[at] != ';') {
+    return -1;
+  }
+  at++;
+  return ctui_link_osc(w->link, code, bytes + at, end - at);
+}
+
+void ctui_wm_hostwin_aside(CTUI_WM_HOSTWIN *w, int on) {
+  if (!w || !w->term || w->aside == on) {
+    return;
+  }
+  w->aside = on;
+  fflush(stdout);
+  if (on && w->saved_out >= 0) {
+    dup2(w->saved_out, STDOUT_FILENO);
+  } else if (!on) {
+    int null = open("/dev/null", O_WRONLY | O_CLOEXEC);
+    if (null >= 0) {
+      dup2(null, STDOUT_FILENO);
+      close(null);
+    }
+  }
+  const char *msg = on ? "term=aside" : "term=back";
+  ctui_link_app(w->link, msg, strlen(msg));
 }
 
 CTUI_WM_HOSTWIN *ctui_wm_hostwin_adopt(int fd, int *rows, int *cols, char *err,

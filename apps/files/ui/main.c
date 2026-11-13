@@ -268,14 +268,16 @@ int main(int argc, char **argv) {
   CTUI_GFX_MODE gfx = ui->sh.frame ? CTUI_GFX_KITTY : CTUI_GFX_ANSI16;
   /* CTUI_FILES_DEBUG=1: info too (drag and drop's codes, ...) */
   const char *debug = getenv("CTUI_FILES_DEBUG");
-  if (ctui_init(debug && *debug && strcmp(debug, "0") ? E_INF | E_WRN | E_ERR
-                                                      : E_WRN | E_ERR,
-                &gfx) != 0) {
+  int rows, cols;
+  /* a ctui-term pane's link when there's one, else the terminal */
+  if (ctui_wm_appshell_start(&ui->sh,
+                             debug && *debug && strcmp(debug, "0")
+                                 ? E_INF | E_WRN | E_ERR
+                                 : E_WRN | E_ERR,
+                             &gfx, &rows, &cols) != 0) {
     fprintf(stderr, "ctui-files: can't set up the terminal\n");
     return 1;
   }
-  int rows, cols;
-  ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
 
   ui->table.style = &ui->sh.style;
@@ -359,6 +361,7 @@ int main(int argc, char **argv) {
     ctui_wm_files_ui_go(ui, "/", NULL);
   }
 
+  ctui_wm_appshell_attach(&ui->sh, screen);
   ctui_app_run(&ui->app, screen, 0);
 
   ctui_wm_appshell_done(&ui->sh);
@@ -383,6 +386,7 @@ int main(int argc, char **argv) {
   ctui_wm_files_ui_icons_free(ui);
   ctui_wm_files_free(&ui->dir);
   ctui_app_free(&ui->app);
+  ctui_wm_appshell_stop(&ui->sh); /* the link gives the screen its sink back */
   ctui_screen_free(screen);
   ctui_shutdown();
   if (ui->inotify >= 0) {

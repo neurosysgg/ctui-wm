@@ -325,12 +325,71 @@ static void test_window(void) {
   unsetenv("CTUI_WM_HOST_SOCKET");
 }
 
+/* a ctui-term pane's link (t4): refused off a terminal; an app's OSCs over
+ * a link, after the host said it takes them */
+static char osc_got[64];
+static int osc_code;
+static void t_osc(void *ctx, int code, const char *text, size_t n) {
+  (void)ctx;
+  osc_code = code;
+  snprintf(osc_got, sizeof osc_got, "%.*s", (int)n, text);
+}
+
+static void test_term(void) {
+  setenv(CTUI_WM_TERM_LINK_ENV, "/nonexistent/term.link", 1);
+  int rows = 0, cols = 0;
+  char err[256] = "";
+  CTUI_WM_HOSTWIN *w = ctui_wm_hostwin_term(&rows, &cols, err, sizeof err);
+  CTUI_TEST_ASSERT(!w && err[0], "no pane's link to be had: NULL, why (%s)",
+                   err);
+  unsetenv(CTUI_WM_TERM_LINK_ENV);
+  w = ctui_wm_hostwin_term(&rows, &cols, err, sizeof err);
+  CTUI_TEST_ASSERT(!w && strstr(err, "no ctui-term link"),
+                   "without $CTUI_TERM_LINK: NULL (%s)", err);
+
+  int sp[2];
+  if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sp) != 0) {
+    CTUI_TEST_ASSERT(0, "a socketpair");
+    return;
+  }
+  CTUI_LINK_HOST_SINKS k = {.osc = t_osc};
+  CTUI_LINK_HOST *h = ctui_link_host_new(sp[1], &k);
+  CTUI_LINK_DND can = {.kind = CTUI_LINK_DND_CAN};
+  ctui_link_host_dnd(h, &can, NULL, -1);
+  ctui_link_host_grid(h, 10, 40, 10, 20);
+  w = ctui_wm_hostwin_adopt(sp[0], &rows, &cols, err, sizeof err);
+  /* stdout is /dev/null while it's open: the asserts after the close */
+  int adopted = w && rows == 10 && cols == 40;
+  int o72 =
+      ctui_wm_hostwin_osc(w, "\x1b]72;t=a;text/uri-list\x1b\\", 24) == 0 &&
+      ctui_link_host_read(h) == 0 && osc_code == 72 &&
+      !strcmp(osc_got, "t=a;text/uri-list");
+  char got72[64];
+  snprintf(got72, sizeof got72, "%d %s", osc_code, osc_got);
+  int o52 = ctui_wm_hostwin_osc(w, "\x1b]52;c;aGk=\x07", 12) == 0 &&
+            ctui_link_host_read(h) == 0 && osc_code == 52 &&
+            !strcmp(osc_got, "c;aGk=");
+  int bad = ctui_wm_hostwin_osc(w, "\x1b]72;t=a", 9) == -1 &&
+            ctui_wm_hostwin_osc(w, "\x1b[1m", 4) == -1 &&
+            ctui_wm_hostwin_osc(w, "\x1b];x\x07", 5) == -1;
+  int term = ctui_wm_hostwin_is_term(w);
+  ctui_wm_hostwin_close(w);
+  CTUI_TEST_ASSERT(adopted, "a link adopted (%s)", err);
+  CTUI_TEST_ASSERT(o72, "an OSC 72 written whole goes over the link (%s)",
+                   got72);
+  CTUI_TEST_ASSERT(o52, "BEL ends one too (%s)", osc_got);
+  CTUI_TEST_ASSERT(bad, "unterminated, not an OSC, no number: refused");
+  CTUI_TEST_ASSERT(!term, "an adopted link isn't a pane's: no stepping aside");
+  ctui_link_host_free(h);
+}
+
 int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   signal(SIGPIPE, SIG_IGN);
   test_message();
   test_hostctl();
   test_window();
+  test_term();
   ctui_log_shutdown();
   return ctui_test_summary();
 }
