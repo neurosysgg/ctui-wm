@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "vt.h"
 #include "osc22.h"
+#include "osc72.h"
 
 #include "look/png.h"
 
@@ -35,6 +36,7 @@ struct CTUI_WM_TERM_VT {
   int images_dirty;         /* a resize, a scroll: list them again */
   long frame_due;           /* ms to an animation's next frame, -1 none */
   CTUI_WM_TERM_OSC22 osc22; /* how far into an OSC 22 the stream is */
+  CTUI_WM_TERM_OSC72 osc72; /* an OSC 72 being taken out */
 };
 
 /* the kitty graphics protocol's PNGs, decoded by ctui's reader into the
@@ -307,9 +309,24 @@ static void vt_write(void *ctx, const uint8_t *p, size_t n) {
   }
 }
 
+/* what isn't OSC 72 on: kitty's OSC 22 ("=grab", which ctui's apps send)
+ * as the bare name */
+static void vt_rest(void *ctx, const uint8_t *p, size_t n) {
+  CTUI_WM_TERM_VT *vt = ctx;
+  if (n) {
+    ctui_wm_term_osc22(&vt->osc22, p, n, vt_write, vt);
+  }
+}
+
+static void vt_dnd(void *ctx, const char *body, size_t n) {
+  CTUI_WM_TERM_VT *vt = ctx;
+  if (vt->hooks.dnd) {
+    vt->hooks.dnd(vt->hooks.ctx, body, n);
+  }
+}
+
 void ctui_wm_term_vt_feed(CTUI_WM_TERM_VT *vt, const void *data, size_t n) {
-  /* kitty's OSC 22 ("=grab", which ctui's apps send) as the bare name */
-  ctui_wm_term_osc22(&vt->osc22, data, n, vt_write, vt);
+  ctui_wm_term_osc72(&vt->osc72, data, n, vt_rest, vt_dnd, vt);
 }
 
 int ctui_wm_term_vt_resize(CTUI_WM_TERM_VT *vt, int rows, int cols, int cw,

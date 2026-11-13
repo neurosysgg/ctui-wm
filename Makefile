@@ -377,7 +377,7 @@ UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
 # ctui-host: ctui's painter and presenters, its Wayland surfaces (layer
 # shell's glue from ctui's protocols/), the painter's shader and font
 # generated under $(B)/host-gen/ (never inside ctui/), the lock's raster
-HOST_CTUI_SRC = $(wildcard $(CTUI_DIR)/src/vk/*.c) $(CTUI_DIR)/src/wl/wl.c \
+HOST_CTUI_SRC = $(wildcard $(CTUI_DIR)/src/vk/*.c) $(CTUI_DIR)/src/wl/wl.c $(CTUI_DIR)/src/wl/dnd.c \
 	$(CTUI_DIR)/src/wl/layer.c
 HOST_XML = $(WL_PROTOCOLS)/stable/presentation-time/presentation-time.xml \
 	$(CTUI_DIR)/protocols/wlr-layer-shell-unstable-v1.xml
@@ -716,6 +716,7 @@ $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 $(BIN)/fuzz-vt: $(HARNESS_OBJ)
 $(BIN)/fuzz-termctl: $(call obj,apps/term/termmux.c apps/term/termctl.c)
 $(BIN)/fuzz-osc22: $(call obj,apps/term/osc22.c)
+$(BIN)/fuzz-termdnd: $(call obj,apps/term/osc72.c apps/term/termdnd.c)
 $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
@@ -765,6 +766,8 @@ $(BIN)/test-photo_plugin_test: plugins/photo.so
 $(BIN)/test-term_test: $(call obj,$(wildcard apps/term/*.c)) $(GHOSTTY_VT_LIB)
 # ctui-term's multiplexer: pure, so built without libghostty too
 $(BIN)/test-termmux_test: $(call obj,apps/term/termmux.c apps/term/termctl.c)
+# its drag and drop (OSC 72): pure too
+$(BIN)/test-termdnd_test: $(call obj,apps/term/osc72.c apps/term/termdnd.c)
 
 # the suites side by side (they share nothing: scratch dirs of their own),
 # a line each, a failed one's whole output (tools/run_tests.sh); every

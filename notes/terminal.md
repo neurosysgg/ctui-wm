@@ -530,6 +530,35 @@ and no second device: the same split as z3/z4, and as z8's app windows.
     `CLIPBOARD_WRITE`, normalized from OSC 52 / 1337 / 5522, served by
     wlsel; checked headless with wlclip_tool). Left: OSC 72 (drag and
     drop), a side-by-side with kitty's screens.
+  - **Built in session 345 (OSC 72, drag and drop)**: three layers.
+    ctui's src/wl/dnd.c (wl_data_device, bound on demand so ctui-mus's
+    build is untouched; drops as events answered by accept / receive (a
+    pipe) / finish, the app's own drag started on the held left button's
+    serial, its data written into the compositor's fds), ctui's link
+    carrying both (`CTUI_LINK_DND` + types + an fd; the app sends only
+    after the host's `DND_CAN`, as an older host dropped a link over an
+    unknown type -- and the host's end now skips one), ctui-host routing
+    the compositor's to the surface's app and the app's to the
+    compositor. In ctui-term, apps/term/osc72.c takes kitty's codes out
+    of a pane's output before libghostty (a stream filter, held leads
+    replayed), apps/term/termdnd.c is kitty's half of the protocol:
+    drops in (`t=m` on a new cell, the types on the first and after a
+    pane change, x=-1 on leaving, the pane's `t=m:o=` the host's accept,
+    `t=M`, `t=r:x=` read from the host's pipe and sent as base64 chunks
+    in FIFO order, `t=r:o=` the finish; EPERM / EMFILE / EINVAL as the
+    spec says), drags out (the gesture: the left button pressed over a
+    pane that said `t=o:x=1`, moved 8 px; types, data sent ahead, `t=P`
+    the host's START, `t=E OK` once it's on, `t=e` events, `t=e:x=5` for
+    data not sent ahead, written into the pipes as it comes), and a
+    queue per pane when its pty is full (the pane's keys behind it, so
+    nothing lands inside a code). Local only: machine ids ignored,
+    remote files refused; a drag's picture (`t=p:x=-N`) read and not
+    shown. tests/termdnd_test (40), the fuzzer `termdnd`; checked
+    headless (a sway, ctui-host, `ctui-term -w` running a Python OSC 72
+    client, vptr): a drag from the pane dropped back on it -- both
+    directions through the compositor, the client got its own uri-list.
+    Left: the drag's picture (the host would draw kitty's text / RGBA /
+    PNG icon on a surface of its own), a real drag with ctui-files live.
 - **The measurement against the kitty zone** (session 343, memprobe's
   new `--term ctui`; headless sway, 2560x1440, the same rect; mem.jsonl
   rows tagged "term"). The supervisor's whole tree, the host's share

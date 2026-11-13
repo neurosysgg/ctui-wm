@@ -80,7 +80,10 @@ into the host's end of ctui's src/link/, image calls with memfds),
 termctl (ctui-term's control verbs, a line at a time against a mux of
 tabs, groups and splits: the model checked after each), osc22 (ctui-term's
 filter of kitty's pointer-shape operators into bare names: whole and in
-pieces the same, none left).
+pieces the same, none left), termdnd (ctui-term's drag and drop: kitty's
+OSC 72 taken out of a stream -- whole and in pieces the same, none left --
+and every code through the protocol between two panes and a fake host,
+its output whole codes).
 """
 import argparse
 import concurrent.futures
@@ -820,6 +823,15 @@ def seeds(name):
         return [bytes([3]) + b"ab\x1b]22;=grab\x1b\\cd\x1b]22;>grabbing,grab\x07",
                 bytes([0]) + b"\x1b]22;<\x1b\\\x1b]2;=title\x07\x1b]22;pointer\x1b\\",
                 bytes([8]) + b"\x1b]22;=,a,b\x1b\x1b]22;\x1b]22;=x"]
+    if name == "termdnd":
+        return [bytes([2]) + b"a\x1b]72;t=a;text/uri-list\x1b\\b\x1b]72;t=o:x=1\x07"
+                b"\x1b]72;t=m:o=1;text/uri-list\x1b\\\x1b]72;t=r:x=1\x1b\\",
+                bytes([0]) + b"\x1b]72;t=o:o=1;text/uri-list text/plain\x1b\\"
+                b"\x1b]72;t=p:x=0:m=1;ZmlsZTovLy9h\x1b\\\x1b]72;t=p:x=0\x1b\\"
+                b"\x1b]72;t=P:x=-1\x1b\\\x1b]72;t=e:y=1:m=1;L2E\x1b\\"
+                b"\x1b]72;t=e:y=1\x1b\\\x1b]72;t=E:y=-1\x1b\\",
+                bytes([5]) + b"\x1b]72;t=q:i=7\x1b\\\x1b]7\x1b]72;t=r:o=1\x1b\\"
+                b"\x1b]72;t=r:Y=3:x=1\x1b\\\x1b]72;t=A\x1b[1m\x1b]72;t=o:x=2"]
     if name == "termctl":
         return [b"ls\nnew-tab\nlayout quad\npane 3\nmove-pane top\n"
                 b"focus right\nrename  a b \n",

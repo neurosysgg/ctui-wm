@@ -147,6 +147,10 @@ void ctui_wm_hostwin_attach(CTUI_WM_HOSTWIN *w, CTUI_SCREEN *screen) {
   ctui_link_attach(w->link, screen);
 }
 
+CTUI_LINK *ctui_wm_hostwin_link(CTUI_WM_HOSTWIN *w) {
+  return w ? w->link : NULL;
+}
+
 void ctui_wm_hostwin_title(CTUI_WM_HOSTWIN *w, const char *title) {
   char t[256], msg[300];
   one_line(t, sizeof t, title);

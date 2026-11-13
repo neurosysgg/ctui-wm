@@ -27,6 +27,7 @@
 #include "look/lookconf.h"
 #include "pty.h"
 #include "term_ui.h"
+#include "termdnd.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -55,6 +56,8 @@ static TERM_PANE *pane_data(const TERM_UI *ui, int pane_id) {
   return p ? p->data : NULL;
 }
 
+TERM_PANE *term_ui_pane(TERM_UI *ui, int id) { return pane_data(ui, id); }
+
 static TERM_PANE *focused_pane(const TERM_UI *ui) {
   CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_focused(&ui->mux);
   return p ? p->data : NULL;
@@ -67,7 +70,27 @@ static int places(const TERM_UI *ui, CTUI_WM_TERM_PLACE *pl) {
   return n < TERM_MAX_PLACES ? n : TERM_MAX_PLACES;
 }
 
+TERM_PANE *term_ui_pane_at(TERM_UI *ui, int row, int col,
+                           CTUI_WM_TERM_RECT *r) {
+  CTUI_WM_TERM_PLACE pl[TERM_MAX_PLACES];
+  int n = places(ui, pl);
+  for (int i = 0; i < n; i++) {
+    const CTUI_WM_TERM_RECT *q = &pl[i].r;
+    int x = col - ui->grid_w.x, y = row - ui->grid_w.y;
+    if (pl[i].pane && x >= q->x && x < q->x + q->w && y >= q->y &&
+        y < q->y + q->h) {
+      *r = *q;
+      return pl[i].pane->data;
+    }
+  }
+  return NULL;
+}
+
 static void send(TERM_PANE *tp, const char *b, size_t n) {
+  /* behind drag and drop's codes still waiting for the pty, if any */
+  if (n && tp->ui->dnd && ctui_wm_term_dnd_write(tp->ui->dnd, tp->id, b, n)) {
+    return;
+  }
   if (n && ctui_wm_term_pty_write(tp->fd, b, n) < (long)n) {
     ctui_logf(E_WRN, "[CTUI_WM:TERM] - pane %d's pty took %zu bytes short\n",
               tp->id, n);
@@ -112,6 +135,14 @@ static void tell_focus(TERM_UI *ui) {
 
 static void on_reply(void *ctx, const void *data, size_t n) {
   send(ctx, data, n);
+}
+
+/* a pane's OSC 72 (kitty's drag and drop) */
+static void on_dnd(void *ctx, const char *body, size_t n) {
+  TERM_PANE *tp = ctx;
+  if (tp->ui->dnd) {
+    ctui_wm_term_dnd_code(tp->ui->dnd, tp->id, body, n);
+  }
 }
 
 static void on_title(void *ctx, const char *title) {
@@ -163,6 +194,9 @@ static void pane_free(void *data) {
   TERM_PANE *tp = data;
   TERM_UI *ui = tp->ui;
   term_pics_drop(tp);
+  if (ui->dnd) {
+    ctui_wm_term_dnd_pane_gone(ui->dnd, tp->id);
+  }
   if (tp->watch) {
     ctui_io_unwatch(tp->watch);
   }
@@ -199,7 +233,7 @@ static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
   tp->found = -1;
   rows = rows > 0 ? rows : 1;
   cols = cols > 0 ? cols : 1;
-  CTUI_WM_TERM_VT_HOOKS hooks = {on_reply, on_title, tp, on_clip};
+  CTUI_WM_TERM_VT_HOOKS hooks = {on_reply, on_title, tp, on_clip, on_dnd};
   int cw = 0, ch = 0;
   ctui_cell_px(&cw, &ch);
   tp->vt = ctui_wm_term_vt_new(rows, cols, TERM_SCROLLBACK,
@@ -511,6 +545,13 @@ static int on_pty(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
   }
   if (!tp) {
+    return 0;
+  }
+  if ((io->ready & CTUI_IO_WRITE) && ui->dnd) {
+    /* drag and drop's codes it couldn't take before */
+    ctui_wm_term_dnd_pane_writable(ui->dnd, tp->id);
+  }
+  if (!(io->ready & CTUI_IO_READ)) {
     return 0;
   }
   char buf[65536];
@@ -860,6 +901,12 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
    * (under the strip) too, as row and col take it */
   int px = m->px >= 0 ? m->px - (self->x + r.x) * cw : -1;
   int py = m->py >= 0 ? m->py - (self->y + r.y) * ch : -1;
+  if (left && ui->dnd) {
+    /* a drag's gesture over a program that offers drags (kitty's t=o);
+     * its mouse reports go on as they would */
+    CTUI_WM_TERM_DND_AT at = {tp->id, row, col, px, py};
+    ctui_wm_term_dnd_mouse(ui->dnd, (int)m->action, &at, m->px, m->py);
+  }
   if (!ui->grab &&
       !(left && m->action == CTUI_MOUSE_PRESS && (m->mods & CTUI_MOD_SHIFT))) {
     /* the program's, while it tracks the mouse (shift takes the button
@@ -1053,6 +1100,8 @@ int main(int argc, char **argv) {
                     "it)\n");
   }
 
+  /* drag and drop over the host's surface (kitty's OSC 72 to the panes) */
+  term_drop_init(ui, ctui_wm_hostwin_link(ui->hostwin));
   ctui_wm_term_mux_init(&ui->mux, pane_free);
   /* a zone's cwd is its log's folder: its first shell starts at home, as
    * kitty's does */
@@ -1061,6 +1110,7 @@ int main(int argc, char **argv) {
   if (pane_start(ui, first, ui->prog, rows, cols) != 0) {
     term_sock_close(ui);
     ctui_wm_term_mux_free(&ui->mux);
+    term_drop_free(ui);
     ctui_wm_hostwin_close(ui->hostwin);
     ctui_shutdown();
     fprintf(stderr, "ctui-term: can't start %s\n", ui->prog[0]);
@@ -1121,6 +1171,7 @@ int main(int argc, char **argv) {
   }
   ctui_wm_term_mux_free(&ui->mux);
   ctui_wm_mux_free(&ui->strip.mux);
+  term_drop_free(ui);
   for (int i = 0; i < np; i++) {
     int st;
     if (waitpid(pids[i], &st, 0) == pids[i]) {

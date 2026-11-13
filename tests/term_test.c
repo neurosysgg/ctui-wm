@@ -41,7 +41,7 @@ static void on_title(void *ctx, const char *t) {
 }
 
 static CTUI_WM_TERM_VT *mk(int rows, int cols, size_t lines) {
-  CTUI_WM_TERM_VT_HOOKS h = {on_reply, on_title, NULL, NULL};
+  CTUI_WM_TERM_VT_HOOKS h = {on_reply, on_title, NULL, NULL, NULL};
   CTUI_WM_TERM_VT *vt = ctui_wm_term_vt_new(rows, cols, lines, NULL, &h);
   if (!vt) {
     fprintf(stderr, "no terminal\n");
@@ -611,7 +611,7 @@ static int on_clip(void *ctx, const CTUI_WM_TERM_VT_CLIP *items, int n) {
 
 /* OSC 52: a program setting the clipboard, decoded, to the hook */
 static void test_osc52(void) {
-  CTUI_WM_TERM_VT_HOOKS h = {on_reply, on_title, NULL, on_clip};
+  CTUI_WM_TERM_VT_HOOKS h = {on_reply, on_title, NULL, on_clip, NULL};
   CTUI_WM_TERM_VT *vt = ctui_wm_term_vt_new(4, 20, 10, NULL, &h);
   feed(vt, "\x1b]52;c;aGVsbG8gd29ybGQ=\x07");
   CTUI_TEST_ASSERT(clips == 1 && strcmp(clipped, "hello world") == 0 &&

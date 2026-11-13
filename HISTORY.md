@@ -1914,6 +1914,49 @@ Estimate: a session each.
 
 ## Session log
 
+Session 345 (2026-11-13): **OSC 72, drag and drop, in ctui-term** (t3's
+last piece; the user's order from 344).
+- ctui (src/wl/dnd.c): wl_data_device on a connection, bound on demand
+  from the globals wl.c leaves unbound, so ctui-mus (which lists only
+  wl.c) builds as before -- wl.c keeps the left button's press serial
+  and calls dnd.c through pointers. A drag over a surface as events,
+  answered with accept (set_actions on v3), receive (a nonblocking
+  pipe), finish (only with a type taken and the compositor's action:
+  else a protocol error would kill the host); the leave after a drop
+  keeps the offer. The app's own drag on the held button's serial, its
+  data into the compositor's fds. CTUI_WL_EXTRA 32 -> 64 (river's
+  globals).
+- ctui (src/link): `CTUI_LINK_DND` both ways (`DND_ASK` app -> host,
+  `DND_TELL` host -> app), its types after it, an fd beside a drop's
+  data or a drag's. The app sends only after the host's `DND_CAN`
+  (after its first grid and a RESET's): a host of an older build drops
+  the link over a type it doesn't know -- and the host's end now skips
+  one instead. link_test and layer_test cases, clean under ASan + UBSan.
+- ctui-host: the compositor's drag events to the surface's app, the
+  app's accept / receive / finish / start / cancel to the compositor
+  (one drag over us and one of ours, by surface), `DND_CAN` after each
+  grid it sends a new or re-attached surface.
+- ctui-term: apps/term/osc72.c takes kitty's codes out of a pane's
+  output before libghostty (OSC 22's rewrite after it), apps/term/
+  termdnd.c is kitty's half of the protocol (notes/terminal.md "Built in
+  session 345"), ui/termdrop.c its glue: pipes watched in ctui's loop,
+  the left button's gesture, a pane's queue when its pty is full (its
+  keys behind the codes; on_pty takes CTUI_IO_WRITE). hostwin.h's
+  `ctui_wm_hostwin_link()`. tests/termdnd_test (40: the filter cut
+  anywhere, a drop with 6 KB of data in chunks, a drag sent ahead and
+  asked for, EPERM / EINVAL, the queue), fuzz target termdnd (the
+  filter whole vs in pieces, every code through the protocol between two
+  panes, its output whole codes; a "\e]" just before a code and "72;"
+  after it make one on the way out -- as in any terminal, not a bug).
+- Checked headless: a sway, ctui-host, `ctui-term -w` running a Python
+  OSC 72 client, vptr dragging inside the pane: the gesture, the offer,
+  `t=E OK`, the drag over the pane, the drop, the data from our own
+  source through the compositor to our own target -- the client got its
+  uri-list. compat_mus clean (60 suites, screens identical).
+- Left: the drag's picture (kitty's text / RGBA / PNG icon; the host
+  would draw it on a surface of its own), a real drag with ctui-files
+  live (the user's: ctui-host and ctui-term restarted first).
+
 Session 344 (2026-11-13): **after the reboot: super keys, the sweep's
 EGL, ctui-top's look in ctui-term, a slower start; then OSC 22's
 pointer shapes, ctui-host re-exec and parking (PLAN items 3, 5)**.

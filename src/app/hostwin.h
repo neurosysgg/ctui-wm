@@ -41,6 +41,9 @@ CTUI_WM_HOSTWIN *ctui_wm_hostwin_adopt(int fd, int *rows, int *cols, char *err,
  * ctui_app_run() */
 void ctui_wm_hostwin_attach(CTUI_WM_HOSTWIN *w, CTUI_SCREEN *screen);
 
+/* its link's app end (link/link.h): drag and drop over the window */
+struct CTUI_LINK;
+struct CTUI_LINK *ctui_wm_hostwin_link(CTUI_WM_HOSTWIN *w);
 /* the window's title now (a newline ends it) */
 void ctui_wm_hostwin_title(CTUI_WM_HOSTWIN *w, const char *title);
 

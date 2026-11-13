@@ -25,11 +25,15 @@
 #define TERM_BLINK_STOP_MS 15000
 #define TERM_MAX_PLACES 128
 #define TERM_MAX_REAP 64
+/* drag and drop's pipes watched at once (termdrop.c) */
+#define TERM_DND_WATCHES 16
 /* the borders: the focused pane's in the look's accent, the rest grey */
 #define TERM_ACCENT 0x8058c8
 #define TERM_BORDER 0x585858
 
 typedef struct TERM_UI TERM_UI;
+struct CTUI_LINK;
+struct CTUI_WM_TERM_DND;
 
 /* a pane's terminal: the mux's CTUI_WM_TERM_PANE.data */
 typedef struct {
@@ -106,6 +110,15 @@ struct TERM_UI {
   pid_t reap[TERM_MAX_REAP];
   int reaps;
   unsigned frame; /* grid_render()'s count: panes not drawn in it hide */
+  /* drag and drop (termdrop.c, kitty's OSC 72 over the host's): the
+   * link's app end, the protocol, its pipes' watches */
+  struct CTUI_LINK *link;
+  struct CTUI_WM_TERM_DND *dnd;
+  struct {
+    int fd;
+    CTUI_IO_WATCH *w;
+  } dnd_w[TERM_DND_WATCHES];
+  int dnd_nw;
 };
 
 /* after a change to the mux: sizes, the title, the focus reports; quits
@@ -117,6 +130,16 @@ int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *p);
 int term_ui_spawn_line(TERM_UI *ui, CTUI_WM_TERM_PANE *p, const char *line);
 /* the pointer's shape (a CSS cursor name), asked for when it changes */
 void term_ui_pointer(TERM_UI *ui, const char *shape);
+
+/* a pane by its mux id; the one at the window's cell row, col and its
+ * place in the grid (r: the grid widget's cells) -- NULL for none */
+TERM_PANE *term_ui_pane(TERM_UI *ui, int id);
+TERM_PANE *term_ui_pane_at(TERM_UI *ui, int row, int col, CTUI_WM_TERM_RECT *r);
+
+/* drag and drop over the window (termdrop.c): on link (NULL: none);
+ * before the panes start, after they've gone */
+void term_drop_init(TERM_UI *ui, struct CTUI_LINK *link);
+void term_drop_free(TERM_UI *ui);
 
 /* a pane's pictures (termpics.c, the kitty graphics protocol): sent to
  * the host where they changed, the pane's top left cell at row0, col0 of

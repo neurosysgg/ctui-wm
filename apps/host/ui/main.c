@@ -134,6 +134,10 @@ struct HOST {
     int w, h, s120;
   } cells[CELL_OUTPUTS + 1];
   int ncells;
+  /* drag and drop (ctui's wl dnd): the compositor has it; the surface a
+   * drag is over, the one a drag of ours came from */
+  int dnd;
+  SURF *dnd_over, *dnd_from;
   int quit;
 };
 
@@ -298,6 +302,14 @@ static void surf_unmake(SURF *sf) {
 }
 
 static void surf_free(SURF *sf) {
+  if (sf->host->dnd_over == sf) {
+    sf->host->dnd_over = NULL;
+    ctui_wl_dnd_finish(sf->host->dpy, 0);
+  }
+  if (sf->host->dnd_from == sf) {
+    sf->host->dnd_from = NULL;
+    ctui_wl_dnd_cancel(sf->host->dpy);
+  }
   if (sf->link) {
     watch_del(sf->host, &sf->watch);
     ctui_link_host_free(sf->link);
@@ -422,11 +434,148 @@ static int surf_surface(SURF *sf, const CTUI_WM_HOSTSET *s, int *rows,
   return 0;
 }
 
+/* --- drag and drop: the compositor's over a surface, to its app (kitty
+ * would tell its programs with OSC 72: ctui-term does, from these) --- */
+
+static void surf_dnd_tell(SURF *sf, uint32_t kind, const char *mimes, int fd) {
+  CTUI_LINK_DND m = {.kind = kind};
+  if (sf->link) {
+    ctui_link_host_dnd(sf->link, &m, mimes, fd);
+  }
+}
+
+/* the app's: what it takes of the drag over it, the drop's data, a drag of
+ * its own */
+static void surf_dnd(void *ctx, const CTUI_LINK_DND *m, const char *mimes) {
+  SURF *sf = ctx;
+  HOST *h = sf->host;
+  if (!sf->wl) {
+    return;
+  }
+  switch (m->kind) {
+  case CTUI_LINK_DND_ACCEPT:
+    if (h->dnd_over == sf) {
+      ctui_wl_dnd_accept(h->dpy, mimes, m->action);
+    }
+    break;
+  case CTUI_LINK_DND_RECEIVE: {
+    int fd = h->dnd_over == sf ? ctui_wl_dnd_receive(h->dpy, mimes) : -1;
+    CTUI_LINK_DND a = {.kind = CTUI_LINK_DND_DATA, .tag = m->tag};
+    ctui_link_host_dnd(sf->link, &a, mimes, fd);
+    if (fd >= 0) {
+      close(fd);
+    }
+    break;
+  }
+  case CTUI_LINK_DND_FINISH:
+    if (h->dnd_over == sf) {
+      ctui_wl_dnd_finish(h->dpy, m->action);
+      h->dnd_over = NULL;
+    }
+    break;
+  case CTUI_LINK_DND_START:
+    if (ctui_wl_dnd_start(sf->wl, mimes, m->actions) == 0) {
+      h->dnd_from = sf;
+      surf_dnd_tell(sf, CTUI_LINK_DND_S_STARTED, NULL, -1);
+    } else {
+      surf_dnd_tell(sf, CTUI_LINK_DND_S_CANCELLED, NULL, -1);
+    }
+    break;
+  case CTUI_LINK_DND_CANCEL:
+    if (h->dnd_from == sf) {
+      ctui_wl_dnd_cancel(h->dpy);
+      h->dnd_from = NULL;
+    }
+    break;
+  default:
+    break;
+  }
+}
+
+static void dnd_event(void *ctx, const CTUI_WL_DND_EVENT *e) {
+  HOST *h = ctx;
+  SURF *sf = e->on ? ctui_wl_user(e->on) : NULL;
+  if (sf && (sf->dead || !sf->link)) {
+    sf = NULL;
+  }
+  uint32_t kind = 0;
+  switch (e->kind) {
+  case CTUI_WL_DND_ENTER:
+    h->dnd_over = sf;
+    kind = CTUI_LINK_DND_ENTER;
+    break;
+  case CTUI_WL_DND_MOTION:
+    kind = CTUI_LINK_DND_MOTION;
+    break;
+  case CTUI_WL_DND_LEAVE:
+    if (h->dnd_over == sf) {
+      h->dnd_over = NULL;
+    }
+    kind = CTUI_LINK_DND_LEAVE;
+    break;
+  case CTUI_WL_DND_DROP:
+    if (!sf) {
+      ctui_wl_dnd_finish(h->dpy, 0); /* its app's gone: refused */
+      return;
+    }
+    kind = CTUI_LINK_DND_DROP;
+    break;
+  case CTUI_WL_DND_S_TARGET:
+    kind = CTUI_LINK_DND_S_TARGET;
+    break;
+  case CTUI_WL_DND_S_ACTION:
+    kind = CTUI_LINK_DND_S_ACTION;
+    break;
+  case CTUI_WL_DND_S_DROPPED:
+    kind = CTUI_LINK_DND_S_DROPPED;
+    break;
+  case CTUI_WL_DND_S_FINISHED:
+  case CTUI_WL_DND_S_CANCELLED:
+    if (h->dnd_from == sf) {
+      h->dnd_from = NULL;
+    }
+    kind = e->kind == CTUI_WL_DND_S_FINISHED ? CTUI_LINK_DND_S_FINISHED
+                                             : CTUI_LINK_DND_S_CANCELLED;
+    break;
+  default:
+    return;
+  }
+  if (!sf) {
+    return;
+  }
+  CTUI_LINK_DND m = {.kind = kind,
+                     .actions = e->actions,
+                     .row = e->row,
+                     .col = e->col,
+                     .px = (int32_t)e->px,
+                     .py = (int32_t)e->py};
+  ctui_link_host_dnd(sf->link, &m, e->mimes, -1);
+}
+
+/* the compositor wants our drag's data: the app writes it into fd */
+static void dnd_send(void *ctx, CTUI_WL *on, const char *mime, int fd) {
+  (void)ctx;
+  SURF *sf = on ? ctui_wl_user(on) : NULL;
+  if (sf && !sf->dead) {
+    surf_dnd_tell(sf, CTUI_LINK_DND_SEND, mime, fd);
+  }
+  close(fd);
+}
+
+static const CTUI_WL_DND_OPS DND_OPS = {.event = dnd_event, .send = dnd_send};
+
+/* the app told the host does drag and drop, after a grid */
+static void surf_dnd_can(SURF *sf) {
+  if (sf->host->dnd) {
+    surf_dnd_tell(sf, CTUI_LINK_DND_CAN, NULL, -1);
+  }
+}
+
 /* where the link's calls go: the painter while sf has one, else only its
  * app's own messages (frames acked into nothing, images dropped: its app
  * sends them again at the attach) */
 static void surf_sinks(SURF *sf, CTUI_LINK_HOST_SINKS *k) {
-  *k = (CTUI_LINK_HOST_SINKS){.app = surf_app, .ctx = sf};
+  *k = (CTUI_LINK_HOST_SINKS){.app = surf_app, .dnd = surf_dnd, .ctx = sf};
   if (sf->win) {
     CTUI_VK *vk = ctui_vk_win_vk(sf->win);
     k->screen = &SURF_SINK;
@@ -471,6 +620,7 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
     surf_free(sf);
     return NULL;
   }
+  surf_dnd_can(sf);
   surf_watch(sf);
   ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: a %s on %s, %dx%d cells @ tick %d\n",
             name, s->window ? "window" : "surface",
@@ -509,6 +659,7 @@ static int surf_attach(SURF *sf, const CTUI_WM_HOSTSET *s) {
   if (ctui_link_host_reset(sf->link) != 0 || surf_grid(sf, rows, cols) != 0) {
     return -1;
   }
+  surf_dnd_can(sf);
   ctui_logf(E_INF,
             "[CTUI_WM:HOST] - %s: its %s again on %s, %dx%d cells @ tick %d\n",
             sf->name, s->window ? "window" : "surface",
@@ -1137,6 +1288,7 @@ int main(int argc, char **argv) {
   h.dpy = ctui_wl_connect(err, sizeof err);
   if (h.dpy) {
     ctui_wl_dpy_focus_events(h.dpy, 1);
+    h.dnd = ctui_wl_dnd_init(h.dpy, &DND_OPS, &h) == 0;
     h.gpu = ctui_vk_gpu_open(h.dpy, err, sizeof err);
   }
   h.ctl = ctui_wm_hostctl_new(&OPS, &h);

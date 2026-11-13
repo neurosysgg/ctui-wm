@@ -184,6 +184,13 @@ own:
   program takes the mouse.
 - **The pointer's shape** is the program's when it asks for one (OSC
   22), otherwise the I-beam.
+- **Drag and drop** (kitty's OSC 72): files and text dragged from
+  another app onto a pane go to its program when it takes drops
+  (ctui-files does: a folder under the pointer gets a copy). A program
+  that offers drags gets the gesture -- the left button held and moved
+  8 pixels -- and its drag goes out to other apps (ctui-files' files to
+  a browser, a file manager, another pane). Through ctui-host, so only
+  in a window (`-w`) or as a zone, not inside another terminal.
 
 ## What it supports
 
@@ -207,6 +214,12 @@ libghostty-vt gives xterm's sequences and the modern ones:
 The history keeps 10 000 lines. `TERM` is `xterm-256color`, and
 `TERM_PROGRAM` is `ctui-term`.
 
+- drag and drop, kitty's OSC 72 (its dnd-protocol): drops in -- the
+  drag's moves, the drop, the data in base64 chunks --, drags out --
+  the gesture, types, data sent ahead or asked for as it's wanted, the
+  drag's events --, `t=q` and the `i` key. Local only: a machine id is
+  taken and ignored, remote files' requests refused; a drag's picture
+  isn't shown yet (the compositor's pointer only)
 - a program setting the clipboard: OSC 52, iTerm2's OSC 1337 Copy,
   kitty's OSC 5522 (the standard clipboard; text also under the names
   X11 apps ask for). Reading it (OSC 52 `?`) is refused

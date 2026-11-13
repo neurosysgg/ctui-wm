@@ -31,6 +31,9 @@ typedef struct {
   void (*title)(void *ctx, const char *title);
   void *ctx;
   int (*clip)(void *ctx, const CTUI_WM_TERM_VT_CLIP *items, int n);
+  /* kitty's OSC 72 (drag and drop): a code's body, taken out of the
+   * stream before the emulation (osc72.h); NULL: dropped */
+  void (*dnd)(void *ctx, const char *body, size_t n);
 } CTUI_WM_TERM_VT_HOOKS;
 
 /* a rows x cols terminal keeping scrollback lines of history; pal the
