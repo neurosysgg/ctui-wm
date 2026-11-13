@@ -4,7 +4,8 @@
  *      surfaces table (apps/host/hostctl.c) on a fake backend: the input
  *      split at NULs, each a message; one of an odd length carries an fd
  *      (a pipe's end), which must be passed on or closed. Then the
- *      settings' layer values.
+ *      settings' layer values, and their lines (a handoff's) parsing back
+ *      to the same settings.
  *   1  a zone's link messages (ctui's src/link/) into the host's end:
  *      the input as [u16 length][bytes] messages written into a
  *      socketpair, an image call's carrying a memfd of the bytes after it
@@ -73,8 +74,58 @@ static void fake_close(void *ctx, void *surf) {
   g_open--;
 }
 
+static int fake_attach(void *ctx, void *surf, const CTUI_WM_HOSTSET *s) {
+  return fake_set(ctx, surf, s);
+}
+
+static void fake_park(void *ctx, void *surf) {
+  (void)ctx;
+  FUZZ_CHECK(fcntl(((FAKE_SURF *)surf)->fd, F_GETFD) != -1,
+             "park: a surface still open");
+}
+
+static void fake_exec(void *ctx) { (void)ctx; }
+
+/* the settings two surfaces have the same, field by field (a set that
+ * shortened a string leaves bytes past its NUL) */
+static int same_set(const CTUI_WM_HOSTSET *a, const CTUI_WM_HOSTSET *b) {
+  return !strcmp(a->output, b->output) && !strcmp(a->ns, b->ns) &&
+         a->layer == b->layer && a->edge == b->edge && a->focus == b->focus &&
+         a->lines == b->lines && a->columns == b->columns &&
+         a->lines_cells == b->lines_cells &&
+         a->columns_cells == b->columns_cells &&
+         !memcmp(a->margin, b->margin, sizeof a->margin) &&
+         a->override_excl == b->override_excl && a->excl == b->excl &&
+         !memcmp(a->pad, b->pad, sizeof a->pad) && a->alpha == b->alpha &&
+         a->window == b->window && !strcmp(a->title, b->title) &&
+         !strcmp(a->app_id, b->app_id);
+}
+
+/* a surface's settings as lines parse back to the same (a handoff's) */
+static void round_trip(const CTUI_WM_HOSTSET *s) {
+  char lines[CTUI_WM_HOSTMSG_MAX], msg[CTUI_WM_HOSTMSG_MAX + 200], err[160];
+  int n = ctui_wm_hostset_lines(s, lines, sizeof lines);
+  FUZZ_CHECK(n >= 0, "a surface's settings write as lines");
+  int m = snprintf(msg, sizeof msg, "%s\n%s",
+                   s->window ? "window app/x" : "surface x", lines);
+  CTUI_WM_HOSTSET t;
+  ctui_wm_hostset_init(&t);
+  CTUI_WM_HOSTMSG_OP op;
+  char name[CTUI_WM_HOSTMSG_NAME];
+  FUZZ_CHECK(m > 0 && (size_t)m < sizeof msg &&
+                 ctui_wm_hostmsg_parse(msg, (size_t)m, &op, name, &t, err,
+                                       sizeof err) == 0 &&
+                 same_set(&t, s),
+             "its lines parse back to the same settings");
+}
+
 static void control(const uint8_t *data, size_t size) {
-  static const CTUI_WM_HOSTCTL_OPS ops = {fake_make, fake_set, fake_close};
+  static const CTUI_WM_HOSTCTL_OPS ops = {.make = fake_make,
+                                          .set = fake_set,
+                                          .close = fake_close,
+                                          .attach = fake_attach,
+                                          .park = fake_park,
+                                          .exec = fake_exec};
   CTUI_WM_HOSTCTL *c = ctui_wm_hostctl_new(&ops, NULL);
   g_open = 0;
   size_t at = 0;
@@ -101,6 +152,12 @@ static void control(const uint8_t *data, size_t size) {
     ctui_wm_hostset_layer(&((FAKE_SURF *)surfs[i])->set, 9, 18, 120, &l);
     FUZZ_CHECK(l.anchor && l.anchor < 16 && l.exclusive >= -1,
                "a surface's layer: anchored, a sane exclusive zone");
+  }
+  const char *name;
+  const CTUI_WM_HOSTSET *set;
+  void *surf;
+  for (int i = 0; ctui_wm_hostctl_entry(c, i, &name, &set, &surf) == 0; i++) {
+    round_trip(set);
   }
   ctui_wm_hostctl_free(c);
   FUZZ_CHECK(g_open == 0, "every surface closed with the table");

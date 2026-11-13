@@ -294,11 +294,9 @@ void ctui_wm_super_remember_outputs(SUPER *sv, const CTUI_WM_OUTPUT *outs,
   }
 }
 
-/* kitty's: a ctui-term zone's surface goes with its output (ctui-host
- * closes it), so it stops as a widget zone does */
-static int is_terminal(const CTUI_WM_ZONE *z) {
-  return ctui_wm_zone_kitty_terminal(z);
-}
+/* a terminal zone: kitty's, or ctui-term's (ctui-host keeps its link
+ * without a surface while it's parked, notes/terminal.md "Parking") */
+static int is_terminal(const CTUI_WM_ZONE *z) { return z->terminal; }
 
 /* resolves every zone of every configured screen that's actually
  * connected; screens with an explicit "size" skip the compositor query. A

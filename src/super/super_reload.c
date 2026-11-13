@@ -289,6 +289,46 @@ static void sigs_free(char **sigs, int n) {
   free(sigs);
 }
 
+enum { PARK_PARK = 1, PARK_ATTACH };
+
+/* ctui-host told a ctui zone's monitor went (its link kept without a
+ * surface) or came back (its surface made again, at its settings now) */
+static void park(SUPER *sv, const CHILD *c, int what) {
+  const HOST *h = &sv->hosts[c->host];
+  char msg[CTUI_WM_HOSTMSG_MAX];
+  int len = what == PARK_ATTACH
+                ? ctui_wm_super_ctui_zone_msg(sv, c, "attach", msg, sizeof msg)
+                : snprintf(msg, sizeof msg, "park %s/%s\n", c->screen, c->zone);
+  int ok = len > 0 && (size_t)len < sizeof msg &&
+           ctui_wm_super_host_send(h, msg, (size_t)len, -1) == 0;
+  ctui_logf(ok ? E_INF : E_WRN, "[CTUI_WM:SUPER] - %s/%s %s%s\n", c->screen,
+            c->zone, what == PARK_ATTACH ? "attached again" : "parked",
+            ok ? "" : ": ctui-host didn't take it");
+}
+
+/* a running ctui-host whose binary isn't the one installed now (a new
+ * build): told to re-exec, keeping its surfaces (notes/terminal.md
+ * "ctui-host re-exec") */
+static void host_update(SUPER *sv, const HOST *h) {
+  if (!h->ctui || h->pid <= 0) {
+    return;
+  }
+  ARGV a;
+  ctui_wm_super_build_host_argv(sv, h, &a);
+  char proc[64];
+  snprintf(proc, sizeof proc, "/proc/%d/exe", (int)h->pid);
+  struct stat now, running;
+  if (a.overflow || stat(a.argv[0], &now) != 0 || stat(proc, &running) != 0 ||
+      (now.st_dev == running.st_dev && now.st_ino == running.st_ino)) {
+    return;
+  }
+  static const char msg[] = "exec host\n";
+  int ok = ctui_wm_super_host_send(h, msg, sizeof msg - 1, -1) == 0;
+  ctui_logf(ok ? E_INF : E_WRN,
+            "[CTUI_WM:SUPER] - ctui-host (pid %d) is an older build: %s\n",
+            (int)h->pid, ok ? "re-exec asked" : "it didn't take the message");
+}
+
 void ctui_wm_super_reload(SUPER *sv) {
   char err[512];
   CTUI_WM_CONFIG *cfg = ctui_wm_super_layout_config(sv, err, sizeof err);
@@ -325,13 +365,21 @@ void ctui_wm_super_reload(SUPER *sv) {
       plan_sigs(sv, sv->children, sv->child_count, sv->hosts, sv->cfg->look);
   char **new_sigs = plan_sigs(sv, next, n, hosts, cfg->look);
   int kept = 0;
+  /* a ctui zone parked (its monitor gone) or back: what ctui-host is told
+   * once the hosts run (PARK_*) */
+  int *parking = calloc((size_t)(n > 0 ? n : 1), sizeof(*parking));
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < sv->child_count; j++) {
       CHILD *old = &sv->children[j];
-      /* a parked zone lost its surface: it restarts once its screen is
-       * back */
+      /* a parked kitty zone lost its surface: it restarts once its screen
+       * is back; ctui-host kept a ctui zone's link, its surface made
+       * again */
+      int ctui = old->host >= 0 && sv->hosts[old->host].ctui;
       if (old->pid > 0 && strcmp(old_sigs[j], new_sigs[i]) == 0 &&
-          !(old->parked && !next[i].parked)) {
+          !(old->parked && !next[i].parked && !ctui)) {
+        if (ctui && old->parked != next[i].parked) {
+          parking[i] = next[i].parked ? PARK_PARK : PARK_ATTACH;
+        }
         next[i].pid = old->pid;
         next[i].pidfd = old->pidfd;
         next[i].started_ms = old->started_ms;
@@ -353,7 +401,18 @@ void ctui_wm_super_reload(SUPER *sv) {
       char *old_geo = old->pid > 0 ? ctui_wm_super_geo_free(old_sigs[j]) : NULL;
       int same = old_geo && strcmp(old_geo, geo) == 0;
       free(old_geo);
-      if (same && !old->parked && !next[i].parked) {
+      int ctui = old->host >= 0 && sv->hosts[old->host].ctui;
+      /* a parked ctui zone back at another size: its surface made at it */
+      if (same && ctui && old->parked && !next[i].parked) {
+        next[i].pid = old->pid;
+        next[i].pidfd = old->pidfd;
+        next[i].started_ms = old->started_ms;
+        next[i].crashes = old->crashes;
+        old->pid = 0;
+        old->pidfd = -1;
+        parking[i] = PARK_ATTACH;
+        move_count++;
+      } else if (same && !old->parked && !next[i].parked) {
         next[i].pid = old->pid;
         next[i].pidfd = old->pidfd;
         next[i].started_ms = old->started_ms;
@@ -386,13 +445,19 @@ void ctui_wm_super_reload(SUPER *sv) {
     }
   }
   for (int i = 0; i < n; i++) {
-    if (moved[i]) {
+    if (parking[i]) {
+      park(sv, &next[i], parking[i]);
+    } else if (moved[i]) {
       move_zone(sv, &next[i]);
     } else if (!next[i].pid && !next[i].parked) {
       ctui_wm_super_spawn(sv, &next[i]);
     }
   }
   free(moved);
+  free(parking);
+  for (int i = 0; i < nh; i++) {
+    host_update(sv, &hosts[i]);
+  }
   ctui_wm_super_layout_broadcast(sv);
 }
 

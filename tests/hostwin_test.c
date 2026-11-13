@@ -84,7 +84,7 @@ static void test_message(void) {
 /* --- hostctl with a recording backend --- */
 
 typedef struct {
-  int made, set, closed, window;
+  int made, set, closed, window, attached, parked, execs;
   char title[256];
 } REC;
 
@@ -112,7 +112,27 @@ static void rec_close(void *ctx, void *surf) {
   ((REC *)ctx)->closed++;
 }
 
-static const CTUI_WM_HOSTCTL_OPS REC_OPS = {rec_make, rec_set, rec_close};
+static int rec_attach(void *ctx, void *surf, const CTUI_WM_HOSTSET *s) {
+  (void)surf;
+  REC *r = ctx;
+  r->attached++;
+  snprintf(r->title, sizeof r->title, "%s", s->output);
+  return strcmp(s->output, "GONE") == 0 ? -1 : 0;
+}
+
+static void rec_park(void *ctx, void *surf) {
+  (void)surf;
+  ((REC *)ctx)->parked++;
+}
+
+static void rec_exec(void *ctx) { ((REC *)ctx)->execs++; }
+
+static const CTUI_WM_HOSTCTL_OPS REC_OPS = {.make = rec_make,
+                                            .set = rec_set,
+                                            .close = rec_close,
+                                            .attach = rec_attach,
+                                            .park = rec_park,
+                                            .exec = rec_exec};
 
 static int any_fd(void) {
   int sp[2];
@@ -145,6 +165,45 @@ static void test_hostctl(void) {
                    "a surface by the window's name: refused, the window kept");
   ctui_wm_hostctl_free(c);
   CTUI_TEST_ASSERT(r.closed == 1, "freed: the window closed");
+
+  /* a monitor gone and back, a re-exec, a handoff's surface */
+  r = (REC){0};
+  c = ctui_wm_hostctl_new(&REC_OPS, &r);
+  const char *mk = "surface DP-1/main\noutput-name=DP-1\nlayer=bottom";
+  ctui_wm_hostctl_msg(c, mk, strlen(mk), any_fd());
+  const char *park = "park DP-1/main";
+  const char *back = "attach DP-1/main\noutput-name=DP-1";
+  CTUI_TEST_ASSERT(ctui_wm_hostctl_msg(c, park, strlen(park), -1) == 0 &&
+                       r.parked == 1 && ctui_wm_hostctl_count(c) == 1,
+                   "park: the backend's, the surface kept in the table");
+  CTUI_TEST_ASSERT(ctui_wm_hostctl_msg(c, back, strlen(back), -1) == 0 &&
+                       r.attached == 1 && strcmp(r.title, "DP-1") == 0,
+                   "attach: made again at its settings");
+  const char *nope = "park DP-9/none";
+  CTUI_TEST_ASSERT(ctui_wm_hostctl_msg(c, nope, strlen(nope), -1) == -1 &&
+                       r.parked == 1,
+                   "park of a surface it hasn't: refused");
+  const char *bad = "attach DP-1/main\noutput-name=GONE";
+  CTUI_TEST_ASSERT(ctui_wm_hostctl_msg(c, bad, strlen(bad), -1) == -1 &&
+                       r.closed == 1 && ctui_wm_hostctl_count(c) == 0,
+                   "an attach that fails: the surface closed");
+  const char *ex = "exec host";
+  CTUI_TEST_ASSERT(ctui_wm_hostctl_msg(c, ex, strlen(ex), any_fd()) == 0 &&
+                       r.execs == 1,
+                   "exec: the backend's (an fd with it closed)");
+  CTUI_WM_HOSTSET hs;
+  ctui_wm_hostset_init(&hs);
+  snprintf(hs.output, sizeof hs.output, "HDMI-A-1");
+  const char *nm;
+  const CTUI_WM_HOSTSET *got;
+  void *surf = NULL;
+  CTUI_TEST_ASSERT(ctui_wm_hostctl_adopt(c, "HDMI-A-1/bar", &hs, &r) == 0 &&
+                       ctui_wm_hostctl_entry(c, 0, &nm, &got, &surf) == 0 &&
+                       strcmp(nm, "HDMI-A-1/bar") == 0 &&
+                       strcmp(got->output, "HDMI-A-1") == 0 && surf == &r &&
+                       ctui_wm_hostctl_entry(c, 1, &nm, &got, &surf) == -1,
+                   "a handoff's surface adopted: its name, settings, handle");
+  ctui_wm_hostctl_free(c);
 }
 
 /* --- the app's end against a fake host --- */

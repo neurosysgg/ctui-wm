@@ -210,9 +210,10 @@ static const char *const KITTY_UNSET[] = {
  * of a socketpair, the zone process ours with the other as its fd 3,
  * watched by pidfd like a shared kitty's (so a re-exec hands it over the
  * same way) */
-static void ctui_zone_spawn(SUPER *sv, CHILD *c, const char *logdir) {
-  HOST *h = &sv->hosts[c->host];
-  ARGV set, a;
+int ctui_wm_super_ctui_zone_msg(const SUPER *sv, const CHILD *c, const char *op,
+                                char *msg, size_t cap) {
+  (void)sv;
+  ARGV set;
   ctui_wm_super_panel_settings(c, &set);
   char ns[CTUI_WM_ZONE_NAMESPACE_CAP];
   ctui_wm_super_arg(&set, "namespace=%s",
@@ -226,12 +227,21 @@ static void ctui_zone_spawn(SUPER *sv, CHILD *c, const char *logdir) {
     }
     ctui_wm_super_arg(&set, "padding=%d,%d,%d,%d", px[0], px[1], px[2], px[3]);
   }
+  char name[CTUI_WM_HOSTMSG_NAME];
+  snprintf(name, sizeof name, "%s/%s", c->screen, c->zone);
+  int len = ctui_wm_hostmsg_build(msg, cap, op, name,
+                                  (const char *const *)set.argv, set.argc);
+  return set.overflow ? -1 : len;
+}
+
+static void ctui_zone_spawn(SUPER *sv, CHILD *c, const char *logdir) {
+  HOST *h = &sv->hosts[c->host];
+  ARGV a;
   ctui_wm_super_build_argv(sv, c, &a);
   char name[CTUI_WM_HOSTMSG_NAME], msg[CTUI_WM_HOSTMSG_MAX];
   snprintf(name, sizeof name, "%s/%s", c->screen, c->zone);
-  int len = ctui_wm_hostmsg_build(msg, sizeof msg, "surface", name,
-                                  (const char *const *)set.argv, set.argc);
-  if (set.overflow || a.overflow || len < 0) {
+  int len = ctui_wm_super_ctui_zone_msg(sv, c, "surface", msg, sizeof msg);
+  if (a.overflow || len < 0) {
     ctui_logf(E_ERR,
               "[CTUI_WM:SUPER] - %s: its settings don't fit; leaving it "
               "down\n",

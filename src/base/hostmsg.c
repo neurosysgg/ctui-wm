@@ -182,15 +182,17 @@ int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
     *next++ = '\0';
   }
   char *sp = strchr(line, ' ');
-  static const char *const ops[] = {"surface", "set", "close", "window"};
+  static const char *const ops[] = {"surface", "set",  "close", "window",
+                                    "attach",  "park", "exec"};
   int o = -1;
   if (sp) {
     *sp = '\0';
-    o = word_of(line, ops, 4);
+    o = word_of(line, ops, (int)(sizeof ops / sizeof *ops));
   }
   if (o < 0 || !sp[1] || strchr(sp + 1, ' ') ||
       copy_to(name, CTUI_WM_HOSTMSG_NAME, sp + 1) != 0) {
-    snprintf(err, cap, "not \"surface|set|close|window NAME\"");
+    snprintf(err, cap,
+             "not \"surface|set|close|window|attach|park|exec NAME\"");
     return -1;
   }
   /* an app's window never takes a zone's surface's name, nor the other
@@ -226,6 +228,54 @@ int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
   *op = (CTUI_WM_HOSTMSG_OP)o;
   *s = t;
   return 0;
+}
+
+int ctui_wm_hostset_lines(const CTUI_WM_HOSTSET *s, char *out, size_t cap) {
+  static const char *const layers[] = {"background", "bottom", "top",
+                                       "overlay"};
+  static const char *const edges[] = {"none", "top", "bottom", "left", "right"};
+  static const char *const focus[] = {"not-allowed", "exclusive", "on-demand"};
+  static const char *const margins[] = {"margin-top", "margin-right",
+                                        "margin-bottom", "margin-left"};
+  if (s->layer < 0 || s->layer > 3 || s->edge < 0 || s->edge > 4 ||
+      s->focus < 0 || s->focus > 2) {
+    return -1;
+  }
+  /* the opacity as the 3 decimals that parse back to the same 0 .. 255 */
+  int milli = (s->alpha * 1000 + 127) / 255;
+  int n = snprintf(out, cap,
+                   "layer=%s\nedge=%s\nfocus-policy=%s\n"
+                   "override-exclusive-zone=%s\nexclusive-zone=%d\n"
+                   "padding=%d,%d,%d,%d\nopacity=%d.%03d\n",
+                   layers[s->layer], edges[s->edge], focus[s->focus],
+                   s->override_excl ? "yes" : "no", s->excl, s->pad[0],
+                   s->pad[1], s->pad[2], s->pad[3], milli / 1000, milli % 1000);
+  for (int i = 0; i < 4 && n >= 0 && (size_t)n < cap; i++) {
+    n +=
+        snprintf(out + n, cap - (size_t)n, "%s=%d\n", margins[i], s->margin[i]);
+  }
+  if (n >= 0 && (size_t)n < cap && s->lines) {
+    n += snprintf(out + n, cap - (size_t)n, "lines=%d%s\n", s->lines,
+                  s->lines_cells ? "" : "px");
+  }
+  if (n >= 0 && (size_t)n < cap && s->columns) {
+    n += snprintf(out + n, cap - (size_t)n, "columns=%d%s\n", s->columns,
+                  s->columns_cells ? "" : "px");
+  }
+  const char *const texts[][2] = {{"output-name", s->output},
+                                  {"namespace", s->ns},
+                                  {"title", s->title},
+                                  {"app-id", s->app_id}};
+  for (int i = 0; i < 4 && n >= 0 && (size_t)n < cap; i++) {
+    if (texts[i][1][0]) {
+      if (strchr(texts[i][1], '\n')) {
+        return -1;
+      }
+      n += snprintf(out + n, cap - (size_t)n, "%s=%s\n", texts[i][0],
+                    texts[i][1]);
+    }
+  }
+  return n >= 0 && (size_t)n < cap ? n : -1;
 }
 
 /* n cells of cell device px at scale120, in logical px (rounded up) */

@@ -588,6 +588,11 @@ void ctui_wm_super_remember_outputs(SUPER *sv, const CTUI_WM_OUTPUT *outs,
 void ctui_wm_super_backoff(const char *what, long started_ms, int *crashes,
                            long *respawn_at_ms);
 void ctui_wm_super_host_spawn(SUPER *sv, HOST *h);
+/* a "renderer": "ctui" zone's message for ctui-host: op ("surface",
+ * "attach") with its name and every setting, into msg (cap bytes): its
+ * length, or -1 when they don't fit */
+int ctui_wm_super_ctui_zone_msg(const SUPER *sv, const CHILD *c, const char *op,
+                                char *msg, size_t cap);
 /* one control message to ctui-host h (base/hostmsg.h), fd with it (-1:
  * none), over a connection of its own: 0, or -1 */
 int ctui_wm_super_host_send(const HOST *h, const char *msg, size_t n, int fd);

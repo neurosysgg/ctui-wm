@@ -78,7 +78,9 @@ widget writes), host (ctui-host: the supervisor's control messages
 through its surfaces table, fds passed or closed; a zone's link messages
 into the host's end of ctui's src/link/, image calls with memfds),
 termctl (ctui-term's control verbs, a line at a time against a mux of
-tabs, groups and splits: the model checked after each).
+tabs, groups and splits: the model checked after each), osc22 (ctui-term's
+filter of kitty's pointer-shape operators into bare names: whole and in
+pieces the same, none left).
 """
 import argparse
 import concurrent.futures
@@ -515,6 +517,10 @@ def seeds(name):
                 b"\x00" + odd(b"window app/7.1\ntitle=Top\napp-id=ctui-top\n"
                               b"columns=800px\nlines=600px") +
                 b"\0set app/7.1\ntitle=Top 2\0surface app/7.1\0close app/7.1",
+                # a monitor gone and back (park, attach), a re-exec asked
+                b"\x00" + odd(ctl) + b"\0park T-1/bar\0set T-1/bar\nopacity=0.5"
+                b"\0attach T-1/bar\noutput-name=T-1\nlayer=top\nedge=top\n"
+                b"lines=30px\0park T-1/none\0exec host\0attach T-1/none",
                 b"\x01" + hello + default + frame + whole,
                 b"\x01" + hello + cluster + display + bytes(16),
                 b"\x01" + hello + rgba + place + bytes(16)]
@@ -810,6 +816,10 @@ def seeds(name):
                         0xd0, 6, 7, 4, 0x53, 2, 8, 5, 0xc1, 7, 9, 6]) +
                  b"<div><p><a href=x>a</a><b>b</b></p><ul><li>1<li>2</ul>"
                  b"</div>"])
+    if name == "osc22":
+        return [bytes([3]) + b"ab\x1b]22;=grab\x1b\\cd\x1b]22;>grabbing,grab\x07",
+                bytes([0]) + b"\x1b]22;<\x1b\\\x1b]2;=title\x07\x1b]22;pointer\x1b\\",
+                bytes([8]) + b"\x1b]22;=,a,b\x1b\x1b]22;\x1b]22;=x"]
     if name == "termctl":
         return [b"ls\nnew-tab\nlayout quad\npane 3\nmove-pane top\n"
                 b"focus right\nrename  a b \n",

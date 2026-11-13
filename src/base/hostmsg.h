@@ -16,6 +16,14 @@
  *   set      NAME's settings changed (a move, a focus flip): only the
  *            lines given, on top of what it has
  *   close    NAME's surface gone (its zone stopped)
+ *   attach   NAME's surface made again at these settings (all of them, as
+ *            surface's) for the link it kept: a parked zone's monitor
+ *            back (notes/terminal.md "Parking")
+ *   park     NAME keeps its link without a surface until an attach: its
+ *            monitor's gone (the compositor closed the surface; the host
+ *            waits a few seconds for this before closing the link)
+ *   exec     the host re-execs its own binary (a new build installed),
+ *            keeping the links and sockets: NAME is ignored ("host")
  *   window   an app's window (notes/kittyless.md z8): an xdg toplevel
  *            for NAME, drawn as a surface's is, its link's socket passed
  *            as surface's; sent by the app itself (app/hostwin.h), NAME
@@ -43,6 +51,9 @@ typedef enum {
   CTUI_WM_HOSTMSG_SET,
   CTUI_WM_HOSTMSG_CLOSE,
   CTUI_WM_HOSTMSG_WINDOW,
+  CTUI_WM_HOSTMSG_ATTACH,
+  CTUI_WM_HOSTMSG_PARK,
+  CTUI_WM_HOSTMSG_EXEC,
 } CTUI_WM_HOSTMSG_OP;
 
 /* a window's names start with this; a surface's never do */
@@ -83,6 +94,12 @@ void ctui_wm_hostset_init(CTUI_WM_HOSTSET *s);
 int ctui_wm_hostmsg_parse(const char *msg, size_t n, CTUI_WM_HOSTMSG_OP *op,
                           char name[CTUI_WM_HOSTMSG_NAME], CTUI_WM_HOSTSET *s,
                           char *err, size_t cap);
+
+/* s as settings lines ("key=value\n" each) that parse back to s -- the
+ * whole of it, for a host handing its surfaces to its next binary -- into
+ * out (cap bytes, NUL-terminated): its length, or -1 (out too small, a
+ * value out of range) */
+int ctui_wm_hostset_lines(const CTUI_WM_HOSTSET *s, char *out, size_t cap);
 
 /* where s puts the surface, as kitty asks for it: on the background
  * layer anchored to every edge and stretched between its margins; an

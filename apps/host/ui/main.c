@@ -24,12 +24,15 @@
 #include "hostctl.h"
 
 #include "link/link.h"
+#include "link/wire.h" /* CTUI_LINK_VERSION: a handoff's links' format */
 #include "raster.h"
 #include "vk/present.h"
 #include "wl/layer.h"
+#include "json/buf.h"
 
 #include "ctui.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
@@ -80,11 +83,19 @@ typedef struct {
   /* its app's own settings ("lines=12\n..."; a popup fitting itself, as
    * it would `kitten @ resize-os-window`), applied after the round */
   char *app_set;
+  /* no surface for now (win and wl NULL), the link kept: parked by the
+   * supervisor (its monitor gone) until an attach, else closed at
+   * gone_ns -- the compositor closed it and the supervisor hasn't said */
+  int parked;
+  uint64_t gone_ns;
 } SURF;
 
 /* the longest a new surface waits for its app's first frame before it
  * shows what it has (a zone stuck starting still shows) */
 #define FIRST_WAIT_NS 100000000u
+/* how long a surface the compositor closed keeps its link for the
+ * supervisor's park (its monitor unplugged), else it closes */
+#define GONE_WAIT_NS 4000000000u
 
 static uint64_t now_ns(void);
 
@@ -95,6 +106,8 @@ typedef struct {
 } FONT;
 
 struct HOST {
+  const char *path; /* the control socket's */
+  int verbose;
   int ep;
   CTUI_WL_DPY *dpy;
   CTUI_VK_GPU *gpu;
@@ -273,15 +286,23 @@ static int surf_grid(SURF *sf, int rows, int cols) {
   return ctui_link_host_grid(sf->link, rows, cols, (int)gw, (int)gh);
 }
 
+/* the Wayland surface and its painter gone, the link kept */
+static void surf_unmake(SURF *sf) {
+  ctui_vk_win_free(sf->win);
+  if (sf->wl) {
+    ctui_wl_close(sf->wl);
+  }
+  sf->win = NULL;
+  sf->wl = NULL;
+  sf->drawn = 0;
+}
+
 static void surf_free(SURF *sf) {
   if (sf->link) {
     watch_del(sf->host, &sf->watch);
     ctui_link_host_free(sf->link);
   }
-  ctui_vk_win_free(sf->win);
-  if (sf->wl) {
-    ctui_wl_close(sf->wl);
-  }
+  surf_unmake(sf);
   free(sf->app_set);
   free(sf);
 }
@@ -348,6 +369,81 @@ static int surf_frame(void *ctx, const CTUI_SCREEN *s) {
 
 static const CTUI_SCREEN_SINK SURF_SINK = {surf_frame};
 
+/* sf's Wayland surface and painter at s, its grid's size into rows x
+ * cols: 0, or -1 with why in err */
+static int surf_surface(SURF *sf, const CTUI_WM_HOSTSET *s, int *rows,
+                        int *cols, char *err, size_t cap) {
+  HOST *h = sf->host;
+  snprintf(sf->output, sizeof sf->output, "%s", s->output);
+  snprintf(sf->ns, sizeof sf->ns, "%s", s->ns);
+  memset(sf->pad, 0, sizeof sf->pad);
+  CTUI_WL_LAYER l;
+  layer_of(h, s, &l);
+  sf->window = s->window;
+  if (s->window) {
+    /* its size as a free panel's would be (px, or cells of the last cell
+     * learned and the padding), 1024 x 640 when not said */
+    snprintf(sf->title, sizeof sf->title, "%s", s->title);
+    sf->wl =
+        ctui_wl_window(h->dpy, s->title[0] ? s->title : sf->name,
+                       s->app_id[0] ? s->app_id : "ctui-wm",
+                       l.w > 0 ? l.w : 1024, l.h > 0 ? l.h : 640, err, cap);
+  } else {
+    sf->wl = ctui_wl_layer(h->dpy, &l, err, cap);
+  }
+  if (sf->wl) {
+    ctui_wl_set_user(sf->wl, sf);
+    sf->win = ctui_vk_win_new(h->gpu, sf->wl, rows, cols, err, cap);
+  }
+  if (!sf->win) {
+    surf_unmake(sf);
+    return -1;
+  }
+  CTUI_VK *vk = ctui_vk_win_vk(sf->win);
+  ctui_vk_set_glyph_fn(vk, provide, h);
+  faces_set(h, vk);
+  if (h->has_pal) {
+    ctui_vk_set_palette(vk, h->pal);
+    /* the default cell's, as in a kitty, until the zone says its own */
+    ctui_vk_set_default(vk, h->pal[CTUI_WM_KITTY_FG], h->pal[CTUI_WM_KITTY_BG]);
+  }
+  ctui_vk_set_opacity(vk, (unsigned)s->alpha);
+  if (surf_pad(sf, s, rows, cols) != 0) {
+    snprintf(err, cap, "no painter at its padding");
+    surf_unmake(sf);
+    return -1;
+  }
+  if (cell_learn(h, sf) && !s->window && (s->columns_cells || s->lines_cells)) {
+    /* asked at a guessed cell: again at the real one */
+    layer_of(h, s, &l);
+    ctui_wl_layer_set(sf->wl, &l);
+  }
+  sf->made_ns = now_ns();
+  return 0;
+}
+
+/* where the link's calls go: the painter while sf has one, else only its
+ * app's own messages (frames acked into nothing, images dropped: its app
+ * sends them again at the attach) */
+static void surf_sinks(SURF *sf, CTUI_LINK_HOST_SINKS *k) {
+  *k = (CTUI_LINK_HOST_SINKS){.app = surf_app, .ctx = sf};
+  if (sf->win) {
+    CTUI_VK *vk = ctui_vk_win_vk(sf->win);
+    k->screen = &SURF_SINK;
+    k->screen_ctx = sf;
+    k->gfx = ctui_vk_gfx_sink();
+    k->gfx_ctx = vk;
+    k->set_default = set_default;
+    k->pointer = surf_pointer;
+  }
+}
+
+static void surf_watch(SURF *sf) {
+  sf->watch =
+      (WATCH){.kind = W_LINK, .fd = ctui_link_host_fd(sf->link), .p = sf};
+  watch_add(sf->host, &sf->watch);
+}
+
 static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
                        int fd) {
   HOST *h = ctx;
@@ -357,63 +453,12 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
     return NULL;
   }
   sf->host = h;
-  sf->made_ns = now_ns();
   snprintf(sf->name, sizeof sf->name, "%s", name);
-  snprintf(sf->output, sizeof sf->output, "%s", s->output);
-  snprintf(sf->ns, sizeof sf->ns, "%s", s->ns);
   char err[256] = "";
-  CTUI_WL_LAYER l;
-  layer_of(h, s, &l);
   int rows = 0, cols = 0;
-  sf->window = s->window;
-  if (s->window) {
-    /* its size as a free panel's would be (px, or cells of the last cell
-     * learned and the padding), 1024 x 640 when not said */
-    snprintf(sf->title, sizeof sf->title, "%s", s->title);
-    sf->wl = ctui_wl_window(h->dpy, s->title[0] ? s->title : name,
-                            s->app_id[0] ? s->app_id : "ctui-wm",
-                            l.w > 0 ? l.w : 1024, l.h > 0 ? l.h : 640, err,
-                            sizeof err);
-  } else {
-    sf->wl = ctui_wl_layer(h->dpy, &l, err, sizeof err);
-  }
-  if (sf->wl) {
-    ctui_wl_set_user(sf->wl, sf);
-    sf->win = ctui_vk_win_new(h->gpu, sf->wl, &rows, &cols, err, sizeof err);
-  }
-  CTUI_LINK_HOST_SINKS sinks = {0};
-  if (sf->win) {
-    CTUI_VK *vk = ctui_vk_win_vk(sf->win);
-    ctui_vk_set_glyph_fn(vk, provide, h);
-    faces_set(h, vk);
-    if (h->has_pal) {
-      ctui_vk_set_palette(vk, h->pal);
-      /* the default cell's, as in a kitty, until the zone says its own */
-      ctui_vk_set_default(vk, h->pal[CTUI_WM_KITTY_FG],
-                          h->pal[CTUI_WM_KITTY_BG]);
-    }
-    ctui_vk_set_opacity(vk, (unsigned)s->alpha);
-    if (surf_pad(sf, s, &rows, &cols) != 0) {
-      snprintf(err, sizeof err, "no painter at its padding");
-      ctui_vk_win_free(sf->win);
-      sf->win = NULL;
-    } else if (cell_learn(h, sf) && !s->window &&
-               (s->columns_cells || s->lines_cells)) {
-      /* asked at a guessed cell: again at the real one */
-      layer_of(h, s, &l);
-      ctui_wl_layer_set(sf->wl, &l);
-    }
-  }
-  if (sf->win) {
-    CTUI_VK *vk = ctui_vk_win_vk(sf->win);
-    sinks = (CTUI_LINK_HOST_SINKS){.screen = &SURF_SINK,
-                                   .screen_ctx = sf,
-                                   .gfx = ctui_vk_gfx_sink(),
-                                   .gfx_ctx = vk,
-                                   .set_default = set_default,
-                                   .app = surf_app,
-                                   .pointer = surf_pointer,
-                                   .ctx = sf};
+  if (surf_surface(sf, s, &rows, &cols, err, sizeof err) == 0) {
+    CTUI_LINK_HOST_SINKS sinks;
+    surf_sinks(sf, &sinks);
     sf->link = ctui_link_host_new(fd, &sinks);
     fd = -1;
   }
@@ -426,18 +471,57 @@ static void *surf_make(void *ctx, const char *name, const CTUI_WM_HOSTSET *s,
     surf_free(sf);
     return NULL;
   }
-  sf->watch =
-      (WATCH){.kind = W_LINK, .fd = ctui_link_host_fd(sf->link), .p = sf};
-  watch_add(h, &sf->watch);
+  surf_watch(sf);
   ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: a %s on %s, %dx%d cells @ tick %d\n",
             name, s->window ? "window" : "surface",
             s->output[0] ? s->output : "?", cols, rows, ctui_tick_advance());
   return sf;
 }
 
+/* no surface for now, the link kept (its frames into nothing) */
+static void surf_detach(SURF *sf) {
+  if (!sf->win) {
+    return;
+  }
+  surf_unmake(sf);
+  CTUI_LINK_HOST_SINKS sinks;
+  surf_sinks(sf, &sinks);
+  ctui_link_host_set_sinks(sf->link, &sinks);
+  ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: no surface for now @ tick %d\n",
+            sf->name, ctui_tick_advance());
+}
+
+/* the surface made again at s for the link kept: the app told to send it
+ * all again, a grid at the new size. 0, or -1 (the surface closes) */
+static int surf_attach(SURF *sf, const CTUI_WM_HOSTSET *s) {
+  char err[256] = "";
+  int rows = 0, cols = 0;
+  if (surf_surface(sf, s, &rows, &cols, err, sizeof err) != 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:HOST] - %s: no surface again: %s\n", sf->name,
+              err);
+    return -1;
+  }
+  CTUI_LINK_HOST_SINKS sinks;
+  surf_sinks(sf, &sinks);
+  ctui_link_host_set_sinks(sf->link, &sinks);
+  sf->parked = 0;
+  sf->gone_ns = 0;
+  if (ctui_link_host_reset(sf->link) != 0 || surf_grid(sf, rows, cols) != 0) {
+    return -1;
+  }
+  ctui_logf(E_INF,
+            "[CTUI_WM:HOST] - %s: its %s again on %s, %dx%d cells @ tick %d\n",
+            sf->name, s->window ? "window" : "surface",
+            s->output[0] ? s->output : "?", cols, rows, ctui_tick_advance());
+  return 0;
+}
+
 static int surf_set(void *ctx, void *p, const CTUI_WM_HOSTSET *s) {
   (void)ctx;
   SURF *sf = p;
+  if (!sf->win) {
+    return 0; /* kept in the table, for the attach */
+  }
   if (sf->window) {
     /* a window takes only its title (the app's own); the compositor
      * places and sizes it */
@@ -477,7 +561,33 @@ static void surf_close(void *ctx, void *p) {
   surf_free(sf);
 }
 
-static const CTUI_WM_HOSTCTL_OPS OPS = {surf_make, surf_set, surf_close};
+static int surf_reattach(void *ctx, void *p, const CTUI_WM_HOSTSET *s) {
+  SURF *sf = p;
+  if (sf->win) {
+    /* never lost: the settings as a set's */
+    return surf_set(ctx, sf, s);
+  }
+  return surf_attach(sf, s);
+}
+
+static void surf_park(void *ctx, void *p) {
+  (void)ctx;
+  SURF *sf = p;
+  surf_detach(sf);
+  sf->parked = 1;
+  sf->gone_ns = 0;
+  ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: parked @ tick %d\n", sf->name,
+            ctui_tick_advance());
+}
+
+static void host_exec(void *ctx);
+
+static const CTUI_WM_HOSTCTL_OPS OPS = {.make = surf_make,
+                                        .set = surf_set,
+                                        .close = surf_close,
+                                        .attach = surf_reattach,
+                                        .park = surf_park,
+                                        .exec = host_exec};
 
 /* --- the loop --- */
 
@@ -557,6 +667,17 @@ static int frame(void **surfs, int n, uint64_t *next) {
       continue;
     }
     uint64_t at = 0;
+    if (!sf->win) {
+      /* detached: closed once the supervisor didn't park it in time */
+      if (!sf->parked && sf->gone_ns && now >= sf->gone_ns) {
+        ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: not parked: closed\n", sf->name);
+        sf->dead = 1;
+      } else if (!sf->parked && sf->gone_ns &&
+                 (!*next || sf->gone_ns < *next)) {
+        *next = sf->gone_ns;
+      }
+      continue;
+    }
     if (!sf->drawn && now < sf->made_ns + FIRST_WAIT_NS) {
       at = sf->made_ns + FIRST_WAIT_NS; /* shown then at the latest */
     } else {
@@ -569,7 +690,14 @@ static int frame(void **surfs, int n, uint64_t *next) {
     if (ctui_wl_closed(sf->wl)) {
       ctui_logf(E_INF, "[CTUI_WM:HOST] - %s: closed by the compositor\n",
                 sf->name);
-      sf->dead = 1;
+      if (sf->window) {
+        sf->dead = 1; /* its user closed it */
+      } else {
+        /* its monitor gone, likely: the supervisor parks it or not */
+        surf_detach(sf);
+        sf->gone_ns = now + GONE_WAIT_NS;
+        again = 1;
+      }
       continue;
     }
     int pw, ph, rows, cols;
@@ -691,6 +819,260 @@ static int run(HOST *h) {
   return 0;
 }
 
+/* --- the handoff: the next binary in this process --- */
+
+static void fd_inherit(int fd, int yes) {
+  int fl = fcntl(fd, F_GETFD);
+  if (fd >= 0 && fl >= 0) {
+    fcntl(fd, F_SETFD, yes ? fl & ~FD_CLOEXEC : fl | FD_CLOEXEC);
+  }
+}
+
+/* every fd from 3 up close-on-exec: the libraries' that aren't (the
+ * driver's pipe) would pile up an exec at a time */
+static void cloexec_all(void) {
+  DIR *d = opendir("/proc/self/fd");
+  if (!d) {
+    return;
+  }
+  int own = dirfd(d);
+  for (struct dirent *e; (e = readdir(d));) {
+    int fd = atoi(e->d_name);
+    if (fd > 2 && fd != own) {
+      fd_inherit(fd, 0);
+    }
+  }
+  closedir(d);
+}
+
+/* every fd a handoff passes on: inherited by the exec or not */
+static void handoff_fds(HOST *h, int yes) {
+  fd_inherit(h->listen.fd, yes);
+  for (size_t i = 0; i < sizeof h->ctls / sizeof *h->ctls; i++) {
+    if (h->ctls[i]) {
+      fd_inherit(h->ctls[i]->fd, yes);
+    }
+  }
+  const char *name;
+  const CTUI_WM_HOSTSET *set;
+  void *p;
+  for (int i = 0; ctui_wm_hostctl_entry(h->ctl, i, &name, &set, &p) == 0; i++) {
+    fd_inherit(ctui_link_host_fd(((SURF *)p)->link), yes);
+  }
+}
+
+/* the handoff's text into fd: the links' format, the sockets, then each
+ * surface: "surf FD KIND STATE NAME", its settings' lines, "." */
+static int handoff_write(HOST *h, int fd) {
+  CTUI_BUF b = {0};
+  char line[CTUI_WM_HOSTMSG_MAX + 256];
+  int n = snprintf(line, sizeof line, "ctui-host-handoff 1 %u %zu\nlisten %d\n",
+                   CTUI_LINK_VERSION, sizeof(CTUI_CELL), h->listen.fd);
+  ctui_buf_add(&b, line, (size_t)n);
+  for (size_t i = 0; i < sizeof h->ctls / sizeof *h->ctls; i++) {
+    if (h->ctls[i]) {
+      n = snprintf(line, sizeof line, "ctl %d\n", h->ctls[i]->fd);
+      ctui_buf_add(&b, line, (size_t)n);
+    }
+  }
+  const char *name;
+  const CTUI_WM_HOSTSET *set;
+  void *p;
+  for (int i = 0; ctui_wm_hostctl_entry(h->ctl, i, &name, &set, &p) == 0; i++) {
+    SURF *sf = p;
+    char lines[CTUI_WM_HOSTMSG_MAX];
+    if (sf->dead || ctui_wm_hostset_lines(set, lines, sizeof lines) < 0) {
+      continue; /* its zone starts again */
+    }
+    const char *state = sf->win ? "attached" : sf->parked ? "parked" : "gone";
+    n = snprintf(line, sizeof line, "surf %d %s %s %s\n%s.\n",
+                 ctui_link_host_fd(sf->link),
+                 set->window ? "window" : "surface", state, name, lines);
+    if (n < 0 || (size_t)n >= sizeof line) {
+      continue;
+    }
+    ctui_buf_add(&b, line, (size_t)n);
+  }
+  int ok = b.s && write(fd, b.s, b.len) == (ssize_t)b.len &&
+           lseek(fd, 0, SEEK_SET) == 0;
+  free(b.s);
+  return ok ? 0 : -1;
+}
+
+/* the binary this process runs, as it's named on disk now (a new build
+ * installed over it: the new one) */
+static int exe_path(char *out, size_t cap) {
+  ssize_t n = readlink("/proc/self/exe", out, cap - 1);
+  if (n <= 0) {
+    return -1;
+  }
+  out[n] = '\0';
+  static const char gone[] = " (deleted)";
+  size_t len = (size_t)n, g = sizeof gone - 1;
+  if (len > g && strcmp(out + len - g, gone) == 0) {
+    out[len - g] = '\0';
+  }
+  return access(out, X_OK);
+}
+
+static void host_exec(void *ctx) {
+  HOST *h = ctx;
+  char exe[4096], arg_sock[4200], arg_hand[64];
+  int fd = -1;
+  if (exe_path(exe, sizeof exe) != 0 ||
+      (fd = memfd_create("ctui-host-handoff", 0)) < 0 ||
+      handoff_write(h, fd) != 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:HOST] - exec: no handoff (%s)\n",
+              strerror(errno));
+    if (fd >= 0) {
+      close(fd);
+    }
+    return;
+  }
+  snprintf(arg_sock, sizeof arg_sock, "--socket=%s", h->path);
+  snprintf(arg_hand, sizeof arg_hand, "--handoff=%d", fd);
+  char *argv[] = {exe, arg_sock, arg_hand, h->verbose ? "-v" : NULL, NULL};
+  ctui_logf(E_INF,
+            "[CTUI_WM:HOST] - exec %s, %d surface(s) handed on @ tick %d\n",
+            exe, ctui_wm_hostctl_count(h->ctl), ctui_tick_advance());
+  cloexec_all();
+  handoff_fds(h, 1);
+  fd_inherit(fd, 1);
+  /* the signals blocked for signalfd stay blocked across the exec, as the
+   * new image's main() wants them */
+  execv(exe, argv);
+  int e = errno;
+  handoff_fds(h, 0);
+  close(fd);
+  ctui_logf(E_ERR, "[CTUI_WM:HOST] - exec %s: %s: going on as before\n", exe,
+            strerror(e));
+}
+
+/* a handoff's surface: its link adopted (the HELLO said to the host
+ * before), its surface made again unless it had none */
+static void handoff_surf(HOST *h, int fd, const char *kind, const char *state,
+                         const char *name, const char *lines, int compat) {
+  char msg[CTUI_WM_HOSTMSG_MAX + 256], err[160];
+  CTUI_WM_HOSTMSG_OP op;
+  char nm[CTUI_WM_HOSTMSG_NAME];
+  CTUI_WM_HOSTSET set;
+  ctui_wm_hostset_init(&set);
+  int n = snprintf(msg, sizeof msg, "%s %s\n%s", kind, name, lines);
+  if (!compat || n < 0 || (size_t)n >= sizeof msg ||
+      ctui_wm_hostmsg_parse(msg, (size_t)n, &op, nm, &set, err, sizeof err) !=
+          0) {
+    ctui_logf(E_WRN,
+              "[CTUI_WM:HOST] - %s: not taken over (%s): its zone "
+              "starts again\n",
+              name, compat ? err : "another link format");
+    close(fd);
+    return;
+  }
+  SURF *sf = calloc(1, sizeof *sf);
+  if (!sf) {
+    close(fd);
+    return;
+  }
+  sf->host = h;
+  snprintf(sf->name, sizeof sf->name, "%s", nm);
+  fd_inherit(fd, 0);
+  CTUI_LINK_HOST_SINKS sinks;
+  surf_sinks(sf, &sinks);
+  sf->link = ctui_link_host_adopt(fd, &sinks);
+  if (!sf->link) {
+    free(sf);
+    return;
+  }
+  surf_watch(sf);
+  if (strcmp(state, "attached") == 0) {
+    if (surf_attach(sf, &set) != 0) {
+      surf_free(sf);
+      return;
+    }
+  } else if (strcmp(state, "parked") == 0) {
+    sf->parked = 1;
+  } else {
+    sf->gone_ns = now_ns() + GONE_WAIT_NS;
+  }
+  if (ctui_wm_hostctl_adopt(h->ctl, nm, &set, sf) != 0) {
+    surf_free(sf);
+  }
+}
+
+/* the handoff in fd (the last image's) taken: its sockets and surfaces.
+ * 0, or -1 (nothing usable: the host starts as new) */
+static int handoff_take(HOST *h, int fd) {
+  struct stat st;
+  char *buf = NULL;
+  if (fstat(fd, &st) != 0 || st.st_size <= 0 || st.st_size > (1 << 24) ||
+      !(buf = malloc((size_t)st.st_size + 1)) ||
+      pread(fd, buf, (size_t)st.st_size, 0) != st.st_size) {
+    free(buf);
+    close(fd);
+    return -1;
+  }
+  close(fd);
+  buf[st.st_size] = '\0';
+  unsigned ver = 0;
+  size_t cell = 0;
+  int listen = -1;
+  if (sscanf(buf, "ctui-host-handoff 1 %u %zu\nlisten %d", &ver, &cell,
+             &listen) != 3 ||
+      listen < 0) {
+    free(buf);
+    return -1;
+  }
+  int compat = ver == CTUI_LINK_VERSION && cell == sizeof(CTUI_CELL);
+  h->listen.fd = listen;
+  fd_inherit(listen, 0);
+  int surfs = 0;
+  for (char *line = strchr(buf, '\n') + 1; line && *line;) {
+    char *next = strchr(line, '\n');
+    if (next) {
+      *next++ = '\0';
+    }
+    int cfd;
+    char kind[16], state[16], name[CTUI_WM_HOSTMSG_NAME];
+    if (sscanf(line, "ctl %d", &cfd) == 1) {
+      fd_inherit(cfd, 0);
+      for (size_t i = 0; i < sizeof h->ctls / sizeof *h->ctls; i++) {
+        if (!h->ctls[i] && (h->ctls[i] = calloc(1, sizeof(WATCH)))) {
+          *h->ctls[i] = (WATCH){.kind = W_CTL, .fd = cfd};
+          watch_add(h, h->ctls[i]);
+          cfd = -1;
+          break;
+        }
+      }
+      if (cfd >= 0) {
+        close(cfd);
+      }
+    } else if (sscanf(line, "surf %d %15s %15s %159s", &cfd, kind, state,
+                      name) == 4) {
+      /* its settings up to the "." */
+      char *lines = next, *end = next;
+      while (end && *end && strncmp(end, ".\n", 2) != 0 &&
+             strcmp(end, ".") != 0) {
+        char *nl = strchr(end, '\n');
+        end = nl ? nl + 1 : NULL;
+      }
+      if (!end || !*end) {
+        close(cfd);
+        break;
+      }
+      *end = '\0';
+      next = end[1] == '\n' ? end + 2 : NULL;
+      handoff_surf(h, cfd, kind, state, name, lines ? lines : "", compat);
+      surfs++;
+    }
+    line = next;
+  }
+  ctui_logf(E_INF,
+            "[CTUI_WM:HOST] - taken over: %d surface(s), %d held @ tick %d\n",
+            surfs, ctui_wm_hostctl_count(h->ctl), ctui_tick_advance());
+  free(buf);
+  return 0;
+}
+
 /* the control socket at path: bound fresh, listening */
 static int listen_at(const char *path) {
   struct sockaddr_un sa = {.sun_family = AF_UNIX};
@@ -711,16 +1093,18 @@ static int listen_at(const char *path) {
 }
 
 static int usage(void) {
-  fprintf(stderr, "usage: ctui-host --socket=PATH [-v]\n");
+  fprintf(stderr, "usage: ctui-host --socket=PATH [--handoff=FD] [-v]\n");
   return 2;
 }
 
 int main(int argc, char **argv) {
   const char *path = NULL;
-  int verbosity = E_WRN | E_ERR;
+  int verbosity = E_WRN | E_ERR, handoff = -1;
   for (int i = 1; i < argc; i++) {
     if (strncmp(argv[i], "--socket=", 9) == 0 && argv[i][9]) {
       path = argv[i] + 9;
+    } else if (strncmp(argv[i], "--handoff=", 10) == 0) {
+      handoff = atoi(argv[i] + 10);
     } else if (strcmp(argv[i], "-v") == 0) {
       verbosity = E_ALL;
     } else {
@@ -731,7 +1115,7 @@ int main(int argc, char **argv) {
     return usage();
   }
   ctui_log_init(verbosity);
-  HOST h = {.ep = -1};
+  HOST h = {.ep = -1, .path = path, .verbose = verbosity == E_ALL};
   snprintf(h.family, sizeof h.family, "monospace");
   double size = 11;
   ctui_wm_raster_kitty_font(h.family, sizeof h.family, &size);
@@ -756,7 +1140,15 @@ int main(int argc, char **argv) {
     h.gpu = ctui_vk_gpu_open(h.dpy, err, sizeof err);
   }
   h.ctl = ctui_wm_hostctl_new(&OPS, &h);
-  h.listen = (WATCH){.kind = W_LISTEN, .fd = listen_at(path)};
+  h.listen = (WATCH){.kind = W_LISTEN, .fd = -1};
+  /* the last image's sockets and surfaces (a re-exec), else a new socket */
+  if (handoff < 0 || !h.dpy || !h.gpu || h.ep < 0 || !h.ctl ||
+      handoff_take(&h, handoff) != 0) {
+    if (handoff >= 0) {
+      ctui_logf(E_WRN, "[CTUI_WM:HOST] - the handoff unusable: as new\n");
+    }
+    h.listen.fd = listen_at(path);
+  }
   h.dpy_w = (WATCH){.kind = W_DPY, .fd = h.dpy ? ctui_wl_dpy_fd(h.dpy) : -1};
   h.repeat_w = (WATCH){.kind = W_REPEAT,
                        .fd = h.dpy ? ctui_wl_dpy_repeat_fd(h.dpy) : -1};

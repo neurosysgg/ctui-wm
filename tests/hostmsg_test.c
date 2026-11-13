@@ -262,9 +262,66 @@ static void test_palette(void) {
                    "refused, the colours kept");
 }
 
+/* a monitor gone and back, a re-exec: the ops; a surface's settings as
+ * the lines a handoff writes, parsing back to the same */
+static void test_handoff(void) {
+  CTUI_WM_HOSTMSG_OP op;
+  char name[CTUI_WM_HOSTMSG_NAME];
+  CTUI_WM_HOSTSET s;
+  ctui_wm_hostset_init(&s);
+  CTUI_TEST_ASSERT(parse("park DP-1/main", &op, name, &s) == 0 &&
+                       op == CTUI_WM_HOSTMSG_PARK &&
+                       strcmp(name, "DP-1/main") == 0,
+                   "park NAME");
+  CTUI_TEST_ASSERT(parse("attach DP-1/main\noutput-name=DP-1\nlayer=bottom",
+                         &op, name, &s) == 0 &&
+                       op == CTUI_WM_HOSTMSG_ATTACH &&
+                       strcmp(s.output, "DP-1") == 0,
+                   "attach NAME with its settings");
+  CTUI_TEST_ASSERT(parse("exec host", &op, name, &s) == 0 &&
+                       op == CTUI_WM_HOSTMSG_EXEC,
+                   "exec");
+
+  ctui_wm_hostset_init(&s);
+  const char *full =
+      "surface DP-1/main\noutput-name=DP-1\nnamespace=ctui-wm-main\n"
+      "layer=bottom\nedge=none\nfocus-policy=on-demand\nlines=1360px\n"
+      "columns=40\nmargin-top=40\nmargin-left=435\nmargin-right=-3\n"
+      "override-exclusive-zone=yes\nexclusive-zone=0\npadding=1,2,3,4\n"
+      "opacity=0.85";
+  CTUI_TEST_ASSERT(parse(full, &op, name, &s) == 0, "a zone's settings");
+  char lines[CTUI_WM_HOSTMSG_MAX], msg[CTUI_WM_HOSTMSG_MAX + 64];
+  int n = ctui_wm_hostset_lines(&s, lines, sizeof lines);
+  snprintf(msg, sizeof msg, "surface DP-1/main\n%s", lines);
+  CTUI_WM_HOSTSET t;
+  ctui_wm_hostset_init(&t);
+  CTUI_TEST_ASSERT(n > 0 && parse(msg, &op, name, &t) == 0 &&
+                       memcmp(&s, &t, sizeof s) == 0,
+                   "as lines: the same settings back (%d bytes)", n);
+  int alphas = 0;
+  for (int a = 0; a <= 255; a++) {
+    ctui_wm_hostset_init(&s);
+    s.alpha = a;
+    ctui_wm_hostset_lines(&s, lines, sizeof lines);
+    snprintf(msg, sizeof msg, "surface x\n%s", lines);
+    ctui_wm_hostset_init(&t);
+    alphas += parse(msg, &op, name, &t) == 0 && t.alpha == a;
+  }
+  CTUI_TEST_ASSERT(alphas == 256, "every opacity back as it was (%d of 256)",
+                   alphas);
+  ctui_wm_hostset_init(&s);
+  snprintf(s.title, sizeof s.title, "a\nb");
+  CTUI_TEST_ASSERT(ctui_wm_hostset_lines(&s, lines, sizeof lines) == -1,
+                   "a newline in a value: refused");
+  ctui_wm_hostset_init(&s);
+  CTUI_TEST_ASSERT(ctui_wm_hostset_lines(&s, lines, 20) == -1,
+                   "too small a buffer: refused");
+}
+
 int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   test_build_parse();
+  test_handoff();
   test_refused();
   test_palette();
   ctui_log_shutdown();

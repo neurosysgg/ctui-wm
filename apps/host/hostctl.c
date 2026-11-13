@@ -4,6 +4,7 @@
 
 #include "ctui.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -71,6 +72,16 @@ int ctui_wm_hostctl_msg(CTUI_WM_HOSTCTL *c, const char *msg, size_t n, int fd) {
     s = c->v[i].set;
     ctui_wm_hostmsg_parse(msg, n, &op, name, &s, err, sizeof err);
   }
+  if (op == CTUI_WM_HOSTMSG_EXEC) {
+    if (fd >= 0) {
+      close(fd);
+    }
+    if (!c->ops.exec) {
+      return -1;
+    }
+    c->ops.exec(c->ctx);
+    return 0;
+  }
   int make = op == CTUI_WM_HOSTMSG_SURFACE || op == CTUI_WM_HOSTMSG_WINDOW;
   if (!make && fd >= 0) {
     close(fd);
@@ -126,8 +137,58 @@ int ctui_wm_hostctl_msg(CTUI_WM_HOSTCTL *c, const char *msg, size_t n, int fd) {
     c->ops.close(c->ctx, c->v[i].surf);
     drop(c, i);
     return 0;
+  case CTUI_WM_HOSTMSG_ATTACH:
+    if (i < 0 || !c->ops.attach) {
+      ctui_logf(E_WRN, "[CTUI_WM:HOST] - attach: no surface %s\n", name);
+      return -1;
+    }
+    c->v[i].set = s;
+    if (c->ops.attach(c->ctx, c->v[i].surf, &s) != 0) {
+      c->ops.close(c->ctx, c->v[i].surf);
+      drop(c, i);
+      return -1;
+    }
+    return 0;
+  case CTUI_WM_HOSTMSG_PARK:
+    if (i < 0 || !c->ops.park) {
+      ctui_logf(E_WRN, "[CTUI_WM:HOST] - park: no surface %s\n", name);
+      return -1;
+    }
+    c->ops.park(c->ctx, c->v[i].surf);
+    return 0;
+  case CTUI_WM_HOSTMSG_EXEC:
+    break; /* above */
   }
   return -1;
+}
+
+int ctui_wm_hostctl_adopt(CTUI_WM_HOSTCTL *c, const char *name,
+                          const CTUI_WM_HOSTSET *s, void *surf) {
+  if (c->n == c->cap) {
+    int cap = c->cap ? c->cap * 2 : 8;
+    ENTRY *v = realloc(c->v, (size_t)cap * sizeof *v);
+    if (!v) {
+      return -1;
+    }
+    c->v = v;
+    c->cap = cap;
+  }
+  ENTRY *e = &c->v[c->n++];
+  snprintf(e->name, sizeof e->name, "%s", name);
+  e->set = *s;
+  e->surf = surf;
+  return 0;
+}
+
+int ctui_wm_hostctl_entry(const CTUI_WM_HOSTCTL *c, int i, const char **name,
+                          const CTUI_WM_HOSTSET **s, void **surf) {
+  if (i < 0 || i >= c->n) {
+    return -1;
+  }
+  *name = c->v[i].name;
+  *s = &c->v[i].set;
+  *surf = c->v[i].surf;
+  return 0;
 }
 
 void ctui_wm_hostctl_gone(CTUI_WM_HOSTCTL *c, void *surf) {
