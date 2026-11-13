@@ -1959,6 +1959,14 @@ pointer shapes, ctui-host re-exec and parking (PLAN items 3, 5)**.
   past the grace and enabled (same shell pid, screen back); a new inode +
   SIGHUP through the supervisor (the shell kept). notes/terminal.md
   "ctui-host re-exec and parking", docs/term.md.
+- Live, after the user restarted: `exec host` sent three times -- the
+  host's and all 8 zones' pids kept, DP-1 redrawn whole (this chat
+  mid-command, ctui-top), fds flat at 88.
+- ctui-term's strip in the look: ctui-term never read the config, so
+  tabstrip.c drew its text tier; it loads the "look" (`--config=`, else
+  the default) and enables drawn controls where pictures show. e8a1917.
+- The user's answers: no kitty feature missed; underline styles into
+  CTUI_CELL for every app. Next: OSC 72, then t4, then the underlines.
 
 Session 343 (2026-11-12/13): **Alt+Tab again, the zone's super keys,
 t3's pictures, the launcher's tabs, OSC 52, the measurement** (the user

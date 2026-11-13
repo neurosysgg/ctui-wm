@@ -341,13 +341,22 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session (handoff from 344)**: session 344 built items 3 and 5
-(ctui-host re-exec, parking) and two ctui-term fixes (ctui-top's
-pictures past 64, OSC 22's `=name` pointer shapes); the user tries them
-live. The first time, the running ctui-host predates RESET: it has to
-be restarted once by hand (its zones go), after which a reload hands
-new builds over. An unplugged monitor with ctui-term is the live check
-of parking. Below, 343's handoff as it was.
+**Next session (handoff from 344)**: the user's order: **OSC 72 drag
+and drop** into ctui-term (t3's last piece), then **t4** (ctui apps in
+ctui-term linked to the host, not escapes; notes/terminal.md). Then the
+underline styles (curly / dotted / dashed, their colour) in CTUI_CELL
+for every app -- the user's call: "add them to existing apps" (ctui
+work: the cell, the flush's SGR 4:N / 58, src/vk's painter, ctui-term's
+libghostty styles onto them; mind ctui-mus's compat and the cell's size
+in the link's HELLO).
+Session 344 built: ctui-host re-exec and parking (items 3, 5; the
+re-exec checked live three times by me: pids, screen, fds flat),
+ctui-top's pictures past 64, OSC 22's `=name`, the strip in the look
+(e8a1917, installed; the user restarts ctui-term to see it). Left live:
+an unplugged DP-1 for parking (the user's), the supervisor's own
+"newer ctui-host" re-exec at a reload after the next install. The
+user's answers: no kitty feature missed (t5's cutover is theirs when
+they like). Below, 343's handoff as it was.
 
 **Handoff from 343**: the user tries it live -- a reload
 restarts ctui-term (its shells go) and picks up the installed build;
@@ -404,9 +413,8 @@ What's left, in order:
    supervisor parking ctui terminal zones as kitty's. Checked headless
    (an output disabled and enabled); live, an unplug is the user's.
 
-Open questions for the user: which of kitty's own features they use
-(scrollback search is covered now), underline styles in CTUI_CELL vs
-drawn by ctui-term.
+The user's calls (344): no kitty feature missed; underline styles in
+CTUI_CELL for every app.
 
 **Earlier: the order agreed in session 337** (the user's call;
 notes/kittyless.md "z8 study"). Session 337 made ctui-host the default
