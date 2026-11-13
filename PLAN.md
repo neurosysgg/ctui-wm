@@ -341,15 +341,26 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
-**Next session (handoff from 345)**: the user's pick. Session 345 built,
+**Next session (handoff from 346)**: ctui-daw's v0.1 beta, aimed at the
+weekend of 14-15 Nov. Session 346 put ctui-daw onto ctui-host (`-w`, a
+ctui-term pane's link; ctui b972126) after measuring kitty's cost
+(notes/kittyless.md z8 step 3). The user verifies ctui-daw on the host
+live first (refinements expected), then the rest of ctui-daw's beta
+checklist (its PLAN.md: the GitHub repo, the notes' public pass, the
+tag). Open from 346: the stale `ctui-k-*` segments in /dev/shm (who
+leaves them), the link's per-image memfd copies (a pool), bringing the
+kittycost runner (kc.py) in as a tool.
+
+**Handoff from 345** (as it was): the user's pick. Session 345 built,
 in their order: OSC 72 drag and drop in ctui-term, t4 (our apps over a
 pane's link) -- both confirmed live by the user -- and the underline
-styles in CTUI_CELL (ctui 5ba6c7a; ctui-term, ctui-web's CSS). Live for
-the underlines: install, then **restart ctui-host** -- the cell grew
+styles in CTUI_CELL (ctui 5ba6c7a; ctui-term, ctui-web's CSS) -- all
+three confirmed live by the user. (Live for the underlines it took:
+install, then **restart ctui-host** -- the cell grew
 (16 -> 20 bytes), so every ctui zone reconnects as new once, ctui-term's
 shells included -- and see them in ctui-term (`printf
 '\e[4:3;58;2;255;0;0mx'`) and in ctui-web (a page's wavy / dotted
-text-decoration). Left from ctui-term: the drag's picture, ctui-photo /
+text-decoration).) Left from ctui-term: the drag's picture, ctui-photo /
 ctui-web over the link, t5 (the cutover, the user's time); overline,
 blink and OSC 8 links in the cell.
 

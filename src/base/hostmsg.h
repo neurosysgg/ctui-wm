@@ -26,7 +26,7 @@
  *            keeping the links and sockets: NAME is ignored ("host")
  *   window   an app's window (notes/kittyless.md z8): an xdg toplevel
  *            for NAME, drawn as a surface's is, its link's socket passed
- *            as surface's; sent by the app itself (app/hostwin.h), NAME
+ *            as surface's; sent by the app itself (ctui's link/hostwin.h), NAME
  *            "app/..." -- the only names a window takes, and ones a
  *            surface never does. A "set" of it takes "title" (the app's
  *            own, over its link); the layer keys mean nothing to it

@@ -14,7 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "app/hostwin.h"
+#include "link/hostwin.h"
 
 #ifdef TOP_HOST
 #include "base/kittyconf.h"
@@ -400,7 +400,7 @@ int main(int argc, char **argv) {
                                                 : ui->every_ms;
 
   int rows, cols;
-  CTUI_WM_HOSTWIN *hostwin = NULL;
+  CTUI_HOSTWIN *hostwin = NULL;
   char why[256] = "";
 #ifdef TOP_HOST
   CTUI_HOST *host = NULL;
@@ -411,8 +411,8 @@ int main(int argc, char **argv) {
      * The desktop's ctui-host first (no device of our own), the theme
      * its */
     ctui_log_init(E_WRN | E_ERR);
-    hostwin = ctui_wm_hostwin_open("System Monitor", "ctui-top", 1280, 800,
-                                   &rows, &cols, why, sizeof why);
+    hostwin = ctui_hostwin_open("System Monitor", "ctui-top", 1280, 800, &rows,
+                                &cols, why, sizeof why);
     if (hostwin) {
       ui->sh.window = 1;
     }
@@ -482,7 +482,7 @@ int main(int argc, char **argv) {
                             &ui->big_w,   &ui->status_w, &ui->menu_w,
                             &ui->dlg_w};
   if (ctui_app_init(&ui->app, widgets, 7, rows, cols) != 0) {
-    ctui_wm_hostwin_close(hostwin);
+    ctui_hostwin_close(hostwin);
 #ifdef TOP_HOST
     ctui_host_close(host);
 #endif
@@ -507,7 +507,7 @@ int main(int argc, char **argv) {
   ctui_mouse_pixels_enable();
 
   if (hostwin) {
-    ctui_wm_hostwin_attach(hostwin, screen);
+    ctui_hostwin_attach(hostwin, screen);
   }
   ctui_wm_appshell_attach(&ui->sh, screen);
 #ifdef TOP_HOST
@@ -524,7 +524,7 @@ int main(int argc, char **argv) {
   ctui_wm_top_boxes_free(ui);
   ctui_app_free(&ui->app);
   /* the link gives the screen its sink back: before it's freed */
-  ctui_wm_hostwin_close(hostwin);
+  ctui_hostwin_close(hostwin);
   ctui_wm_appshell_stop(&ui->sh);
   ctui_screen_free(screen);
 #ifdef TOP_HOST

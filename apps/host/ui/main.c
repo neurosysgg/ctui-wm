@@ -10,7 +10,7 @@
  * zone's config, as a kitty would draw them. An app may ask for a
  * window of its own the same way (z8: "window app/..."), its frames over
  * the link as a zone's: an xdg toplevel beside the layers, on the same
- * device, so the app keeps none (app/hostwin.h).
+ * device, so the app keeps none (ctui's link/hostwin.h).
  *
  *   ctui-host --socket=PATH [-v]
  *

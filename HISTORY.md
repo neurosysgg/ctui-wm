@@ -1914,11 +1914,39 @@ Estimate: a session each.
 
 ## Session log
 
+Session 346 (2026-11-13): **what kitty costs ctui-daw, measured, then
+ctui-daw onto ctui-host** (the user's call: the last big thing before
+ctui-daw's v0.1 beta, aimed at the weekend of 14-15 Nov).
+- Measured first (notes/kittyless.md "z8 step 3 measured first"):
+  project J at 1920 x 1080 in a headless sway on a private PipeWire,
+  a fresh kitty against a pty nobody renders: kitty 10-12.5 % of a core
+  playing (40-46 % of ctui-daw + its display), ~1 % idle, ~95 MB dirty
+  and 79 MiB VRAM of its own; ctui-daw's side the same either way; no
+  late cycles at q128.
+- ctui b972126: ctui-wm's src/app/hostwin promoted as ctui's
+  `link/hostwin.h` (`ctui_hostwin_*`; the message built and sent there,
+  base/hostmsg.c still parses it, tests/hostwin_test.c holds the two
+  together; the app-end tests moved to ctui). ctui-wm's callers
+  (appshell, ctui-term, ctui-top) renamed; src/app/hostwin gone.
+- ctui-daw (its repo): `-w` asks ctui-host for a window, a ctui-term
+  pane's link taken without asking, kitty otherwise; vendor/ctui bumped
+  49 commits (a1b700e -> b972126).
+- Re-measured (notes/kittyless.md "z8 step 3: ctui-daw on the host"):
+  the screen the same as kitty's (knobs, faders, meters, pixel lanes);
+  the renderer 1.2-1.6 % against kitty's 7.5-12.9 %, ctui-daw + renderer
+  28-46 % lower, sway's GLES share up in the Mixer; 0 late cycles. The
+  Mixer's ~290 images/s now 4.7 MB/s of memfd copies (a pool later).
+- Found: ~200 MB of `ctui-k-*` segments in /dev/shm from processes long
+  gone (some from this session's killed runner) -- t=s images may
+  outlive the app or terminal; left for the user, to look into.
+- Checks: ctui-wm `make check` with the bump; ctui-daw's against the
+  checkout (screens same, rackmod's known flake); compat_mus clean.
+
 Session 345 (2026-11-13): **OSC 72, drag and drop, in ctui-term** (t3's
 last piece; the user's order from 344) -- committed (ctui 154f46f,
 ctui-wm 0fc5e76) -- **then t4: ctui apps over a pane's link** (ctui
 d3daa63, ctui-wm f28a620; the user confirmed both live) **and underline
-styles in the cell**.
+styles in the cell** (ctui 5ba6c7a, ctui-wm 1f5b6c2; confirmed live too).
 - ctui (src/wl/dnd.c): wl_data_device on a connection, bound on demand
   from the globals wl.c leaves unbound, so ctui-mus (which lists only
   wl.c) builds as before -- wl.c keeps the left button's press serial

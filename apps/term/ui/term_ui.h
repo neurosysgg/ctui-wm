@@ -3,10 +3,10 @@
 
 /* ctui-term's screen: the state main.c and termstrip.c share */
 
-#include "app/hostwin.h"
 #include "base/hubconn.h"
 #include "base/kittyconf.h"
 #include "ctui.h"
+#include "link/hostwin.h"
 #include "node/ui.h"
 #include "termctl.h"
 #include "termmux.h"
@@ -68,7 +68,7 @@ struct TERM_UI {
   CTUI_WIDGET grid_w;
   CTUI_WM_TABSTRIP strip;
   int strip_rows;
-  CTUI_WM_HOSTWIN *hostwin;
+  CTUI_HOSTWIN *hostwin;
   /* a zone ("SCREEN/ZONE", --zone): the supervisor's hub hears where
    * the keyboard is (termsock.c), so the WM's super+shift+arrow comes
    * to the panes as move-pane */

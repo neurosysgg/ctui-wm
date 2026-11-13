@@ -302,7 +302,7 @@ APP_EXTRA_qobuz = $(NET_CLIENT_SRC)
 APP_CFLAGS_qobuz = $(NET_CFLAGS)
 APP_LIBS_qobuz = $(NET_LIBS) -lpthread
 # ctui-top: the machine's numbers, src/sys/ (the sysmon widget's too);
-# `-w` a window on the desktop's ctui-host (app/hostwin.h), else, with
+# `-w` a window on the desktop's ctui-host (ctui's link/hostwin.h), else, with
 # ctui-host's tools, one of its own on ctui's painter (vk/host.h, the
 # objects ctui-host links)
 APP_EXTRA_top = $(wildcard src/sys/*.c)

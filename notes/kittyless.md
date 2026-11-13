@@ -838,6 +838,95 @@ submodule bump here.
     left is the leak, worth it only if zink's Vulkan path doesn't feed it
     -- the same question for ctui-host, also a Vulkan client.
 
+- **z8 step 3 measured first: what kitty costs ctui-daw (session 346).**
+  project J (a scratch copy) at 1920 x 1080 (213 x 54 cells of 9 x 20,
+  the user's kitty.conf), a headless sway, a private PipeWire (dummy
+  driver, null sink, pw-profiler); per phase 20-30 s, 3 runs, medians.
+  Three modes: a fresh **kitty**; **null**, the same app on a pty nobody
+  renders (a reader posing as kitty: TERM, winsize in px, the shm probe
+  answered, t=s segments unlinked -- the same pixel screen drawn); and
+  `ctui-daw play`, no screen. Placeholders unless said; "real" = the 8
+  Serum 2s native, wine off.
+
+  | % of a core | ctui-daw | its UI thread | kitty | sway (GLES) |
+  |---|---|---|---|---|
+  | Arrangement, playing | 17.0 | 7.8 | **10.3** | 19.8 |
+  | Mixer, playing | 14.5 | 7.2 | **12.5** | 14.3 |
+  | idle | 10-29 | 6-8 | 1.0-1.3 | 2-7 |
+
+  - **The app's side is the same under kitty and null** (UI thread
+    within 0.3 pp, bytes within 1 %): kitty never holds it back, its
+    cost is all on top -- 40-46 % of the pair's CPU playing, ~15 % with
+    the real plugins (ctui-daw + helpers ~70 %: kitty 10.5 / 15.2 %).
+  - **What it's fed:** the Arrangement 5.7 KB/s of text and 32.5 t=s
+    images/s (~24 KB each, the lanes: ~800 KB/s through /dev/shm); the
+    Mixer 293 KB/s, 288 direct base64 images/s (real: 491 KB/s, ~500/s).
+  - **The UI thread's 6-8 % idle is its 33 ms tick** (screen.c's
+    on_tick), not the terminal: a port leaves it.
+  - **Memory:** a kitty of its own ~58-67 MB dirty + 28 MB its kittens,
+    79 MiB VRAM -- over half of ctui-daw + kitty with placeholders, ~3.5 %
+    against the real plugins' ~2.5 GB. A tab in a running kitty: not
+    measured.
+  - **Audio:** 0 late cycles at q128 in every mode; q64 real, Arrangement:
+    4 late of ~68k across 2 kitty runs, 0 null -- not separable from the
+    live desktop's noise at n=3. The screen itself (any renderer) doubles
+    the busy p99 against `play` with real plugins and the Serum helpers go
+    0.7 -> ~40 % -- the same under null, so ctui-daw's screen path or the
+    plugins' polling, not kitty; not a clean comparison (song positions
+    differed), unexplained.
+  - **The host side, as a proxy:** ctui-top `--every=250`, a fresh kitty
+    vs a fresh ctui-host `-w`, 30 s x 3: the app 8.3 -> 4.6 % (no
+    escapes, no base64), the renderer 2.3 -> 0.67 %, sway 2.2 -> 3.8 %;
+    dirty: kitty 66-71 MB + kittens vs a fresh host 80-84 MB (with only
+    that window; the live one is shared), VRAM 84 vs 61 MiB.
+  - **So:** a port should save about two thirds of kitty's 10-15 % and
+    part of the UI thread's escape/base64 work (the Mixer's inline
+    images, the lanes' shm) -- extrapolated from ctui-top, to be measured
+    on the port with the same runner. Not an audio fix.
+  - **Found on the way:** ~169 MB of `ctui-k-*` segments in /dev/shm from
+    processes long gone -- ctui's t=s images may outlive the app or the
+    terminal. To look into.
+  - The runner (kc.py: phases, per-thread /proc, smaps_rollup,
+    nvidia-smi, pw-profiler via ctui-daw's tools/pw_meter.py; the null
+    reader) was kept outside the repo; worth bringing in as a tool with
+    the port's re-measure.
+
+- **z8 step 3: ctui-daw on the host, measured (session 346).** ctui's
+  `link/hostwin.h` (promoted from ctui-wm's `src/app/hostwin`): ctui-daw
+  `-w` asks ctui-host for a window, inside a ctui-term pane it takes the
+  pane's link, else kitty as before. The same runner, a fresh ctui-host
+  in the headless sway against a fresh kitty, 1920 x 1080; n=2 (one for
+  real plugins at q64: the session was cut off), placeholders unless said.
+  Screenshots of both match: knobs, faders, meters, the pixel lanes, the
+  playhead (keys -- space, Tab -- through the host's window).
+
+  | % of a core | ctui-daw (its UI) | renderer | sway | pair, no sway | all three |
+  |---|---|---|---|---|---|
+  | Arrangement playing, kitty | 17.9 (8.4) | 7.5 | 15.4 | 25.4 | 40.8 |
+  | Arrangement playing, host | 17.1 (6.2) | 1.2 | 16.1 | **18.3** | 34.4 |
+  | Mixer playing, kitty | 15.0 (7.6) | 12.9 | 12.3 | 27.9 | 40.2 |
+  | Mixer playing, host | 13.4 (6.0) | 1.6 | 19.7 | **15.0** | 34.7 |
+  | idle (Arrangement), kitty / host | 33.4 / 27.2 (9.6 / 6.2) | 1.2 / 0.4 | 8.4 / 5.8 | | |
+
+  - **The renderer falls to a sixth to an eighth of kitty's** (7.5 ->
+    1.2, 12.9 -> 1.6) and ctui-daw's UI thread by ~2 pp (no escapes, no
+    base64): the app and its renderer together 28-46 % lower. q64 and
+    the real plugins the same within 0.5 pp.
+  - **sway's share rises in the Mixer** (12.3 -> 19.7): the headless
+    output's GLES compositing of the host's buffers; live river runs on
+    Vulkan, so this column is indicative only. Counting it, 15 % less.
+  - **The Mixer's images now cost bytes, not CPU:** 4.7 MB/s written into
+    memfds (an image a memfd, ~290/s) against 316 KB/s of base64 to kitty
+    -- the link copies each image whole. A pool of reused memfds (or
+    kitty's t=s-like shared frames over the link) would cut the copies;
+    not needed for the numbers above.
+  - **Memory:** a fresh host 59-64 MB dirty and 45 MiB VRAM against
+    kitty's 55-117 MB + 28 MB of kittens and 79 MiB; the live host is
+    shared with the zones, so the window's marginal cost is less (z8
+    step 1: ~26 MB a window). ctui-daw's own the same.
+  - **Audio:** 0 late cycles in every run either way; busy p99 the same
+    within noise (q128 Mixer 137 vs 139 us).
+
 ## Risks and open questions
 
 - **nvidia and many swapchains.** Every surface holds a swapchain of 2

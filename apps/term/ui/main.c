@@ -2,8 +2,8 @@
  * panes (apps/term/termmux.h), each a program on a pty emulated by
  * libghostty-vt (apps/term/vt.h), the active tab drawn as one grid of
  * ctui cells with borders between its panes: `-w` a window on the
- * desktop's ctui-host (app/hostwin.h: its Vulkan, no device of ours), else
- * inside the terminal it's started from (the harness's, a check against
+ * desktop's ctui-host (ctui's link/hostwin.h: its Vulkan, no device of ours),
+ * else inside the terminal it's started from (the harness's, a check against
  * kitty).
  *
  * Its own keys, ahead of the program's (docs/term.md "Keys"):
@@ -18,10 +18,10 @@
  * mouse). */
 #define _GNU_SOURCE
 
-#include "app/hostwin.h"
 #include "base/config.h"
 #include "compositor/wlsel.h"
 #include "ctui.h"
+#include "link/hostwin.h"
 #include "look/drawn.h"
 #include "look/icon.h"
 #include "look/lookconf.h"
@@ -107,7 +107,7 @@ static void retitle(TERM_UI *ui) {
   }
   free(ui->title);
   ui->title = strdup(t);
-  ctui_wm_hostwin_title(ui->hostwin, t);
+  ctui_hostwin_title(ui->hostwin, t);
 }
 
 /* the focus reports: the pane that had it told it's gone, the one that
@@ -270,7 +270,7 @@ static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
   env[ne++] = pane_env;
   /* where a ctui app started here draws over the link (termlink.c) */
   if (ui->link_path &&
-      snprintf(link_env, sizeof link_env, "%s=%s", CTUI_WM_TERM_LINK_ENV,
+      snprintf(link_env, sizeof link_env, "%s=%s", CTUI_HOSTWIN_TERM_ENV,
                ui->link_path) < (int)sizeof link_env) {
     env[ne++] = link_env;
   }
@@ -1114,7 +1114,7 @@ int main(int argc, char **argv) {
   unsigned levels = E_WRN | E_ERR | (verbose ? E_INF : 0u);
   if (link_fd >= 0) {
     ctui_log_init(levels);
-    ui->hostwin = ctui_wm_hostwin_adopt(link_fd, &rows, &cols, why, sizeof why);
+    ui->hostwin = ctui_hostwin_adopt(link_fd, &rows, &cols, why, sizeof why);
     if (!ui->hostwin) {
       fprintf(stderr, "ctui-term: %s: no link on fd %d: %s\n", ui->zone,
               link_fd, why);
@@ -1124,8 +1124,8 @@ int main(int argc, char **argv) {
               cols, rows);
   } else if (window) {
     ctui_log_init(levels);
-    ui->hostwin = ctui_wm_hostwin_open("Terminal", "ctui-term", 1200, 760,
-                                       &rows, &cols, why, sizeof why);
+    ui->hostwin = ctui_hostwin_open("Terminal", "ctui-term", 1200, 760, &rows,
+                                    &cols, why, sizeof why);
     if (!ui->hostwin) {
       fprintf(stderr, "ctui-term: no window: %s\n", why);
       return 1;
@@ -1149,7 +1149,7 @@ int main(int argc, char **argv) {
   }
 
   /* drag and drop over the host's surface (kitty's OSC 72 to the panes) */
-  term_drop_init(ui, ctui_wm_hostwin_link(ui->hostwin));
+  term_drop_init(ui, ctui_hostwin_link(ui->hostwin));
   ctui_wm_term_mux_init(&ui->mux, pane_free);
   /* a zone's cwd is its log's folder: its first shell starts at home, as
    * kitty's does */
@@ -1160,7 +1160,7 @@ int main(int argc, char **argv) {
     term_link_close(ui);
     ctui_wm_term_mux_free(&ui->mux);
     term_drop_free(ui);
-    ctui_wm_hostwin_close(ui->hostwin);
+    ctui_hostwin_close(ui->hostwin);
     ctui_shutdown();
     fprintf(stderr, "ctui-term: can't start %s\n", ui->prog[0]);
     return 1;
@@ -1198,7 +1198,7 @@ int main(int argc, char **argv) {
   if (!ui->hostwin) {
     ctui_kitty_keys_enable();
   } else {
-    ctui_wm_hostwin_attach(ui->hostwin, ui->screen);
+    ctui_hostwin_attach(ui->hostwin, ui->screen);
   }
   term_sock_watch(ui);
   term_link_watch(ui);
@@ -1230,7 +1230,7 @@ int main(int argc, char **argv) {
     }
   }
   ctui_app_free(&ui->app);
-  ctui_wm_hostwin_close(ui->hostwin);
+  ctui_hostwin_close(ui->hostwin);
   ctui_screen_free(ui->screen);
   ctui_shutdown();
   free(ui->title);

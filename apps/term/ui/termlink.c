@@ -13,7 +13,7 @@
 
 #include "term_ui.h"
 
-#include "app/hostwin.h"
+#include "link/hostwin.h"
 #include "link/link.h"
 #include "termdnd.h"
 
