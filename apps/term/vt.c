@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "vt.h"
+#include "osc22.h"
 
 #include "look/png.h"
 
@@ -30,9 +31,10 @@ struct CTUI_WM_TERM_VT {
   GhosttySelectionGestureEvent gev[3]; /* press, drag, release */
   GhosttySearch search;                /* a find bar's, NULL closed */
   GhosttyRenderStateImageIterator imgs;
-  uint64_t place_gen; /* the placements' generation last listed */
-  int images_dirty;   /* a resize, a scroll: list them again */
-  long frame_due;     /* ms to an animation's next frame, -1 none */
+  uint64_t place_gen;       /* the placements' generation last listed */
+  int images_dirty;         /* a resize, a scroll: list them again */
+  long frame_due;           /* ms to an animation's next frame, -1 none */
+  CTUI_WM_TERM_OSC22 osc22; /* how far into an OSC 22 the stream is */
 };
 
 /* the kitty graphics protocol's PNGs, decoded by ctui's reader into the
@@ -298,8 +300,16 @@ void ctui_wm_term_vt_free(CTUI_WM_TERM_VT *vt) {
   free(vt);
 }
 
+/* the filtered stream into the terminal */
+static void vt_write(void *ctx, const uint8_t *p, size_t n) {
+  if (n) {
+    ghostty_terminal_vt_write(((CTUI_WM_TERM_VT *)ctx)->t, p, n);
+  }
+}
+
 void ctui_wm_term_vt_feed(CTUI_WM_TERM_VT *vt, const void *data, size_t n) {
-  ghostty_terminal_vt_write(vt->t, data, n);
+  /* kitty's OSC 22 ("=grab", which ctui's apps send) as the bare name */
+  ctui_wm_term_osc22(&vt->osc22, data, n, vt_write, vt);
 }
 
 int ctui_wm_term_vt_resize(CTUI_WM_TERM_VT *vt, int rows, int cols, int cw,

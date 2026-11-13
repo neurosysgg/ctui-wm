@@ -394,6 +394,32 @@ static void test_paste_focus_pointer(void) {
   feed(vt, "\x1b]22;pointer\x1b\\");
   CTUI_TEST_ASSERT(strcmp(ctui_wm_term_vt_pointer(vt), "pointer") == 0,
                    "OSC 22's hand (%s)", ctui_wm_term_vt_pointer(vt));
+  /* kitty's form, which ctui's apps send: "=" sets the shape */
+  feed(vt, "\x1b]22;=grab\x1b\\");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_term_vt_pointer(vt), "grab") == 0,
+                   "OSC 22 =grab (%s)", ctui_wm_term_vt_pointer(vt));
+  feed(vt, "\x1b]22;=default\x1b\\");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_term_vt_pointer(vt), "text") == 0,
+                   "OSC 22 =default: the terminal's own (%s)",
+                   ctui_wm_term_vt_pointer(vt));
+  feed(vt, "\x1b]2");
+  feed(vt, "2;=col-res");
+  feed(vt, "ize\x1b\\");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_term_vt_pointer(vt), "col-resize") == 0,
+                   "OSC 22 split over three reads (%s)",
+                   ctui_wm_term_vt_pointer(vt));
+  feed(vt, "\x1b]22;>grabbing,grab\x07");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_term_vt_pointer(vt), "grabbing") == 0,
+                   "a push, its fallbacks dropped (%s)",
+                   ctui_wm_term_vt_pointer(vt));
+  feed(vt, "\x1b]22;<\x1b\\");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_term_vt_pointer(vt), "text") == 0,
+                   "a pop: the terminal's own (%s)",
+                   ctui_wm_term_vt_pointer(vt));
+  feed(vt, "\x1b]2;=title\x1b\\\x1b]22;=wait\x1b\\");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_term_vt_pointer(vt), "wait") == 0,
+                   "another OSC's = left alone, the next 22 taken (%s)",
+                   ctui_wm_term_vt_pointer(vt));
   ctui_wm_term_vt_free(vt);
 }
 

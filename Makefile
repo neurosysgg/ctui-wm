@@ -715,6 +715,7 @@ $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	$(MOZ_CFLAGS) $(IMG_CFLAGS) $(SVG_CFLAGS) $(QJS_CFLAGS) -I$(CTUI_DIR)/tools
 $(BIN)/fuzz-vt: $(HARNESS_OBJ)
 $(BIN)/fuzz-termctl: $(call obj,apps/term/termmux.c apps/term/termctl.c)
+$(BIN)/fuzz-osc22: $(call obj,apps/term/osc22.c)
 $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
