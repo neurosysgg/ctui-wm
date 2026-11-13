@@ -343,7 +343,9 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 **Next session (handoff from 343)**: the user tries it live -- a reload
 restarts ctui-term (its shells go) and picks up the installed build;
-ctui-host's own changes are none this time. Session 343 built (all
+the super keys also need ctui-host restarted (ctui b902878's Logo
+modifier is read in src/wl, inside the host: a host from before it
+sends super+a as a bare a -- session 344 found it so live). Session 343 built (all
 committed, installed, nothing restarted): Alt+Tab / the window list for
 ctui-term (the live switcher had one entry), the zone's super keys,
 t3's pictures (kitty graphics through the host; ctui-top's graphs),

@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 344 (2026-11-13): **after the reboot: super keys, the sweep's
+EGL, ctui-top's look in ctui-term, a slower start**.
+- Super+A and the zone's other super chords did nothing live: ctui-host
+  was the 22:34 build, from before ctui b902878 (wl's Logo is read in
+  the host, the link copies the mods through). 343's handoff had said
+  ctui-host was unchanged; corrected. A host restart (here: the reboot)
+  brought them.
+- Super+middle-drag's kitty failing "EGL: Failed to get EGL display":
+  nvidia-utils 620.70 installed at 09:16 under the loaded 615.78 module
+  (NVML: "Driver/library version mismatch"); the reboot fixed it.
+- ctui-top in ctui-term lost its frames, faces, meters, graph lines and
+  the table's header: termpics.c read at most 64 placements a pane and
+  dropped the rest (ctui-top's look shows well over 100). Now the stack
+  first, then the whole list from the heap. Checked headless: ctui-top in
+  ctui-term and in kitty side by side, the same.
+- The 620.70 driver: river's first flips waited out a 3 s timeout per
+  monitor (`Flip event timeout`, `nv_flip == NULL` warning) -- ~6 s more
+  before the supervisor starts; none on 615 / kernel 7.2. Not ours; the
+  user's call (kept). Its NVML keeps 56 bytes per nvmlInit(): top_test
+  under SAN=1 failed, suppressed in tools/lsan.supp (`nvml_sample`).
+
 Session 343 (2026-11-12/13): **Alt+Tab again, the zone's super keys,
 t3's pictures, the launcher's tabs, OSC 52, the measurement** (the user
 asleep from the super keys on: "feel free to continue autonomously").
