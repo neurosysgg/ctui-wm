@@ -1914,6 +1914,16 @@ Estimate: a session each.
 
 ## Session log
 
+Session 348 (2026-11-14): **c-serve bumped, `7163ded..0aaabe5`** (its c3-c6
+and m2-m4: the toolkit, the loop, TLS by SNI, cserve-acme, mbedtls
+vendored). The wildcard over `c-serve/src/*.c` took in the host's own
+files too, and `acme_client.c` wants c-serve's `kit/` on the path, so
+`SERVE_SRC` now names the twelve files ctui-wm uses (the client, the
+threaded server, static files and CGI): the loop, its pool, the tarpit
+and ACME are `cserve`'s alone. ctui-wm still builds them against the
+system's mbedtls, headers and library alike (c-serve's CLAUDE.md now
+says its vendored one is its own builds' rule). `make check` clean.
+
 Session 347 (2026-11-14): **HDR, a study; syNESthesia in 10 bits.** The
 user asked what HDR (or deeper colour generally) would take, syNESthesia
 first, then whether to drop river and other layers for our own:

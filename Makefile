@@ -45,7 +45,10 @@ SERVE_DIR = c-serve
 ifeq ($(wildcard $(SERVE_DIR)/src/http_types.h),)
 $(error $(SERVE_DIR)/ is empty: run `git submodule update --init`)
 endif
-SERVE_SRC = $(wildcard $(SERVE_DIR)/src/*.c)
+# named, not a wildcard: c-serve's own host (the loop, its pool, ACME,
+# the tarpit) is cserve's alone and wants its kit/ on the path
+SERVE_SRC = $(addprefix $(SERVE_DIR)/src/,http.c httpd.c conn.c tls.c net.c \
+	coding.c listen.c static.c cgi.c process.c route.c log.c)
 
 # the river plugin (plugins/river/): ctui-wm as river 0.4's window manager
 # (`ctui-wm wm`); xkbcommon names its keys, and its window frames are
