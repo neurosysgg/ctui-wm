@@ -1914,6 +1914,23 @@ Estimate: a session each.
 
 ## Session log
 
+Session 347 (2026-11-14): **HDR, a study; syNESthesia in 10 bits.** The
+user asked what HDR (or deeper colour generally) would take, syNESthesia
+first, then whether to drop river and other layers for our own:
+notes/hdr.md. river 0.5.0 never switches an output to HDR (its binary
+imports wlroots' colour manager, not `wlr_output_state_set_image_description`);
+wlroots 0.20.2 has the rest; sway 1.12's `output NAME hdr on` is nvidia's
+go / no-go with no code (h0, the user's). nvidia's Wayland WSI already
+offers HDR10 ST.2084 and BT.2020 through river's colour manager, so an
+HDR client of ours needs no protocol code. The compositor question (h4,
+ctui-host as the compositor behind river's WM protocol) and h2 (river's
+HDR patch) wait for after ctui-daw's v0.1 beta (the user's call). h1
+built: syNESthesia's swapchain A2B10G10R10 by default (`-b 8|10`), its
+encoding and sharp pass in 10-bit words, ctui's painter's
+`CTUI_VK_WORDS_*` for the GUI (ctui's `ctui_vk_resize()`'s bgra flag,
+0/1 unchanged); checked by both repos' suites and headless (the GUI's
+bars pixel-identical to 8 bits'). Nothing committed yet.
+
 Session 346 (2026-11-13): **what kitty costs ctui-daw, measured, then
 ctui-daw onto ctui-host** (the user's call: the last big thing before
 ctui-daw's v0.1 beta, aimed at the weekend of 14-15 Nov).

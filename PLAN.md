@@ -478,6 +478,15 @@ by the user) -- and gave the host's zones their hover cursors back
 (ctui 7e75a11, which also fixed the host losing the pointer after a
 mouse went and came back).
 
+- **HDR, and the compositor question** (session 347; notes/hdr.md, the
+  user's call: after ctui-daw's v0.1 beta, syNESthesia's steps now as
+  the testbed): h0 nvidia's go / no-go in a sway 1.12 session (`output
+  HDMI-A-1 hdr on`, mpv; the user's, no code), h1 syNESthesia 10-bit
+  (built in 347: `-b`, ctui's 10-bit painter words),
+  h2 river switching HDMI-A-1 to HDR (a small Zig patch, upstream
+  first), h3 syNESthesia in PQ, h4 "ctui-host as the compositor"
+  written up as STACK.md was (river's WM protocol served, river the
+  fallback).
 - **Off kitty: zones and popups on surfaces of our own** (session 328;
   notes/kittyless.md, the user's call): stage 1 = widget zones and
   popups as layer-shell surfaces painted by ctui's `src/vk/` in one host

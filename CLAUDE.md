@@ -173,6 +173,9 @@ checked, kitty's use inventoried; t0-t5; t0 measured, t1a and t1b built
 in session 339: `ctui-term`, apps/term, libghostty from GHOSTTY_VT_DIR,
 docs/term.md; t2-t3 in 340-345, OSC 72 drag and drop and t4 -- our apps
 over a pane's link, `$CTUI_TERM_LINK` -- in 345),
+`hdr.md` HDR and deeper colour (river can't switch an output to HDR,
+wlroots 0.20 can; nvidia's go / no-go in sway first; syNESthesia the
+testbed; ctui-host as the compositor after v0.1; h0-h4, session 347),
 `nodes.md` control nodes: functions and parameters as a FUSE filesystem
 (typed, mirroring µOS's self-published `/proc` nodes; a study for µOS's
 kernel on the WM, the DAW after v0.1; n0-n6, session 321: n0 the design,
