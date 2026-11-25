@@ -671,7 +671,9 @@ int ctui_wm_feeds_ui_watch(CTUI_WM_APPSHELL *sh) {
   w->sh = sh;
   w->notice.fd = -1;
   /* no terminal, so no ctui_init(): the log (the shell's path) opened here */
-  ctui_log_init(E_INF | E_WRN | E_ERR);
+  /* warnings and errors: what each check found (a line every few minutes,
+   * for weeks) is the tray's to show, not the disk's */
+  ctui_log_init(E_WRN | E_ERR);
   sigset_t sigs;
   sigemptyset(&sigs);
   sigaddset(&sigs, SIGTERM);

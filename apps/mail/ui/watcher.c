@@ -412,7 +412,9 @@ int ctui_wm_mail_ui_watch(CTUI_WM_APPSHELL *sh, const char *profile_arg) {
   pthread_mutex_init(&wt->qlock, NULL);
   wt->evfd[0] = wt->evfd[1] = -1;
   /* no terminal, so no ctui_init(): the log (the shell's path) opened here */
-  ctui_log_init(E_INF | E_WRN | E_ERR);
+  /* warnings and errors: what each check found (a line every few minutes,
+   * for weeks) is the tray's to show, not the disk's */
+  ctui_log_init(E_WRN | E_ERR);
 #ifdef __linux__
   /* it holds every account's secret for as long as it runs: no core file */
   prctl(PR_SET_DUMPABLE, 0);
