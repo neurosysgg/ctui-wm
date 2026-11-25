@@ -383,6 +383,7 @@ UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
 HOST_CTUI_SRC = $(wildcard $(CTUI_DIR)/src/vk/*.c) $(CTUI_DIR)/src/wl/wl.c $(CTUI_DIR)/src/wl/dnd.c \
 	$(CTUI_DIR)/src/wl/layer.c
 HOST_XML = $(WL_PROTOCOLS)/stable/presentation-time/presentation-time.xml \
+	$(WL_PROTOCOLS)/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml \
 	$(CTUI_DIR)/protocols/wlr-layer-shell-unstable-v1.xml
 HOST_NAMES = $(basename $(notdir $(HOST_XML)))
 HOST_GEN_H = $(patsubst %,gen/%-client-protocol.h,$(HOST_NAMES))
