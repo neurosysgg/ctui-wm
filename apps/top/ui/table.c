@@ -80,7 +80,8 @@ static const char *cell(void *ctx, int row, int col, char *s, size_t cap) {
     if (cpu < 0) {
       return "";
     }
-    snprintf(s, cap, cpu >= 10 ? "%.0f" : "%.1f", cpu);
+    /* the clock's ns tell idle processes apart: two places under 1 % */
+    snprintf(s, cap, cpu >= 10 ? "%.0f" : cpu >= 1 ? "%.1f" : "%.2f", cpu);
     return s;
   }
   case COL_MEM:

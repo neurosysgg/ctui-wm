@@ -24,6 +24,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static char g_root[] = "/tmp/ctui-wm-top-XXXXXX";
@@ -1170,8 +1171,28 @@ static void real_machine(void) {
   CTUI_WM_TOP t;
   ctui_wm_top_init(&t, NULL);
   ctui_wm_top_sample(&t, 0);
+  const CTUI_WM_TOP_PROC *was = ctui_wm_top_proc(&t, getpid());
+  long long ns0 = was ? was->run_ns : -1;
+  /* a few ms of CPU between the two: the clock's ns must show them */
+  struct timespec a, b;
+  clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &a);
+  volatile unsigned spin = 0;
+  do {
+    for (int i = 0; i < 100000; i++) {
+      spin += (unsigned)i;
+    }
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &b);
+  } while ((b.tv_sec - a.tv_sec) * 1000000000LL + (b.tv_nsec - a.tv_nsec) <
+           3000000);
   ctui_wm_top_sample(&t, 100);
   const CTUI_WM_TOP_PROC *me = ctui_wm_top_proc(&t, getpid());
+  const CTUI_WM_TOP_PROC *init = ctui_wm_top_proc(&t, 1);
+  CTUI_TEST_ASSERT(me && ns0 >= 0 && me->run_ns >= ns0 + 3000000 &&
+                       me->cpu == (double)(me->run_ns - ns0) / 1e7 / 0.1 &&
+                       init && init->run_ns > 0,
+                   "CPU time off the process clocks, in ns (this one's "
+                   "%.3f %%; init's, another user's, read too)",
+                   me ? me->cpu : -1.0);
   CTUI_TEST_ASSERT(t.cpu.ncores > 0 && t.cpu.total.pct >= 0 && t.mem.ok &&
                        t.mem.total > 0 && t.nprocs > 1,
                    "the real /proc reads (%d cores, %d processes)",

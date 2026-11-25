@@ -93,6 +93,7 @@ typedef struct {
   int kthread;                 /* a kernel thread (PF_KTHREAD) */
   unsigned long long start;    /* clock ticks after boot: pid + start = it */
   unsigned long long ticks;    /* utime + stime */
+  long long run_ns;            /* CPU time from its clock; -1 = none */
   unsigned long long rss;      /* bytes */
   long long io_read, io_write; /* bytes so far; -1 = not ours to read */
   double cpu;                  /* % of one core over the tick; -1 = new */

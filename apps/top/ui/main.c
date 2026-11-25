@@ -322,7 +322,7 @@ static void dump(TOP_UI *ui, const CTUI_WM_TOP *t, int nprocs) {
       human((unsigned long long)(p->io_read_rate + p->io_write_rate), io,
             sizeof io);
     }
-    printf("%7d %-10.10s %c %5.1f %4d %3d %8s %8s %s\n", p->pid,
+    printf("%7d %-10.10s %c %5.2f %4d %3d %8s %8s %s\n", p->pid,
            ctui_wm_top_user(p->uid, ui), p->state, p->cpu, p->threads, p->nice,
            human(p->rss, b, sizeof b), io,
            p->cmdline[0] ? p->cmdline : p->comm);

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /* PF_KTHREAD, in stat's flags */
 #define KTHREAD_FLAG 0x00200000u
@@ -138,6 +139,27 @@ static void read_io(const CTUI_WM_TOP *t, CTUI_WM_TOP_PROC *p) {
   }
 }
 
+/* the process's CPU time in ns, read off its POSIX CPU clock: every
+ * thread's runtime, the exited ones' too (the scheduler's sum, kept in
+ * ns). stat's utime + stime are USER_HZ ticks, 10 ms: over a 2 s sample
+ * a process moved in 0.5 % steps, and most of an idle desktop sat on
+ * exactly 0.5 %. -1 = no clock: gone, or a fixture's root (its pids
+ * aren't this machine's). Any process's clock reads without privilege
+ * (pid_for_clock() only asks that the pid leads a thread group). */
+static long long run_ns(const CTUI_WM_TOP *t, int pid) {
+  if (t->root[0]) {
+    return -1;
+  }
+  /* clock_getcpuclockid()'s id without its clock_getres() check: the
+   * kernel's MAKE_PROCESS_CPUCLOCK(pid, CPUCLOCK_SCHED), ABI since 2.6 */
+  clockid_t id = (clockid_t)((~(unsigned)pid << 3) | 2u);
+  struct timespec ts;
+  if (clock_gettime(id, &ts) != 0) {
+    return -1;
+  }
+  return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
 void ctui_wm_top_sample_procs(CTUI_WM_TOP *t, double dt_s) {
   int npids;
   int *pids = list_pids(t, &npids);
@@ -185,11 +207,18 @@ void ctui_wm_top_sample_procs(CTUI_WM_TOP *t, double dt_s) {
       p->rss = resident * (unsigned long long)t->page_size;
     }
     read_io(t, p);
+    p->run_ns = run_ns(t, p->pid);
     p->cpu = p->io_read_rate = p->io_write_rate = -1;
     if (old && tick_s > 0) {
-      p->cpu = p->ticks >= old->ticks
-                   ? (double)(p->ticks - old->ticks) * 100.0 / tick_s
-                   : 0;
+      if (p->run_ns >= 0 && old->run_ns >= 0) {
+        p->cpu = p->run_ns >= old->run_ns
+                     ? (double)(p->run_ns - old->run_ns) / 1e7 / dt_s
+                     : 0;
+      } else {
+        p->cpu = p->ticks >= old->ticks
+                     ? (double)(p->ticks - old->ticks) * 100.0 / tick_s
+                     : 0;
+      }
       if (p->io_read >= 0 && old->io_read >= 0) {
         p->io_read_rate =
             ctui_wm_top_rate((unsigned long long)old->io_read,
