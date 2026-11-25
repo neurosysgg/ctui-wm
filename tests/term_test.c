@@ -93,6 +93,22 @@ static void test_text(void) {
   CTUI_TEST_ASSERT(cl && n == 2 && cl[0] == 'e' && cl[1] == 0x301 &&
                        g[21].ch == '!',
                    "a grapheme cluster as one of ctui's clusters");
+  /* emoji sequences (grapheme clustering on): 👍🏽, then 🇩🇪, then ❤️,
+   * each a cluster two cells wide */
+  feed(vt, "\x1b[3;1H\xf0\x9f\x91\x8d\xf0\x9f\x8f\xbd"
+           "\xf0\x9f\x87\xa9\xf0\x9f\x87\xaa\xe2\x9d\xa4\xef\xb8\x8f|");
+  g = cells(vt, &cr, &cc);
+  const uint32_t *t = ctui_cell_cluster(g[40].ch, &n);
+  int nf = 0, nh = 0;
+  const uint32_t *f = ctui_cell_cluster(g[42].ch, &nf);
+  const uint32_t *h = ctui_cell_cluster(g[44].ch, &nh);
+  CTUI_TEST_ASSERT(t && n == 2 && t[1] == 0x1f3fd &&
+                       g[41].ch == CTUI_CELL_CONT && f && nf == 2 &&
+                       f[0] == 0x1f1e9 && g[43].ch == CTUI_CELL_CONT && h &&
+                       nh == 2 && h[0] == 0x2764 &&
+                       g[45].ch == CTUI_CELL_CONT && g[46].ch == '|',
+                   "👍🏽, 🇩🇪, ❤️: a cluster each, two cells wide (%x %x %x %x)",
+                   g[40].ch, g[42].ch, g[44].ch, g[46].ch);
   ctui_wm_term_vt_free(vt);
 }
 

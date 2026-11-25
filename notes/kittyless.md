@@ -263,6 +263,17 @@ submodule bump here.
     codepoint. vk_test +7, pixel-exact against the reference, clean under
     ASan + UBSan; compat_mus.sh identical. 5 (the provider) comes with
     z5's `ctui-host`, where freetype may go.
+  - **Colour emoji and sequences built (session 350).** ctui's provider
+    hook takes a `CTUI_VK_GLYPH_ASK` and may answer in colour: four atlas
+    slots a cell of premultiplied RGBA, the cell flagged `CTUI_VK_COLOR`,
+    cells.comp compositing it over the background. An emoji sequence (a
+    ZWJ, VS16, keycap, skin tone, flag or tag in the cluster) is asked
+    whole; a width-2 glyph goes to the provider before the font.
+    ctui-host's provider tries the colour emoji font first for those
+    (`plugins/lock/emoji.c`: fontconfig's `emoji:color=true`, HarfBuzz
+    for the ligature, freetype's CBDT / COLRv0 through FT_LOAD_COLOR,
+    area-averaged into the cells, the baseline kept), then raster.c's
+    coverage. HarfBuzz links into ctui-host and emoji_test only.
   - **The host is a binary of its own** (`ctui-host`, apps/host/), not a
     `ctui-wm` subcommand. The `ctui-wm` binary is what every zone process
     runs, so linking libvulkan and freetype into it would load them into

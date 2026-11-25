@@ -6,11 +6,12 @@
  * out). The supervisor asks for the surfaces over a control socket
  * (base/hostmsg.h, apps/host/hostctl.h); what the built-in font lacks
  * comes from fontconfig + freetype (the lock's raster.c, kitty.conf's
- * family first); the 16 colours from kitty's theme, the padding from the
- * zone's config, as a kitty would draw them. An app may ask for a
- * window of its own the same way (z8: "window app/..."), its frames over
- * the link as a zone's: an xdg toplevel beside the layers, on the same
- * device, so the app keeps none (ctui's link/hostwin.h).
+ * family first), emoji in colour -- sequences shaped by HarfBuzz -- from
+ * the colour emoji font (the lock's emoji.c); the 16 colours from kitty's
+ * theme, the padding from the zone's config, as a kitty would draw them. An app
+ * may ask for a window of its own the same way (z8: "window app/..."), its
+ * frames over the link as a zone's: an xdg toplevel beside the layers, on the
+ * same device, so the app keeps none (ctui's link/hostwin.h).
  *
  *   ctui-host --socket=PATH [-v]
  *
@@ -23,6 +24,7 @@
 #include "base/kittyconf.h"
 #include "hostctl.h"
 
+#include "emoji.h"
 #include "link/link.h"
 #include "link/wire.h" /* CTUI_LINK_VERSION: a handoff's links' format */
 #include "raster.h"
@@ -123,6 +125,9 @@ struct HOST {
   } faces[3];
   FONT fonts[4];
   int nfonts;
+  /* the colour emoji font, opened the first time one is asked */
+  CTUI_WM_EMOJI *emoji;
+  int emoji_tried;
   /* kitty's theme's colours, its foreground and background, when has_pal */
   uint32_t pal[CTUI_WM_KITTY_COLOURS];
   int has_pal;
@@ -225,10 +230,31 @@ static CTUI_WM_RASTER *font_at(HOST *h, float em) {
   return r;
 }
 
-static int provide(void *ctx, uint32_t cp, int cells, int gw, int gh, int base,
-                   float em, uint8_t *cov) {
-  CTUI_WM_RASTER *r = font_at(ctx, em);
-  return r ? ctui_wm_raster_coverage(r, cp, cov, cells * gw, gh, base) : -1;
+/* a width-2 glyph or a sequence in colour where the emoji font has it
+ * (中 it lacks: the family's, then its fallbacks'); a sequence not had
+ * whole goes back (ctui then asks for its first codepoint), anything
+ * else as coverage */
+static int provide(void *ctx, const CTUI_VK_GLYPH_ASK *a) {
+  HOST *h = ctx;
+  int w = a->cells * a->gw;
+  if (a->cells == 2 || a->n > 1) {
+    if (!h->emoji_tried) {
+      h->emoji_tried = 1;
+      h->emoji = ctui_wm_emoji_open();
+    }
+    if (h->emoji && ctui_wm_emoji_draw(h->emoji, a->cps, a->n, a->rgba, w,
+                                       a->gh, a->base) == 0) {
+      return CTUI_VK_GLYPH_COLOR;
+    }
+  }
+  if (a->n > 1) {
+    return -1;
+  }
+  CTUI_WM_RASTER *r = font_at(h, a->em);
+  return r && ctui_wm_raster_coverage(r, a->cps[0], a->cov, w, a->gh,
+                                      a->base) == 0
+             ? CTUI_VK_GLYPH_COV
+             : -1;
 }
 
 /* --- a surface --- */
@@ -1342,6 +1368,7 @@ int main(int argc, char **argv) {
   for (int i = 0; i < h.nfonts; i++) {
     ctui_wm_raster_free(h.fonts[i].r);
   }
+  ctui_wm_emoji_free(h.emoji);
   faces_free(&h);
   if (h.listen.fd >= 0) {
     close(h.listen.fd);

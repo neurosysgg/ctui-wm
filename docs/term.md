@@ -228,6 +228,10 @@ libghostty-vt gives xterm's sequences and the modern ones:
 - synchronized output: a program's update is drawn whole, for at most
   500 ms
 - titles (shown in the window's caption)
+- grapheme clustering (mode 2027) on by default, as in Ghostty: an emoji
+  sequence (👍🏽, 🇩🇪, a ZWJ family, ❤️, 1️⃣) is one cluster at its width,
+  drawn whole and in colour by the host (the colour emoji font); a
+  program can still turn the mode off
 - pictures, kitty's graphics protocol: `kitten icat`, ctui's own apps'
   graphs and images (ctui sees `TERM_PROGRAM=ctui-term` as kitty),
   placements and Unicode placeholders, animation; sent directly, from a

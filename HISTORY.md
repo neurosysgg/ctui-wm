@@ -1914,6 +1914,44 @@ Estimate: a session each.
 
 ## Session log
 
+Session 350 (2026-11-25): **colour emoji in the Vulkan chain.** The
+user noticed emoji missing in ctui-host's cells and asked how big a task
+they were. The answer: one session for single emoji, a bit more for
+sequences. They asked for both:
+- ctui (uncommitted): the provider hook takes a `CTUI_VK_GLYPH_ASK`
+  (codepoints, cells, metrics, a coverage and an RGBA buffer) and
+  answers `CTUI_VK_GLYPH_COV`, `_COLOR` or -1. A colour glyph is four
+  atlas slots a cell of premultiplied RGBA, the cell flagged
+  `CTUI_VK_COLOR` (CONT: slot + 4), composited over the background by
+  cells.comp's `over_pm()`, an underline / strike over it. An emoji
+  sequence (ZWJ, VS16, keycap, skin tone, flag, tag) is asked whole,
+  keyed by its cluster index; one not had falls to its first codepoint.
+  Width-2 glyphs go to the provider before the font. vk_test +7
+  (`test_color()`, pixel-exact against the reference, a value checked),
+  106 passed, clean under ASan + UBSan (the only leaks the driver's and
+  dbus'); compat_mus.sh identical.
+- ctui-wm: `plugins/lock/emoji.c` -- fontconfig's `emoji:color=true`
+  (Noto Color Emoji here), HarfBuzz for the ligature (one glyph or
+  refused), freetype's CBDT / COLRv0 through FT_LOAD_COLOR, its largest
+  strike area-averaged into the cells, the baseline kept. Linked by
+  ctui-host and emoji_test only (out of `LOCK_SRC`: lock.so and river
+  stay without HarfBuzz; `HOST_PKGS` gains harfbuzz). ctui-host's
+  provider: width-2 glyphs and sequences against the colour font first,
+  then raster.c's coverage. Noto joins any two regional indicators (an
+  unknown pair has a glyph of its own), so emoji_test's refusal case is
+  an unjoined ZWJ.
+- Found headless: ctui-term split every sequence into cells of its own,
+  since libghostty-vt leaves grapheme clustering (mode 2027) off unless
+  told (Ghostty's app turns it on from its config). ctui-term now sets
+  it as the mode's reset default. term_test +1 (👍🏽, 🇩🇪, ❤️ a cluster each,
+  two cells wide).
+- Checked in a headless sway: ctui-host + `ctui-term -w` printing 😀 👍🏽
+  👨‍👩‍👧 🇩🇪 ❤️ 1️⃣ 🔥 🐍, an underline under 🔥, 😀 on a background
+  colour, ❤ beside ❤️; all as Noto draws them. `make check` clean
+  against ../ctui (before the mode 2027 change; the term suites and
+  emoji_test under SAN=1 after it). Docs: config.md, term.md,
+  notes/kittyless.md, notes/terminal.md. Committed: ctui aeb9311, then the bump here.
+
 Session 348 (2026-11-14): **c-serve bumped, `7163ded..0aaabe5`** (its c3-c6
 and m2-m4: the toolkit, the loop, TLS by SNI, cserve-acme, mbedtls
 vendored). The wildcard over `c-serve/src/*.c` took in the host's own

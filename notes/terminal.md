@@ -203,8 +203,8 @@ and no second device: the same split as z3/z4, and as z8's app windows.
 - `TERM`: `xterm-ghostty` (its terminfo is in ncurses 6.5+) or
   `xterm-256color`. ctui's gfx.c detects graphics from `TERM` /
   `KITTY_WINDOW_ID` only, so it needs a probe or a `CTUI_TERM` variable.
-- Font features: ctui's vk draws cells (no ligatures, colour emoji
-  open: notes/kittyless.md). That's fine for the shell. It's a visible
+- Font features: ctui's vk draws cells (no ligatures; colour emoji and
+  their sequences since session 350: notes/kittyless.md). That's fine for the shell. It's a visible
   difference from kitty for anyone who uses ligatures.
 - Throughput: kitty's parser is SIMD and libghostty's is too (its build
   info reports SIMD). A `cat` of a large file is the benchmark (t0).

@@ -341,6 +341,14 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+**Next session (handoff from 350)**: colour emoji and their sequences in
+the Vulkan chain (HISTORY.md session 350) are committed (ctui aeb9311 and
+the bump). Live: `make install` and restart ctui-host (new zone frames
+draw emoji); ctui-term zones pick up grapheme clustering (mode 2027)
+when they restart. Left open: the lock screen's and river's captions
+(raster.c) still draw emoji in grey; a styled face gives a colour glyph
+a second, identical slot (keyed by face).
+
 **Next session (handoff from 346)**: ctui-daw's v0.1 beta, aimed at the
 weekend of 14-15 Nov. Session 346 put ctui-daw onto ctui-host (`-w`, a
 ctui-term pane's link; ctui b972126) after measuring kitty's cost

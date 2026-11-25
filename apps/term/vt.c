@@ -208,6 +208,13 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
   GhosttyString tdir = {.ptr = (const uint8_t *)tmp, .len = strlen(tmp)};
   ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_MEDIUM_TEMP_FILE,
                        &tdir);
+  /* grapheme clustering (mode 2027) on, as Ghostty's own default: an
+   * emoji sequence (👍🏽, 🇩🇪, a ZWJ family, ❤️) one cell's cluster at
+   * its width, which ctui-host draws whole; a program can still turn it
+   * off, and a reset brings it back */
+  GhosttyTerminalModeConfig gc = {.mode = GHOSTTY_MODE_GRAPHEME_CLUSTER,
+                                  .value = true};
+  ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_MODE_DEFAULT, &gc);
   uint64_t limit = CTUI_WM_TERM_IMAGE_BYTES;
   ghostty_terminal_set(vt->t, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT,
                        &limit);

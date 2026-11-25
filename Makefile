@@ -74,10 +74,16 @@ endif
 # ctui-host (apps/host/): the panel host (notes/kittyless.md z5) -- the
 # zones of "renderer": "ctui" as layer surfaces painted by ctui's src/vk/
 # on one device, linked to the zones by ctui's src/link/; what the font
-# lacks from fontconfig + freetype (the lock's raster.c). Vulkan, glslc,
-# xxd, xkbcommon, fontconfig and freetype for it alone; without them it's
-# left out (its tests don't need them: hostctl.c is plain C)
-HOST_PKGS = vulkan xkbcommon fontconfig freetype2
+# lacks from fontconfig + freetype (the lock's raster.c), colour emoji and
+# their sequences through HarfBuzz (the lock's emoji.c). Vulkan, glslc,
+# xxd, xkbcommon, fontconfig, freetype and harfbuzz for it alone; without
+# them it's left out (its tests don't need them: hostctl.c is plain C)
+HOST_PKGS = vulkan xkbcommon fontconfig freetype2 harfbuzz
+HB_CFLAGS = $(shell pkg-config --cflags harfbuzz 2>/dev/null)
+HB_LIBS = $(shell pkg-config --libs harfbuzz 2>/dev/null)
+ifneq ($(shell pkg-config --exists harfbuzz && echo 1),1)
+NO_TESTS += emoji
+endif
 HAVE_HOST := $(shell command -v glslc >/dev/null && command -v xxd >/dev/null && \
 	pkg-config --exists $(HOST_PKGS) && echo 1)
 ifneq ($(HAVE_HOST),1)
@@ -396,7 +402,7 @@ HOST_GEN = $(B)/host-gen
 HOST_SPV = $(HOST_GEN)/vk/shaders/cells.spv.h \
 	$(HOST_GEN)/vk/shaders/cells_direct.spv.h
 HOST_FONT = $(HOST_GEN)/vk/fonts/JetBrainsMono-Regular.ttf.h
-APP_EXTRA_host = src/base/kittyconf.c plugins/lock/raster.c \
+APP_EXTRA_host = src/base/kittyconf.c plugins/lock/raster.c plugins/lock/emoji.c \
 	$(HOST_GEN_C)
 APP_OBJ_host = $(HOST_OBJ)
 APP_CFLAGS_host = -Iplugins/lock $(shell pkg-config --cflags $(HOST_PKGS))
@@ -471,10 +477,13 @@ $(APP_BINS): ctui-%: $(CTUI_OBJ) $(call obj,$(APP_LIB)) \
 # plugins/NAME/*.c -> plugins/NAME.so; plugin.c holds its vtable.
 # -Bsymbolic: its calls to its own functions stay its own, whatever the
 # binary exports
-LOCK_SRC = $(wildcard plugins/lock/*.c)
+LOCK_SRC = $(filter-out plugins/lock/emoji.c,$(wildcard plugins/lock/*.c))
 LOCK_HDR = $(wildcard plugins/lock/*.h)
 
 $(B)/plugins/lock/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS)
+# the lock's emoji.c: ctui-host's alone (HarfBuzz stays out of lock.so,
+# the WM and the other suites), and its own test's
+$(B)/plugins/lock/emoji.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(HB_CFLAGS)
 plugins/lock.so: $(call obj,$(LOCK_SRC) $(LOCK_GEN_C))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(LOCK_LIBS) -lwayland-client
 
@@ -770,6 +779,9 @@ $(BIN)/test-photo_plugin_test: plugins/photo.so
 $(BIN)/test-term_test: $(call obj,$(wildcard apps/term/*.c)) $(GHOSTTY_VT_LIB)
 # ctui-term's multiplexer: pure, so built without libghostty too
 $(BIN)/test-termmux_test: $(call obj,apps/term/termmux.c apps/term/termctl.c)
+# the colour emoji (plugins/lock/emoji.c): HarfBuzz in this suite alone
+$(BIN)/test-emoji_test: $(call obj,plugins/lock/emoji.c)
+$(BIN)/test-emoji_test: LDLIBS += $(HB_LIBS)
 # its drag and drop (OSC 72): pure too
 $(BIN)/test-termdnd_test: $(call obj,apps/term/osc72.c apps/term/termdnd.c)
 

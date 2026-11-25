@@ -514,8 +514,11 @@ kitty instead (as every zone was until 2026-11): an os-panel, its
 - The 16 terminal colours are kitty's theme's (`ctui-host` asks the
   installed kitty once at start; without one, xterm's).
 - Text the built-in font lacks (CJK, emoji, symbols) comes from
-  fontconfig, starting from kitty.conf's `font_family`. Colour emoji
-  come out as outlines.
+  fontconfig, starting from kitty.conf's `font_family`. Emoji come in
+  colour from fontconfig's colour emoji font (Noto Color Emoji, say),
+  sequences too (👍🏽, 🇩🇪, 👨‍👩‍👧, 1️⃣, ❤️): HarfBuzz joins them as the
+  font does, and a sequence the font doesn't join shows its first emoji.
+  Without a colour font they come from the plain fallbacks.
 - Bold, italic and bold italic text use the bold / italic faces of
   kitty.conf's `font_family`, where the family has them as fonts of
   their own (fontconfig finds them; variable fonts aren't read). Without
