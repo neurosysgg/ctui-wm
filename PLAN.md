@@ -349,16 +349,17 @@ when they restart. Left open: the lock screen's and river's captions
 (raster.c) still draw emoji in grey; a styled face gives a colour glyph
 a second, identical slot (keyed by face).
 
-**Next session (handoff from 351)**: ctui-dial is live on the user's
-desktop (confirmed in 351) and **still uncommitted**, with 351's work on
-top: check / reload fixes, the first frame at 1.8 ms, zsh completion, s4
-(`"on_exit": "dial"`, super+d) -- notes/dial.md "Built (session 351)".
-Live for 351's part: `make install` and a reload (the zone's argv gains
-`--key=super+d dial`, so ctui-term restarts once, its shells go); for
-the return on exit, `"on_exit": "dial"` in the user's `"dial"`. Left:
-icons on the tiles (the look's icons over the link's pictures), the thin
-integrations the user may want later (ssh hosts, git repos, ...);
-ctui-daw's v0.1 beta (below) is still the bigger item.
+**Next session (handoff from 351)**: ctui-dial is live and committed
+(6a0963a: 349's dial, 351's check / reload fixes, the 1.8 ms first frame,
+zsh completion, s4 -- `"on_exit": "dial"`, super+d; confirmed live by
+the user). After the commit: icons on the tiles and the Run list's apps
+(the supervisor's new `icon-paths`; notes/dial.md "Icons, later in
+351"), checked headless, **uncommitted** until the user has seen them
+live (`make install`, reload: the supervisor re-execs for the new
+action; ctui-term's new tabs pick up the new ctui-dial without a
+restart). Left: the thin integrations the user may want later (ssh
+hosts, git repos, ...); ctui-daw's v0.1 beta (below) is still the bigger
+item.
 
 **Next session (handoff from 346)**: ctui-daw's v0.1 beta, aimed at the
 weekend of 14-15 Nov. Session 346 put ctui-daw onto ctui-host (`-w`, a

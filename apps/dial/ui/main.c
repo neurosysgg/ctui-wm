@@ -16,11 +16,13 @@
 #include "app/appshell.h"
 #include "base/config.h"
 #include "base/hub.h"
+#include "base/hubconn.h"
 #include "base/spawn.h"
 #include "dial.h"
 #include "launcher/dirs.h"
 #include "launcher/launcher.h"
 #include "launcher/zcomp.h"
+#include "look/icon.h"
 #include "widgets/entry.h"
 #include "xdg/apps.h"
 
@@ -34,6 +36,14 @@
 
 #define HINT                                                                   \
   "Enter run · Esc shell · 1-9 pinned · alt+1-9 folder · Tab complete"
+
+/* names asked about: the tiles' and the listed apps' */
+#define DIAL_ICONS 128
+/* asked again for the names still looked up: after DIAL_ICON_MS, doubling
+ * to a second, DIAL_ICON_TRIES times (~15 s: a cold cache's lookups, each
+ * an SVG converted and filtered, take seconds for a dozen) */
+#define DIAL_ICON_MS 250
+#define DIAL_ICON_TRIES 18
 
 /* where a row was drawn, for a click */
 typedef struct {
@@ -69,6 +79,17 @@ typedef struct {
    * ($CTUI_WM_DIAL_REOPENED): ctrl+d on an empty line ends it, closing
    * the pane, instead of a plain shell */
   int reopened, close_pane;
+  /* the icons of the tiles and the listed apps: Icon= names, their PNGs
+   * from the supervisor (its "icon-paths": the Meta launcher's lookup) */
+  CTUI_WM_HUBCONN conn;
+  struct {
+    char *name;
+    char *path; /* NULL: not answered yet; "": none */
+  } icons[DIAL_ICONS];
+  int icon_count;
+  CTUI_TIMER *icon_timer;
+  int icon_tries;
+  int icon_new; /* the screen wants a name not asked about yet */
 } DIAL_UI;
 
 /* the line as the filter sees it, and whether zsh completes it: its
@@ -115,6 +136,124 @@ static void refilter(DIAL_UI *ui) {
       }
     }
   }
+}
+
+/* --- icons --- */
+
+static int icon_find(const DIAL_UI *ui, const char *name) {
+  for (int i = 0; i < ui->icon_count; i++) {
+    if (strcmp(ui->icons[i].name, name) == 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* name's image id, wanting it if it's new (0: none, or not yet) */
+static unsigned int icon_id(DIAL_UI *ui, const char *name) {
+  if (!name || !*name || !ctui_icon_enabled()) {
+    return 0;
+  }
+  int i = icon_find(ui, name);
+  if (i < 0 && ui->icon_count < DIAL_ICONS) {
+    i = ui->icon_count++;
+    ui->icons[i].name = strdup(name);
+    ui->icons[i].path = NULL;
+    ui->icon_new = 1;
+  }
+  return i >= 0 && ui->icons[i].path ? ctui_icon_id(ui->icons[i].path) : 0;
+}
+
+/* a tile's: its app's Icon=, a folder's, a line's terminal */
+static const char *tile_icon(const DIAL_UI *ui, int tile) {
+  const CTUI_WM_DIAL_TILE *t = &ui->d.cfg->tiles[tile];
+  if (t->kind == CTUI_WM_DIAL_APP) {
+    const CTUI_WM_APP *a =
+        t->app ? ctui_wm_apps_find(&ui->l.apps, t->app) : NULL;
+    return a ? a->icon : NULL;
+  }
+  return t->kind == CTUI_WM_DIAL_DIR ? "folder" : "utilities-terminal";
+}
+
+static const char *cand_icon(const DIAL_UI *ui, int index) {
+  const CTUI_WM_CAND *c = &ui->l.cands[index];
+  return c->kind == CTUI_WM_CAND_APP && c->app >= 0 && c->app < ui->l.apps.count
+             ? ui->l.apps.apps[c->app].icon
+             : NULL;
+}
+
+/* the names not answered yet, asked about; 1 if one was */
+static int icons_ask(DIAL_UI *ui) {
+  if (!ctui_wm_hubconn_connected(&ui->conn)) {
+    return 0;
+  }
+  CTUI_BUF b = {0};
+  static const char head[] =
+      "{\"cmd\":\"launcher\",\"action\":\"icon-paths\",\"names\":[";
+  ctui_buf_add(&b, head, sizeof head - 1);
+  int n = 0;
+  for (int i = 0; i < ui->icon_count; i++) {
+    if (!ui->icons[i].path) {
+      if (n++) {
+        ctui_buf_add(&b, ",", 1);
+      }
+      ctui_json_quote(&b, ui->icons[i].name);
+    }
+  }
+  ctui_buf_add(&b, "]}", 2);
+  if (n) {
+    ctui_wm_hubconn_send(&ui->conn, b.s);
+  }
+  free(b.s);
+  return n > 0;
+}
+
+static int handle_icon_timer(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)ev;
+  DIAL_UI *ui = self->widget_data;
+  ctui_timer_cancel(ui->icon_timer);
+  ui->icon_timer = NULL;
+  if (icons_ask(ui) && ++ui->icon_tries < DIAL_ICON_TRIES) {
+    int ms = DIAL_ICON_MS << (ui->icon_tries < 3 ? ui->icon_tries - 1 : 2);
+    ui->icon_timer = ctui_timer_register(ms, self, handle_icon_timer);
+  }
+  return 0;
+}
+
+/* names wanted since the last ask (the screen drew new ones): asked soon */
+static void icons_later(DIAL_UI *ui) {
+  if (!ui->icon_timer && ctui_wm_hubconn_connected(&ui->conn)) {
+    ui->icon_tries = 0;
+    ui->icon_timer = ctui_timer_register(1, &ui->main_w, handle_icon_timer);
+  }
+}
+
+static int on_hub(CTUI_WM_HUBCONN *conn, const CTUI_JSON *msg) {
+  DIAL_UI *ui = conn->userdata;
+  const CTUI_JSON *paths = msg ? ctui_json_get(msg, "icon_paths") : NULL;
+  if (!msg) {
+    return 0;
+  }
+  if (!paths) {
+    return 0;
+  }
+  int changed = 0;
+  for (int k = 0; paths->type == CTUI_JSON_OBJECT && k < paths->count; k++) {
+    int i = icon_find(ui, paths->keys[k]);
+    if (i >= 0 && !ui->icons[i].path) {
+      ui->icons[i].path = strdup(ctui_json_str(&paths->items[k], ""));
+      changed |= *ui->icons[i].path != '\0';
+    }
+  }
+  return changed;
+}
+
+static void icons_free(DIAL_UI *ui) {
+  for (int i = 0; i < ui->icon_count; i++) {
+    free(ui->icons[i].name);
+    free(ui->icons[i].path);
+  }
+  ui->icon_count = 0;
 }
 
 static void zsh_stop(DIAL_UI *ui, const char *why) {
@@ -201,6 +340,12 @@ static int handle_scan(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   ctui_wm_apps_scan(&ui->l.apps, NULL);
   ctui_wm_launcher_scan_path(&ui->l, NULL);
   zsh_start(ui);
+  if (ctui_icon_enabled()) {
+    ui->conn = (CTUI_WM_HUBCONN){
+        .role = "dial", .widget = self, .on_message = on_hub, .userdata = ui};
+    ctui_wm_hubconn_start(&ui->conn);
+    icons_later(ui);
+  }
   int sel = ui->sel;
   refilter(ui);
   if (sel >= 0 && sel < ui->d.row_count) {
@@ -265,13 +410,15 @@ static void main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   int bottom = h - (h > 8 ? 2 : 0); /* the hint row and one above it */
   if (d->tile_rows && y < bottom) {
     ctui_widget_puts(self, comp, y++, 1, "Pinned", st->dim_fg, st->bg);
-    int cellw = 6; /* a key, a blank, a short label */
+    /* an icon and a blank before the labels, where icons show */
+    int ic = ctui_icon_enabled() ? CTUI_ICON_COLS + 1 : 0;
+    int cellw = 6 + ic; /* a key, a blank, a short label */
     for (int i = 0; i < d->tile_rows; i++) {
       ctui_wm_dial_tile_label(d, d->rows[i].index, buf, sizeof buf);
-      int lw = ctui_utf8_width(buf) + 5;
+      int lw = ctui_utf8_width(buf) + 5 + ic;
       cellw = lw > cellw ? lw : cellw;
     }
-    cellw = cellw > 28 ? 28 : cellw;
+    cellw = cellw > 28 + ic ? 28 + ic : cellw;
     int per = (w - 2) / cellw > 0 ? (w - 2) / cellw : 1;
     for (int i = 0; i < d->tile_rows && y < bottom; i++) {
       int x = 1 + (i % per) * cellw;
@@ -285,9 +432,16 @@ static void main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       ctui_widget_puts(self, comp, y, x, key, sel ? fg : st->mark_fg, bg);
       ctui_wm_dial_tile_label(d, d->rows[i].index, buf, sizeof buf);
       ctui_widget_putc(self, comp, y, x + 1, ' ', fg, bg);
-      int n =
-          ctui_widget_puts_cut(self, comp, y, x + 2, buf, cellw - 4, fg, bg);
-      for (int k = x + 2 + n; sel && k < x + cellw - 2; k++) {
+      if (ic) {
+        for (int k = 0; k < ic; k++) {
+          ctui_widget_putc(self, comp, y, x + 2 + k, ' ', fg, bg);
+        }
+        ctui_icon_put(self, comp, y, x + 2,
+                      icon_id(ui, tile_icon(ui, d->rows[i].index)), bg);
+      }
+      int n = ctui_widget_puts_cut(self, comp, y, x + 2 + ic, buf,
+                                   cellw - 4 - ic, fg, bg);
+      for (int k = x + 2 + ic + n; sel && k < x + cellw - 2; k++) {
         ctui_widget_putc(self, comp, y, k, ' ', fg, bg);
       }
       hit_add(ui, y, x, x + cellw - 2, i);
@@ -342,9 +496,13 @@ static void main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       const CTUI_WM_CAND *c = &ui->l.cands[d->rows[i].index];
       cand_text(ui, d->rows[i].index, buf, sizeof buf);
       char line[4300];
-      snprintf(line, sizeof line, "  %s", buf);
+      /* an app's icon in the row's first cells, its label after a blank */
+      unsigned int id = icon_id(ui, cand_icon(ui, d->rows[i].index));
+      snprintf(line, sizeof line, "%s%s", ctui_icon_enabled() ? "   " : "  ",
+               buf);
       ctui_wm_appshell_list_row(&ui->sh, self, comp, y, 1, w - 2, line,
                                 ui->sel == i);
+      ctui_icon_put(self, comp, y, 1, id, ui->sel == i ? st->sel_bg : st->bg);
       int lw = ctui_utf8_width(line);
       if (c->detail && *c->detail && lw + 4 < w - 2) {
         ctui_widget_puts_cut(self, comp, y, 1 + lw + 2, c->detail,
@@ -360,6 +518,10 @@ static void main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     const char *hint = ui->status[0] ? ui->status : HINT;
     ctui_widget_puts_cut(self, comp, h - 1, 1, hint, w - 2,
                          ui->status[0] ? st->error_fg : st->dim_fg, st->bg);
+  }
+  if (ui->icon_new) { /* asked about after this frame */
+    ui->icon_new = 0;
+    icons_later(ui);
   }
 }
 
@@ -683,6 +845,7 @@ int main(int argc, char **argv) {
   if (ui->close_pane) {
     ctui_logf(E_INF, "[CTUI_WM:DIAL] - ctrl+d: the pane closes\n");
     ctui_wm_dial_free(&ui->d);
+    icons_free(ui);
     ctui_wm_launcher_free(&ui->l);
     ctui_wm_config_free(ui->cfg);
     return 0;
@@ -707,6 +870,7 @@ int main(int argc, char **argv) {
   char *exec_argv[6];
   ctui_wm_dial_argv(shell, &a, exec_argv);
   ctui_wm_dial_free(&ui->d);
+  icons_free(ui);
   if (dry) {
     char where[4096];
     ctui_wm_dial_tilde(ui->d.home, a.cwd, where, sizeof where);

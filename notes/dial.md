@@ -300,6 +300,20 @@ ctui-files there). It keeps no state on screen once it has handed over.
   ctrl+d closing).
 - Left: icons on the tiles (the look's icons over the link's pictures),
   the thin integrations.
+- **Icons, later in 351** (after the commit, 6a0963a): the tiles (an
+  app's Icon=, `folder`, `utilities-terminal` for a line) and the apps
+  in the Run list, where appshell turns pictures on (a look, kitty or
+  the link). The PNGs are the supervisor's -- the Meta launcher's lookup
+  and the look's filter -- through a new launcher action, `icon-paths`:
+  answered at once, a name still looked up left out, `""` for none, and
+  nothing kept per client, so the popup's `icons` (one client at a time)
+  is never taken over. The dial's hubconn (role `dial`, CLOEXEC: gone
+  at the exec) asks after the first frame and for names a frame newly
+  wants, again after 250 ms doubling to a second, 18 times (~15 s): a
+  cold cache took more than 3 s for a dozen in a headless sway
+  (screenshots: kitty, a scratch supervisor; superbus_test's
+  `test_icon_paths`). Without a look or pictures nothing changes on
+  screen (tools/screens.py dial: same).
 
 ## The user's calls
 

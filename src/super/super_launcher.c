@@ -444,6 +444,38 @@ static void launcher_icons_want(SUPER *sv, int client, const CTUI_JSON *names) {
   ctui_wm_super_launcher_icons_send(sv);
 }
 
+/* {"cmd":"launcher","action":"icon-paths","names":[...]} (ctui-dial's
+ * tiles): answered at once, {"icon_paths":{"<name>":"<png>"|"",...}} --
+ * "" once there's none; a name still looked up is left out (asked about
+ * again). Nothing kept per client, so it never takes the popup's place */
+static void launcher_icon_paths(SUPER *sv, int client, const CTUI_JSON *names) {
+  CTUI_WM_ICONS *ic = ctui_wm_super_icons(sv);
+  int count = names && names->type == CTUI_JSON_ARRAY ? names->count : 0;
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "{\"icon_paths\":{", 15);
+  int n = 0;
+  for (int i = 0; i < count && i < 64; i++) {
+    const char *name = ctui_json_str(&names->items[i], "");
+    if (!*name) {
+      continue;
+    }
+    const char *path =
+        ctui_wm_icons_filtered(ic, ctui_wm_icons_name(ic, name, NULL), name);
+    if (!path && !ctui_wm_icons_idle(ic)) {
+      continue;
+    }
+    if (n++) {
+      ctui_buf_add(&b, ",", 1);
+    }
+    ctui_json_quote(&b, name);
+    ctui_buf_add(&b, ":", 1);
+    ctui_json_quote(&b, path ? path : "");
+  }
+  ctui_buf_add(&b, "}}", 2);
+  ctui_wm_hub_send(sv->hub, client, b.s);
+  free(b.s);
+}
+
 /* {"cmd":"launcher","action":"apps"} (the remote's pages): the apps the
  * launcher offers, {"apps":[{"id","name","generic","icon_path"}]} by
  * name; an icon still looked up is "" (and there on a later ask) */
@@ -488,6 +520,8 @@ void ctui_wm_super_launcher_command(SUPER *sv, int client,
     launcher_apps_send(sv, client);
   } else if (strcmp(action, "icons") == 0) {
     launcher_icons_want(sv, client, ctui_json_get(msg, "names"));
+  } else if (strcmp(action, "icon-paths") == 0) {
+    launcher_icon_paths(sv, client, ctui_json_get(msg, "names"));
   } else if (strcmp(action, "popup") == 0) {
     ctui_wm_super_kbd_popup_toggle(sv, &sv->launch_pop, 1);
   } else if (strcmp(action, "run") == 0) {

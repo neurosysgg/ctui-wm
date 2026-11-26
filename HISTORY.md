@@ -1932,7 +1932,13 @@ rest (their calls: s4's return as an option, off; super+d):
   pane whose shell ends shows the dial again; ctrl+d there closes the
   pane) and the `dial` verb on super+d (only on an idle shell).
 - notes/dial.md "Built (session 351)" has the details; docs/dial.md,
-  term.md, config.md. Left: icons on the tiles, the thin integrations.
+  term.md, config.md. Committed (6a0963a) once the user confirmed s4
+  live.
+- Then icons on the tiles and the Run list's apps: the supervisor's new
+  launcher action `icon-paths` (answered at once, nothing kept per
+  client), the dial asking again with a backoff while a cold cache's
+  lookups run (more than 3 s for a dozen, seen in a headless sway's
+  screenshots). Left: the thin integrations.
 
 Session 350 (2026-11-25): **colour emoji in the Vulkan chain.** The
 user noticed emoji missing in ctui-host's cells and asked how big a task

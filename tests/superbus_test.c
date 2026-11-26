@@ -46,7 +46,7 @@ static const char CONFIG[] =
     " \"files\": {\"manager\": true, \"chooser\": true},\n"
     " \"agents\": {\"network\": true, \"bluetooth\": true, \"polkit\": true},\n"
     " \"idle\": {\"lock_command\": [\"true\"]},\n"
-    " \"nodes\": {\"daemon\": false}}\n";
+    " \"nodes\": {\"daemon\": false}, \"launcher\": {}}\n";
 
 /* a reload: everything off */
 static const char CONFIG_BARE[] = "{\"screens\": {}}\n";
@@ -312,6 +312,33 @@ static pid_t start_supervisor(void) {
     _exit(rc);
   }
   return pid;
+}
+
+/* ctui-dial's tiles: "icon-paths" answered at once, a name still looked
+ * up left out and asked again, "" for none; the popup's client untouched */
+static void test_icon_paths(BUS_FAKE *f) {
+  char png[600], line[1400];
+  snprintf(png, sizeof png, "%s/tile.png", root);
+  write_text(png, "\x89PNG\r\n\x1a\n");
+  CLIENT dial = {.fd = -1};
+  CTUI_TEST_ASSERT(client_open(&dial, "dial") == 0, "a dial's client");
+  snprintf(line, sizeof line,
+           "{\"cmd\":\"launcher\",\"action\":\"icon-paths\",\"names\":"
+           "[\"%s\",\"%s/none.png\"]}",
+           png, root);
+  char want_png[700], want_none[700];
+  snprintf(want_png, sizeof want_png, "\"%s\":\"%s\"", png, png);
+  snprintf(want_none, sizeof want_none, "\"%s/none.png\":\"\"", root);
+  int got = 0;
+  for (int i = 0; i < 20 && !got; i++) {
+    client_say(&dial, line);
+    got = heard(f, &dial, want_png, 250) && heard(f, &dial, want_none, 50);
+  }
+  CTUI_TEST_ASSERT(got && strstr(dial.heard.s, "{\"icon_paths\":{"),
+                   "icon-paths: the PNG found, \"\" for none, asked again "
+                   "while looked up (%s)",
+                   dial.heard.s ? dial.heard.s : "-");
+  client_close(&dial);
 }
 
 static void test_services(BUS_FAKE *f) {
@@ -608,6 +635,7 @@ int main(void) {
   CTUI_TEST_ASSERT(up, "the supervisor's hub answers");
   if (up) {
     test_services(&f);
+    test_icon_paths(&f);
     test_nodes(&f, &nodefs);
   }
 

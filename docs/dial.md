@@ -62,6 +62,12 @@ A tile is one of:
 `"label"` is what the tile shows; without it, a folder's path, an app's
 name or the line. `ctui-wm check` validates the object.
 
+Where pictures show (ctui-term, kitty) and the config has a look, each
+tile has an icon -- an app's own, a folder's, a terminal for a line --
+and so do the apps the line lists, the same icons as the
+[launcher](launcher.md)'s (the supervisor looks them up; the first time
+an icon theme's SVGs are converted, they come in over a few seconds).
+
 With the object present the supervisor starts the ctui-term zone with
 `--blank=ctui-dial`: its first pane and every blank new tab (the strip's
 +, ctrl+shift+t, the menu's "New tab", `ctui-wm ctl new-tab`) open on
