@@ -1177,6 +1177,56 @@ static void test_ctui(void) {
   }
   CTUI_TEST_ASSERT(surfaces == 2, "its surface asked for again (%d)", surfaces);
 
+  /* a re-exec of ours (an install): the host it adopts may be an older
+   * build than the one installed -- here always, its binary never being
+   * the ctui-host script -- and is told to re-exec too (session 351: it
+   * wasn't, and refused every popup of the new build) */
+  {
+    char req[4300];
+    snprintf(req, sizeof req, "%s/requests", hostdir);
+    unlink(req);
+    CTUI_BUF hb = {0};
+    ctui_wm_super_handoff_write(&sv, &hb);
+    CTUI_JSON *ho = ctui_json_parse(hb.s, NULL, 0);
+    static SUPER sv2;
+    static char cfg2[400]; /* (sv's config_path is a buffer reused since) */
+    snprintf(cfg2, sizeof cfg2, "%s/ctui.json", root);
+    sv2.config_path = cfg2;
+    ctui_wm_super_init_dirs(&sv2);
+    snprintf(sv2.self_exe, sizeof sv2.self_exe, "%s", sv.self_exe);
+    char e2[256] = "";
+    sv2.cfg = ctui_wm_config_load(cfg2, e2, sizeof e2);
+    if (ho && sv2.cfg) {
+      ctui_wm_super_adopt_all(&sv2, ho);
+    }
+    char *rq = NULL;
+    for (int i = 0; i < 200; i++) {
+      free(rq);
+      rq = requests_in(hostdir);
+      if (asked(rq, (const char *[]){"exec host|", NULL})) {
+        break;
+      }
+      sleep_ms(10);
+    }
+    CTUI_TEST_ASSERT(asked(rq, (const char *[]){"exec host|", NULL}),
+                     "a re-exec of ours: the adopted older host told to "
+                     "re-exec (%s)",
+                     rq ? rq : "-");
+    free(rq);
+    /* the processes stay the old image's records (the test goes on) */
+    for (int i = 0; i < sv2.child_count; i++) {
+      sv2.children[i].pid = 0;
+      sv2.children[i].pidfd = -1;
+    }
+    for (int i = 0; i < sv2.host_count; i++) {
+      sv2.hosts[i].pid = 0;
+    }
+    ctui_wm_super_stop_all(&sv2);
+    ctui_wm_config_free(sv2.cfg);
+    ctui_json_free(ho);
+    free(hb.s);
+  }
+
   ctui_wm_super_stop_all(&sv);
   ctui_wm_super_reap(&sv);
   CTUI_TEST_ASSERT(gone(was) && sv.child_count == 0, "all stopped");

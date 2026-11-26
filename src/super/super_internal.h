@@ -515,6 +515,8 @@ int ctui_wm_super_start_all(SUPER *sv);
 void ctui_wm_super_stop_all(SUPER *sv);
 /* re-reads the config, restarting only the zones that changed */
 void ctui_wm_super_reload(SUPER *sv);
+/* a running ctui-host of an older build told to re-exec (super_reload.c) */
+void ctui_wm_super_host_update(SUPER *sv, const HOST *h);
 /* super.c: the hub's callback (userdata the SUPER): a client's hello, its
  * command to the service it names, or its going away */
 void ctui_wm_super_on_hub(CTUI_WM_HUB *hub, int client, const CTUI_JSON *msg,

@@ -308,8 +308,11 @@ static void park(SUPER *sv, const CHILD *c, int what) {
 
 /* a running ctui-host whose binary isn't the one installed now (a new
  * build): told to re-exec, keeping its surfaces (notes/terminal.md
- * "ctui-host re-exec") */
-static void host_update(SUPER *sv, const HOST *h) {
+ * "ctui-host re-exec"). After a reload, and after a re-exec of ours has
+ * adopted the hosts (session 351: an install re-exec'd the supervisor,
+ * which kept the old host, and every popup of the new build was refused
+ * as "an app of another build") */
+void ctui_wm_super_host_update(SUPER *sv, const HOST *h) {
   if (!h->ctui || h->pid <= 0) {
     return;
   }
@@ -456,7 +459,7 @@ void ctui_wm_super_reload(SUPER *sv) {
   free(moved);
   free(parking);
   for (int i = 0; i < nh; i++) {
-    host_update(sv, &hosts[i]);
+    ctui_wm_super_host_update(sv, &hosts[i]);
   }
   ctui_wm_super_layout_broadcast(sv);
 }
@@ -681,6 +684,11 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_JSON *handoff) {
   /* whatever exited while the old binary was handing over */
   ctui_wm_super_reap(sv);
   ctui_wm_super_nodes_changed(sv, CTUI_WM_SUPER_NODES_ZONES);
+  /* a host adopted from the old image may be an older build than the one
+   * installed with us (an install re-exec'd us): it re-execs too */
+  for (int i = 0; i < sv->host_count; i++) {
+    ctui_wm_super_host_update(sv, &sv->hosts[i]);
+  }
   return sv->child_count;
 }
 
