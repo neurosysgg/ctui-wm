@@ -864,8 +864,91 @@ static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_JSON *v,
   return 0;
 }
 
+static int load_pinned(CTUI_WM_DIAL_CFG *dc, const CTUI_JSON *pinned, char *err,
+                       size_t err_cap);
+
+/* a workspace's layout: ctui-term's presets, and their panes */
+static int ws_cells(const char *layout) {
+  static const struct {
+    const char *name;
+    int cells;
+  } L[] = {{"halves", 2}, {"stack", 2}, {"55/27.5", 2}, {"quad", 4}};
+  for (size_t i = 0; layout && i < sizeof L / sizeof *L; i++) {
+    if (strcmp(layout, L[i].name) == 0) {
+      return L[i].cells;
+    }
+  }
+  return 0;
+}
+
+/* a string for the workspace verb's fields: no tab or line break */
+static int ws_str(const CTUI_JSON *v) {
+  return v && v->type == CTUI_JSON_STRING && v->string[0] &&
+         !strpbrk(v->string, "\t\r\n");
+}
+
+/* "workspaces" (config.h), each a tile after the pinned ones */
+static int load_workspaces(CTUI_WM_DIAL_CFG *dc, const CTUI_JSON *v, char *err,
+                           size_t err_cap) {
+  if (!v) {
+    return 0;
+  }
+  if (v->type != CTUI_JSON_ARRAY || v->count > CTUI_WM_DIAL_WORKSPACES ||
+      dc->tile_count + v->count > CTUI_WM_DIAL_TILES) {
+    snprintf(err, err_cap,
+             "dial: \"workspaces\" must be a list of at most %d (%d tiles "
+             "with the pinned ones)",
+             CTUI_WM_DIAL_WORKSPACES, CTUI_WM_DIAL_TILES);
+    return -1;
+  }
+  for (int i = 0; i < v->count; i++) {
+    const CTUI_JSON *w = &v->items[i];
+    CTUI_WM_DIAL_WS *ws = &dc->workspaces[i];
+    const CTUI_JSON *panes = ctui_json_get(w, "panes");
+    int cells = ws_cells(ctui_json_str(ctui_json_get(w, "layout"), NULL));
+    int ok = w->type == CTUI_JSON_OBJECT && ws_str(ctui_json_get(w, "name")) &&
+             cells && panes && panes->type == CTUI_JSON_ARRAY &&
+             panes->count >= 1 && panes->count <= cells;
+    for (int k = 0; ok && k < w->count; k++) {
+      ok = strcmp(w->keys[k], "name") == 0 ||
+           strcmp(w->keys[k], "layout") == 0 ||
+           strcmp(w->keys[k], "panes") == 0;
+    }
+    for (int k = 0; ok && k < panes->count; k++) {
+      const CTUI_JSON *p = &panes->items[k];
+      ok = p->type == CTUI_JSON_OBJECT;
+      for (int j = 0; ok && j < p->count; j++) {
+        ok = (strcmp(p->keys[j], "run") == 0 ||
+              strcmp(p->keys[j], "dir") == 0) &&
+             ws_str(&p->items[j]);
+      }
+      if (ok) {
+        ws->panes[k].run = ctui_json_str(ctui_json_get(p, "run"), NULL);
+        ws->panes[k].dir = ctui_json_str(ctui_json_get(p, "dir"), NULL);
+        ws->asks |= ws->panes[k].dir && strcmp(ws->panes[k].dir, "ask") == 0;
+      }
+    }
+    if (!ok) {
+      snprintf(err, err_cap,
+               "dial: \"workspaces\" #%d must be {\"name\", \"layout\": "
+               "halves | stack | 55/27.5 | quad, \"panes\": [{\"run\"?, "
+               "\"dir\"?}, ...] (as many as its layout has, at most)}, "
+               "strings without tabs",
+               i + 1);
+      return -1;
+    }
+    ws->name = ctui_json_str(ctui_json_get(w, "name"), NULL);
+    ws->layout = ctui_json_str(ctui_json_get(w, "layout"), NULL);
+    ws->pane_count = panes->count;
+    dc->tiles[dc->tile_count++] = (CTUI_WM_DIAL_TILE){
+        .kind = CTUI_WM_DIAL_WORKSPACE, .label = ws->name, .ws = i};
+  }
+  dc->ws_count = v->count;
+  return 0;
+}
+
 /* "dial": {"pinned": [{"dir"} | {"app"} | {"run", "dir"?}, ...],
- * "recent", "on_exit": "close" | "dial"} */
+ * "recent", "on_exit": "close" | "dial", "workspaces"} */
 static int load_dial(CTUI_WM_DIAL_CFG *dc, const CTUI_JSON *v, char *err,
                      size_t err_cap) {
   *dc = (CTUI_WM_DIAL_CFG){.recent = 8};
@@ -880,7 +963,8 @@ static int load_dial(CTUI_WM_DIAL_CFG *dc, const CTUI_JSON *v, char *err,
   for (int i = 0; i < v->count; i++) {
     if (strcmp(v->keys[i], "pinned") != 0 &&
         strcmp(v->keys[i], "recent") != 0 &&
-        strcmp(v->keys[i], "on_exit") != 0) {
+        strcmp(v->keys[i], "on_exit") != 0 &&
+        strcmp(v->keys[i], "workspaces") != 0) {
       snprintf(err, err_cap, "dial: unknown key \"%s\"", v->keys[i]);
       return -1;
     }
@@ -901,9 +985,14 @@ static int load_dial(CTUI_WM_DIAL_CFG *dc, const CTUI_JSON *v, char *err,
   }
   dc->on_exit_dial = strcmp(oe, "dial") == 0;
   const CTUI_JSON *pinned = ctui_json_get(v, "pinned");
-  if (!pinned) {
-    return 0;
+  if (pinned && load_pinned(dc, pinned, err, err_cap) != 0) {
+    return -1;
   }
+  return load_workspaces(dc, ctui_json_get(v, "workspaces"), err, err_cap);
+}
+
+static int load_pinned(CTUI_WM_DIAL_CFG *dc, const CTUI_JSON *pinned, char *err,
+                       size_t err_cap) {
   if (pinned->type != CTUI_JSON_ARRAY || pinned->count > CTUI_WM_DIAL_TILES) {
     snprintf(err, err_cap, "dial: \"pinned\" must be a list of at most %d",
              CTUI_WM_DIAL_TILES);

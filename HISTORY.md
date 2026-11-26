@@ -1938,7 +1938,25 @@ rest (their calls: s4's return as an option, off; super+d):
   launcher action `icon-paths` (answered at once, nothing kept per
   client), the dial asking again with a backoff while a cold cache's
   lookups run (more than 3 s for a dozen, seen in a headless sway's
-  screenshots). Left: the thin integrations.
+  screenshots). Committed (35221d6).
+- Then the user's calls 6-8: ctui-term notes a program that stays in
+  front of a pane for 10 s with its folder (`progs.json`); a tile of that
+  program opens on its folders; workspaces -- a preset and what each pane
+  runs, a folder fixed or asked -- laid out by ctui-term's new
+  `workspace` verb. End to end in a pty, a SIGWINCH found cutting the
+  dial's wait for ctui-term's answer. Left: saving a tab as a workspace.
+- Live, popups and Alt+Tab stopped: the 21:46 install re-exec'd the
+  supervisor, whose start from the handoff adopted the running ctui-host
+  without asking if it was the installed build (only a plain reload did,
+  `host_update()`), and the old host refused every popup of the new build
+  ("an app of another build"). `ctui_wm_super_adopt_all()` now asks too;
+  lifecycle_test's test_ctui covers it (fails without). Then, my mistake:
+  I had put the uninstalled `"workspaces"` into the user's live config,
+  so after their reboot the installed ctui-wm refused it ("dial: unknown
+  key") and systemd gave up -- a TTY, no shell. The pre-edit config was
+  put back (the workspaces version kept as config.json.with-workspaces);
+  the user started the service. Rule saved: a config key only after the
+  build that knows it is installed, checked with the installed binary.
 
 Session 350 (2026-11-25): **colour emoji in the Vulkan chain.** The
 user noticed emoji missing in ctui-host's cells and asked how big a task

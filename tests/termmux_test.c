@@ -651,6 +651,44 @@ static void test_ctl_launch(void) {
   CTUI_TEST_ASSERT(rc == CTUI_WM_TERM_CTL_FAILED && redials == 1 &&
                        strstr(b.s, "running"),
                    "a busy pane: refused, said why (%s)", b.s);
+  /* `workspace PANE<TAB>LAYOUT<TAB>DIR<TAB>LINE...` (ctui-dial's) */
+  c.spawn_line = fake_spawn_line;
+  int pane = ctui_wm_term_mux_focused(&m)->id;
+  int panes_before = 0;
+  CTUI_WM_TERM_PANE *ps[8];
+  panes_before = ctui_wm_term_mux_panes(ctui_wm_term_mux_active(&m), ps, 8);
+  spawned = 0;
+  spawned_line[0] = '\0';
+  char line[128];
+  snprintf(line, sizeof line, "workspace %d\thalves\t/srv/x\tctui-top", pane);
+  rc = ctui_wm_term_ctl(&m, line, &c, &b);
+  CTUI_TEST_ASSERT(rc == 0 &&
+                       ctui_wm_term_mux_panes(ctui_wm_term_mux_active(&m), ps,
+                                              8) == panes_before + 1 &&
+                       strcmp(spawned_line, "ctui-top") == 0 &&
+                       ctui_wm_term_mux_focused(&m)->id == pane,
+                   "workspace: split, the new pane runs its line, the pane "
+                   "focused again (%d %d %s %d %d)",
+                   rc,
+                   ctui_wm_term_mux_panes(ctui_wm_term_mux_active(&m), ps, 8),
+                   spawned_line, ctui_wm_term_mux_focused(&m)->id, pane);
+  CTUI_TEST_ASSERT(strcmp(ps[1]->cwd, "/srv/x") == 0, "... in its folder (%s)",
+                   ps[1]->cwd ? ps[1]->cwd : "-");
+  snprintf(line, sizeof line, "workspace %d\tquad\t\t\t/t\t", pane);
+  spawned = 0;
+  rc = ctui_wm_term_ctl(&m, line, &c, &b);
+  CTUI_TEST_ASSERT(rc == 0 && spawned == 3,
+                   "quad: three more, empty lines are shells (%d)", spawned);
+  b.len = 0;
+  rc = ctui_wm_term_ctl(&m, "workspace 999\thalves", &c, &b);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_TERM_CTL_FAILED && strstr(b.s, "no such pane"),
+                   "an unknown pane refused");
+  snprintf(line, sizeof line, "workspace %d\ttiles", pane);
+  b.len = 0;
+  rc = ctui_wm_term_ctl(&m, line, &c, &b);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_TERM_CTL_FAILED &&
+                       strstr(b.s, "no such layout"),
+                   "an unknown layout refused");
   free(b.s);
   ctui_wm_term_mux_free(&m);
 }

@@ -50,6 +50,7 @@ A top-level `"dial"` object:
 | `pinned` | array | `[]` | at most 20 tiles, in order; the first ten get the digits 1-9, 0 |
 | `recent` | number | `8` | recent folders listed, 0 to 50 |
 | `on_exit` | string | `"close"` | `"dial"`: a pane whose shell ends (`exit`, ctrl+d) shows the dial again, in the shell's last folder, instead of closing |
+| `workspaces` | array | `[]` | at most 8 [workspaces](#workspaces), each a tile after the pinned ones (20 tiles in all) |
 
 A tile is one of:
 
@@ -104,6 +105,58 @@ The strip's close and `close-pane` close it either way.
 
 A folder picked from the line's paths (`~/Pro` + Tab, Enter on the
 folder) opens a shell there rather than the file manager.
+
+## A program's folders
+
+ctui-term remembers where you run things: a program that stays in front
+of a pane's shell for 10 seconds or more (claude, nvim, htop, a build --
+not `ls` or `cd`) is noted with its folder, by name (its `argv[0]`; for
+node, python and the like, the script's). A `{"run"}` tile without a
+`"dir"` (or a terminal app's tile) whose program has been noted shows a
+`›`; picking it opens its folders, the most used first:
+
+```
+ claude in
+  1 ~/Projects/ctui-wm                                  14×  3 min ago
+  2 ~/Projects/ctui-daw                                  6×  yesterday
+  0 here (~)
+```
+
+1-9 run it in that folder, Enter in the top one, 0 where the dial is,
+typing filters them, Esc goes back to the tiles. Typing the program's
+name on the line (`clau`) lists its folders under its tile too. They're
+kept in `$XDG_STATE_HOME/ctui-wm/progs.json`, beside the recent folders.
+
+## Workspaces
+
+A workspace lays out the dial's tab and starts what each pane runs --
+say claude on the left, ctui-top on the right:
+
+```jsonc
+"dial": {
+  "workspaces": [
+    { "name": "code", "layout": "halves",
+      "panes": [ { "run": "claude", "dir": "ask" },
+                 { "run": "ctui-top" } ] },
+  ],
+},
+```
+
+| key | |
+|---|---|
+| `name` | the tile's label |
+| `layout` | one of ctui-term's presets: `halves`, `stack`, `55/27.5` or `quad` |
+| `panes` | what each pane runs, in the preset's order -- the dial's own pane first (left or top; quad: top left, top right, bottom left, bottom right), as many as the layout has at most (fewer: the rest are shells) |
+| a pane's `run` | the command line (none: a shell) |
+| a pane's `dir` | its folder: a path (`~` your home), `"ask"`, or none -- the asked folder if the workspace asks, else where the dial is |
+
+A workspace with an `"ask"` pane opens on folders when picked (its tile
+has a `›`): the asking pane's program's folders first, then the recent
+ones, as above; the one picked goes to every pane without a `"dir"` of
+its own. Then ctui-term splits the tab (its `workspace` verb, so only in
+ctui-term), starts the other panes, and the dial's pane runs its own,
+keeping the keyboard. Saving a tab you arranged by hand as a workspace
+isn't there yet.
 
 ## Recent folders
 

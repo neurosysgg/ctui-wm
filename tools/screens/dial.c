@@ -108,6 +108,50 @@ static const CTUI_HARNESS_STEP zsh_[] = {CTUI_HS_UNTIL("Recent folders"),
                                          CTUI_HS_DUMP,
                                          CTUI_HS_END};
 
+/* a tile's program with remembered folders (its own fixture: a "tool"
+ * tile and progs.json): the tile's mark, it opened, 2 picks the second
+ * folder; then typing its name lists them */
+static const CTUI_HARNESS_STEP progs_[] = {CTUI_HS_UNTIL("Recent folders"),
+                                           CTUI_HS_QUIET,
+                                           CTUI_HS_DUMP,
+                                           K("6"),
+                                           CTUI_HS_UNTIL("here ("),
+                                           CTUI_HS_QUIET,
+                                           CTUI_HS_DUMP,
+                                           K("2"),
+                                           CTUI_HS_ENDED,
+                                           CTUI_HS_DUMP,
+                                           CTUI_HS_END};
+
+static const CTUI_HARNESS_STEP progline_[] = {CTUI_HS_UNTIL("Recent folders"),
+                                              K("too"),
+                                              CTUI_HS_UNTIL("tool in"),
+                                              CTUI_HS_QUIET,
+                                              CTUI_HS_DUMP,
+                                              K(CTUI_HK_ESC),
+                                              CTUI_HS_QUIET,
+                                              K(CTUI_HK_ESC),
+                                              CTUI_HS_ENDED,
+                                              CTUI_HS_DUMP,
+                                              CTUI_HS_END};
+
+/* a workspace whose folder is asked for (its own fixture): its tile, it
+ * opened on the recent folders, 1 picked -- refused here: no ctui-term */
+static const CTUI_HARNESS_STEP ws_[] = {CTUI_HS_UNTIL("Recent folders"),
+                                        CTUI_HS_QUIET,
+                                        CTUI_HS_DUMP,
+                                        K("6"),
+                                        CTUI_HS_UNTIL("here ("),
+                                        CTUI_HS_QUIET,
+                                        CTUI_HS_DUMP,
+                                        K("1"),
+                                        CTUI_HS_UNTIL("need ctui-term"),
+                                        CTUI_HS_QUIET,
+                                        CTUI_HS_DUMP,
+                                        K("\x03"),
+                                        CTUI_HS_ENDED,
+                                        CTUI_HS_END};
+
 static const SCREENS_CASE cases[] = {{"start", start_, 24, 90, NULL},
                                      {"filter", filter_, 24, 90, NULL},
                                      {"apps", apps_, 24, 90, NULL},
@@ -117,10 +161,15 @@ static const SCREENS_CASE cases[] = {{"start", start_, 24, 90, NULL},
                                      {"missing", missing_, 24, 90, NULL},
                                      {"click", click_, 24, 90, NULL},
                                      {"small", small_, 24, 90, NULL},
+                                     {"progs", progs_, 24, 90, "progs"},
+                                     {"progline", progline_, 24, 90, "progs"},
+                                     {"ws", ws_, 24, 90, "ws"},
                                      {"zsh", zsh_, 24, 90, "zsh"},
                                      {0}};
 
 static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
+  int progs = c->arg && strcmp(c->arg, "progs") == 0;
+  int ws = c->arg && strcmp(c->arg, "ws") == 0;
   const char *s = run->scratch;
   if (screens_sh(
           "set -e; S='%s'; rm -rf \"$S/h\"; mkdir -p \"$S/h/proj/ctui\" "
@@ -138,7 +187,7 @@ static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
           "{\"dir\": \"~/proj/ctui\"}, {\"dir\": \"~/proj/daw\", "
           "\"label\": \"daw\"}, {\"app\": \"painter.desktop\"}, "
           "{\"run\": \"tool --x\", \"dir\": \"~/proj\"}, "
-          "{\"app\": \"gone.desktop\"}]}}\n"
+          "{\"app\": \"gone.desktop\"}%s]%s}}\n"
           "EOF\n"
           "now=$(date +%%s); printf '{\"dirs\":["
           "{\"path\":\"%%s/h/proj/ctui\",\"count\":12,\"last\":%%d},"
@@ -146,8 +195,19 @@ static int prepare(const SCREENS_CASE *c, SCREENS_RUN *run) {
           "{\"path\":\"%%s/h/Music\",\"count\":4,\"last\":%%d},"
           "{\"path\":\"%%s/h/gone\",\"count\":40,\"last\":%%d}]}' "
           "\"$S\" $((now-130)) \"$S\" $((now-4000)) \"$S\" $((now-90000)) "
-          "\"$S\" $now > \"$S/h/state/ctui-wm/dirs.json\"",
-          s) != 0) {
+          "\"$S\" $now > \"$S/h/state/ctui-wm/dirs.json\"; "
+          "if [ -n '%s' ]; then printf '{\"dirs\":["
+          "{\"path\":\"%%s/h/proj/daw\",\"prog\":\"tool\",\"count\":5,"
+          "\"last\":%%d},"
+          "{\"path\":\"%%s/h/Music\",\"prog\":\"tool\",\"count\":2,"
+          "\"last\":%%d}]}' \"$S\" $((now-60)) \"$S\" $((now-7200)) "
+          "> \"$S/h/state/ctui-wm/progs.json\"; fi",
+          s, progs ? ", {\"run\": \"tool\"}" : "",
+          ws ? ", \"workspaces\": [{\"name\": \"code\", \"layout\": \"halves\", "
+               "\"panes\": [{\"run\": \"tool\", \"dir\": \"ask\"}, {\"run\": "
+               "\"other\"}]}]"
+             : "",
+          progs ? "1" : "") != 0) {
     return -1;
   }
   screens_env(run, "TERM=xterm-256color");

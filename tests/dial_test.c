@@ -78,6 +78,18 @@ static void test_config(void) {
   CTUI_TEST_ASSERT(cfg && cfg->dial.on_exit_dial, "\"on_exit\": \"dial\" (%s)",
                    err);
   ctui_wm_config_free(cfg);
+  cfg = parse("{\"pinned\": [{\"dir\": \"/\"}], \"workspaces\": [{\"name\": "
+              "\"code\", \"layout\": \"halves\", \"panes\": [{\"run\": "
+              "\"claude\", \"dir\": \"ask\"}, {\"run\": \"ctui-top\"}]}]}",
+              err, sizeof err);
+  CTUI_TEST_ASSERT(cfg && cfg->dial.ws_count == 1 &&
+                       cfg->dial.workspaces[0].pane_count == 2 &&
+                       cfg->dial.workspaces[0].asks &&
+                       cfg->dial.tile_count == 2 &&
+                       cfg->dial.tiles[1].kind == CTUI_WM_DIAL_WORKSPACE &&
+                       strcmp(cfg->dial.tiles[1].label, "code") == 0,
+                   "a workspace: a tile after the pinned ones (%s)", err);
+  ctui_wm_config_free(cfg);
   cfg = parse("{\"on_exit\": \"close\"}", err, sizeof err);
   CTUI_TEST_ASSERT(cfg && !cfg->dial.on_exit_dial, "\"on_exit\": \"close\"");
   ctui_wm_config_free(cfg);
@@ -94,6 +106,16 @@ static void test_config(void) {
       "{\"tiles\": []}",
       "{\"on_exit\": \"shell\"}",
       "{\"on_exit\": true}",
+      "{\"workspaces\": {}}",
+      "{\"workspaces\": [{\"name\": \"x\", \"layout\": \"tiles\", "
+      "\"panes\": [{}]}]}",
+      "{\"workspaces\": [{\"name\": \"x\", \"layout\": \"halves\", "
+      "\"panes\": [{}, {}, {}]}]}",
+      "{\"workspaces\": [{\"name\": \"x\", \"layout\": \"halves\", "
+      "\"panes\": []}]}",
+      "{\"workspaces\": [{\"name\": \"x\", \"layout\": \"halves\", "
+      "\"panes\": [{\"run\": \"a\\tb\"}]}]}",
+      "{\"workspaces\": [{\"layout\": \"halves\", \"panes\": [{}]}]}",
   };
   for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
     err[0] = '\0';
@@ -379,6 +401,181 @@ static void test_rows(void) {
   ctui_wm_config_free(cfg);
 }
 
+/* the programs' folders (notes/dial.md calls 6-7): progs.json's entries,
+ * a tile's program, the tile opened on them, a pick run there */
+static void test_progs(void) {
+  CTUI_WM_DIRS ps = {0};
+  long now = 3000000;
+  ctui_wm_dirs_add_prog(&ps, "claude", "/w/a", now - 100);
+  ctui_wm_dirs_add_prog(&ps, "claude", "/w/b", now);
+  ctui_wm_dirs_add_prog(&ps, "claude", "/w/b", now);
+  ctui_wm_dirs_add_prog(&ps, "termy", "/w/a", now);
+  ctui_wm_dirs_add(&ps, "/w/a", now);
+  CTUI_TEST_ASSERT(ps.count == 4, "a program and a folder are one entry (%d)",
+                   ps.count);
+  ctui_wm_dirs_rank(&ps, now);
+  int idx[8];
+  int n = ctui_wm_dirs_of_prog(&ps, "claude", idx, 8);
+  CTUI_TEST_ASSERT(n == 2 && strcmp(ps.d[idx[0]].path, "/w/b") == 0 &&
+                       ps.d[idx[0]].count == 2,
+                   "claude's folders, the more used first");
+  CTUI_BUF b = {0};
+  ctui_wm_dirs_json(&ps, &b);
+  CTUI_JSON *doc = ctui_json_parse(b.s, NULL, 0);
+  CTUI_WM_DIRS back = {0};
+  CTUI_TEST_ASSERT(doc && ctui_wm_dirs_load(&back, doc) && back.count == 4 &&
+                       ctui_wm_dirs_of_prog(&back, "termy", idx, 8) == 1 &&
+                       strstr(b.s, "\"prog\":\"claude\""),
+                   "the program kept through JSON (%s)", b.s);
+  ctui_json_free(doc);
+  free(b.s);
+  ctui_wm_dirs_free(&back);
+  char file[4200];
+  snprintf(file, sizeof file, "%s/progs.json", g_dir);
+  CTUI_TEST_ASSERT(ctui_wm_dirs_note_prog(file, "claude", "/w/c", now) == 0 &&
+                       ctui_wm_dirs_note_prog(file, "", "/w/c", now) == -1,
+                   "noted in the file; a nameless program refused");
+  ctui_wm_dirs_read(&back, file);
+  CTUI_TEST_ASSERT(back.count == 1 && strcmp(back.d[0].prog, "claude") == 0,
+                   "read back");
+  ctui_wm_dirs_free(&back);
+
+  char err[512] = "";
+  CTUI_WM_CONFIG *cfg =
+      parse("{\"pinned\": [{\"run\": \"claude --resume\"}, {\"run\": "
+            "\"claude\", \"dir\": \"/fixed\"}, {\"app\": \"term.desktop\"}, "
+            "{\"app\": \"gui.desktop\"}, {\"run\": \"htop\"}]}",
+            err, sizeof err);
+  CTUI_TEST_ASSERT(cfg != NULL, "config (%s)", err);
+  if (!cfg) {
+    ctui_wm_dirs_free(&ps);
+    return;
+  }
+  CTUI_WM_LAUNCHER l;
+  launcher_setup(&l);
+  CTUI_WM_DIAL d;
+  ctui_wm_dial_init(&d, &cfg->dial, &l, NULL, "/here", now);
+  ctui_wm_dial_set_progs(&d, &ps);
+  char prog[64];
+  CTUI_TEST_ASSERT(
+      ctui_wm_dial_tile_prog(&d, 0, prog, sizeof prog) &&
+          strcmp(prog, "claude") == 0 &&
+          !ctui_wm_dial_tile_prog(&d, 1, prog, sizeof prog) &&
+          ctui_wm_dial_tile_prog(&d, 2, prog, sizeof prog) &&
+          strcmp(prog, "termy") == 0 &&
+          !ctui_wm_dial_tile_prog(&d, 3, prog, sizeof prog),
+      "a run tile's first word, a terminal app's argv[0]; not with a fixed "
+      "dir, nor a GUI app");
+  CTUI_TEST_ASSERT(ctui_wm_dial_tile_dirs(&d, 0) == 2 &&
+                       ctui_wm_dial_tile_dirs(&d, 2) == 1 &&
+                       ctui_wm_dial_tile_dirs(&d, 4) == 0,
+                   "their folders counted");
+  CTUI_TEST_ASSERT(!ctui_wm_dial_open(&d, 4) && d.open == -1,
+                   "a tile without folders isn't opened");
+  CTUI_TEST_ASSERT(ctui_wm_dial_open(&d, 0) && d.open == 0, "claude opened");
+  ctui_wm_dial_filter(&d, "");
+  CTUI_TEST_ASSERT(
+      d.prog_rows == 2 && d.row_count == 3 &&
+          d.rows[0].kind == CTUI_WM_DIAL_ROW_PROGDIR && d.rows[0].key == 1 &&
+          d.rows[2].kind == CTUI_WM_DIAL_ROW_TILE && d.rows[2].key == 0,
+      "opened: its folders by digit, then the tile itself on 0");
+  CTUI_WM_DIAL_ACT a;
+  CTUI_TEST_ASSERT(
+      ctui_wm_dial_key_row(&d, 1, 0) == 0 &&
+          ctui_wm_dial_accept(&d, "", 0, &a) == CTUI_WM_DIAL_LINE &&
+          strcmp(a.cwd, "/w/b") == 0 && strcmp(a.arg, "claude --resume") == 0,
+      "1: the tile's line in its best folder (%s)", a.cwd);
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", 2, &a) == CTUI_WM_DIAL_LINE &&
+                       strcmp(a.cwd, "/here") == 0,
+                   "0: the tile here");
+  ctui_wm_dial_filter(&d, "/w/a");
+  CTUI_TEST_ASSERT(d.prog_rows == 1 &&
+                       strcmp(d.progs.d[d.rows[0].index].path, "/w/a") == 0,
+                   "the line filters the folders");
+  ctui_wm_dial_open(&d, 2);
+  ctui_wm_dial_filter(&d, "");
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", 0, &a) == CTUI_WM_DIAL_LINE &&
+                       strcmp(a.cwd, "/w/a") == 0 && strstr(a.arg, "termy"),
+                   "a terminal app in its folder (%s)", a.cwd);
+  ctui_wm_dial_open(&d, -1);
+  ctui_wm_dial_filter(&d, "clau");
+  CTUI_TEST_ASSERT(d.tile_rows == 2 && d.prog_rows == 2 &&
+                       d.rows[2].kind == CTUI_WM_DIAL_ROW_PROGDIR &&
+                       d.rows[2].tile == 0,
+                   "typing claude: its tiles, then its folders (%d %d)",
+                   d.tile_rows, d.prog_rows);
+  ctui_wm_dial_free(&d);
+  ctui_wm_launcher_free(&l);
+  ctui_wm_config_free(cfg);
+}
+
+/* workspaces (call 8): what the dial's pane runs, the verb for the rest,
+ * the asked folder from the program's folders and the recent ones */
+static void test_workspaces(void) {
+  char err[512] = "";
+  CTUI_WM_CONFIG *cfg = parse(
+      "{\"workspaces\": [{\"name\": \"code\", \"layout\": \"halves\", "
+      "\"panes\": [{\"run\": \"claude\", \"dir\": \"ask\"}, {\"run\": "
+      "\"ctui-top\"}]}, {\"name\": \"quad\", \"layout\": \"quad\", \"panes\": "
+      "[{}, {\"run\": \"htop\", \"dir\": \"/var\"}, {\"dir\": \"~/x\"}]}]}",
+      err, sizeof err);
+  CTUI_TEST_ASSERT(cfg != NULL, "config (%s)", err);
+  if (!cfg) {
+    return;
+  }
+  CTUI_WM_LAUNCHER l;
+  launcher_setup(&l);
+  long now = 4000000;
+  CTUI_WM_DIRS ds = {0}, ps = {0};
+  ctui_wm_dirs_add(&ds, "/w/recent", now);
+  ctui_wm_dirs_add(&ds, "/w/proj", now);
+  ctui_wm_dirs_add_prog(&ps, "claude", "/w/proj", now);
+  CTUI_WM_DIAL d;
+  ctui_wm_dial_init(&d, &cfg->dial, &l, &ds, "/here", now);
+  ctui_wm_dial_set_progs(&d, &ps);
+  ctui_wm_dial_filter(&d, "");
+  CTUI_WM_DIAL_ACT a;
+  CTUI_TEST_ASSERT(d.tile_rows == 2 &&
+                       ctui_wm_dial_accept(&d, "", 1, &a) ==
+                           CTUI_WM_DIAL_SHELL &&
+                       strcmp(a.cwd, "/here") == 0,
+                   "quad: the dial's pane a shell here");
+  char want[600];
+  snprintf(want, sizeof want, "quad\t/var\thtop\t%s/x\t", d.home);
+  CTUI_TEST_ASSERT(strcmp(a.ws, want) == 0,
+                   "... the rest: in order, a fixed dir, ~ expanded, an "
+                   "empty line a shell (%s)",
+                   a.ws);
+  CTUI_TEST_ASSERT(ctui_wm_dial_open(&d, 0) && d.open == 0,
+                   "code asks: it opens");
+  ctui_wm_dial_filter(&d, "");
+  CTUI_TEST_ASSERT(d.prog_rows == 1 && d.dir_rows == 1 && d.row_count == 3 &&
+                       d.rows[1].kind == CTUI_WM_DIAL_ROW_DIR &&
+                       d.rows[1].key == 2 &&
+                       strcmp(d.dirs.d[d.rows[1].index].path, "/w/recent") == 0,
+                   "claude's folders, then the recent ones not among them, "
+                   "then the tile");
+  CTUI_TEST_ASSERT(ctui_wm_dial_key_row(&d, 2, 0) == 1,
+                   "opened: a recent folder by its plain digit");
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", 1, &a) == CTUI_WM_DIAL_LINE &&
+                       strcmp(a.cwd, "/w/recent") == 0 &&
+                       strcmp(a.arg, "claude") == 0 &&
+                       strcmp(a.ws, "halves\t/w/recent\tctui-top") == 0,
+                   "a folder picked: claude there, ctui-top beside it in the "
+                   "same (%s)",
+                   a.ws);
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", 2, &a) == CTUI_WM_DIAL_LINE &&
+                       strcmp(a.cwd, "/here") == 0,
+                   "0: here");
+  ctui_wm_dial_open(&d, -1);
+  ctui_wm_dial_filter(&d, "claude");
+  CTUI_TEST_ASSERT(d.prog_rows == 0, "typing claude: not the workspace's "
+                                     "folders");
+  ctui_wm_dial_free(&d);
+  ctui_wm_launcher_free(&l);
+  ctui_wm_config_free(cfg);
+}
+
 static void test_tilde(void) {
   char out[256];
   ctui_wm_dial_tilde("/home/u", "/home/u/x", out, sizeof out);
@@ -402,6 +599,8 @@ int main(void) {
   test_config();
   test_dirs();
   test_rows();
+  test_progs();
+  test_workspaces();
   test_tilde();
   char cmd[4200];
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);

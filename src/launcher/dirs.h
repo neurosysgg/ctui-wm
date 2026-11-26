@@ -14,10 +14,17 @@
  * launcher, which offers them. Each writer adds under an flock and
  * renames a temp file into place, so two at once lose nothing.
  *
- * $HOME and / are never kept: every shell starts there. */
+ * $HOME and / are never kept: every shell starts there.
+ *
+ * The programs' folders (notes/dial.md: "claude ran in these three") are
+ * the same entries with a program's name, in a file of their own beside
+ * it (progs.json, ctui_wm_dirs_progs_path()): ctui-term notes a program
+ * that stayed in front of a pane for a while, the dial offers a tile's
+ * program's folders. A program and a folder are one entry. */
 
 typedef struct {
   char *path; /* absolute */
+  char *prog; /* progs.json's: the program run there; NULL in dirs.json */
   int count;
   long last; /* unix seconds */
 } CTUI_WM_DIR;
@@ -38,6 +45,14 @@ int ctui_wm_dirs_weight(const CTUI_WM_DIR *d, long now);
 /* one more visit of path at now (home and / ignored, a trailing /
  * dropped); 1 if kept */
 int ctui_wm_dirs_add(CTUI_WM_DIRS *ds, const char *path, long now);
+/* the same for prog run in path (one entry per program and folder; a
+ * program's are kept, at most, as many as the file's) */
+int ctui_wm_dirs_add_prog(CTUI_WM_DIRS *ds, const char *prog, const char *path,
+                          long now);
+/* the indices of prog's entries (in ds' order: rank first), at most max;
+ * how many */
+int ctui_wm_dirs_of_prog(const CTUI_WM_DIRS *ds, const char *prog, int *out,
+                         int max);
 
 /* sorted best first at now */
 void ctui_wm_dirs_rank(CTUI_WM_DIRS *ds, long now);
@@ -46,8 +61,8 @@ void ctui_wm_dirs_rank(CTUI_WM_DIRS *ds, long now);
  * how many went */
 int ctui_wm_dirs_prune(CTUI_WM_DIRS *ds, int (*exists)(const char *path));
 
-/* {"dirs":[{"path","count","last"},...]}; load replaces ds' entries with
- * such an object's (1 if it had them) */
+/* {"dirs":[{"path","prog"?,"count","last"},...]}; load replaces ds'
+ * entries with such an object's (1 if it had them) */
 void ctui_wm_dirs_json(const CTUI_WM_DIRS *ds, CTUI_BUF *out);
 int ctui_wm_dirs_load(CTUI_WM_DIRS *ds, const CTUI_JSON *obj);
 
@@ -59,9 +74,14 @@ int ctui_wm_dirs_write(const CTUI_WM_DIRS *ds, const char *file);
 /* the shared file's path into out ($XDG_STATE_HOME/ctui-wm/dirs.json,
  * else ~/.local/state/...); its directory made */
 void ctui_wm_dirs_path(char *out, size_t cap);
+/* the programs' file beside it (progs.json) */
+void ctui_wm_dirs_progs_path(char *out, size_t cap);
 
 /* path visited at now, in the file: read, added, written, under an
  * exclusive flock of FILE.lock. 0, or -1 (nothing written) */
 int ctui_wm_dirs_note(const char *file, const char *path, long now);
+/* the same for prog run in path (progs.json) */
+int ctui_wm_dirs_note_prog(const char *file, const char *prog, const char *path,
+                           long now);
 
 #endif

@@ -27,10 +27,13 @@
 #include "xdg/apps.h"
 
 #include <errno.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -172,7 +175,9 @@ static const char *tile_icon(const DIAL_UI *ui, int tile) {
         t->app ? ctui_wm_apps_find(&ui->l.apps, t->app) : NULL;
     return a ? a->icon : NULL;
   }
-  return t->kind == CTUI_WM_DIAL_DIR ? "folder" : "utilities-terminal";
+  return t->kind == CTUI_WM_DIAL_DIR         ? "folder"
+         : t->kind == CTUI_WM_DIAL_WORKSPACE ? "view-split-left-right"
+                                             : "utilities-terminal";
 }
 
 static const char *cand_icon(const DIAL_UI *ui, int index) {
@@ -388,6 +393,43 @@ static void cand_text(const DIAL_UI *ui, int index, char *out, size_t cap) {
   snprintf(out, cap, "%s%s", c->label, slash ? "/" : "");
 }
 
+/* a tile's label, a "›" after it when it opens on its program's folders */
+static void tile_text(const CTUI_WM_DIAL *d, int i, char *out, size_t cap) {
+  ctui_wm_dial_tile_label(d, i, out, cap);
+  size_t n = strlen(out);
+  if (ctui_wm_dial_opens(d, i) && n + 5 < cap) {
+    snprintf(out + n, cap - n, " \xe2\x80\xba");
+  }
+}
+
+/* a folder's row: its key, pre and the path (~ for home) on the left,
+ * how often and when on the right */
+static void folder_row(DIAL_UI *ui, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                       int y, int w, int i, const char *pre,
+                       const CTUI_WM_DIR *dir) {
+  const CTUI_STYLE *st = &ui->sh.style;
+  const CTUI_WM_DIAL *d = &ui->d;
+  char path[4200], when[64], line[4600];
+  ctui_wm_dial_tilde(d->home, dir->path, path, sizeof path);
+  age_text(d->now - dir->last, when, sizeof when);
+  char key[8] = "  ";
+  if (d->rows[i].key >= 0) {
+    snprintf(key, sizeof key, "%d", d->rows[i].key);
+  }
+  snprintf(line, sizeof line, "%s %s%s", key, pre, path);
+  ctui_wm_appshell_list_row(&ui->sh, self, comp, y, 1, w - 2, line,
+                            ui->sel == i);
+  char right[96];
+  snprintf(right, sizeof right, "%d\xc3\x97  %s", dir->count, when);
+  int rw = ctui_utf8_width(right);
+  if (w - 2 - rw > ctui_utf8_width(line) + 4) {
+    ctui_widget_puts(self, comp, y, w - 2 - rw, right,
+                     ui->sel == i ? st->sel_fg : st->dim_fg,
+                     ui->sel == i ? st->sel_bg : st->bg);
+  }
+  hit_add(ui, y, 1, w - 1, i);
+}
+
 static void main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   DIAL_UI *ui = self->widget_data;
   const CTUI_STYLE *st = &ui->sh.style;
@@ -408,13 +450,37 @@ static void main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
   int y = 3;
   int bottom = h - (h > 8 ? 2 : 0); /* the hint row and one above it */
+  /* a tile opened on its program's folders, then "here" */
+  if (d->open >= 0 && y < bottom) {
+    ctui_wm_dial_tile_label(d, d->open, buf, sizeof buf);
+    size_t n = strlen(buf);
+    snprintf(buf + n, sizeof buf - n, " in");
+    ctui_widget_puts_cut(self, comp, y++, 1, buf, w - 2, st->dim_fg, st->bg);
+    for (int i = 0; i < d->prog_rows && y < bottom; i++) {
+      folder_row(ui, self, comp, y++, w, i, "", &d->progs.d[d->rows[i].index]);
+    }
+    for (int i = d->prog_rows; i < d->prog_rows + d->dir_rows && y < bottom;
+         i++) { /* a workspace's: the recent folders too */
+      folder_row(ui, self, comp, y++, w, i, "", &d->dirs.d[d->rows[i].index]);
+    }
+    if (y < bottom) {
+      char here[4200], line[4400];
+      ctui_wm_dial_tilde(d->home, ui->here, here, sizeof here);
+      int at = d->prog_rows + d->dir_rows;
+      snprintf(line, sizeof line, "0 here (%s)", here);
+      ctui_wm_appshell_list_row(&ui->sh, self, comp, y, 1, w - 2, line,
+                                ui->sel == at);
+      hit_add(ui, y++, 1, w - 1, at);
+    }
+    y++;
+  }
   if (d->tile_rows && y < bottom) {
     ctui_widget_puts(self, comp, y++, 1, "Pinned", st->dim_fg, st->bg);
     /* an icon and a blank before the labels, where icons show */
     int ic = ctui_icon_enabled() ? CTUI_ICON_COLS + 1 : 0;
     int cellw = 6 + ic; /* a key, a blank, a short label */
     for (int i = 0; i < d->tile_rows; i++) {
-      ctui_wm_dial_tile_label(d, d->rows[i].index, buf, sizeof buf);
+      tile_text(d, d->rows[i].index, buf, sizeof buf);
       int lw = ctui_utf8_width(buf) + 5 + ic;
       cellw = lw > cellw ? lw : cellw;
     }
@@ -430,7 +496,7 @@ static void main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         snprintf(key, sizeof key, "%d", d->rows[i].key);
       }
       ctui_widget_puts(self, comp, y, x, key, sel ? fg : st->mark_fg, bg);
-      ctui_wm_dial_tile_label(d, d->rows[i].index, buf, sizeof buf);
+      tile_text(d, d->rows[i].index, buf, sizeof buf);
       ctui_widget_putc(self, comp, y, x + 1, ' ', fg, bg);
       if (ic) {
         for (int k = 0; k < ic; k++) {
@@ -451,35 +517,29 @@ static void main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     y++;
   }
-  if (d->dir_rows && y < bottom) {
-    ctui_widget_puts(self, comp, y++, 1, "Recent folders", st->dim_fg, st->bg);
-    for (int i = d->tile_rows; i < d->tile_rows + d->dir_rows && y < bottom;
+  /* typing a tile's program: its folders ("claude in ~/x") */
+  if (d->open < 0 && d->prog_rows && y < bottom) {
+    for (int i = d->tile_rows; i < d->tile_rows + d->prog_rows && y < bottom;
          i++) {
-      const CTUI_WM_DIR *dir = &d->dirs.d[d->rows[i].index];
-      char path[4200], when[64], line[4400];
-      ctui_wm_dial_tilde(d->home, dir->path, path, sizeof path);
-      age_text(d->now - dir->last, when, sizeof when);
-      char key[8] = "  ";
-      if (d->rows[i].key >= 0) {
-        snprintf(key, sizeof key, "%d", d->rows[i].key);
-      }
-      snprintf(line, sizeof line, "%s %s", key, path);
-      ctui_wm_appshell_list_row(&ui->sh, self, comp, y, 1, w - 2, line,
-                                ui->sel == i);
-      char right[96];
-      snprintf(right, sizeof right, "%d\xc3\x97  %s", dir->count, when);
-      int rw = ctui_utf8_width(right);
-      if (w - 2 - rw > ctui_utf8_width(line) + 4) {
-        ctui_widget_puts(self, comp, y, w - 2 - rw, right,
-                         ui->sel == i ? st->sel_fg : st->dim_fg,
-                         ui->sel == i ? st->sel_bg : st->bg);
-      }
-      hit_add(ui, y, 1, w - 1, i);
-      y++;
+      char prog[256] = "", pre[300];
+      ctui_wm_dial_tile_prog(d, d->rows[i].tile, prog, sizeof prog);
+      snprintf(pre, sizeof pre, "%s in ", prog);
+      folder_row(ui, self, comp, y++, w, i, pre, &d->progs.d[d->rows[i].index]);
     }
     y++;
   }
-  int first = d->tile_rows + d->dir_rows;
+  if (d->open < 0 && d->dir_rows && y < bottom) {
+    ctui_widget_puts(self, comp, y++, 1, "Recent folders", st->dim_fg, st->bg);
+    int from = d->tile_rows + d->prog_rows;
+    for (int i = from; i < from + d->dir_rows && y < bottom; i++) {
+      folder_row(ui, self, comp, y++, w, i, "", &d->dirs.d[d->rows[i].index]);
+    }
+    y++;
+  }
+  int first = d->tile_rows + d->prog_rows + d->dir_rows + (d->open >= 0);
+  if (d->open >= 0) {
+    first = d->row_count; /* opened: no candidates */
+  }
   int cands = d->row_count - first;
   if (cands > 0 && y < bottom) {
     ctui_widget_puts(self, comp, y++, 1, "Run", st->dim_fg, st->bg);
@@ -515,7 +575,10 @@ static void main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
   }
   if (h > 8) {
-    const char *hint = ui->status[0] ? ui->status : HINT;
+    const char *hint =
+        ui->status[0]  ? ui->status
+        : d->open >= 0 ? "Enter the top one · 1-9 folder · 0 here · Esc back"
+                       : HINT;
     ctui_widget_puts_cut(self, comp, h - 1, 1, hint, w - 2,
                          ui->status[0] ? st->error_fg : st->dim_fg, st->bg);
   }
@@ -525,14 +588,98 @@ static void main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
+/* `workspace PANE<TAB>ws` to the ctui-term the dial runs in; 0, or -1
+ * with why in why (outside ctui-term, or refused) */
+static int ws_send(const char *ws, char *why, size_t cap) {
+  const char *sock = getenv("CTUI_WM_TERM_SOCKET");
+  const char *pane = getenv("CTUI_WM_TERM_PANE");
+  if (!sock || !*sock || !pane || !*pane) {
+    snprintf(why, cap, "workspaces need ctui-term");
+    return -1;
+  }
+  struct sockaddr_un sa = {.sun_family = AF_UNIX};
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0 || strlen(sock) >= sizeof sa.sun_path) {
+    if (fd >= 0) {
+      close(fd);
+    }
+    snprintf(why, cap, "ctui-term's socket: %s", strerror(errno));
+    return -1;
+  }
+  memcpy(sa.sun_path, sock, strlen(sock) + 1);
+  char reply[256] = "";
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "workspace %s\t%s\n", pane, ws);
+  int ok = connect(fd, (struct sockaddr *)&sa, sizeof sa) == 0 &&
+           write(fd, b.s, b.len) == (ssize_t)b.len;
+  free(b.s);
+  size_t n = 0;
+  struct pollfd p = {.fd = fd, .events = POLLIN};
+  /* the layout resizes this pane: SIGWINCH interrupts the wait, which
+   * goes on until the deadline */
+  struct timespec t0, t;
+  clock_gettime(CLOCK_MONOTONIC, &t0);
+  while (ok && n + 1 < sizeof reply) {
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    long left = 2000 - ((t.tv_sec - t0.tv_sec) * 1000 +
+                        (t.tv_nsec - t0.tv_nsec) / 1000000);
+    int r = left > 0 ? poll(&p, 1, (int)left) : 0;
+    if (r < 0 && errno == EINTR) {
+      continue;
+    }
+    if (r <= 0) {
+      break;
+    }
+    ssize_t got = read(fd, reply + n, sizeof reply - 1 - n);
+    if (got < 0 && errno == EINTR) {
+      continue;
+    }
+    if (got <= 0) {
+      break;
+    }
+    n += (size_t)got;
+    if (memchr(reply, '\n', n)) {
+      break;
+    }
+  }
+  close(fd);
+  reply[n] = '\0';
+  reply[strcspn(reply, "\n")] = '\0';
+  ctui_logf(E_INF, "[CTUI_WM:DIAL] - workspace %s: %s @ tick %d\n", ws,
+            ok ? reply : "not sent", ctui_tick_advance());
+  if (ok && strcmp(reply, "ok") == 0) {
+    return 0;
+  }
+  snprintf(why, cap, "workspace: %s",
+           ok && *reply ? reply : "ctui-term didn't answer");
+  return -1;
+}
+
 static void pick(DIAL_UI *ui, int row) {
   ui->status[0] = '\0';
+  /* a tile whose program has folders opens on them first; opened, Enter
+   * with nothing selected takes the top one */
+  if (row >= 0 && ui->d.open < 0 &&
+      ui->d.rows[row].kind == CTUI_WM_DIAL_ROW_TILE &&
+      ctui_wm_dial_open(&ui->d, ui->d.rows[row].index)) {
+    ctui_entry_clear(&ui->entry);
+    refilter(ui);
+    return;
+  }
+  if (row < 0 && ui->d.open >= 0 && ui->d.row_count > 0) {
+    row = 0;
+  }
   if (ctui_wm_dial_accept(&ui->d, ui->input, row, &ui->act) ==
       CTUI_WM_DIAL_NONE) {
     snprintf(ui->status, sizeof ui->status, "nothing to run there%s",
              row >= 0 && ui->d.rows[row].kind == CTUI_WM_DIAL_ROW_TILE
                  ? " (is its app installed?)"
                  : "");
+    return;
+  }
+  /* a workspace: ctui-term lays the tab out first (the other panes
+   * started), then this pane runs its own part */
+  if (ui->act.ws[0] && ws_send(ui->act.ws, ui->status, sizeof ui->status)) {
     return;
   }
   ui->done = 1;
@@ -577,6 +724,11 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   case CTUI_KEY_ESC:
     if (ui->input[0]) {
       ctui_entry_clear(&ui->entry);
+      refilter(ui);
+      return 1;
+    }
+    if (ui->d.open >= 0) { /* back to the tiles */
+      ctui_wm_dial_open(&ui->d, -1);
       refilter(ui);
       return 1;
     }
@@ -805,6 +957,12 @@ int main(int argc, char **argv) {
   ctui_wm_dirs_read(&dirs, file);
   ctui_wm_dirs_prune(&dirs, NULL);
   ctui_wm_dial_init(&ui->d, dc, &ui->l, &dirs, ui->here, now);
+  CTUI_WM_DIRS progs = {0};
+  char progs_file[4096];
+  ctui_wm_dirs_progs_path(progs_file, sizeof progs_file);
+  ctui_wm_dirs_read(&progs, progs_file);
+  ctui_wm_dirs_prune(&progs, NULL);
+  ctui_wm_dial_set_progs(&ui->d, &progs);
   ui->entry = (CTUI_ENTRY){
       .buf = ui->input, .cap = sizeof ui->input, .style = &ui->sh.style};
   refilter(ui);

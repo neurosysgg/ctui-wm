@@ -41,7 +41,12 @@ enum {
 };
 
 /* `launch DIR<TAB>LINE`'s separator: a new tab in DIR running LINE (the
- * launcher's shift+Enter); `launch DIR` a shell there */
+ * launcher's shift+Enter); `launch DIR` a shell there. Also
+ * `workspace PANE<TAB>LAYOUT<TAB>DIR<TAB>LINE...` (ctui-dial's
+ * workspaces): pane PANE split into LAYOUT's preset, each new pane in
+ * its order (quad: top right, bottom left, bottom right) running its
+ * LINE in its DIR (an empty LINE: a shell, an empty DIR: PANE's), PANE
+ * focused again */
 #define CTUI_WM_TERM_LAUNCH_SEP '\t'
 
 /* line (words, a newline or not) done on m; the reply's text appended to

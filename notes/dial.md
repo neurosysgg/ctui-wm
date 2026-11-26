@@ -328,3 +328,57 @@ Given in session 349 ("feel free to autonomously work ahead"):
 4. **Directories**: both -- the dial keeps the file, and the supervisor
    (the Meta launcher) offers its directories too.
 5. **The name**: `ctui-dial` for now.
+
+### Session 351's later calls: folders per program, workspaces
+
+Asked after the icons (the user: "you launched a claude session in these
+three folders"; "two halves, a claude session left and ctui-top right"):
+
+6. **Which programs get their folders remembered**: anything that stays
+   the pane's foreground program for 10 s or more (claude, nvim, htop, a
+   build), named by its argv[0] (an interpreter's script by argv[1]);
+   quick ones (ls, cd) never count. Nothing to configure.
+7. **How a tile uses them**: a `{"run"}` tile without a `"dir"` whose
+   program has recent folders shows them as a short list when picked
+   (digits pick one, Enter the top one, Esc back); typing the program's
+   name on the line lists them too.
+8. **Workspaces**: from the config first (`"dial": {"workspaces": [...]}`:
+   a layout preset and what each pane runs, a pane's folder fixed or
+   `"ask"` -- picked from that program's recent folders at launch);
+   saving the current tab as one comes after.
+   Scope: a workspace lays out only the dial's own tab (ctui-term does
+   the splitting, through its socket), so the dial still decides only
+   what its tab runs.
+
+### Built (later in 351): calls 6-8
+
+- **Programs' folders** (`src/launcher/dirs.{h,c}`): an entry may carry a
+  `prog`; programs go to `progs.json` beside `dirs.json` (same ranking,
+  flock'd writes), so nothing reading the recent folders filters.
+  ctui-term (`termcwd.c`) on its 2 s read: the foreground group when it
+  isn't the shell, the same one for `TERM_PROG_MS` (10 s) -> noted once
+  with that program's cwd, named by `proc_prog()` (argv[0]'s last part;
+  node / python / bun / deno / ruby / perl / lua: argv[1]'s; shells never).
+  Checked end to end: `sleep 30` in a pty'd ctui-term landed in
+  progs.json with its folder.
+- **A tile's folders** (dial.c): `ctui_wm_dial_tile_prog()` (a run tile
+  without a dir: its first word; a terminal app: its argv[0]), a new row
+  kind `PROGDIR` (tied to its tile), `ctui_wm_dial_open()` -- picking a
+  tile that `ctui_wm_dial_opens()` lists its folders (digits, Enter the
+  top, 0 here, Esc back), and typing a program lists its folders under
+  its tile. A `›` marks such tiles. tools/screens/dial.c: `progs`,
+  `progline`.
+- **Workspaces**: `"workspaces"` in config.c (`CTUI_WM_DIAL_WS`: a preset,
+  up to 4 panes of run / dir -- a path, `"ask"`, none), each a
+  `CTUI_WM_DIAL_WORKSPACE` tile after the pinned ones. Picked, the dial
+  builds `LAYOUT<TAB>DIR<TAB>LINE...` for the other panes (`ws_act()`),
+  sends ctui-term's new `workspace PANE<TAB>...` verb over its socket
+  (termctl.c: focus PANE, the preset, each new pane's cwd and line,
+  PANE focused again) and execs its own pane's part. An asking workspace
+  opens on the asking pane's program's folders, then the recent ones.
+  Found end to end: the layout resizes the dial's pane, and SIGWINCH cut
+  its wait for ctui-term's "ok" short (it stayed on the dial): the wait
+  retries EINTR to its deadline. Checked in a pty'd ctui-term: halves with
+  both lines, and an asked folder reaching both panes. Saving a tab as a
+  workspace is next (call 8's "later").
+

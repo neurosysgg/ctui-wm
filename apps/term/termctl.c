@@ -54,6 +54,52 @@ static int innermost(const CTUI_WM_TERM_MUX *m) {
   return t && t->depth ? t->groups[t->depth - 1].id : 0;
 }
 
+/* `workspace PANE<TAB>LAYOUT<TAB>DIR<TAB>LINE...` (termctl.h) */
+static int workspace(CTUI_WM_TERM_MUX *m, const char *param,
+                     const CTUI_WM_TERM_CTL *c, CTUI_BUF *reply) {
+  char *buf = strdup(param);
+  char *f[2 + 2 * TERM_CTL_MADE_MAX];
+  int nf = 0;
+  for (char *s = buf, *t; s && nf < (int)(sizeof f / sizeof *f); s = t) {
+    t = strchr(s, CTUI_WM_TERM_LAUNCH_SEP);
+    if (t) {
+      *t++ = '\0';
+    }
+    f[nf++] = s;
+  }
+  int pane = nf >= 2 ? atoi(f[0]) : 0;
+  CTUI_WM_TERM_PANE *p = pane > 0 ? ctui_wm_term_mux_pane(m, pane, NULL) : NULL;
+  if (!p || ctui_wm_term_mux_focus(m, pane) != 0) {
+    free(buf);
+    return fail(reply, "no such pane");
+  }
+  CTUI_WM_TERM_PANE *made[TERM_CTL_MADE_MAX];
+  int n = ctui_wm_term_mux_preset(m, f[1], made);
+  if (n < 0) {
+    free(buf);
+    return fail(reply, "no such layout");
+  }
+  for (int i = 0; i < n; i++) {
+    const char *dir = 2 + 2 * i < nf ? f[2 + 2 * i] : "";
+    const char *line = 3 + 2 * i < nf ? f[3 + 2 * i] : "";
+    if (!made[i]) {
+      continue;
+    }
+    if (*dir) {
+      free(made[i]->cwd);
+      made[i]->cwd = strdup(dir);
+    }
+    if (*line && c->spawn_line) {
+      c->spawn_line(c->ctx, made[i], line);
+    } else if (c->spawn) {
+      c->spawn(c->ctx, made[i]);
+    }
+  }
+  ctui_wm_term_mux_focus(m, pane);
+  free(buf);
+  return ok(reply);
+}
+
 /* the verbs that take nothing or one word, after the line's split */
 static int run(CTUI_WM_TERM_MUX *m, const char *action, const char *param,
                const CTUI_WM_TERM_CTL *c, CTUI_BUF *reply) {
@@ -86,6 +132,9 @@ static int run(CTUI_WM_TERM_MUX *m, const char *action, const char *param,
     }
     free(folder);
     return rc == 0 ? ok(reply) : fail(reply, "it didn't start");
+  }
+  if (strcmp(action, "workspace") == 0 && param) {
+    return workspace(m, param, c, reply);
   }
   if (strcmp(action, "new-tab") == 0 && !param) {
     CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_new_tab(m, f ? f->cwd : NULL);

@@ -63,6 +63,11 @@ typedef struct {
    * NULL: none yet */
   char *noted;
   uint64_t started_ms; /* its program's start, for --on-exit's guard */
+  /* the program in front of its shell (termcwd.c): its group, since
+   * when, whether its folder went into the programs' file */
+  pid_t front;
+  uint64_t front_ms;
+  int front_noted;
 } TERM_PANE;
 
 struct TERM_UI {
@@ -93,7 +98,8 @@ struct TERM_UI {
    * instead of closing (the dial's "on_exit": "dial") */
   int on_exit_blank;
   char dirs_file[4096];
-  unsigned cwd_ticks; /* the tick's count, for termcwd.c's reads */
+  char progs_file[4096]; /* the programs' folders (launcher/dirs.h) */
+  unsigned cwd_ticks;    /* the tick's count, for termcwd.c's reads */
   uint32_t pal[CTUI_WM_KITTY_COLOURS];
   int have_pal;
   int rows, cols;
@@ -171,6 +177,8 @@ void term_ui_cwd_focused(TERM_UI *ui);
 /* from the tick: every pane's, every TERM_CWD_TICKS ticks */
 void term_ui_cwd_tick(TERM_UI *ui);
 #define TERM_CWD_TICKS 20
+/* a program in front this long goes into the programs' folders */
+#define TERM_PROG_MS 10000
 /* the pointer's shape (a CSS cursor name), asked for when it changes */
 void term_ui_pointer(TERM_UI *ui, const char *shape);
 

@@ -944,6 +944,7 @@ are in [dial](dial.md).
 | `pinned` | array of `{"dir"}`, `{"app"}` or `{"run", "dir"?}` (each with an optional `"label"`), at most 20 | `[]` |
 | `recent` | number, 0 to 50 | `8` |
 | `on_exit` | `"close"` or `"dial"`: what a pane whose shell ends does -- closes, or shows the dial again | `"close"` |
+| `workspaces` | array of `{"name", "layout", "panes": [{"run"?, "dir"?}, ...]}`, at most 8 ([dial](dial.md#workspaces)) | `[]` |
 
 ## idle
 

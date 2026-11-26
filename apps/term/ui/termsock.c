@@ -19,7 +19,7 @@
 
 /* how long a client gets to send its line */
 #define TERM_SOCK_READ_MS 500
-#define TERM_SOCK_LINE_MAX 4096
+#define TERM_SOCK_LINE_MAX 16384 /* a workspace: four folders and lines */
 
 static int ctl_spawn(void *ctx, CTUI_WM_TERM_PANE *p) {
   return term_ui_spawn(ctx, p);

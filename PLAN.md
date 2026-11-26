@@ -352,14 +352,17 @@ a second, identical slot (keyed by face).
 **Next session (handoff from 351)**: ctui-dial is live and committed
 (6a0963a: 349's dial, 351's check / reload fixes, the 1.8 ms first frame,
 zsh completion, s4 -- `"on_exit": "dial"`, super+d; confirmed live by
-the user). After the commit: icons on the tiles and the Run list's apps
-(the supervisor's new `icon-paths`; notes/dial.md "Icons, later in
-351"), checked headless, **uncommitted** until the user has seen them
-live (`make install`, reload: the supervisor re-execs for the new
-action; ctui-term's new tabs pick up the new ctui-dial without a
-restart). Left: the thin integrations the user may want later (ssh
-hosts, git repos, ...); ctui-daw's v0.1 beta (below) is still the bigger
-item.
+the user), the icons after it (35221d6, confirmed live). Then the user's
+calls 6-8 (notes/dial.md): a program's folders (ctui-term notes what
+stays in front 10 s; progs.json), a tile opening on them, workspaces
+(`"dial": {"workspaces"}`, ctui-term's `workspace` verb), and the fix
+that an adopted ctui-host of an older build re-execs after our own
+re-exec (the popups / Alt+Tab outage) -- all confirmed live and
+committed. The user's config has a `claude` tile and a "code" workspace
+(claude | ctui-top), claude as `claude --continue` where the folder has a
+session (its `~/.claude/projects/<path>` holds a .jsonl). Left: saving a
+tab as a workspace, the thin integrations (ssh hosts, git repos, ...);
+ctui-daw's v0.1 beta (below) is still the bigger item.
 
 **Next session (handoff from 346)**: ctui-daw's v0.1 beta, aimed at the
 weekend of 14-15 Nov. Session 346 put ctui-daw onto ctui-host (`-w`, a

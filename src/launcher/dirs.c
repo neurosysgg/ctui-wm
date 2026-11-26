@@ -18,6 +18,7 @@
 void ctui_wm_dirs_free(CTUI_WM_DIRS *ds) {
   for (int i = 0; i < ds->count; i++) {
     free(ds->d[i].path);
+    free(ds->d[i].prog);
   }
   free(ds->d);
   ds->d = NULL;
@@ -37,8 +38,13 @@ static int dirs_max(const CTUI_WM_DIRS *ds) {
   return ds->max > 0 ? ds->max : CTUI_WM_DIRS_MAX;
 }
 
-int ctui_wm_dirs_add(CTUI_WM_DIRS *ds, const char *path, long now) {
-  if (!path || path[0] != '/') {
+static int same_prog(const char *a, const char *b) {
+  return a == b || (a && b && strcmp(a, b) == 0);
+}
+
+static int add_entry(CTUI_WM_DIRS *ds, const char *prog, const char *path,
+                     long now) {
+  if (!path || path[0] != '/' || (prog && !*prog)) {
     return 0;
   }
   char p[4096];
@@ -56,7 +62,7 @@ int ctui_wm_dirs_add(CTUI_WM_DIRS *ds, const char *path, long now) {
     return 0;
   }
   for (int i = 0; i < ds->count; i++) {
-    if (strcmp(ds->d[i].path, p) == 0) {
+    if (strcmp(ds->d[i].path, p) == 0 && same_prog(ds->d[i].prog, prog)) {
       ds->d[i].count++;
       ds->d[i].last = now;
       return 1;
@@ -73,15 +79,38 @@ int ctui_wm_dirs_add(CTUI_WM_DIRS *ds, const char *path, long now) {
       }
     }
     free(ds->d[worst].path);
+    free(ds->d[worst].prog);
     ds->d[worst] = ds->d[--ds->count];
   }
   if (ds->count == ds->cap) {
     ds->cap = ds->cap ? ds->cap * 2 : 16;
     ds->d = realloc(ds->d, (size_t)ds->cap * sizeof *ds->d);
   }
-  ds->d[ds->count++] =
-      (CTUI_WM_DIR){.path = strdup(p), .count = 1, .last = now};
+  ds->d[ds->count++] = (CTUI_WM_DIR){.path = strdup(p),
+                                     .prog = prog ? strdup(prog) : NULL,
+                                     .count = 1,
+                                     .last = now};
   return 1;
+}
+
+int ctui_wm_dirs_add(CTUI_WM_DIRS *ds, const char *path, long now) {
+  return add_entry(ds, NULL, path, now);
+}
+
+int ctui_wm_dirs_add_prog(CTUI_WM_DIRS *ds, const char *prog, const char *path,
+                          long now) {
+  return prog ? add_entry(ds, prog, path, now) : 0;
+}
+
+int ctui_wm_dirs_of_prog(const CTUI_WM_DIRS *ds, const char *prog, int *out,
+                         int max) {
+  int n = 0;
+  for (int i = 0; prog && i < ds->count && n < max; i++) {
+    if (ds->d[i].prog && strcmp(ds->d[i].prog, prog) == 0) {
+      out[n++] = i;
+    }
+  }
+  return n;
 }
 
 /* an entry with its weight at the ranking's now (qsort has no context) */
@@ -98,7 +127,8 @@ static int by_weight(const void *pa, const void *pb) {
   if (a->d.last != b->d.last) {
     return a->d.last < b->d.last ? 1 : -1;
   }
-  return strcmp(a->d.path, b->d.path);
+  int c = strcmp(a->d.path, b->d.path);
+  return c ? c : strcmp(a->d.prog ? a->d.prog : "", b->d.prog ? b->d.prog : "");
 }
 
 void ctui_wm_dirs_rank(CTUI_WM_DIRS *ds, long now) {
@@ -134,6 +164,7 @@ int ctui_wm_dirs_prune(CTUI_WM_DIRS *ds, int (*exists)(const char *path)) {
       ds->d[out++] = ds->d[i];
     } else {
       free(ds->d[i].path);
+      free(ds->d[i].prog);
       gone++;
     }
   }
@@ -146,6 +177,10 @@ void ctui_wm_dirs_json(const CTUI_WM_DIRS *ds, CTUI_BUF *out) {
   for (int i = 0; i < ds->count; i++) {
     ctui_buf_add(out, i ? ",{\"path\":" : "{\"path\":", i ? 9 : 8);
     ctui_json_quote(out, ds->d[i].path);
+    if (ds->d[i].prog) {
+      ctui_buf_add(out, ",\"prog\":", 8);
+      ctui_json_quote(out, ds->d[i].prog);
+    }
     ctui_buf_printf(out, ",\"count\":%d,\"last\":%ld}", ds->d[i].count,
                     ds->d[i].last);
   }
@@ -163,8 +198,9 @@ int ctui_wm_dirs_load(CTUI_WM_DIRS *ds, const CTUI_JSON *obj) {
   for (int i = 0; i < arr->count && ds->count < dirs_max(ds); i++) {
     const CTUI_JSON *e = &arr->items[i];
     const char *path = ctui_json_str(ctui_json_get(e, "path"), NULL);
+    const char *prog = ctui_json_str(ctui_json_get(e, "prog"), NULL);
     int count = ctui_json_int(ctui_json_get(e, "count"), 0);
-    if (!path || path[0] != '/' || count < 1) {
+    if (!path || path[0] != '/' || count < 1 || (prog && !*prog)) {
       continue;
     }
     if (ds->count == ds->cap) {
@@ -173,6 +209,7 @@ int ctui_wm_dirs_load(CTUI_WM_DIRS *ds, const CTUI_JSON *obj) {
     }
     ds->d[ds->count++] = (CTUI_WM_DIR){
         .path = strdup(path),
+        .prog = prog ? strdup(prog) : NULL,
         .count = count,
         .last = (long)ctui_json_llong(ctui_json_get(e, "last"), 0)};
   }
@@ -214,7 +251,8 @@ int ctui_wm_dirs_write(const CTUI_WM_DIRS *ds, const char *file) {
   return 0;
 }
 
-void ctui_wm_dirs_path(char *out, size_t cap) {
+/* FILE in the state dir (made) */
+static void state_file(const char *file, char *out, size_t cap) {
   const char *st = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
   char dir[2048];
   if (st && *st) {
@@ -231,10 +269,19 @@ void ctui_wm_dirs_path(char *out, size_t cap) {
     }
   }
   mkdir(dir, 0700);
-  snprintf(out, cap, "%s/dirs.json", dir);
+  snprintf(out, cap, "%s/%s", dir, file);
 }
 
-int ctui_wm_dirs_note(const char *file, const char *path, long now) {
+void ctui_wm_dirs_path(char *out, size_t cap) {
+  state_file("dirs.json", out, cap);
+}
+
+void ctui_wm_dirs_progs_path(char *out, size_t cap) {
+  state_file("progs.json", out, cap);
+}
+
+static int note(const char *file, const char *prog, const char *path,
+                long now) {
   char lock[4096 + 8];
   snprintf(lock, sizeof lock, "%s.lock", file);
   int fd = open(lock, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
@@ -245,10 +292,19 @@ int ctui_wm_dirs_note(const char *file, const char *path, long now) {
   if (flock(fd, LOCK_EX) == 0) {
     CTUI_WM_DIRS ds = {0};
     ctui_wm_dirs_read(&ds, file);
-    rc = ctui_wm_dirs_add(&ds, path, now) ? ctui_wm_dirs_write(&ds, file) : 0;
+    rc = add_entry(&ds, prog, path, now) ? ctui_wm_dirs_write(&ds, file) : 0;
     ctui_wm_dirs_free(&ds);
     flock(fd, LOCK_UN);
   }
   close(fd);
   return rc;
+}
+
+int ctui_wm_dirs_note(const char *file, const char *path, long now) {
+  return note(file, NULL, path, now);
+}
+
+int ctui_wm_dirs_note_prog(const char *file, const char *prog, const char *path,
+                           long now) {
+  return prog && *prog ? note(file, prog, path, now) : -1;
 }

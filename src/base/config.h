@@ -169,23 +169,46 @@ typedef struct {
  * {"dir"}, {"app"} or {"run"} (a command line, "dir" its folder), with an
  * optional "label". */
 typedef enum {
-  CTUI_WM_DIAL_DIR, /* a shell in dir */
-  CTUI_WM_DIAL_APP, /* the desktop entry app */
-  CTUI_WM_DIAL_RUN, /* the line run in a shell in dir (NULL: home) */
+  CTUI_WM_DIAL_DIR,       /* a shell in dir */
+  CTUI_WM_DIAL_APP,       /* the desktop entry app */
+  CTUI_WM_DIAL_RUN,       /* the line run in a shell in dir (NULL: home) */
+  CTUI_WM_DIAL_WORKSPACE, /* workspaces[ws]: its tab laid out (below) */
 } CTUI_WM_DIAL_KIND;
 
 typedef struct {
   CTUI_WM_DIAL_KIND kind;
   const char *label; /* NULL: made from the rest */
   const char *dir, *app, *run;
+  int ws;
 } CTUI_WM_DIAL_TILE;
 
 #define CTUI_WM_DIAL_TILES 20
+
+/* "workspaces": [{"name", "layout", "panes": [{"run"?, "dir"?}, ...]}]:
+ * the tab split into a ctui-term preset (halves, stack, 55/27.5, quad),
+ * its panes in the preset's order -- the dial's own first -- each running
+ * "run" (none: a shell) in "dir": a path, "ask" (picked when it starts,
+ * from the first asking pane's program's folders and the recent ones),
+ * none: the asked folder if one is, else where the dial is. Each is a
+ * tile after the pinned ones. */
+#define CTUI_WM_DIAL_WORKSPACES 8
+#define CTUI_WM_DIAL_WS_PANES 4
+
+typedef struct {
+  const char *name, *layout;
+  struct {
+    const char *run, *dir;
+  } panes[CTUI_WM_DIAL_WS_PANES];
+  int pane_count;
+  int asks; /* a pane's "dir" is "ask" */
+} CTUI_WM_DIAL_WS;
 
 typedef struct {
   int enabled;
   CTUI_WM_DIAL_TILE tiles[CTUI_WM_DIAL_TILES];
   int tile_count;
+  CTUI_WM_DIAL_WS workspaces[CTUI_WM_DIAL_WORKSPACES];
+  int ws_count;
   int recent; /* directories listed, 8 */
   /* "on_exit": "dial": a pane whose shell ends shows the dial again
    * (ctui-term's --on-exit=blank), "close" (the default) closes it */

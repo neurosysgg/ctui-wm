@@ -1286,6 +1286,7 @@ int main(int argc, char **argv) {
   ui->cols = cols;
   if (ui->blank[0]) {
     ctui_wm_dirs_path(ui->dirs_file, sizeof ui->dirs_file);
+    ctui_wm_dirs_progs_path(ui->progs_file, sizeof ui->progs_file);
     if (ui->prog == ui->shell) {
       ui->prog = ui->blank;
     }
