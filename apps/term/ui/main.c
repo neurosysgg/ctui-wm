@@ -21,6 +21,7 @@
 #include "base/config.h"
 #include "compositor/wlsel.h"
 #include "ctui.h"
+#include "launcher/dirs.h"
 #include "link/hostwin.h"
 #include "look/drawn.h"
 #include "look/icon.h"
@@ -238,13 +239,14 @@ static void pane_free(void *data) {
     ui->grab = 0;
   }
   ctui_wm_term_vt_free(tp->vt);
+  free(tp->noted);
   free(tp);
 }
 
 /* a terminal and a program for the mux's new pane p, sized rows x cols
  * until the layout says otherwise. 0/-1 */
-static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
-                      int cols) {
+static int pane_start_env(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog,
+                          int rows, int cols, int reopened) {
   TERM_PANE *tp = calloc(1, sizeof *tp);
   tp->ui = ui;
   tp->id = p->id;
@@ -259,7 +261,8 @@ static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
                                ui->have_pal ? ui->pal : NULL, &hooks);
   /* where `ctui-wm ctl` finds us from inside, and which pane it's in */
   char sock_env[256], pane_env[48], link_env[256];
-  char *env[4] = {NULL};
+  char reopened_env[] = TERM_REOPENED_ENV "=1";
+  char *env[5] = {NULL};
   int ne = 0;
   if (ui->sock_path &&
       snprintf(sock_env, sizeof sock_env, "%s=%s", CTUI_WM_TERM_SOCKET_ENV,
@@ -274,6 +277,9 @@ static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
                ui->link_path) < (int)sizeof link_env) {
     env[ne++] = link_env;
   }
+  if (reopened) {
+    env[ne++] = reopened_env;
+  }
   tp->fd = tp->vt ? ctui_wm_term_pty_spawn(prog, p->cwd, env, rows, cols, cw,
                                            ch, &tp->pid)
                   : -1;
@@ -285,17 +291,106 @@ static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
   ctui_wm_term_vt_resize(tp->vt, rows, cols, cw, ch);
   tp->rows = rows;
   tp->cols = cols;
+  tp->started_ms = now_ns() / 1000000u;
   /* before ctui_app_init() (the first pane), main() watches it */
   tp->watch = ui->running
                   ? ctui_io_watch(tp->fd, CTUI_IO_READ, &ui->grid_w, on_pty)
                   : NULL;
   p->data = tp;
+  /* where it starts isn't a visit: termcwd.c notes where it goes from it */
+  char here[4096];
+  tp->noted = p->cwd                      ? strdup(p->cwd)
+              : getcwd(here, sizeof here) ? strdup(here)
+                                          : NULL;
   if (!p->title) {
     /* the program's name until it sets a title (kitty's way) */
     const char *slash = strrchr(prog[0], '/');
     ctui_wm_term_mux_set_title(p, slash ? slash + 1 : prog[0]);
   }
   return 0;
+}
+
+static const char *shell_name(const TERM_UI *ui);
+
+static int pane_start(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char **prog, int rows,
+                      int cols) {
+  return pane_start_env(ui, p, prog, rows, cols, 0);
+}
+
+/* p's program replaced by the blank one, at its size, where p's cwd says
+ * (its screen and scrollback go with the old one); the shell if that
+ * fails. 0, or -1: nothing runs in p any more */
+static int pane_restart(TERM_UI *ui, CTUI_WM_TERM_PANE *p, int reopened) {
+  TERM_PANE *tp = p->data;
+  int rows = tp->rows, cols = tp->cols;
+  pane_free(tp);
+  p->data = NULL;
+  ctui_wm_term_mux_set_title(p, shell_name(ui));
+  if (pane_start_env(ui, p, ui->blank, rows, cols, reopened) == 0) {
+    return 0;
+  }
+  ctui_logf(E_WRN, "[CTUI_WM:TERM] - %s didn't start: the shell instead\n",
+            ui->blank[0]);
+  return pane_start(ui, p, ui->shell, rows, cols);
+}
+
+int term_ui_redial(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char *why, size_t cap) {
+  TERM_PANE *tp = p ? p->data : NULL;
+  if (!ui->blank[0]) {
+    snprintf(why, cap, "no dial (--blank)");
+    return -1;
+  }
+  if (!tp || tp->fd < 0) {
+    snprintf(why, cap, "no pane");
+    return -1;
+  }
+  /* idle: the shell's own group in front; a program started from it
+   * (an editor, a build) is never killed for the dial */
+  if (tcgetpgrp(tp->fd) != tp->pid) {
+    snprintf(why, cap, "a program is running in the pane");
+    return -1;
+  }
+  term_ui_cwd_refresh(ui, p);
+  ctui_logf(E_INF, "[CTUI_WM:TERM] - pane %d: the dial in %s @ tick %d\n",
+            tp->id, p->cwd ? p->cwd : "?", ctui_tick_advance());
+  if (pane_restart(ui, p, 0) != 0) {
+    ctui_wm_term_mux_close(&ui->mux, p->id);
+    term_ui_changed(ui);
+  }
+  return 0;
+}
+
+/* --on-exit=blank at a pane's end: the dial again, unless the dial itself
+ * ended (its comm still ctui-dial: ctrl+d in a reopened one, or it
+ * couldn't exec) or the program lived under a second (a shell that can't
+ * start mustn't loop). 1 if reopened */
+static int pane_reopen(TERM_UI *ui, CTUI_WM_TERM_PANE *p) {
+  TERM_PANE *tp = p->data;
+  if (!ui->on_exit_blank || !ui->blank[0] || tp->pid <= 0 ||
+      now_ns() / 1000000u - tp->started_ms < 1000) {
+    return 0;
+  }
+  /* a zombie until pane_free() reaps it: its comm is still readable */
+  char path[64], comm[64] = "";
+  snprintf(path, sizeof path, "/proc/%ld/comm", (long)tp->pid);
+  FILE *f = fopen(path, "r");
+  if (f) {
+    if (!fgets(comm, sizeof comm, f)) {
+      comm[0] = '\0';
+    }
+    fclose(f);
+  }
+  comm[strcspn(comm, "\n")] = '\0';
+  const char *slash = strrchr(ui->blank[0], '/');
+  const char *base = slash ? slash + 1 : ui->blank[0];
+  if (!comm[0] || strncmp(comm, base, 15) == 0) {
+    return 0;
+  }
+  ctui_logf(E_INF,
+            "[CTUI_WM:TERM] - pane %d's %s ended: the dial again @ "
+            "tick %d\n",
+            tp->id, comm, ctui_tick_advance());
+  return pane_restart(ui, p, 1) == 0;
 }
 
 int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *p) {
@@ -307,6 +402,40 @@ int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *p) {
     return -1;
   }
   return 0;
+}
+
+/* the shell's name: what a blank tab's program becomes */
+static const char *shell_name(const TERM_UI *ui) {
+  const char *slash = strrchr(ui->shell[0], '/');
+  return slash ? slash + 1 : ui->shell[0];
+}
+
+int term_ui_spawn_blank(TERM_UI *ui, CTUI_WM_TERM_PANE *p) {
+  if (!ui->blank[0]) {
+    return term_ui_spawn(ui, p);
+  }
+  if (!p) {
+    return -1;
+  }
+  if (!p->title) {
+    ctui_wm_term_mux_set_title(p, shell_name(ui));
+  }
+  if (pane_start(ui, p, ui->blank, ui->rows / 2, ui->cols / 2) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:TERM] - %s didn't start: the shell instead\n",
+              ui->blank[0]);
+    if (pane_start(ui, p, ui->shell, ui->rows / 2, ui->cols / 2) != 0) {
+      ctui_wm_term_mux_close(&ui->mux, p->id);
+      return -1;
+    }
+  }
+  return 0;
+}
+
+void term_ui_new_tab(TERM_UI *ui) {
+  term_ui_cwd_focused(ui);
+  CTUI_WM_TERM_PANE *f = ctui_wm_term_mux_focused(&ui->mux);
+  term_ui_spawn_blank(ui,
+                      ctui_wm_term_mux_new_tab(&ui->mux, f ? f->cwd : NULL));
 }
 
 int term_ui_spawn_line(TERM_UI *ui, CTUI_WM_TERM_PANE *p, const char *line) {
@@ -600,6 +729,11 @@ static int on_pty(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     /* EOF / EIO: the program and everything on its pty are gone */
     ctui_logf(E_INF, "[CTUI_WM:TERM] - pane %d's program ended\n", tp->id);
+    CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_pane(&ui->mux, tp->id, NULL);
+    if (p && pane_reopen(ui, p)) {
+      term_ui_changed(ui);
+      return 1;
+    }
     ctui_wm_term_mux_close(&ui->mux, tp->id);
     term_ui_changed(ui);
     return 1;
@@ -641,6 +775,7 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
   }
   term_hub_report(ui); /* one the hub wasn't there for */
+  term_ui_cwd_tick(ui);
   CTUI_WM_TERM_TAB *t = ctui_wm_term_mux_active(&ui->mux);
   CTUI_WM_TERM_PANE *ps[TERM_MAX_PLACES];
   int n = t ? ctui_wm_term_mux_panes(t, ps, TERM_MAX_PLACES) : 0, any = 0;
@@ -773,6 +908,7 @@ static int mux_key(TERM_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *k) {
   int ctl = ctrl || (k->type == CTUI_KEY_CHAR && k->ch == 0);
   int d = ctl && alt && k->type == CTUI_KEY_CHAR ? digit_of(k) : 0;
   if (d >= 1 && d <= 4 && f) {
+    term_ui_cwd_refresh(ui, f);
     CTUI_WM_TERM_PANE *made[3];
     int m = ctui_wm_term_mux_preset(&ui->mux, PRESETS[d - 1], made);
     for (int i = 0; i < m; i++) {
@@ -786,6 +922,7 @@ static int mux_key(TERM_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *k) {
   switch (k->type) {
   case CTUI_KEY_ENTER:
     if (ctrl && f) {
+      term_ui_cwd_refresh(ui, f);
       CTUI_WM_TERM_PANE *p =
           ctui_wm_term_mux_split(&ui->mux, f->id, CTUI_WM_TERM_SIDE, 0.5);
       if (term_ui_spawn(ui, p) == 0) {
@@ -806,7 +943,7 @@ static int mux_key(TERM_UI *ui, const CTUI_KEYPRESS_EVENT_DATA *k) {
   /* ctrl+shift+letter: its control byte with shift (ctui's way) */
   switch (k->ch) {
   case 0x14: /* t */
-    term_ui_spawn(ui, ctui_wm_term_mux_new_tab(&ui->mux, f ? f->cwd : NULL));
+    term_ui_new_tab(ui);
     return 1;
   case 0x17: /* w */
     if (f) {
@@ -1067,7 +1204,10 @@ static void usage(void) {
         "            again for more (a zone's \"keys\": the supervisor's)\n"
         "  --config  ctui-wm's config, for its \"look\" (default: "
         "ctui-wm's own)\n"
-        "  -e        the first pane's program (default: $SHELL)\n",
+        "  --blank   a blank tab's program, the first pane's too (ctui-dial;\n"
+        "            it execs the shell); default: $SHELL\n"
+        "  --on-exit=blank  a pane whose shell ends runs --blank's again\n"
+        "  -e        the first pane's program (default: --blank's, $SHELL)\n",
         stderr);
 }
 
@@ -1096,6 +1236,10 @@ int main(int argc, char **argv) {
         fprintf(stderr, "ctui-term: no such key in \"%s\"\n", argv[i] + 6);
         return 2;
       }
+    } else if (strncmp(argv[i], "--blank=", 8) == 0 && argv[i][8]) {
+      ui->blank[0] = argv[i] + 8;
+    } else if (strcmp(argv[i], "--on-exit=blank") == 0) {
+      ui->on_exit_blank = 1;
     } else if (strcmp(argv[i], "-e") == 0 && i + 1 < argc) {
       ui->prog = argv + i + 1;
       break;
@@ -1140,6 +1284,12 @@ int main(int argc, char **argv) {
   }
   ui->rows = rows;
   ui->cols = cols;
+  if (ui->blank[0]) {
+    ctui_wm_dirs_path(ui->dirs_file, sizeof ui->dirs_file);
+    if (ui->prog == ui->shell) {
+      ui->prog = ui->blank;
+    }
+  }
   ui->have_pal = ctui_wm_kitty_palette(ui->pal) == 0;
   look_load(config, ui->hostwin != NULL);
   term_link_open(ui); /* before the first pane: its programs get its path */
@@ -1155,6 +1305,9 @@ int main(int argc, char **argv) {
    * kitty's does */
   CTUI_WM_TERM_PANE *first =
       ctui_wm_term_mux_new_tab(&ui->mux, ui->zone ? getenv("HOME") : NULL);
+  if (ui->prog == ui->blank) {
+    ctui_wm_term_mux_set_title(first, shell_name(ui));
+  }
   if (pane_start(ui, first, ui->prog, rows, cols) != 0) {
     term_sock_close(ui);
     term_link_close(ui);

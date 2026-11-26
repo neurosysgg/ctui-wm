@@ -38,6 +38,8 @@ can keep your config open in the tab next to it.
   filter.
 - [ctui-term](term.md): a terminal of our own on libghostty-vt, in a
   window drawn by the desktop's host: selection, the clipboard, find.
+- [ctui-dial](dial.md): what a blank terminal tab opens onto: pinned
+  folders, apps and commands, recent folders, then your shell.
 - [ctui-git](git.md): git repos: their state, a repo's log as a graph,
   a commit's files and patch; GitHub's repos searched.
 - [ctui-audio](audio.md): a small audio recorder/editor: record from a

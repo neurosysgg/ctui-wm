@@ -361,6 +361,8 @@ int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
       snprintf(c->screen, sizeof c->screen, "%s", scr->name);
       snprintf(c->zone, sizeof c->zone, "%s", scr->zones[z].name);
       c->cfg = &scr->zones[z];
+      c->dial = cfg->dial.enabled;
+      c->dial_on_exit = cfg->dial.on_exit_dial;
       c->rect = ctui_wm_zone_rect(c->cfg, w, h);
       c->out_w = w;
       c->out_h = h;
@@ -520,14 +522,26 @@ static void term_cmd(const SUPER *sv, const CHILD *c, ARGV *a) {
   }
   ctui_wm_super_arg(a, "--listen=%s", ctui_wm_zone_socket(c->screen, c->zone));
   ctui_wm_super_arg(a, "--zone=%s/%s", c->screen, c->zone);
+  /* a "dial" object: blank tabs (and the first pane) open on ctui-dial,
+   * beside our binary (notes/dial.md) */
+  if (c->dial) {
+    ctui_wm_super_arg(a, "--blank=%sctui-dial", exe);
+    if (c->dial_on_exit) {
+      ctui_wm_super_arg(a, "--on-exit=blank");
+    }
+  }
   /* the keys as kitty's maps (terminal_args()): the defaults the zone's
-   * "keys" leaves alone, then those ("" unbinds: not passed) */
+   * "keys" leaves alone, then those ("" unbinds: not passed); with a
+   * dial, super+d brings it into an idle pane */
   const CTUI_JSON *keys = ctui_json_get(c->cfg->content, "keys");
   for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
     if (!ctui_json_get(keys, DEFAULT_KEYS[i][0])) {
       ctui_wm_super_arg(a, "--key=%s %s", DEFAULT_KEYS[i][0],
                         DEFAULT_KEYS[i][1]);
     }
+  }
+  if (c->dial && !ctui_json_get(keys, "super+d")) {
+    ctui_wm_super_arg(a, "--key=super+d dial");
   }
   for (int i = 0; keys && keys->type == CTUI_JSON_OBJECT && i < keys->count;
        i++) {

@@ -78,6 +78,11 @@ typedef struct {
   int out_w, out_h; /* the output's logical size */
   double out_scale; /* and its scale (1 for a configured "size") */
   const CTUI_WM_ZONE *cfg;
+  /* the config's "dial" is on (a ctui-term zone's --blank): stamped by
+   * the plan, since a reload's signatures are built before sv->cfg is the
+   * new config, and `check` has no sv->cfg at all */
+  int dial;
+  int dial_on_exit; /* ... and its "on_exit" is "dial" */
   /* its own `kitten panel` (our child), or for a shared zone the zone
    * process in its host's kitty (kitty's child: watched by pidfd).
    * 0 = not running */

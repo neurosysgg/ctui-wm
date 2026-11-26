@@ -71,8 +71,8 @@ int screens_bg(SCREENS_RUN *run, const char *fmt, ...)
 /* 0 once something accepts on 127.0.0.1:port, -1 after timeout_ms */
 int screens_port(int port, int timeout_ms);
 
-extern const SCREENS_APP screens_audio, screens_feeds, screens_files,
-    screens_git, screens_mail, screens_settings, screens_top, screens_vms,
-    screens_web;
+extern const SCREENS_APP screens_audio, screens_dial, screens_feeds,
+    screens_files, screens_git, screens_mail, screens_settings, screens_top,
+    screens_vms, screens_web;
 
 #endif

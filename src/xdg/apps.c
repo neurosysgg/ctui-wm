@@ -337,6 +337,35 @@ typedef struct {
   const char *lang, *desktops;
 } SCAN;
 
+/* path's entry as id, unless id is taken (a dir earlier in precedence
+ * had it) or not a .desktop; 1 = added */
+static int add_file(CTUI_WM_APPS *a, const SCAN *sc, const char *path,
+                    const char *id) {
+  size_t n = strlen(id);
+  if (n < 9 || strcmp(id + n - 8, ".desktop") != 0 || find_index(a, id) >= 0) {
+    return 0;
+  }
+  char *text = read_small(path);
+  if (!text) {
+    return 0;
+  }
+  CTUI_WM_APP app = {0};
+  int rc = ctui_wm_apps_parse(&app, text, sc->lang, sc->desktops);
+  free(text);
+  if (rc < 0) {
+    return 0;
+  }
+  if (a->count == a->cap) {
+    a->cap = a->cap ? a->cap * 2 : 256;
+    a->apps = realloc(a->apps, (size_t)a->cap * sizeof *a->apps);
+  }
+  /* a Hidden=true entry is kept without an exec: it shadows the id */
+  app.id = strdup(id);
+  app.path = strdup(path);
+  a->apps[a->count++] = app;
+  return 1;
+}
+
 /* dir/rel (rel "" at the top), recursing; prefix is the id so far */
 static void scan_dir(CTUI_WM_APPS *a, const SCAN *sc, const char *dir,
                      const char *prefix, int depth) {
@@ -368,29 +397,7 @@ static void scan_dir(CTUI_WM_APPS *a, const SCAN *sc, const char *dir,
       }
       continue;
     }
-    size_t n = strlen(id);
-    if (n < 9 || strcmp(id + n - 8, ".desktop") != 0 ||
-        find_index(a, id) >= 0) {
-      continue;
-    }
-    char *text = read_small(path);
-    if (!text) {
-      continue;
-    }
-    CTUI_WM_APP app = {0};
-    int rc = ctui_wm_apps_parse(&app, text, sc->lang, sc->desktops);
-    free(text);
-    if (rc < 0) {
-      continue;
-    }
-    if (a->count == a->cap) {
-      a->cap = a->cap ? a->cap * 2 : 256;
-      a->apps = realloc(a->apps, (size_t)a->cap * sizeof *a->apps);
-    }
-    /* a Hidden=true entry is kept without an exec: it shadows the id */
-    app.id = strdup(id);
-    app.path = strdup(path);
-    a->apps[a->count++] = app;
+    add_file(a, sc, path, id);
   }
   closedir(d);
 }
@@ -401,9 +408,8 @@ static int by_name(const void *pa, const void *pb) {
   return c ? c : strcmp(x->id, y->id);
 }
 
-void ctui_wm_apps_scan(CTUI_WM_APPS *a, const char *const *dirs) {
-  ctui_wm_apps_free(a);
-  char lang[64] = "";
+static SCAN scan_ctx(char *lang, size_t cap) {
+  lang[0] = '\0';
   const char *env = getenv("LC_ALL");
   if (!env || !*env) {
     env = getenv("LC_MESSAGES");
@@ -412,41 +418,77 @@ void ctui_wm_apps_scan(CTUI_WM_APPS *a, const char *const *dirs) {
     env = getenv("LANG");
   }
   if (env && strcmp(env, "C") != 0 && strcmp(env, "POSIX") != 0) {
-    snprintf(lang, sizeof lang, "%.*s", (int)strcspn(env, ".@"), env);
+    snprintf(lang, cap, "%.*s", (int)strcspn(env, ".@"), env);
   }
   const char *desktops = getenv("XDG_CURRENT_DESKTOP");
-  SCAN sc = {.lang = lang, .desktops = desktops ? desktops : ""};
+  return (SCAN){.lang = lang, .desktops = desktops ? desktops : ""};
+}
 
+/* each applications dir, in precedence order: dirs, else the XDG ones */
+static void each_dir(const char *const *dirs,
+                     void (*fn)(const char *dir, void *arg), void *arg) {
   if (dirs) {
     for (int i = 0; dirs[i]; i++) {
-      scan_dir(a, &sc, dirs[i], "", 0);
+      fn(dirs[i], arg);
     }
+    return;
+  }
+  char dir[4096];
+  const char *home = getenv("XDG_DATA_HOME");
+  if (home && *home) {
+    snprintf(dir, sizeof dir, "%s/applications", home);
   } else {
-    char dir[4096];
-    const char *home = getenv("XDG_DATA_HOME");
-    if (home && *home) {
-      snprintf(dir, sizeof dir, "%s/applications", home);
-    } else {
-      snprintf(dir, sizeof dir, "%s/.local/share/applications",
-               getenv("HOME") ? getenv("HOME") : "");
+    snprintf(dir, sizeof dir, "%s/.local/share/applications",
+             getenv("HOME") ? getenv("HOME") : "");
+  }
+  fn(dir, arg);
+  const char *data = getenv("XDG_DATA_DIRS");
+  if (!data || !*data) {
+    data = "/usr/local/share:/usr/share";
+  }
+  for (const char *p = data; *p;) {
+    size_t len = strcspn(p, ":");
+    if (len && (size_t)snprintf(dir, sizeof dir, "%.*s/applications", (int)len,
+                                p) < sizeof dir) {
+      fn(dir, arg);
     }
-    scan_dir(a, &sc, dir, "", 0);
-    const char *data = getenv("XDG_DATA_DIRS");
-    if (!data || !*data) {
-      data = "/usr/local/share:/usr/share";
-    }
-    for (const char *p = data; *p;) {
-      size_t len = strcspn(p, ":");
-      if (len && (size_t)snprintf(dir, sizeof dir, "%.*s/applications",
-                                  (int)len, p) < sizeof dir) {
-        scan_dir(a, &sc, dir, "", 0);
-      }
-      p += len;
-      p += *p == ':';
+    p += len;
+    p += *p == ':';
+  }
+}
+
+typedef struct {
+  CTUI_WM_APPS *a;
+  const SCAN *sc;
+  const char *const *ids; /* NULL: every file */
+  int id_count;
+} EACH;
+
+static void scan_one(const char *dir, void *arg) {
+  EACH *e = arg;
+  if (!e->ids) {
+    scan_dir(e->a, e->sc, dir, "", 0);
+    return;
+  }
+  /* only the ids' own files, at the top of dir (an id from a subdir,
+   * "kde-foo.desktop" as kde/foo.desktop, is left to the full scan) */
+  for (int i = 0; i < e->id_count; i++) {
+    char id[1024], path[4096 + 1024];
+    size_t n = strlen(e->ids[i]);
+    snprintf(id, sizeof id, "%s%s", e->ids[i],
+             n >= 8 && strcmp(e->ids[i] + n - 8, ".desktop") == 0 ? ""
+                                                                  : ".desktop");
+    if (!strchr(id, '/') &&
+        (size_t)snprintf(path, sizeof path, "%s/%s", dir, id) < sizeof path &&
+        access(path, R_OK) == 0) {
+      add_file(e->a, e->sc, path, id);
     }
   }
+}
 
-  /* drop the deleted (Hidden=true) ones now that they've shadowed theirs */
+/* drops the deleted (Hidden=true) ones now that they've shadowed theirs,
+ * sorts by name */
+static void scan_done(CTUI_WM_APPS *a) {
   int k = 0;
   for (int i = 0; i < a->count; i++) {
     if (a->apps[i].exec) {
@@ -459,8 +501,29 @@ void ctui_wm_apps_scan(CTUI_WM_APPS *a, const char *const *dirs) {
   if (a->count) { /* apps is NULL without any */
     qsort(a->apps, (size_t)a->count, sizeof *a->apps, by_name);
   }
+}
+
+void ctui_wm_apps_scan(CTUI_WM_APPS *a, const char *const *dirs) {
+  ctui_wm_apps_free(a);
+  char lang[64];
+  SCAN sc = scan_ctx(lang, sizeof lang);
+  EACH e = {.a = a, .sc = &sc};
+  each_dir(dirs, scan_one, &e);
+  scan_done(a);
   ctui_logf(E_INF, "[CTUI_WM:APPS] - %d desktop entries indexed @ tick %d\n",
             a->count, ctui_tick_advance());
+}
+
+void ctui_wm_apps_scan_ids(CTUI_WM_APPS *a, const char *const *dirs,
+                           const char *const *ids, int id_count) {
+  ctui_wm_apps_free(a);
+  char lang[64];
+  SCAN sc = scan_ctx(lang, sizeof lang);
+  EACH e = {.a = a, .sc = &sc, .ids = ids, .id_count = id_count};
+  if (id_count > 0) {
+    each_dir(dirs, scan_one, &e);
+  }
+  scan_done(a);
 }
 
 /* --- Exec --- */

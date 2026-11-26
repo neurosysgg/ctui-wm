@@ -59,6 +59,10 @@ typedef struct {
   /* a ctui app on its pty drawing over the link instead (termlink.c);
    * NULL: the terminal's cells */
   TERM_LINKED *linked;
+  /* the working directory last added to the recent folders (termcwd.c);
+   * NULL: none yet */
+  char *noted;
+  uint64_t started_ms; /* its program's start, for --on-exit's guard */
 } TERM_PANE;
 
 struct TERM_UI {
@@ -81,6 +85,15 @@ struct TERM_UI {
   CTUI_WM_TERM_KEYS keys; /* a zone's "keys" (--key=), run as verbs */
   char **prog;    /* the first pane's program; later ones get the shell */
   char *shell[2]; /* $SHELL */
+  /* --blank: a blank tab's program, the first pane's too without -e
+   * (ctui-dial, notes/dial.md); NULL: the shell. With it the panes'
+   * folders go into the recent folders (termcwd.c, launcher/dirs.h) */
+  char *blank[2];
+  /* --on-exit=blank: a pane whose shell ends gets the blank program again
+   * instead of closing (the dial's "on_exit": "dial") */
+  int on_exit_blank;
+  char dirs_file[4096];
+  unsigned cwd_ticks; /* the tick's count, for termcwd.c's reads */
   uint32_t pal[CTUI_WM_KITTY_COLOURS];
   int have_pal;
   int rows, cols;
@@ -137,6 +150,27 @@ void term_ui_changed(TERM_UI *ui);
 int term_ui_spawn(TERM_UI *ui, CTUI_WM_TERM_PANE *p);
 /* the same running line first, in an interactive shell that stays */
 int term_ui_spawn_line(TERM_UI *ui, CTUI_WM_TERM_PANE *p, const char *line);
+/* a blank tab's program (--blank) in p, else the shell; titled by the
+ * shell's name, which it execs. 0/-1 */
+int term_ui_spawn_blank(TERM_UI *ui, CTUI_WM_TERM_PANE *p);
+/* a blank new tab where the focused pane is */
+void term_ui_new_tab(TERM_UI *ui);
+/* the blank program in p in place of its idle shell (`dial`, super+d),
+ * in the shell's folder; 0, or -1 with why in why (no --blank, a
+ * program running in front of the shell) */
+int term_ui_redial(TERM_UI *ui, CTUI_WM_TERM_PANE *p, char *why, size_t cap);
+/* in a pane --on-exit reopened: ctrl+d in the dial then closes it */
+#define TERM_REOPENED_ENV "CTUI_WM_DIAL_REOPENED"
+
+/* termcwd.c: the panes' working directories, read from /proc (the
+ * foreground process group's, else the shell's) */
+/* p's cwd brought up to date; with --blank a new one is noted */
+void term_ui_cwd_refresh(TERM_UI *ui, CTUI_WM_TERM_PANE *p);
+/* the focused pane's: before a new tab or split copies it */
+void term_ui_cwd_focused(TERM_UI *ui);
+/* from the tick: every pane's, every TERM_CWD_TICKS ticks */
+void term_ui_cwd_tick(TERM_UI *ui);
+#define TERM_CWD_TICKS 20
 /* the pointer's shape (a CSS cursor name), asked for when it changes */
 void term_ui_pointer(TERM_UI *ui, const char *shape);
 

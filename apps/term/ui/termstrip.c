@@ -133,8 +133,7 @@ static void click(TERM_UI *ui, const CTUI_MOUSE_EVENT_DATA *m, int i) {
     }
   } else if (!id) {
     if (m->button == 0) {
-      CTUI_WM_TERM_PANE *f = ctui_wm_term_mux_focused(&ui->mux);
-      term_ui_spawn(ui, ctui_wm_term_mux_new_tab(&ui->mux, f ? f->cwd : NULL));
+      term_ui_new_tab(ui);
     }
   } else if (m->button == 0) {
     ctui_wm_term_mux_focus_tab(&ui->mux, id);
@@ -281,6 +280,7 @@ static void term_strip_act(TERM_UI *ui, int act, int arg) {
   int group = ui->menu_group;
   switch (act) {
   case ACT_ARRANGE: {
+    term_ui_cwd_focused(ui);
     CTUI_WM_TERM_PANE *made[TERM_MAX_PLACES];
     int n =
         ctui_wm_term_mux_arrange(&ui->mux, PRESETS[arg], made, TERM_MAX_PLACES);
@@ -309,8 +309,7 @@ static void term_strip_act(TERM_UI *ui, int act, int arg) {
     break;
   }
   case ACT_NEW_TAB: {
-    CTUI_WM_TERM_PANE *f = ctui_wm_term_mux_focused(&ui->mux);
-    term_ui_spawn(ui, ctui_wm_term_mux_new_tab(&ui->mux, f ? f->cwd : NULL));
+    term_ui_new_tab(ui);
     break;
   }
   case ACT_CLOSE_TAB:

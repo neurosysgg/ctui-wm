@@ -129,7 +129,8 @@ APP_LIBS_term = $(GHOSTTY_VT_LIB) -lwayland-client
 # multiplexer's planners (mux.c) and its strip's drawing (tabstrip.c)
 APP_EXTRA_term = src/base/kittyconf.c src/compositor/wlsel.c \
 	gen/ext-data-control-v1-protocol.c src/mux.c src/widgets/tabstrip.c \
-	src/widgets/hover.c src/widgets/lookbits.c src/base/winsize.c
+	src/widgets/hover.c src/widgets/lookbits.c src/base/winsize.c \
+	src/launcher/dirs.c
 else
 NO_APPS += term
 endif
@@ -264,8 +265,12 @@ APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/we
 # launcher's, which needs its sites.h); threads for the index's folder
 # checks
 APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c \
-	src/launcher/launcher.c src/launcher/zcomp.c src/base/sites.c
+	src/launcher/launcher.c src/launcher/zcomp.c src/launcher/dirs.c src/base/sites.c
 APP_LIBS_files = -lwayland-client -lpthread
+# ctui-dial (notes/dial.md): the launcher's brains (candidates, zsh's
+# completion, the searches) and the recent directories
+APP_EXTRA_dial = src/launcher/launcher.c src/launcher/zcomp.c \
+	src/launcher/dirs.c src/base/sites.c
 # ctui-settings: the window manager's own check of "wm" before a save, the
 # monitors (wlr-output-management)
 APP_EXTRA_settings = plugins/river/rules.c plugins/river/inputconf.c \

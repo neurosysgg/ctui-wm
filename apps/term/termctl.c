@@ -89,7 +89,11 @@ static int run(CTUI_WM_TERM_MUX *m, const char *action, const char *param,
   }
   if (strcmp(action, "new-tab") == 0 && !param) {
     CTUI_WM_TERM_PANE *p = ctui_wm_term_mux_new_tab(m, f ? f->cwd : NULL);
-    spawn_all(c, &p, 1);
+    if (c->spawn_blank && p) {
+      c->spawn_blank(c->ctx, p);
+    } else {
+      spawn_all(c, &p, 1);
+    }
     return ok(reply);
   }
   if (strcmp(action, "layout") == 0 && param) {
@@ -180,6 +184,15 @@ static int run(CTUI_WM_TERM_MUX *m, const char *action, const char *param,
   if (strcmp(action, "close-pane") == 0 && !param) {
     return f && ctui_wm_term_mux_close(m, f->id) == 0 ? ok(reply)
                                                       : fail(reply, "no pane");
+  }
+  if (strcmp(action, "dial") == 0 && !param) {
+    char why[128] = "no dial";
+    if (!f) {
+      return fail(reply, "no pane");
+    }
+    return c->redial && c->redial(c->ctx, f, why, sizeof why) == 0
+               ? ok(reply)
+               : fail(reply, why);
   }
   if (strcmp(action, "rename-group") == 0 && param) {
     return ctui_wm_term_mux_rename_group(m, innermost(m), param) == 0

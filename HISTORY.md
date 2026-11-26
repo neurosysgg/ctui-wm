@@ -1914,6 +1914,26 @@ Estimate: a session each.
 
 ## Session log
 
+Session 351 (2026-11-26): **ctui-dial live, then its open items.** The
+user asked for a one-liner to try 349's dial; adding `"dial"` to their
+config showed `ctui-wm check` segfaulting -- on any config with a
+ctui-term zone: `term_cmd()` read `sv->cfg`, which check never sets --
+and behind it a reload bug: the new config's command lines were planned
+while `sv->cfg` was still the old one, so adding the dial wouldn't have
+restarted the zone with `--blank`. The plan stamps the flags on each
+CHILD now; a lifecycle test fails on the old code at both. The user
+installed, reloaded and confirmed the dial working, then asked for the
+rest (their calls: s4's return as an option, off; super+d):
+- The first frame 12.0 -> 1.8 ms: only the pinned apps' files before
+  it (`ctui_wm_apps_scan_ids()`), the full scans on a timer after it.
+- zsh's completion (Tier 2) in the dial, the launcher's `"zsh"` setting;
+  the runtime dir made when no supervisor has (the rc's home).
+- s4: `"dial": {"on_exit": "dial"}` (ctui-term's `--on-exit=blank`: a
+  pane whose shell ends shows the dial again; ctrl+d there closes the
+  pane) and the `dial` verb on super+d (only on an idle shell).
+- notes/dial.md "Built (session 351)" has the details; docs/dial.md,
+  term.md, config.md. Left: icons on the tiles, the thin integrations.
+
 Session 350 (2026-11-25): **colour emoji in the Vulkan chain.** The
 user noticed emoji missing in ctui-host's cells and asked how big a task
 they were. The answer: one session for single emoji, a bit more for
@@ -1951,6 +1971,41 @@ sequences. They asked for both:
   against ../ctui (before the mode 2027 change; the term suites and
   emoji_test under SAN=1 after it). Docs: config.md, term.md,
   notes/kittyless.md, notes/terminal.md. Committed: ctui aeb9311, then the bump here.
+
+Session 349 (2026-11-15): **ctui-dial, a blank tab's first screen**
+(notes/dial.md, docs/dial.md). The user's idea: a small ctui shell in
+place of a bare zsh when a tab opens, a launcher / quick dial for apps
+and folders, "lest we reimplement the whole WM inside the terminal".
+Studied first (the shapes: a separate app that execs the shell, inside
+ctui-term, from .zshrc), then the user's calls -- a separate app; blank
+tabs and the zone's first pane; the sketch, thin "API wrapper"
+integrations later; recent folders for the Meta launcher too;
+`ctui-dial` -- and s1-s3 built autonomously overnight:
+- `apps/dial/` (logic + screen): pinned tiles (`"dial"` in the config:
+  `dir` / `app` / `run`+`dir`, `label`; `recent`), recent folders, the
+  launcher's candidates for a typed line; a pick execs `$SHELL` there
+  (a line through `-ic 'eval "$1"; exec "$0"'`), GUI apps / files /
+  searches through the hub's `launcher run`. First frame ~11 ms with
+  the apps and `$PATH` scanned (`zsh -ic exit`: 17 ms).
+- ctui-term `--blank=PROG` (the supervisor passes ctui-dial beside it
+  with a `"dial"` object): the first pane and blank new tabs; termctl's
+  `spawn_blank` hook for `new-tab`. Panes' cwds from /proc (termcwd.c):
+  new tabs and splits now start where the focused pane *is*; with
+  `--blank` each change goes into `src/launcher/dirs.h`'s dirs.json
+  (flock'd, the launcher's weights), which the Meta launcher offers too
+  (a folder's last part; shift+Enter a shell tab there).
+- Fixed: ctui-term's panes no longer inherit an outer ctui-term's
+  `CTUI_WM_TERM_SOCKET` / `_PANE` / `CTUI_TERM_LINK` (a nested test's
+  `ctl new-tab` reached the live zone and opened two tabs: closed).
+- dial_test (65), termmux_test +2, tools/screens/dial.c (9 cases; the
+  other apps' screens same as HEAD's); `make check` clean (after a
+  divide-by-zero the analyzer saw and formatting). `make musl-check`:
+  warning-free, 122 suites with dial_test passing, but run_test fails two
+  checks there -- its stderr carries run.c's own "no scope of its own"
+  warning in the Alpine root (run.c and its test unchanged since
+  2026-10-10; not re-run on HEAD to prove it predates this). Not tried live: a
+  `"dial"` object in the user's config restarts the ctui-term zone at
+  the reload. Nothing committed.
 
 Session 348 (2026-11-14): **c-serve bumped, `7163ded..0aaabe5`** (its c3-c6
 and m2-m4: the toolkit, the loop, TLS by SNI, cserve-acme, mbedtls

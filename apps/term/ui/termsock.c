@@ -29,13 +29,24 @@ static int ctl_spawn_line(void *ctx, CTUI_WM_TERM_PANE *p, const char *line) {
   return term_ui_spawn_line(ctx, p, line);
 }
 
+static int ctl_spawn_blank(void *ctx, CTUI_WM_TERM_PANE *p) {
+  return term_ui_spawn_blank(ctx, p);
+}
+
+static int ctl_redial(void *ctx, CTUI_WM_TERM_PANE *p, char *why, size_t cap) {
+  return term_ui_redial(ctx, p, why, cap);
+}
+
 static int ctl_ask(void *ctx, const char *what) {
   return term_strip_ask(ctx, what);
 }
 
 static int ctl_line(TERM_UI *ui, const char *line, CTUI_BUF *reply) {
+  term_ui_cwd_focused(ui); /* new tabs and splits start where it is */
   CTUI_WM_TERM_CTL c = {.spawn = ctl_spawn,
                         .spawn_line = ctl_spawn_line,
+                        .spawn_blank = ctl_spawn_blank,
+                        .redial = ctl_redial,
                         .ask = ctl_ask,
                         .ctx = ui,
                         .area = {0, 0, ui->cols, ui->rows}};
@@ -264,8 +275,11 @@ static int on_ctl_node(CTUI_NODE *n, const CTUI_NODE_VALUE *v, CTUI_BUF *reply,
                        void *user) {
   TERM_UI *ui = user;
   (void)n;
+  term_ui_cwd_focused(ui); /* new tabs and splits start where it is */
   CTUI_WM_TERM_CTL c = {.spawn = ctl_spawn,
                         .spawn_line = ctl_spawn_line,
+                        .spawn_blank = ctl_spawn_blank,
+                        .redial = ctl_redial,
                         .ask = ctl_ask,
                         .ctx = ui,
                         .area = {0, 0, ui->cols, ui->rows}};

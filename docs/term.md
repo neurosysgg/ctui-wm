@@ -110,6 +110,7 @@ plus:
 | `focus left\|right\|up\|down` | the focus to the pane that way |
 | `move-tab left\|right` | the active tab past its neighbour, staying in its groups |
 | `close-pane` | the focused pane closed |
+| `dial` | with a [dial](dial.md): the focused pane's idle shell replaced by the dial, in its folder (refused while a program runs in front of the shell); super+d |
 | `launch DIR`, `launch DIR<tab>LINE` | a new tab in DIR (empty: the focused pane's), a shell there, or LINE run in an interactive shell that stays: the launcher's shift+Enter |
 | `tab-id ID` / `pane-id ID` / `group-id ID` | that tab, pane or group (its tab used last) focused, by the id `ls` gives: the window list's clicks |
 
@@ -164,6 +165,15 @@ own:
   the absence too, but it restarts on the replug. Only the supervisor
   parks it: a surface the compositor closes for any other reason closes
   after a few seconds, as before.
+- With a top-level `"dial"` object it also gets `--blank=ctui-dial`:
+  the first pane and blank new tabs open on [ctui-dial](dial.md), which
+  execs the shell once you pick; the tab is titled by your shell's name.
+  Each pane's working directory then goes into the recent folders as it
+  changes. super+d (the `dial` verb) brings the dial into a pane whose
+  shell is idle, and with `"on_exit": "dial"` (`--on-exit=blank`) a pane
+  whose shell ends shows the dial again instead of closing.
+- New tabs and splits start where the focused pane *is* (its program's
+  working directory, read from `/proc`), not where its shell started.
 - A new ctui-host installed (`make install`) takes over at the next
   reload without restarting a zone: the supervisor sees the running host
   is an older build and has it re-exec in place, handing on its sockets

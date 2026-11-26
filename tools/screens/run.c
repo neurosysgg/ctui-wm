@@ -17,9 +17,9 @@
 #include <unistd.h>
 
 static const SCREENS_APP *const apps[] = {
-    &screens_audio, &screens_feeds, &screens_files,
-    &screens_git,   &screens_mail,  &screens_settings,
-    &screens_top,   &screens_vms,   &screens_web};
+    &screens_audio, &screens_dial, &screens_feeds,    &screens_files,
+    &screens_git,   &screens_mail, &screens_settings, &screens_top,
+    &screens_vms,   &screens_web};
 
 const char *screens_fmt(SCREENS_RUN *run, const char *fmt, ...) {
   va_list ap;

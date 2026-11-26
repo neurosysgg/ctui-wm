@@ -72,6 +72,12 @@ int ctui_wm_term_pty_spawn(char *const argv[], const char *cwd,
     unsetenv("KITTY_LISTEN_ON");
     unsetenv("KITTY_PID");
     unsetenv("KITTY_PUBLIC_KEY");
+    /* an outer ctui-term's (we run in one of its panes): ours, if we have
+     * them, come with env -- never its, or `ctui-wm ctl` and the apps here
+     * would drive that terminal */
+    unsetenv("CTUI_WM_TERM_SOCKET");
+    unsetenv("CTUI_WM_TERM_PANE");
+    unsetenv("CTUI_TERM_LINK");
     for (int i = 0; env && env[i]; i++) {
       putenv(env[i]);
     }

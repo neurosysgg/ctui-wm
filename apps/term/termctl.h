@@ -4,7 +4,7 @@
 /* ctui-term's control verbs (notes/terminal.md t2d): what `ctui-wm ctl`
  * sends to a ctui-term's socket, one line of words, against the mux --
  * the same verbs the terminal zone's kitty took (docs/terminal.md
- * "ctui-wm ctl"), plus `ls`, `focus DIR` and `close-pane`. Pure: what
+ * "ctui-wm ctl"), plus `ls`, `focus DIR`, `close-pane` and `dial`. Pure: what
  * needs the screen (a shell started in a new pane, a menu or a prompt
  * drawn) goes through the hooks. */
 
@@ -21,6 +21,12 @@ typedef struct {
   /* the same running line first, in an interactive shell that stays
    * (`launch`); NULL: `launch` with a line fails */
   int (*spawn_line)(void *ctx, CTUI_WM_TERM_PANE *p, const char *line);
+  /* a blank tab's program in p (`new-tab`: ctui-dial, notes/dial.md);
+   * NULL: spawn's shell */
+  int (*spawn_blank)(void *ctx, CTUI_WM_TERM_PANE *p);
+  /* `dial`: the blank program in place of p's idle shell; 0, or -1 with
+   * why in why. NULL: `dial` fails */
+  int (*redial)(void *ctx, CTUI_WM_TERM_PANE *p, char *why, size_t cap);
   /* "arrange-menu", "rename", "rename-group" with no name: the screen's
    * own menu or prompt; 0/-1. NULL: those fail */
   int (*ask)(void *ctx, const char *what);

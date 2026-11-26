@@ -581,6 +581,27 @@ static int fake_spawn_line(void *ctx, CTUI_WM_TERM_PANE *p, const char *line) {
   return 0;
 }
 
+static int blanks;
+
+static int fake_spawn_blank(void *ctx, CTUI_WM_TERM_PANE *p) {
+  (void)ctx;
+  (void)p;
+  blanks++;
+  return 0;
+}
+
+static int redials;
+
+static int fake_redial(void *ctx, CTUI_WM_TERM_PANE *p, char *why, size_t cap) {
+  (void)ctx;
+  if (strcmp(p->cwd, "/busy") == 0) {
+    snprintf(why, cap, "a program is running in the pane");
+    return -1;
+  }
+  redials++;
+  return 0;
+}
+
 /* launch DIR<TAB>LINE: the launcher's shift+Enter into a new tab */
 static void test_ctl_launch(void) {
   CTUI_WM_TERM_MUX m;
@@ -604,6 +625,32 @@ static void test_ctl_launch(void) {
   rc = ctui_wm_term_ctl(&m, "launch /tmp\tls", &c, &b);
   CTUI_TEST_ASSERT(rc == CTUI_WM_TERM_CTL_FAILED && m.tab_count == 3,
                    "no way to run a line: refused, no tab");
+  /* the dial on (notes/dial.md): new-tab opens it, launch DIR a shell */
+  c.spawn_blank = fake_spawn_blank;
+  spawned = blanks = 0;
+  rc = ctui_wm_term_ctl(&m, "new-tab", &c, &b);
+  CTUI_TEST_ASSERT(rc == 0 && m.tab_count == 4 && blanks == 1 && spawned == 0,
+                   "new-tab: the blank tab's program");
+  rc = ctui_wm_term_ctl(&m, "launch /tmp", &c, &b);
+  CTUI_TEST_ASSERT(rc == 0 && blanks == 1 && spawned == 1,
+                   "launch DIR: still a shell there, no dial");
+  /* `dial` (super+d): the focused pane's, through the hook */
+  int tabs = m.tab_count;
+  b.len = 0;
+  rc = ctui_wm_term_ctl(&m, "dial", &c, &b);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_TERM_CTL_FAILED && strstr(b.s, "no dial"),
+                   "dial without the hook: refused (%s)", b.s);
+  c.redial = fake_redial;
+  redials = 0;
+  rc = ctui_wm_term_ctl(&m, "dial", &c, &b);
+  CTUI_TEST_ASSERT(rc == 0 && redials == 1 && m.tab_count == tabs,
+                   "dial: the focused pane's, no new tab");
+  ctui_wm_term_ctl(&m, "launch /busy", &c, &b);
+  b.len = 0;
+  rc = ctui_wm_term_ctl(&m, "dial", &c, &b);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_TERM_CTL_FAILED && redials == 1 &&
+                       strstr(b.s, "running"),
+                   "a busy pane: refused, said why (%s)", b.s);
   free(b.s);
   ctui_wm_term_mux_free(&m);
 }

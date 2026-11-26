@@ -777,6 +777,12 @@ static int handle_scan(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   ctui_wm_apps_scan(&lv->l.apps, NULL);
   ctui_wm_launcher_scan_path(&lv->l, NULL);
   ctui_wm_sites_load(&lv->l.sites);
+  /* the recent folders (notes/dial.md): the dial's and ctui-term's file */
+  char dirs[4096];
+  ctui_wm_dirs_path(dirs, sizeof dirs);
+  ctui_wm_dirs_read(&lv->l.dirs, dirs);
+  ctui_wm_dirs_prune(&lv->l.dirs, NULL);
+  ctui_wm_dirs_rank(&lv->l.dirs, (long)time(NULL));
   unhide(lv);
   int sel = lv->sel;
   ctui_wm_launchview_refresh(lv);

@@ -149,6 +149,7 @@ reload. Its rectangle and kitty options only change with a reload.
   "devices": { ... },
   "clipboard": { ... },
   "launcher": { ... },
+  "dial": { ... },
   "idle": { ... },
   "agents": { ... },
   "docs": { ... },
@@ -932,6 +933,18 @@ in `tasks` widgets. All keys are in [launcher](launcher.md).
 | `zsh` | bool | `true` |
 | `popup` | object | colors and `hints` |
 
+## dial
+
+Present: blank tabs of the ctui-term zone (and its first pane) open on
+ctui-dial, pinned tiles and recent folders before the shell. All keys
+are in [dial](dial.md).
+
+| key | type | default |
+|---|---|---|
+| `pinned` | array of `{"dir"}`, `{"app"}` or `{"run", "dir"?}` (each with an optional `"label"`), at most 20 | `[]` |
+| `recent` | number, 0 to 50 | `8` |
+| `on_exit` | `"close"` or `"dial"`: what a pane whose shell ends does -- closes, or shows the dial again | `"close"` |
+
 ## idle
 
 Off KDE only (powerdevil does this on KDE): what an idle session does.
@@ -1425,6 +1438,7 @@ window manager (an upgrade, a crash) puts them back.
 | `$XDG_STATE_HOME/ctui-wm/` (`~/.local/state/ctui-wm/`) | the supervisor's working directory and `ctui.log`; one subdirectory per zone (`DP-1.widgets/ctui.log`) and per popup kind (`popup/`, `osd/`, `menu/`, `clip-popup/`, `launcher-popup/`), and `wm/` for river's window manager |
 | `~/.local/state/ctui-wm/clipboard.json` | the clipboard history (mode 0600) |
 | `~/.local/state/ctui-wm/launcher.json` | the launcher history |
+| `~/.local/state/ctui-wm/dirs.json` | the recent folders ([dial](dial.md#recent-folders)) |
 | `~/.local/state/ctui-wm/block.json` | the battery widget's sleep block, for this boot |
 | `~/.local/state/ctui-wm/apps/NAME.log` | an app's log (`ctui-files` -> `files.log`) |
 | `$XDG_CACHE_HOME/ctui-wm/icons/` | icon PNGs (converted SVGs, tray pixmaps) |

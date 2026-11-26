@@ -864,6 +864,84 @@ static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_JSON *v,
   return 0;
 }
 
+/* "dial": {"pinned": [{"dir"} | {"app"} | {"run", "dir"?}, ...],
+ * "recent", "on_exit": "close" | "dial"} */
+static int load_dial(CTUI_WM_DIAL_CFG *dc, const CTUI_JSON *v, char *err,
+                     size_t err_cap) {
+  *dc = (CTUI_WM_DIAL_CFG){.recent = 8};
+  if (!v) {
+    return 0;
+  }
+  if (v->type != CTUI_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"dial\" must be an object");
+    return -1;
+  }
+  dc->enabled = 1;
+  for (int i = 0; i < v->count; i++) {
+    if (strcmp(v->keys[i], "pinned") != 0 &&
+        strcmp(v->keys[i], "recent") != 0 &&
+        strcmp(v->keys[i], "on_exit") != 0) {
+      snprintf(err, err_cap, "dial: unknown key \"%s\"", v->keys[i]);
+      return -1;
+    }
+  }
+  const CTUI_JSON *recent = ctui_json_get(v, "recent");
+  dc->recent = ctui_json_int(recent, dc->recent);
+  if (recent &&
+      (recent->type != CTUI_JSON_NUMBER || dc->recent < 0 || dc->recent > 50)) {
+    snprintf(err, err_cap, "dial: \"recent\" must be a number, 0 to 50");
+    return -1;
+  }
+  const CTUI_JSON *on_exit = ctui_json_get(v, "on_exit");
+  const char *oe = ctui_json_str(on_exit, "close");
+  if (on_exit && (on_exit->type != CTUI_JSON_STRING ||
+                  (strcmp(oe, "close") != 0 && strcmp(oe, "dial") != 0))) {
+    snprintf(err, err_cap, "dial: \"on_exit\" must be \"close\" or \"dial\"");
+    return -1;
+  }
+  dc->on_exit_dial = strcmp(oe, "dial") == 0;
+  const CTUI_JSON *pinned = ctui_json_get(v, "pinned");
+  if (!pinned) {
+    return 0;
+  }
+  if (pinned->type != CTUI_JSON_ARRAY || pinned->count > CTUI_WM_DIAL_TILES) {
+    snprintf(err, err_cap, "dial: \"pinned\" must be a list of at most %d",
+             CTUI_WM_DIAL_TILES);
+    return -1;
+  }
+  for (int i = 0; i < pinned->count; i++) {
+    const CTUI_JSON *t = &pinned->items[i];
+    int ok = t->type == CTUI_JSON_OBJECT;
+    for (int k = 0; ok && k < t->count; k++) {
+      const char *key = t->keys[k];
+      ok = (strcmp(key, "dir") == 0 || strcmp(key, "app") == 0 ||
+            strcmp(key, "run") == 0 || strcmp(key, "label") == 0) &&
+           t->items[k].type == CTUI_JSON_STRING && t->items[k].string[0];
+    }
+    CTUI_WM_DIAL_TILE *d = &dc->tiles[i];
+    if (ok) {
+      d->label = ctui_json_str(ctui_json_get(t, "label"), NULL);
+      d->dir = ctui_json_str(ctui_json_get(t, "dir"), NULL);
+      d->app = ctui_json_str(ctui_json_get(t, "app"), NULL);
+      d->run = ctui_json_str(ctui_json_get(t, "run"), NULL);
+      ok = d->app ? !d->dir && !d->run : d->run || d->dir;
+      d->kind = d->app   ? CTUI_WM_DIAL_APP
+                : d->run ? CTUI_WM_DIAL_RUN
+                         : CTUI_WM_DIAL_DIR;
+    }
+    if (!ok) {
+      snprintf(err, err_cap,
+               "dial: \"pinned\" #%d must be {\"dir\"}, {\"app\"} or "
+               "{\"run\"} (with \"dir\"), each a string, \"label\" "
+               "optional",
+               i + 1);
+      return -1;
+    }
+  }
+  dc->tile_count = pinned->count;
+  return 0;
+}
+
 char *ctui_wm_config_read(const char *path) {
   return ctui_wm_file_read(path, NULL);
 }
@@ -1194,6 +1272,10 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
   }
   if (load_launcher(&cfg->launcher, ctui_json_get(doc, "launcher"), err,
                     err_cap)) {
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  if (load_dial(&cfg->dial, ctui_json_get(doc, "dial"), err, err_cap)) {
     ctui_wm_config_free(cfg);
     return NULL;
   }

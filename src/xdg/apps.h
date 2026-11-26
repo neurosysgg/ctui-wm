@@ -42,6 +42,12 @@ typedef struct {
 /* (re)reads the index from dirs (NULL-terminated applications dirs in
  * precedence order; NULL = the XDG ones above) */
 void ctui_wm_apps_scan(CTUI_WM_APPS *a, const char *const *dirs);
+/* the same, but only the files of these ids (with or without
+ * ".desktop"), looked up directly at each dir's top: a few entries known
+ * by id before the full scan (the dial's pinned apps for its first
+ * frame), not every file read */
+void ctui_wm_apps_scan_ids(CTUI_WM_APPS *a, const char *const *dirs,
+                           const char *const *ids, int id_count);
 void ctui_wm_apps_free(CTUI_WM_APPS *a);
 
 /* parses one file's text into app (id and path are the caller's to set).

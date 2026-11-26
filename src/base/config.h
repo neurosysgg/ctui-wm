@@ -164,6 +164,34 @@ typedef struct {
   const CTUI_JSON *settings; /* the whole object, for the popup widget */
 } CTUI_WM_LAUNCHER_CFG;
 
+/* a top-level "dial" object (notes/dial.md, docs/dial.md): ctui-dial, the
+ * screen a blank tab of the ctui-term zone opens onto. A tile is one of
+ * {"dir"}, {"app"} or {"run"} (a command line, "dir" its folder), with an
+ * optional "label". */
+typedef enum {
+  CTUI_WM_DIAL_DIR, /* a shell in dir */
+  CTUI_WM_DIAL_APP, /* the desktop entry app */
+  CTUI_WM_DIAL_RUN, /* the line run in a shell in dir (NULL: home) */
+} CTUI_WM_DIAL_KIND;
+
+typedef struct {
+  CTUI_WM_DIAL_KIND kind;
+  const char *label; /* NULL: made from the rest */
+  const char *dir, *app, *run;
+} CTUI_WM_DIAL_TILE;
+
+#define CTUI_WM_DIAL_TILES 20
+
+typedef struct {
+  int enabled;
+  CTUI_WM_DIAL_TILE tiles[CTUI_WM_DIAL_TILES];
+  int tile_count;
+  int recent; /* directories listed, 8 */
+  /* "on_exit": "dial": a pane whose shell ends shows the dial again
+   * (ctui-term's --on-exit=blank), "close" (the default) closes it */
+  int on_exit_dial;
+} CTUI_WM_DIAL_CFG;
+
 /* the top-level "agents" object: which of the agents run -- the questions
  * NetworkManager, bluez and polkit ask the user (prompt.h) -- and the
  * prompt popup they ask through. Each is off unless set: under KDE,
@@ -253,6 +281,7 @@ typedef struct {
   CTUI_WM_IDLE_CFG idle;
   CTUI_WM_LOCK_CFG lock;
   CTUI_WM_LAUNCHER_CFG launcher;
+  CTUI_WM_DIAL_CFG dial;
   CTUI_WM_AGENTS_CFG agents;
   /* a top-level "docs" object's "viewer": the command `ctui-wm docs`
    * opens a page with (docs.h); NULL = the first one installed */

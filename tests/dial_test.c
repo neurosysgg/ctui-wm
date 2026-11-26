@@ -1,0 +1,412 @@
+/* ctui-dial without a screen (notes/dial.md): the "dial" config, the
+ * recent directories and their shared file (launcher/dirs.h), the rows a
+ * filter leaves, the digit keys, what a pick runs and the argv that execs
+ * it. Its screen and the exec into the shell are checked by
+ * tools/screens/dial.c and by hand under pty_harness (HISTORY.md). */
+/* mkdtemp/setenv are POSIX, not C11 */
+#define _DEFAULT_SOURCE
+
+#include "base/config.h"
+#include "dial/dial.h"
+#include "launcher/dirs.h"
+#include "launcher/launcher.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static char g_dir[] = "/tmp/ctui-wm-dial-XXXXXX";
+
+static void make_dir(const char *rel) {
+  char path[4096];
+  snprintf(path, sizeof path, "%s/%s", g_dir, rel);
+  mkdir(path, 0700);
+}
+
+static void write_file(const char *rel, const char *text) {
+  char path[4096];
+  snprintf(path, sizeof path, "%s/%s", g_dir, rel);
+  FILE *f = fopen(path, "w");
+  CTUI_TEST_ASSERT(f != NULL, "can't write %s", path);
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  }
+}
+
+static CTUI_WM_CONFIG *parse(const char *dial, char *err, size_t cap) {
+  char text[2048];
+  snprintf(text, sizeof text, "{\"screens\": {}%s%s}",
+           dial ? ", \"dial\": " : "", dial ? dial : "");
+  return ctui_wm_config_parse(text, "t", err, cap);
+}
+
+static void test_config(void) {
+  char err[512] = "";
+  CTUI_WM_CONFIG *cfg = parse(NULL, err, sizeof err);
+  CTUI_TEST_ASSERT(cfg && !cfg->dial.enabled && cfg->dial.recent == 8,
+                   "no \"dial\": off, 8 recent");
+  ctui_wm_config_free(cfg);
+  cfg = parse("{\"pinned\": [{\"dir\": \"~/p\"}, {\"app\": \"x.desktop\", "
+              "\"label\": \"X\"}, {\"run\": \"ssh nas\", \"dir\": \"/tmp\"}],"
+              " \"recent\": 3}",
+              err, sizeof err);
+  CTUI_TEST_ASSERT(cfg && cfg->dial.enabled && cfg->dial.tile_count == 3 &&
+                       cfg->dial.recent == 3,
+                   "three tiles, 3 recent (%s)", err);
+  CTUI_TEST_ASSERT(cfg && !cfg->dial.on_exit_dial,
+                   "\"on_exit\" unset: a pane closes as before");
+  if (cfg) {
+    const CTUI_WM_DIAL_TILE *t = cfg->dial.tiles;
+    CTUI_TEST_ASSERT(t[0].kind == CTUI_WM_DIAL_DIR &&
+                         strcmp(t[0].dir, "~/p") == 0 && !t[0].label,
+                     "a dir tile");
+    CTUI_TEST_ASSERT(t[1].kind == CTUI_WM_DIAL_APP &&
+                         strcmp(t[1].label, "X") == 0,
+                     "an app tile with its label");
+    CTUI_TEST_ASSERT(t[2].kind == CTUI_WM_DIAL_RUN &&
+                         strcmp(t[2].dir, "/tmp") == 0,
+                     "a run tile with its folder");
+  }
+  ctui_wm_config_free(cfg);
+  cfg = parse("{\"on_exit\": \"dial\"}", err, sizeof err);
+  CTUI_TEST_ASSERT(cfg && cfg->dial.on_exit_dial, "\"on_exit\": \"dial\" (%s)",
+                   err);
+  ctui_wm_config_free(cfg);
+  cfg = parse("{\"on_exit\": \"close\"}", err, sizeof err);
+  CTUI_TEST_ASSERT(cfg && !cfg->dial.on_exit_dial, "\"on_exit\": \"close\"");
+  ctui_wm_config_free(cfg);
+  static const char *const bad[] = {
+      "[]",
+      "{\"pinned\": {}}",
+      "{\"pinned\": [{}]}",
+      "{\"pinned\": [{\"app\": \"x\", \"dir\": \"/\"}]}",
+      "{\"pinned\": [{\"dir\": 3}]}",
+      "{\"pinned\": [{\"dir\": \"\"}]}",
+      "{\"pinned\": [{\"dir\": \"/\", \"colour\": \"red\"}]}",
+      "{\"recent\": -1}",
+      "{\"recent\": \"8\"}",
+      "{\"tiles\": []}",
+      "{\"on_exit\": \"shell\"}",
+      "{\"on_exit\": true}",
+  };
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+    err[0] = '\0';
+    cfg = parse(bad[i], err, sizeof err);
+    CTUI_TEST_ASSERT(!cfg && strstr(err, "dial"), "refused: %s (%s)", bad[i],
+                     err);
+    ctui_wm_config_free(cfg);
+  }
+}
+
+static int never(const char *path) { return strstr(path, "gone") == NULL; }
+
+static void test_dirs(void) {
+  CTUI_WM_DIRS ds = {.max = 3};
+  long now = 1000000;
+  CTUI_TEST_ASSERT(ctui_wm_dirs_add(&ds, "/a/b/", now) == 1 &&
+                       strcmp(ds.d[0].path, "/a/b") == 0,
+                   "a trailing slash dropped");
+  CTUI_TEST_ASSERT(!ctui_wm_dirs_add(&ds, "/", now) &&
+                       !ctui_wm_dirs_add(&ds, getenv("HOME"), now) &&
+                       !ctui_wm_dirs_add(&ds, "rel", now) && ds.count == 1,
+                   "/, home and relative paths aren't kept");
+  ctui_wm_dirs_add(&ds, "/a/b", now + 10);
+  CTUI_TEST_ASSERT(ds.count == 1 && ds.d[0].count == 2 &&
+                       ds.d[0].last == now + 10,
+                   "a second visit counts");
+  ctui_wm_dirs_add(&ds, "/old", now - 40 * 86400);
+  ctui_wm_dirs_add(&ds, "/c", now);
+  ctui_wm_dirs_add(&ds, "/d", now);
+  CTUI_TEST_ASSERT(ds.count == 3, "at most max");
+  int old = 0;
+  for (int i = 0; i < ds.count; i++) {
+    old |= strcmp(ds.d[i].path, "/old") == 0;
+  }
+  CTUI_TEST_ASSERT(!old, "the weakest made room");
+  ctui_wm_dirs_rank(&ds, now);
+  CTUI_TEST_ASSERT(strcmp(ds.d[0].path, "/a/b") == 0 &&
+                       strcmp(ds.d[1].path, "/c") == 0 &&
+                       strcmp(ds.d[2].path, "/d") == 0,
+                   "ranked: most visits, then the path");
+  ctui_wm_dirs_add(&ds, "/gone", now);
+  CTUI_TEST_ASSERT(ctui_wm_dirs_prune(&ds, never) == 1 && ds.count == 2,
+                   "a gone one pruned (%d)", ds.count);
+  ctui_wm_dirs_free(&ds);
+
+  /* the shared file, two writers in turn */
+  char file[4200];
+  snprintf(file, sizeof file, "%s/dirs.json", g_dir);
+  CTUI_TEST_ASSERT(ctui_wm_dirs_note(file, "/x", now) == 0 &&
+                       ctui_wm_dirs_note(file, "/y", now + 1) == 0 &&
+                       ctui_wm_dirs_note(file, "/x", now + 2) == 0,
+                   "noted");
+  CTUI_TEST_ASSERT(ctui_wm_dirs_note(file, "/", now) == 0,
+                   "/ noted as nothing");
+  CTUI_WM_DIRS back = {0};
+  CTUI_TEST_ASSERT(ctui_wm_dirs_read(&back, file) == 0 && back.count == 2,
+                   "read back (%d)", back.count);
+  ctui_wm_dirs_rank(&back, now + 2);
+  CTUI_TEST_ASSERT(back.count == 2 && strcmp(back.d[0].path, "/x") == 0 &&
+                       back.d[0].count == 2 && back.d[0].last == now + 2,
+                   "the file keeps counts and times");
+  ctui_wm_dirs_free(&back);
+  write_file("junk.json", "{nope");
+  snprintf(file, sizeof file, "%s/junk.json", g_dir);
+  CTUI_TEST_ASSERT(ctui_wm_dirs_read(&back, file) == -1 && back.count == 0,
+                   "junk reads as empty");
+  snprintf(file, sizeof file, "%s/missing.json", g_dir);
+  CTUI_TEST_ASSERT(ctui_wm_dirs_read(&back, file) == 0 && back.count == 0,
+                   "missing reads as empty");
+  ctui_wm_dirs_free(&back);
+
+  char path[4200];
+  char st[4200];
+  snprintf(st, sizeof st, "%s/state", g_dir);
+  setenv("XDG_STATE_HOME", st, 1);
+  ctui_wm_dirs_path(path, sizeof path);
+  snprintf(file, sizeof file, "%s/state/ctui-wm/dirs.json", g_dir);
+  struct stat sb;
+  snprintf(st, sizeof st, "%s/state/ctui-wm", g_dir);
+  CTUI_TEST_ASSERT(strcmp(path, file) == 0 && stat(st, &sb) == 0,
+                   "the shared path, its folder made: %s", path);
+}
+
+/* a launcher with one GUI app and one terminal app in g_dir/apps */
+static void launcher_setup(CTUI_WM_LAUNCHER *l) {
+  make_dir("apps");
+  write_file("apps/gui.desktop", "[Desktop Entry]\nType=Application\n"
+                                 "Name=Gooey\nExec=gooey %U\n");
+  write_file("apps/term.desktop", "[Desktop Entry]\nType=Application\n"
+                                  "Name=Termy\nExec=termy --it's\n"
+                                  "Terminal=true\n");
+  char apps[4200];
+  snprintf(apps, sizeof apps, "%s/apps", g_dir);
+  const char *dirs[] = {apps, NULL};
+  ctui_wm_launcher_init(l);
+  l->home = g_dir;
+  ctui_wm_apps_scan(&l->apps, dirs);
+  ctui_wm_launcher_scan_path(l, "/nonexistent");
+}
+
+static void test_rows(void) {
+  char err[512] = "";
+  char text[1024];
+  snprintf(text, sizeof text,
+           "{\"pinned\": [{\"dir\": \"~/proj\"}, {\"app\": \"gui.desktop\"},"
+           " {\"app\": \"term.desktop\"}, {\"run\": \"ssh nas\", \"label\":"
+           " \"nas\"}, {\"app\": \"missing.desktop\"}], \"recent\": 2}");
+  CTUI_WM_CONFIG *cfg = parse(text, err, sizeof err);
+  CTUI_TEST_ASSERT(cfg != NULL, "config (%s)", err);
+  if (!cfg) {
+    return;
+  }
+  CTUI_WM_LAUNCHER l;
+  launcher_setup(&l);
+  make_dir("proj");
+  make_dir("music");
+  CTUI_WM_DIRS ds = {0};
+  long now = 2000000;
+  char p[4200];
+  snprintf(p, sizeof p, "%s/music", g_dir);
+  ctui_wm_dirs_add(&ds, p, now);
+  ctui_wm_dirs_add(&ds, "/srv/projects", now);
+  ctui_wm_dirs_add(&ds, "/srv/projects", now);
+  ctui_wm_dirs_add(&ds, "/var/three", now);
+  CTUI_WM_DIAL d;
+  ctui_wm_dial_init(&d, &cfg->dial, &l, &ds, "/here", now);
+  CTUI_TEST_ASSERT(ds.count == 0 && d.dirs.count == 3, "dirs taken over");
+
+  ctui_wm_dial_filter(&d, "");
+  CTUI_TEST_ASSERT(d.tile_rows == 5 && d.dir_rows == 2 && d.row_count == 7,
+                   "empty: every tile, recent dirs (%d %d %d)", d.tile_rows,
+                   d.dir_rows, d.row_count);
+  CTUI_TEST_ASSERT(
+      d.rows[0].key == 1 && d.rows[4].key == 5 &&
+          d.rows[5].kind == CTUI_WM_DIAL_ROW_DIR && d.rows[5].key == 1 &&
+          strcmp(d.dirs.d[d.rows[5].index].path, "/srv/projects") == 0,
+      "digits, the most visited dir first");
+  char label[512];
+  ctui_wm_dial_tile_label(&d, 0, label, sizeof label);
+  CTUI_TEST_ASSERT(strcmp(label, "~/proj") == 0, "dir label: %s", label);
+  ctui_wm_dial_tile_label(&d, 1, label, sizeof label);
+  CTUI_TEST_ASSERT(strcmp(label, "Gooey") == 0, "app label: %s", label);
+  ctui_wm_dial_tile_label(&d, 3, label, sizeof label);
+  CTUI_TEST_ASSERT(strcmp(label, "nas") == 0, "own label: %s", label);
+  ctui_wm_dial_tile_label(&d, 4, label, sizeof label);
+  CTUI_TEST_ASSERT(strcmp(label, "missing.desktop") == 0,
+                   "a missing app's id: %s", label);
+  CTUI_TEST_ASSERT(ctui_wm_dial_key_row(&d, 2, 0) == 1 &&
+                       ctui_wm_dial_key_row(&d, 2, 1) == 6 &&
+                       ctui_wm_dial_key_row(&d, 3, 1) == -1 &&
+                       ctui_wm_dial_key_row(&d, 0, 0) == -1,
+                   "digit keys");
+
+  CTUI_WM_DIAL_ACT a;
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", -1, &a) == CTUI_WM_DIAL_SHELL &&
+                       strcmp(a.cwd, "/here") == 0,
+                   "Enter on nothing: the shell here");
+  snprintf(p, sizeof p, "%s/proj", g_dir);
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", 0, &a) == CTUI_WM_DIAL_SHELL &&
+                       strcmp(a.cwd, p) == 0,
+                   "a dir tile: the shell there (%s)", a.cwd);
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", 1, &a) == CTUI_WM_DIAL_GUI &&
+                       strcmp(a.arg, "gui.desktop") == 0 &&
+                       strcmp(a.cwd, "/here") == 0,
+                   "a GUI app: started elsewhere");
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", 2, &a) == CTUI_WM_DIAL_LINE &&
+                       strcmp(a.arg, "'termy' '--it'\\''s'") == 0,
+                   "a terminal app: its argv quoted as a line (%s)", a.arg);
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", 3, &a) == CTUI_WM_DIAL_LINE &&
+                       strcmp(a.arg, "ssh nas") == 0 &&
+                       strcmp(a.cwd, "/here") == 0,
+                   "a run tile");
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", 4, &a) == CTUI_WM_DIAL_NONE,
+                   "a missing app: nothing");
+  CTUI_TEST_ASSERT(ctui_wm_dial_accept(&d, "", 5, &a) == CTUI_WM_DIAL_SHELL &&
+                       strcmp(a.cwd, "/srv/projects") == 0,
+                   "a recent dir");
+
+  ctui_wm_dial_filter(&d, "pro");
+  CTUI_TEST_ASSERT(
+      d.tile_rows == 1 && d.rows[0].index == 0 && d.dir_rows == 1 &&
+          d.rows[1].kind == CTUI_WM_DIAL_ROW_DIR,
+      "\"pro\": the tile and the dir (%d %d)", d.tile_rows, d.dir_rows);
+  ctui_wm_dial_filter(&d, "goo");
+  int app = -1;
+  for (int i = 0; i < d.row_count; i++) {
+    if (d.rows[i].kind == CTUI_WM_DIAL_ROW_CAND &&
+        l.cands[d.rows[i].index].kind == CTUI_WM_CAND_APP) {
+      app = i;
+    }
+  }
+  CTUI_TEST_ASSERT(d.tile_rows == 1 && app > 0,
+                   "\"goo\": the tile and the launcher's app");
+  CTUI_TEST_ASSERT(app > 0 && ctui_wm_dial_accept(&d, "goo", app, &a) ==
+                                  CTUI_WM_DIAL_GUI,
+                   "the launcher's app: started elsewhere");
+  ctui_wm_dial_filter(&d, "ls -la");
+  CTUI_TEST_ASSERT(d.tile_rows == 0 && d.dir_rows == 0,
+                   "a line with arguments: no tiles or dirs");
+  CTUI_TEST_ASSERT(
+      ctui_wm_dial_accept(&d, "ls -la", -1, &a) == CTUI_WM_DIAL_LINE &&
+          strcmp(a.arg, "ls -la") == 0 && strcmp(a.cwd, "/here") == 0,
+      "the line as typed runs here");
+  /* Tier 2: zsh's answer replaces the launcher's paths, for that line */
+  d.zsh_rows = "opt\t1\t\t\t--almost-all\t\t\tlist . and ..\n"
+               "opt\t1\t\t\t--author\t\t\t\n";
+  ctui_wm_dial_filter(&d, "ls --a");
+  int zc = 0;
+  for (int i = 0; i < d.row_count; i++) {
+    zc += d.rows[i].kind == CTUI_WM_DIAL_ROW_CAND &&
+          l.cands[d.rows[i].index].kind == CTUI_WM_CAND_ARG;
+  }
+  CTUI_TEST_ASSERT(zc == 2 && !l.zsh &&
+                       strcmp(l.cands[d.rows[0].index].label, "--almost-all") ==
+                           0,
+                   "zsh's rows as the candidates, in its order (%d); the "
+                   "launcher's zsh flag left off",
+                   zc);
+  ctui_wm_dial_filter(&d, "goo");
+  CTUI_TEST_ASSERT(d.tile_rows > 0, "a first word: zsh's rows not used");
+  d.zsh_rows = NULL;
+  ctui_wm_dial_filter(&d, "~/mu");
+  int dir = -1;
+  for (int i = 0; i < d.row_count; i++) {
+    if (d.rows[i].kind == CTUI_WM_DIAL_ROW_CAND &&
+        l.cands[d.rows[i].index].kind == CTUI_WM_CAND_PATH) {
+      dir = i;
+    }
+  }
+  snprintf(p, sizeof p, "%s/music", g_dir);
+  CTUI_TEST_ASSERT(dir >= 0 &&
+                       ctui_wm_dial_accept(&d, "~/mu", dir, &a) ==
+                           CTUI_WM_DIAL_SHELL &&
+                       strcmp(a.cwd, p) == 0,
+                   "a typed path to a folder: the shell there (%s)", a.cwd);
+
+  char *argv[6];
+  ctui_wm_dial_accept(&d, "", -1, &a);
+  ctui_wm_dial_argv("/bin/zsh", &a, argv);
+  CTUI_TEST_ASSERT(strcmp(argv[0], "/bin/zsh") == 0 && !argv[1],
+                   "a shell: just the shell");
+  snprintf(a.arg, sizeof a.arg, "ls");
+  a.kind = CTUI_WM_DIAL_LINE;
+  ctui_wm_dial_argv("/bin/zsh", &a, argv);
+  CTUI_TEST_ASSERT(strcmp(argv[1], "-ic") == 0 &&
+                       strcmp(argv[3], "/bin/zsh") == 0 &&
+                       strcmp(argv[4], "ls") == 0 && !argv[5],
+                   "a line: eval'd, the shell exec'd after it");
+  ctui_wm_dial_argv("/usr/bin/fish", &a, argv);
+  CTUI_TEST_ASSERT(strstr(argv[2], "$argv[2]") != NULL, "fish's own form");
+
+  ctui_wm_dial_free(&d);
+
+  /* the Meta launcher's recent folders (launcher.h): by their last part */
+  snprintf(p, sizeof p, "%s/music", g_dir);
+  ctui_wm_dirs_add(&l.dirs, p, now);
+  ctui_wm_dirs_add(&l.dirs, "/srv/mus box", now);
+  l.now = now;
+  ctui_wm_launcher_complete(&l, "mus");
+  int found = 0, outside = 0;
+  for (int i = 0; i < l.cand_count; i++) {
+    const CTUI_WM_CAND *c = &l.cands[i];
+    if (c->kind == CTUI_WM_CAND_PATH && strcmp(c->label, "~/music") == 0 &&
+        strcmp(c->insert, "~/music/") == 0 && c->is_dir) {
+      found = i + 1;
+    }
+    outside |= c->kind == CTUI_WM_CAND_PATH &&
+               strcmp(c->insert, "/srv/mus\\ box/") == 0;
+  }
+  CTUI_TEST_ASSERT(found && outside,
+                   "the launcher offers recent folders, home's as ~, "
+                   "escaped");
+  char arg[4200];
+  CTUI_TEST_ASSERT(
+      found &&
+          ctui_wm_launcher_accept(&l, "mus", found - 1, arg, sizeof arg) ==
+              CTUI_WM_RUN_OPEN &&
+          strcmp(arg, p) == 0,
+      "Enter on one opens it (%s)", arg);
+  ctui_wm_launcher_complete(&l, "zzz");
+  CTUI_TEST_ASSERT(l.cand_count == 0, "no match, no folder");
+  ctui_wm_launcher_free(&l);
+  ctui_wm_config_free(cfg);
+}
+
+static void test_tilde(void) {
+  char out[256];
+  ctui_wm_dial_tilde("/home/u", "/home/u/x", out, sizeof out);
+  CTUI_TEST_ASSERT(strcmp(out, "~/x") == 0, "~/x: %s", out);
+  ctui_wm_dial_tilde("/home/u", "/home/user", out, sizeof out);
+  CTUI_TEST_ASSERT(strcmp(out, "/home/user") == 0, "not a prefix: %s", out);
+  ctui_wm_dial_expand("/home/u", "/w", "~", out, sizeof out);
+  CTUI_TEST_ASSERT(strcmp(out, "/home/u") == 0, "~ alone: %s", out);
+  ctui_wm_dial_expand("/home/u", "/w", "rel/x", out, sizeof out);
+  CTUI_TEST_ASSERT(strcmp(out, "/w/rel/x") == 0, "relative: %s", out);
+  ctui_wm_dial_expand("/home/u", "/w", "~x", out, sizeof out);
+  CTUI_TEST_ASSERT(strcmp(out, "/w/~x") == 0, "~user isn't ours: %s", out);
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  if (!mkdtemp(g_dir)) {
+    perror("mkdtemp");
+    return 1;
+  }
+  test_config();
+  test_dirs();
+  test_rows();
+  test_tilde();
+  char cmd[4200];
+  snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
+  if (system(cmd) != 0) {
+    fprintf(stderr, "couldn't remove %s\n", g_dir);
+  }
+  return ctui_test_summary();
+}

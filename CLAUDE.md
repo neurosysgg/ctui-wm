@@ -173,6 +173,12 @@ checked, kitty's use inventoried; t0-t5; t0 measured, t1a and t1b built
 in session 339: `ctui-term`, apps/term, libghostty from GHOSTTY_VT_DIR,
 docs/term.md; t2-t3 in 340-345, OSC 72 drag and drop and t4 -- our apps
 over a pane's link, `$CTUI_TERM_LINK` -- in 345),
+`dial.md` a blank tab's first screen (`ctui-dial`: pinned dial tiles,
+recent directories, the launcher's filter, then it execs the shell;
+s0-s4, session 349: s1-s3 built -- `apps/dial/`, ctui-term's `--blank`
+and its panes' folders from /proc, `src/launcher/dirs.h` shared with the
+Meta launcher; docs/dial.md; 351: live, zsh completion, a 1.8 ms first
+frame, s4 -- `"on_exit": "dial"`, super+d's `dial` verb),
 `hdr.md` HDR and deeper colour (river can't switch an output to HDR,
 wlroots 0.20 can; nvidia's go / no-go in sway first; syNESthesia the
 testbed; ctui-host as the compositor after v0.1; h0-h4, session 347),

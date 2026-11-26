@@ -1293,6 +1293,76 @@ static char *term_lines(const SUPER *sv, const char *zone, const char *want) {
   return t;
 }
 
+/* the same zone with a "dial": ctui-term's --blank, from the config being
+ * planned -- `check` has no sv->cfg (it crashed on one, session 351), and a
+ * reload plans the new config's argv while sv->cfg is still the old one
+ * (adding the dial didn't restart the zone) */
+static int argv_has(const ARGV *a, const char *prefix) {
+  for (int i = 0; i < a->argc; i++) {
+    if (strncmp(a->argv[i], prefix, strlen(prefix)) == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static void test_term_dial(void) {
+  static const char DIAL[] =
+      ", \"dial\": { \"pinned\": [ { \"dir\": \"~\" } ] } }\n";
+  char plain[600], dial[600], out[600], err[600];
+  snprintf(plain, sizeof plain, "%s/term.json", root);
+  snprintf(dial, sizeof dial, "%s/dial.json", root);
+  snprintf(out, sizeof out, "%s/check.txt", root);
+  snprintf(err, sizeof err, "%s/check.err", root);
+  write_text(plain, CONFIG_TERM);
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, CONFIG_TERM, strlen(CONFIG_TERM) - 2); /* the last "}\n" */
+  ctui_buf_add(&b, DIAL, strlen(DIAL));
+  write_text(dial, b.s);
+  free(b.s);
+  int rc = check_into(plain, out, err);
+  char *t = read_text(out);
+  CTUI_TEST_ASSERT(rc == 0 && t && strstr(t, "ctui-term --listen=") &&
+                       !strstr(t, "--blank="),
+                   "check: a ctui-term zone without a dial, no --blank (%d)",
+                   rc);
+  free(t);
+  rc = check_into(dial, out, err);
+  t = read_text(out);
+  CTUI_TEST_ASSERT(rc == 0 && t && strstr(t, "/ctui-dial --key=") &&
+                       strstr(t, " --key=super+d dial") &&
+                       !strstr(t, "--on-exit"),
+                   "check: with a dial, ctui-term's --blank beside our binary, "
+                   "super+d, no --on-exit (%d)",
+                   rc);
+  free(t);
+
+  static SUPER sv;
+  ctui_wm_super_init_dirs(&sv);
+  snprintf(sv.self_exe, sizeof sv.self_exe, "%s/bin/ctui-wm", root);
+  char e[256] = "";
+  sv.cfg = ctui_wm_config_load(plain, e, sizeof e);
+  CTUI_WM_CONFIG *next = ctui_wm_config_load(dial, e, sizeof e);
+  CHILD *kids = NULL;
+  int n = sv.cfg && next ? ctui_wm_super_plan_children(&sv, next, &kids) : 0;
+  HOST *hosts = NULL;
+  ARGV a = {0};
+  if (n == 1) {
+    sv.host_count = ctui_wm_super_plan_hosts(&sv, kids, n, &hosts);
+    sv.hosts = hosts;
+    ctui_wm_super_build_argv(&sv, &kids[0], &a);
+  }
+  CTUI_TEST_ASSERT(
+      n == 1 && argv_has(&a, "--blank="),
+      "a reload adding the dial: the new argv has --blank while "
+      "sv->cfg is still the old config (so the zone restarts; %d, %s)",
+      n, a.argc ? a.argv[0] : e);
+  free(hosts);
+  free(kids);
+  ctui_wm_config_free(next);
+  ctui_wm_config_free(sv.cfg);
+}
+
 /* a terminal zone ctui-term draws on ctui-host: its surface asked of the
  * host, ctui-term beside our binary with its link, socket and name; not
  * "the terminal" kitty's code means (launcher, popups, tab menus); the
@@ -1635,6 +1705,7 @@ int main(int argc, char **argv) {
   test_handoff(&sv);
   test_ctui();
   test_term_ctui();
+  test_term_dial();
 
   if (getenv("CTUI_WM_TEST_KEEP")) {
     return ctui_test_summary();

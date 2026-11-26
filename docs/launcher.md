@@ -215,7 +215,8 @@ shift+Enter opens a new tab in the terminal zone (`zone`, else the first
 `terminal` zone; a [ctui-term](term.md) one when there's no kitty one) and runs the command there in an interactive shell (so
 aliases work); when it ends, that shell stays with its output. An app
 runs its `Exec` line the same way. Opened paths ignore shift and ctrl
-(one whose default app is `Terminal=true` opens in a tab anyway). Without a running terminal zone nothing happens (a
+(one whose default app is `Terminal=true` opens in a tab anyway), except
+a folder: shift+Enter on one opens a shell in it in a new tab. Without a running terminal zone nothing happens (a
 warning in the log); that includes `Terminal=true` apps on plain Enter.
 
 ctrl+Enter starts the command normally, then waits up to 20 seconds for
@@ -225,6 +226,17 @@ rectangle. It needs the window list (`"windows": {}`); without it the
 command still runs, and a warning goes to the log. On wlroots
 compositors only sway can place windows, see
 [other compositors](compositors.md#the-window-list-backend).
+
+## Recent folders
+
+The folders in `~/.local/state/ctui-wm/dirs.json` (the [dial](dial.md#recent-folders)'s:
+ctui-term follows its panes there) are offered for the first word when
+it starts their last part (`dial` finds `~/Projects/ctui-wm/apps/dial`),
+after the apps that match as well, or when it's part of it, lower down;
+shown as paths with "recent folder". Enter opens one like any other
+path (the file manager), shift+Enter opens a terminal tab there, Tab
+puts it on the line to go on from. The file is read each time the popup
+opens; folders gone since are left out.
 
 ## History
 

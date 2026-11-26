@@ -1,5 +1,5 @@
-/* strdup/strcasecmp/dirent/faccessat are POSIX, not C11 */
-#define _DEFAULT_SOURCE
+/* strdup/strcasecmp/dirent/faccessat are POSIX, not C11; strcasestr GNU */
+#define _GNU_SOURCE
 
 #include "launcher/launcher.h"
 
@@ -21,11 +21,14 @@ enum {
   TIER_EXEC_EXACT = 55,
   TIER_LINE = 50,
   TIER_APP_WORD = 45,
+  TIER_DIR = 40, /* a recent folder's last part starting with it */
   TIER_EXEC = 30,
   TIER_APP_SUBSTR = 20,
+  TIER_DIR_SUBSTR = 15, /* ... containing it */
   TIER_APP_OTHER = 10,
 };
 #define CTUI_WM_LAUNCHER_EXECS 50
+#define CTUI_WM_LAUNCHER_DIRS 20 /* the best recent folders looked at */
 
 void ctui_wm_launcher_init(CTUI_WM_LAUNCHER *l) {
   *l = (CTUI_WM_LAUNCHER){.hist_max = 200, .presel = -1};
@@ -62,6 +65,7 @@ void ctui_wm_launcher_free(CTUI_WM_LAUNCHER *l) {
   free(l->execs);
   ctui_wm_apps_free(&l->apps);
   ctui_wm_sites_free(&l->sites);
+  ctui_wm_dirs_free(&l->dirs);
   *l = (CTUI_WM_LAUNCHER){0};
 }
 
@@ -413,6 +417,37 @@ static int word_prefix_ci(const char *s, const char *q) {
   return 0;
 }
 
+/* the recent folders whose last part starts with q (or has it), as paths
+ * home-relative like the paths typed after ~ */
+static void add_dirs(CTUI_WM_LAUNCHER *l, const char *q) {
+  size_t n = strlen(q), hn = strlen(l->home);
+  for (int i = 0; i < l->dirs.count && i < CTUI_WM_LAUNCHER_DIRS; i++) {
+    const char *path = l->dirs.d[i].path;
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    int tier = strncasecmp(base, q, n) == 0 ? TIER_DIR
+               : strcasestr(base, q)        ? TIER_DIR_SUBSTR
+                                            : 0;
+    if (!tier) {
+      continue;
+    }
+    char shown[4096], insert[4200];
+    if (hn > 1 && strncmp(path, l->home, hn) == 0 && path[hn] == '/') {
+      snprintf(shown, sizeof shown, "~%s", path + hn);
+    } else {
+      snprintf(shown, sizeof shown, "%s", path);
+    }
+    ctui_wm_launcher_escape(shown, insert, sizeof insert - 1);
+    strcat(insert, "/");
+    cand_add(l,
+             (CTUI_WM_CAND){.kind = CTUI_WM_CAND_PATH,
+                            .is_dir = 1,
+                            .score = tier * 1000 + ctui_wm_dirs_weight(
+                                                       &l->dirs.d[i], l->now)},
+             shown, "recent folder", insert);
+  }
+}
+
 static int app_tier(const CTUI_WM_APP *a, const char *q) {
   char base[256];
   size_t n = strcspn(a->exec, " \t");
@@ -695,6 +730,7 @@ void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
         add_app(l, i, tier * 1000 + frecency(l, 1, a->id));
       }
     }
+    add_dirs(l, input);
     int lines = l->cand_count;
     for (int i = 0; i < l->hist_count; i++) {
       const CTUI_WM_HIST *h = &l->hist[i];

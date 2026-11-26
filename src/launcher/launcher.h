@@ -2,6 +2,7 @@
 #define CTUI_WM_LAUNCHER_H
 
 #include "base/sites.h"
+#include "launcher/dirs.h"
 #include "xdg/apps.h"
 #include "json/json.h"
 
@@ -30,6 +31,10 @@
  *    search). The search comes first and is preselected; Enter opens
  *    its results page. Typing `!` lists the sites, a bare KEY offers its
  *    search after the rest. The history keeps it as `!KEY query`.
+ *  - the recent folders (dirs.h, notes/dial.md), when the caller loaded
+ *    them into `dirs`: a first word matching a folder's last part offers
+ *    it as a path (Enter opens it; the supervisor's shift+Enter, a tab
+ *    there).
  *
  * The history is the supervisor's (a file in its state dir): one entry
  * per app id or command line, with a launch count and the last launch
@@ -83,6 +88,7 @@ typedef struct {
   long now;            /* unix seconds, for ranking */
   int zsh;             /* zsh completes arguments: no Tier 1 paths for them */
   CTUI_WM_SITES sites; /* the searches (empty: none; sites.h loads them) */
+  CTUI_WM_DIRS dirs;   /* the recent folders, ranked (empty: none) */
 
   /* the last ctui_wm_launcher_complete() */
   CTUI_WM_CAND *cands;

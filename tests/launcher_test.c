@@ -313,6 +313,22 @@ static void test_scan(CTUI_WM_APPS *apps) {
                    "a window belongs by desktop file name or WM class");
   CTUI_TEST_ASSERT(ctui_wm_apps_owns(b, "", "BROWSER"),
                    "or by a class matching the id");
+
+  /* only some ids, read directly (the dial's pinned apps, first frame) */
+  CTUI_WM_APPS few = {0};
+  const char *ids[] = {"browser", "gone.desktop", "htop.desktop", "nope"};
+  ctui_wm_apps_scan_ids(&few, dirs, ids, 4);
+  const CTUI_WM_APP *fb = ctui_wm_apps_find(&few, "browser.desktop");
+  CTUI_TEST_ASSERT(
+      few.count == 2 && fb && strcmp(fb->name, "Zen Browser") == 0 &&
+          ctui_wm_apps_find(&few, "htop") && !ctui_wm_apps_find(&few, "gone") &&
+          !ctui_wm_apps_find(&few, "files"),
+      "scan_ids: only those ids, the user's copy first, a "
+      "Hidden=true one deleting, a missing one skipped (%d)",
+      few.count);
+  ctui_wm_apps_scan_ids(&few, dirs, ids, 0);
+  CTUI_TEST_ASSERT(few.count == 0 && !few.apps, "no ids: nothing read");
+  ctui_wm_apps_free(&few);
 }
 
 static void test_complete(CTUI_WM_LAUNCHER *l) {

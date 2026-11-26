@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-17, session 231)
+## State (2026-10-17, session 231; session 349/351: ctui-dial, 350: colour emoji, see Next)
 
 The shell is the user's daily desktop (river + the supervisor's zones,
 nt-dark with the accent `#8058c8`); the built-in apps (`apps/`) and
@@ -348,6 +348,17 @@ draw emoji); ctui-term zones pick up grapheme clustering (mode 2027)
 when they restart. Left open: the lock screen's and river's captions
 (raster.c) still draw emoji in grey; a styled face gives a colour glyph
 a second, identical slot (keyed by face).
+
+**Next session (handoff from 351)**: ctui-dial is live on the user's
+desktop (confirmed in 351) and **still uncommitted**, with 351's work on
+top: check / reload fixes, the first frame at 1.8 ms, zsh completion, s4
+(`"on_exit": "dial"`, super+d) -- notes/dial.md "Built (session 351)".
+Live for 351's part: `make install` and a reload (the zone's argv gains
+`--key=super+d dial`, so ctui-term restarts once, its shells go); for
+the return on exit, `"on_exit": "dial"` in the user's `"dial"`. Left:
+icons on the tiles (the look's icons over the link's pictures), the thin
+integrations the user may want later (ssh hosts, git repos, ...);
+ctui-daw's v0.1 beta (below) is still the bigger item.
 
 **Next session (handoff from 346)**: ctui-daw's v0.1 beta, aimed at the
 weekend of 14-15 Nov. Session 346 put ctui-daw onto ctui-host (`-w`, a

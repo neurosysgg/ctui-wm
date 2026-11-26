@@ -17,7 +17,7 @@ the checkout's (built first). The -kitty apps run alongside the rest
 "same" for every app; what differs is printed as a diff (text) or a count
 of pixels (PPM: tools/screens/ppm2png.py to look).
 
-APP: audio, audio-kitty, feeds, feeds-watcher, files, git, lock-kitty
+APP: audio, audio-kitty, dial, feeds, feeds-watcher, files, git, lock-kitty
 (the lock screen in a headless sway, PAM never asked), mail,
 photo-kitty, settings, top, vms (libvirt's test driver), web, wm-kitty
 (the window manager in a headless river) (default all; --no-kitty

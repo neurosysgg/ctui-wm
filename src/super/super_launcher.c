@@ -350,7 +350,12 @@ void ctui_wm_super_launcher_run(SUPER *sv, const char *kind, const char *arg,
       }
     }
   } else if (strcmp(kind, "open") == 0 && *arg) {
-    launcher_open(sv, arg);
+    struct stat st;
+    if (tab && arg[0] == '/' && stat(arg, &st) == 0 && S_ISDIR(st.st_mode)) {
+      launcher_tab(sv, arg, NULL); /* a folder: a shell there */
+    } else {
+      launcher_open(sv, arg);
+    }
     return;
   } else if (strcmp(kind, "search") == 0 && line && *line) {
     /* only the web: a site's template comes from a file anyone may have
