@@ -412,7 +412,7 @@ M6-M11 fixed in session 49:
 3. M6-M11, then Low as convenient.
 
 Low and the parser notes done in session 50, one commit per item or
-area (580264e..9f4603e):
+area (ae88ccc..9f4603e):
 - Kitty: `kittyctl` bounds connect/send with `SO_SNDTIMEO` (and the whole
   write by the reply timeout) and scans a reply once, markers split
   across reads included (kittyctl_test: a stalled and a byte-by-byte

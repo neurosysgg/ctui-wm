@@ -2,7 +2,7 @@
 
 What ctui-wm costs next to Plasma, measured with the same panels,
 widgets and screens on both sides, and where ctui-wm's own memory and CPU
-go. Measured 2026-09-25 (ctui-wm 4d65812 + the memprobe changes that
+go. Measured 2026-09-25 (ctui-wm e104c22 + the memprobe changes that
 came with this page) on an RTX 3070 Ti, NVIDIA 615.71, KWin/Plasma 6,
 river 0.4.8.
 

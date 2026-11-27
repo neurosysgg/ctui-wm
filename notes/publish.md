@@ -213,22 +213,45 @@ outside the repo. p3's `--replace-text` and its final sweep read them.
   changes its "local-only repo" line.
 - `make check` and `make musl-check` pass.
 
-### p3: the history (per call 1)
+### p3: the history (done in session 352)
 
-- With a rewrite: `git filter-repo` with a message callback (session links
-  out, Co-Authored-By kept), `--replace-text` from p1's lists in
-  `~/.local/share/ctui-wm-publish/` (applied to every version of every
-  blob: the song labels as songs_map.py has them, the SSID, the town and
-  its coordinates, the paths, the mail provider lines,
-  replace-extra.txt's lobste.rs token and Thunderbird ids, the Qobuz
-  how-to lines), and `--path` drops for the ten DAW notes and the two btop
-  screenshots. Hashes in HISTORY.md and commit messages that name our own
-  commits are remapped from filter-repo's `commit-map` (135 lines look
-  hash-ish).
-- Then a sweep over every added line of the new history (`git log -p
-  --all`) with p1's greps and the secrets scanner. Nothing must match.
-- The private original is kept: a bundle (`git bundle create`) in a
-  durable place outside the repo, before anything is rewritten.
+- **The original is kept**: a bundle of every ref, taken before anything
+  was rewritten, in `~/.local/share/ctui-wm-publish/` (outside any repo,
+  with the rules).
+- **The rewrite** ran with `git filter-repo` on a fresh clone. A
+  file-info callback and a message callback read rules generated from the
+  private lists:
+  - *Per file*: p1's own edits (`git diff -U0` from the commit before p1
+    to HEAD), whole lines, replayed on every older version where the old
+    text held something to scrub.
+  - *Global literals*: paths, the SSIDs, the town and its coordinates, the
+    lobste.rs token, Thunderbird's ids.
+  - *Whole-text regexes in .md files*: older wordings of the mail and
+    Qobuz sentences.
+  - *Line regexes for song names*: in .md files and commit messages,
+    `hello` / `nights` only before a number, a possessive or "live", so
+    the hub's hello message stays.
+  - *Paths dropped*: the ten DAW notes, the two btop screenshots, and
+    compiled `.pyc` files.
+  - *Messages*: the Claude Code session links removed (650 messages),
+    `Co-Authored-By` kept.
+- **Checked**:
+  - HEAD's tree after the rewrite is byte-identical to before it (the rules
+    are no-ops on today's files).
+  - The private sweep (74 terms over every blob and message) finds 0 hits.
+  - gitleaks finds only the known false positives (test PKI, wg(8)'s
+    example key, the Qobuz fake's keys, an FNV constant).
+  - Every distinct line changed in old versions of HISTORY.md, PLAN.md and
+    CLAUDE.md was read for false positives: one possessive
+    ("project C'") was fixed in the rules and in HEAD.
+  - 934 commits became 925: the ones that only touched the dropped notes
+    are gone.
+- **Commit ids**: filter-repo rewrote the ids quoted in commit messages.
+  In today's HISTORY.md, PLAN.md and notes, 251 ids of this repo's commits
+  were mapped to the new ones, in one commit after the rewrite. Older
+  versions of those files keep the ids from before the rewrite.
+- `night-126`, an old local branch, is in the rewritten clone but isn't
+  pushed; only `main` goes up.
 
 ### p4: GitHub
 

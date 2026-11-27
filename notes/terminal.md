@@ -80,7 +80,7 @@ matters (it's ~1 % of a 60 Hz frame).
 
 ## What the terminal zone gets from kitty today
 
-Gathered in session 339. Paths and lines are as of 8cfca2a.
+Gathered in session 339. Paths and lines are as of 2e73d11.
 
 1. **Remote control** (src/base/kittyctl.c, 741 lines). The wire protocol
    is spoken directly; payloads are checked against kitty's spec, with

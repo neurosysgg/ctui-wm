@@ -300,7 +300,7 @@ ctui-files there). It keeps no state on screen once it has handed over.
   ctrl+d closing).
 - Left: icons on the tiles (the look's icons over the link's pictures),
   the thin integrations.
-- **Icons, later in 351** (after the commit, 6a0963a): the tiles (an
+- **Icons, later in 351** (after the commit, ff02eef): the tiles (an
   app's Icon=, `folder`, `utilities-terminal` for a line) and the apps
   in the Run list, where appshell turns pictures on (a look, kitty or
   the link). The PNGs are the supervisor's -- the Meta launcher's lookup

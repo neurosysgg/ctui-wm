@@ -183,7 +183,7 @@ d3d, audio clips, on the user's five calls (ctui-daw's notes/daw.md "d3d built")
 the user tried it and it's committed (ctui-daw, c-µdsp b71792d vendored
 there, unpushed). Session 230: d3e, `.dawproject` import, on the
 user's four calls (ctui-daw's notes/daw.md "d3e built"): ctui's XML reader and
-inflate promoted from here (ctui d9b9c67, ctui-wm e18b017), the import
+inflate promoted from here (ctui d9b9c67, ctui-wm 2da295d), the import
 in ctui-daw, committed (dc71436); c-µdsp b71792d pushed. Session 231:
 d4's calls (ctui-daw's notes/daw.md "d4: the calls", the first option of each; d4
 split into d4a-d4d) and d4a, audio inputs (ctui-daw's notes/daw.md "d4a built"):
@@ -350,9 +350,9 @@ when they restart. Left open: the lock screen's and river's captions
 a second, identical slot (keyed by face).
 
 **Next session (handoff from 351)**: ctui-dial is live and committed
-(6a0963a: 349's dial, 351's check / reload fixes, the 1.8 ms first frame,
+(ff02eef: 349's dial, 351's check / reload fixes, the 1.8 ms first frame,
 zsh completion, s4 -- `"on_exit": "dial"`, super+d; confirmed live by
-the user), the icons after it (35221d6, confirmed live). Then the user's
+the user), the icons after it (c31fd24, confirmed live). Then the user's
 calls 6-8 (notes/dial.md): a program's folders (ctui-term notes what
 stays in front 10 s; progs.json), a tile opening on them, workspaces
 (`"dial": {"workspaces"}`, ctui-term's `workspace` verb), and the fix
@@ -383,7 +383,8 @@ has it). Then ctui-daw's README credits ctui-wm and links it where its docs
 name ctui-host / ctui-term. The plan: notes/publish.md (session 352:
 recon measured, steps p0-p4, the calls taken; p1 -- the tree -- and p2 --
 a stranger's build: README, tools/cleanroom, the screenshot -- done
-and committed, p3 -- the history -- next); ctui-daw's v0.1 doesn't wait on it.
+and committed, p3 -- the history rewritten and swept -- done, p4 --
+GitHub, the same day as ctui-daw -- next); ctui-daw's v0.1 doesn't wait on it.
 
 **tools/fuzz.py and libFuzzer's -fork** (found in session 352): on
 today's clang the fork driver crashes in itself
@@ -420,7 +421,7 @@ t4, then the underline styles.
 Session 344 built: ctui-host re-exec and parking (items 3, 5; the
 re-exec checked live three times by me: pids, screen, fds flat),
 ctui-top's pictures past 64, OSC 22's `=name`, the strip in the look
-(e8a1917, installed; the user restarts ctui-term to see it). Left live:
+(b4faa79, installed; the user restarts ctui-term to see it). Left live:
 an unplugged DP-1 for parking (the user's), the supervisor's own
 "newer ctui-host" re-exec at a reload after the next install. The
 user's answers: no kitty feature missed (t5's cutover is theirs when
@@ -459,7 +460,7 @@ What's left, in order:
    shift+letter parsed as its capital), the supervisor passing the
    merged table as `--key='CHORD VERB'`, ctui-term running them as ctl
    verbs before its own keys. Checked headless in river (every chord's
-   verb ran). Committed (ctui b902878, a6b2657) and installed.
+   verb ran). Committed (ctui b902878, 8e658bb) and installed.
 2. ~~t3, images~~ **built in session 343** (notes/terminal.md "t3"):
    kitty graphics through the host -- placements clipped and cropped,
    placeholders, animation, every medium, PNGs by ctui's reader; ctui
@@ -570,7 +571,7 @@ mouse went and came back).
   popups there; the chooser and the screenshot popup stay kitty's), z7
   measured (headless 8 zones: 57 vs 94 MB PSS, 52 vs 19 MB VRAM; host
   popups one frame later), the fractional scale fixed (ctui d300c4c,
-  251c8df) and HDMI-A-1's bars rehearsed headless at 1.5; DP-1's dock on
+  8cfe2e3) and HDMI-A-1's bars rehearsed headless at 1.5; DP-1's dock on
   the host live. Session 334: HDMI's bars tried live and backed out --
   under a fullscreen video the host blocked, the supervisor hung on it
   into its watchdog; fixed (ctui 8665554: presents paced by frame
@@ -676,21 +677,21 @@ weight:
   c-µdsp, `warn_unused_result` on save paths, PGO as the ceiling for hints, an
   audit of file-derived sizes). No C23 migration, no attribute pass.
 
-**f5 and its follow-ups committed** (54a1ebf: the form,
+**f5 and its follow-ups committed** (9ab4ee2: the form,
 saved searches, the chooser's search, More fields, field-name
 completion, ctui's dropdowns; all tried and confirmed live by the user
 in session 203). ctui-mus's
 prefs view wants the same Esc check (`ctui_form_list_open()`) when it
 next bumps its ctui. f2-f4 are tried
-and committed (2257ea7). Then **f6** (an index of our own): its three risks
+and committed (e204121). Then **f6** (an index of our own): its three risks
 settled with the user in session 203 (notes/files-search.md "The risks,
 settled": a change file read with the index, rebuilds next to it then a
 rename, never from `--search`, no /tmp). Steps 1 (the format,
-writer, reader; 55211a7), 2 (`--search` answered from the index;
-b775656) and 3 (freshness, the change file, rebuilds) built in session
-204 (0b8b4cf), the change file carrying entries (e74f1f3), step 4,
+writer, reader; 9c7dfa8), 2 (`--search` answered from the index;
+45ed984) and 3 (freshness, the change file, rebuilds) built in session
+204 (81fb29b), the change file carrying entries (79992ad), step 4,
 tags, and robustness (a broken index rebuilt by the window, of its
-own folders): **f6 done** (session 204, 168bd3a). The < 50 ms target is
+own folders): **f6 done** (session 204, a2ca54d). The < 50 ms target is
 deferred (the user, session 204); free `KEY:value` attributes not
 wanted yet. To try live: `make install`, then `I` in ctui-files (or
 `ctui-files --index-rebuild ~ /mnt/data`) and `t`. Small
@@ -2405,7 +2406,7 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   web player; downloads of purchases only), then a partner key of our
   own. Lives in ctui-mus as a plugin, with its overhaul (shared HTTP
   libs); staged in ctui-wm meanwhile as `ctui-qobuz` (q1 + q4, committed
-  as parked in session 181: 0c4b350; the keys the user's own in
+  as parked in session 181: c27aa78; the keys the user's own in
   qobuz.json). Where q0 stopped: sign-in, whoami and purchases work live
   with their keys; getFileUrl's signature is refused (the secret they
   have doesn't sign). Options: a secret that signs (theirs to get;

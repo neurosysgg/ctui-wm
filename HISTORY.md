@@ -814,7 +814,7 @@ Built as planned above; what was decided while building:
   idle -> a tone -> stopped; headless keeps PipeWire the session's via
   PIPEWIRE_RUNTIME_DIR/PULSE_RUNTIME_PATH): 0.0% / 0.6-0.8% / 0.0% CPU,
   the zone 1.5 MB PSS idle, 2.9 MB playing. **Phase-end bench**
-  (headless, logged as `05f9cd7-dirty`) against 67dc949: ctui-wm's own
+  (headless, logged as `05f9cd7-dirty`) against 574e138: ctui-wm's own
   processes unchanged (8 zone processes 3.3 MB, 60 strips 26.0 -> 26.1
   MB, 10 x 2000 strips 4.5 MB, 400 widgets 0.1% CPU); kitty +3..12 MB
   (8 zones 151 -> 156, 60 tabs 508 -> 521), kitty's own noise as before
@@ -1175,7 +1175,7 @@ release. Causes and fixes:
   green (rwm_test 65).
 - Not done: a window menu (right-click on the title), frames for X11
   apps that ask for decorations but draw none, per-app rules.
-- Then, at the user's ask (after committing `7c800f9`): macOS-style
+- Then, at the user's ask (after committing `947220e`): macOS-style
   traffic lights on the left instead of ─ □ ✕ on the right: ● close red
   `#ff5f57`, minimize yellow `#febc2e`, maximize green `#28c840`, 2 cells
   each, title after them; ⊗ ⊖ ⊕ on all three while one is hovered; grey
@@ -1967,7 +1967,14 @@ cleaned the tree:
   spawn unable to reset glibc's reserved signals inherited ignored (fixed
   through the kernel). run_test was reaching the live user manager from
   inside ctui-wm's service, and failing musl-check because of it: it is
-  hermetic now, and musl-check passes. Next: p3, the history.
+  hermetic now, and musl-check passes.
+- p3, the history: rewritten with git filter-repo from rules generated
+  out of the private lists (p1's own edits replayed on every older
+  version, literals, the older wordings, song names, the session links,
+  the DAW notes and screenshots dropped). HEAD's tree came out identical
+  and the sweep found nothing over every blob and message; 925 commits.
+  The commit ids in today's docs were mapped to the new ones. Next: p4,
+  GitHub, with ctui-daw the same day.
 
 Session 351 (2026-11-26): **ctui-dial live, then its open items.** The
 user asked for a one-liner to try 349's dial; adding `"dial"` to their
@@ -1987,13 +1994,13 @@ rest (their calls: s4's return as an option, off; super+d):
   pane whose shell ends shows the dial again; ctrl+d there closes the
   pane) and the `dial` verb on super+d (only on an idle shell).
 - notes/dial.md "Built (session 351)" has the details; docs/dial.md,
-  term.md, config.md. Committed (6a0963a) once the user confirmed s4
+  term.md, config.md. Committed (ff02eef) once the user confirmed s4
   live.
 - Then icons on the tiles and the Run list's apps: the supervisor's new
   launcher action `icon-paths` (answered at once, nothing kept per
   client), the dial asking again with a backoff while a cold cache's
   lookups run (more than 3 s for a dozen, seen in a headless sway's
-  screenshots). Committed (35221d6).
+  screenshots). Committed (c31fd24).
 - Then the user's calls 6-8: ctui-term notes a program that stays in
   front of a pane for 10 s with its folder (`progs.json`); a tile of that
   program opens on its folders; workspaces -- a preset and what each pane
@@ -2143,9 +2150,9 @@ ctui-daw's v0.1 beta, aimed at the weekend of 14-15 Nov).
 
 Session 345 (2026-11-13): **OSC 72, drag and drop, in ctui-term** (t3's
 last piece; the user's order from 344) -- committed (ctui 154f46f,
-ctui-wm 0fc5e76) -- **then t4: ctui apps over a pane's link** (ctui
-d3daa63, ctui-wm f28a620; the user confirmed both live) **and underline
-styles in the cell** (ctui 5ba6c7a, ctui-wm 1f5b6c2; confirmed live too).
+ctui-wm 132b176) -- **then t4: ctui apps over a pane's link** (ctui
+d3daa63, ctui-wm 66c3b2b; the user confirmed both live) **and underline
+styles in the cell** (ctui 5ba6c7a, ctui-wm 26088f1; confirmed live too).
 - ctui (src/wl/dnd.c): wl_data_device on a connection, bound on demand
   from the globals wl.c leaves unbound, so ctui-mus (which lists only
   wl.c) builds as before -- wl.c keeps the left button's press serial
@@ -2276,7 +2283,7 @@ pointer shapes, ctui-host re-exec and parking (PLAN items 3, 5)**.
   mid-command, ctui-top), fds flat at 88.
 - ctui-term's strip in the look: ctui-term never read the config, so
   tabstrip.c drew its text tier; it loads the "look" (`--config=`, else
-  the default) and enables drawn controls where pictures show. e8a1917.
+  the default) and enables drawn controls where pictures show. b4faa79.
 - The user's answers: no kitty feature missed; underline styles into
   CTUI_CELL for every app. Next: OSC 72, then t4, then the underlines.
 
@@ -2296,7 +2303,7 @@ asleep from the super keys on: "feel free to continue autonomously").
   input path gives it). The supervisor passes the zone's merged keys as
   `--key='CHORD VERB'`, ctui-term runs them as ctl verbs first. Every
   default chord and the user's `ctrl+shift+alt+h` checked headless in
-  river through vkbd. a6b2657.
+  river through vkbd. 8e658bb.
 - t3: kitty graphics through the host (notes/terminal.md "t3"): vt.c's
   media, ctui's PNG reader, placeholders blanked, animation ticks, the
   placements clipped to the pane and cropped; ui/termpics.c sends the
@@ -2305,17 +2312,17 @@ asleep from the super keys on: "feel free to continue autonomously").
   `kitten icat`, a picture scrolled half out, ctui-top, a GIF checked
   headless. screens.py / compat_mus.sh drop TERM_PROGRAM (run inside
   ctui-term, the new side picked the kitty tier: ctui-mus's art
-  differed). bff48c4.
+  differed). 38e88b5.
 - The launcher's shift+Enter / Terminal=true apps / ctrl+Enter's
   windows go to a ctui-term zone when it's the terminal
   (`ctui_wm_super_terminal_any()`; ctui-term's `launch DIR<tab>LINE`).
-  f1fa03f; tools/fuzz.py termctl 3 min (one empty-input artifact that
+  6036929; tools/fuzz.py termctl 3 min (one empty-input artifact that
   doesn't reproduce), all corpora replayed clean.
 - The measurement (memprobe `--term ctui`, headless): 60 tabs 477 ->
   274 MB PSS, 10 tabs x 2000 lines kitty 309 MB vs ctui-term 45 MB, a
-  new tab 14-32 -> 2-3 ms. 4200b62.
+  new tab 14-32 -> 2-3 ms. de53144.
 - OSC 52 / 1337 / 5522 writes to the clipboard (wlsel), reads refused.
-  ba81369.
+  1bb14ac.
 - Not built, proposed instead (PLAN item 5): ctui-term surviving an
   unplugged monitor -- the host keeping a zone's link without a
   surface; the same machinery as the parked host re-exec.
@@ -2446,7 +2453,7 @@ model, panes in the one grid, the strip, control** (notes/terminal.md
 - The user's call for t2e: `"renderer": "ctui"` on the terminal zone
   (option 1, not a kind of its own). t2a-t2d committed; t2e next session.
 
-Session 339 (2026-11-12): **session 338 committed (8cfca2a, make check
+Session 339 (2026-11-12): **session 338 committed (2e73d11, make check
 green: 121 suites, 6265); the terminal study** (notes/terminal.md).
 - libghostty-vt 1.0.0 checked from primary sources: ghostty main
   cf3a8a6's headers and PACKAGING-LIBGHOSTTY.md, the release tarball
@@ -2469,7 +2476,7 @@ green: 121 suites, 6265); the terminal study** (notes/terminal.md).
 - t1a built: `ctui-term` (apps/term: vt, pty, ui), linked statically and
   optionally (GHOSTTY_VT_DIR), tests/term_test.c (50). Headless on a
   ctui-host of its own: the shell, the user's zsh, and LazyVim drawn,
-  keys through. Committed (99e2072).
+  keys through. Committed (9cc8ecc).
 - t1b built: selection (libghostty's gestures, marks over the grid),
   copy / paste over wlsel, a find bar, shift+PgUp etc., focus reports,
   mode 2026's hold, OSC 22. term_test 50 -> 69. ctui 661c66d (pushed):
@@ -2606,7 +2613,7 @@ boot", "Painted straight into the swapchain images", "Popup latency
 again", z6b).
 - No "main loop stuck" in the journal since the stall reporter went live
   (the last watchdog restart 19:26, before it).
-- PSS: 636bacf (z7's own build, in a worktree) measures 58-60 MB today,
+- PSS: 92ae832 (z7's own build, in a worktree) measures 58-60 MB today,
   as HEAD; kitty rose alike. ctui-host's smaps: ~30 MB private dirty,
   the rest a share of nvidia's clean library pages, which follows how
   many processes map them (a fresh boot at 17:40 after 5 days). The
@@ -2618,7 +2625,7 @@ again", z6b).
   vk_test against the reference across an RGBA and a BGRA image. VRAM
   44 -> 37 MB at 8 zones, the big widgets zone 47 -> 36. Live 20:23 (30
   MiB, 32 MB private dirty warm; the first start after a shader change
-  reads ~+15-45 MB while nvidia compiles it). ctui-wm 8fe75e4.
+  reads ~+15-45 MB while nvidia compiles it). ctui-wm f4b4dfb.
 - Popups: kitty vs host by grim in a loop (each shot waits a display
   frame): before, the host a frame behind on first pixels, even on
   drawn. Traced (wall-clock steps, Wayland traffic): the swapchain made
@@ -2627,7 +2634,7 @@ again", z6b).
   ctui 9d7fe89 makes the swapchain at the first present; ctui-host shows
   a new surface from its app's first frame (100 ms at most); the
   launcher scans after its first frame (zonerun_test types into it).
-  Drawn median: kitty 63.5 ms, the host 63 -> 47. ctui-wm 1704ab8, live
+  Drawn median: kitty 63.5 ms, the host 63 -> 47. ctui-wm fa418a3, live
   21:20.
 - The study of the last kitty popups (z6b): the layout editor draws
   through the graphics sink already; the shot popup writes kitty
@@ -2668,12 +2675,12 @@ the host never blocks on a hidden surface; 2 swapchain images**
   fullscreen video over them, opened popups): the clock current
   afterwards. But the watchdog killed the service twice more (19:00
   with the old build, 19:26 with the new): the main loop stuck
-  somewhere else, the log silent. `src/super/super_stall.c` (691d25f): a
+  somewhere else, the log silent. `src/super/super_stall.c` (3520c0b): a
   thread reporting a loop stuck 15 s -- its phase, syscall and fd, wait
   channel -- to the log and the journal; installed live (re-exec).
   Next: read the report at the next stall and fix what it names.
 - Noticed: ctui-host's PSS in the bench is 63-64 MB at HEAD, against
-  z7's 50-52 at 636bacf (not this session's change; not chased). Two
+  z7's 50-52 at 92ae832 (not this session's change; not chased). Two
   reloads at 18:27 / 18:28 before mine were someone else's (a re-exec:
   `make install`).
 
@@ -2714,7 +2721,7 @@ Session 332 (2026-11-11, the user asleep: "as much of the Vulkan work as
 you can, preferably on DP-1; we'll swap HDMI over tomorrow"): **off
 kitty: z6 finished, z7 measured, HDMI rehearsed** (notes/kittyless.md
 z6 "The rest", z7 "Measured", "HDMI-A-1 rehearsed").
-- z6 (636bacf): a screen with a ctui-host zone gets its popups there
+- z6 (92ae832): a screen with a ctui-host zone gets its popups there
   (notifications, OSD, launcher, clipboard, prompts, switcher, a centred
   menu); the chooser and the screenshot popup stay kitty's
   (`ctui_wm_super_overlay_kitty()`). Found on the way: DP-1's
@@ -2723,7 +2730,7 @@ z6 "The rest", z7 "Measured", "HDMI-A-1 rehearsed").
   popup drawn by the host. zonerun_test's new link cases hung under ASan
   only: the child blocked writing its unread pty at exit (the wait loop
   drains it now).
-- z7 (e25e53e): `memprobe.py bench --renderer ctui`; nvidia-smi's `C+G`
+- z7 (0dbb879): `memprobe.py bench --renderer ctui`; nvidia-smi's `C+G`
   rows (the host, river) were never counted. Headless, 8 zones: 57 vs
   94 MB PSS, but 52 vs 19 MB VRAM (3 swapchain images + the painter's
   surface buffer each); the host flat at 50-52 MB. Popups on the host
@@ -2732,7 +2739,7 @@ z6 "The rest", z7 "Measured", "HDMI-A-1 rehearsed").
   user's call.
 - HDMI-A-1 runs at 1.5: the host's cell was 14 px to kitty's 13 (ctui
   d300c4c: the advance rounded, kitty's cells measured at four scales)
-  and popups ~2 cells too wide (251c8df: a cell per output in device px
+  and popups ~2 cells too wide (8cfe2e3: a cell per output in device px
   with its scale). The user's HDMI bars headless at 3840x2160 / 1.5:
   0.055 % of the pixels differ from kitty's, a clicked popup at kitty's
   place and size. `tools/host_headless.sh` takes `SCALE=` / `RENDERER=`.
@@ -2761,8 +2768,8 @@ z6 begun** (notes/kittyless.md z5 "Session 331", z6).
   background between the wells was black (the host's default cell; now
   kitty's foreground / background with its 16 colours).
 - A ctui zone's widget popups and menus opened nowhere. First a kitty
-  zone of the same screen took them (a2f14a0; the clicks' grid through
-  `ctui_wm_winsize()`), then z6's first part (40d77eb): the supervisor
+  zone of the same screen took them (892a73a; the clicks' grid through
+  `ctui_wm_winsize()`), then z6's first part (a1616e2): the supervisor
   runs them on the host itself over a link (`ctui_wm_super_host_popup()`),
   the host sizes `columns=` / `lines=` in its cells, a popup's own
   resizes go over the link (`ctui_wm_panel_set()`'s hook) as a `set`.
@@ -3815,7 +3822,7 @@ the import Kilohearts' knobs): 2.90 -> 2.33, the 16-voice setup 6.78 ->
 4.60 against a floor of 4.22. Checks: c-µdsp `make check` + SAN;
 ctui-daw `make check` on fresh build dirs; the relevant corpus imported
 again (255 of 262, every exit as before). Committed (c-µdsp 8ec98b6,
-ctui-daw b0c0a2d, ctui-wm 0925ef1). Then the Reverb ("The Reverb,
+ctui-daw b0c0a2d, ctui-wm a7840a3). Then the Reverb ("The Reverb,
 measured"; ctui-daw 77 too): linear and time-invariant, so measured on
 its impulse responses -- an equal-power mix (most of the old error), its
 T60 a little past the knob (a fitted law), damping a loss in dB a second
@@ -3826,7 +3833,7 @@ the score hears fine structure), the fit made on octave-band decay
 curves instead. Built: c-µdsp's FDN shelves, early taps, a tail gain;
 daw.reverb into reverb.c with a mix law, damping mode, shelf, diffuse,
 early. 4.39 -> 3.49. Committed (c-µdsp b84eba6, ctui-daw 11c89eb,
-ctui-wm 3e1920a). Then the Phaser and the Flanger ("The Phaser and the
+ctui-wm 17c97e7). Then the Phaser and the Flanger ("The Phaser and the
 Flanger, measured"): both were at their floors already, but their motion
 starts the same every time, so the laws and the start were matched for
 renders that follow the plugin's -- the Phaser's second-order allpasses
@@ -3894,7 +3901,7 @@ Filter's device is small, its measurement wants a VST3 host under wine.
 Checks: c-µdsp `make check` + SAN tests; ctui-daw `make check` on fresh
 build dirs (stale objects against the old xover.h had overflowed),
 fuzz flp, every corpus replayed, the FL corpus under ASan, screens.
-Committed (c-µdsp 4409284, ctui-daw a6a5e60, ctui-wm 813d371). Then,
+Committed (c-µdsp 4409284, ctui-daw a6a5e60, ctui-wm b8dbc98). Then,
 the user's call, a VST3 host under wine: ctui-daw's tools/winhost/
 (vst3host.exe over the helper's portable half -- instance.c split out
 of module.c -- and the .vstpreset reader; the VST2 host moved in from
@@ -4258,7 +4265,7 @@ hook`), `dawbench --graph` playing the blocks on paper on 2-8 threads.
 genproj's songs: 3.5-4x at most, 8 threads 3.3-3.8x; the returns on
 the critical path (every track's sends, off or not, are waited for --
 not waited for, 4.5-4.8x); a block split at every note event. The
-render hashes unchanged. Committed (ctui-daw 544094c, ctui-wm 07d291f).
+render hashes unchanged. Committed (ctui-daw 544094c, ctui-wm ac508f7).
 Then p1: every buffer its own, still one thread (68 buffers, the bench
 unchanged), the dependencies with write-after-read (p0 had missed a
 rack clearing the buffer it copied out), `daw_plan_shuffle` + `dawbench
@@ -4420,7 +4427,7 @@ suite case), and live plans putting effects to sleep under -90 dBFS
 after their tail (a new `idle` slot keeps the chorus's sweep, the FDN's
 modulation -- c-µdsp's `udsp_fdn_idle` -- and the periods in step:
 within -85 dB of the render; 15.8 % of a core). Committed: c-µdsp
-c4bee89 (pushed), ctui-daw 02a71de, ctui-wm a5caed4. Then a review of
+c4bee89 (pushed), ctui-daw 02a71de, ctui-wm a7f4ae8. Then a review of
 c4bee89 (the user's, from another Claude) found eq_test's new case
 casting a negative float to unsigned -- `make SAN=1 test` fails on it,
 c-µdsp's `make check` didn't: its sanitizer variants used gcc's
@@ -4647,7 +4654,7 @@ Checked: all suites, SAN, TSAN, test-x. The user authorized Serum in
 ctui-daw and played it; committed (ctui-daw f8ec4ce).
 
 Session 240, refinements round 2: **d8d committed (ctui-daw 3296e8b,
-ctui-wm 1fdda2e): d8 whole**; then the user's round 2 in ctui-daw
+ctui-wm e5c05b0): d8 whole**; then the user's round 2 in ctui-daw
 (ctui-daw's notes/daw.md "Refinements, round 2"): right-click menus and double
 clicks (clips, lanes, headers, the Mixer, the ruler, the devices, the
 roll), "+" for tracks and devices; the grid per view (adaptive widths
@@ -4660,7 +4667,7 @@ screens case "menus"; the fuzzer found an out-of-range cast in the new
 signature import (fixed, its regression test). The user tried it;
 committed (ctui-daw fc6b73b).
 
-Session 239, d8d: **d8c committed (ctui-daw 7622d7d, ctui-wm a42d096);
+Session 239, d8d: **d8c committed (ctui-daw 7622d7d, ctui-wm 9e2f230);
 d8d** (ctui-daw's notes/daw.md "d8d built"): FM's panel draws the algorithm, the
 waves and envelopes in their groups (a type's pictures); FM's view --
 the algorithm as boxes, an operator picked, its envelope's corners
@@ -4669,14 +4676,14 @@ SAN, TSAN, clang, screens (only fm differs). The user tried it;
 committed (ctui-daw 3296e8b): d8 whole.
 
 Session 239, d8c: **d8a, d8b committed (c-µdsp 6d4fdbf, ctui-daw
-bd08272, ctui-wm 8a75b31); d8c** (ctui-daw's notes/daw.md "d8c built"): FM's
+bd08272, ctui-wm 65f79e9); d8c** (ctui-daw's notes/daw.md "d8c built"): FM's
 filter and its envelope, the pitch envelope, a per-voice LFO, an
 eight-row matrix, seven factory presets (the browser's Factory place).
 Checked: fm_test 31 (d8b's hash unchanged, d8c's pinned on gcc / AVX2 /
 clang), all suites, SAN, TSAN, screens. The user tried it; committed
 (ctui-daw 7622d7d).
 
-Session 239, d8: **d7c committed (ctui-daw e43db40, ctui-wm aa1427f):
+Session 239, d8: **d7c committed (ctui-daw e43db40, ctui-wm e212cd1):
 d7 whole; d8's calls** (ctui-daw's notes/daw.md "d8: the calls": the first option
 of each -- Operator's shape, its waves and partials, its envelopes, a
 panel and an FM view); **d8a, d8b** (ctui-daw's notes/daw.md "d8a, d8b built"):
@@ -4686,7 +4693,7 @@ c-µdsp's ten builds, fm_test 22 (a hash the same on gcc / AVX2 /
 clang), all suites, SAN, TSAN, screens. The user tried it;
 committed (c-µdsp 6d4fdbf, ctui-daw bd08272).
 
-Session 238, d7c: **d7b committed (ctui-daw 75895d5, ctui-wm 0ab5213);
+Session 238, d7c: **d7b committed (ctui-daw 75895d5, ctui-wm 2fa2e29);
 d7c, `.dawproject` warps** (ctui-daw's notes/daw.md "d7c built"): a `<Warps>` of
 two or more warps a warped clip (its BPM; more: warp markers, at most
 1024 a clip now), a stretch out of range placed unwarped and reported,
@@ -4697,7 +4704,7 @@ rendered at the pitches expected. The user tried it; committed
 (ctui-daw e43db40): d7 whole.
 
 Session 238, d7b: **d7a committed (ctui-daw 0d239ef, c-µdsp 05b404f,
-ctui-wm 0dbf0ea); d7b, warp markers** (ctui-daw's notes/daw.md "d7b built"):
+ctui-wm 768eb82); d7b, warp markers** (ctui-daw's notes/daw.md "d7b built"):
 markers pinning beats of a warped clip to frames of its file, the map
 as stretches (regions per tempo segment and stretch, exact at each
 start), added / dragged / deleted in the clip view, undone, split and
@@ -4718,7 +4725,7 @@ AVX2, clang; c-µdsp's tests, variants, ulp. The user tried it;
 committed (c-µdsp 05b404f, not pushed; ctui-daw 0d239ef).
 
 Session 238, last: **d6d committed (ctui-daw c533057, ctui-wm
-c824f68); d6e, live controllers to plugins** (ctui-daw's notes/daw.md "d6e
+cc496e5); d6e, live controllers to plugins** (ctui-daw's notes/daw.md "d6e
 built"): IMidiMapping as the type's (`midi_param(t, controller)`), the
 "MIDI CC" stand-ins sent only as live controllers move them, a bend
 centred on a normalized parameter; Surge XT and Dexed map 128 CCs, the
@@ -4727,7 +4734,7 @@ all 31 suites, SAN, TSAN, clang, test-x, screens. The user tried it;
 committed (ctui-daw e6534d3). d6 whole.
 
 Session 238, later still: **d6c4 committed (ctui-daw 98979f6, ctui-wm
-3ceaced); d6d, the plugins' own editors** (ctui-daw's notes/daw.md "d6d built";
+caf3fdd); d6d, the plugins' own editors** (ctui-daw's notes/daw.md "d6d built";
 ctui-daw's HISTORY.md "Session 28, later: d6d"). The user asked whether
 the windows must be X11: VST3 3.8 has a Wayland window type, but Surge,
 Dexed and LSP draw only into X11; option 1 kept (XWayland, floating).
@@ -4741,7 +4748,7 @@ frame; a Dexed click through tools/vptr came back as an edit. The
 user tried it with Surge live; committed (ctui-daw c533057).
 
 Session 238, later: **d6c3 committed (ctui-daw db5b2be, ctui-wm
-efed242); d6c4, placeholders played** (ctui-daw's notes/daw.md "d6c4 built";
+0f6c219); d6c4, placeholders played** (ctui-daw's notes/daw.md "d6c4 built";
 ctui-daw's HISTORY.md "Session 28, later"): a `.vstpreset` reader
 (fuzzed), and every placeholder whose VST3 is installed played in
 place on open / import / the scan's end (while nothing's edited), its
@@ -4752,7 +4759,7 @@ end to end), all 31 suites, SAN, TSAN, clang, boundary, screens (the
 it; committed (ctui-daw 98979f6).
 
 Session 238 (2026-10-18): **d6c2 committed (ctui-daw a72d833, ctui-wm
-ac3b6d6); d6c3, a plugin's state** (ctui-daw's notes/daw.md "d6c3 built";
+5d614c8); d6c3, a plugin's state** (ctui-daw's notes/daw.md "d6c3 built";
 ctui-daw's HISTORY.md session 28): states kept from the live instances
 (before a save, a preset, an export, an instance going: undo of a
 removal), saved in projects as NAME/plugins/<hash>.vst3state and in
@@ -4763,7 +4770,7 @@ installed kept as a placeholder with its state; the panel's latency /
 committed (ctui-daw db5b2be).
 
 Session 237 (2026-10-18): **the LFO editor committed (ctui-daw 6bfb851,
-ctui-wm 3920e74); d6+'s calls; d6a** (ctui-daw's notes/daw.md "d6+: the calls",
+ctui-wm b0e1eee); d6+'s calls; d6a** (ctui-daw's notes/daw.md "d6+: the calls",
 "d6a built"). The user's calls: the VST3 bridge (d6), then Re-Pitch
 warping (d7), then an FM synth after Operator (d8); plugins isolated, a
 helper process per instance; Steinberg's generated C API
@@ -4800,7 +4807,7 @@ HEAD's but "plugins". The user tried it; committed
 (ctui-daw a72d833).
 
 Session 236, later (2026-10-17): **round 1 committed (ctui 9e50359
-pushed, ctui-daw baf0b7d, ctui-wm 327eb9f); the LFO editor** (the user's
+pushed, ctui-daw baf0b7d, ctui-wm 845cbcb); the LFO editor** (the user's
 four calls asked first: ctui-daw's notes/daw.md "Refinements, round 1"). In
 ../ctui-daw (its HISTORY.md session 23): a "custom" LFO shape drawn by
 32 points an LFO (appended parameters off the knob grid, evaluated
@@ -4827,7 +4834,7 @@ clang, compat_mus. The user tried it; committed (ctui 9e50359 pushed,
 ctui-daw baf0b7d).
 
 Session 235, d5d (2026-10-17): **d5c3-4 committed (ctui-daw 5859e41,
-ctui-wm 83c7a4f); d5d, export**. In ../ctui-daw (its HISTORY.md session
+ctui-wm bf012c0); d5d, export**. In ../ctui-daw (its HISTORY.md session
 21; the user tried it: ctui-daw 23a6f34) and ../c-µdsp (dither.h,
 b8a261e, unpushed): stems in one render (an op beside each track's meter),
 render ranges, 24-bit and FLAC writing, io/export.c (steps, two passes
@@ -4839,7 +4846,7 @@ test, a screens case "export", ffmpeg's ebur128 agreeing; SAN, TSAN,
 boundary. d5 is whole.
 
 Session 235, d5c3-4 (2026-10-17): **d5c1-2 committed (ctui-daw d77d028,
-ctui-wm c00b95b); d5c3-4**. In ../ctui-daw (its HISTORY.md session 20;
+ctui-wm 7ad956e); d5c3-4**. In ../ctui-daw (its HISTORY.md session 20;
 the user tried it: ctui-daw 5859e41): Automation Arm, moves recorded
 into lanes as Ableton's touch (a stretch replacing what was there, the
 lane back to its old line after, thinned, one undo a gesture),
@@ -4850,7 +4857,7 @@ minutes of fuzz-dawproject, SAN, TSAN, boundary; recording tried in
 kitty headless. d5c is whole.
 
 Session 235, later still (2026-10-17): **d5b committed (ctui-daw
-e089500, ctui-wm 6efc62b); d5c1-2, automation**. d5c split into d5c1-4
+e089500, ctui-wm 9259279); d5c1-2, automation**. d5c split into d5c1-4
 (ctui-daw's notes/daw.md "d5c: the steps"). In ../ctui-daw (its HISTORY.md session
 19; the user tried it, committed): lanes on a track (a
 device's parameter or its mixer's; points 0..1 of the travel, curved
@@ -4865,7 +4872,7 @@ the others identical to HEAD but the help popup, SAN, TSAN, boundary;
 drawn in kitty headless.
 
 Session 235, later (2026-10-17): **d5a committed (ctui 09de9c7 pushed,
-ctui-daw e6ccbf3, ctui-wm 95e3b5f); d5b, returns and sends**. In
+ctui-daw e6ccbf3, ctui-wm eb2a27d); d5b, returns and sends**. In
 ../ctui-daw (its HISTORY.md session 18; ctui-daw's notes/daw.md "d5b built"; the
 user tried it: ctui-daw e089500): return tracks after every other,
 twelve sends a mixer (a fixed array), pre / post per return, sends
@@ -4901,7 +4908,7 @@ sway (screenshots). Against the checkout: ctui-wm builds warning-free,
 warnings, 60 suites, screens identical).
 
 Session 234 (2026-10-17): **DAW d4c committed; d4d, take lanes**. The
-user tried d4c: ctui-daw f06f847, ctui-wm 3f1cb32. d4d in ../ctui-daw
+user tried d4c: ctui-daw f06f847, ctui-wm ac66c09. d4d in ../ctui-daw
 (its HISTORY.md session 16; ctui-daw's notes/daw.md "d4d built"; not committed,
 the user tries it first): a take lane is a track held in its owner's
 `takes` (an undo step of its own, saved under the track; never in a
@@ -4914,7 +4921,7 @@ to the byte), a screens case "takes" (identical over three runs; the
 other cases identical to HEAD), SAN, TSAN, boundary clean. d4 is whole.
 
 Session 233 (2026-10-17): **DAW d4b committed; d4c, MIDI recording**.
-The user tried d4b: ctui-daw 7e8ef94, ctui-wm 33479d3. d4c in
+The user tried d4b: ctui-daw 7e8ef94, ctui-wm 31ad298. d4c in
 ../ctui-daw (its HISTORY.md session 15; ctui-daw's notes/daw.md "d4c built"; not
 committed, the user tries it first): the capture got a list of notes
 (ons and offs in ticks; a take may have no audio lanes), the engine
@@ -4934,7 +4941,7 @@ input: identical over three runs; the others differ only by the MIDI
 tracks' second row), plain, SAN, TSAN, test-pw, boundary clean.
 
 Session 232 (2026-10-17): **DAW d4a committed; d4b, audio recording**.
-The user tried d4a: ctui-daw 52d3195, ctui-wm fc2114a. d4b in
+The user tried d4a: ctui-daw 52d3195, ctui-wm 4cfdd81. d4b in
 ../ctui-daw (its HISTORY.md session 14; ctui-daw's notes/daw.md "d4b built"; not
 committed, the user tries it first): engine/capture.h, the protocol
 (a lane per armed track: its slots and a 5.5 s ring; marks placing the
@@ -4983,7 +4990,7 @@ row); plain, SAN, TSAN, boundary clean.
 
 Session 230 (2026-10-17): **DAW d3d committed; d3e, `.dawproject`
 import**. The user confirmed d3d: c-µdsp b71792d (the sinc; local,
-not pushed), ctui-daw b4a95ad, ctui-wm 0e33cbb. d3e's recon:
+not pushed), ctui-daw b4a95ad, ctui-wm f5eb6bb. d3e's recon:
 flp2bitwig's DawVert run on the user's riddim project in
 a scratch dir (what a converted FL project holds, and DawVert's faults:
 the tempo written 120 for 135, a signature over 0, a playStart of -9831
@@ -4994,7 +5001,7 @@ ctui-daw's notes/daw.md "d3e: the calls to make"). ctui d9b9c67 (pushed):
 ctui-wm's markup/xml.c as `json/xml.h` (`ctui_xml_*`, an entity hook:
 ctui-wm passes its HTML table) and xdg/png.c's inflate as
 `ctui_inflate_raw` / `_zlib`, with tests (xml_test, deflate_test's
-inflate cases; ctui 1186 assertions / 29 suites). ctui-wm e18b017:
+inflate cases; ctui 1186 assertions / 29 suites). ctui-wm 2da295d:
 switched over (the reader's test moved to ctui); plain, SAN and TSAN
 suites, lint, the feed and png fuzzers 2 minutes each and every corpus
 replayed clean, feeds and web screens identical, ctui-mus compatible.
@@ -5125,7 +5132,7 @@ evening the columns, the box, the scroll) and screen.c's drawing; the
 bottom row down to "? help". ctui-mus's modal stays its own (its menu
 proxy, keymap and look frame; promoting it waits for a third app).
 Checked through ctui's C harness. Committed (ctui-daw a0ff094, ctui-wm
-93f2f1f). Then **DAW d2e, the sampler and the drum rack** (ctui-daw's notes/daw.md
+ddb6ff2). Then **DAW d2e, the sampler and the drum rack** (ctui-daw's notes/daw.md
 "d2e planned" with the user's calls -- SFZ and folders, streaming now,
 ctui-mus's decoders, a browser -- and "d2e built"; ctui-daw's
 HISTORY.md session 6): ctui-mus's decoders lifted into ctui-daw (+ the
@@ -5167,7 +5174,7 @@ Session 222 (2026-10-16): the last batch committed on the user's word
 (c-µdsp 3fa6e10: the SVF and r128 two channels at a time; ctui-wm
 b7cc46e), then pushed and bumped: c-µdsp pushed (4 commits), its
 consumers on 3fa6e10 -- ctui-daw 384e527, ctui-mus 01d9292 (pushed),
-ctui-wm 12a945b (c-udsp; viz_test and the suites clean). Then **DAW
+ctui-wm 1799358 (c-udsp; viz_test and the suites clean). Then **DAW
 d2b, the screen** (ctui-daw's notes/daw.md "d2b built", ctui-daw's HISTORY.md
 session 3). In ../ctui: `CTUI_LOOK_CTL_KNOB` (the user's pick of three:
 cap + arc) and the slider upright when taller than wide; kitty's key
@@ -5207,7 +5214,7 @@ right in every build; FMA helps svf/osc/bars 10-14 % with AVX2 but costs
 gcc's lufs and mix and the bits, so stays off. bench/README.md "ULPs"
 and "Sweeps", c-µdsp's CLAUDE.md "Speed" rule. Suites + test-variants
 clean. Committed on the user's word: c-µdsp b624b50 (not pushed),
-ctui-wm 98bc201. Then **s5's recon** (notes/self-improving.md "s5
+ctui-wm d692f87. Then **s5's recon** (notes/self-improving.md "s5
 recon"): cycles per sample per kernel -- the reductions at their roof,
 the FFT ~1.4x from peak but 0.05 % of a core in use, the synthesis
 half's bits fixed by µOS -- so no search. The one real find is layout:
@@ -5242,7 +5249,7 @@ inline ranges checked against the table for every codepoint; five
 planted bugs fail it. ctui's suites 1134/1134, ctui-wm's 6216 against
 ../ctui, every app's screens the same as HEAD's (kitty ones too),
 compat_mus identical. Committed on the user's word: ctui e473698,
-0f401b9 (pushed), bumped here (bf771b6), installed. Then ctui-vms's
+0f401b9 (pushed), bumped here (80ae700), installed. Then ctui-vms's
 startup measured (notes/self-improving.md "ctui-vms's startup
 measured"): the list at 16 ms on a warm virtqemud, ~6-7 ms of it ld.so
 binding libvirt's 58-library graph (21k relocations, every library
@@ -5294,7 +5301,7 @@ whole CA bundle (72 % of its instructions), ctui-vms's dynamic linking
 ctui's suites 1131/1131 (utf8/screen/widget/textview/harness under
 ASan+UBSan too), ctui-wm's 6212 against ../ctui, compat_mus identical,
 screens the same but live data. The user said commit: ctui b5cf88e,
-b1221a4, 67b7f85 (pushed), bumped here (ca2f982). Then the CA bundle
+b1221a4, 67b7f85 (pushed), bumped here (08fb212). Then the CA bundle
 (notes/self-improving.md "The CA bundle"): plugins/net/tls.c decodes the
 PEM itself by mbedtls's own rules and hands mbedtls DER, instead of
 mbedtls's constant-time base64 -- 121 certificates 2.6 -> 0.4 ms per
@@ -5438,7 +5445,7 @@ panel notices in one; not pushed). c6 (the visualizers) in a new
 session, its architecture talked through with the user first.
 
 Session 212 (2026-10-14): session 211's ctui-mus work committed on the
-user's word (ctui-mus dc47484, ctui-wm a6c4029). Then **Cider in
+user's word (ctui-mus dc47484, ctui-wm 0a0112c). Then **Cider in
 ctui-mus**, the user's pick, with the goal "(reasonably) full
 integration": their four calls (notes/cider.md "The user's calls") --
 mixed playlists (`cider:` entries in ctui-mus playlists, played through
@@ -5713,7 +5720,7 @@ format, its writer and its reader (notes/files-search.md "Step 1 built"):
   is only ever renamed over); then 5 min clean. A file cut just before
   its closing brace read as whole: the reader now wants the brace after
   the last section.
-- Committed (55211a7) on the user's word, then **step 2**: `--search`
+- Committed (9c7dfa8) on the user's word, then **step 2**: `--search`
   answered from the index (apps/files/ixsearch.c; the index split into
   ixbuild.c and fileindex.c). The walk's answer byte for byte (80
   shapes compared on home + the drive), 5-19x quicker: `report` 0.72 s
@@ -5727,7 +5734,7 @@ format, its writer and its reader (notes/files-search.md "Step 1 built"):
   of ~/Music went 1 ms -> 50 ms through the index, hence the threshold;
   a rebuild after a format change fell back to $HOME silently (it says
   so now).
-- Committed (b775656), then **step 3, freshness**: after the index's
+- Committed (45ed984), then **step 3, freshness**: after the index's
   answer every folder below the start is stat'ed (4 threads), changed
   ones read again and what's new in them shown after the rest;
   `index.changes` notes them (apps/files/ixchanges.c), and a window
@@ -5736,13 +5743,13 @@ format, its writer and its reader (notes/files-search.md "Step 1 built"):
   92 -> 108 ms). The change file isn't read back over the index as
   planned -- the mtimes show changes at once already; it decides
   rebuilds (notes/files-search.md "Step 3 built").
-- Committed (0b8b4cf). The user's calls on what was left: the change
+- Committed (81fb29b). The user's calls on what was left: the change
   file carries the entries -- done: each folder's new entries and gone
   names (a new folder's all), read back so a folder still as noted isn't
   read again (the scanner and name writer moved into apps/files/ixjson.h
   for it); dot-folders' media looked at (icon themes and Steam / Plasma
   graphics: left out); the < 50 ms target deferred.
-- Committed (e74f1f3). **Step 4, tags** (the user's calls: one `tag`
+- Committed (79992ad). **Step 4, tags** (the user's calls: one `tag`
   field, tags + rating + comment in Dolphin's attributes, `t` opens a
   box): apps/files/xtags.c, the fields `tagged` / `rating` / `comment`
   and `tag` joined with a note's, the box (apps/files/ui/tags.c; several
@@ -5762,7 +5769,7 @@ plugins/meta.so** (f2 added the plugin, not its install line); without it
 ctui-files fell back to the plain fields without a word. Fixed (the rule
 and its prerequisites), and `--fields`, `--search` and the pane's query
 error now say "no plugins/meta: the media fields are missing (make
-install?)". The user confirmed it live; f2-f4 committed (2257ea7). Then
+install?)". The user confirmed it live; f2-f4 committed (e204121). Then
 **rich search f5** (notes/files-search.md "Steps"):
 - **The form**, `F`: Name, Type, the type's own fields from meta (an
   audio file's artist ... length, a picture's camera ... height, a
@@ -6051,7 +6058,7 @@ freshness, arbitrary tags in `user.xdg.tags` xattrs; 46k folders
 stat'ed in 87 ms from Python, listxattr on 20k in 31 ms). Its three
 risks (updating a ~50 MB file, concurrent writers, JSON as a costume)
 are left to the user's own suggestions when f6 starts. PLAN.md's item
-went in with session 196's last commit (86affb9).
+went in with session 196's last commit (a46b33a).
 
 Session 196 (2026-10-11): **the vpn popup in cards** (the user's ask:
 a real Connect button, the first two rows one card, a card per
@@ -6099,7 +6106,7 @@ headless sway (hover, a search, the keys into a city's servers).
 Later in 196: PLAN.md checked against HISTORY / the logs / the code (an
 agent's sweep, spot-checked): the JS engine, i6b, feed sources s0-s3,
 apps-in-the-look v3, CSS w2b/w3, p4, ctui-mus's c-µdsp bump and three
-waiting items were done; their lines fixed (e6c51a6). Then **hover,
+waiting items were done; their lines fixed (2c4a6d6). Then **hover,
 pointer shapes and scrollbars** (the user's pick; notes/hover.md, their
 four calls: bars too, buttons lit, a faint hover bar in tables,
 splitters this round): h0 the core's pointer owner (ctui fd45d90), h1
@@ -6109,7 +6116,7 @@ Bluetooth, devices scrollbars; `ctui_wm_look_scrollbar()`). Measured: a
 bar zone takes ~20 ms of CPU for 2000-20000 motions, a redraw ~0.12 ms.
 Tests: ctui 959 -> 982, iframes / appshell / media / bluetooth / form
 etc. here; screens vs HEAD: the WM's taskbar button lit under the
-virtual pointer (hover), a snapshot timestamp, nothing else (53715bc).
+virtual pointer (hover), a snapshot timestamp, nothing else (598c70f).
 Then the rest of h4 (the launcher's, notifications', window list's,
 clipboard's scrollbars; the apps' sidebars' and git's lists') and h5
 (draggable splitters in files, feeds, mail, git; appshell's
@@ -6233,7 +6240,7 @@ Session 191 (2026-10-11): **ctui-mus's formats, step 6: APE**
 the decoders there are (Monkey's Audio SDK: C++, BSD-3, ~4k lines on the
 decode path; ffmpeg: LGPL; Rockbox's libdemac: GPL; a Rust crate) -- the
 user picked our own C decoder written from the SDK. ctui-mus and ctui-wm
-got ctui's MIT LICENSE (ctui-mus 937d68f, ctui-wm c0ed898). Built in
+got ctui's MIT LICENSE (ctui-mus 937d68f, ctui-wm f531c6a). Built in
 ctui-mus, the user confirmed it (c3c51ff): `plugins/ape/` (apedec.c the
 frames, apefile.c the container and APEv2 tags, the SDK's notice kept
 and installed), no library behind it. The Fabriclive image byte-identical to ffmpeg's decode and its CUE
@@ -6501,7 +6508,7 @@ sway). What musl found:
   guards everywhere now (pid <= 0 never signalled), the suites' own pid
   namespace in musl-check.
 
-Session 188, later (2026-10-10): **step 1's rest** (after 64a53dd).
+Session 188, later (2026-10-10): **step 1's rest** (after 0308e69).
 - **tests/superbus_test.c**: the supervisor whole -- ctui_wm_super_run()
   in a child, its main loop and the services' glue -- against every
   bus fake at once (CTUI_WM_SYSTEM_BUS=session, pactl_fake as pactl, a
@@ -6640,9 +6647,9 @@ a scratch XDG_RUNTIME_DIR/XDG_STATE_HOME (never the live sockets):
   valgrind clean (valgrind slows the suite, not the fake kitty: the
   start's assertions take either order).
 - **Found and fixed: a resized zone restarted instead of moving in
-  place** (committed first as 45bdc51, the fix after on the user's
+  place** (committed first as 9c67383, the fix after on the user's
   "may as well fix"). The zone command carries `--box=WxH@SCALE` (since
-  the bars in the look, d41d4a0), which ctui_wm_super_geo_free() kept,
+  the bars in the look, 5c8780d), which ctui_wm_super_geo_free() kept,
   so only a pure move kept a zone running: resizing the terminal zone in
   the layout editor ended its shells. Now geo_free blanks `box=` too, and
   the zone learns its box from a file instead of only its argv: the
@@ -6703,7 +6710,7 @@ a scratch XDG_RUNTIME_DIR/XDG_STATE_HOME (never the live sockets):
   reach: 55 % and 65 % measured. The scripts build their tools only when
   missing -- any make of another flavour drops the linked binaries
   (fixtures.sh's mailsink build had been deleting COV=1's ctui-wm).
-- **The WM under a script** (98bccbc, then the keys):
+- **The WM under a script** (ecc4a2c, then the keys):
   tools/screens/wm-kitty.sh runs the supervisor (private bus, its own
   runtime dir) in a headless river 0.4.8, kitty windows framed by a
   rule: tiling, `ctui-wm window` actions (fullscreen, maximize,
@@ -6912,7 +6919,7 @@ one said why where it's defined.
   dock) identical; the headless bench's zones and 64-widget zone came
   up. 5217/0 plain and
   SAN=1; lint 0 new (one baseline entry gone), deps 0, clang-format
-  clean. Committed in four parts by area (c549f39..582f38d, each one
+  clean. Committed in four parts by area (746bafb..582f38d, each one
   builds alone).
 - **The plugins (29 -> 24)**: moz's open store one object (the password
   slot's calls take no handle; NSS under it is process-wide); shot's
@@ -7068,10 +7075,10 @@ Session 181 (2026-10-09): **housekeeping, then window frames step 1.**
 - The docs swept for what's open (PLAN.md, the studies' "Open"); the
   user picked housekeeping first, then window frames.
 - The uncommitted tree sorted into four commits: the kitty fork rebased
-  onto 0.49.2 with the upstream state (09b6848), md5 moved to
-  `src/base` (34e29a5), sessions 163-164's ctui-mus docs that never got
-  committed here (324ef3e), ctui-qobuz committed as parked, the user's
-  call (0c4b350). Build, 105 suites, lint 0 new before.
+  onto 0.49.2 with the upstream state (21a4bc0), md5 moved to
+  `src/base` (6749f69), sessions 163-164's ctui-mus docs that never got
+  committed here (15282e2), ctui-qobuz committed as parked, the user's
+  call (c27aa78). Build, 105 suites, lint 0 new before.
 - PLAN.md trimmed from 2935 to ~1700 lines: State's per-session entries
   (sessions 86-180, every one already here) and the stale Next replaced
   by a short State / Next; the ten open items only they held (an agent's
@@ -7501,7 +7508,7 @@ lines, 4-6 sessions). The user's calls, all as recommended: `ctui-top`
 ("ctop"), btop's default boxes then the GPU, v3 step 4 first, own
 processes only; the panel widget once the app is done.
 
-Session 175, part 2: **step 3 committed (4e1c273, ctui d17da92
+Session 175, part 2: **step 3 committed (3731373, ctui d17da92
 pushed); step 4 planned, built, user-confirmed ("confirmed working")
 and committed with ctui 50e3c10 pushed: apps in the look v3 done. The user's calls
 (all as recommended): the meter as LED segments, its zones fixed green /
@@ -7535,7 +7542,7 @@ amber / red in every look, the CPU history as NT Task Manager's graph.
 
 Session 175: **apps in the look v3: step 2 committed, step 3 built
 (new pictograms)**. The user confirmed step 2: ctui 116fad1 pushed,
-ctui-wm 5918da4 (step 2's files and doc hunks only; the parked Qobuz
+ctui-wm a9f4632 (step 2's files and doc hunks only; the parked Qobuz
 work stays uncommitted beside it). Step 3 built, then user-confirmed
 ("confirmed working") and committed with ctui d17da92 pushed.
 - ctui (d17da92): thirteen pictograms appended (look/picto.h):
@@ -7684,10 +7691,10 @@ cookies alone, not an about: page), a **styles folder with
 are), **Stylus's origin** (the page's own, after its sheets -- not CSS's
 user origin, which needs `!important` everywhere), **`$EDITOR` in
 place**. Steps, each committed:
-- sw1 (de13471): the jar lists its sites (decision, count, the latest
+- sw1 (b65cb1e): the jar lists its sites (decision, count, the latest
   expiry, wanting) and a site's cookies (copied out), removes one by
   name / domain / path; the filters file lists its trusted sites.
-- sw2 (de13471): `S` / Edit > Sites...: apps/web/siteprefs.c merges the
+- sw2 (b65cb1e): `S` / Edit > Sites...: apps/web/siteprefs.c merges the
   jar, script-sites and the trust (a subscribed list's too, "a list's")
   into one row a site; br_siteprefs.c draws a framed window with two
   ctui tables (sites; the picked one's cookies, its value on the line
@@ -7696,12 +7703,12 @@ place**. Steps, each committed:
   changed. Found driving it under pty_harness: the table widgets had no
   widget_data (a crash on the first render). deps.py KNOWN: apps/web ->
   src/webview (scripts.h's store). User-confirmed ("confirmed working").
-- su1 (1f59a2e): `ctui_wm_css_sheet_parse_doc()`, src/markup/css_doc.c:
+- su1 (43f02bc): `ctui_wm_css_sheet_parse_doc()`, src/markup/css_doc.c:
   url() / url-prefix() / domain() / regexp() (JS -> POSIX ERE: \d \w \s,
   (?:), lazy quantifiers; lookarounds, \b, backreferences leave the
   block out); pages' own sheets skip @-moz-document (Firefox does). Fuzz
   css 4 min clean with the sheet also parsed as a user's.
-- su2 (7d0f39f): src/web/userstyles.c (the folder's *.css in name order,
+- su2 (00d7a1d): src/web/userstyles.c (the folder's *.css in name order,
   mtime + size re-checked when a page shows, over 1 MB left out; only
   ctui-web opens it), CTUI_WM_CSS_LINKED's new `user` slot: after the
   page's sheets, before element hiding; F12 names them "your style:
@@ -7832,7 +7839,7 @@ Tests: filter 30 (hide: site / generic / keys / exceptions / entities
 4980/0, SAN filter + pagescripts + markup, lint 0, fuzz filter 9 min.
 
 Session 169, part 3: **pv3 built** (the user: "ya go ahead and commit
-and carry on", pv2 committed 8e9a27d; "make sure my config has it"):
+and carry on", pv2 committed 30611a4; "make sure my config has it"):
 subscribed lists (src/web/filter_lists.c). `lists` in ctui-web's state
 folder (one address a line; none: uBlock Origin's five -- uBlock
 filters, uBlock Privacy, EasyList, EasyPrivacy, Peter Lowe's),
@@ -8004,14 +8011,14 @@ Live again with a reload that kept the terminal zone. 4907/0 + zone
 ctui-mus's vendored af287b9 / 5629b30, the look commit 3b19357 on top
 (ctui 904/0), pushed with 2e3f3f7 under them (the user's call; the
 photo app and ctui-rs stay local); the submodule here bumped, 4909/0.
-Committed d41d4a0. Then **step 2: the tray's well and the clock's**: in
+Committed 5c8780d. Then **step 2: the tray's well and the clock's**: in
 a look the tray's items sit in a sunken `CTUI_LOOK_CTL_PANEL` a column
 wider each side (none shown, no well), the clock (ctui's, wrapped in
 builders.c's `WM_CLOCK`) in one round its centred text; `"well": false`
 on either keeps them bare. Two wells side by side in the user's row (its
 gap of 2 between them). tray_test (2), 4911/0, SAN tray + zone, lint 0;
 headless (the clock) and live on the user's top bar. User-confirmed,
-committed (26ec78e). Then **step 3, the popups**: the overlay frame in
+committed (12bc789). Then **step 3, the popups**: the overlay frame in
 a look is 95's window -- the face, a raised OUTSET box under the cells
 (`CTUI_WM_FRAME.drawn`). First tried flush with the window's px (the
 supervisor passes overlays `--window=WxH@SCALE` from their panel
@@ -8031,7 +8038,7 @@ the launcher and clipboard (line / filter a field, the selection the
 bar), the prompt (fields sunken, the default button focused). 4924/0,
 SAN on the touched suites, lint 0; headless (the launcher), live after
 a reload (the terminal zone kept). User-confirmed, committed
-(f8e3ed7). Then **step 4, the terminal's tab strip**, as ctui-web's
+(3337036). Then **step 4, the terminal's tab strip**, as ctui-web's
 tabs: build_terminal sends OSC 11/10 in the look's face (the strip's
 own kitty window only; a terminal zone has no `face`) and sets
 `CTUI_WM_TABSTRIP.drawn`; a tab or pane entry gets ctui-web's box (on
@@ -8041,7 +8048,7 @@ bottom edge, titles in `disabled`), `+` a raised button, headers and
 placements (put columns are 1-based) and colours; 4927/0, SAN on mux
 and lookbits, lint 0; live after a reload (the strips re-exec'd, the
 zone's kitty kept), checked with a grim crop. User-confirmed, committed
-(ab7c7a4). Then **round 3's leftovers**: menus' submenu arrow a drawn
+(023ebb9). Then **round 3's leftovers**: menus' submenu arrow a drawn
 ▶ and the way back a ◀ (CHIP over 3 columns, the glyph in the middle
 one where › / ‹ went; on the selection the chip's `under` the accent
 and its glyph in accent_text, which took ctui's chip keeping a `tint`
@@ -8058,7 +8065,7 @@ like the tray's. ctui 906/0 (look_test +2), ctui-mus against ../ctui
 1228/0 warning-free; here 4937/0, SAN on viz/kwin/launcher/menu/mux/
 lookbits, lint 0 (two analyzer false positives on menuview's item
 restructured away); live after a reload, the viz checked with a grim
-crop. User-confirmed, committed (5348c10, ctui 64a618e pushed). Then
+crop. User-confirmed, committed (35e239c, ctui 64a618e pushed). Then
 the user's **one last step: every widget in the widget pane in a sunken
 well** like the window list's list box. `"wells": true` on a column or
 row wraps each child in `src/widgets/well.c` (a BOX FIELD under the
@@ -8149,7 +8156,7 @@ offering the certificate (the identity profile; quietly a "connection
 lost"), then a re-made client certificate whose new fingerprint wasn't
 in `devices`; a refused handshake was only logged with `-v` -- now a
 warning, as docs/remote.md promised. r1-r5 committed together
-(d4082af). Then **part 2, the user's pick: the live page**
+(73cf82f). Then **part 2, the user's pick: the live page**
 (user-confirmed on the phone, committed): `remote.js` (no build) fetches the
 page as phpanta's fragment at the pace of `<main data-poll>` (2 s, the
 apps 10 s; only while visible) and swaps only the changed parts of
@@ -8444,7 +8451,7 @@ the risk (~290 MB per live decoder); effectcraft's ~300 effects a
 separate crate (it pins filmcraft at another rev). The rest ranked:
 audio-dsp (46 effects + R128, 0 deps), Opus / AAC, OCR (Latin only,
 CC-BY-SA models), vector previews, docx text, recording encoders,
-Whisper. Committed with part 2's docs (bf3e89a's HISTORY / PLAN were
+Whisper. Committed with part 2's docs (a6109b8's HISTORY / PLAN were
 taken by 159's commit landing in between: nothing of theirs lost).
 
 Session 160, part 2 (2026-10-06): **r0 and r1 built and committed**
@@ -8787,7 +8794,7 @@ nt-dark, a quiet and a loud file (live reload switching the look).
   real `~/.local/share/ctui-mus/playlist.m3u` (it wasn't there, nothing
   written; the second run had its own).
 - Part 5 user-confirmed ("confirmed working"), committed (ctui-mus
-  09df3fc, ctui-wm a2a5cde). **Part 6: drawn splitters** (user-confirmed:
+  09df3fc, ctui-wm cb43f8e). **Part 6: drawn splitters** (user-confirmed:
   "confirmed working"; ctui-mus 2e40033). The user's calls: a one-cell gutter, sizes
   in a state file (config.json never rewritten), a grid's columns and
   rows draggable, fixed "Nc" sizes not. ctui f4b5695 (pushed):
@@ -8832,14 +8839,14 @@ as config.json.bak). Then m5 goes on.
 - Gotcha: the MP3 fuzz harness never opened tags-only, so the
   playlist's own read went unfuzzed until now (added).
 - Part 2 user-confirmed ("looks good"), committed (ctui-mus e15975e,
-  ctui-wm 7d0152f). **Part 3: sorting by a header click** (user-confirmed:
+  ctui-wm 17292f0). **Part 3: sorting by a header click** (user-confirmed:
   "sorting works"; ctui-mus 19dd07f): the user's calls -- view and play order, the
   m3u untouched, ▴ -> ▾ -> off. Sibling track runs sorted by the
   column's text (natural compare), the list = the rows' order as if all
   were open (runs with unread tags natural). 646/0 plain and SAN, lint
   0 new (two analyzer paths through set_columns() before init guarded).
 - Part 3 user-confirmed ("sorting works"), committed (ctui-mus 19dd07f,
-  ctui-wm 8a265e3). **Part 4: the `art` and `properties` panels**
+  ctui-wm 25ea766). **Part 4: the `art` and `properties` panels**
   (user-confirmed: "confirmed working"; ctui-mus 85e36e2); the user's
   calls: the playing
   track else the selected one, playlist tabs moved to m6. A selected
@@ -8981,7 +8988,7 @@ done** (`mus_overhaul.md`).
   the real default audio device.
 
 Session 153, part 2 (2026-10-05): **the user's follow-ups** (153
-committed first, 917f53a; staged-tree build 4889/0 = full minus 66
+committed first, 7581bfb; staged-tree build 4889/0 = full minus 66
 qobuz).
 - **Wikipedia's suggestions did nothing when clicked** (Enter worked).
   Two causes. (1) Every attribute a script set -- `setAttribute`, and
@@ -9085,7 +9092,7 @@ user's to add or not).
 
 Session 151 (2026-10-04): **j3: libraries -- scripts that scripts
 insert, jQuery's needs, MediaWiki's loader** (notes/js-subset.md "j3:
-libraries"). Session 150 committed first (91617f0, its own hunks only).
+libraries"). Session 150 committed first (55f9b80, its own hunks only).
 Measured: jQuery 3.7.1 stopped at load (`createHTMLDocument`), 18 of 24
 probes once past it; MediaWiki's startup ran and loaded nothing (it
 inserts `<script src=load.php?...>` and waits for `onload`); an English
@@ -9553,7 +9560,7 @@ a local page: `t`, `e` on the h1 (a class added: `h1#t.x`, "1 attribute
 changed"), `T` on a text (escaped, shown), Del on a paragraph ("removed
 p.x (reload brings it back)"). Not measured: what the restyle saves
 over a parse on a big page. User-confirmed ("confirmed working 100% on
-the scp wiki"), committed c5a9ff5.
+the scp wiki"), committed 0a535dd.
 Then (the user: "start on set 3's next half") **set 3's second half,
 so set 3 -- ts-engine's s0 -- is done**:
 - **Events** (`src/markup/events.c`, dom.h): listeners per node held by
@@ -9612,7 +9619,7 @@ form: Tab + "abc" fills the first field in place, Tab on keeps it, "x"
 in the second, Esc puts it back; Enter sends `found.html?q=abc&n=hi`;
 with the console open a click on a paragraph makes `<p id="x">` the
 tree's element. User-confirmed ("confirmed working"), committed.
-Committed 916c29e (the user: "confirmed working ... lets commit and carry
+Committed 0bf7351 (the user: "confirmed working ... lets commit and carry
 on"; PLAN.md's Web v2 paragraph, misplaced inside item 2 since an earlier
 staging, put back at the top of "Next"). The user's calls for set 4: JS
 asked every time for now, in principle everywhere but scoped to the
@@ -9800,7 +9807,7 @@ differ (the sidebar beside the entry at 140, gone at 80); the frames
 tier checked on SCP-173. Tests 4631/0, SAN (css, markup), lint, fuzz
 css 3 min + markup 2 min clean. The ≡ button still does nothing until
 t1 (`:target`, set 2).
-Committed 4adefea (the user: "confirmed working, commit and carry on").
+Committed 706c55b (the user: "confirmed working, commit and carry on").
 Then **set 2 (v2b)**, built in one go:
 - **The batched restyle** (`ctui_wm_page_restyle()` / `_settle()`,
   page.h): a state change (a control, a site widget, a new `:target`)
@@ -9859,7 +9866,7 @@ Wikidot page (tabs and the log, both modes), bsky.app (the app page and
 status). Tests 4662/0 (css :target + display, markup widgets / target /
 app, page :target), SAN (css, markup, page), lint, fuzz markup 5 min +
 css 2 min clean; seeds tests/data/pages/wikidot.html, app.html.
-User-confirmed ("confirmed working, very nice"), committed d54270b.
+User-confirmed ("confirmed working, very nice"), committed 7416cdc.
 Then (the user's ask) **a resize restyles the pages shown**: the view
 already re-wrapped at a new width, but @media's viewport was set once at
 `ctui_wm_webview_start()`, so breakpoints, vw / vh and l2's gap stayed
@@ -9903,7 +9910,7 @@ deps.py clean, no cycles), findings into set 0. Done from it:
   clean, SAN). Not enough on this wiki: the next pick is the theme's
   "failed to load" notice, hidden only by the linked sheet -- the
   reader on the DOM with the cascade (set 0's next step) is needed.
-Committed 11954c5 (the user: "commit s0 for now and carry on"). Then
+Committed 6c83ace (the user: "commit s0 for now and carry on"). Then
 **the reader on the DOM**: reader.c builds its element list from the
 page's tree (dom.h) and the page's cascade -- an element the styles hide
 (`gone`, `visibility: hidden`) is chrome, a hidden <article> / <main>
@@ -9981,7 +9988,7 @@ pictures on the UI thread is slow).
   (the broken pictures were retried on every draw), the one-time costs
   are fine for now.
 - Checked: tests 4613/0, SAN (pagectl, png, icons) clean, lint.
-- Committed f40bad2 (the user: "very nice"; the p-steps onto the pile).
+- Committed 379c2c1 (the user: "very nice"; the p-steps onto the pile).
 
 Then, the plan's next item: PLAN.md's "apps in the look, c + d" was stale
 (both done, sessions 108-109); asked, the user picked **drawn buttons and
@@ -10132,7 +10139,7 @@ Later: a file input's file, a frameset in a frame, dragging frame lines,
 compact mode, AVIF, inline `<svg>` in reader mode. To the pile: cookie
 management, user stylesheets, tabs, a v1 JS engine, the import's v2
 (passwords, a system-wide password manager). All built and committed:
-- **Local files** (c82110b): fetch.c's `local()` decodes `%XX`, types a
+- **Local files** (40fe80f): fetch.c's `local()` decodes `%XX`, types a
   file by its extension (HTML's "", text/plain for other text, images
   and PDFs as what they are), shows a folder as an "Index of" page
   (folders first, dot files out; its URL gets its '/', as a server's
@@ -10145,9 +10152,9 @@ management, user stylesheets, tabs, a v1 JS engine, the import's v2
   (ctrl+o: the shown file's folder, else the start folder). home.html
   gets a `<base>` of its folder (unless it has one), so its links reach
   the pages beside it.
-- **POST 307 / 308** (c82110b): plugins/net sends the same POST again
+- **POST 307 / 308** (40fe80f): plugins/net sends the same POST again
   (`EX.again`), never from https to http.
-- **Iframes** (c2f8fc7): an `<iframe>` is a picture of the markup's with
+- **Iframes** (b274615): an `<iframe>` is a picture of the markup's with
   `iframe` set (`CTUI_WM_MARKUP_IFRAME_BOX`, 300 x 150 px unsaid, its
   rows kept when narrowed); where frames are drawn its box is laid out,
   `apps/web/ui/iframes.c` makes a page per iframe (8 at most, the top
@@ -10159,24 +10166,24 @@ management, user stylesheets, tabs, a v1 JS engine, the import's v2
   their link lines (`ctui_wm_markup_iframe_text()`, laid out again).
   A click that only moves the keys now redraws (the frames' focus lines
   had the same gap). Seen under pty_harness with a faked kitty + look.
-- **Pinned cards** (bddc391): an `<li>`'s CSS box sits inside its item,
+- **Pinned cards** (9a50671): an `<li>`'s CSS box sits inside its item,
   so in a flex row of `<li>`s (GitHub's `<ol class=d-flex><li
   class=col-6>`) its width was applied again inside the row's: a quarter
   instead of half. `ctui_wm_markup_box()` now treats the item's box as
   the row's item.
-- **Cell size** (fa74967): `ctui_wm_markup_set_cell()` -- pictures are
+- **Cell size** (af7011e): `ctui_wm_markup_set_cell()` -- pictures are
   laid out in the screen's own cells (kitty's, from TIOCGWINSZ: what
   `CSI 16 t` answers, no round trip), set again on a resize; CSS keeps
   its 8 x 16 cells. `dump --cell=WxH`.
-- **Cascading submenus** (c74cd8f): `CTUI_WM_WEB_MENUBAR.sub[4]`, the
+- **Cascading submenus** (8d57872): `CTUI_WM_WEB_MENUBAR.sub[4]`, the
   keys to the last; a folder opens beside its item by the pointer
   resting on it, a click, Right, Enter or its letter; Left / Esc close a
   level; "(Empty)" greyed. The drop-down's drawing takes its level from
   its widget (`g_sub_w[]`, a drawn-under layer each).
-- **One-sided fill** (1b82de2): `CTUI_WM_MARKUP_FLUSH_LEFT / _RIGHT`,
+- **One-sided fill** (524ebb5): `CTUI_WM_MARKUP_FLUSH_LEFT / _RIGHT`,
   `CTUI_WM_BOX_FLUSH_LEFT / _RIGHT`: a box bordered on one side fills to
   the other's outer side.
-- **Import** (8e532e6): the moz plugin's `places` slot (plugin.h:
+- **Import** (e4476c5): the moz plugin's `places` slot (plugin.h:
   profile finder, bookmarks, history; SQLite only in moz.so) reads
   places.sqlite from a scratch copy with its -wal; apps/web/import.c
   merges (`ctui_wm_bookmarks_set_folder()`, `ctui_wm_web_recent_merge()`);
@@ -10188,7 +10195,7 @@ management, user stylesheets, tabs, a v1 JS engine, the import's v2
   the cell size, the one-sided fill (all the user's eye).
 
 Session 139 (2026-10-03): session 138 confirmed ("confirmed working")
-and committed (d1b9af1); then n7, the home page (PLAN.md "ctui-web as a
+and committed (ac7984a); then n7, the home page (PLAN.md "ctui-web as a
 90s browser"), its open questions put to the user first: the shipped
 default a clean Netscape-like start page with a 1997 one beside it to
 copy from; recent pages' titles in a file of their own (the last 100);
@@ -10232,7 +10239,7 @@ ctui-web without a URL starts on it.
   and a recent page, the 1997 one and back, a home.html of one's own
   with a sheet beside it (applied), `site=gh`, `folder=`, the counter.
   Tests 4550/0, SAN 4550/0, lint clean (with the formatting
-  tools/fuzz/cookies.c lacked in d1b9af1), fuzz webhome clean.
+  tools/fuzz/cookies.c lacked in ac7984a), fuzz webhome clean.
   Not done: other pages of one's own beside home.html (links to them
   aren't followed), pictures from a URL in the 90s page need the
   drawn tier (their alt text otherwise).
@@ -10353,7 +10360,7 @@ gaps' first), as panes (the user's pick).
   twice undoes them in order. SAN build of ctui-web through that
   session: only glibc's resolver state on the fetch threads
   (getaddrinfo) reported. Tests 4453/0, lint clean, fuzz markup +
-  frames clean. docs/web.md: frames, `w` / `W`. Committed (4e189d0).
+  frames clean. docs/web.md: frames, `w` / `W`. Committed (90950c5).
 - **Image maps, how common** (asked by the user before building them):
   HTTP Archive's Aug 2018 crawl (1.29 M pages): `<map>` on 1.96 %,
   `<area>` 1.77 % (`<img>` 89.6 %); no newer count (the Web Almanac's
@@ -10485,7 +10492,7 @@ first item built: compressed replies and kept connections in plugins/net.
   min) clean.
 - **Left**: `br` / `zstd` (zlib only for now; servers fall back to
   gzip), TLS session resumption, HTTP/2 (not planned).
-- **Committed** (user-confirmed: "confirmed working"), 1dc1f7f; the
+- **Committed** (user-confirmed: "confirmed working"), 4b57804; the
   parked ctui-qobuz left out (the mixed files staged as HEAD plus this
   session's hunks).
 - **The mouse's back / forward buttons** (the user, "before we forget"):
@@ -10620,7 +10627,7 @@ page, etc all render with a nice 90s charme AND crisp terminal text".
   after header rows (an infobox's caption row runs into the next one).
 
 Session 131 (2026-10-03): w2b's first part, floats and `vertical-align`
-(0d32826); the user tried it on Wikipedia ("looks great now").
+(4bd57c7); the user tried it on Wikipedia ("looks great now").
 - **Floats** (`layout.c`: `MU_FLOAT` through `kids()`): a floated box
   (`CTUI_WM_CSS_BOX.floated` now its side, `clear` read) is laid out at
   its width -- its own (a percentage of the column too), else its
@@ -10757,24 +10764,24 @@ AVIF out.
   through the browser's own page module (a scratch harness linking
   page.c with the real net client and cache) both linked sheets come and
   the infobox's cells get their panel, reader mode or not.
-- **n1: a link's `title=`** (c8b25b1): kept beside the links
+- **n1: a link's `title=`** (4cccacd): kept beside the links
   (`CTUI_WM_MARKUP_LINES.link_titles`, HTML's and markdown's
   `[x](u "t")`, entities decoded, blanks folded); the status panel says
   it before the URL.
-- **n6: the source's links and colours** (b7f255a): href= / src=, a
+- **n6: the source's links and colours** (69ee7eb): href= / src=, a
   sheet's url() / @import are links (MU_NODE.linked ranges on the code
   node: underlined in the value's blue); a style= value lexed as
   declarations; a `<script>` (JS / JSON types) by a small lexer --
   keywords, strings, templates, regexes where a value is due, numbers,
   comments. The source fuzz harness checks links; NULs in a URL skip it.
-- **n5: markdown's pictures; 2-3 line pictures inline** (da3a510):
+- **n5: markdown's pictures; 2-3 line pictures inline** (ebdd0ef):
   `![alt](src)` (in a link too: badges) and md's inline `<img>` are the
   model's pictures; with frames a picture up to 3 lines high sits in
   the line, its bottom row on the text's line, rows above inserted over
   it (`rise_to()`: the line's runs and frames move down; two of
   different heights bottom-aligned; `scratch_to()` moves a scratch
   line's runs into an earlier line).
-- **n5: animated GIF / WebP** (c8ab661, ctui 1a1e925): ctui got
+- **n5: animated GIF / WebP** (c7ad5ae, ctui 1a1e925): ctui got
   `ctui_gfx_kitty_frame_file()` / `_animate()` (a=f / a=a; kitty plays
   the frames itself; checker takes a=f with data; check_kitty_protocol
   still agrees, kitty's parser took a placement + frame + control).
@@ -10792,7 +10799,7 @@ AVIF out.
   `clock_ms` (the app's) blinks every other 500 ms and scrolls a column
   per 125 ms (left, right, alternate), `moving` makes ctui-web's tick
   draw again. Both tiers.
-- **A page's CSS-only menus** (21a167a): `:hover` / `:focus(-within)`
+- **A page's CSS-only menus** (f78eeea): `:hover` / `:focus(-within)`
   are `PC_HOVER`, matching only while assumed
   (`ctui_wm_css_assume_hover()`); the cascade finds the page's rules
   needing one that show (display not none, visibility visible, opacity)
@@ -10802,7 +10809,7 @@ AVIF out.
   or a click on that link drops it down (`CTUI_WM_WEB_MENU_PAGE`). LWN's
   "Content ▶" found with all its items. Left: `:checked` toggles (a
   label as the handle, a re-cascade per click).
-- **The dev console v1** (ed37bab): the tree's panel with tabs
+- **The dev console v1** (170b76f): the tree's panel with tabs
   (t / F12, View > Dev Console; 1-4): Elements; Styles
   (`ctui_wm_css_explain()`: style=, the matching rules strongest first
   with their selectors written out -- `ctui_wm_css_complex_text()` -- and
@@ -10812,28 +10819,28 @@ AVIF out.
   size, ms or cache; Enter shows, y copies); Console
   (`ctui_wm_page_msg()`: sheets and pictures missing or wrong, the page
   failing; into ctui.log too). `ctui-web query SEL URL --why`.
-- **n6: Bookmarks' folders** (a57d7c5): entries with a depth, folders
+- **n6: Bookmarks' folders** (7de7a7f): entries with a depth, folders
   without a URL, written back nested; the menu drills into a folder
   (Right / Enter / click, Left / ◂ Back).
-- **n2: GitHub's buttons** (abd8c1b, bc2b10a): with frames, rows of
+- **n2: GitHub's buttons** (e45a9d0, 6e67c07): with frames, rows of
   nothing but a button's edges dropped (and a blank line meeting
   there), edges without their button's text blanked; a picture inside a
   control keeps its bits and counts as its content; blanks between two
   parts of one button on a row bridged -- "Platform ▸", "master",
   "Code" are whole 95 buttons now.
-- **n2: a collapsed table** (8d0d951): no blank rows above and below
+- **n2: a collapsed table** (53f082a): no blank rows above and below
   where frames are drawn.
-- **n6: the menus in the text tier** (7e67aa7): F10 / Alt+letter there
+- **n6: the menus in the text tier** (de0dab8): F10 / Alt+letter there
   too: the bar over the toolbar's row while one is open, a box-drawn
   drop-down; page menus too.
-- **n5: inline `<svg>`** (8008c93, baa0b12): its source (xmlns added)
+- **n5: inline `<svg>`** (4fdc6b5, 74edc4d): its source (xmlns added)
   as a base64 data: URI through the SVG plugin; one without a <title> is
   quiet (`CTUI_WM_MARKUP_IMAGE.quiet`: frames only, the text tier as
   without it; the leaf-end trim looks past it; with frames the blank
   after it is given back). GitHub's alert titles keep the pictogram.
   Reader mode drops `<svg>` as chrome (as before).
-- **object-fit** (bd6ae13), **outline** (12d3b51), **per-side borders**
-  (31b0ff2): fill / contain / cover / none / scale-down fitted before
+- **object-fit** (652c377), **outline** (f0691b3), **per-side borders**
+  (d036880): fill / contain / cover / none / scale-down fitted before
   the web filter (each fit its own files); outline as the border of a
   box without one, only where frames are drawn (a box only there); each
   side's colour (`side_rgb/side_hue`) and style, a frame per kind of side.
@@ -10908,7 +10915,7 @@ Session 126 (2026-10-02, overnight, the user asleep: "look at the n
 phase ctui-web items and do as many as you can"): n3, n5 and n6, each
 its own commit on the branch `night-126` (main untouched: the user
 merges or not), plus n1's Stop leftover. Not tried live by the user.
-- **n3 visited links** (4c05fa3): `src/web/visited.c` -- a set of URL
+- **n3 visited links** (bd0b908): `src/web/visited.c` -- a set of URL
   hashes (FNV-1a 64, the fragment part of the URL: a "#name" link is its
   own), `$XDG_STATE_HOME/ctui-web/visited`, a line a visit ("SECONDS
   URL") appended with one write() (several ctui-webs at once), 90 days,
@@ -10928,7 +10935,7 @@ merges or not), plus n1's Stop leftover. Not tried live by the user.
   `:visited` stays unmatched and `:link` matches every link -- what
   browsers do for everything but colour, and link colours are the look's
   anyway (a run's hue only counts on TEXT / CODE).
-- **n5 pictures** (29607de): `plugins/img.so` (`imgdec.c`: libpng's
+- **n5 pictures** (3f651d5): `plugins/img.so` (`imgdec.c`: libpng's
   simplified API, libjpeg-turbo with its scaling factors while decoding,
   giflib's first frame on its logical screen -- interlace, the GCE's
   clear colour --, libwebp still pictures; refused before allocation past
@@ -10967,7 +10974,7 @@ merges or not), plus n1's Stop leftover. Not tried live by the user.
   markup fuzzer's frame check didn't know the new style (its 333
   "crashes"), taught, and it now also tells pictures' sizes and lays out
   again.
-- **n6 menus** (d7b17c4): in the chrome a menu bar row above the
+- **n6 menus** (84b13ed): in the chrome a menu bar row above the
   toolbar (`MENU_ROWS`; the chrome is 4 rows), File / Edit / View / Go /
   Bookmarks / Help, letters underlined, the open one in the accent; the
   drop-down a widget of its own rendered last (`g_menu_w`), 95's raised
@@ -10987,7 +10994,7 @@ merges or not), plus n1's Stop leftover. Not tried live by the user.
   pages (`ctui_wm_page_show_html()` under about:, Back returns). Fuzz
   harness for the bookmarks file (round trip): blanks in a URL dropped
   (they didn't survive writing back), an empty one left out.
-- **Stop** (d8fadec): `ctui_wm_page_stop_all()` -- the sheets and
+- **Stop** (9d0b6e4): `ctui_wm_page_stop_all()` -- the sheets and
   pictures still coming cancelled and forgotten; Stop button / menu / Esc.
 - **Checked**: tests 4066/0 (new: imgdec_test, webmenus_test; page_test
   visited / pictures / go / source / stop_all; markup_test test_n5;
@@ -11093,7 +11100,7 @@ the text tier and `dump` stay byte-identical.
   for later.
 
 Session 124, second part (2026-10-01): n2, the page's 90s marks
-(PLAN.md "ctui-web as a 90s browser"), right after n1's commit (85db083;
+(PLAN.md "ctui-web as a 90s browser"), right after n1's commit (fa168e6;
 the user: "love the aesthetic so far", "commit and carry on").
 - **Frames** (markup.h `CTUI_WM_MARKUP_FRAME`, new layout flag
   `CTUI_WM_MARKUP_LAYOUT_FRAMES`): where controls are drawn, what the
@@ -11442,7 +11449,7 @@ Session 121 (2026-10-01): w2a, boxes in cells (notes/web-subset.md).
   minimal copy doesn't: something page-specific); bordered one-line
   items (badges, "Sign in") take three lines -- brackets might read
   better in a row; an image's bordered wrapper is a box around
-  "[image]". User-confirmed ("very nice"), committed (88d7fca). Decided
+  "[image]". User-confirmed ("very nice"), committed (ff6a962). Decided
   (user): one-line bordered items and page controls become the look's
   drawn controls via kitty graphics -- the next session, before w2b.
 
@@ -11556,7 +11563,7 @@ linked style sheets.
   docs/web.md, tools/fuzz.py and HISTORY.md: 115's versions of those
   were built from HEAD (its own hunks only), staged by hash, and the
   staged tree built, tested (3539/0) and linted in a scratch worktree
-  before committing (fc32c60); 117 on top (577646f). `make format` later
+  before committing (6e72a3f); 117 on top (2f9f2ad). `make format` later
   reflowed results.c and webresults_test.c (115 went in unformatted).
 - **Markup**: `CTUI_WM_CSS_LINKED` (css.h), a lookup by href as written,
   so markup stays pure; `ctui_wm_css_page_sheets()` returns the page's
@@ -11675,8 +11682,8 @@ Session 115 (2026-10-01): i6b, ctui-web's results and wikis (PLAN.md's
 integrations); first the leftover WIP and the user's cache note.
 - **Committed first**: another session's URL-open WIP (appshell opens a
   URL as it is, `ctui_wm_mime_is_url()`, the supervisor's app open takes
-  one; 6c36d16), and the user's `json-cache-engine.md` moved to
-  `notes/` with a fit section (de716fc): the biggest JSON we keep is a
+  one; 4f7e1d5), and the user's `json-cache-engine.md` moved to
+  `notes/` with a fit section (0226507): the biggest JSON we keep is a
   feed's items file, 87 KB (78 files, 1.3 MB); mail's header cache is a
   line format, the web cache raw bodies -- json.c reads any of it in well
   under a millisecond, so feeds/mail/the HTTP cache gain nothing. It fits
@@ -12217,7 +12224,7 @@ tuning with the user, live.
 - Tests 3211/0, lint 0 new, SAN look + icons clean. Installed and
   reloaded live, the user confirmed both screens; committed.
 - **Bench** (`tools/memprobe.py bench --headless --log mem.jsonl`, at
-  1dccd2c; the last headless run was phase 8's, 05f9cd7): nothing grew.
+  389da4b; the last headless run was phase 8's, b13d92b): nothing grew.
   8 zones 127 MB (160), 60 tabs 501 MB (533), 10 tabs x 2000 lines
   337 MB (377), 400 widgets 101 MB (137), viz playing 100 MB at 0.2 % CPU
   (135). The bench's scenarios have no `"look"` (no services headless to
@@ -12330,8 +12337,8 @@ gui_overhaul.md; step 6 (tuning on screen) is the user's.
   kitty/zenity/GIMP's filtered icons -- all drawn, pixel-exact. The
   headless run wrote 3 flt-*.png into the real ~/.cache (no scratch
   XDG_CACHE_HOME): removed.
-- Committed d0bfaa8 (step 3), 7dda887 (step 5), 537f0ae (PNG decoder),
-  7ab159a (round 2). Not installed, not user-tried.
+- Committed 9c2c659 (step 3), 210116b (step 5), c1ce4ff (PNG decoder),
+  808b6ab (round 2). Not installed, not user-tried.
 - **The start button** (PLAN.md's plan of session 102, which waited for
   the overhaul): the user's decisions kept -- a menu in the tray menu's
   popup (not a panel), drawn from the look from the start, no categories,
@@ -12361,7 +12368,7 @@ gui_overhaul.md; step 6 (tuning on screen) is the user's.
   ctui's 8 apps with filtered icons, Run… (Enter opened the launcher
   popup), the session items; a second click closed it; `ctui-wm start`
   centered it. The user's config untouched (their call with the look).
-  Committed 032919d.
+  Committed 836ea1b.
 
 Session 106 (2026-09-30): the GUI overhaul's step 2, the top bar in a
 `"look"` (gui_overhaul.md). The user picked the whole bar at once, so
@@ -12524,7 +12531,7 @@ unbound by default). Nothing built.
 
 Session 101 (2026-09-29): the feed sources' groundwork (s0) with GitHub
 as its first service (s3) (PLAN.md "Feed sources"); first committed
-session 97's i3 (9e8c39e) and a clang-format fix to apex.h (edc648d:
+session 97's i3 (07a7a20) and a clang-format fix to apex.h (e7022bd:
 lint was red at HEAD).
 - **Pacing** (src/web/fetch.c): a job now looks at the cache first (a
   fresh copy answers at once), then waits for its host: a request starts
@@ -13171,7 +13178,7 @@ built, not yet run live.
   memchr's length too); both fixed with regression tests, then 5 min
   clean. Tests 2618/0, SAN clean, lint 0 new.
 
-Session 90 (2026-09-28): step d committed (4ea29d9, user-confirmed);
+Session 90 (2026-09-28): step d committed (3b6913f, user-confirmed);
 ctui-git's GitHub support, step e: a repo's history cloned into memory.
 - **apps/git/ghclone.{h,c}** (tested): the clones' root
   (`$XDG_RUNTIME_DIR/ctui-git`, else `/tmp/ctui-git-UID`), a repo's dir
@@ -13667,7 +13674,7 @@ Session 81 (2026-09-28): "kitty as the spec", the whole batch.
   dropped. check_widths.py's cluster part: every GraphemeBreakTest.txt
   sequence + 200k random mixes, kitty's cells == ctui's clusters. entry,
   textview, wrap, and here art, ctui-git's text runs, the shot label, the
-  river title bar step by cluster (66cb1ba); ctui_test.h matches needles
+  river title bar step by cluster (33220a3); ctui_test.h matches needles
   by cluster (ctui 9054b9d). Found on the way: `ctui_app_init()` leaked
   its compositor on the gfx hard-fail (ctui 28bfc3b).
 - **The graphics builder (ctui 7da80b8)**: `core/kitty.h`,
@@ -13690,8 +13697,8 @@ Session 81 (2026-09-28): "kitty as the spec", the whole batch.
   commands go out with q=1. Verified live (kitty in a headless sway): a
   place_file of a missing PNG -> "kitty refused a command:
   i=7;EBADF:Failed to read image file", zero stray keys. ctui-wm's shot
-  plugin and ctui-files' OSC 72 on the builder too (bc371d8).
-- **RC payloads (d2ff34f)**: `ctui_wm_kitty_payload()` / `_send()`,
+  plugin and ctui-files' OSC 72 on the builder too (3a0876c).
+- **RC payloads (d2722df)**: `ctui_wm_kitty_payload()` / `_send()`,
   typed fields validated against `ctui_wm_kitty_rc_specs`, kitty's own
   protocol_spec lines for the 39 fields of the 15 commands we send (+
   "all", read by kitty's RemoteCommand base); every call site on it.
@@ -13700,7 +13707,7 @@ Session 81 (2026-09-28): "kitty as the spec", the whole batch.
   `tools/kitty_rc_live` through a recording proxy -- every command ok,
   every field sent (kitty doesn't type-check payloads itself, so this is
   the only way a wrong field shows).
-- **Option validation (ff83ec0)**: measured first -- an unknown `-o`
+- **Option validation (adecc0e)**: measured first -- an unknown `-o`
   name is ignored (one log line), a bad value keeps the panel up with
   kitty's "errors in kitty.conf" window where the widget should be, a
   bad CLI choice is fatal (ours come from validated config). kitty's
@@ -13709,7 +13716,7 @@ Session 81 (2026-09-28): "kitty as the spec", the whole batch.
   go to the installed kitty's own parse_config() (`base/kittyconf.c`,
   one `kitty +runpy`, ~50 ms), exact by construction. `ctui-wm check`
   fails on them in kitty's words; start and reload log + post a note.
-- **Watcher check (5492f37)**: `tools/check_kitty_watcher.py`: both
+- **Watcher check (a3a0b40)**: `tools/check_kitty_watcher.py`: both
   watchers out of super_zones.c, compiled in kitty's Python; hooks vs
   launch.py, data keys vs the call sites, every attribute (ast) must be
   classified and present on its class, kitty imports, the
@@ -13727,7 +13734,7 @@ Session 81 (2026-09-28): "kitty as the spec", the whole batch.
 
 Session 80 (2026-09-27): ctui's paint-in-place kitty image; kitty
 profiled, its I/O thread's spin found and fixed locally.
-- **ctui d32e8fa** (pushed, bumped e0d16d7): `CTUI_GFX_KITTY_IMAGE`
+- **ctui d32e8fa** (pushed, bumped 46bc619): `CTUI_GFX_KITTY_IMAGE`
   (`ctui_gfx_kitty_image_new/begin/commit/free`). The buffers are shm
   objects mapped once; a commit `link(2)`s one under a fresh /dev/shm
   name and sends that raw as t=s: no copy, no deflate, no per-frame
@@ -13798,7 +13805,7 @@ profiled, its I/O thread's spin found and fixed locally.
   (a check, not a builder).
 
 Session 79 (2026-09-27): the ctui-audio plan; step a, c-µdsp's speed pass.
-- **The plan** (PLAN.md "ctui-audio", committed b5f55bc). The user's
+- **The plan** (PLAN.md "ctui-audio", committed 8ebde1f). The user's
   calls: audio in **spool files + an edit list** (sources append-only f32
   in $XDG_STATE_HOME/ctui-audio/, mmapped, crash recovery from their
   sidecars; the document a list of pieces with gain ramps, so no edit
@@ -13980,7 +13987,7 @@ weather widget on it.
 Session 76 (2026-09-27): triage, ctui-mail planned in outline.
 - Housekeeping: session 75's notes committed (password manager recon,
   ctui-console plan); the three session-73 agent worktrees removed
-  (their `main.c` splits landed in a905b80); the user's running notes
+  (their `main.c` splits landed in fffc624); the user's running notes
   filed into PLAN.md (the ctui-files chooser's Enter in save mode), their
   streaming-mode write-up moved to notes/streaming-mode.md (Deferred).
 - ctui-mail added to the pile after the ctui-git follow-ups: credentials
@@ -14057,8 +14064,8 @@ in the window list, Alt+Tab to the terminal.
   while the terminal is focused, a click on a tab row in the list; the
   strip, the list and kitty's own `is_focused` agreed each time.
   Tests 2169/0 (SAN=1 too), lint 0 new.
-- **Part 2** (after the commits 7a54459..11eaa3b): the window list
-  opened split tabs into their panes (8541b32), then, the user's call,
+- **Part 2** (after the commits 4fb22fb..11eaa3b): the window list
+  opened split tabs into their panes (8a64fdb), then, the user's call,
   **split tabs and groups became one concept in the GUI**, the only
   difference being panes-in-a-tab vs tabs-in-a-group:
   - strip: a split tab's header is a group's (` ▾ Halves `, no tab
@@ -14117,7 +14124,7 @@ Session 73 (2026-09-27): meta pass -- PLAN/HISTORY, big files, include graph.
   waits on the user, open and deferred items; everything else moved here
   verbatim (reordered: status, goal/recon/architecture, decisions,
   phases, session log, feature notes). Restored the "Decisions log"
-  heading e11ffde dropped, and 6 orphaned lines after the status table.
+  heading b2972ec dropped, and 6 orphaned lines after the status table.
   "see PLAN.md" in sources, tests, tools and studies now says HISTORY.md;
   the ctui-mus check's recipe moved into CLAUDE.md.
 - **Splits by concern** (pure moves, bodies script-compared; cross-file
@@ -14144,16 +14151,16 @@ Session 73 (2026-09-27): meta pass -- PLAN/HISTORY, big files, include graph.
   new. Noticed on the way (PLAN.md "Code quality"): ctui exports a global
   `g_app`, lock_test's reap check flaky under load, appshell.h's
   PATH_MAX needs a feature macro in every includer.
-- **Part 2** (the user agreed to all of it): committed as 7831c2b
-  (docs), a905b80 (restructure); then `notes/` for DESIGN, STACK, HOST,
+- **Part 2** (the user agreed to all of it): committed as a1ddd24
+  (docs), fffc624 (restructure); then `notes/` for DESIGN, STACK, HOST,
   REVIEW.md, test/fuzz binaries in `build/bin/` + `make test T=NAME`
-  (2f9bef6); lock_test's race (waitid WNOWAIT: 40/40 under load),
+  (37b8453); lock_test's race (waitid WNOWAIT: 40/40 under load),
   appshell.h without PATH_MAX, ctui 39f8710 (its internal globals are
   `ctui_g_*`, pushed; ctui-mus recheck warning-free, 14 / 308) in
-  cc4f64e; clang-format repo-wide (481e7f9: ctui's style +
+  650a371; clang-format repo-wide (d8bf19b: ctui's style +
   `BreakStringLiterals: false` -- with it, 17 literals were split at
   random, mid-word or inside zcomp's embedded zsh), `make format`, lint
-  fails on unformatted code, `.git-blame-ignore-revs` (56dc04f). Left
+  fails on unformatted code, `.git-blame-ignore-revs` (b9d1f12). Left
   open (PLAN.md "Code quality"): `ctui_wm_super_run`'s 490 lines, a
   `base/spawn` for the 16 fork+exec sites, the apps' global state.
 
@@ -14268,9 +14275,9 @@ Session 71 (2026-09-27): ctui-audio's waveform decision, -O2 build.
   Makefiles stay -O0 (they only build their tests/demos).
 
 Session 70 (2026-09-27): launcher focus, object-file build, ctui-git b.
-- **Launcher tabs take the keyboard** (eca78fa): launcher_tab hands the
+- **Launcher tabs take the keyboard** (c27a5be): launcher_tab hands the
   terminal zone the keyboard (zone_focus_later, 150 ms) like its menus.
-- **Build** (7930e95): objects in build/BUS/ with -MMD; full build +
+- **Build** (df3b0cc): objects in build/BUS/ with -MMD; full build +
   tests 915 -> 50 CPU-s (67 -> 3.6 s at -j16), a touched .c 0.3 s.
 - **ctui-git step c** (see the step list): Branches page, ctui-files
   `g`, bench. Checked in a pty on a clone with a remote: delete an
@@ -14314,7 +14321,7 @@ Session 69 (2026-09-27): ctui-git planned, step a built.
   in shape to `git log --graph`), 6000 synthetic commits (End pages on).
 
 Session 68 (2026-09-27): terminal-zone keys, the keyboard to the zone.
-- **Keys** (53a56c4): super+a the tab menu's Arrange as on its own
+- **Keys** (bd15755): super+a the tab menu's Arrange as on its own
   (centered), super+1-9 pane N, super+ctrl+1-9 tab N (`ctl tab N | pane
   N | arrange-menu`, hub `tab` action `arrange-menu`); the user
   confirmed them live after a re-login.
@@ -14363,7 +14370,7 @@ Session 67 (2026-09-27): a split-out study, the settings' Mouse page.
   `CTUI_WM_LIVE_MOUSE`, `ctui_wm_live_service()`); `"mouse"` added to
   the Services page; `o` = Solaar if installed. Tests 2045/0; rendered
   read-only against the live hub (the user's PRO X 2, host, 3000 dpi);
-  nothing sent to the mouse. Committed 617b972; the user installed it and confirmed it live. Next session: ctui-git.
+  nothing sent to the mouse. Committed e8caf38; the user installed it and confirmed it live. Next session: ctui-git.
 
 Session 66 (2026-09-27): the pile, heaptrack, the mouse plugin.
 - **The pile + order** (8878654): mouse plugin, ctui-git, ctui-audio;
@@ -14438,7 +14445,7 @@ Session 66 (2026-09-27): the pile, heaptrack, the mouse plugin.
   its bottom edge). batview now sends "row" (zone row); the popup goes
   under that row, else above it; callers without a row as before. The
   lights' popup too. `"hidpp"` sized 48x7. User-confirmed live.
-- Committed: ce6fae3 (strip fix), 034d3ff (hidpp plugin), then the popup
+- Committed: 8d1f8df (strip fix), d3a8e9e (hidpp plugin), then the popup
   placement + this entry.
 
 Session 65 (2026-09-27): the user's polish list.
@@ -14493,8 +14500,8 @@ Tests 1985/0. Needs `make install` + reload; the fix and the pane-var nudge reac
 main zone when its kitty restarts.
 
 Session 64 (2026-09-27): the user tried phase 12 (installed); handoff
-cleaned up (d951084). Then the active polish items, the user's picks:
-- **kitty's `__atexit__` helpers gone** (2f68f19): every kitty the
+cleaned up (8387a1b). Then the active polish items, the user's picks:
+- **kitty's `__atexit__` helpers gone** (2f93ccb): every kitty the
   supervisor starts loads `atexit.py` (runtime dir, written with
   watcher.py), whose `on_load` kills the helper (SIGKILL: its EOF would
   delete the live socket), swaps `boss.atexit._write_line` for a list and
@@ -14525,7 +14532,7 @@ cleaned up (d951084). Then the active polish items, the user's picks:
   if wanted: heaptrack/gdb on the widget kitty (needs the user: sudo or
   a start under heaptrack), or just watch whether it recurs after a
   fresh start. The terminal kitty: 149 vs 137 MB.
-- **Volume: balance kept + device list** (b0fb110): per-channel volumes
+- **Volume: balance kept + device list** (303066a): per-channel volumes
   in the store, a change scales all with the loudest (raw values per
   channel to pactl; "N%" while alike); a click on a device name sends
   `{"cmd":"volume","action":"menu",...}` + the click, the supervisor
@@ -14541,7 +14548,7 @@ cleaned up (d951084). Then the active polish items, the user's picks:
   `header_title=ctui-mus ♪ テスト` renders it centered. **Uncommitted in
   ~/Projects/ctui-mus** (its CLAUDE.md: commit when asked).
 Then phase 12's leftovers:
-- **Tab groups** (68239c3): the group menu's Rename... (a prompt popup,
+- **Tab groups** (230c9fb): the group menu's Rename... (a prompt popup,
   `sv->group_rename`) and Move left/right (`ctui_wm_mux_plan_move_group`:
   swap two neighbouring runs; kitty moves only the active tab, so the
   smaller run steps across tab by tab, the active tab refocused); `ctl
@@ -14552,11 +14559,11 @@ Then phase 12's leftovers:
   terminal zone, ctui-files in it): `e` -> a new tab with `$EDITOR` on
   the file in its folder; Enter -> the default app (a scratch
   mimeapps.list: a Terminal=true entry) in a new tab. No code change.
-- **Drive trashes** (aff9436): "Trash on NAME" places for mounts whose
+- **Drive trashes** (c57f1e7): "Trash on NAME" places for mounts whose
   .Trash-UID / .Trash/UID holds something; the trash view works on the
   trash shown (`ctui_wm_files_view_trash()`, `g_view_trash`). pty-checked
   restore from a drive trash (relative Path= resolved).
-- **Drag and drop** (ebbdc9a): ctui e9cf8f9 (**pushed**; CTUI_OSC_EVENT:
+- **Drag and drop** (86b2f35): ctui e9cf8f9 (**pushed**; CTUI_OSC_EVENT:
   an OSC from the terminal as one event, not alt+] + keys; 424/0 there,
   ctui-mus 308/0 against it) bumped here; apps/files/dnd.c speaks kitty's
   OSC 72 both ways (drops in: hover answers, t=M, the uri-list chunks ->
@@ -14565,7 +14572,7 @@ Then phase 12's leftovers:
   t=P:x=-1; later t=e:x=5 requests). tests/dnd_test (20). kitty answers
   t=q as `72;t=q:i=7` (checked). **Needs the user**: a real drag in and
   out (no pointer drags headless).
-- **Archives as folders** (a72d2ff): plugins/archive.so (libarchive:
+- **Archives as folders** (5821cbe): plugins/archive.so (libarchive:
   libcrypto, libxml2, ICU -- ~30 MB of libicudata -- only once an archive
   opens), a new plugin slot `archive` (list/extract, no host symbols:
   apps aren't -rdynamic; extraction from inside dest so libarchive's
@@ -14574,7 +14581,7 @@ Then phase 12's leftovers:
   folders, dated by their newest entry); open/preview/y/drag-out take
   copies out to ~/.cache/ctui-files/extract-PID-XXXXXX (swept when the
   pid is gone); X = extract here via the copy job. pty-checked.
-- **ctui-vms networks/pools/volumes** (10925fd): new actions (NET/POOL
+- **ctui-vms networks/pools/volumes** (2cc3b6e): new actions (NET/POOL
   DEFINE, UNDEFINE, CREATE; VOL CREATE/DELETE), XML builders (NAT or
   isolated net from a CIDR, dir pool, qcow2/raw volume), volume listing;
   tested on test:///default (in-process; its state is per connection, so
@@ -14583,22 +14590,22 @@ Then phase 12's leftovers:
   `v` = a pool's volumes (new/delete). pty round trip on
   qemu:///session: pool made, volume made/deleted, XML edited, pool
   deleted (only the user's `default` pool left).
-- **The vms widget** (61ae264): plugins/vms.so (libvirt read-only, only
+- **The vms widget** (08ed68f): plugins/vms.so (libvirt read-only, only
   in a zone showing it): one row / a row per machine + the host; click =
   ctui-vms in a tab (hub "app"). Checked in a zone on qemu:///system and
   test:///default.
-- **ctui-settings zones/screens/widget options** (ca4b802): a/d/A/D in
+- **ctui-settings zones/screens/widget options** (042d032): a/d/A/D in
   the list of zones, o = a widget's own settings (text stays text, the
   rest JSON, "Add a setting..."). pty-checked on a scratch config.
 **Phase 12's leftovers are done.** Tests 1959/0. Not installed.
-Session 64, part 2: the user couldn't drag (ea147c9). Two bugs: a press
+Session 64, part 2: the user couldn't drag (0a0a5d7). Two bugs: a press
 on the selected row opened it at once (now on the release), and the
 base64 chunks carried '=' padding kitty rejects mid-stream. Found with
 the new tools/vptr (a virtual-pointer drag) in a headless sway, then a
 nested river with a terminal-zone panel + a normal window: both
 directions copy. CTUI_FILES_DEBUG=1 logs the OSC 72 traffic. Tests
 1960/0. Needs `make install`.
-Session 64, part 3 (2f33195): ctui-files `:` Go to (zsh via the
+Session 64, part 3 (1a108f3): ctui-files `:` Go to (zsh via the
 launcher's zcomp + candidates; zsh flags ~user as "S=/", not d),
 focus feedback (one bright bar: the focused pane's; unfocused = black bg
 + focus-colour text -- the user's theme maps blue and cyan alike, black
@@ -14612,7 +14619,7 @@ egl-wayland2 fork / kitty 0.49, not this session's).
 
 Session 63 (2026-09-27, overnight, the user asleep: "open points, as
 much as you want, commit once verified"): phase 12 **step 4b**, five
-commits e625394..6d8e680. `ctui-settings` got a "Desktop" group:
+commits 633ca7b..6d8e680. `ctui-settings` got a "Desktop" group:
 *Window manager* (frames, border, gap, focused/other colours checked as
 `#rrggbb`, sweep command, Alt+Tab delay), *Services* (a toggle per
 section; turning off one with settings in it asks first, a dialog;
@@ -14634,16 +14641,16 @@ the zone's paths); `l` = the layout editor over the hub. Saves now run
 the river plugin's own `ctui_wm_rwm_rules_load()` too (it drops all of
 `"wm"` over one bad key): its input config parsing moved to
 plugins/river/inputconf.c so ctui-settings links rules.c + inputconf.c
-(+ xkbcommon) without river's protocols. jsonedit (ad2b40a): `"[N]"`
+(+ xkbcommon) without river's protocols. jsonedit (104b2a8): `"[N]"`
 path steps, `ctui_wm_jsonedit_insert()` / `_swap()`, an item's removal
 takes the comment lines right above it; so moving/removing a widget in
 the user's commented `children` keeps each doc comment with its widget
 (checked on a copy of the real config), and the rules page edits item
-by item too (4aa0989). Pages re-read the file when entered. Tests
+by item too (102bbeb). Pages re-read the file when entered. Tests
 1813/0 (settings_test 61, jsonedit_test 37). Verified by pty on copies
 of the user's config (scratch XDG_RUNTIME_DIR: no hub, nothing live
 touched): every page's edits diffed. Not installed.
-Then **step 4c** (a5f2f07): src/compositor/outman.c, a synchronous
+Then **step 4c** (d574136): src/compositor/outman.c, a synchronous
 wlr-output-management client (heads + modes, test/apply, 3 s per
 answer; sway sends the new state's `done` *before* `succeeded`, so both
 orders are waited for). Config `"outputs"` (config.c
@@ -14662,7 +14669,7 @@ x/y, rotation, VRR) -> test, apply, "Keep them?" with a 15 s countdown
 user's config has no `"outputs"`: nothing changes until they add it
 (`ctui-wm outputs` prints their two lines; then the wlr-randr in
 `~/.config/river/init` can go). Tests 1831/0 (outman_test 18).
-Then **step 4d** (15eb446): Sound, Network, Bluetooth pages, each a
+Then **step 4d** (b77b3a4): Sound, Network, Bluetooth pages, each a
 `CTUI_WM_HUBCONN` with the widgets' role (apps/settings/live.c: state ->
 rows with headings skipped by the cursor, commands built from a verb:
 enter/up/down/mute/wifi/scan/forget/power/remove); `o` = the full tool
@@ -14674,7 +14681,7 @@ actions: network "forget" (Settings.Connection.Delete), bluetooth
 read-only against a scratch supervisor (headless sway, private session
 bus, `PULSE_SERVER` pointed at the real PipeWire): real sinks, Wi-Fi,
 the paired iPhone shown. Tests 1841/0.
-Then **step 4e** (c4c1340, e1e6a23): src/xdg/ini.c (INI files edited in
+Then **step 4e** (0930838, 0597a02): src/xdg/ini.c (INI files edited in
 place); System pages Power (the "battery" service: profiles, sleep
 block, brightness), Default apps (candidates by MimeType=, written into
 mimeapps.list's [Default Applications] for all of a kind's types,
@@ -14690,19 +14697,19 @@ exports to what it starts). Checked in sandboxes (scratch
 XDG_CONFIG_HOME/HOME, GSETTINGS_BACKEND=keyfile); timedatectl only read.
 Tests 1860/0. **Nothing installed**; the user's config has no
 `"outputs"` or `"cursor"` yet.
-Then **step 6** (e964811): `memprobe compare --apps` (apps opened after
+Then **step 6** (daa431f): `memprobe compare --apps` (apps opened after
 the idle measurement: Plasma's dolphin|nautilus, systemsettings,
 virt-manager; ctui-wm's three via the hub's "app" tab command). Plasma
 1010 -> 1513 MiB PSS, ctui-wm 550 -> 574; the apps 398 vs 8.5 MiB.
 Nautilus pulled in localsearch (indexing the fresh sandbox, 109 % CPU).
 Audio was playing (visualizers animating in both ctui-wm runs).
 
-Session 62, part 2 (2026-09-27): 4a committed (91abfa6); the user's
+Session 62, part 2 (2026-09-27): 4a committed (38d70a4); the user's
 three small ones. Window titles: `ctui_wm_appshell_title()` (xterm's
 title stack: `CSI 22;2t` at the first call, `CSI 23;2t` at exit; set
 again after a program ran in the app's terminal): "~/dir — Files"
 (following the folder, "Trash — Files"), "Virtual Machines",
-"Settings". Found on the way: since 2fd4396 ctui-files didn't start
+"Settings". Found on the way: since bcb0da8 ctui-files didn't start
 outside a popup at all (its frame widget's kitty renderer made ctui's
 app init demand the kitty tier; now only set when framed). Zone
 `"padding"` (pt, a number or the sides by name): the zone process
@@ -14756,8 +14763,8 @@ an invalid layout held while idle saved; diffs one line each); a
 scratch supervisor in a headless sway got the reload over the hub
 ("1 zone(s) unchanged"). Not committed, not installed.
 
-Session 61 (2026-09-26): committed the chooser popup frame (2fd4396, WIP
-found in session 60, the user's go) and 5a (fbc0f7b). Then phase 12
+Session 61 (2026-09-26): committed the chooser popup frame (bcb0da8, WIP
+found in session 60, the user's go) and 5a (309b4ed). Then phase 12
 **step 5b**. Snapshots: `n` swaps the list for the machine's snapshots
 as a tree (details.c `ctui_wm_vms_snap_order`: roots oldest first, each
 followed by its children; a missing parent = a root, a cycle kept), the
@@ -14781,7 +14788,7 @@ scratch qcow2 domain on qemu:///session (snapshots off and running with
 memory, revert back to running, delete, edit ok / refused + edit again /
 no change, a 40 s edit: the connection dropped by keepalive and came
 back, the save went through); tests `vms_test` 85, all 1677/0.
-Committed f7bc992 after the user tried it.
+Committed a7ac697 after the user tried it.
 
 Then **5c**. Pages: the header is a tab row (Machines / Networks /
 Storage; Tab, Shift+Tab, a click; Esc back to Machines), the left widget
@@ -14836,7 +14843,7 @@ domain on qemu:///session (defined, driven, undefined); tests
 for the event loop, events, actions and a job's child). Tests 1651/0.
 Not committed, not installed.
 
-Session 59, part 4 (2026-09-26): 3c committed (761cb87, 48caaac) after
+Session 59, part 4 (2026-09-26): 3c committed (a8787b5, 55c4c43) after
 the user switched over live and confirmed it. Then 3c's rest.
 Previews: `apps/files/thumb.c` (md5, a PNG's tEXt, the freedesktop cache
 lookup: xx-large..normal, valid while Thumb::MTime = the file's mtime;
@@ -14862,7 +14869,7 @@ empties (a delete job, then tidy), paste/new/rename refused.
 `tools/files_testdir.py` also makes photo.jpg, doc.pdf, clip.mp4 when
 magick/ffmpeg exist. Tests 1592/0. Not committed, not installed.
 
-Session 59, part 3 (2026-09-26): committed 3b (a13e280); the user asked
+Session 59, part 3 (2026-09-26): committed 3b (1a29c77); the user asked
 for a test dir: `tools/files_testdir.py` -> `~/ctui-files-test` (odd
 names, links, conflicts, read-only, 2000 files, images, `--big MB`;
 `--reset` only removes a dir with its marker), in CLAUDE.md. Step 3c,
@@ -15060,7 +15067,7 @@ wanted state (none = width 0, -2 = resend after a reload). Verified
 nested with a scratch xcb client toggling its Motif hints (framed ->
 none, no border, tile regrown -> framed -> reload with a `"frame":
 false` rule: none). Tests 1422/0. docs: compositors.md, config.md.
-Committed dd945bf.
+Committed 2c92a8b.
 
 Session 55 (2026-09-26): phase 12 step 1, keyboard and pointer through
 river. `plugins/river/input.c`: `"wm"` `"keyboard"` (xkb names, compiled
@@ -15078,7 +15085,7 @@ announce virtual devices): clients get `de,us` + `caps:escape` and
 with no repeat. **Not verified**: the libinput side and `scroll_factor`
 (needs real devices: the live session after `make install` + reload).
 docs/config.md "Keyboard, mouse, touchpad". Tests 1420/0. Uncommitted,
-not installed. Committed 9670b7e; the user's config got
+not installed. Committed ff27b8b; the user's config got
 `"keyboard": {"layout": "de", "repeat_rate": 40, "repeat_delay": 250}`
 and `"pointer": {"accel_profile": "flat"}` (the user tries it later).
 Then the window menu on any window: a `window-menu` action (default
@@ -15092,7 +15099,7 @@ title bar too. Verified in a headless river with a fake hub socket
 (scratch virtual-pointer tool + wtype for Super/Alt): click -> menu at
 the click point, window still tiled; drag -200,-100 -> 1080x620 float,
 no menu; alt+f3 at the pointer / at the middle; fullscreen click.
-Committed 413a0e8; the user installed, reloaded and confirmed both.
+Committed f43aaca; the user installed, reloaded and confirmed both.
 
 Session 54 (2026-09-26): the user installed the fork's package
 (`egl-wayland2 1.0.2.r16.g37fbaa5-1`) and relogged; river and both
@@ -15102,7 +15109,7 @@ The supervisor no longer sets `__NV_DISABLE_EXPLICIT_SYNC` for its
 kitties (docs/resources.md updated; `ctui-wm-start` still forwards it
 if set). The user's `~/.zprofile` and
 `~/.config/environment.d/nvidia-egl.conf` no longer set it (the user
-removed it; explicit sync from the next login). Committed a67fdcb,
+removed it; explicit sync from the next login). Committed e281b2a,
 installed + reloaded.
 Watch: a repo egl-wayland2 release replaces the fork on `-Syu`; check it
 has PR #56 before trusting it (else put the variable back).
@@ -15154,7 +15161,7 @@ vfio-pci. Uncommitted, nothing to install (no behaviour change).
 Session 50 (2026-09-26): REVIEW.md's Low items and parser notes, all
 done but the klipper exposure (kept, as klipper) and OOM checks; details
 in REVIEW.md "Suggested order". One commit per item or area,
-580264e..9f4603e. Tests 1397/0; a headless quick bench (zones, tabs,
+ae88ccc..9f4603e. Tests 1397/0; a headless quick bench (zones, tabs,
 widgets) ran clean on the result. Behaviour a user may notice: volume
 never goes past 150% (a widget's "max" above that is capped), a config
 with a screen or zone given twice, or a name with "/" or a leading ".",
@@ -15351,8 +15358,8 @@ were happy with it). **Next session, the user's list:**
    render_display).
 
 Session 36 (2026-09-25): `src/` grouped into super/, services/, agents/,
-compositor/, launcher/, xdg/ (09ec1c6). `tools/memprobe.py compare`
-(4d65812, then --config/--label/--detail): whole desktops headless in
+compositor/, launcher/, xdg/ (badf26b). `tools/memprobe.py compare`
+(e104c22, then --config/--label/--detail): whole desktops headless in
 sandboxes; Plasma 961 MB PSS vs ctui-wm on river 599 MB, on KWin 796.
 Written up in docs/resources.md. Found: the visualizer never idles on
 the user's machine (see "Still open / parked"). **Next**: whatever the
@@ -15424,18 +15431,18 @@ Session 30 (2026-09-25): planned the lock screen with the user (see
 verified in a nested sway (KWin has no ext-session-lock, so it never
 replaces kscreenlocker there). All five steps done and verified (the
 user: preview look, PAM in the preview, the real lock in a nested sway),
-committed 42bca22; the user installed it. Then the phase-8 bench, now
-headless (`memprobe bench --headless`, 6edd168; see "Phase 8 bench,
+committed ce5ea95; the user installed it. Then the phase-8 bench, now
+headless (`memprobe bench --headless`, 8678206; see "Phase 8 bench,
 headless"): it found the lock libs in every process, so the lock screen
 became the first **plugin** (`plugins/lock.so`, vtable per the user's
-design), committed 67dc949, and its headless bench is logged (no
+design), committed 574e138, and its headless bench is logged (no
 regression). **Next**: `make install && systemctl --user reload ctui-wm`
 (installs `~/.local/lib/ctui-wm/lock.so` next to the new binary), then
 phase 8 wrap-up / what the user picks (external widget plugins are the
 idea the vtable prepares for).
 
 Session 30, end: the user installed + reloaded (the lock plugin is
-live-installed), phase 8 closed ("Phase 8: wrap-up", 904c4a8), phase 9
+live-installed), phase 8 closed ("Phase 8: wrap-up", 9dc389f), phase 9
 planned with them ("Phase 9": visualizer plugin, KDE survey round 2,
 compositor study; independent steps). Then step 2, the KDE survey
 round 2, done with the user (see "Phase 9 step 2"): trim applied live,
@@ -15449,12 +15456,12 @@ Session 29 (2026-09-25): phase 8 **step 5** (see "Phase 8: basu"):
 against a local basu build (suite + a headless sway run). Only the build
 and one lookup changed; the installed libsystemd build is unaffected.
 Session 28's install: done by the user, block back after the re-exec
-(confirmed). Committed dc1d5f3. Then the smaller swaps (see "Phase 8:
+(confirmed). Committed 74c434e. Then the smaller swaps (see "Phase 8:
 smaller swaps"): `ctui-wm-session` hands KDE's agents back and takes
 them again, failed-launch notes over DBus, `ctui-wm open` instead of
 xdg-open, brightness via ddcutil/backlight without powerdevil.
 Confirmed live by the user (launcher path, drive open), committed
-ef0dd8d. Then dragging the sliders (see "Session 29: dragging the
+6418c21. Then dragging the sliders (see "Session 29: dragging the
 sliders"), confirmed live by the user.
 
 Session 28 (2026-09-25): phase 8 **step 4** (see "Phase 8: idle, lock,
@@ -15462,7 +15469,7 @@ session startup"), done while the user was away: the sleep block survives
 restarts and re-execs (the user's ask), `"idle"`, `ctui-wm-start` +
 `ctui-wm-session.target`, portals/theming docs. Verified with a private
 bus + `tools/logind_fake.py` + a headless sway, and the block against the
-real logind and powerdevil; committed 5cc624f, **not installed**. **Next**:
+real logind and powerdevil; committed 4b3ae47, **not installed**. **Next**:
 `make install && systemctl --user reload ctui-wm` (re-exec: the block,
 which the user has on, must come back: check `busctl --user
 get-property org.kde.Solid.PowerManagement
@@ -15549,17 +15556,17 @@ Session 19 (before phase 7): **widget zones share one kitty** (see
 166 MB instead of 690. `"shared": false` opts a zone out.
 
 Session 17 (before phase 7): split `super.c` by service into
-`super_*.c` + a private `super_internal.h` (`b832128`), and vendored ctui
+`super_*.c` + a private `super_internal.h` (`029f879`), and vendored ctui
 as the git submodule `ctui/` (the Makefile builds against it). ctui
 changes are made in `../ctui`, committed and pushed there, then the
 submodule is bumped here (CLAUDE.md has the steps).
 
 State as of 2026-09-24, session 16: **phase 5 is done** (bench included). Session 7
 built the KWin bridge, `windowlist`, the `tasks` dock row and `media`
-(`b289088`, `0806151`, `1844402`), session 8 `volume` (`ea84188`),
-session 9 `weather` (`01f1c12`). Session 10 added `network` (`85a88ac`),
-`battery` (`09fa1bf`), `bluetooth` (`a9dc67d`), the sleep/lock block in
-the battery widget (`1f2990f`) and icons for the tray, window list and
+(`01d28f7`, `0806151`, `1844402`), session 8 `volume` (`fa6c797`),
+session 9 `weather` (`daee9c8`). Session 10 added `network` (`7d0f89e`),
+`battery` (`ad668a7`), `bluetooth` (`8c11b3d`), the sleep/lock block in
+the battery widget (`9c4c315`) and icons for the tray, window list and
 tasks (ctui `b2563db` + this repo), and monitor brightness in the
 battery widget; each has its "Phase 5 ..." section
 below. kdeconnect is dropped (the user never got it working). Phase 4 is
@@ -15732,7 +15739,7 @@ so more sharing between the kittys would look like this), 60 tabs
 OSD, menu) is ~0.3 MB plus ~7 MB in its host kitty while it's up, and the
 supervisor's bus work is idle between events.
 
-**End of phase 5** (session 14, `79b30e8`): no regression in anything
+**End of phase 5** (session 14, `cf42fab`): no regression in anything
 ctui-wm owns. The zone/strip processes are flat (1.2 MB for 1 widget
 zone, 0.33-0.41 MB per strip), and so is each zone added (8 zones: (551 -
 112) / 7 = 63 MB of kitty per extra zone, same as phase 4). The first kitty
@@ -17799,9 +17806,9 @@ kitty draws as on screen, runtime dir `$XDG_RUNTIME_DIR/memprobe`), logs
 `"compositor": "sway-headless"`, and `show` groups by it. Numbers are
 within noise of the on-screen KWin ones (1 zone ~120 MB either way).
 For a like-for-like phase comparison the oldest commit that runs headless
-(`9fee91b`, the first with outputs over Wayland; before it kscreen-doctor
+(`62f0d02`, the first with outputs over Wayland; before it kscreen-doctor
 was needed) was built in a throwaway worktree with the new memprobe
-copied in; both runs are in `mem.jsonl` (`6edd168`, `9fee91b-dirty`).
+copied in; both runs are in `mem.jsonl` (`8678206`, `9fee91b-dirty`).
 
 - kitty, kitten, shells, VRAM, CPU: unchanged (8 zones 150 -> 152 MB,
   60 tabs 512 -> 519 MB, 10 x 2000 scrollback 364 -> 358 MB, 400 widgets
@@ -17810,9 +17817,9 @@ copied in; both runs are in `mem.jsonl` (`6edd168`, `9fee91b-dirty`).
   -> 4.9 MB, 60 strips 25.5 -> 37.5 MB): the lock screen's libraries
   (fontconfig, freetype, xkbcommon, PAM and their deps: expat, png, z,
   bz2, brotli, audit, cap-ng) mapped into every process, ~170 kB private
-  each (smaps of a live zone). Fixed by the lock plugin (above, 67dc949,
+  each (smaps of a live zone). Fixed by the lock plugin (above, 574e138,
   logged): 8 zone processes 3.3 MB, 60 strips 26.0 MB, everything else
-  as 9fee91b (8 zones 151 MB, 60 tabs 508 MB, 10 x 2000 scrollback
+  as 62f0d02 (8 zones 151 MB, 60 tabs 508 MB, 10 x 2000 scrollback
   363 MB, 400 widgets 0.1% CPU). **Phase 8 bench: no regression.**
 
 ### Session 29: dragging the sliders

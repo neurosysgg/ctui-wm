@@ -25,7 +25,7 @@ ctui-daw the user thinks we *should* do it: a window of its own on
   (`/proc/PID/smaps_rollup`), stage 1 replaces the **widget kitty**:
   148 MB PSS, of which 129 MB is Private_Dirty. The terminal zone's
   kitty (113 MB PSS, 82 MB private) stays. In the headless bench
-  (`memprobe.py bench zones widgets --headless`, a3dea70) the shared
+  (`memprobe.py bench zones widgets --headless`, d7a2083) the shared
   kitty starts at 63 MB PSS with one zone and grows ~4 MB per zone (8
   zones: 91 MB, 19 MB of VRAM), so most of the live figure comes from
   two real screens at scale, the look and the images. A host's floor is
@@ -143,7 +143,7 @@ submodule bump here.
 
 - **z0, measured.** Done above: the device cost, the live kitties, and
   the kitty baseline `memprobe.py bench zones widgets --headless` at
-  a3dea70 (1 / 2 / 4 / 8 zones: 65.7 / 69.9 / 79.3 / 96.1 MB total PSS;
+  d7a2083 (1 / 2 / 4 / 8 zones: 65.7 / 69.9 / 79.3 / 96.1 MB total PSS;
   widgets 69-70 MB, 0.0-0.2 % CPU). The same bench on the host is
   z7's comparison.
 - **z1 (ctui), `src/wl`: several surfaces, layer shell.** Split
@@ -444,7 +444,7 @@ submodule bump here.
   default. The kitty path stays until the ctui path has run live for a
   while, then the widget kitty's code goes. The terminal zone's kitty
   code stays.
-  - **Measured (session 332, 636bacf, headless sway 2560x1440, nvidia).**
+  - **Measured (session 332, 92ae832, headless sway 2560x1440, nvidia).**
     `memprobe.py bench zones widgets --headless --renderer kitty|ctui`
     (the new `--renderer`: ctui-host its own column, its VRAM counted;
     nvidia-smi's `C+G` rows were missed until now -- river's too). Total
@@ -540,12 +540,12 @@ submodule bump here.
     zones widgets --headless --renderer ctui`, HEAD against this, VRAM:
     1 / 2 / 4 / 8 zones 16 / 21 / 31 / 52 -> 15 / 19 / 27 / 44 MB, the
     big widgets zone 59 -> 47 (kitty: 28). PSS the same both (ctui-host
-    63-64 MB -- up from z7's 50-52 at 636bacf, at HEAD as well, so
+    63-64 MB -- up from z7's 50-52 at 92ae832, at HEAD as well, so
     not this change; not chased yet). Painting straight into the
     swapchain image (dropping the painter's surface-sized buffer, 11 MB
     for that zone) is the next step down (taken in session 335, below).
   - **The PSS "regression" was the boot, not the code (session 335).**
-    636bacf (z7's own build, in a worktree) measures 58-60 MB today, the
+    92ae832 (z7's own build, in a worktree) measures 58-60 MB today, the
     same as HEAD; and kitty went up alike (1 zone 64.9 -> 74.2, 8 zones
     93.8 -> 105.0 MB total PSS). What moved is the nvidia libraries'
     clean pages: ctui-host's smaps, 62.7 MB PSS = 30 MB private dirty +
@@ -718,7 +718,7 @@ submodule bump here.
     wl / link +4,359, tests +1,754. ctui-wm: 13 commits -- apps/host
     +1,049, src/base +581, src/super +441, src/zone +209, tests +1,263,
     tools +482. The widgets themselves: +172 / -40 -- 9 one-line
-    `TIOCGWINSZ` -> `ctui_wm_winsize()` swaps (a2f14a0), the viz and the
+    `TIOCGWINSZ` -> `ctui_wm_winsize()` swaps (892a73a), the viz and the
     weather onto `ctui_cell_px()`, three popups behind
     `ctui_wm_panel_set()`, the shot popup's images through `display_px`.
     What broke on the way, each found by a shot against kitty: the
