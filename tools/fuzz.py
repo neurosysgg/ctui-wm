@@ -128,6 +128,27 @@ def git_format(name):
     return "".join(part for part in body.split('"')[1::2])
 
 
+def omni_seeds():
+    """mail's 13: a made-up providers' module, alone and in a zip (stored,
+    as Thunderbird ships it, and deflated); never Thunderbird's own ids"""
+    import io
+    import zipfile
+    mjs = (b'var kIssuers = new Map([\n  ["accounts.google.com", {\n'
+           b'    name: "accounts.google.com",\n    clientId:\n      "g-id",\n'
+           b'    clientSecret: "g-secret", // } a brace\n'
+           b'    authorizationEndpoint: `https://g.example/auth`,\n  }],\n'
+           b'  ["login.microsoftonline.com", { name: "login.microsoftonline.com",'
+           b' clientId: \'ms-id\' }],\n]);\n')
+    out = [b"\x0d" + mjs]
+    for method in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", method) as z:
+            z.writestr("chrome.manifest", b"manifest x\n")
+            z.writestr("modules/OAuth2Providers.sys.mjs", mjs)
+        out.append(b"\x0d" + buf.getvalue())
+    return out
+
+
 def seeds(name):
     j = lambda *parts: b"\0".join(
         p if isinstance(p, bytes) else p.encode() for p in parts)
@@ -372,7 +393,7 @@ def seeds(name):
                 b'\x0cfrom:"Anna Berg" is:unread -subject:x a or b '
                 b"since:2w before:2026-09-30 larger:10k has:attachment",
                 b'\x0cJ\xc3\xbcrgen or "a \\" b" to:bob on:yesterday '
-                b"smaller:2M is:forwarded"]
+                b"smaller:2M is:forwarded"] + omni_seeds()
     if name == "feed":
         feeds = [read(p) for p in
                  sorted(glob.glob(os.path.join(ROOT, "tests/data/feeds/*")))]

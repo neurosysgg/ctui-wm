@@ -5,18 +5,27 @@
 
 /* OAuth2 providers, as Thunderbird knows them (its OAuth2Providers.sys.mjs,
  * HISTORY.md session 91): a server's host names its issuer, whose refresh
- * tokens Thunderbird saved under "oauth://ISSUER" (moz/logins.h). We
- * refresh with Thunderbird's client, so its tokens work for us; we never
- * write one back. Only the providers the user has (Google, Microsoft);
- * another is a row here. */
+ * tokens Thunderbird saved under "oauth://ISSUER" (moz/logins.h). Those
+ * tokens are bound to Thunderbird's client, so we refresh with its client
+ * id (and secret), read from the installed Thunderbird's own module
+ * (omnija.h) -- never shipped here; we never write a token back. Only
+ * Google and Microsoft so far; another is a row in oauth.c. */
 typedef struct {
   const char *domain; /* the host, or what it ends in after a '.' */
   const char *issuer;
   const char *token_url;
-  const char *client_id;
-  const char *client_secret; /* NULL: none (a public client) */
   const char *imap_scope, *smtp_scope;
+  char client_id[192];    /* "": not read yet (oauth_load) */
+  char client_secret[96]; /* "": none (a public client) */
 } CTUI_WM_MAIL_OAUTH;
+
+/* the providers' client ids and secrets out of Thunderbird's
+ * OAuth2Providers.sys.mjs text (each `name: "ISSUER"` entry's `clientId` and
+ * `clientSecret`): how many providers got an id */
+int ctui_wm_mail_oauth_clients(const char *mjs);
+/* the same out of the Thunderbird a profile last ran with (its omni.ja): 0,
+ * or -1 with why in err (OAuth2 accounts then can't refresh) */
+int ctui_wm_mail_oauth_load(const char *profile, char *err, size_t err_cap);
 
 /* host's provider, or NULL */
 const CTUI_WM_MAIL_OAUTH *ctui_wm_mail_oauth_for(const char *host);

@@ -1928,6 +1928,40 @@ such a `wg0-mullvad` and network_test checks it's neither listed nor
 reachable by wg-up/down (fails on the old code). Installed, reloaded,
 confirmed live by the user: the two act independently.
 
+Session 352 (2026-11-27): **ctui-wm goes public: the plan, then p1
+(the tree).** The user's call from ctui-daw session 127 (publish ctui-wm
+rather than trim ctui-daw's references to it) became notes/publish.md:
+the recon measured (930 commits, 627 with session links, personal paths,
+the account recon, the private siblings, the vendored code), steps p0-p4,
+and the user's calls: rewrite the history, publish everything, drop the
+DAW studies duplicated in ctui-daw, put both repos up the same day. p1
+cleaned the tree:
+- The ten ctui-daw-owned notes are removed and pointed at ctui-daw's
+  copies. The remaining song names now use ctui-daw's project labels.
+  Personal paths are gone (memprobe redacts them now). The mail account
+  mix is reworded.
+- Real details were found in the tree. The home Wi-Fi SSID is now
+  `HomeWLAN`. The town in the weather and settings tests is now
+  Göttingen, coordinates too. Two btop screenshots showing both were
+  removed. A lobste.rs feed token in a fixture is now zeros.
+- Thunderbird's OAuth client ids are no longer in the source: ctui-mail
+  reads them from the install the profile last ran with
+  (compatibility.ini, then omni.ja's OAuth2Providers.sys.mjs through a
+  small zip reader, apps/mail/omnija.c). Tests and a fuzz case cover it,
+  and it was checked live.
+- The Qobuz key-extraction hints left the code comment, the usage text
+  and the notes. docs/qobuz.md states the line (purchases only, the
+  user's own keys).
+- egl-wayland2 now builds from upstream plus NVIDIA's PR #56 as a patch
+  beside the PKGBUILD. docs/third-party.md is current. compat_mus.sh
+  skips without ctui-mus. ctui-photo's icon comment no longer says
+  "after Photoshop 5's".
+- gitleaks over the tree and the history found nothing else. libFuzzer's
+  `-fork` mode turned out to crash in its own driver on today's clang
+  (PLAN.md). The private replacement lists for p3 are in
+  ~/.local/share/ctui-wm-publish/, outside the repo. Next: p2, a
+  stranger's build.
+
 Session 351 (2026-11-26): **ctui-dial live, then its open items.** The
 user asked for a one-liner to try 349's dial; adding `"dial"` to their
 config showed `ctui-wm check` segfaulting -- on any config with a
@@ -3572,7 +3606,7 @@ kHz, project C / project A / project E only above ~16 kHz, four darker at 5-12
 kHz. Above 16 kHz it's mostly **kHs Distortion's oversampling**: its
 filters a wall on the whole output (-6.6 dB at 20 kHz, -31 at 22,
 measured through vst3host), ours without; in all eight projects;
-project C's SNARE bus through one carries nearly all of our energy above
+project C' SNARE bus through one carries nearly all of our energy above
 17 kHz, its stem filtered by the plugin's response halving the excess
 there (20-22 kHz +14.4 -> +8.1 dB). Oversampling in daw.saturator is
 the user's call. project H's through Ozone 11's Dynamics on the

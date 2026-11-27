@@ -48,88 +48,14 @@ a partition manager of our own (`ctui-parts` over UDisks2: effort and
 danger; p0-p3, nothing built), `rust-bridge.md` Rust crates behind
 the plugin ABI (storytold's Craft apps: what's worth taking, the
 bridge's rules from a measured prototype; r0-r4, nothing built),
-`daw.md` a DAW of our own (`ctui-daw`, its own repo: what exists here,
-in ctui-mus and in µOS's utone/utracker, what's missing; d0-d6; session
-215: the user's calls, Ableton's groups / racks / macros, d0 built --
-`~/Projects/ctui-daw` and c-µdsp's synthesis half; d1, realtime, in
-216; d2b, the screen (ctui's KNOB, fader and key releases), and d2c,
-MIDI in through PipeWire, in 222; d2d, the synth, in 223; the keys' help, `?`, and d2e -- the sampler,
-SFZ, streaming, the drum rack, the browser -- in 224; d2f, the effects
-(EQ Eight, dynamics, delay, chorus, saturator, an FDN reverb) and
-sidechains through VST3-like buses, in 225; d2g, macros, MIDI learn
-and presets, in 226; d3's calls and d3a -- the project folder and undo --
-in 227; d3b, the Arrangement view, and d3c, the piano roll, in 228;
-d3d, audio clips -- c-µdsp's sinc resampler at import, streamed -- in
-229; d3e, `.dawproject` import -- ctui's XML reader and inflate,
-promoted from here --, in 230; d4's calls and d4a -- audio inputs,
-the PipeWire driver duplex -- in 231; d4b, audio recording -- a capture
-protocol, a writer thread, the latency measured -- in 232; d4c, MIDI
-recording -- overdub, step input -- in 233; d4d, take lanes and comping,
-in 234; d5's calls, d5a -- the Mixer, faders live -- and d5b --
-returns and sends, a drum rack's returns -- and d5c -- automation
-lanes, Ableton's automation mode, recording moves, a .dawproject's
-mixer automation -- and d5d -- export: stems in one render, WAV / FLAC,
-dither (c-µdsp), rates, normalizing -- in 235),
-`daw-pixels.md` ctui-daw's lanes as pixels (the recon against other DAWs, the order, the user's calls; steps 1-8 -- waveforms and automation 1:1, band colours, track heights, the detail view zoomed to samples, automation stretches, log scale and vertical zoom -- built in session 303),
-`daw-threads.md` ctui-daw on several cores (the plan's ops as a
-graph of tasks, the same bits; p0 -- dependencies, `dawbench --graph` on
-paper --, p1 -- every buffer its own, `daw_plan_shuffle` -- and p2 --
-the pool, export / freeze / render on threads -- built in session 264;
-p3 live on the pool, realtime workers through rtkit, the count adaptive
-with a per-project hint, in 265; p4 -- a plugin's round trip parked,
-idle threads on a bell -- in 266; p5 -- a part's notes inside one
-process, not a process each -- and u1 -- the screen's loads behind: a
-loader thread, placeholders, plugins not waited for (u1a-d, u1f) -- in 267; u1e -- texts never waited for, a save's states side by side --
-in 269; "a", playing ahead -- the tracks that can rendered a window
-ahead on a thread of their own, the transport on that side, a track
-handed over when it's played; a1-a4a built in 297, on by default;
-"o", an offline render pipelined over blocks -- a chain costing its
-slowest device, not their sum -- measured in 317, the screen's export
-moved onto a thread of its own, o0-o3 not built),
-`flp.md` FL Studio projects into ctui-daw (an .flp reader of our own:
-the corpus measured, the format and its FL 25.2+ quirk, how far each
-part goes; fl1-fl5, session 270; fl1-fl3 and fl4a -- FL's own effects --
-built in 270-271), `vst-replace.md` the third-party plugins FL projects
-use replaced by ctui-daw's own on import (the census, Kilohearts' states
-as zipped JSON in plain units; step 1 map what exists -- a Utility
-first --, step 2 triage what's missing, iZotope last; session 271;
-v1 -- the Utility -- built in 272, v2 -- the Kilohearts reader --,
-v3a -- Disperser, Limiter, Distortion -- and v3b -- the Convolver, its
-feedback baked (c-µdsp's irfb) -- in 273; mda Overdrive -- the
-saturator's root curve -- in 274; the Convolver's tone -- a tilt inside
-the feedback's loop -- v4a -- Multipass / Snap Heap as racks -- and
-v4b -- racks' own dry / wet and gain, the containers' macros -- in 275;
-the bespoke vocoder -- daw.vocoder, FL's Vocodex onto it -- in 285;
-Carve EQ -- daw.graphiceq -- and Ozone 11 Imager -- daw.imager, linear
-phase -- in 286, Ozone 11 begun: its EQs and Dynamics -- daw.mbdynamics
--- in 286, its Vintage Compressor -- daw.vintagecomp -- and its Maximizer --
-daw.maximizer, IRC IV as a fitted model -- in 287),
-`dsp-cache.md` ctui-daw's working set in the caches and AVX-512
-(outside advice checked against the plan and c-µdsp: most of it there
-already; k0-k2 measured in session 297 -- live, the cost is the core's
-CC6 flushing L2 between 256-frame cycles, ~2.5 % of a core; the stride
-and a home per task measured no gain / a loss, not taken; dawbench's
---census / --evict / --gap; k4-k5 the Zen 5 server),
+`daw.md`, `daw-pixels.md`, `daw-threads.md`, `flp.md`, `vst-replace.md`,
+`dsp-cache.md`, `daw-perf.md`, `daw-compare.md`, `render-tests.md` and
+`daw-library.md` moved to ctui-daw's own notes/ (`~/Projects/ctui-daw`;
+session 352 took the copies out here, notes/publish.md); this repo's
+PLAN.md and HISTORY.md name them as "ctui-daw's notes/X.md",
 `dsp-attributes.md` a web chat's attribute pass and C23 sweep for c-µdsp
 checked against the code (session 311: C23 clean but `gnu23` means FMA,
 `restrict` everywhere gains nothing; neither pass taken; x1-x4 after v0.1),
-`daw-perf.md` ctui-daw's quantums over the user's projects, where the time
-goes, what switched-off parts cost (session 307; k6 built, 32 frames),
-`daw-compare.md` ctui-daw against Bitwig through one outside meter (headroom;
-same plugins, our chains as a VST3, scalar / SSE2 / AVX2, Kilohearts from wine
-to a VM; session 312, the order agreed, step 1 measured; 313 Kilohearts and
-others against ours: alone, block sizes, headroom, the 8 songs, `perf stat`),
-`render-tests.md` the user's own projects rendered through ctui-daw
-against their exports (what came across, realtime %, CPU, the plan's
-threads, memory; FL's start values fixed on the way; session 288; the
-real plugins beside ours through ctui-daw's bridge under wine, stem
-against stem and a device at a time, session 291),
-`daw-library.md` ctui-daw's library -- other projects' tracks,
-racks and devices brought in, track presets, a scan ranking what recurs
-(racks hashed as Merkle trees, the values that vary per song as macros,
-pitch snapped; measured on the user's projects; l1-l5, all built in
-session 301: import from a project, track presets, the scan with runs of
-effects, macros of notes, the browser's Library place),
 `decorations.md` the river WM's window frames drawn
 in the look (nt-dark's frame, caption and buttons; steps 1-4, all
 built, session 181), `ctop.md` a btop-like resource monitor of our own
@@ -179,6 +105,9 @@ s0-s4, session 349: s1-s3 built -- `apps/dial/`, ctui-term's `--blank`
 and its panes' folders from /proc, `src/launcher/dirs.h` shared with the
 Meta launcher; docs/dial.md; 351: live, zsh completion, a 1.8 ms first
 frame, s4 -- `"on_exit": "dial"`, super+d's `dial` verb),
+`publish.md` ctui-wm going public (the vetting pass after ctui-daw's:
+the tree, a stranger's build, the history rewritten, GitHub; p0-p4,
+session 352, the calls taken, nothing done),
 `hdr.md` HDR and deeper colour (river can't switch an output to HDR,
 wlroots 0.20 can; nvidia's go / no-go in sway first; syNESthesia the
 testbed; ctui-host as the compositor after v0.1; h0-h4, session 347),

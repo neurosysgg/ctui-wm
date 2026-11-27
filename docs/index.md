@@ -53,6 +53,8 @@ can keep your config open in the tab next to it.
   or opened, and a tray watcher announcing new mail.
 - [ctui-feeds](feeds.md): RSS, Atom and JSON Feed subscriptions: folders,
   unread and starred items, the linked page fetched, OPML in and out.
+- [ctui-qobuz](qobuz.md): your Qobuz purchases fetched into a music
+  folder (purchases only, your own keys; a command line, no screen).
 - [ctui-remote](remote.md): the phone as a remote: an HTTPS server
   only your devices get into (a client certificate each), pages run as
   PHP under you.

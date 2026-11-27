@@ -4,6 +4,7 @@
 
 #include "ui/load.h"
 
+#include "oauth.h"
 #include "prefs.h"
 
 #include "base/config.h"
@@ -81,6 +82,10 @@ int ctui_wm_mail_ui_load(CTUI_WM_MAIL_UI *m, const char *profile_arg) {
               prefs.bad);
   }
   ctui_wm_prefs_free(&prefs);
+  /* OAuth2 accounts refresh with the installed Thunderbird's client ids */
+  if (ctui_wm_mail_oauth_load(m->profile, err, sizeof err) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:MAIL] - %s\n", err);
+  }
 
   const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("moz", NULL, err, sizeof err);
   if (!p || !p->moz) {

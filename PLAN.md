@@ -364,6 +364,32 @@ session (its `~/.claude/projects/<path>` holds a .jsonl). Left: saving a
 tab as a workspace, the thin integrations (ssh hosts, git repos, ...);
 ctui-daw's v0.1 beta (below) is still the bigger item.
 
+**ctui-wm goes public (decided by the user 2026-11-27, ctui-daw session
+127; a session of its own)**: ctui-daw's public docs already name ctui-wm's
+pieces -- `-w` (a ctui-host window), a ctui-term pane's link, `look` /
+`browser.places` read from ctui-wm's config.json (ctui-daw's docs/cli.md,
+docs/config.md) -- and its README credits only ctui and c-µdsp, so a
+reader would meet a desktop they can't get. The user's call: publish
+ctui-wm rather than trim those references, knowing it's a large job. Before
+any push, a pass of its own, like ctui-daw's (its notes/REVIEW.md
+"Publishing"): what's in the history and notes (personal paths, accounts,
+hosts, tokens, mail / feed / Qobuz / remote-control config, mem.jsonl,
+ctui.log, data/), the third-party code and assets vendored and their
+licences (quickjs, contrib/, the kitty fork, the apps' icons), what's
+published at all (the apps, the VM host, the remote-control server, the
+studies in notes/), a README and docs a stranger can build and run from,
+the GitHub repo and its submodules (ctui's URL as ctui-daw's .gitmodules
+has it). Then ctui-daw's README credits ctui-wm and links it where its docs
+name ctui-host / ctui-term. The plan: notes/publish.md (session 352:
+recon measured, steps p0-p4, the calls taken; p1 -- the tree -- done and
+committed, p2 next); ctui-daw's v0.1 doesn't wait on it.
+
+**tools/fuzz.py and libFuzzer's -fork** (found in session 352): on
+today's clang the fork driver crashes in itself
+(`GlobalEnv::secondsSinceProcessStartUp`, no input) and every target
+reports one empty `crash-da39a3...`. Run without `-fork` until it's fixed
+(fuzz.py: a `-jobs` mode, or one process).
+
 **Next session (handoff from 346)**: ctui-daw's v0.1 beta, aimed at the
 weekend of 14-15 Nov. Session 346 put ctui-daw onto ctui-host (`-w`, a
 ctui-term pane's link; ctui b972126) after measuring kitty's cost
@@ -904,7 +930,7 @@ start values (216) fixed; its "What it says to do next" the candidates
 the bright top octave, Patcher) -- the user's pick.
 Session 289: Kontakt's "freezes" are FL's Consolidate; FL's mute bit
 read right (0x2000): consolidated parts no longer play twice, five of
-seven renders closer. Open: project C's muted bass (ctui-daw's notes/render-tests.md),
+seven renders closer. Open: project C' muted bass (ctui-daw's notes/render-tests.md),
 the user's call.
 Session 290 (the user away): the top end (ctui-daw's notes/render-tests.md "The
 top end, looked into"): above 16 kHz mostly kHs Distortion's

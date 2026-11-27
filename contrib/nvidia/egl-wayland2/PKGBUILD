@@ -1,7 +1,9 @@
-# egl-wayland2 from the local fork (~/Projects/egl-wayland2, branch
-# "local": upstream main + NVIDIA/egl-wayland2 PR #56, the fix for the
-# wl_buffer.release leak under explicit sync; docs/resources.md "NVIDIA:
-# a leak per frame"). Arch's PKGBUILD with the source swapped.
+# egl-wayland2 with NVIDIA/egl-wayland2 PR #56 applied (the patch beside
+# this file, NVIDIA's own commit): the fix for the wl_buffer.release leak
+# under explicit sync (docs/resources.md "NVIDIA: a leak per frame").
+# Arch's PKGBUILD, built from upstream at the commit PR #56 was made on.
+# EGL_WAYLAND2_FORK=DIR builds a checkout of your own instead (its branch
+# "local", nothing applied).
 #
 #   cd contrib/nvidia/egl-wayland2 && makepkg -si
 #
@@ -12,7 +14,7 @@
 pkgname=egl-wayland2
 pkgver=1.0.2.r16.g37fbaa5
 pkgrel=1
-pkgdesc="EGLStream-based Wayland external platform (2), local fork with the explicit-sync leak fix"
+pkgdesc="EGLStream-based Wayland external platform (2), with the explicit-sync leak fix (PR #56)"
 url="https://github.com/NVIDIA/egl-wayland2"
 arch=(x86_64)
 license=(Apache-2.0)
@@ -30,8 +32,23 @@ makedepends=(
   wayland-protocols
 )
 provides=(libnvidia-egl-wayland2.so)
-source=("$pkgname::git+file://${EGL_WAYLAND2_FORK:-$HOME/Projects/egl-wayland2}#branch=local")
-b2sums=('SKIP')
+_patch=0001-wayland-fix-leaking-buffer-release-events.patch
+if [[ -n $EGL_WAYLAND2_FORK ]]; then
+  source=("$pkgname::git+file://$EGL_WAYLAND2_FORK#branch=local")
+  b2sums=('SKIP')
+else
+  source=("$pkgname::git+https://github.com/NVIDIA/egl-wayland2.git#commit=6530db705112724af9a6eb9981d6f6a4a2f37564"
+          "$_patch")
+  b2sums=('SKIP'
+          '9ae33e974c52135af53975ad7df048857ba1151810aff0a834b04d09f524b88e4895e273377e79d79b6ff63ea1955ee40705e3726a7cc431d55a07ea86fe1cd2')
+fi
+
+prepare() {
+  [[ -n $EGL_WAYLAND2_FORK ]] && return
+  # committed, so pkgver's describe counts it as the fork's build did
+  git -C $pkgname -c user.name=makepkg -c user.email=makepkg@localhost \
+    am --committer-date-is-author-date "$srcdir/$_patch"
+}
 
 pkgver() {
   cd $pkgname

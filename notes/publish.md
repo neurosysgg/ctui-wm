@@ -1,0 +1,243 @@
+# ctui-wm goes public
+
+The user's call (2026-11-27, ctui-daw session 127): publish ctui-wm rather
+than trim ctui-daw's references to it (`-w`, a ctui-term pane's link,
+`look` / `browser.places` from ctui-wm's config.json). This is the plan for
+that, modelled on ctui-daw's vetting pass (its notes/REVIEW.md
+"Publishing"), which went well. Session 352 made the plan. Nothing in it is
+done yet.
+
+## What's there (measured, session 352)
+
+- 930 commits, one author, `neurosysgg <neuro.sys@neurosys.gg>`, the same
+  address ctui and ctui-daw publish under. The first commit is 2026-09-23.
+  1302 tracked files. The pack is 10.7 MiB, `.git` 339 MiB on disk (loose
+  objects; a gc fixes that). The only blob over 1 MB ever committed is
+  HISTORY.md (1.1 MB, about 900 versions).
+- **Commit messages**: 627 of 930 carry a Claude Code session
+  link. All 930 have `Co-Authored-By`, which ctui-daw kept.
+- **Personal paths**: `~` appears in 6 tracked files
+  (HISTORY.md, PLAN.md, mem.jsonl (11), notes/files-search.md,
+  notes/flp.md, server_remote_control.md). `~/Music` appears in 16, some of
+  them as docs examples, some as the user's real library.
+- **Accounts**: HISTORY.md and PLAN.md describe the user's mail setup
+  (which providers, how many accounts). There are also Qobuz, Cider, Mullvad and Thunderbird / Zen profile
+  recon, plus the remote control's devices.
+- **Addresses**: `192.168.3.20/.21` (WiZ lights) are in config.example.json,
+  docs/config.md, tests and the fuzz seeds. `192.168.1.5` (ctui-remote's
+  listen address) is in config.example.json and the docs. They may be the
+  real LAN. Six real-looking MACs are in tests/remote_test.c and may be
+  fingerprint bytes. Everything else is example.org / .test.
+- **Keys**: tests/data/pki/*.key are test keys made by tools/certs.
+  Publishing them is fine once checked to be only that. No other key-shaped
+  strings were found in the tree. History not scanned yet.
+- **Monitor names**: `HDMI-A-1` / `DP-1` appear in 24 files. Those are the
+  user's setup, and fine to keep as examples.
+- **Submodules**: ctui, c-udsp, c-serve and phpanta are PUBLIC on GitHub;
+  quickjs-ng is upstream (MIT). The URLs in `.gitmodules` are already
+  absolute GitHub ones.
+- **Not on GitHub**: ctui-daw (no repo yet), ctui-rs (optional; plugins/pix
+  builds only with it), ctui-mus (PRIVATE; referenced in 35 files:
+  tools/compat_mus.sh, docs, comments).
+- **Licence**: MIT (LICENSE). Third-party material in the tree:
+  contrib/kitty (a patch plus a PKGBUILD for a GPL-3 project's fork),
+  contrib/nvidia/egl-wayland2 (a PKGBUILD), and small media seeds in
+  tests/data (img, meta: a few KB each, origin unchecked). docs/img has three
+  screenshots of 200-240 KB each. The icons look code-drawn
+  (`lookicons.c`, `photoicons.c`) or read from the system's theme
+  (`src/xdg/icontheme.c`); to be confirmed.
+- **ctui-daw-owned studies**: notes/daw*.md, flp.md, vst-replace.md,
+  render-tests.md, dsp-cache.md, dsp-attributes.md and self-improving.md
+  were copied into ctui-daw's notes/ and scrubbed there (song names,
+  paths). The copies here are the unscrubbed ones.
+
+## Steps
+
+### p0: the calls (the user)
+
+See "Calls" below. Nothing after this step starts without them.
+
+### p1: the tree (done in session 352, uncommitted)
+
+The private lists used here (song names to labels, mail addresses, machine
+names, feed subscriptions) are in `~/.local/share/ctui-wm-publish/`,
+outside the repo. p3's `--replace-text` and its final sweep read them.
+
+- **Paths**: `~` and `/mnt/...` are gone from
+  HISTORY.md, PLAN.md, notes/files-search.md and mem.jsonl. memprobe now
+  writes `./` and `~/` instead of the checkout's and home's paths, so new
+  log lines stay clean. "neuroSYS" is left only as the public brand (the
+  site, two lines).
+- **Addresses**: the example LAN addresses (`192.168.3.20/.21`,
+  `192.168.1.5`) aren't the user's; their LAN is a different /24, so the
+  examples stay (a LAN example reads better than 192.0.2.x). Their /24
+  appears only as "8443 opened for 192.168.2.0/24" and "no bulb answered
+  on" in HISTORY.md, which is harmless. The live address (`.42`) is not in
+  the tree.
+- **The "MACs"** in tests/remote_test.c are the test phone certificate's
+  SHA-256 fingerprint. tests/data/pki is a test CA and a "dev CA", both
+  distinct from the live remote's CA, server and phone certificates
+  (fingerprints compared).
+- **Wi-Fi**: the user's real SSID (`HomeWLAN-5G`) was in docs, a
+  comment, config.example.json and network_test. It is now
+  `HomeWLAN` / `HomeWLAN-5G`; network_test passes.
+- **Location**: the user's town was in the weather tests, settings tests
+  and a comment, with its coordinates in weather_test. It is now Göttingen
+  (still non-ASCII, still percent-encoded); weather and settings pass.
+- **Screenshots**: docs/img/btop-after-login*.png showed the town, the
+  neighbours' Wi-Fi names and the LAN address. Both are removed and
+  docs/resources.md keeps the figures as text. vmhost-console.png is a
+  QEMU console and stays. p3 drops the two from the history too.
+- **Mail accounts**: the provider mix is reworded in PLAN.md and HISTORY.md as "a few accounts, OAuth2
+  and password". None of the user's 31 profile addresses are in the tree or
+  the history. The only address present is the public commit one, in the
+  kitty patch's From line.
+- **Qobuz**: none of the real qobuz.json keys are in the tree or the
+  history (`git log -S` per value). Only the default `~/Music/Qobuz` and
+  the public redirect URL match.
+- **Songs**: the ten ctui-daw-owned notes are removed (call 3).
+  self-improving.md and dsp-attributes.md stay: self-improving.md here is
+  the whole study (1298 lines; ctui-daw took only its part), and
+  dsp-attributes.md is c-µdsp's. Their references now read "ctui-daw's
+  notes/X.md" (CLAUDE.md's list too). The remaining song names in
+  HISTORY.md, PLAN.md and kittyless.md were mapped to ctui-daw's labels
+  (project A-H as in its render-tests.md; I for one more FL project, J for
+  another). The hub's `hello` message and a weather line were checked as
+  not songs. "hello world MIDI" and "the riddim" stay, as in ctui-daw.
+  The tracks' upper-case names (SNARE, BASSES WET LAYER, ...) stay; they
+  name no song.
+- **Fixtures**: all media seeds are synthetic (ffmpeg's encoders,
+  placeholder tags; the PDFs are Ghostscript "Fixture" files). The service
+  fixtures are public examples: GitHub's octocat, Flume's public
+  SoundCloud profile and followings, big YouTube channels. The user's 114
+  feed subscriptions match only public names.
+- **Siblings** (call 5): tools/compat_mus.sh skips with a message and exit
+  0 when there's no ctui-mus checkout.
+- **Secrets**: a grep for token shapes (GitHub, OpenAI, Slack, AWS, Google
+  API, JWT, private keys) found only the test PKI. gitleaks isn't installed
+  (`sudo pacman -S gitleaks`, the user's to run); p3's sweep wants it.
+- **Licences**: docs/third-party.md now lists phpanta and the protocol
+  XMLs, and describes contrib/kitty (GPL-3 patch) and egl-wayland2
+  (Apache-2.0). The stale line saying there was no licence is gone.
+  docs/qobuz.md is new and states the line (call 2), linked from
+  docs/index.md.
+- The full suite passes (126 suites, 6672 assertions).
+
+#### Found in p1, decided and done (session 352)
+
+- **The Qobuz key hint**: dropped. account.h's network-tab line and "a
+  tool's candidates" are gone, and the usage text now says "your own
+  keys". notes/music-streaming.md, HISTORY.md and PLAN.md lost the same
+  how-to: where the web player's private key shows, and how it derives its
+  secret. What stays: the hobby tools' approach, described as the reason
+  not to take it, and the user's recorded decisions.
+- **Thunderbird's OAuth client**: no longer in the source. apps/mail/omnija.c
+  reads the profile's `compatibility.ini` (LastAppDir), maps that
+  install's omni.ja and takes `modules/OAuth2Providers.sys.mjs` out of it
+  (stored or deflated). oauth.c's `ctui_wm_mail_oauth_clients()` reads
+  each provider's `clientId` / `clientSecret`. A refresh without an id
+  says so and sends nothing. ctui-mail's load step reads the ids once,
+  with a warning when it can't. Checked live against the real install:
+  the ids' lengths match what was in the source. Covered by mail_test
+  (made-up ids, a zip built in the test both ways, a profile and an
+  install on disk) and by fuzz case mail 13 (seeds in fuzz.py: 3 minutes,
+  1.5 M runs, clean). docs/mail.md says Thunderbird must be installed.
+  The old ids are in p3's replacement list.
+- **ctui-photo's icons**: the comment now reads "our own, drawn in the
+  late-90s toolbox style".
+- **egl-wayland2**: NVIDIA's PR #56 commit is now a patch beside the
+  PKGBUILD. The PKGBUILD builds upstream at the PR's base commit plus that
+  patch (`git am`). `EGL_WAYLAND2_FORK=DIR` still builds a checkout of
+  your own. Checked with `makepkg -o` in a scratch copy: fetched, applied,
+  r16, the tree identical to the fork's. docs/resources.md and
+  third-party.md were updated.
+- **gitleaks** over the publishable tree found one real thing: a
+  lobste.rs feed token in tests/data/feeds/lobsters.rss, now zeros, and in
+  p3's list for the history. The rest are false positives: an FNV
+  constant, wg(8)'s example key, the Qobuz fake's made-up keys and the
+  test PKI. Over the history it found the same, plus the FNV constant in
+  two older files. gitleaks doesn't flag Thunderbird's old Google secret;
+  GitHub's push protection might, so p3 replaces it anyway. The user's
+  WireGuard key was checked separately: not in the tree or the history.
+- **Found on the way**: libFuzzer's `-fork` mode, which fuzz.py uses,
+  crashes in its own driver on today's toolchain. It leaves an empty
+  `crash-da39a3...` in every target (the json target too, untouched
+  here), with `fuzzer::GlobalEnv::secondsSinceProcessStartUp`. fuzz.py
+  would need to run without `-fork` (or `-jobs`) until clang fixes it.
+  This is in PLAN.md.
+
+### p2: a stranger can build and run it
+
+- README: what ctui-wm is, with a screenshot or two from a headless run
+  (not the user's desktop). It lists the dependencies (river, kitty and
+  whether the fork is needed, wlroots, nvidia notes as optional) and gives
+  `git clone --recursive`, `make`, `make install` and a first config.
+  It says what's beta, what's a study, and what needs which accounts.
+- A clean-room check: a fresh clone into a scratch dir, `--recursive` from
+  the GitHub URLs, built in a fresh Arch container or rootless root (as
+  `make musl-check` does for Alpine). Then `make test`, and
+  `ctui-wm check -c config.example.json`. Every missing package becomes a
+  README line.
+- CLAUDE.md stays; it's how the repo is worked on, and ctui-daw ships its
+  own. Its session-specific bits (the user's live shell, HDMI-A-1) are
+  reworded as "if it's your live shell".
+- `make check` and `make musl-check` pass. `tools/fuzz.py all --replay`
+  runs.
+
+### p3: the history (per call 1)
+
+- With a rewrite: `git filter-repo` with a message callback (session links
+  out, Co-Authored-By kept), `--replace-text` from p1's lists in
+  `~/.local/share/ctui-wm-publish/` (applied to every version of every
+  blob: the song labels as songs_map.py has them, the SSID, the town and
+  its coordinates, the paths, the mail provider lines,
+  replace-extra.txt's lobste.rs token and Thunderbird ids, the Qobuz
+  how-to lines), and `--path` drops for the ten DAW notes and the two btop
+  screenshots. Hashes in HISTORY.md and commit messages that name our own
+  commits are remapped from filter-repo's `commit-map` (135 lines look
+  hash-ish).
+- Then a sweep over every added line of the new history (`git log -p
+  --all`) with p1's greps and the secrets scanner. Nothing must match.
+- The private original is kept: a bundle (`git bundle create`) in a
+  durable place outside the repo, before anything is rewritten.
+
+### p4: GitHub
+
+- Create `neurosysgg/ctui-wm` (public, per call 5), add `origin`, push
+  `main`. Description, topics, no tags (memory: milestones live in docs
+  only).
+- From GitHub: a `--recursive` clone builds (p2's check, now against the
+  real URLs).
+- Then in ctui-daw: README credits ctui-wm, and docs/cli.md and
+  docs/config.md link it where they name ctui-host / ctui-term /
+  config.json.
+
+## Calls (the user's)
+
+Taken in session 352:
+
+1. **History: rewrite and scrub** (filter-repo, as ctui-daw did). The
+   private original is kept as a bundle first.
+2. **Publish everything**: all 16 apps, the VM host tools, ctui-remote and
+   the studies. The Qobuz client stays as it is, and its README states the
+   line (purchases only, keys supplied by the user).
+3. **The DAW studies are removed here**, in the rewrite too, and point to
+   ctui-daw's scrubbed copies.
+4. **ctui-wm and ctui-daw go up the same day**, after both passes, so no
+   link between them is dead.
+
+Still open, with a default unless the user says otherwise:
+
+5. **Private siblings** (ctui-mus, ctui-rs, µOS, storytold, lightcraft,
+   syNESthesia): they stay as names. tools/compat_mus.sh skips cleanly
+   without ../ctui-mus, and ctui-rs stays optional.
+6. **PLAN.md / HISTORY.md / notes stay public**, scrubbed, as ctui-daw's
+   are.
+
+## Effort
+
+p1 is the bulk: about a session, mostly HISTORY.md (about 14 000 lines)
+and the notes. p2 is half a session, more if the clean-room build finds
+missing packages. p3 is short to run but has to be checked. p4 is an hour.
+Call it two to three sessions, as a pass of its own and not mixed with
+feature work.

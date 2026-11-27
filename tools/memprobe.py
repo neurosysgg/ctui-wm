@@ -787,7 +787,9 @@ class Desk:
         ps, vram, seen, out = self.procs(), vram_by_pid(), set(), []
         for pid, p in ps.items():
             m = smaps(pid)
-            cmd = ' '.join(p['cmd']).replace(self.home, '<sandbox>').replace(self.run, '<run>')
+            # the log is committed (mem.jsonl): no checkout's or user's path
+            cmd = (' '.join(p['cmd']).replace(self.home, '<sandbox>').replace(self.run, '<run>')
+                   .replace(ROOT + '/', './').replace(os.path.expanduser('~') + '/', '~/'))
             m.update(pid=pid, comm=p['comm'], cmd=cmd[:600],
                      cpu=100 * (p['cpu'] - before.get(pid, p['cpu'])) / window,
                      vram=vram.get(pid, 0) + drm_kib(pid, seen))

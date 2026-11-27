@@ -4,8 +4,13 @@
 borrows Thunderbird's accounts: it reads Thunderbird's profile
 (`~/.thunderbird`, read-only) for the accounts, and Thunderbird's saved
 passwords and OAuth2 tokens for signing in. Thunderbird stays the place
-you sign in (and sign in again, when a provider asks). Reading and
-writing mail are there:
+you sign in (and sign in again, when a provider asks). Those OAuth2
+tokens only work with Thunderbird's own client id, so ctui-mail reads
+that id from the Thunderbird installed on this machine: the one the
+profile last ran with (its `compatibility.ini`, then that install's
+`omni.ja`). None is shipped here, so Gmail and Outlook accounts need
+Thunderbird installed, not only its profile. Reading and writing mail
+are there:
 
 ```sh
 ctui-mail            # read mail (below)

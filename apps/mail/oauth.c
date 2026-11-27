@@ -3,6 +3,8 @@
 
 #include "oauth.h"
 
+#include "omnija.h"
+
 #include "net.h" /* plugins/net's */
 
 #include "json/json.h"
@@ -13,27 +15,164 @@
 #include <strings.h>
 
 #define GOOGLE                                                                 \
-  "accounts.google.com", "https://www.googleapis.com/oauth2/v3/token",         \
-      "THUNDERBIRDS-OAUTH-ID.apps.googleusercontent."  \
-      "com",                                                                   \
-      "THUNDERBIRDS-OAUTH-ID", "https://mail.google.com/",                  \
-      "https://mail.google.com/"
+  .issuer = "accounts.google.com",                                             \
+  .token_url = "https://www.googleapis.com/oauth2/v3/token",                   \
+  .imap_scope = "https://mail.google.com/",                                    \
+  .smtp_scope = "https://mail.google.com/"
 #define MICROSOFT                                                              \
-  "login.microsoftonline.com",                                                 \
-      "https://login.microsoftonline.com/common/oauth2/v2.0/token",            \
-      "THUNDERBIRDS-OAUTH-ID", NULL,                            \
-      "https://outlook.office.com/IMAP.AccessAsUser.All",                      \
-      "https://outlook.office.com/SMTP.Send"
+  .issuer = "login.microsoftonline.com",                                       \
+  .token_url = "https://login.microsoftonline.com/common/oauth2/v2.0/token",   \
+  .imap_scope = "https://outlook.office.com/IMAP.AccessAsUser.All",            \
+  .smtp_scope = "https://outlook.office.com/SMTP.Send"
 
-static const CTUI_WM_MAIL_OAUTH PROVIDERS[] = {
-    {"gmail.com", GOOGLE},        {"googlemail.com", GOOGLE},
-    {"office365.com", MICROSOFT}, {"outlook.com", MICROSOFT},
-    {"hotmail.com", MICROSOFT},
+static CTUI_WM_MAIL_OAUTH PROVIDERS[] = {
+    {.domain = "gmail.com", GOOGLE},
+    {.domain = "googlemail.com", GOOGLE},
+    {.domain = "office365.com", MICROSOFT},
+    {.domain = "outlook.com", MICROSOFT},
+    {.domain = "hotmail.com", MICROSOFT},
 };
+
+#define NPROV (sizeof PROVIDERS / sizeof *PROVIDERS)
+
+/* p past blanks and comments (JavaScript's) */
+static const char *js_skip(const char *p) {
+  for (;;) {
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') {
+      p++;
+    }
+    if (p[0] == '/' && p[1] == '/') {
+      p += strcspn(p, "\n");
+    } else if (p[0] == '/' && p[1] == '*') {
+      const char *e = strstr(p + 2, "*/");
+      p = e ? e + 2 : p + strlen(p);
+    } else {
+      return p;
+    }
+  }
+}
+
+/* the string literal at p ("..." or '...', no escapes: an id has none) into
+ * out: past it, or NULL */
+static const char *js_str(const char *p, char *out, size_t cap) {
+  char q = *p;
+  if (q != '"' && q != '\'') {
+    return NULL;
+  }
+  size_t n = strcspn(p + 1, q == '"' ? "\"\\\n" : "'\\\n");
+  if (p[1 + n] != q || n >= cap) {
+    return NULL;
+  }
+  memcpy(out, p + 1, n);
+  out[n] = '\0';
+  return p + 2 + n;
+}
+
+/* key's string value inside the object [p, end): into out, 1, or 0 */
+static int js_field(const char *p, const char *end, const char *key, char *out,
+                    size_t cap) {
+  size_t kl = strlen(key);
+  for (const char *k = p; (k = strstr(k, key)) && k < end; k += kl) {
+    if (k > p &&
+        (k[-1] == '_' || ((k[-1] | 32) >= 'a' && (k[-1] | 32) <= 'z'))) {
+      continue;
+    }
+    const char *v = js_skip(k + kl);
+    if (*v != ':') {
+      continue;
+    }
+    v = js_skip(v + 1);
+    const char *after = js_str(v, out, cap);
+    if (after && after <= end) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* the end of the object `name: ...` sits in: its closing brace, or the
+ * text's end (strings and comments skipped) */
+static const char *js_object_end(const char *p) {
+  int depth = 0;
+  while (*p) {
+    const char *s = js_skip(p);
+    if (s != p) {
+      p = s;
+      continue;
+    }
+    if (*p == '"' || *p == '\'' || *p == '`') {
+      char q = *p++;
+      while (*p && *p != q) {
+        p += *p == '\\' && p[1] ? 2 : 1;
+      }
+      p += *p ? 1 : 0;
+      continue;
+    }
+    if (*p == '{' || *p == '[') {
+      depth++;
+    } else if (*p == '}' || *p == ']') {
+      if (--depth < 0) {
+        return p;
+      }
+    }
+    p++;
+  }
+  return p;
+}
+
+int ctui_wm_mail_oauth_clients(const char *mjs) {
+  int got = 0;
+  for (size_t i = 0; i < NPROV; i++) {
+    CTUI_WM_MAIL_OAUTH *o = &PROVIDERS[i];
+    o->client_id[0] = o->client_secret[0] = '\0';
+    for (const char *k = mjs; (k = strstr(k, "name")); k += 4) {
+      const char *v = js_skip(k + 4);
+      char issuer[128];
+      if (*v != ':' || !(v = js_str(js_skip(v + 1), issuer, sizeof issuer)) ||
+          strcmp(issuer, o->issuer) != 0) {
+        continue;
+      }
+      const char *end = js_object_end(v);
+      if (js_field(v, end, "clientId", o->client_id, sizeof o->client_id) &&
+          o->client_id[0]) {
+        js_field(v, end, "clientSecret", o->client_secret,
+                 sizeof o->client_secret);
+        got++;
+      } else {
+        o->client_id[0] = '\0';
+      }
+      break;
+    }
+  }
+  return got;
+}
+
+int ctui_wm_mail_oauth_load(const char *profile, char *err, size_t err_cap) {
+  char dir[4096];
+  if (ctui_wm_mail_tb_appdir(profile, dir, sizeof dir) != 0) {
+    snprintf(err, err_cap,
+             "%s/compatibility.ini: no Thunderbird install named (run "
+             "Thunderbird once)",
+             profile);
+    return -1;
+  }
+  char *mjs = ctui_wm_mail_omni_member(dir, "modules/OAuth2Providers.sys.mjs",
+                                       err, err_cap);
+  if (!mjs) {
+    return -1;
+  }
+  int got = ctui_wm_mail_oauth_clients(mjs);
+  free(mjs);
+  if (got == 0) {
+    snprintf(err, err_cap, "%s/omni.ja: no OAuth2 client ids found", dir);
+    return -1;
+  }
+  return 0;
+}
 
 const CTUI_WM_MAIL_OAUTH *ctui_wm_mail_oauth_for(const char *host) {
   size_t hl = strlen(host);
-  for (size_t i = 0; i < sizeof PROVIDERS / sizeof *PROVIDERS; i++) {
+  for (size_t i = 0; i < NPROV; i++) {
     const char *d = PROVIDERS[i].domain;
     size_t dl = strlen(d);
     if (hl == dl ? !strcasecmp(host, d)
@@ -76,7 +215,7 @@ char *ctui_wm_mail_oauth_form(const CTUI_WM_MAIL_OAUTH *o, const char *refresh,
   CTUI_BUF b = {0};
   form_add(&b, "grant_type", "refresh_token");
   form_add(&b, "client_id", o->client_id);
-  if (o->client_secret) {
+  if (o->client_secret[0]) {
     form_add(&b, "client_secret", o->client_secret);
   }
   form_add(&b, "refresh_token", refresh);
@@ -130,6 +269,11 @@ int ctui_wm_mail_oauth_refresh(const CTUI_WM_MAIL_OAUTH *o, const char *refresh,
                                int *expires_s, int *rotated, char *err,
                                size_t err_cap) {
   *access = NULL;
+  if (!o->client_id[0]) {
+    snprintf(err, err_cap, "%s: no client id (Thunderbird's omni.ja not read)",
+             o->issuer);
+    return -1;
+  }
   char *form = ctui_wm_mail_oauth_form(o, refresh, scope);
   if (!form) {
     snprintf(err, err_cap, "out of memory");

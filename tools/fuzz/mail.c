@@ -14,6 +14,8 @@
  * compose takes as typed: an address list, then a whole mail built from
  * NUL-separated To, Cc, subject, body (and replies quoted from it),
  * 12 = the search line (query.c: what's typed as SEARCH criteria),
+ * 13 = Thunderbird's omni.ja (a zip: its providers' module read out) and
+ * that module's text (the OAuth2 client ids, oauth.h),
  * anything else = base64. */
 #include "fuzz.h"
 
@@ -27,6 +29,7 @@
 #include "mail/mime.h"
 #include "mail/msg.h"
 #include "mail/oauth.h"
+#include "mail/omnija.h"
 #include "mail/parts.h"
 #include "mail/prefs.h"
 #include "mail/query.h"
@@ -132,6 +135,21 @@ static void token(const uint8_t *data, size_t size) {
   } else {
     FUZZ_CHECK(err[0] && !access, "refused without why, or with a token");
   }
+  free(text);
+}
+
+static void omni(const uint8_t *data, size_t size) {
+  size_t got;
+  char *t = ctui_wm_mail_zip_member(
+      data, size, "modules/OAuth2Providers.sys.mjs", 1 << 20, &got);
+  FUZZ_CHECK(!t || (got <= 1 << 20 && t[got] == '\0'),
+             "member: bounded, ended");
+  char *text = t ? t : fuzz_str(data, size);
+  ctui_wm_mail_oauth_clients(text);
+  const CTUI_WM_MAIL_OAUTH *o = ctui_wm_mail_oauth_for("imap.gmail.com");
+  FUZZ_CHECK(strlen(o->client_id) < sizeof o->client_id &&
+                 strlen(o->client_secret) < sizeof o->client_secret,
+             "ids within their arrays");
   free(text);
 }
 
@@ -452,6 +470,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     break;
   case 12:
     query(data + 1, size - 1);
+    break;
+  case 13:
+    omni(data + 1, size - 1);
     break;
   default:
     b64(data + 1, size - 1);

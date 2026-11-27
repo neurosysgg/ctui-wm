@@ -16,7 +16,13 @@ set -eu
 # (TERM_PROGRAM) and kitty (KITTY_WINDOW_ID) for kitty's graphics
 unset TERM_PROGRAM KITTY_WINDOW_ID CTUI_TERM_LINK
 here=$(cd "$(dirname "$0")/.." && pwd)
-mus=$(realpath "${1:-$HOME/Projects/ctui-mus}")
+mus=${1:-$HOME/Projects/ctui-mus}
+# ctui-mus is a sibling app, not public: without its checkout there's nothing to check
+if ! git -C "$mus" rev-parse --git-dir >/dev/null 2>&1; then
+	echo "compat_mus: no ctui-mus checkout at $mus: skipped"
+	exit 0
+fi
+mus=$(realpath "$mus")
 ctui=$(realpath "${2:-$here/../ctui}")
 sb=$(mktemp -d /tmp/ctui-mus-compat.XXXXXX)
 trap 'rm -rf "$sb"' EXIT

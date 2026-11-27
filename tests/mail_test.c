@@ -19,6 +19,7 @@
 #include "mail/imapc.h"
 #include "mail/mime.h"
 #include "mail/oauth.h"
+#include "mail/omnija.h"
 #include "mail/prefs.h"
 #include "mail/vault.h"
 #include "mail/watch.h"
@@ -236,7 +237,7 @@ static void test_accounts(void) {
 static void test_oauth(void) {
   const CTUI_WM_MAIL_OAUTH *o = ctui_wm_mail_oauth_for("outlook.office365.com");
   CTUI_TEST_ASSERT(o && !strcmp(o->issuer, "login.microsoftonline.com") &&
-                       !o->client_secret,
+                       !o->client_secret[0],
                    "Outlook's IMAP host: Microsoft, a public client");
   CTUI_TEST_ASSERT(
       ctui_wm_mail_oauth_for("smtp-mail.outlook.com") == o ||
@@ -991,13 +992,144 @@ static pid_t token_server(const char *want, const char *reply, int *port) {
   _exit(strstr(body, want) ? 0 : 1);
 }
 
+/* made up, shaped like Thunderbird's OAuth2Providers.sys.mjs (its ids are
+ * never in this repo: oauth.h) */
+static const char MJS[] =
+    "/**\n * @property {string} [clientSecret] - \"Secret\" { not here\n */\n"
+    "var kHostnames = new Map([\n"
+    "  [\"imap.gmail.com\", { issuer: \"accounts.google.com\" }],\n"
+    "]);\n"
+    "var kIssuers = new Map([\n"
+    "  [\n    \"accounts.google.com\",\n    {\n"
+    "      name: \"accounts.google.com\",\n      builtIn: true,\n"
+    "      clientId:\n        \"g-id.apps.example\",\n"
+    "      clientSecret: \"g-secret\", // a comment } with a brace\n"
+    "      authorizationEndpoint: `https://g.example/auth`,\n"
+    "    },\n  ],\n"
+    "  [\n    \"o2.mail.ru\",\n    { name: \"o2.mail.ru\", clientId: \"x\", "
+    "clientSecret: \"y\" },\n  ],\n"
+    "  [\n    \"login.microsoftonline.com\",\n    {\n"
+    "      name: \"login.microsoftonline.com\",\n"
+    "      clientId: \"ms-id\", // Application (client) ID\n"
+    "      tokenEndpoint: `https://login.example/token`,\n    },\n  ],\n"
+    "]);\n";
+
+/* a zip of one member, deflated (ctui's zlib compressor, its frame
+ * cut) or stored: a new buffer, its length into *len */
+static unsigned char *one_member_zip(const char *name, const char *text,
+                                     int deflated, size_t *len) {
+  size_t tl = strlen(text), nl = strlen(name), zl = 0;
+  unsigned char *z =
+      deflated ? ctui_deflate_compress((const unsigned char *)text, tl, &zl)
+               : NULL;
+  const unsigned char *data = deflated ? z + 2 : (const unsigned char *)text;
+  size_t dl = deflated ? zl - 6 : tl;
+  unsigned char *out = calloc(1, 30 + nl + dl + 46 + nl + 22);
+  unsigned char *p = out;
+#define W16(v)                                                                 \
+  (p[0] = (unsigned char)(v), p[1] = (unsigned char)((v) >> 8), p += 2)
+#define W32(v) (W16((v) & 0xffff), W16((unsigned)(v) >> 16))
+  W32(0x04034b50), W16(20), W16(0), W16(deflated ? 8 : 0), W32(0), W32(0),
+      W32(dl), W32(tl), W16(nl), W16(0);
+  memcpy(p, name, nl), p += nl;
+  memcpy(p, data, dl), p += dl;
+  size_t cd = (size_t)(p - out);
+  W32(0x02014b50), W16(20), W16(20), W16(0), W16(deflated ? 8 : 0), W32(0),
+      W32(0), W32(dl), W32(tl), W16(nl), W16(0), W16(0), W16(0), W16(0), W32(0),
+      W32(0);
+  memcpy(p, name, nl), p += nl;
+  size_t cds = (size_t)(p - out) - cd;
+  W32(0x06054b50), W16(0), W16(0), W16(1), W16(1), W32(cds), W32(cd), W16(0);
+#undef W32
+#undef W16
+  free(z);
+  *len = (size_t)(p - out);
+  return out;
+}
+
+static void test_oauth_clients(void) {
+  const CTUI_WM_MAIL_OAUTH *g = ctui_wm_mail_oauth_for("imap.gmail.com");
+  const CTUI_WM_MAIL_OAUTH *ms =
+      ctui_wm_mail_oauth_for("outlook.office365.com");
+  CTUI_TEST_ASSERT(ctui_wm_mail_oauth_clients(MJS) >= 2 &&
+                       !strcmp(g->client_id, "g-id.apps.example") &&
+                       !strcmp(g->client_secret, "g-secret") &&
+                       !strcmp(ms->client_id, "ms-id") && !ms->client_secret[0],
+                   "the module's ids: Google's id and secret (across a line, "
+                   "past a comment's brace), Microsoft's id, no secret");
+  CTUI_TEST_ASSERT(ctui_wm_mail_oauth_clients("var x = { name: \"other\" };") ==
+                           0 &&
+                       !g->client_id[0] && !ms->client_id[0],
+                   "a module without them: every id cleared");
+  char *form = ctui_wm_mail_oauth_form(ms, "r", "");
+  char *access = NULL, err[256] = "";
+  int exp, rot;
+  CTUI_TEST_ASSERT(ctui_wm_mail_oauth_refresh(ms, "r", "s", 100, &access, &exp,
+                                              &rot, err, sizeof err) == -1 &&
+                       strstr(err, "no client id"),
+                   "no id read: refreshing says so, nothing sent (%s)", err);
+  free(form);
+
+  /* omni.ja: a zip, the module stored (as Thunderbird ships it) or deflated */
+  for (int d = 0; d < 2; d++) {
+    size_t zl, got;
+    unsigned char *z =
+        one_member_zip("modules/OAuth2Providers.sys.mjs", MJS, d, &zl);
+    char *t = ctui_wm_mail_zip_member(z, zl, "modules/OAuth2Providers.sys.mjs",
+                                      1 << 20, &got);
+    CTUI_TEST_ASSERT(t && got == strlen(MJS) && !strcmp(t, MJS),
+                     "zip member read back (%s)", d ? "deflated" : "stored");
+    free(t);
+    CTUI_TEST_ASSERT(
+        !ctui_wm_mail_zip_member(z, zl, "modules/other", 1 << 20, &got) &&
+            !ctui_wm_mail_zip_member(z, zl,
+                                     "modules/OAuth2Providers."
+                                     "sys.mjs",
+                                     16, &got) &&
+            !ctui_wm_mail_zip_member(z, zl - 1,
+                                     "modules/OAuth2Providers."
+                                     "sys.mjs",
+                                     1 << 20, &got),
+        "missing, too big, cut short: NULL (%d)", d);
+    if (d == 0) {
+      char dir[128], path[200], prof[128];
+      snprintf(dir, sizeof dir, "%s/tbapp", g_root);
+      snprintf(prof, sizeof prof, "%s/tbprof", g_root);
+      mkdir(dir, 0700);
+      mkdir(prof, 0700);
+      snprintf(path, sizeof path, "%s/omni.ja", dir);
+      FILE *f = fopen(path, "wb");
+      CTUI_TEST_ASSERT(f && fwrite(z, 1, zl, f) == zl, "omni.ja written");
+      if (f) {
+        fclose(f);
+      }
+      snprintf(path, sizeof path, "%s/compatibility.ini", prof);
+      f = fopen(path, "w");
+      CTUI_TEST_ASSERT(f != NULL, "compatibility.ini written");
+      if (f) {
+        fprintf(f, "[Compatibility]\nLastVersion=1.0\nLastAppDir=%s\n", dir);
+        fclose(f);
+      }
+      CTUI_TEST_ASSERT(ctui_wm_mail_oauth_load(prof, err, sizeof err) == 0 &&
+                           !strcmp(ms->client_id, "ms-id"),
+                       "a profile's install: its omni.ja's ids (%s)", err);
+      snprintf(path, sizeof path, "%s/gone", g_root);
+      CTUI_TEST_ASSERT(ctui_wm_mail_oauth_load(path, err, sizeof err) == -1 &&
+                           strstr(err, "compatibility.ini"),
+                       "no compatibility.ini: says so");
+    }
+    free(z);
+  }
+}
+
 static void test_oauth_refresh(void) {
   const CTUI_WM_MAIL_OAUTH *ms =
       ctui_wm_mail_oauth_for("outlook.office365.com");
+  ctui_wm_mail_oauth_clients(MJS);
   char *form = ctui_wm_mail_oauth_form(ms, "r+/=1", "a b");
   CTUI_TEST_ASSERT(form &&
                        !strcmp(form, "grant_type=refresh_token&client_id="
-                                     "THUNDERBIRDS-OAUTH-ID&"
+                                     "ms-id&"
                                      "refresh_token=r%2B%2F%3D1&scope=a%20b"),
                    "the refresh request, form-encoded; no secret for a "
                    "public client");
@@ -1093,6 +1225,7 @@ int main(void) {
   test_header_text();
   test_imapc_mailbox();
   test_watch();
+  test_oauth_clients();
   test_oauth_refresh();
   char cmd[128];
   snprintf(cmd, sizeof cmd, "rm -rf %s", g_root);

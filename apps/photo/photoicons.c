@@ -1,8 +1,8 @@
 /* ctui-photo's toolbox icons (photoicons.h): 16 x 16, each pixel a role of
  * the look (ctui's paint.h masks: '.' clear, t text -- the outlines, black
  * in 95, light in a dark look -- s shadow, h highlight, l light, a accent,
- * w warm), so they take the user's look like every drawn control. Drawn
- * after Photoshop 5's. */
+ * w warm), so they take the user's look like every drawn control. Our own,
+ * drawn in the late-90s toolbox style. */
 
 #include "photoicons.h"
 

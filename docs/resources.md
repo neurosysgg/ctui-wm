@@ -50,7 +50,7 @@ after a reboot, btop open in the main zone): **2.10 GiB used of 31.2 GiB**
 After the trim below and NVIDIA-only EGL (2026-09-26, a fresh boot,
 49 s up, a screenshot tool's overlay still open): **1.83 GiB**, about 1.7 GiB
 without the overlay. Nothing on the machine maps Mesa any more. The two
-shots were taken at different uptimes (the first after 17 min, with more
+readings were taken at different uptimes (the first after 17 min, with more
 caches filled in), so the gap is only roughly what the changes saved.
 
 Where the 2.1 GiB goes. PSS was measured a few minutes later, with the
@@ -456,8 +456,8 @@ way, main + #56 keeps the heap flat (11 MB after 4 minutes at 60 frames
 a second), where both the packaged 1.0.2 and plain main go 11 -> 14 MB.
 
 Until a release has it, `contrib/nvidia/egl-wayland2/PKGBUILD` builds
-Arch's package from a local fork (`~/Projects/egl-wayland2`, branch
-`local` = upstream main + #56; `EGL_WAYLAND2_FORK=` points elsewhere):
+Arch's package from upstream main with #56 applied (the patch beside it;
+`EGL_WAYLAND2_FORK=DIR` builds a checkout of your own instead):
 `makepkg -si` in that directory. It replaces the repo's egl-wayland2
 until a newer release comes in with `pacman -Syu`. To test a build
 without installing it, point
