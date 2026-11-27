@@ -259,14 +259,17 @@ outside the repo. p3's `--replace-text` and its final sweep read them.
 
 ### p4: GitHub
 
-- Create `neurosysgg/ctui-wm` (public, per call 5), add `origin`, push
-  `main`. Description, topics, no tags (memory: milestones live in docs
-  only).
-- From GitHub: a `--recursive` clone builds (p2's check, now against the
-  real URLs).
-- Then in ctui-daw: README credits ctui-wm, and docs/cli.md and
-  docs/config.md link it where they name ctui-host / ctui-term /
-  config.json.
+- **Done (session 352, the user's call: private first, for their own
+  look):** `neurosysgg/ctui-wm` and `neurosysgg/ctui-daw` were created
+  private with `gh` and `main` was pushed to each (origin = https, gh
+  as the credential helper, like ctui's). A `--recursive` clone of each
+  from GitHub resolves every submodule. ctui-daw's three pinned commits
+  are on GitHub too.
+- **Left:** the user's look, then flipping both to public on the same
+  day (`gh repo edit --visibility public --accept-visibility-change-consequences`,
+  their call). Then ctui-daw's README credits ctui-wm, and its
+  docs/cli.md and docs/config.md link it where they name ctui-host,
+  ctui-term and config.json. Description and topics on both. No tags.
 
 ## Calls (the user's)
 

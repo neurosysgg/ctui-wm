@@ -383,8 +383,9 @@ has it). Then ctui-daw's README credits ctui-wm and links it where its docs
 name ctui-host / ctui-term. The plan: notes/publish.md (session 352:
 recon measured, steps p0-p4, the calls taken; p1 -- the tree -- and p2 --
 a stranger's build: README, tools/cleanroom, the screenshot -- done
-and committed, p3 -- the history rewritten and swept -- done, p4 --
-GitHub, the same day as ctui-daw -- next); ctui-daw's v0.1 doesn't wait on it.
+and committed, p3 -- the history rewritten and swept -- done; p4: both repos on
+GitHub, private, for the user's look; then public the same day, and
+ctui-daw's links to ctui-wm); ctui-daw's v0.1 doesn't wait on it.
 
 **tools/fuzz.py and libFuzzer's -fork** (found in session 352): on
 today's clang the fork driver crashes in itself

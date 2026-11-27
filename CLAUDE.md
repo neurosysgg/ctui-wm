@@ -168,8 +168,9 @@ Differences specific to this repo:
   against the checkout first: `rm -rf build/systemd-O2`, then `make
   CTUI_DIR=../ctui` -- the objects share paths and the dependency files
   name the submodule's headers, so after a plain build it silently
-  reuses the old ctui (session 219). ctui-wm itself is a
-  local-only repo for now; a fresh clone needs
+  reuses the old ctui (session 219). ctui-wm itself is on GitHub as
+  `neurosysgg/ctui-wm` (private until the user makes it public; only
+  `main` is pushed); a fresh clone needs `git clone --recursive` or
   `git submodule update --init`.
 - c-µdsp (the viz plugin's DSP) is vendored the same way as `c-udsp/`
   (its GitHub name): change it in `../c-µdsp` with its tests (its own
