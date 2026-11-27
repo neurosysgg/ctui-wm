@@ -614,7 +614,9 @@ Mullvad (its daemon and the tunnel it keeps) and WireGuard tunnels of
 your own (NetworkManager's, imported from wg-quick `.conf`s), see
 [services](services.md#vpn). Needs `"vpn": {}`. The two are independent:
 a WireGuard tunnel goes up and down with Mullvad's daemon off, or
-without Mullvad. Mullvad's off and disconnected are two states: **off**
+without Mullvad. NetworkManager's own wrapper of Mullvad's device
+(`wg0-mullvad`, flagged external) isn't one of your tunnels and isn't
+listed. Mullvad's off and disconnected are two states: **off**
 is the daemon stopped, **disconnected** the daemon running with the
 tunnel down; the widget never shows one for the other.
 

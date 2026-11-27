@@ -514,7 +514,8 @@ typedef enum {
   KIND_DEVICE,
   KIND_WIRELESS,
   KIND_AP,
-  KIND_ACTIVE
+  KIND_ACTIVE,
+  KIND_SAVED
 } KIND;
 
 static int read_prop(CTUI_WM_NETWORK *n, KIND kind, void *obj, const char *key,
@@ -600,6 +601,10 @@ static int read_prop(CTUI_WM_NETWORK *n, KIND kind, void *obj, const char *key,
     }
     if (strcmp(key, "State") == 0) {
       return read_uint(msg, type, &a->state);
+    }
+  } else if (kind == KIND_SAVED) {
+    if (strcmp(key, "Flags") == 0) {
+      return read_uint(msg, type, &((CTUI_WM_NET_SAVED *)obj)->flags);
     }
   }
   return 0;
@@ -760,11 +765,20 @@ static int read_iface(CTUI_WM_NETWORK *n, const char *path, const char *iface,
   } else if (strcmp(iface, CTUI_WM_NM_ACTIVE) == 0) {
     kind = KIND_ACTIVE;
     obj = ctui_wm_network_active(n, path);
-  } else {
-    if (added && strcmp(iface, CTUI_WM_NM_SAVED) == 0) {
-      ctui_wm_network_saved(n, path);
+  } else if (strcmp(iface, CTUI_WM_NM_SAVED) == 0) {
+    /* its Flags (NM's own external / generated ones); the settings come
+     * from GetSettings */
+    kind = KIND_SAVED;
+    obj = added ? ctui_wm_network_saved(n, path)
+                : find(n->saved, n->saved_count, sizeof *n->saved, path);
+    if (added) {
       get_settings(n, path);
     }
+    if (!obj) {
+      sd_bus_message_skip(msg, "a{sv}");
+      return 0;
+    }
+  } else {
     sd_bus_message_skip(msg, "a{sv}");
     return 0;
   }
@@ -942,7 +956,8 @@ static int on_props_changed(sd_bus_message *msg, void *userdata,
   if (strcmp(iface, CTUI_WM_NM_NAME) != 0 &&
       !find(n->devices, n->device_count, sizeof *n->devices, path) &&
       !find(n->aps, n->ap_count, sizeof *n->aps, path) &&
-      !find(n->actives, n->active_count, sizeof *n->actives, path)) {
+      !find(n->actives, n->active_count, sizeof *n->actives, path) &&
+      !find(n->saved, n->saved_count, sizeof *n->saved, path)) {
     return 0;
   }
   if (read_iface(n, path, iface, 0, msg)) {

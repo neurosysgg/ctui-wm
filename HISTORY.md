@@ -1914,6 +1914,20 @@ Estimate: a session each.
 
 ## Session log
 
+Session 352 (2026-11-27): **Mullvad and the WireGuard card apart.** The
+user saw Mullvad's connect light up both VPNs and the internet die until
+both were off. NM's journal: Mullvad's `wg0-mullvad` is wrapped by NM in
+an in-memory external WireGuard connection, which 333's tunnel list took
+for one of the user's (type `wireguard` was the only test); taking it
+down from the card (the supervisor's DeactivateConnection) handed the
+device to NM and broke Mullvad's tunnel -- its kill switch then blocked
+everything. network.c reads Settings.Connection's `Flags` now
+(GetManagedObjects, InterfacesAdded, PropertiesChanged), network_wg.c
+leaves out NM-generated / external ones (0x2 / 0x8); nm_fake starts with
+such a `wg0-mullvad` and network_test checks it's neither listed nor
+reachable by wg-up/down (fails on the old code). Installed, reloaded,
+confirmed live by the user: the two act independently.
+
 Session 351 (2026-11-26): **ctui-dial live, then its open items.** The
 user asked for a one-liner to try 349's dial; adding `"dial"` to their
 config showed `ctui-wm check` segfaulting -- on any config with a

@@ -157,8 +157,15 @@ void ctui_wm_network_wg_refused(CTUI_WM_NETWORK *n, const char *what,
 
 /* --- the tunnels --- */
 
+/* NM_SETTINGS_CONNECTION_FLAG_NM_GENERATED | _EXTERNAL */
+#define CTUI_WM_WG_NOT_OURS (0x2u | 0x8u)
+
+/* one of the user's tunnels: a WireGuard connection that isn't NM's
+ * wrapper of a device another program runs -- Mullvad's wg0-mullvad shows
+ * up as one, and taking it down through NM breaks Mullvad's tunnel */
 static int is_tunnel(const CTUI_WM_NET_SAVED *s) {
-  return s->loaded && strcmp(str(s->type), CTUI_WM_WG_TYPE) == 0;
+  return s->loaded && !(s->flags & CTUI_WM_WG_NOT_OURS) &&
+         strcmp(str(s->type), CTUI_WM_WG_TYPE) == 0;
 }
 
 /* the tunnel key names: its uuid, else its name */

@@ -66,6 +66,9 @@ typedef struct {
    * address, a peer taking all of a family (the tunnel the default route) */
   char *endpoint, *address;
   int full;
+  /* Settings.Connection.Flags: 0x2 generated, 0x8 external -- NM's own
+   * wrapper of a device someone else set up (Mullvad's wg0-mullvad) */
+  unsigned flags;
   int loaded; /* GetSettings has answered */
 } CTUI_WM_NET_SAVED;
 

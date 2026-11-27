@@ -25,6 +25,8 @@ signalling with PropertiesChanged/InterfacesAdded/InterfacesRemoved:
       printed on one line with the secrets left out, which GetSettings
       leaves out too; one with the id "refuse-me" is refused. Activating
       it needs no device: connecting for 0.5 s, then connected
+  (wg0-mullvad, a saved WireGuard connection flagged external the way NM
+  wraps Mullvad's device, is there from the start)
   Set WirelessEnabled         Wi-Fi off drops its connection and APs
   RequestScan                 0.5 s later strengths change and an AP
                               comes or goes
@@ -223,10 +225,11 @@ def check_wireguard(settings):
 
 
 class Saved(Obj):
-    def __init__(self, fake, path, settings):
+    def __init__(self, fake, path, settings, flags=0):
         self.settings = settings
         super().__init__(fake, path, {NM + ".Settings.Connection": {
-            "Unsaved": dbus.Boolean(False)}})
+            "Unsaved": dbus.Boolean(bool(flags & 1)),
+            "Flags": dbus.UInt32(flags)}})
 
     @dbus.service.method(NM + ".Settings.Connection", out_signature="a{sa{sv}}")
     def GetSettings(self):
@@ -313,6 +316,9 @@ class Fake:
         self.settings_obj = Settings(self)
         self.home = self.add_saved("HomeNet", "802-11-wireless", "HomeNet")
         self.wired = self.add_saved("Wired connection 1", "802-3-ethernet")
+        # NM's in-memory wrapper of a WireGuard device another program set
+        # up (Mullvad's): unsaved | volatile | external, not a tunnel of ours
+        self.add_saved("wg0-mullvad", "wireguard", flags=0x1 | 0x4 | 0x8)
         self.actives = {}  # path -> (Obj, device)
         self.agent_manager = AgentManager(self)
         self.agent = None  # the secret agent's unique name
@@ -354,7 +360,7 @@ class Fake:
         return dbus.Array([dbus.ObjectPath(a.path) for a in self.aps.values()],
                           signature="o")
 
-    def add_saved(self, cid, ctype, ssid=None, signal_it=False):
+    def add_saved(self, cid, ctype, ssid=None, signal_it=False, flags=0):
         path = f"{BASE}/Settings/{next(self.ids)}"
         settings = {"connection": dbus.Dictionary(
             {"id": cid, "type": ctype, "uuid": f"fake-{path[-3:]}"},
@@ -363,7 +369,8 @@ class Fake:
             settings["802-11-wireless"] = dbus.Dictionary(
                 {"ssid": ssid_bytes(ssid), "mode": "infrastructure"},
                 signature="sv")
-        s = Saved(self, path, dbus.Dictionary(settings, signature="sa{sv}"))
+        s = Saved(self, path, dbus.Dictionary(settings, signature="sa{sv}"),
+                  flags)
         self.objects.append(s)
         self.saved[path] = s
         if signal_it:

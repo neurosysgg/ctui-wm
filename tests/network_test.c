@@ -136,6 +136,15 @@ static const char WG_WORK[] = "[Interface]\n"
                               "PersistentKeepalive = 25\n";
 
 static void test_wireguard(BUS_FAKE *f, CTUI_WM_NETWORK *n) {
+  /* NM's external wrapper of Mullvad's device: not a tunnel, can't be
+   * taken down from here (that broke Mullvad's tunnel) */
+  CTUI_TEST_ASSERT(bus_fake_until(f, wg_has, "\"loaded\":true", 3000) &&
+                       !strstr(g_wg, "wg0-mullvad") &&
+                       ctui_wm_network_wireguard(n, "wg-down", "wg0-mullvad",
+                                                 NULL, 0, NULL) == -1 &&
+                       ctui_wm_network_wireguard(n, "wg-up", "wg0-mullvad",
+                                                 NULL, 0, NULL) == -1,
+                   "an external WireGuard connection is left out (%s)", g_wg);
   CTUI_TEST_ASSERT(
       ctui_wm_network_wireguard(n, "wg-import", "work", WG_WORK,
                                 sizeof WG_WORK - 1, "alice") == 0 &&
