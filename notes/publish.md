@@ -252,6 +252,10 @@ outside the repo. p3's `--replace-text` and its final sweep read them.
   versions of those files keep the ids from before the rewrite.
 - `night-126`, an old local branch, is in the rewritten clone but isn't
   pushed; only `main` goes up.
+- **Swapped in** the same session: the checkout's `main` was reset onto the
+  rewritten history. The old commits stay reachable only locally
+  (`night-126`, the stash, the worktrees, the reflog). The README's
+  screenshot was made again on the new log.
 
 ### p4: GitHub
 
