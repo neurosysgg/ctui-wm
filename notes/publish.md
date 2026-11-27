@@ -16,7 +16,7 @@ done yet.
   HISTORY.md (1.1 MB, about 900 versions).
 - **Commit messages**: 627 of 930 carry a Claude Code session
   link. All 930 have `Co-Authored-By`, which ctui-daw kept.
-- **Personal paths**: `~` appears in 6 tracked files
+- **Personal paths**: the home directory's path appears in 6 tracked files
   (HISTORY.md, PLAN.md, mem.jsonl (11), notes/files-search.md,
   notes/flp.md, server_remote_control.md). `~/Music` appears in 16, some of
   them as docs examples, some as the user's real library.
@@ -63,7 +63,7 @@ The private lists used here (song names to labels, mail addresses, machine
 names, feed subscriptions) are in `~/.local/share/ctui-wm-publish/`,
 outside the repo. p3's `--replace-text` and its final sweep read them.
 
-- **Paths**: `~` and `/mnt/...` are gone from
+- **Paths**: the home and mounted-drive paths are gone from
   HISTORY.md, PLAN.md, notes/files-search.md and mem.jsonl. memprobe now
   writes `./` and `~/` instead of the checkout's and home's paths, so new
   log lines stay clean. "neuroSYS" is left only as the public brand (the
@@ -78,7 +78,7 @@ outside the repo. p3's `--replace-text` and its final sweep read them.
   SHA-256 fingerprint. tests/data/pki is a test CA and a "dev CA", both
   distinct from the live remote's CA, server and phone certificates
   (fingerprints compared).
-- **Wi-Fi**: the user's real SSID (`HomeWLAN-5G`) was in docs, a
+- **Wi-Fi**: the user's real SSID was in docs, a
   comment, config.example.json and network_test. It is now
   `HomeWLAN` / `HomeWLAN-5G`; network_test passes.
 - **Location**: the user's town was in the weather tests, settings tests
