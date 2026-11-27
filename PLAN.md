@@ -931,7 +931,7 @@ start values (216) fixed; its "What it says to do next" the candidates
 the bright top octave, Patcher) -- the user's pick.
 Session 289: Kontakt's "freezes" are FL's Consolidate; FL's mute bit
 read right (0x2000): consolidated parts no longer play twice, five of
-seven renders closer. Open: project C' muted bass (ctui-daw's notes/render-tests.md),
+seven renders closer. Open: project C's muted bass (ctui-daw's notes/render-tests.md),
 the user's call.
 Session 290 (the user away): the top end (ctui-daw's notes/render-tests.md "The
 top end, looked into"): above 16 kHz mostly kHs Distortion's

@@ -3613,7 +3613,7 @@ kHz, project C / project A / project E only above ~16 kHz, four darker at 5-12
 kHz. Above 16 kHz it's mostly **kHs Distortion's oversampling**: its
 filters a wall on the whole output (-6.6 dB at 20 kHz, -31 at 22,
 measured through vst3host), ours without; in all eight projects;
-project C' SNARE bus through one carries nearly all of our energy above
+project C's SNARE bus through one carries nearly all of our energy above
 17 kHz, its stem filtered by the plugin's response halving the excess
 there (20-22 kHz +14.4 -> +8.1 dB). Oversampling in daw.saturator is
 the user's call. project H's through Ozone 11's Dynamics on the
