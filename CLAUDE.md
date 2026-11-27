@@ -237,6 +237,10 @@ tools/screens.py [--rev REV] [APP...]  # the apps' screens: C cases (tools/scree
 build/bin/uinodes serve DIR            # the nodes' daemon for scripts (the -kitty screens: kitty.zsh's
                                        # ks_nodes / nkey / nidle); `uinodes DIR write|wait|get|list ...`
 tools/compat_mus.sh                    # ctui-mus vs ../ctui: builds clean, suites, screens diffed
+tools/cleanroom/run [--no-tests]       # HEAD as a stranger gets it: a fresh Arch container (docker;
+                                       # its Dockerfile = README's packages), submodules from GitHub,
+                                       # make, make test, the example config checked
+tools/readme_shot.sh [OUT.png]         # README's screenshot: a headless river, made-up data only
 tools/mus_viz_record.py OUT.vt         # ctui-mus's visualisers recorded for ctui's flushbench (its
                                        # private PipeWire, a null sink; prints its CPU over the run)
 make compile_commands.json             # clangd's database (gitignored; lint makes it too)

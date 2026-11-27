@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
@@ -22,10 +23,25 @@ extern char **environ;
 /* the child's fds while it sets itself up: above what it's given (0-3) */
 #define HIGH_FD 4
 
+/* the kernel's sigaction, all zeros = SIG_DFL with nothing else set on every
+ * architecture (whatever its fields' order); big enough for any of them */
+typedef struct {
+  unsigned long words[8];
+} K_SIGACTION;
+
 static void defaults(void) {
   for (int sig = 1; sig < NSIG; sig++) {
-    if (sig != SIGKILL && sig != SIGSTOP) {
-      signal(sig, SIG_DFL); /* glibc's reserved ones say EINVAL: fine */
+    if (sig == SIGKILL || sig == SIGSTOP || signal(sig, SIG_DFL) != SIG_ERR) {
+      continue;
+    }
+    /* the C library's reserved ones (glibc's 32-33, musl's 32-34) it won't
+     * touch -- yet we can inherit them ignored (a Docker container's make
+     * hands them on so), and an ignored signal stays ignored across exec:
+     * put back to default through the kernel, only if they're ignored */
+    K_SIGACTION old = {{0}}, dfl = {{0}};
+    if (syscall(SYS_rt_sigaction, sig, NULL, &old, (size_t)_NSIG / 8) == 0 &&
+        old.words[0] == (unsigned long)(uintptr_t)SIG_IGN) {
+      syscall(SYS_rt_sigaction, sig, &dfl, NULL, (size_t)_NSIG / 8);
     }
   }
 }

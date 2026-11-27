@@ -1,109 +1,155 @@
 # ctui-wm
 
-A kitty-based desktop shell built on [`ctui`](https://github.com/neurosysgg/ctui): replaces
-plasmashell with **zones**, rectangles on each monitor, each one a
-kitty layer-shell surface running a `ctui` widget tree.
-Per-screen layouts, a built-in terminal multiplexer made of real kitty
-windows, and the DBus services plasmashell provides (notifications, tray,
-OSD).
-See `PLAN.md` for what's open and next, `HISTORY.md` for everything
-done (recon findings, architecture, phases, the session log), and
-`notes/DESIGN.md` for the original design log.
+A desktop shell for Wayland, drawn in text cells. ctui-wm puts
+**zones** on your monitors: rectangles holding widgets (clocks, the window
+list, notifications, volume, network, media, a resource graph, ...), a
+terminal multiplexer, or art. It runs the services a desktop shell
+provides: notifications, the system tray, the OSD, the clipboard history,
+the launcher, the lock screen, and the NetworkManager / bluez / polkit
+prompts. Under [river](https://codeberg.org/river/river) it is the window
+manager too. Around it is a set of terminal apps (files, mail, feeds, git,
+VMs, a resource monitor, a photo editor, a terminal, ...) that share
+its look and its config.
+
+It is built on [ctui](https://github.com/neurosysgg/ctui), a C TUI
+library, and is written in C11 with no toolkit underneath. The zones are
+layer-shell surfaces, drawn either by `ctui-host` (one process, Vulkan)
+or by kitty.
+
+![ctui-wm under river: the bar, a widget column with notifications, ctui-files and ctui-git in two zones](docs/img/desktop.png)
+
+*Made headless from made-up data by [`tools/readme_shot.sh`](tools/readme_shot.sh).*
 
 ## Status
 
-Phases 1-7 (`HISTORY.md`) are done: ctui-wm replaces plasmashell. Phase 8
-(running without KDE) has started. A supervisor reads `config.json`,
-starts a surface per zone on every connected output, restarts crashed
-zones and reloads on SIGHUP. After `make install`, the same SIGHUP
-switches to the new binary in place, without closing any zone or shell. Widgets: `clock`, `label`, `text`, `column`/`row`, `terminal` (a
-multiplexer of real kitty windows), `windowlist`, `tasks`,
-`notifications`, `tray`, `media`, `volume`, `network`, `battery`,
-`bluetooth`, `devices`, `clipboard`, `weather`, `art`, `viz` (an audio
-visualizer, a plugin). Services: the
-notification server, the system tray host, the OSD, a clipboard history
-(klipper's replacement), the device notifier, and a launcher with zsh
-completion, and prompts for NetworkManager passwords, bluetooth
-pairing and polkit authentication (opt-in agents).
-Once plasmashell is stopped, it takes over plasmashell's Meta,
-Alt+F1 and Meta+V shortcuts.
+This is a personal project, used every day by its author as their whole
+desktop: river with ctui-wm as the window manager, on Arch. It works on
+KWin, sway and labwc too ([docs/compositors.md](docs/compositors.md)).
+It builds and runs on musl (Alpine) as well as glibc. There are no
+releases yet: `main` is what runs. Expect sharp edges, a config that is
+still growing, and docs written for someone who already lives in it.
 
-Needs kitty, KWin, libsystemd (sd-bus; or basu with `make BUS=basu`),
-libwayland-client (plus
-`wayland-scanner` and wayland-protocols to build) and ctui, vendored as
-the `ctui/` submodule (`git clone --recursive`, or `git submodule update
---init`); the plugins: freetype, fontconfig, xkbcommon and PAM (lock),
-libpipewire and c-µdsp, vendored as the `c-udsp/` submodule (viz), c-serve, vendored
-as the `c-serve/` submodule, and mbedtls 4 (net: the weather's HTTPS), libpng, libjpeg-turbo, giflib and libwebp (img:
-ctui-web's pictures), NSS and SQLite (moz: ctui-mail's saved logins,
-ctui-web's import of Firefox / Zen bookmarks and history, and its saved logins). Optional: `pactl`, `rsvg-convert` (SVG icons),
-`magick`, `zsh` ([docs/getting-started.md](docs/getting-started.md)).
+## What it needs
+
+To run:
+
+- Linux and a Wayland compositor with `wlr-layer-shell`: river 0.4 or
+  later, sway, labwc, KWin and the other wlroots ones. GNOME's mutter has
+  no layer-shell.
+- A Vulkan device for `ctui-host`, which draws the zones by default.
+  Without one, set `"renderer": "kitty"` and kitty draws them.
+- [kitty](https://sw.kovidgoyal.net/kitty/) for terminal zones and kitty
+  zones.
+- systemd's sd-bus, or [basu](https://sr.ht/~emersion/basu/) without
+  systemd (`make BUS=basu`). PipeWire, NetworkManager, bluez, UPower and
+  UDisks2 are each optional: the widget that follows one needs it.
+
+To build on Arch (the list [`tools/cleanroom/Dockerfile`](tools/cleanroom/Dockerfile)
+checks; other distributions need the same libraries' `-dev` packages):
+
+```sh
+sudo pacman -S --needed base-devel git wayland wayland-protocols freetype2 \
+  fontconfig harfbuzz libxkbcommon pam pipewire libsndfile libvirt libxml2 \
+  libarchive mbedtls zlib nss sqlite libpng libjpeg-turbo libwebp giflib \
+  librsvg fuse3 vulkan-icd-loader vulkan-headers shaderc tinyxxd
+# for `make test`: dbus python python-dbus python-gobject zsh ttf-dejavu
+```
+
+Optional, each leaving one piece out when missing:
+
+- libghostty-vt for `ctui-term`, built with Zig ([docs/term.md](docs/term.md)).
+- `ctui-rs`, Rust crates behind a C ABI (not published yet), for Camera
+  Raw in ctui-photo.
+- At run time: `pactl`, `rsvg-convert` (SVG icons), `magick`, `zsh`
+  (launcher completion), `ddcutil` (monitor brightness)
+  ([docs/getting-started.md](docs/getting-started.md)).
 
 ## Build and try
 
 ```sh
-make                                     # needs the ctui/, c-udsp/ and c-serve/ submodules
-./ctui-wm check -c config.example.json  # validate, print each zone's panel command
-./ctui-wm zone -c config.example.json DP-1/widgets   # one zone, right here
-./ctui-wm -c config.example.json        # the real thing: panels on your outputs
-make test                                # headless tests (ctui's ctui_test.h), side by side
-make test T=zone                         # only the tests named like that
-make SAN=1 test                          # the same under ASan+UBSan
-make TSAN=1 test                         # the same under ThreadSanitizer
-make test-valgrind                       # the same under valgrind's memcheck
-make lint                                # clang's warnings + analyzer, clang-tidy, cppcheck, ruff, shellcheck, phpstan
-make check                               # SAN tests, the -O2 build and tests, lint: before a commit
-make COV=1 coverage                      # what the tests run, per module (clang)
-tools/fuzz.py --time 60                  # libFuzzer on the parsers (clang)
-tools/screens.py [--rev REV] [APP...]    # the apps' screens, REV's vs the checkout's
+git clone --recursive https://github.com/neurosysgg/ctui-wm
+cd ctui-wm
+make -j"$(nproc)"
+make test
+./ctui-wm check -c config.example.json   # validate, print each zone's command
+./ctui-wm zone -c config.example.json DP-1/widgets   # one zone, in this terminal
+make install                             # ~/.local; your config is never touched
 ```
 
-`sudo make install-pam` installs the lock screen's PAM service
-(`/etc/pam.d/ctui-wm-lock`; `ctui-wm lock --preview` tries it in a
-window). `make` builds `ctui-wm` and its plugins (`plugins/*.so`). `make
-install` puts the binary and `ctui-wm-session` in `~/.local/bin`, the
-plugins in `~/.local/lib/ctui-wm`,
-the manual in `~/.local/share/doc/ctui-wm`, and a systemd user unit in
-`~/.config/systemd/user/` (`systemctl --user start ctui-wm`, `reload`
-re-reads the config or switches to a newly installed binary in place, see
-`docs/cli.md`). `make install-autostart` starts the mail and feeds
-watchers with every session (`WATCHERS=ctui-mail` for one). Logs go to `ctui.log` files under
-`~/.local/state/ctui-wm/` (the supervisor's, plus one directory per
-zone). Pass `-v` for full verbosity.
+`tools/cleanroom/run` does all of this in a fresh Arch container, cloning
+HEAD and fetching the submodules from GitHub. `make install` puts
+`ctui-wm`, the apps (`ctui-*`) and `ctui-wm-session` in `~/.local/bin`,
+the plugins in `~/.local/lib/ctui-wm`, the manual in
+`~/.local/share/doc/ctui-wm`, and a systemd user unit in
+`~/.config/systemd/user/`. `sudo make install-pam` adds the lock screen's
+PAM service, and `make install-autostart` starts the mail and feeds
+watchers with every session.
+
+Run only one supervisor per session: a second one takes over the first
+one's sockets. To try it beside your current desktop, nest a compositor
+first ([docs/compositors.md](docs/compositors.md)). Then go on with
+[Getting started](docs/getting-started.md), which covers a first config,
+reloading and the logs.
+
+## The apps
+
+| App | What |
+|---|---|
+| [ctui-files](docs/files.md) | a file manager: preview, places, rich search, archives |
+| [ctui-term](docs/term.md) | a terminal on libghostty-vt, in a window ctui-host draws |
+| [ctui-dial](docs/dial.md) | what a blank terminal tab opens onto: pinned and recent folders, apps |
+| [ctui-top](docs/top.md) | a resource monitor: CPU, memory, disks, network, processes |
+| [ctui-vms](docs/vms.md) | libvirt machines: state, actions, snapshots, XML, networks |
+| [ctui-git](docs/git.md) | git repos: state, the log as a graph, a commit's patch |
+| [ctui-mail](docs/mail.md) | mail with Thunderbird's accounts, and a tray watcher |
+| [ctui-feeds](docs/feeds.md) | RSS, Atom and JSON Feed, OPML in and out |
+| [ctui-web](docs/web.md) | web pages in reader mode, the launcher's site searches |
+| [ctui-audio](docs/audio.md) | a small recorder and editor: waveform, select, save |
+| [ctui-photo](docs/photo.md) | a photo editor in the late-90s style: filters, selections, RAW with ctui-rs |
+| [ctui-settings](docs/settings.md) | keyboard, pointer, idle and lock, written into the config |
+| [ctui-remote](docs/remote.md) | the phone as a remote: HTTPS with a client certificate per device |
+| [ctui-nodefs](docs/nodes.md) | the apps' functions and parameters as files (FUSE) |
+| [ctui-qobuz](docs/qobuz.md) | your Qobuz purchases into a music folder (purchases only) |
+| `ctui-host` | draws the zones, popups and app windows as layer surfaces (Vulkan) |
 
 ## Documentation
 
-The manual is in [`docs/`](docs/index.md): getting started, switching
-from plasmashell, the config file, every widget and service, the
-terminal zone, the launcher and the command line. Read it in a terminal
-with `ctui-wm docs [PAGE]` (frogmouth, glow, bat or less), or from the
-launcher as "ctui-wm manual", which opens in a tab of the terminal zone.
-`config.example.json` is a fully commented example config.
+The manual is in [`docs/`](docs/index.md): getting started, the config
+file, every widget and service, the terminal zone, the launcher, the apps
+and the command line. Read it in a terminal with `ctui-wm docs [PAGE]`,
+or from the launcher as "ctui-wm manual".
+[`config.example.json`](config.example.json) is a fully commented
+example config.
 
-Switching the desktop shell: `ctui-wm-session ctui-wm` masks plasmashell
-and starts ctui-wm, `ctui-wm-session plasma` goes back
-([docs/cutover.md](docs/cutover.md)).
+## How it's made
 
-## Dependency chain
+ctui-wm is written with [Claude Code](https://claude.com/claude-code):
+the commits are co-authored, and the repo keeps its working record.
+[`CLAUDE.md`](CLAUDE.md) holds the rules every change follows.
+[`PLAN.md`](PLAN.md) is what's open, and [`HISTORY.md`](HISTORY.md) is
+every phase and session, with the facts and measurements gathered on the
+way. [`notes/`](notes/) holds the studies behind larger pieces. The
+studies are the author's working notes: some describe things never built,
+or built differently since.
 
+Every change goes through the same gate:
+
+```sh
+make check                               # ASan+UBSan and TSan suites, the -O2 build and tests, lint
+make test T=zone                         # only the suites named like that
+make lint                                # clang warnings + analyzer, clang-tidy, cppcheck, include layering, format
+make musl-check                          # the tree on musl (Alpine) in a rootless root
+tools/fuzz.py --time 60                  # libFuzzer on the parsers
+tools/screens.py [--rev REV] [APP...]    # the apps' screens, REV's against the checkout's
+make COV=1 coverage                      # what the suites run, per module
 ```
-raw_86OS  (ring-0 OS, own libc/scheduler/malloc — see ~/Projects/raw_86OS)
-    |
-    v
-ctui-wm   (this project — window management, DBus integration)
-    |
-    v
-ctui-sh   (the shell ctui-wm runs/manages — see ~/Projects/ctui-sh)
-    |
-    v
-ctui      (TUI widget lib — see ~/Projects/ctui; libc only)
-```
 
-`ctui-wm` depends on `ctui` directly (for rendering) and on `ctui-sh`
-(the shell it hosts). `raw_86OS` is the long-term, optional top of the
-chain — `ctui-wm` is being built to run under a normal Linux WM first;
-running it as the desktop layer of `raw_86OS` is a later, separate
-step, not a current requirement.
+Related projects: [ctui](https://github.com/neurosysgg/ctui) (the TUI
+library), [c-µdsp](https://github.com/neurosysgg/c-udsp) (the
+visualizer's DSP), [c-serve](https://github.com/neurosysgg/c-serve)
+(HTTP and TLS), [phpanta](https://github.com/neurosysgg/phpanta)
+(ctui-remote's pages), and [ctui-daw](https://github.com/neurosysgg/ctui-daw),
+a DAW on the same stack that runs in ctui-host's windows.
 
 ## Layout
 
@@ -315,4 +361,5 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
 
 ## License
 
-MIT, see `LICENSE`, matching `ctui`.
+MIT, see [`LICENSE`](LICENSE). Vendored and third-party code, and its
+licences, is listed in [docs/third-party.md](docs/third-party.md).

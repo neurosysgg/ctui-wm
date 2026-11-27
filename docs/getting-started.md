@@ -6,10 +6,13 @@ To make ctui-wm your desktop shell for good, see
 
 ## What it needs
 
-- kitty with `kitten panel` and os-panels (developed against 0.48).
-  Everything is drawn in kitty.
-- A Wayland compositor with `wlr-layer-shell`: KWin, or a wlroots one
-  such as sway or labwc (see [other compositors](compositors.md)).
+- A Wayland compositor with `wlr-layer-shell`: river (where ctui-wm is
+  also the window manager), sway, labwc, KWin or another wlroots one (see
+  [other compositors](compositors.md)).
+- A Vulkan device for `ctui-host`, which draws the zones by default
+  (`"renderer": "kitty"` instead, without one).
+- kitty with `kitten panel` (0.48 or later) for terminal zones and kitty
+  zones.
 - libsystemd (sd-bus) and libwayland-client. Building also needs
   `wayland-scanner` and wayland-protocols. Without systemd, basu stands
   in for libsystemd: `make BUS=basu` (see "Without systemd" in
@@ -23,7 +26,7 @@ To make ctui-wm your desktop shell for good, see
 ## Build and install
 
 ```sh
-git clone --recursive <repo> && cd ctui-wm   # or: git submodule update --init
+git clone --recursive https://github.com/neurosysgg/ctui-wm && cd ctui-wm
 make
 make test
 make install

@@ -13,10 +13,12 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -245,6 +247,20 @@ static void test_inherited(void) {
   CTUI_TEST_ASSERT(
       strncmp(status_field(buf, "SigIgn:"), "0000000000000000", 16) == 0,
       "nothing ignored after the exec (%.16s)", status_field(buf, "SigIgn:"));
+
+  /* the C library's reserved signal 32, inherited ignored (a Docker
+   * container's make does that): set through the kernel, as signal() won't */
+  unsigned long ign[8] = {(unsigned long)(uintptr_t)SIG_IGN}, was[8] = {0};
+  if (syscall(SYS_rt_sigaction, 32, ign, was, (size_t)_NSIG / 8) == 0) {
+    s = (CTUI_WM_SPAWN){.argv =
+                            (const char *[]){"cat", "/proc/self/status", NULL}};
+    output(&s, buf, sizeof buf, &rc);
+    syscall(SYS_rt_sigaction, 32, was, NULL, (size_t)_NSIG / 8);
+    CTUI_TEST_ASSERT(
+        strncmp(status_field(buf, "SigIgn:"), "0000000000000000", 16) == 0,
+        "a reserved signal inherited ignored: default again (%.16s)",
+        status_field(buf, "SigIgn:"));
+  }
   close(50);
 }
 

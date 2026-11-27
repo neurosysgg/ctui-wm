@@ -5,9 +5,10 @@ wlr-layer-shell surfaces, so it runs on any Wayland compositor that has
 that protocol: KWin and every wlroots one (sway, labwc, river, wayfire,
 Hyprland, niri). Not on GNOME (mutter has no layer-shell).
 
-Tested: KWin (daily use), sway 1.12 and labwc 0.20 (nested, see the end
-of this page), and river 0.4, where ctui-wm is the window manager itself
-([below](#river-ctui-wm-as-the-window-manager); a prototype so far).
+Tested: river 0.4 and later, where ctui-wm is the window manager itself
+([below](#river-ctui-wm-as-the-window-manager); the author's daily
+desktop), KWin (daily use before river), and sway 1.12 and labwc 0.20
+(nested, see the end of this page).
 
 ## What works where
 
