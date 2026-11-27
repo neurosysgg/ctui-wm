@@ -381,15 +381,9 @@ studies in notes/), a README and docs a stranger can build and run from,
 the GitHub repo and its submodules (ctui's URL as ctui-daw's .gitmodules
 has it). Then ctui-daw's README credits ctui-wm and links it where its docs
 name ctui-host / ctui-term. The plan: notes/publish.md (session 352:
-recon measured, steps p0-p4, the calls taken; p1 -- the tree -- done and
-committed, p2 next); ctui-daw's v0.1 doesn't wait on it.
-
-**musl: run_test's clean-run checks** (found in session 352, already
-failing before it): under `make musl-check`, `ctui-wm run` prints "no scope
-of its own (No such file or directory), staying in ctui-wm's cgroup" into
-the command's stderr, so tests/run_test.c:181 and :185 see an extra line.
-Either the root's fake bus answers the scope request differently there, or
-the note belongs only in the log.
+recon measured, steps p0-p4, the calls taken; p1 -- the tree -- and p2 --
+a stranger's build: README, tools/cleanroom, the screenshot -- done
+and committed, p3 -- the history -- next); ctui-daw's v0.1 doesn't wait on it.
 
 **tools/fuzz.py and libFuzzer's -fork** (found in session 352): on
 today's clang the fork driver crashes in itself

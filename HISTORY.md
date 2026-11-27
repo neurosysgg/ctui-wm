@@ -1959,8 +1959,15 @@ cleaned the tree:
 - gitleaks over the tree and the history found nothing else. libFuzzer's
   `-fork` mode turned out to crash in its own driver on today's clang
   (PLAN.md). The private replacement lists for p3 are in
-  ~/.local/share/ctui-wm-publish/, outside the repo. Next: p2, a
-  stranger's build.
+  ~/.local/share/ctui-wm-publish/, outside the repo.
+- p2, a stranger's build: README.md rewritten, with a headless
+  screenshot (tools/readme_shot.sh). tools/cleanroom/run builds and
+  tests HEAD in a fresh Arch container with the submodules from GitHub.
+  It found ctui-host's packages missing from the list, a gcc warning, and
+  spawn unable to reset glibc's reserved signals inherited ignored (fixed
+  through the kernel). run_test was reaching the live user manager from
+  inside ctui-wm's service, and failing musl-check because of it: it is
+  hermetic now, and musl-check passes. Next: p3, the history.
 
 Session 351 (2026-11-26): **ctui-dial live, then its open items.** The
 user asked for a one-liner to try 349's dial; adding `"dial"` to their

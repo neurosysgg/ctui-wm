@@ -166,23 +166,52 @@ outside the repo. p3's `--replace-text` and its final sweep read them.
   would need to run without `-fork` (or `-jobs`) until clang fixes it.
   This is in PLAN.md.
 
-### p2: a stranger can build and run it
+### p2: a stranger can build and run it (done in session 352)
 
-- README: what ctui-wm is, with a screenshot or two from a headless run
-  (not the user's desktop). It lists the dependencies (river, kitty and
-  whether the fork is needed, wlroots, nvidia notes as optional) and gives
-  `git clone --recursive`, `make`, `make install` and a first config.
-  It says what's beta, what's a study, and what needs which accounts.
-- A clean-room check: a fresh clone into a scratch dir, `--recursive` from
-  the GitHub URLs, built in a fresh Arch container or rootless root (as
-  `make musl-check` does for Alpine). Then `make test`, and
-  `ctui-wm check -c config.example.json`. Every missing package becomes a
-  README line.
-- CLAUDE.md stays; it's how the repo is worked on, and ctui-daw ships its
-  own. Its session-specific bits (the user's live shell, HDMI-A-1) are
-  reworded as "if it's your live shell".
-- `make check` and `make musl-check` pass. `tools/fuzz.py all --replay`
-  runs.
+- **README.md** is rewritten for someone new: what it is, its status (a
+  personal daily driver, no releases, `main` is what runs), what it needs
+  (Arch's package line, the optional libghostty-vt and ctui-rs), build and
+  try, the apps with their docs, the documentation, how it's made (written
+  with Claude Code; CLAUDE.md, PLAN.md, HISTORY.md and notes/ explained),
+  related projects, and the licence with docs/third-party.md. The stale
+  phase status and the "dependency chain" naming private projects are
+  gone. The Layout section stays.
+- **The screenshot**: `tools/readme_shot.sh` makes docs/img/desktop.png
+  in a headless river on a private bus. It shows a bar, a widget column,
+  two made-up notifications, ctui-files on files_testdir.py's playground
+  and ctui-git on a clone of this repo under the scratch home. Nothing of
+  the desktop it runs on shows, except that ctui-files lists the
+  machine's drive label ("nvme") under Places and Devices. **Run it again
+  after p3**: it shows this repo's log.
+- **The clean room**: `tools/cleanroom/run` clones HEAD (a bundle) in a
+  fresh Arch container whose Dockerfile is README's package list. It
+  fetches the submodules from GitHub (every pinned commit is there),
+  builds, runs the suites and checks the example config. Its first run
+  found:
+  - **ctui-host** needs vulkan-icd-loader, vulkan-headers, shaderc and
+    tinyxxd; they're in the list now.
+  - **spawn** couldn't reset glibc's reserved signals 32/33 when they were
+    inherited ignored, and Docker's make hands them on so. It now resets
+    them through the kernel; spawn_test covers it.
+  - **a gcc warning** in top_test (an unused variable) is fixed.
+  - **ctui-term** stays left out there (libghostty-vt is built with Zig);
+    README and docs/term.md say so.
+
+  Result: 122 suites, 0 failed, the build warning-free.
+- **run_test reached the live user manager**: `ctui-wm run` inside
+  ctui-wm's service asks systemd for a scope, and run_test runs from
+  there when a session runs in the live desktop. It used the real runtime
+  dir for most of its checks, and failed under musl-check, where the
+  socket is missing. Now the test uses its scratch runtime dir from the
+  start, and run stays quiet when the manager's socket isn't there.
+  `make musl-check` passes (123 suites).
+- docs/compositors.md (river as the daily desktop) and
+  docs/getting-started.md (ctui-host's Vulkan, kitty for terminal zones,
+  the clone URL) are brought up to date.
+- CLAUDE.md stays as it is: it is the repo's working instructions, and
+  naming the author's monitors and live shell in it is harmless. p4
+  changes its "local-only repo" line.
+- `make check` and `make musl-check` pass.
 
 ### p3: the history (per call 1)
 

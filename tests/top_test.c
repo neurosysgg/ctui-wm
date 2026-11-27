@@ -1184,6 +1184,7 @@ static void real_machine(void) {
     clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &b);
   } while ((b.tv_sec - a.tv_sec) * 1000000000LL + (b.tv_nsec - a.tv_nsec) <
            3000000);
+  (void)spin; /* read once: used, for gcc's -Wunused-but-set-variable */
   ctui_wm_top_sample(&t, 100);
   const CTUI_WM_TOP_PROC *me = ctui_wm_top_proc(&t, getpid());
   const CTUI_WM_TOP_PROC *init = ctui_wm_top_proc(&t, 1);

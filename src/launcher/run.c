@@ -118,7 +118,7 @@ static int in_ctui_wm_service(void) {
 }
 
 /* moves us into a transient scope unit of our own (see run.h); quietly
- * nothing outside ctui-wm's service */
+ * nothing outside ctui-wm's service or without the user manager's socket */
 static void own_scope(const char *app) {
   char unit[256];
   if (!in_ctui_wm_service() ||
@@ -139,6 +139,12 @@ static void own_scope(const char *app) {
   }
   if (r >= 0) {
     r = sd_bus_start(bus);
+    if (r == -ENOENT) {
+      /* no user manager's socket there (a chroot, a test's runtime dir):
+       * as quiet as outside ctui-wm's service */
+      sd_bus_unref(bus);
+      return;
+    }
   }
   if (r >= 0) {
     r = sd_bus_message_new_method_call(

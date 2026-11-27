@@ -172,6 +172,10 @@ static pid_t fake_bus(pid_t *server) {
 }
 
 static void test_run(void) {
+  /* the scratch dir as the runtime dir from the start: run's scope request
+   * (when this runs inside ctui-wm's own service) never reaches the real
+   * user manager */
+  setenv("XDG_RUNTIME_DIR", g_dir, 1);
   pid_t server = -1;
   pid_t daemon = fake_bus(&server);
   CTUI_TEST_ASSERT(daemon > 0, "a private bus with a fake server");
