@@ -362,30 +362,8 @@ committed. The user's config has a `claude` tile and a "code" workspace
 (claude | ctui-top), claude as `claude --continue` where the folder has a
 session (its `~/.claude/projects/<path>` holds a .jsonl). Left: saving a
 tab as a workspace, the thin integrations (ssh hosts, git repos, ...);
-ctui-daw's v0.1 beta (below) is still the bigger item.
-
-**ctui-wm goes public (decided by the user 2026-11-27, ctui-daw session
-127; a session of its own)**: ctui-daw's public docs already name ctui-wm's
-pieces -- `-w` (a ctui-host window), a ctui-term pane's link, `look` /
-`browser.places` read from ctui-wm's config.json (ctui-daw's docs/cli.md,
-docs/config.md) -- and its README credits only ctui and c-µdsp, so a
-reader would meet a desktop they can't get. The user's call: publish
-ctui-wm rather than trim those references, knowing it's a large job. Before
-any push, a pass of its own, like ctui-daw's (its notes/REVIEW.md
-"Publishing"): what's in the history and notes (personal paths, accounts,
-hosts, tokens, mail / feed / Qobuz / remote-control config, mem.jsonl,
-ctui.log, data/), the third-party code and assets vendored and their
-licences (quickjs, contrib/, the kitty fork, the apps' icons), what's
-published at all (the apps, the VM host, the remote-control server, the
-studies in notes/), a README and docs a stranger can build and run from,
-the GitHub repo and its submodules (ctui's URL as ctui-daw's .gitmodules
-has it). Then ctui-daw's README credits ctui-wm and links it where its docs
-name ctui-host / ctui-term. The plan: notes/publish.md (session 352:
-recon measured, steps p0-p4, the calls taken; p1 -- the tree -- and p2 --
-a stranger's build: README, tools/cleanroom, the screenshot -- done
-and committed, p3 -- the history rewritten and swept -- done; p4: both repos on
-GitHub, private, for the user's look; then public the same day, and
-ctui-daw's links to ctui-wm); ctui-daw's v0.1 doesn't wait on it.
+ctui-daw's v0.1.0-beta is out (2026-11-28, session 353) and ctui-wm is
+public with it (notes/publish.md); next is the user's pick.
 
 **tools/fuzz.py and libFuzzer's -fork** (found in session 352): on
 today's clang the fork driver crashes in itself

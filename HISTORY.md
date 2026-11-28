@@ -1914,6 +1914,18 @@ Estimate: a session each.
 
 ## Session log
 
+Session 353 (2026-11-28): **ctui-daw 0.1.0-beta released; ctui-wm
+public.** In ctui-daw: the roadmap draft committed, CHANGELOG dated, its
+`make check` green (51 suites, 6899 assertions in each of the five
+builds, lint and docs clean), `make dist`'s tarball unpacked and built on
+its own (warning-free, suites pass), the README crediting ctui-wm and the
+docs linking it, `v0.1.0-beta` tagged on 0dc6bc0 (the user's call: a tag
+is fine for a release, not for milestones) and pushed. The user had
+looked both repos over; both flipped public the same day, topics added,
+the GitHub release a pre-release with the tarball. Checked anonymously:
+the asset's sha256 matches, `--recursive` clones of both resolve every
+submodule. notes/publish.md's p4 done; the item left PLAN.md.
+
 Session 352 (2026-11-27): **Mullvad and the WireGuard card apart.** The
 user saw Mullvad's connect light up both VPNs and the internet die until
 both were off. NM's journal: Mullvad's `wg0-mullvad` is wrapped by NM in

@@ -4,8 +4,9 @@ The user's call (2026-11-27, ctui-daw session 127): publish ctui-wm rather
 than trim ctui-daw's references to it (`-w`, a ctui-term pane's link,
 `look` / `browser.places` from ctui-wm's config.json). This is the plan for
 that, modelled on ctui-daw's vetting pass (its notes/REVIEW.md
-"Publishing"), which went well. Session 352 made the plan. Nothing in it is
-done yet.
+"Publishing"), which went well. Session 352 made the plan and did p1-p3
+and p4's private push; session 353 (2026-11-28) made both repos public,
+the same day as ctui-daw's v0.1.0-beta release. All done.
 
 ## What's there (measured, session 352)
 
@@ -265,11 +266,15 @@ outside the repo. p3's `--replace-text` and its final sweep read them.
   as the credential helper, like ctui's). A `--recursive` clone of each
   from GitHub resolves every submodule. ctui-daw's three pinned commits
   are on GitHub too.
-- **Left:** the user's look, then flipping both to public on the same
-  day (`gh repo edit --visibility public --accept-visibility-change-consequences`,
-  their call). Then ctui-daw's README credits ctui-wm, and its
-  docs/cli.md and docs/config.md link it where they name ctui-host,
-  ctui-term and config.json. Description and topics on both. No tags.
+- **Done (session 353, 2026-11-28):** the user looked both over (the
+  day before) and both went public the same day
+  (`gh repo edit --visibility public`), with topics; the descriptions were
+  there. ctui-daw's README credits ctui-wm, its docs/cli.md and
+  docs/config.md link it (ctui-daw 0dc6bc0), and its v0.1.0-beta release
+  went up with `make dist`'s tarball. Checked as a stranger: an anonymous
+  `--recursive` clone of each resolves every submodule, the release's
+  tarball downloads with the sha256 built here. No ctui-wm tags (the
+  user's rule: a tag only for a published release).
 
 ## Calls (the user's)
 

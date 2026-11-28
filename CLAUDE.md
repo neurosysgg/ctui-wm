@@ -107,7 +107,7 @@ Meta launcher; docs/dial.md; 351: live, zsh completion, a 1.8 ms first
 frame, s4 -- `"on_exit": "dial"`, super+d's `dial` verb),
 `publish.md` ctui-wm going public (the vetting pass after ctui-daw's:
 the tree, a stranger's build, the history rewritten, GitHub; p0-p4,
-session 352, the calls taken, nothing done),
+session 352, p1-p3 done; public with ctui-daw's v0.1.0-beta in 353),
 `hdr.md` HDR and deeper colour (river can't switch an output to HDR,
 wlroots 0.20 can; nvidia's go / no-go in sway first; syNESthesia the
 testbed; ctui-host as the compositor after v0.1; h0-h4, session 347),
@@ -169,8 +169,8 @@ Differences specific to this repo:
   CTUI_DIR=../ctui` -- the objects share paths and the dependency files
   name the submodule's headers, so after a plain build it silently
   reuses the old ctui (session 219). ctui-wm itself is on GitHub as
-  `neurosysgg/ctui-wm` (private until the user makes it public; only
-  `main` is pushed); a fresh clone needs `git clone --recursive` or
+  `neurosysgg/ctui-wm` (public since 2026-11-28; only `main` is
+  pushed); a fresh clone needs `git clone --recursive` or
   `git submodule update --init`.
 - c-µdsp (the viz plugin's DSP) is vendored the same way as `c-udsp/`
   (its GitHub name): change it in `../c-µdsp` with its tests (its own
