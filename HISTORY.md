@@ -1914,6 +1914,22 @@ Estimate: a session each.
 
 ## Session log
 
+Session 354 (2026-12-02): **Plasma off the machine; a secret store
+weighed.** The user removed the Plasma shell and every KDE app (none in
+use; the tty is the plan B, the live KWin/Plasma bench given up for the
+VM/image setup). What still ran was only portal-kde (~52 MB, AppChooser
+in river; it depends on plasma-workspace, so river-portals.conf's
+AppChooser went to gtk) and ksecretd (KWallet). ctui-wm's own agents
+already covered polkit-kde-agent, plasma-nm and bluedevil; `ddcutil`
+(the brightness backend, only powerdevil held it) and `breeze-icons`
+(the MacTahoe icons inherit it) were marked explicit first. The user's
+pacman run: 252 packages, ~1.27 GiB; dead mimeapps entries and KDE
+autostart files moved aside. KWallet stays: Zen, the Electron apps'
+Safe Storage keys, gh, JetBrains, Remmina and the Secret portal live in
+it (gh's keyring token checked after the removal). notes/secrets.md:
+our own Secret Service is weeks plus security code in the login path;
+the user agreed to keep KWallet, s0-s4 written down for if ever.
+
 Session 353 (2026-11-28): **ctui-daw 0.1.0-beta released; ctui-wm
 public.** In ctui-daw: the roadmap draft committed, CHANGELOG dated, its
 `make check` green (51 suites, 6899 assertions in each of the five

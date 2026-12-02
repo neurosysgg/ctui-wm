@@ -2593,6 +2593,13 @@ Also:
 
 ## Deferred and ideas (not scheduled; each its own decision)
 
+- A secret store of our own (session 354, notes/secrets.md): KWallet
+  (ksecretd + kwalletd6) is the last KDE piece doing a job, and it holds
+  live keys (Zen, the Electron apps' Safe Storage, gh, JetBrains,
+  Remmina). The study: our own Secret Service daemon is weeks (D-Bus API,
+  encrypted file, unlock via the prompt popup or a PAM module, a migration
+  through the live APIs); gnome-keyring is the no-code way off KWallet.
+  Stance: keep KWallet; s0 (who uses which API) first if ever.
 - Control nodes (session 321, notes/nodes.md): ctui-wm's (later
   ctui-daw's, after v0.1) functions and parameters as typed files over
   FUSE, a study for µOS's typed `/proc` nodes. Shape agreed, n0 (the
