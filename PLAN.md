@@ -2479,6 +2479,19 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   concurrent writers, JSON as a costume) are the user's to think
   through: ask for their suggestions before settling them.
 
+- **Screen modes watched by the supervisor** (the user, 2026-12-02:
+  "not important but definitely could prove useful eventually"). The
+  login's black gap was nvidia-drm's "Flip event timeout" (3 s a head)
+  on river init's one-commit `wlr-randr` switch; init (outside the repo,
+  `~/.config/river/init`) now switches one output at a time, checks the
+  modes it ended up with, counts the flip timeouts, stamps
+  `~/.local/state/ctui-wm/startup.log` and sends a notification once
+  `org.freedesktop.Notifications` has an owner. That only covers login.
+  The idea: the supervisor compares each output's current mode against
+  a wanted one (from the config) whenever outputs change (wake,
+  replug, a fallback to 60 Hz), and notifies, or re-applies it, when
+  one is off -- easy to miss on static or video content. Not designed.
+
 ## Waiting on the user (their call, no hurry)
 
 - Session 64: try ctui-files' drag and drop both ways.
