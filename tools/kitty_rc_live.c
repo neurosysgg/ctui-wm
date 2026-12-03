@@ -103,6 +103,16 @@ int main(int argc, char **argv) {
                                    CTUI_WM_KF_STR("match_window", match)};
   result("set-background-opacity",
          send0(&k, "set-background-opacity", opacity, 2) == 0);
+  /* the backdrop's picture: a 1x1 PNG in the accent, streamed to the
+   * panel's OS window */
+  static const unsigned char png[] =
+      "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+      "\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\x0dIDAT\x78\x9c\x63"
+      "\x68\x88\x38\xf1\x1f\x00\x05\x9c\x02\xa0\x5c\xc8\x81\x43\x00\x00\x00"
+      "\x00IEND\xae\x42\x60\x82";
+  result("set-background-image",
+         ctui_wm_kitty_set_background(&k, win0, png, sizeof png - 1, "tiled") ==
+             0);
   CTUI_WM_KITTY_FIELD detach[] = {CTUI_WM_KF_STR("match", match),
                                   CTUI_WM_KF_STR("target_tab", "new"),
                                   CTUI_WM_KF_BOOL("stay_in_tab", 1)};

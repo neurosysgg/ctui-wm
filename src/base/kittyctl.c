@@ -253,10 +253,11 @@ const char *const ctui_wm_kitty_rc_specs[] = {
     "output_format/str",
     "launch",
     "args+/list.str match/str next_to/str cwd/str env/list.str var/list.str "
-    "os_panel/list.str type/choices.window.tab.os-window.os-panel.overlay."
-    "overlay-main.background.clipboard.primary keep_focus/bool "
+    "os_panel/list.str type/choices.window.window-dock.tab.tab-dock."
+    "os-window-dock.os-window.os-panel.overlay.overlay-main.background."
+    "clipboard.primary keep_focus/bool "
     "location/choices.first.after.before.neighbor.last.vsplit.hsplit.split."
-    "default os_window_class/str bias/float",
+    "by-title.default os_window_class/str bias/float",
     "focus-window",
     "match/str",
     "focus-tab",

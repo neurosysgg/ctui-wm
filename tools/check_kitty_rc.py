@@ -88,8 +88,8 @@ def check_drift(kitty, ours):
 # --- live ---
 
 def proxy(listen, target, log):
-    """one request per connection, as the client does: forward both ways,
-    keep each request's JSON"""
+    """forward both ways, keep each request's JSON (one per connection,
+    or a stream of them: set-background-image's chunks)"""
     srv = socket.socket(socket.AF_UNIX)
     srv.bind(listen)
     srv.listen(8)
@@ -103,11 +103,14 @@ def proxy(listen, target, log):
                 if keep is not None:
                     keep.append(d)
                     # logged before kitty sees it: the client may be gone
-                    # the moment its reply arrives
-                    m = re.search(rb'\x1bP@kitty-cmd(.*)\x1b\\', b''.join(keep), re.S)
-                    if m:
+                    # the moment its reply arrives (JSON escapes ESC, so
+                    # the first ESC \\ ends a request)
+                    buf = b''.join(keep)
+                    end = 0
+                    for m in re.finditer(rb'\x1bP@kitty-cmd(.*?)\x1b\\', buf, re.S):
                         log.append(json.loads(m.group(1)))
-                        keep = None
+                        end = m.end()
+                    keep[:] = [buf[end:]]
                 b.sendall(d)
         except OSError:
             pass

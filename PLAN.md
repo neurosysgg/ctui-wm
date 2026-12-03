@@ -1377,41 +1377,40 @@ hook there), radios (audio's picker, feeds' services).
 the meter's 12 cells, the graph 3 rows beside the CPU line, sloped
 lines; a live slot's two files written in turn).
 
-## kitty fork (session 80)
+## kitty (no fork since 0.50; session 80's fork, retired in session 355)
 
-kitty is ours to patch now: `../kitty` (blob-less clone of
-kovidgoyal/kitty, branch `local-0.49.2` = v0.49.2 + our commit; profile
-build and gperftools recipe in HISTORY.md session 80), packaged by
-`contrib/kitty/PKGBUILD` (Arch's, the fix as
-`0001-io_loop-poll-timeout-round-up.patch`, pkgrel 1.1, rebased onto 0.49.2 on 2026-10-09) plus
-`kitty-fork-watch`: a pacman hook (yay goes through pacman too) that runs
-after every kitty install/upgrade and warns loudly when the repos' kitty
-replaced the fork. It stays installed across that replacement, so the
-warning comes exactly when it matters. On that warning: the new
-version's changelog has the fix -> `pacman -R kitty-fork-watch`, done;
-it doesn't -> rebase the patch onto the new tag in ../kitty, export it
-(`git format-patch -1`), bump pkgver, `updpkgsums`, `makepkg -sir`.
-Either way, with the new kitty installed (and ../kitty on its tag), the
-"kitty as the spec" checks (session 81), each exit 1 on a difference:
-in ../ctui `tools/gen_utf8_props.py --check` (after bumping its
-UNICODE_VERSION to the one kitty's char-props-data.h names),
-`tools/check_widths.py`, `tools/check_kitty_protocol.py`; here
-`tools/check_kitty_rc.py --live`, `tools/check_kitty_watcher.py`, and
-`ctui-wm check` on the live config.
+The installed kitty is Arch's own again: 0.51.1 (2026-12-03). Our one
+patch (the I/O loop's poll timeout rounded up) shipped upstream in
+v0.50.0 (3a294df4d), so `contrib/kitty/` (PKGBUILD, patch, the
+`kitty-fork-watch` hook) left the repo in session 355; the hook package
+is still installed until the user removes it (`sudo pacman -R
+kitty-fork-watch`; its built packages and tarballs, untracked, are still
+in contrib/kitty/ for them to delete). `../kitty` is on the v0.51.1 tag
+(the branch `local-0.49.2` kept).
 
-**Upstream, as of 2026-10-09** (master c726b75d1). The io_loop fix
-landed upstream: rudolf-blue's 3a294df4d "Round up poll timeout in the
-I/O loop" (PR #10632, 2026-10-08, `monotonic_t_to_ms_ceil()`, the same
-rounding as ours), on master but in no release yet (0.49.2 hasn't it).
-So the fork (now `local-0.49.2`, pkgrel 0.49.2-1.1) stays until the
-next release; on the hook's warning, `git -C ../kitty fetch --tags &&
-git -C ../kitty tag --contains 3a294df4d`: the new tag listed -> `pacman
--R kitty-fork-watch`, done (its changelog may not mention it). Nothing
-to report there any more.
+**After every kitty update** ("kitty as the spec", session 81; each
+exits 1 on a difference), with `../kitty` on the new tag: in ../ctui
+`tools/gen_utf8_props.py --check` (after bumping its UNICODE_VERSION to
+the one kitty's char-props-data.h names), `tools/check_widths.py`,
+`tools/check_kitty_protocol.py`; here `tools/check_kitty_rc.py --live`,
+`tools/check_kitty_watcher.py`, and `ctui-wm check` on the live config.
+0.51.1 (session 355): all pass. What it took: the graphics key `e` (the
+feature query) in ctui's builder, the protocol check reading kitty's new
+`flag(string.X)` form, the RC spec's new `launch` choices (the dock
+types, `--location=by-title`), `set-background-image` given a live case
+(the proxy now logs a stream of requests), and the live tool's make rule
+fixed (fileread.c).
+
+Only the screens' `"backdrop"` and `"renderer": "kitty"` zones still
+use kitty (every zone of the user's config is `"ctui"`; the backdrop is
+the last kitty on their desktop, ~130 MB RSS: moving it onto ctui-host
+is the next step, session 355).
 
 **Report upstream** (the user's account, their call when; nothing sent
-yet). Both still on master c726b75d1, no existing issue for either
-(searched 2026-10-09); one issue each:
+yet). Both still in 0.51.1 (rechecked 2026-12-03: the size ABRT still
+comes before `initialize_load_data()`; `split_into_graphemes` still
+splits the flag after U+200B); no existing issue for either (searched
+2026-10-09, not since); one issue each:
 
 > **graphics: a transmission refused as "Image too large" gets no reply,
 > or one with the previous image's id**
@@ -1447,6 +1446,15 @@ yet). Both still on master c726b75d1, no existing issue for either
 > them, the RI after the break starting a new odd run.
 
 ### Docked windows: the strip as a tab-dock (noted session 121)
+
+**Since session 355**: docks are released (0.50.0; 0.51 adds
+`--type=os-window-dock`, resizable docks, and no single-window spacing in
+a tab with docks), but this only helps a `"renderer": "kitty"` terminal
+zone: the user's main zone is ctui-term, which draws its own strip. So
+it's for the public repo's kitty path (and the no-Vulkan fallback), and
+needs the old path kept for kitty < 0.50 or 0.50 required. Parked; the
+user chose the backdrop on ctui-host first (session 355). The original
+note, as it was:
 
 kitty master cbc5382bb (2026-10-01, slated for 0.50.0, unreleased; we
 run 0.49.1) adds docks: `launch --type=tab-dock|window-dock
@@ -2421,8 +2429,12 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   allowlist), the pages in `remote/` (session 166: r5); v1 done and
   in use on the user's phone; next: the study's "Open" (each a user
   call).
-- **kitty docks** (the strip as a `tab-dock`, once kitty 0.50 lands):
-  "kitty fork" > "Docked windows" above (session 121), not started.
+- **The backdrop on ctui-host** (the user, session 355): the screens'
+  `"backdrop"` is the last kitty on their desktop (~130 MB RSS); drawn by
+  ctui-host like the zones, kitty leaves it entirely. Next.
+- **kitty docks** (the strip as a `tab-dock`; kitty 0.50 is out): only
+  for `"renderer": "kitty"` terminal zones now, parked behind the
+  backdrop; "kitty" > "Docked windows" above (session 121).
 - **ctui-parts** (a partition manager, user, session 145; not
   started): notes/partitions.md. A UDisks2 client (udisksd does the
   writing, our polkit agent the prompts); the use case is USB sticks

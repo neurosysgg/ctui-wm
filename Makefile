@@ -1020,7 +1020,7 @@ tools/vkbd: tools/vkbd.c gen/virtual-keyboard-unstable-v1-client-protocol.h \
 # every remote-control command against a real kitty
 # (tools/check_kitty_rc.py runs it)
 tools/kitty_rc_live: tools/kitty_rc_live.c src/base/kittyctl.c \
-		src/base/config.c $(CTUI_SRC)
+		src/base/config.c src/base/fileread.c $(CTUI_SRC)
 	$(CC) $(CFLAGS) -o $@ $^ -lm
 
 # a dev mail server: SMTP in, the caught mails over HTTP (tools/mailsink.c;
