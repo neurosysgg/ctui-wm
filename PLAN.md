@@ -341,6 +341,12 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+**Next session (handoff from 355)**: kitty 0.51.1 checked and the fork
+retired (committed: ctui bf1611d, 410bddae); the backdrop on ctui-host
+built (HISTORY.md session 355). Live is next: `make install`, a reload,
+the user checks both screens' backdrops (no kitty process after). Then
+the user's pick.
+
 **Next session (handoff from 350)**: colour emoji and their sequences in
 the Vulkan chain (HISTORY.md session 350) are committed (ctui aeb9311 and
 the bump). Live: `make install` and restart ctui-host (new zone frames
@@ -1401,10 +1407,9 @@ types, `--location=by-title`), `set-background-image` given a live case
 (the proxy now logs a stream of requests), and the live tool's make rule
 fixed (fileread.c).
 
-Only the screens' `"backdrop"` and `"renderer": "kitty"` zones still
-use kitty (every zone of the user's config is `"ctui"`; the backdrop is
-the last kitty on their desktop, ~130 MB RSS: moving it onto ctui-host
-is the next step, session 355).
+Only `"renderer": "kitty"` zones (and a backdrop that says so) still
+use kitty; the backdrop moved onto ctui-host in session 355, so once
+that's live the user's desktop runs no kitty at all.
 
 **Report upstream** (the user's account, their call when; nothing sent
 yet). Both still in 0.51.1 (rechecked 2026-12-03: the size ABRT still
@@ -2429,9 +2434,10 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   allowlist), the pages in `remote/` (session 166: r5); v1 done and
   in use on the user's phone; next: the study's "Open" (each a user
   call).
-- **The backdrop on ctui-host** (the user, session 355): the screens'
-  `"backdrop"` is the last kitty on their desktop (~130 MB RSS); drawn by
-  ctui-host like the zones, kitty leaves it entirely. Next.
+- **The backdrop on ctui-host** (the user, session 355): built in 355
+  (HISTORY.md), `"ctui"` its default; left: live -- `make install`, a
+  reload (only the backdrops restart; the shared kitty exits), the user
+  looks at both screens.
 - **kitty docks** (the strip as a `tab-dock`; kitty 0.50 is out): only
   for `"renderer": "kitty"` terminal zones now, parked behind the
   backdrop; "kitty" > "Docked windows" above (session 121).

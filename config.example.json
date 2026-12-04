@@ -25,7 +25,8 @@
       // compositor's bare black), with a thin line down the middle of each
       // gap where two zones face each other. "color": "#rrggbb" (default:
       // kitty's color8), "width": 1 (px), "gap": 64 (wider gaps get no
-      // line), "borders": false for just the fill
+      // line), "borders": false for just the fill; drawn by ctui-host
+      // ("renderer": "kitty" keeps it in a kitty)
       "backdrop": {},
       "zones": {
         "widgets": {

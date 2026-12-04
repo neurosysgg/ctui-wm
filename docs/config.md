@@ -225,13 +225,13 @@ Without plasmashell's desktop behind them, the space between and around
 zones is the compositor's bare background, which is black on KWin. A
 screen's `"backdrop"` fixes that. It is one more zone, named `backdrop`,
 that covers the whole output on the `background` layer, below everything
-else. Its cells are kitty's background colour. Where two zones face each
+else. Its cells are the terminal theme's background colour (kitty.conf's). Where two zones face each
 other across a gap, it draws a thin line down the middle of that gap,
 along the stretch where they overlap. It's like kitty's
 `draw_minimal_borders`, but between zones: there are no lines along the
 screen's edges, and lines that run into a crossing line are extended to
-meet it. The lines are pixel-exact kitty images, so they fit in gaps
-narrower than a cell.
+meet it. The lines are pixel-exact images, so they fit in gaps narrower
+than a cell.
 
 ```jsonc
 "DP-1": {
@@ -249,15 +249,18 @@ narrower than a cell.
 | `gap` | number | 64 | the widest gap, in logical px, that still gets a line |
 | `borders` | bool | true | false: only the fill |
 | `face` | bool | true | in a [look](#look): the fill is the look's face and the lines etched grooves (its shadow with its highlight beside it), like the bars; an explicit `color` keeps plain lines |
-| `shared` | bool | true | as for any zone, see [shared](#shared) |
-| `kitty` | object | none | as for any zone, see [kitty](#kitty) |
+| `renderer` | `"ctui"` or `"kitty"` | `"ctui"` | as for any shared zone, see [renderer](#renderer-ctui-or-kitty): drawn by `ctui-host`, or kept in the shared kitty |
+| `shared` | bool | true | as for any zone, see [shared](#shared); one of its own is kitty's |
+| `kitty` | object | none | with `"renderer": "kitty"`, as for any zone, see [kitty](#kitty) |
 
 The lines follow the running layout: whenever a zone on the screen moves
 (a reload, the [layout editor](cli.md#layout)), the supervisor sends the
 backdrop the new rects and it redraws its lines, without a restart. A
 zone of your own can't be called `backdrop` on a
-screen that has one. It costs one os-panel in the shared kitty, about
-4 MB.
+screen that has one. On `ctui-host` it is one more surface of the host's
+and a ~4 MB zone process; with `"renderer": "kitty"` it keeps the shared
+kitty running (an os-panel in it), when no other zone does that's the
+whole kitty (~130 MB).
 
 ## Zones
 
@@ -506,7 +509,8 @@ kitty instead (as every zone was until 2026-11): an os-panel, its
   kitty's; `"ctui"` on one is refused), and a terminal zone, which is
   then [ctui-term's](term.md#as-a-terminal-zone) instead of a kitty of
   its own (one such zone, beside the kitty one). The screen's
-  `"backdrop"` stays in a kitty too.
+  [`"backdrop"`](#backdrop) is ctui-host's too unless it says
+  `"kitty"`.
 - `ctui-host` needs a Vulkan device; without one its zones stay empty
   (it respawns, logging why): set `"renderer": "kitty"` there.
 - Its `"kitty"` options do nothing. Its `"padding"` is kept as kitty

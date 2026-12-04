@@ -96,6 +96,35 @@ int main(void) {
                    "covering the whole output");
   ctui_wm_config_free(cfg);
 
+  /* its renderer: ctui-host's unless it says kitty or isn't shared */
+  static const struct {
+    const char *backdrop;
+    int ok, ctui;
+    const char *why;
+  } renderers[] = {
+      {"{}", 1, 1, "a shared backdrop is ctui-host's by default"},
+      {"{\"renderer\": \"kitty\"}", 1, 0, "\"kitty\" keeps it in a kitty"},
+      {"{\"shared\": false}", 1, 0, "one of its own is kitty's"},
+      {"{\"shared\": false, \"renderer\": \"ctui\"}", 0, 0,
+       "\"ctui\" on one of its own is refused"},
+      {"{\"renderer\": \"gl\"}", 0, 0, "an unknown renderer is refused"},
+  };
+  for (size_t i = 0; i < sizeof renderers / sizeof renderers[0]; i++) {
+    f = fopen(path, "w");
+    if (f) {
+      fprintf(f, "{\"screens\": {\"DP-1\": {\"backdrop\": %s, \"zones\": {}}}}",
+              renderers[i].backdrop);
+      fclose(f);
+    }
+    err[0] = '\0';
+    cfg = ctui_wm_config_load(path, err, sizeof err);
+    bz = cfg ? ctui_wm_config_find(cfg, "DP-1", "backdrop") : NULL;
+    CTUI_TEST_ASSERT(renderers[i].ok ? bz && bz->ctui == renderers[i].ctui
+                                     : !cfg && strstr(err, "renderer"),
+                     "%s (%s)", renderers[i].why, err);
+    ctui_wm_config_free(cfg);
+  }
+
   f = fopen(path, "w");
   if (f) {
     fputs(

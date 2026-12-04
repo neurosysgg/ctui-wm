@@ -97,7 +97,7 @@ when it's back.
 | plasmashell did | ctui-wm |
 |---|---|
 | panels, desktop widgets | zones ([config](config.md), [widgets](widgets.md)) |
-| wallpaper, desktop | a screen's [`backdrop`](config.md#backdrop) (kitty's background, borders between zones); `art` zones for pictures |
+| wallpaper, desktop | a screen's [`backdrop`](config.md#backdrop) (the theme's background, borders between zones); `art` zones for pictures |
 | notifications | the `notifications` service |
 | system tray | the `tray` service and widget |
 | volume/brightness/layout OSD | the `osd` service |

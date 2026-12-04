@@ -373,10 +373,24 @@ static int load_backdrop(CTUI_WM_SCREEN *scr, const CTUI_JSON *v, char *err,
                      .backdrop = 1,
                      .face = ctui_json_bool(ctui_json_get(v, "face"), 1),
                      .shared = ctui_json_bool(ctui_json_get(v, "shared"), 1)};
-  const CTUI_JSON *kitty = scr->zones[scr->zone_count - 1].kitty;
-  if (kitty && kitty->type != CTUI_JSON_OBJECT) {
+  CTUI_WM_ZONE *bz = &scr->zones[scr->zone_count - 1];
+  if (bz->kitty && bz->kitty->type != CTUI_JSON_OBJECT) {
     return zone_err(err, cap, scr->name, "backdrop",
                     "\"kitty\" must be an object of option overrides");
+  }
+  /* ctui-host's, as a shared zone is (session 355: pixel for pixel
+   * kitty's, in a look and without, scaled too); kitty's when it says so
+   * or isn't shared */
+  const char *renderer = ctui_json_str(ctui_json_get(v, "renderer"),
+                                       bz->shared ? "ctui" : "kitty");
+  bz->ctui = strcmp(renderer, "ctui") == 0;
+  if (!bz->ctui && strcmp(renderer, "kitty") != 0) {
+    return zone_err(err, cap, scr->name, "backdrop",
+                    "\"renderer\" is \"kitty\" or \"ctui\"");
+  }
+  if (bz->ctui && !bz->shared) {
+    return zone_err(err, cap, scr->name, "backdrop",
+                    "\"renderer\": \"ctui\" is for a shared backdrop");
   }
   return 0;
 }

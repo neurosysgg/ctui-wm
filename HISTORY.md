@@ -1914,6 +1914,48 @@ Estimate: a session each.
 
 ## Session log
 
+Session 355 (2026-12-03): **kitty 0.51.1 checked; the fork retired;
+the backdrop on ctui-host.** kitty 0.51.1 was installed (Arch's). Our
+one patch (the poll timeout) shipped in v0.50.0, so `contrib/kitty/`
+left the repo (the hook package is the user's to remove; the 477 MB of
+makepkg output moved to `~/.cache/ctui-wm/kitty-fork-leftovers/`). The
+"kitty as the spec" pass, `../kitty` on v0.51.1: the Unicode data
+(17.0.0), widths, clusters, the watchers and the live config agree
+unchanged. check_kitty_protocol.py crashed on kitty's new keymap form
+(`flag(string.ascii_letters)`) and then found the new graphics key `e`,
+the feature query (`a=q,i=N,e=ACTION,...`): ctui bf1611d puts it in the
+builder (the check lets it through without image keys; five feature
+queries in the oracle, all 526 commands agree with 0.51.1). The RC spec's
+`launch` choices gained the dock types and `--location=by-title` (copied;
+nothing we send changed); `set-background-image` had never had a live
+case (added: a 1x1 PNG streamed to the panel), which showed the
+recording proxy only logged a connection's first request (now each
+framed one); the live tool's make rule needed fileread.c. Both bugs never
+reported are still in 0.51.1 (rechecked). ../ctui held uncommitted work
+of the user's (a win32 port, host/json edits): the change was made and
+tested in a worktree of HEAD, pushed, and ../ctui fast-forwarded around
+it. Committed: ctui bf1611d, ctui-wm 410bddae.
+
+Docks (PLAN.md "kitty" > "Docked windows") only help a `"renderer":
+"kitty"` terminal zone now -- the user's main zone is ctui-term -- so
+they're parked; the user chose the backdrop first: the last kitty on
+their desktop (~130 MB RSS). The backdrop already drew its lines as
+placeholder images through ctui's graphics sink, which ctui-host draws
+(the layout editor's lines were already there), so `load_backdrop()`
+taking `"renderer"` was most of it; one gap: without a kitty to ask,
+the plain backdrop's lines fell back to grey 0x55 instead of the theme's
+color8 -- now kitty.conf's palette (`ctui_wm_kitty_palette()`, as
+ctui-host's own colours). Checked headless in sway, three zones, kitty
+vs ctui-host screenshots with the clocks masked: 0 pixels differ in the
+look (face + etched grooves), plain (width 2), and at scale 1.5. A
+reload from kitty to `"ctui"` with a zone moved: the other zones keep
+their pids, only the backdrop restarts, the shared kitty exits, the
+lines follow (a gap past 64 px loses its line). Headless the kitty was
+~215 MB RSS, the backdrop's zone process ~5 MB. `"ctui"` is the default
+for a shared backdrop now (as for any shared zone; session 337 had left
+it kitty's untested); `"kitty"` keeps it, one of its own is kitty's.
+backdrop_test: the default, the opt-out, the refusals.
+
 Session 354 (2026-12-02): **Plasma off the machine; a secret store
 weighed.** The user removed the Plasma shell and every KDE app (none in
 use; the tty is the plan B, the live KWin/Plasma bench given up for the

@@ -30,6 +30,7 @@
 #include "widgets/winlist.h"
 
 #include "base/hubconn.h"
+#include "base/kittyconf.h"
 #include "base/kittyctl.h"
 #include "compositor/outputs.h"
 #include "layout.h"
@@ -870,7 +871,13 @@ CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
     memcpy(bd->etch_rgb, l->color[CTUI_LOOK_HIGHLIGHT], 3);
     bd->etched = 1;
   } else if (!color && ctui_wm_kitty_color8(bd->rgb) != 0) {
-    bd->rgb[0] = bd->rgb[1] = bd->rgb[2] = 0x55;
+    /* on ctui-host there's no kitty to ask: kitty.conf's theme, as the
+     * host's own colours come */
+    uint32_t pal[CTUI_WM_KITTY_COLOURS];
+    uint32_t c8 = ctui_wm_kitty_palette(pal) == 0 ? pal[8] : 0x555555u;
+    bd->rgb[0] = (unsigned char)(c8 >> 16);
+    bd->rgb[1] = (unsigned char)(c8 >> 8);
+    bd->rgb[2] = (unsigned char)c8;
   }
   /* the output, as the supervisor resolved the zones against it */
   int w = scr ? scr->width : 0, h = scr ? scr->height : 0;
