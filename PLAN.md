@@ -343,9 +343,9 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 **Next session (handoff from 355)**: kitty 0.51.1 checked and the fork
 retired (committed: ctui bf1611d, 410bddae); the backdrop on ctui-host
-built (HISTORY.md session 355). Live is next: `make install`, a reload,
-the user checks both screens' backdrops (no kitty process after). Then
-the user's pick.
+committed (a9609d07), installed and live (2026-12-04: a reload, both
+screens' backdrops on ctui-host, no kitty process left; the user saw no
+difference). Next is the user's pick.
 
 **Next session (handoff from 350)**: colour emoji and their sequences in
 the Vulkan chain (HISTORY.md session 350) are committed (ctui aeb9311 and
@@ -2434,13 +2434,16 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   allowlist), the pages in `remote/` (session 166: r5); v1 done and
   in use on the user's phone; next: the study's "Open" (each a user
   call).
-- **The backdrop on ctui-host** (the user, session 355): built in 355
-  (HISTORY.md), `"ctui"` its default; left: live -- `make install`, a
-  reload (only the backdrops restart; the shared kitty exits), the user
-  looks at both screens.
 - **kitty docks** (the strip as a `tab-dock`; kitty 0.50 is out): only
-  for `"renderer": "kitty"` terminal zones now, parked behind the
-  backdrop; "kitty" > "Docked windows" above (session 121).
+  for `"renderer": "kitty"` terminal zones now, parked (the backdrop
+  went first, session 355); "kitty" > "Docked windows" above (session 121).
+- **The G502 X PLUS and smooth scrolling** (the user, session 356):
+  notes/mouse.md. m1 (`0x2201` + `0x8060` in plugins/hidpp: today the
+  mouse gets a battery row only) when it arrives (2026-12-05), with the
+  host-mode DPI-button check; m2 RGB; then s1-s2 (fine scroll events,
+  line by line), s3 the vk renderer's scroll layers (measured), s4-s7.
+  When done: check which of ~/Projects take the ctui bump (the note's
+  last section: ctui-daw, ctui-wa, ctui-mus).
 - **ctui-parts** (a partition manager, user, session 145; not
   started): notes/partitions.md. A UDisks2 client (udisksd does the
   writing, our polkit agent the prompts); the use case is USB sticks

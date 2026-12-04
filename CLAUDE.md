@@ -108,6 +108,11 @@ frame, s4 -- `"on_exit": "dial"`, super+d's `dial` verb),
 `secrets.md` a Secret Service of our own instead of KWallet (what
 uses the wallet today, the parts, the migration risk; s0-s4, session 354,
 nothing built; keep KWallet for now),
+`mouse.md` the G502 X PLUS over HID++ (its features vs the hidpp
+plugin: `0x2201`/`0x8060` missing, RGB; the hi-res wheel's path) and
+smooth scrolling (fine scroll events, then scroll layers drawn at a
+pixel offset by ctui's `src/vk/`; m1-m2, s1-s6, session 356, nothing
+built; buttons and profiles out),
 `publish.md` ctui-wm going public (the vetting pass after ctui-daw's:
 the tree, a stranger's build, the history rewritten, GitHub; p0-p4,
 session 352, p1-p3 done; public with ctui-daw's v0.1.0-beta in 353),

@@ -1914,6 +1914,21 @@ Estimate: a session each.
 
 ## Session log
 
+Session 356 (2026-12-04): **the G502 X PLUS researched; smooth
+scrolling studied** (notes/mouse.md). The new mouse's features from
+Solaar's dump (wireless PID 4099, receiver C547 -- in 7.3.6's
+hid-logitech-dj, checked): battery, onboard profiles and the wireless
+status as the PRO X 2's, but DPI and report rate are the older
+`0x2201`/`0x8060`, which plugins/hidpp doesn't ask for, so it would hide
+the mouse (m1); RGB as `0x8071` + `0x8081` (m2). The hi-res wheel
+(`0x2121`, x8): the kernel turns it on for any device behind a receiver,
+not over the cable; ctui's wl.c rounds the axis into whole clicks and
+binds wl_seat v5 (no axis_value120), so ctui-term scrolls exactly as
+before. The study: fine scroll events (s1), line by line (s2), scroll
+layers drawn at a pixel offset by src/vk (s3) for ctui-term's history,
+the widgets, ctui-web and ctui-daw (s4-s6). The user's calls: buttons and
+onboard profiles out. Nothing built.
+
 Session 355 (2026-12-03): **kitty 0.51.1 checked; the fork retired;
 the backdrop on ctui-host.** kitty 0.51.1 was installed (Arch's). Our
 one patch (the poll timeout) shipped in v0.50.0, so `contrib/kitty/`
@@ -1954,7 +1969,10 @@ lines follow (a gap past 64 px loses its line). Headless the kitty was
 ~215 MB RSS, the backdrop's zone process ~5 MB. `"ctui"` is the default
 for a shared backdrop now (as for any shared zone; session 337 had left
 it kitty's untested); `"kitty"` keeps it, one of its own is kitty's.
-backdrop_test: the default, the opt-out, the refusals.
+backdrop_test: the default, the opt-out, the refusals. Committed
+a9609d07; live on 2026-12-04 (install, one reload: the supervisor
+re-exec'd, both backdrops on ctui-host, the shared kitty gone; the user
+saw no difference).
 
 Session 354 (2026-12-02): **Plasma off the machine; a secret store
 weighed.** The user removed the Plasma shell and every KDE app (none in

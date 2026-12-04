@@ -1,0 +1,325 @@
+# The G502 X PLUS: HID++ features, the hi-res wheel, smooth scrolling
+
+Session 356 (2026-12-04), the user's ask: the PRO X 2's battery is
+going and a Logitech G502 X PLUS arrives on 2026-12-05. What does it
+expose over HID++, what does the hidpp plugin already handle, what would
+have to be added (RGB, the hi-res wheel, ...)? Then: what a hi-res wheel
+actually does, whether the terminals scroll any smoother with it, and
+whether the Vulkan renderer could do truly smooth (pixel) scrolling --
+for the browser and big ctui-daw projects above all.
+
+The user's calls: **buttons and onboard profiles are out** (not needed);
+the plugin's DPI / report rate, RGB, the hi-res wheel's path and the
+smooth scrolling study are in. Nothing built yet.
+
+## The mouse
+
+- **Receiver**: its own Lightspeed receiver, USB `046d:c547` (Logitech's
+  spec page). The running kernel (7.3.6) has it in `hid-logitech-dj`'s
+  and `hid-logitech-hidpp`'s tables (`modinfo` checked), so the mouse
+  gets a hidraw node of its own behind it (`DRIVER=logitech-hidpp-device`,
+  uaccess) like the PRO X 2 behind its `c54d`. The plugin's scan of
+  /sys/class/hidraw finds devices behind any receiver: nothing to do.
+- **Cable**: `046d:c095` is in mainline `hid-logitech-hidpp` ("G502 X
+  Plus Wireless Gaming Mouse over USB"; the LKML patch of 2026-07, merged).
+  Over the cable the kernel doesn't turn on the hi-res wheel (below).
+- **Its wireless PID** is `0x4099`, HID++ 4.2, 32 features. Firmware in
+  Solaar's dump: MPM 27.00.B0016, bootloader 42.00.B0016.
+
+### Its features
+
+From Solaar's dump of a real one (`docs/devices/G502 X PLUS 4099.txt` in
+pwr-Solaar/Solaar), next to the PRO X 2's (`PRO X 2 40A9.text`):
+
+| feature | what | ctui-wm today |
+|---|---|---|
+| `0x0000` root, `0x0001` feature set | feature lookup | used |
+| `0x0003` firmware, `0x0005` name | versions, "G502 X PLUS" | name from HID_NAME |
+| `0x1D4B` wireless device status | event: (re)connected | used (re-sends the wants) |
+| `0x0020` config change | | -- |
+| `0x1004` unified battery | %, charging | **works**: the kernel's `hidpp_battery_N` -> UPower -> the battery widget |
+| **`0x2201` adjustable DPI** v2 | DPI: one sensor, no separate Y, no lift-off distance | **missing**: the plugin only asks for `0x2202` |
+| **`0x8060` report rate** | the rate in ms (1 ms = 1 kHz at most) | **missing**: the plugin only asks for `0x8061` |
+| `0x8100` onboard profiles | onboard vs host mode, the active profile | used (same as the PRO X 2) |
+| `0x2121` hi-res wheel | multiplier 8, invert, a ratchet switch, events | the kernel turns it on; nothing of ours (below) |
+| `0x8071` RGB effects v2 | effects per zone, software vs onboard control | missing |
+| `0x8081` per-key lighting v2 | the 8 LEDs (A-H) one by one | missing |
+| `0x8110` mouse button spy | buttons reported over HID++ (G HUB's host-mode bindings) | out (the user's call) |
+| `0x1500` force pairing, `0x00D0` DFU, `0x1802` reset, `0x18xx`/`0x1Exx` | pairing, firmware, internal | leave alone |
+
+There is no `0x1B04` (reprogrammable controls): no Solaar-style divert
+per button on this mouse. Buttons would mean writing onboard profiles
+(`0x8100`'s flash sectors; libratbag's hidpp20 driver has the format) or
+button spy in host mode -- both out.
+
+### What the plugin does with it today
+
+`plugins/hidpp/hidpp.c` asks only for `FEATURE_DPI = 0x2202` and
+`FEATURE_RATE = 0x8061`. A device without a DPI feature counts as "not a
+mouse" once probed: `ctui_wm_hidpp_extras()` skips it and the tick stops
+probing it. So the G502 shows a battery row (UPower's) but **no "N dpi"
+note and no popup**, and nothing the user set for the PRO X 2 applies to
+it (the wants are per serial anyway).
+
+## m1: `0x2201` and `0x8060` in the plugin
+
+Small and bounded. The probe asks for `0x2202`, and when the mouse lacks
+it, `0x2201`; the same for `0x8061` -> `0x8060`. A flag on the device
+says which pair it has, since the functions differ:
+
+- `0x2201`: 0 sensor count; 1 the DPI list `[sensor]` (the same
+  encoding as `0x2202`'s, `0xe000|step` then the range's end, 0 ends
+  it, so `ctui_wm_hidpp_dpi_ranges()` reads it as it is -- but
+  unpaged: one reply); 2 get `[sensor]` -> `[sensor, dpi16, default16]`;
+  3 set `[sensor, dpi16]`. No Y and no lift-off: `has_y`/`has_lod` stay 0
+  and the popup's lift-off row stays hidden (check hidppview does that).
+- `0x8060`: 0 the list -- a byte whose bit n means n+1 ms is supported;
+  1 get -> ms; 2 set `[ms]`. The store's `rates` stays "bit n = 125 << n
+  Hz": 1 ms -> 1000 Hz (bit 3), 2 ms -> 500, 4 ms -> 250, 8 ms -> 125;
+  other ms values don't map onto that list and are dropped.
+
+Host mode works the same (`0x8100`), as do the wants per serial and
+re-sending them on reconnect. Tests in tests/hidpp_test.c: a fake mouse
+with `0x2201`/`0x8060` (probe, the list, get/set, the rate mapping), a
+mouse with both pairs taking the new ones.
+
+To check on the real mouse (read-only first): the probe's log lines,
+DPI 100-25600 or so and 125-1000 Hz as the dump suggests. Then, with the
+user: **do the DPI buttons and the DPI-shift (sniper) button still act in
+host mode?** G HUB handles them itself through button spy in host mode;
+if they go dead, setting DPI from the popup changes how the mouse
+behaves, and the popup should say so (or offer "onboard" more plainly).
+
+## m2: RGB (`0x8071`, `0x8081`)
+
+Moderate. The pieces:
+
+- **Software control**: `0x8071` has a function that takes the LEDs from
+  the onboard profile (Solaar's "LED Control: Solaar"). Like host mode,
+  it is lost when the mouse powers off, so it belongs with the wants:
+  per serial in the state file, re-sent on `0x1D4B`'s reconnect event.
+  When the service isn't running the mouse shows its onboard lighting.
+- **Effects per zone** (`0x8071`): fixed colour, breathing, colour
+  cycle, off -- each with colour, period, intensity. The dump's zones
+  report what effects each supports; read that rather than hardcode.
+- **The LEDs one by one** (`0x8081` v2): set zones' RGB, a few per
+  message, then a frame-end call that shows them -- for anything
+  animated or computed (the bar of 8 LEDs as a meter).
+- Function numbers and parameter layouts: take them from Solaar's
+  `hidpp20.py` (`RGB_EFFECTS`, `PER_KEY_LIGHTING_V2`) and libratbag's
+  hidpp20 code when building, and check them on the mouse.
+
+Ideas, the user's to pick: the look's accent (`#8058c8` today, and
+follows a look change), a battery-low colour, off when the screen
+locks, off by default on battery-saving grounds (130 h with RGB off per
+Logitech, much less with it on), ctui-mus's visualizer on the 8 LEDs.
+The popup gets a lighting row (off / accent / a colour / an effect).
+
+## The hi-res wheel: what it is
+
+A normal wheel reports **one step per detent** (a "click"): the program
+moves a fixed amount per click, 3 lines in a terminal, all at once. The
+wheel's encoder sees finer positions than the detents, though, and
+`0x2121` can switch the mouse to report them: **8 steps per click** on
+this one (the dump's "multiplier 8"). Movement then starts partway
+through a click and is spread over its travel; in free-spin (the
+G502's wheel unlocked) there are no detents at all, so it becomes a fast
+stream of small steps instead of coarse jumps.
+
+### The path to a program
+
+1. **The kernel** (`hid-logitech-hidpp`, `hidpp_initialize_hires_scroll`
+   and `hi_res_scroll_enable`): for any HID++ 2.0 device that has `0x2121`
+   it sets the wheel's hi-res mode and reads the multiplier -- no
+   per-device quirk needed, but only when the device isn't on USB
+   directly (`!hid_is_usb()`): **over the receiver yes, over the cable
+   no**. It then emits `REL_WHEEL_HI_RES` (120 per click: 15 per eighth)
+   and, for old software, the plain `REL_WHEEL`, still exactly 1 per full
+   click. The PRO X 2 has no `0x2121`: it never had this.
+2. **libinput -> river -> clients**: the Wayland `wl_pointer` events,
+   `axis` (a fixed-point amount) and, from `wl_seat` version 8,
+   `axis_value120` (the exact 120-per-click amount).
+3. **The program** decides what a fraction of a click means. This is
+   where it either helps or doesn't.
+
+### Do the terminals scroll smoother? Not by themselves
+
+- **ctui-term** (the main zone): no change. Its windows are ctui-host's,
+  and ctui-host takes the pointer through ctui's `src/wl/wl.c`. There,
+  `ptr_axis` adds up the axis amount until a whole click (10) has come
+  in, then makes one `CTUI_MOUSE_SCROLL_UP/DOWN`, which ctui-term turns
+  into 3 lines (`ctui_wm_term_vt_mouse()`, `apps/term/vt.c`). Eight
+  eighths add up to the same jump of 3 lines at the same moment as one
+  click today. `wl_seat` is bound at version 5 (`MIN(version, 5u)`), so
+  `axis_value120` never arrives either.
+- **kitty** handles fractional amounts: there it likely becomes about
+  line by line.
+- **TUI apps taking the mouse** (vim, a ctui app over a plain terminal):
+  the terminal mouse protocol has only "wheel up" / "wheel down" button
+  events, no fractions. The best a terminal can do is send more of them.
+  (ctui apps in a ctui-term pane are another matter: they're on the
+  pane's link, below.)
+
+## Smooth scrolling: s1-s6
+
+### s1: fractions through ctui's input (ctui work)
+
+- `wl.c`: bind `wl_seat` up to version 8, take `axis_value120` (and
+  `axis_source`: wheel vs finger vs continuous) instead of rounding
+  `axis` into clicks.
+- ctui's mouse events: a fine scroll next to SCROLL_UP/DOWN -- an amount
+  in 120ths of a click (and a horizontal one: the G502's wheel tilts,
+  touchpads have both) -- so apps opt in; the old whole-click events
+  stay for everyone else (made from the same sum, as today).
+- The link (ctui-host -> apps, ctui-term -> apps in panes) carries it.
+
+### s2: line by line where there's a fraction (cheap)
+
+ctui-term scrolls the history a line per 40 units (3 lines per 120 =
+today's speed, just finer); with a program tracking the mouse, one wheel
+event per accumulated line. ctui's lists, tables and textviews the same
+(one row per 40). In kitty, over ssh, in tmux: the old whole clicks.
+
+This is "smoother" only in the sense of 1-line steps that follow the
+finger. A cell grid moves by whole rows -- unless the renderer draws it
+offset by pixels.
+
+### s3: the Vulkan renderer draws a region offset by pixels
+
+The idea: everything on our own surfaces is painted by ctui's
+`src/vk/` (`cells.comp`: the cells live on the card, a dispatch repaints
+the 16 x 16 tiles whose cells changed). A terminal protocol can't move
+text by less than a row; our renderer can. The cell grid stays a cell
+grid -- a region of it is just drawn shifted.
+
+- **A scroll layer**: a rectangle of the window (in cells) whose content
+  is a grid of its own, one row (and column) larger than the rect, drawn
+  at a pixel offset `(dx, dy)` and clipped to the rect. Everything around
+  it (a tab strip, a status line, a ruler, a track header column) stays
+  put. The shader: a pixel inside the rect takes its cell from the
+  layer's grid at `(px + dx, py + dy) / cell`; outside, from the screen.
+  An app holds a handful (the browser one, the DAW's arrangement one,
+  a list each).
+- **Per frame while gliding**: the offset changes, the cells don't --
+  so nothing goes up but the offset (a push constant / a small uniform),
+  and the region's tiles are repainted. When the offset crosses a row,
+  the app scrolls the layer's grid by a row and the offset wraps; ctui's
+  screen diff would see every row changed, so a "rows moved" message
+  (the layer's cells shifted on the card by a copy) keeps that from
+  re-sending the region.
+- **Cost**: compute over the region's pixels each frame of a glide only
+  (an idle app still costs nothing). A full 2560 x 1440 window is 14,400
+  tiles: little for the card; the swapchain images' catch-up copies the
+  region's tiles each frame. To measure, not guess: the host's frame time
+  while gliding a full-screen layer, at the display's rate.
+- **Pictures** in a layer: placeholder cells are cells, so they move
+  with it; placements with pixel rects get the offset and the clip.
+- **The animation**: the app owns the position in pixels (rows x cell
+  height + the fraction). Hi-res wheel and touchpad amounts move it
+  directly (lightly smoothed); a plain wheel's click sets a target 3 rows
+  on and the position eases to it over ~100 ms, paced by the frame
+  clock (`wp_presentation`, already bound). A touchpad's lift
+  (`axis_stop`) can start a kinetic glide -- Wayland leaves that to the
+  client.
+- **Where it doesn't apply**: anything drawn as escape codes -- kitty,
+  ssh, tmux, a non-ctui program in a pane. There a layer falls back to
+  whole rows (s2), the offset ignored. Live output at the bottom of a
+  terminal isn't animated either (it would only lag the output).
+
+The design decision with the most weight: layers as grids of their own
+(a ctui core concept, the link and the vk shader both learn it) vs a
+cheaper hack (the window's grid drawn one row taller, one offset for
+the whole screen). Grids of their own is what the browser's chrome and
+the DAW's fixed headers need; the hack can't keep a header still.
+
+### s4: ctui-term's history
+
+The view's top row at floor(position), the layer one row taller (the
+row below the view from libghostty's viewport), drawn up by the
+fraction. Only while scrolled back; the bottom stays as it is.
+
+### s5: ctui's widgets
+
+Lists, tables, the textview on layers: popups, ctui-files, ctui-mail,
+ctui-feeds ... all smooth through the host and the pane link, unchanged
+over kitty.
+
+### s6: ctui-web and ctui-daw
+
+- **ctui-web**: the page is laid out in rows already; its view becomes
+  one layer under the chrome (address bar, tabs stay). Its pictures are
+  placeholders/placements: they move with it. It draws through the
+  appshell, so it's on the link in a ctui-term pane and in a host window.
+- **ctui-daw** (its own repo, its own plan): the arrangement scrolls
+  both ways, horizontally above all, and zooms; the track headers and
+  the ruler are the fixed parts around the layer -- the case that needs
+  layers rather than the one-offset hack. Its lanes are already pixels
+  (its session 303). Its `src/ui/screen/screen.c` has the link path.
+
+### s7: everywhere else (the user, session 356)
+
+Once s3-s5 work: go through the apps for where layers apply -- most are
+simple lists (ctui-mail's messages, ctui-feeds, ctui-files, ctui-git's
+log, ctui-mus's playlist and library, the zones' popups). Which apps
+can get it at all:
+
+- **On the link** (src/app/appshell.c attaches to `$CTUI_TERM_LINK` in a
+  ctui-term pane, or to ctui-host in a window of their own): audio,
+  dial, feeds, files, git, mail, photo, settings, top, vms, web. Started
+  from zsh in the main zone they send cells, ctui-host paints them: the
+  layers reach them unchanged.
+- **ctui-mus**: not yet. Its vendored ctui (pinned 2026-11-10) predates
+  the link and it isn't on ctui-wm's appshell, so in a pane it writes
+  escape codes and ctui-term draws it as terminal text -- on the GPU,
+  but whole rows. It needs its ctui bumped (compat_mus.sh) and the
+  pane/host attach (`link/hostwin.h`, the ~60-line port kittyless.md
+  describes) first.
+- Any app in tmux, over ssh, behind a pipe, or not the pane's
+  foreground program: escape codes, whole rows (s2 at best).
+
+## Order and size
+
+| step | what | where | size |
+|---|---|---|---|
+| m1 | `0x2201` + `0x8060` | plugins/hidpp | half a session (with the real mouse) |
+| m2 | RGB: software control, a colour/effect, the popup row | plugins/hidpp | ~1 session |
+| s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | half a session |
+| s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | half a session |
+| s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | 1-2 sessions, measured |
+| s4 | ctui-term's history on a layer | apps/term | ~1 session |
+| s5 | widgets on layers | ctui | ~1 session |
+| s6 | ctui-web; ctui-daw's arrangement | apps/web; ctui-daw | a session each |
+| s7 | the other apps' lists; ctui-mus onto the link first | apps/*, ctui-mus | per app, small |
+
+m1 first, on 2026-12-05 with the mouse in hand; s1-s2 are worth it on
+their own (any hi-res mouse or touchpad), s3 is the study's real piece.
+
+## When done: where else to bump ctui (the user, session 356)
+
+s1-s5 are ctui work, so once they're in, check each of ~/Projects that
+vendors ctui and decide whether it takes the bump (pins as of
+2026-12-04, ctui main `0eba6dc`):
+
+| project | submodule | pinned |
+|---|---|---|
+| ctui-wm | `ctui/` | `bf1611d` (2026-12-03) |
+| ctui-daw | `vendor/ctui` | `0eba6dc` (2026-12-04, main) |
+| ctui-wa | `vendor/ctui` | `6f5402f` (2026-11-14) |
+| ctui-mus | `vendor/ctui` | `5cae7a9` (2026-11-10; s7: the link too) |
+
+Each with its own gate (CLAUDE.md there); ctui-mus via
+`tools/compat_mus.sh` first. Re-list them then (`grep ctui
+~/Projects/*/.gitmodules`): new ones may have appeared.
+
+## Sources
+
+- Solaar's device dumps: `docs/devices/G502 X PLUS 4099.txt`,
+  `docs/devices/PRO X 2 40A9.text` (github.com/pwr-Solaar/Solaar).
+- Logitech's spec page for the G502 X PLUS (receiver `C547`, 8 LEDs,
+  130 h with RGB off).
+- The kernel's `drivers/hid/hid-logitech-hidpp.c` (torvalds/linux,
+  read 2026-12-04): `hidpp_initialize_hires_scroll`,
+  `hi_res_scroll_enable`, the `C095` entry, `LDJ_DEVICE(HID_ANY_ID)`.
+- Phoronix, "Linux 7.3 Adding Logitech G502 X Lightspeed USB Support";
+  the LKML patch "HID: logitech-hidpp: Add support for G502 X Plus USB
+  mouse" (2026-07).
