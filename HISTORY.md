@@ -1927,7 +1927,12 @@ binds wl_seat v5 (no axis_value120), so ctui-term scrolls exactly as
 before. The study: fine scroll events (s1), line by line (s2), scroll
 layers drawn at a pixel offset by src/vk (s3) for ctui-term's history,
 the widgets, ctui-web and ctui-daw (s4-s6). The user's calls: buttons and
-onboard profiles out. Nothing built.
+onboard profiles out. m1 built: the probe falls back to `0x2201` /
+`0x8060` (the list in one reply, DPI 0 = the default's, ms <-> the
+store's Hz bits, no Y / LOD), tests/hidpp_test.c's `test_v1` (63
+assertions in the suite); `make check` clean, the devices fuzzer 150 s
+clean (a fork-mode empty "crash" didn't reproduce). The real mouse
+tomorrow.
 
 Session 355 (2026-12-03): **kitty 0.51.1 checked; the fork retired;
 the backdrop on ctui-host.** kitty 0.51.1 was installed (Arch's). Our

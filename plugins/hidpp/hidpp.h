@@ -26,6 +26,12 @@
  *   0x8100 onboard profiles: 1 set mode (1 onboard, 2 host), 2 get mode,
  *          4 the active profile
  *   0x1d4b wireless device status: its event = the mouse (re)connected
+ * and, on mice without 0x2202/0x8061 (the G502 X PLUS), the older pair:
+ *   0x2201 adjustable DPI: 1 the DPI list [sensor] (one reply, the same
+ *          encoding from its second byte), 2 get [sensor] -> [sensor,
+ *          dpi, default], 3 set [sensor, dpi]; no Y, no LOD
+ *   0x8060 report rate: 0 the rates (bit n = n + 1 ms), 1 get (ms),
+ *          2 set [ms]
  * Only in host mode do the sensor settings stick (in onboard mode the
  * active profile in the mouse's flash rules), and host mode is lost when
  * the mouse powers off: the service keeps what the user set per serial in
@@ -48,6 +54,8 @@
 typedef enum {
   CTUI_WM_HIDPP_FEAT_DPI,
   CTUI_WM_HIDPP_FEAT_RATE,
+  CTUI_WM_HIDPP_FEAT_DPI_V1,  /* 0x2201, asked when 0x2202 isn't there */
+  CTUI_WM_HIDPP_FEAT_RATE_V1, /* 0x8060, when 0x8061 isn't */
   CTUI_WM_HIDPP_FEAT_ONBOARD,
   CTUI_WM_HIDPP_FEAT_WSTATUS,
   CTUI_WM_HIDPP_DPI_CAPS,
@@ -93,6 +101,7 @@ typedef struct {
 
   /* feature indices, 0 = the mouse hasn't got it */
   unsigned char f_dpi, f_rate, f_onboard, f_wstatus;
+  int dpi_v1, rate_v1; /* f_dpi is 0x2201's, f_rate 0x8060's */
 
   int dpi, dpi_y, lod; /* lod: 0-2, -1 = none */
   int has_y, has_lod;

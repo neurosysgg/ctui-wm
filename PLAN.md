@@ -2438,9 +2438,10 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   for `"renderer": "kitty"` terminal zones now, parked (the backdrop
   went first, session 355); "kitty" > "Docked windows" above (session 121).
 - **The G502 X PLUS and smooth scrolling** (the user, session 356):
-  notes/mouse.md. m1 (`0x2201` + `0x8060` in plugins/hidpp: today the
-  mouse gets a battery row only) when it arrives (2026-12-05), with the
-  host-mode DPI-button check; m2 RGB; then s1-s2 (fine scroll events,
+  notes/mouse.md. m1 (`0x2201` + `0x8060` in plugins/hidpp) built
+  against a fake; left: the real mouse (2026-12-05) -- `make install`, a
+  reload, its probe line in the log, then with the user the host-mode
+  DPI-button check; m2 RGB; then s1-s2 (fine scroll events,
   line by line), s3 the vk renderer's scroll layers (measured), s4-s7.
   When done: check which of ~/Projects take the ctui bump (the note's
   last section: ctui-daw, ctui-wa, ctui-mus).

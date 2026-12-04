@@ -17,6 +17,8 @@
 enum {
   FEATURE_DPI = 0x2202,
   FEATURE_RATE = 0x8061,
+  FEATURE_DPI_V1 = 0x2201,
+  FEATURE_RATE_V1 = 0x8060,
   FEATURE_ONBOARD = 0x8100,
   FEATURE_WSTATUS = 0x1d4b,
 };
@@ -205,6 +207,7 @@ static void probe(CTUI_WM_HIDPP_DEV *d, long now_ms) {
   d->probing = 1;
   d->retry_at = 0;
   d->dpi_raw_n = 0;
+  d->dpi_v1 = d->rate_v1 = 0;
   push_feature(d, CTUI_WM_HIDPP_FEAT_DPI, FEATURE_DPI);
   push_feature(d, CTUI_WM_HIDPP_FEAT_RATE, FEATURE_RATE);
   push_feature(d, CTUI_WM_HIDPP_FEAT_ONBOARD, FEATURE_ONBOARD);
@@ -373,7 +376,30 @@ static int rate_bit(int hz) {
   return -1;
 }
 
+/* 0x8060 speaks in ms: the store's rate bit n (125 << n Hz) is 8 >> n ms */
+static int bit_ms(int bit) { return bit >= 0 && bit <= 3 ? 8 >> bit : 0; }
+
+static void push_dpi_get(CTUI_WM_HIDPP_DEV *d) {
+  unsigned char s = 0;
+  push(d, CTUI_WM_HIDPP_DPI_GET, d->f_dpi, d->dpi_v1 ? 2 : 5, &s, 1);
+}
+
+static void push_rate_get(CTUI_WM_HIDPP_DEV *d) {
+  push(d, CTUI_WM_HIDPP_RATE_GET, d->f_rate, d->rate_v1 ? 1 : 2, NULL, 0);
+}
+
+static void push_rate_set(CTUI_WM_HIDPP_DEV *d, int bit) {
+  unsigned char p = (unsigned char)(d->rate_v1 ? bit_ms(bit) : bit);
+  push(d, CTUI_WM_HIDPP_RATE_SET, d->f_rate, d->rate_v1 ? 2 : 3, &p, 1);
+}
+
 static void send_dpi(CTUI_WM_HIDPP_DEV *d, int dpi, int lod) {
+  if (d->dpi_v1) {
+    unsigned char p[3] = {0, (unsigned char)(dpi >> 8), (unsigned char)dpi};
+    push(d, CTUI_WM_HIDPP_DPI_SET, d->f_dpi, 3, p, 3);
+    d->dpi = d->dpi_y = dpi;
+    return;
+  }
   unsigned char p[6] = {0,
                         (unsigned char)(dpi >> 8),
                         (unsigned char)dpi,
@@ -404,8 +430,7 @@ static void apply(CTUI_WM_HIDPP_DEV *d, const CTUI_WM_HIDPP_WANT *w,
   }
   int bit = rate_bit(w->rate);
   if (d->f_rate && bit >= 0 && (d->rates & 1u << bit)) {
-    unsigned char p = (unsigned char)bit;
-    push(d, CTUI_WM_HIDPP_RATE_SET, d->f_rate, 3, &p, 1);
+    push_rate_set(d, bit);
     d->rate = w->rate;
   }
   send_head(d, now_ms);
@@ -432,7 +457,9 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
   switch (q->kind) {
   case CTUI_WM_HIDPP_FEAT_DPI:
     d->f_dpi = p[0];
-    if (d->f_dpi) {
+    if (!d->f_dpi) {
+      push_feature(d, CTUI_WM_HIDPP_FEAT_DPI_V1, FEATURE_DPI_V1);
+    } else {
       unsigned char s[3] = {0, 0, 0};
       push(d, CTUI_WM_HIDPP_DPI_CAPS, d->f_dpi, 1, s, 1);
       push(d, CTUI_WM_HIDPP_DPI_LIST, d->f_dpi, 2, s, 3);
@@ -441,9 +468,29 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
     break;
   case CTUI_WM_HIDPP_FEAT_RATE:
     d->f_rate = p[0];
-    if (d->f_rate) {
+    if (!d->f_rate) {
+      push_feature(d, CTUI_WM_HIDPP_FEAT_RATE_V1, FEATURE_RATE_V1);
+    } else {
       push(d, CTUI_WM_HIDPP_RATE_LIST, d->f_rate, 1, NULL, 0);
-      push(d, CTUI_WM_HIDPP_RATE_GET, d->f_rate, 2, NULL, 0);
+      push_rate_get(d);
+    }
+    break;
+  case CTUI_WM_HIDPP_FEAT_DPI_V1:
+    d->f_dpi = p[0];
+    d->dpi_v1 = d->f_dpi != 0;
+    if (d->f_dpi) {
+      unsigned char s = 0;
+      d->has_y = d->has_lod = 0;
+      push(d, CTUI_WM_HIDPP_DPI_LIST, d->f_dpi, 1, &s, 1);
+      push_dpi_get(d);
+    }
+    break;
+  case CTUI_WM_HIDPP_FEAT_RATE_V1:
+    d->f_rate = p[0];
+    d->rate_v1 = d->f_rate != 0;
+    if (d->f_rate) {
+      push(d, CTUI_WM_HIDPP_RATE_LIST, d->f_rate, 0, NULL, 0);
+      push_rate_get(d);
     }
     break;
   case CTUI_WM_HIDPP_FEAT_ONBOARD:
@@ -460,6 +507,12 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
     d->has_lod = (p[2] & 2) != 0;
     break;
   case CTUI_WM_HIDPP_DPI_LIST: {
+    if (d->dpi_v1) {
+      /* one reply: [sensor, the list's 15 bytes] */
+      d->dpi_n = ctui_wm_hidpp_dpi_ranges(p + 1, 15, d->dpis,
+                                          CTUI_WM_HIDPP_MAX_RANGES);
+      break;
+    }
     int page = p[2];
     int room = (int)sizeof d->dpi_raw - d->dpi_raw_n;
     int n = room < 13 ? room : 13;
@@ -482,6 +535,12 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
     break;
   }
   case CTUI_WM_HIDPP_DPI_GET: {
+    if (d->dpi_v1) {
+      int v = be16(p + 1); /* 0: the default's in use */
+      d->dpi = d->dpi_y = v ? v : be16(p + 3);
+      d->lod = -1;
+      break;
+    }
     int x = be16(p + 1), y = be16(p + 5);
     d->dpi = x ? x : be16(p + 3);
     d->dpi_y = y ? y : be16(p + 7);
@@ -489,9 +548,24 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
     break;
   }
   case CTUI_WM_HIDPP_RATE_LIST:
+    if (d->rate_v1) {
+      /* bit n = n + 1 ms; only 1, 2, 4 and 8 ms are on the store's list */
+      d->rates = 0;
+      for (int b = 0; b <= 3; b++) {
+        if (p[0] & 1u << (bit_ms(b) - 1)) {
+          d->rates |= 1u << b;
+        }
+      }
+      break;
+    }
     d->rates = (unsigned)be16(p) & ((1u << CTUI_WM_HIDPP_RATES) - 1);
     break;
   case CTUI_WM_HIDPP_RATE_GET:
+    if (d->rate_v1) {
+      d->rate =
+          p[0] == 1 || p[0] == 2 || p[0] == 4 || p[0] == 8 ? 1000 / p[0] : 0;
+      break;
+    }
     d->rate = p[0] < CTUI_WM_HIDPP_RATES ? 125 << p[0] : 0;
     break;
   case CTUI_WM_HIDPP_MODE_GET:
@@ -657,12 +731,12 @@ int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_JSON *msg, long now_ms) {
       return 0;
     }
     /* back to the profile: its values come back with it, read them */
-    unsigned char mode = 1, s = 0;
+    unsigned char mode = 1;
     push(d, CTUI_WM_HIDPP_MODE_SET, d->f_onboard, 1, &mode, 1);
     push(d, CTUI_WM_HIDPP_PROFILE_GET, d->f_onboard, 4, NULL, 0);
-    push(d, CTUI_WM_HIDPP_DPI_GET, d->f_dpi, 5, &s, 1);
+    push_dpi_get(d);
     if (d->f_rate) {
-      push(d, CTUI_WM_HIDPP_RATE_GET, d->f_rate, 2, NULL, 0);
+      push_rate_get(d);
     }
     d->onboard = 1;
     send_head(d, now_ms);

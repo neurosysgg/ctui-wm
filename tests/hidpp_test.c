@@ -27,6 +27,12 @@ static CTUI_JSON *parse(const char *text) {
 /* --- a fake mouse: the Superlight 2's features at its indices --- */
 
 enum { F_WSTATUS = 4, F_DPI = 9, F_RATE = 12, F_ONBOARD = 13 };
+/* the G502 X PLUS's (Solaar's dump): the older 0x2201 / 0x8060 */
+enum { G_DPI = 7, G_ONBOARD = 11, G_RATE = 13 };
+
+/* 100..25600 by 50, in one reply */
+static const unsigned char G_DPI_LIST[] = {0x00, 0x64, 0xe0, 0x32,
+                                           0x64, 0x00, 0x00, 0x00};
 
 /* 100..2000 by 50, 3000..32000 by 100: two pages of 13 bytes */
 static const unsigned char DPI_LIST[] = {0x00, 0x64, 0xe0, 0x32, 0x07,
@@ -40,7 +46,48 @@ typedef struct {
   int mode;   /* 1 onboard, 2 host */
   int dpi, lod, rate_bit;
   int requests;
+  int v1;      /* the G502: 0x2201 + 0x8060, no 0x2202 / 0x8061 */
+  int rate_ms; /* v1's rate */
 } FAKE;
+
+static int fake_v1(FAKE *f, const unsigned char *q, unsigned char *p) {
+  int func = q[3] >> 4;
+  const unsigned char *a = q + 4;
+  if (q[2] == 0 && func == 0) {
+    int code = a[0] << 8 | a[1];
+    p[0] = code == 0x2201   ? G_DPI
+           : code == 0x8060 ? G_RATE
+           : code == 0x8100 ? G_ONBOARD
+           : code == 0x1d4b ? F_WSTATUS
+                            : 0;
+  } else if (q[2] == G_DPI && func == 1) {
+    p[0] = a[0];
+    memcpy(p + 1, G_DPI_LIST, sizeof G_DPI_LIST);
+  } else if (q[2] == G_DPI && func == 2) {
+    p[0] = a[0];
+    p[1] = (unsigned char)(f->dpi >> 8);
+    p[2] = (unsigned char)f->dpi;
+    p[3] = 0x03; /* the default, 800 */
+    p[4] = 0x20;
+  } else if (q[2] == G_DPI && func == 3) {
+    f->dpi = a[1] << 8 | a[2];
+  } else if (q[2] == G_RATE && func == 0) {
+    p[0] = 0x8b; /* 1, 2, 4, 8 ms */
+  } else if (q[2] == G_RATE && func == 1) {
+    p[0] = (unsigned char)f->rate_ms;
+  } else if (q[2] == G_RATE && func == 2) {
+    f->rate_ms = a[0];
+  } else if (q[2] == G_ONBOARD && func == 1) {
+    f->mode = a[0];
+  } else if (q[2] == G_ONBOARD && func == 2) {
+    p[0] = (unsigned char)f->mode;
+  } else if (q[2] == G_ONBOARD && func == 4) {
+    p[1] = 1;
+  } else {
+    return 0;
+  }
+  return 1;
+}
 
 static void fake_answer(FAKE *f, const unsigned char *q) {
   unsigned char r[20] = {0x11, q[1], q[2], q[3]};
@@ -54,6 +101,15 @@ static void fake_answer(FAKE *f, const unsigned char *q) {
   if (f->asleep) {
     unsigned char e[7] = {0x10, q[1], 0x8f, q[2], q[3], 0x09, 0};
     (void)!write(f->fd, e, sizeof e);
+    return;
+  }
+  if (f->v1) {
+    if (fake_v1(f, q, p)) {
+      (void)!write(f->fd, r, sizeof r);
+    } else {
+      unsigned char e[20] = {0x11, q[1], 0xff, q[2], q[3], 0x02};
+      (void)!write(f->fd, e, sizeof e);
+    }
     return;
   }
   if (q[2] == 0 && func == 0) {
@@ -392,6 +448,88 @@ static void test_mouse(void) {
   rmdir(dir);
 }
 
+/* the G502 X PLUS: 0x2201 / 0x8060 instead of 0x2202 / 0x8061 */
+static void test_v1(void) {
+  char dir[] = "/tmp/hidpp_test.XXXXXX";
+  CTUI_TEST_ASSERT(mkdtemp(dir) != NULL, "v1: a scratch state dir");
+  char cfg[700];
+  snprintf(cfg, sizeof cfg, "{\"state\":\"%s/mouse.json\"}", dir);
+  CTUI_JSON *s = parse(cfg);
+  CTUI_WM_HIDPP h;
+  char err[256] = "";
+  ctui_wm_hidpp_init(&h, s, err, sizeof err);
+  ctui_json_free(s);
+
+  int sp[2];
+  socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0, sp);
+  FAKE f = {.fd = sp[1], .mode = 1, .dpi = 0, .rate_ms = 1, .v1 = 1};
+  long now = 1000;
+  CTUI_WM_HIDPP_DEV *d =
+      ctui_wm_hidpp_add(&h, sp[0], 1, "C6884511", "G502 X PLUS", now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(d->ready && d->online && d->f_dpi == G_DPI &&
+                       d->f_rate == G_RATE && d->dpi_v1 && d->rate_v1 &&
+                       d->f_onboard == G_ONBOARD,
+                   "v1: 0x2201 and 0x8060 found when 0x2202 / 0x8061 aren't");
+  CTUI_TEST_ASSERT(d->dpi == 800 && d->lod == -1 && !d->has_y && !d->has_lod &&
+                       d->dpi_n == 1 && d->dpis[0].from == 100 &&
+                       d->dpis[0].to == 25600 && d->dpis[0].step == 50,
+                   "v1: the list in one reply; DPI 0 = the default's");
+  CTUI_TEST_ASSERT(d->rates == 0x0f && d->rate == 1000 && d->onboard,
+                   "v1: 1/2/4/8 ms as 1000..125 Hz");
+
+  CTUI_BUF b = {0};
+  int n = 0;
+  ctui_wm_hidpp_extras(&h, &b, &n);
+  CTUI_TEST_ASSERT(n == 1 && strstr(b.s, "\"note\":\"800 dpi\"") &&
+                       strstr(b.s, "\"rates\":[125,250,500,1000]") &&
+                       strstr(b.s, "\"lod\":-1") &&
+                       strstr(b.s, "\"dpi_max\":25600"),
+                   "v1: shown (a mouse), no lift-off row");
+  free(b.s);
+
+  CTUI_JSON *cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+                         "\"action\":\"set\",\"dpi\":1625,\"rate\":500,"
+                         "\"lod\":1}");
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_command(&h, cmd, now) == 1, "v1: set taken");
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.mode == 2 && f.dpi == 1650 && f.rate_ms == 2 &&
+                       d->rate == 500 && d->lod == -1 &&
+                       ctui_wm_hidpp_want(&h, "C6884511")->lod == -1,
+                   "v1: host mode, DPI by 0x2201, 2 ms; lift-off ignored");
+
+  /* power cycle: onboard again, the connect event sets it again */
+  f.mode = 1;
+  f.dpi = 0;
+  f.rate_ms = 1;
+  unsigned char ev[20] = {0x11, 1, F_WSTATUS, 0x00, 1, 1};
+  (void)!write(sp[1], ev, sizeof ev);
+  ctui_wm_hidpp_read(&h, d, now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.mode == 2 && f.dpi == 1650 && f.rate_ms == 2 &&
+                       d->dpi_v1 && d->rate_v1,
+                   "v1: reconnected, the wants again");
+
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"onboard\"}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  f.dpi = 0;
+  f.rate_ms = 1;
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.mode == 1 && d->dpi == 800 && d->rate == 1000,
+                   "v1: onboard, the profile's values read back by 0x2201 / "
+                   "0x8060");
+
+  ctui_wm_hidpp_free(&h);
+  close(sp[1]);
+  char path[700];
+  snprintf(path, sizeof path, "%s/mouse.json", dir);
+  unlink(path);
+  rmdir(dir);
+}
+
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->w = comp->cols;
   self->h = comp->rows;
@@ -548,6 +686,7 @@ int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   test_parsing();
   test_mouse();
+  test_v1();
   test_batview();
   test_view();
   ctui_log_shutdown();

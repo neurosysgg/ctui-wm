@@ -63,6 +63,12 @@ it (the wants are per serial anyway).
 
 ## m1: `0x2201` and `0x8060` in the plugin
 
+**Built in session 356** against a fake G502 (tests/hidpp_test.c
+`test_v1`: probe, list, get/set, ms <-> Hz, reconnect, back to onboard);
+not yet tried on the real mouse. As planned below, except the
+`0x2201` list is read straight from the reply's second byte (15 bytes,
+up to 7 values -- enough for a range or two).
+
 Small and bounded. The probe asks for `0x2202`, and when the mouse lacks
 it, `0x2201`; the same for `0x8061` -> `0x8060`. A flag on the device
 says which pair it has, since the functions differ:
@@ -281,7 +287,7 @@ can get it at all:
 
 | step | what | where | size |
 |---|---|---|---|
-| m1 | `0x2201` + `0x8060` | plugins/hidpp | half a session (with the real mouse) |
+| m1 | `0x2201` + `0x8060` | plugins/hidpp | built (356); the real mouse left |
 | m2 | RGB: software control, a colour/effect, the popup row | plugins/hidpp | ~1 session |
 | s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | half a session |
 | s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | half a session |
