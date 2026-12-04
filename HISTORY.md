@@ -1938,8 +1938,19 @@ lights off on the mouse's idle event and back when it's used, the popup's
 light row (the look's accent) and ctui-settings' Lights row; hidpp_test
 81, settings_test +2; `make check` clean, the devices fuzzer rebuilt and
 run 200 s clean (fuzz.py's fork mode leaves the same empty crash file
-each run, never reproducing: worth a look in fuzz.py). The real mouse
-tomorrow.
+each run, never reproducing: worth a look in fuzz.py). s1 built in ctui
+(48ec7c5, pushed): `CTUI_MOUSE_SCROLL` with `scroll_x/y` in 120ths,
+asked for with `ctui_mouse_scroll_fine()`; wl.c binds wl_seat 8 and
+sends one per pointer frame (value120, a touchpad's axis at 12 a unit);
+the link offers it (`SCROLL_CAN` after HELLO/RESET), an app that asked
+answers `SCROLL_WANT`, the host turns it into whole clicks for everyone
+else (`ctui_scroll_clicks()`); an older host's shorter EVENT is taken
+with the fields zero, so no link version bump. ctui: event_test,
+link_test, present_test (a virtual pointer in the headless sway: a
+wheel click as SCROLL_DOWN then 120, a touchpad's 1.25 as 15), 1714
+assertions in 40 suites, link/event under ASan+UBSan. Here ctui-host
+asks for it; `make check` against the checkout clean, compat_mus clean
+(60 suites, screens identical). The real mouse tomorrow.
 
 Session 355 (2026-12-03): **kitty 0.51.1 checked; the fork retired;
 the backdrop on ctui-host.** kitty 0.51.1 was installed (Arch's). Our

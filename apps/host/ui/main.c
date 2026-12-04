@@ -1317,6 +1317,9 @@ int main(int argc, char **argv) {
   signal(SIGPIPE, SIG_IGN);
   h.ep = epoll_create1(EPOLL_CLOEXEC);
   h.dpy = ctui_wl_connect(err, sizeof err);
+  /* fine scroll from the compositor; each link hands it on to an app
+   * that asks (CTUI_LINK_SCROLL_WANT), whole clicks to every other */
+  ctui_mouse_scroll_fine();
   if (h.dpy) {
     ctui_wl_dpy_focus_events(h.dpy, 1);
     h.dnd = ctui_wl_dnd_init(h.dpy, &DND_OPS, &h) == 0;

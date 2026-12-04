@@ -2442,8 +2442,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   against a fake; left: the real mouse (2026-12-05) -- `make install`, a
   reload, its probe line in the log, then with the user the host-mode
   DPI-button check; m2 (RGB: off / a colour, off while idle) built
-  likewise, to check on it too; then s1-s2 (fine scroll events,
-  line by line), s3 the vk renderer's scroll layers (measured), s4-s7.
+  likewise, to check on it too; s1 (fine scroll events, ctui 48ec7c5)
+  built, ctui-host asks for it; next s2 (line by line: ctui-term,
+  ctui's lists), s3 the vk renderer's scroll layers (measured), s4-s7.
   When done: check which of ~/Projects take the ctui bump (the note's
   last section: ctui-daw, ctui-wa, ctui-mus).
 - **ctui-parts** (a partition manager, user, session 145; not

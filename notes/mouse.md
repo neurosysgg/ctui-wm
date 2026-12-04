@@ -211,6 +211,19 @@ stream of small steps instead of coarse jumps.
   stay for everyone else (made from the same sum, as today).
 - The link (ctui-host -> apps, ctui-term -> apps in panes) carries it.
 
+Built in session 356 (ctui 48ec7c5): `CTUI_MOUSE_SCROLL` with
+`scroll_x/scroll_y` in 120ths (`CTUI_SCROLL_CLICK`), asked for with
+`ctui_mouse_scroll_fine()`; `ctui_scroll_clicks()` turns amounts back
+into whole clicks, keeping the rest. wl.c binds `wl_seat` 8 and sends
+one event per pointer frame (value120 from a wheel, a touchpad's axis
+at 12 a unit). The link: the host offers it after HELLO and each RESET
+(`CTUI_LINK_SCROLL_CAN`), an app that asked answers `SCROLL_WANT`, and
+everyone else gets whole clicks made by the host -- no version bump, an
+older app or host on either end still works. ctui-host asks for it, so
+windows on the desktop can have it per app; ctui-term doesn't forward it
+to pane apps yet (s2). Tested headless (a virtual pointer in sway:
+wheel and touchpad amounts); the real wheel waits for the mouse.
+
 ### s2: line by line where there's a fraction (cheap)
 
 ctui-term scrolls the history a line per 40 units (3 lines per 120 =
@@ -321,7 +334,7 @@ can get it at all:
 |---|---|---|---|
 | m1 | `0x2201` + `0x8060` | plugins/hidpp | built (356); the real mouse left |
 | m2 | RGB: software control, a colour, idle off, the popup row | plugins/hidpp, ctui-settings | built (356); the real mouse left |
-| s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | half a session |
+| s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | built (356, ctui 48ec7c5) |
 | s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | half a session |
 | s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | 1-2 sessions, measured |
 | s4 | ctui-term's history on a layer | apps/term | ~1 session |
@@ -340,7 +353,7 @@ vendors ctui and decide whether it takes the bump (pins as of
 
 | project | submodule | pinned |
 |---|---|---|
-| ctui-wm | `ctui/` | `bf1611d` (2026-12-03) |
+| ctui-wm | `ctui/` | `48ec7c5` (2026-12-04, s1) |
 | ctui-daw | `vendor/ctui` | `0eba6dc` (2026-12-04, main) |
 | ctui-wa | `vendor/ctui` | `6f5402f` (2026-11-14) |
 | ctui-mus | `vendor/ctui` | `5cae7a9` (2026-11-10; s7: the link too) |
