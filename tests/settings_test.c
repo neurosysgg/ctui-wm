@@ -994,6 +994,25 @@ static void test_live(void) {
       "mouse: the hidpp popup's commands: DPI step / next preset, rate "
       "(none past the last), lift-off, host <-> onboard");
   ctui_wm_live_clear(&ms);
+  CTUI_WM_LIVE gs = {.page = CTUI_WM_LIVE_MOUSE};
+  take(&gs, "{\"battery\":{\"loaded\":true,\"extras\":[{\"serial\":\"G5\","
+            "\"widget\":\"hidpp\",\"mouse\":{\"name\":\"G502 X PLUS\","
+            "\"online\":true,\"mode\":\"onboard\",\"profile\":1,\"dpi\":800,"
+            "\"lod\":-1,\"rates\":[125,1000],\"rate\":1000,\"lights\":true,"
+            "\"light\":-2}}]}}");
+  ctui_wm_live_cell(&gs, 3, 1, c, sizeof c);
+  CTUI_TEST_ASSERT(gs.count == 5 &&
+                       gs.rows[3].kind == CTUI_WM_LIVE_MOUSE_LIGHT &&
+                       strcmp(c, "its profile's") == 0,
+                   "mouse: a lights row when it has them (no lift-off here)");
+  CTUI_TEST_ASSERT(
+      ctui_wm_live_command(&gs, 3, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"light\":-1") &&
+          ctui_wm_live_command(&gs, 3, "down", c, sizeof c, NULL, 0) == -1 &&
+          ctui_wm_live_command(&gs, 3, "up", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"light\":-1"),
+      "mouse: lights: enter cycles, nothing before its profile's");
+  ctui_wm_live_clear(&gs);
   CTUI_WM_LIVE none = {.page = CTUI_WM_LIVE_MOUSE};
   CTUI_TEST_ASSERT(
       take(&none, "{\"battery\":{\"loaded\":true}}") && none.loaded &&

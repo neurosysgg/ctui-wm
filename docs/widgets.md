@@ -513,18 +513,25 @@ PRO X 2                              host  onboard 1
 dpi   ‹  1600 ›   400  800  1600  3200  6400
 rate  125  250  500  1k  2k  4k  8k  Hz
 lift  low  medium  high
+light mouse  off  accent
 ```
 
 The mode lit is the one the mouse is in: `onboard 1` = its profile 1 in
 flash decides; any change here switches to `host` (kept and set again
 whenever the mouse wakes), `onboard` goes back. `lift` is the lift-off
-distance (on mice that have it). While the mouse sleeps the popup says
+distance (on mice that have it). `light` (on mice with RGB, the G502 X
+PLUS's 0x8071): `mouse` leaves the LEDs to the mouse (its profile's
+lighting), `off` turns them off, `accent` lights them in the look's
+accent colour, a colour set some other way is shown as `#rrggbb`. Taking
+the lights takes host mode too, and the mouse's own idle dimming with
+it: the service turns them off when the mouse reports it's idle and back
+on when it's used. While the mouse sleeps the popup says
 `asleep` and sets nothing; the service keeps trying every 10 s, and a
 change made meanwhile is set when it wakes.
 
 Mouse: `‹ ›` (or the wheel on the number or the presets) step the DPI:
 by 50 below 1000, 100 up to 5000, then 500; a preset, a rate or a
-distance sets it; `host`/`onboard` switch. Keys: up/down pick a row,
+distance or a light sets it; `host`/`onboard` switch. Keys: up/down pick a row,
 left/right step it, space/enter on the mode row switch it, tab = the
 next mouse, Esc closes the popup.
 

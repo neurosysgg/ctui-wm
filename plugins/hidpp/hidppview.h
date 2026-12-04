@@ -15,12 +15,15 @@
  *   dpi   ‹ 1600 ›   400  800  1600  3200  6400
  *   rate  125  250  500  1k  2k  4k  8k
  *   lift  low  medium  high
+ *   light mouse  off  accent
  *
  * The mode lit is the one the mouse is in: "onboard N" = its profile N in
  * flash rules (what G HUB set); any change here goes to host mode, kept
  * and set again whenever the mouse wakes; "onboard" goes back.
  * Mouse: ‹ › (or the wheel on the value) step the DPI, a preset/rate/lift
- * sets it, host/onboard switch. Keys: up/down pick a row, left/right step
+ * sets it, host/onboard switch; "light": the mouse's own (its profile's),
+ * off, or the look's accent (lit, and off while the mouse idles; taking
+ * the lights means host mode). Keys: up/down pick a row, left/right step
  * it, tab = the next mouse. "arg": the mouse to start on (its serial);
  * colours as the battery widget's. */
 
@@ -33,6 +36,8 @@ typedef struct {
   int dpi, dpi_min, dpi_max, rate, lod; /* lod -1: none */
   int rates[8], rate_n;
   int presets[8], preset_n;
+  int lights; /* it has them */
+  int light;  /* -2 the mouse's own, -1 off, else 0xRRGGBB */
 } CTUI_WM_HIDPPVIEW_MOUSE;
 
 typedef enum {
@@ -44,6 +49,7 @@ typedef enum {
   CTUI_WM_HIDPPVIEW_PRESET, /* index: which */
   CTUI_WM_HIDPPVIEW_RATE,   /* index: into rates */
   CTUI_WM_HIDPPVIEW_LOD,    /* index: 0-2 */
+  CTUI_WM_HIDPPVIEW_LIGHT,  /* index: into the light choices */
 } CTUI_WM_HIDPPVIEW_WHAT;
 
 typedef struct {
@@ -57,6 +63,7 @@ enum {
   HIDPPVIEW_ROW_DPI,
   HIDPPVIEW_ROW_RATE,
   HIDPPVIEW_ROW_LOD,
+  HIDPPVIEW_ROW_LIGHT,
   HIDPPVIEW_ROW_MODE,
   HIDPPVIEW_ROWS
 };
@@ -67,8 +74,9 @@ typedef struct {
 
   CTUI_WM_HIDPPVIEW_MOUSE mice[CTUI_WM_HIDPPVIEW_MAX];
   int count;
-  int at;  /* the mouse shown */
-  int row; /* the row the keys act on */
+  int at;     /* the mouse shown */
+  int row;    /* the row the keys act on */
+  int accent; /* the look's accent (0xRRGGBB), what "accent" sets */
 
   CTUI_WM_HIDPPVIEW_HIT hits[CTUI_WM_HIDPPVIEW_MAX_HITS];
   int hit_count;

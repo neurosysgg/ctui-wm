@@ -1931,7 +1931,14 @@ onboard profiles out. m1 built: the probe falls back to `0x2201` /
 `0x8060` (the list in one reply, DPI 0 = the default's, ms <-> the
 store's Hz bits, no Y / LOD), tests/hidpp_test.c's `test_v1` (63
 assertions in the suite); `make check` clean, the devices fuzzer 150 s
-clean (a fork-mode empty "crash" didn't reproduce). The real mouse
+clean (a fork-mode empty "crash" didn't reproduce). m2 built too:
+`0x8071`'s zones and effects probed, a `"light"` want per serial (the
+mouse's own / off / a colour), software control with host mode, the
+lights off on the mouse's idle event and back when it's used, the popup's
+light row (the look's accent) and ctui-settings' Lights row; hidpp_test
+81, settings_test +2; `make check` clean, the devices fuzzer rebuilt and
+run 200 s clean (fuzz.py's fork mode leaves the same empty crash file
+each run, never reproducing: worth a look in fuzz.py). The real mouse
 tomorrow.
 
 Session 355 (2026-12-03): **kitty 0.51.1 checked; the fork retired;

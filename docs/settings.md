@@ -91,6 +91,7 @@ only one writing to the mouse.
 | DPI | one step (the mouse's own) | the next preset (`"presets"`), round |
 | Report rate | the next rate down / up | the next one, round |
 | Lift-off distance (if it has one) | low / medium / high | the next one, round |
+| Lights (if it has them) | its profile's / off / the accent | the next one, round |
 | Settings from | | ctui-wm's (host mode) ↔ the mouse's profile (onboard) |
 
 The rate and preset lists mark the current value in `[ ]`. Any change

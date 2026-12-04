@@ -39,8 +39,9 @@ typedef enum {
   /* a mouse's (item: its extras entry; its heading has it too) */
   CTUI_WM_LIVE_MOUSE_DPI,
   CTUI_WM_LIVE_MOUSE_RATE,
-  CTUI_WM_LIVE_MOUSE_LOD,  /* lift-off distance, when it has one */
-  CTUI_WM_LIVE_MOUSE_MODE, /* host / onboard */
+  CTUI_WM_LIVE_MOUSE_LOD,   /* lift-off distance, when it has one */
+  CTUI_WM_LIVE_MOUSE_LIGHT, /* its lights, when it has them */
+  CTUI_WM_LIVE_MOUSE_MODE,  /* host / onboard */
 } CTUI_WM_LIVE_KIND;
 
 typedef struct {

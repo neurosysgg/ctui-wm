@@ -28,7 +28,9 @@ static CTUI_JSON *parse(const char *text) {
 
 enum { F_WSTATUS = 4, F_DPI = 9, F_RATE = 12, F_ONBOARD = 13 };
 /* the G502 X PLUS's (Solaar's dump): the older 0x2201 / 0x8060 */
-enum { G_DPI = 7, G_ONBOARD = 11, G_RATE = 13 };
+enum { G_DPI = 7, G_RGB = 9, G_ONBOARD = 11, G_RATE = 13 };
+/* its one zone's effects: cycle, static, disabled, breathe */
+static const int G_EFFECTS[] = {0x03, 0x01, 0x00, 0x0a};
 
 /* 100..25600 by 50, in one reply */
 static const unsigned char G_DPI_LIST[] = {0x00, 0x64, 0xe0, 0x32,
@@ -46,8 +48,11 @@ typedef struct {
   int mode;   /* 1 onboard, 2 host */
   int dpi, lod, rate_bit;
   int requests;
-  int v1;      /* the G502: 0x2201 + 0x8060, no 0x2202 / 0x8061 */
-  int rate_ms; /* v1's rate */
+  int v1;                /* the G502: 0x2201 + 0x8060, no 0x2202 / 0x8061 */
+  int rate_ms;           /* v1's rate */
+  int sw_mode, sw_flags; /* 0x8071's software control */
+  int effect, color;     /* the zone's effect (index) and colour */
+  int rgb_sets;          /* effects set */
 } FAKE;
 
 static int fake_v1(FAKE *f, const unsigned char *q, unsigned char *p) {
@@ -57,6 +62,7 @@ static int fake_v1(FAKE *f, const unsigned char *q, unsigned char *p) {
     int code = a[0] << 8 | a[1];
     p[0] = code == 0x2201   ? G_DPI
            : code == 0x8060 ? G_RATE
+           : code == 0x8071 ? G_RGB
            : code == 0x8100 ? G_ONBOARD
            : code == 0x1d4b ? F_WSTATUS
                             : 0;
@@ -83,6 +89,30 @@ static int fake_v1(FAKE *f, const unsigned char *q, unsigned char *p) {
     p[0] = (unsigned char)f->mode;
   } else if (q[2] == G_ONBOARD && func == 4) {
     p[1] = 1;
+  } else if (q[2] == G_RGB && func == 0) {
+    int n = (int)(sizeof G_EFFECTS / sizeof *G_EFFECTS);
+    p[0] = a[0];
+    p[1] = a[1];
+    if (a[0] == 0xff) {
+      p[2] = 1; /* zones */
+    } else if (a[0] != 0) {
+      return 0;
+    } else if (a[1] == 0xff) {
+      p[2] = 0x00; /* location: primary */
+      p[3] = 0x01;
+      p[4] = (unsigned char)n;
+    } else if (a[1] < n) {
+      p[3] = (unsigned char)G_EFFECTS[a[1]];
+    } else {
+      return 0;
+    }
+  } else if (q[2] == G_RGB && func == 1) {
+    f->effect = a[1];
+    f->color = a[2] << 16 | a[3] << 8 | a[4];
+    f->rgb_sets++;
+  } else if (q[2] == G_RGB && func == 5) {
+    f->sw_mode = a[1];
+    f->sw_flags = a[2];
   } else {
     return 0;
   }
@@ -296,7 +326,8 @@ static void test_mouse(void) {
                        strstr(b.s, "\"rates\":[125,250,500,1000,2000,4000,"
                                    "8000]") &&
                        strstr(b.s, "\"presets\":[800,1650]") &&
-                       strstr(b.s, "\"dpi_min\":100,\"dpi_max\":32000"),
+                       strstr(b.s, "\"dpi_min\":100,\"dpi_max\":32000") &&
+                       strstr(b.s, "\"lights\":false"),
                    "extras: the note, the popup, the state; presets snapped");
   free(b.s);
 
@@ -522,6 +553,102 @@ static void test_v1(void) {
                    "v1: onboard, the profile's values read back by 0x2201 / "
                    "0x8060");
 
+  /* the lights: taken (host mode with them), the accent on the zone */
+  CTUI_TEST_ASSERT(d->f_rgb == G_RGB && d->zone_n == 1 &&
+                       d->zone_static[0] == 1 && d->zone_off[0] == 2 &&
+                       d->light == CTUI_WM_HIDPP_LIGHT_PROFILE,
+                   "lights: the zone's static and disabled effects found");
+  b = (CTUI_BUF){0};
+  n = 0;
+  ctui_wm_hidpp_extras(&h, &b, &n);
+  CTUI_TEST_ASSERT(strstr(b.s, "\"lights\":true,\"light\":-2"),
+                   "lights: in the extras, the mouse's own");
+  free(b.s);
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"light\":8411336}"); /* #8058c8 */
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.mode == 2 && f.sw_mode == 3 && f.sw_flags == 4 &&
+                       f.effect == 1 && f.color == 0x8058c8 && d->sw,
+                   "lights: host mode, software control, static #8058c8");
+
+  /* idle: off (the burst's repeats ignored), back when used */
+  int sets = f.rgb_sets;
+  unsigned char idle[20] = {0x11, 1, G_RGB, 0x10, 0x00};
+  (void)!write(sp[1], idle, sizeof idle);
+  ctui_wm_hidpp_read(&h, d, now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(d->idle && f.effect == 2 && f.sw_flags == 2 &&
+                       f.rgb_sets == sets + 1,
+                   "lights: idle -> off, told when it's used again");
+  (void)!write(sp[1], idle, sizeof idle);
+  ctui_wm_hidpp_read(&h, d, now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.rgb_sets == sets + 1, "lights: an idle repeat: nothing");
+  unsigned char active[20] = {0x11, 1, G_RGB, 0x10, 0x01};
+  (void)!write(sp[1], active, sizeof active);
+  ctui_wm_hidpp_read(&h, d, now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(!d->idle && f.effect == 1 && f.color == 0x8058c8 &&
+                       f.sw_flags == 4,
+                   "lights: used again -> the colour back");
+
+  /* a power cycle: taken again with the rest */
+  f.mode = 1;
+  f.sw_mode = f.sw_flags = 0;
+  f.effect = 3;
+  (void)!write(sp[1], ev, sizeof ev);
+  ctui_wm_hidpp_read(&h, d, now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.mode == 2 && f.sw_mode == 3 && f.effect == 1 &&
+                       f.color == 0x8058c8 && f.dpi == 800,
+                   "lights: reconnected, taken and lit again");
+
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"light\":-1}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.sw_mode == 3 && f.effect == 2 && d->light == -1,
+                   "lights: off");
+  (void)!write(sp[1], active, sizeof active);
+  sets = f.rgb_sets;
+  ctui_wm_hidpp_read(&h, d, now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.rgb_sets == sets && f.effect == 2,
+                   "lights: off stays off whatever the mouse reports");
+
+  CTUI_WM_HIDPP h3;
+  s = parse(cfg);
+  ctui_wm_hidpp_init(&h3, s, err, sizeof err);
+  ctui_json_free(s);
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_load(&h3) == 0 &&
+                       ctui_wm_hidpp_want(&h3, "C6884511")->light == -1,
+                   "lights: kept in the state file");
+  ctui_wm_hidpp_free(&h3);
+
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"light\":-2}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.sw_mode == 0 && !d->sw && f.mode == 2,
+                   "lights: the mouse's own again -- given back, still host");
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"light\":255}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"onboard\"}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.color == 255 && f.sw_mode == 0 && f.mode == 1 &&
+                       d->light == CTUI_WM_HIDPP_LIGHT_PROFILE,
+                   "lights: onboard gives them back with the rest");
+
   ctui_wm_hidpp_free(&h);
   close(sp[1]);
   char path[700];
@@ -670,6 +797,40 @@ static void test_view(void) {
           ctui_wm_hidppview_key(&v, CTUI_KEY_ENTER, 0, cmd, sizeof cmd) &&
           strstr(cmd, "\"action\":\"set\""),
       "keys: enter on the mode row flips it");
+  /* a mouse with lights: their row under lift-off */
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+  rows = 6;
+  screen = ctui_screen_create(rows, cols);
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  v.mice[0].lights = 1;
+  v.mice[0].light = -2;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 5, "light mouse  off  accent"),
+      "view: the light row");
+  c = find_col(screen, 5, "accent");
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_mouse(&v, 5, c, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"light\":16777215"),
+                   "view: accent sets the look's (white without one)");
+  c = find_col(screen, 5, "off");
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_mouse(&v, 5, c, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"light\":-1"),
+                   "view: off");
+  c = find_col(screen, 5, "mouse");
+  CTUI_TEST_ASSERT(!ctui_wm_hidppview_mouse(&v, 5, c, 0, cmd, sizeof cmd),
+                   "view: the mouse's own while it is: nothing");
+  v.mice[0].light = 0x123456;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 5, "accent  #123456"),
+                   "view: a colour that isn't the accent shown as it is");
+  v.row = HIDPPVIEW_ROW_LOD;
+  ctui_wm_hidppview_key(&v, CTUI_KEY_DOWN, 0, cmd, sizeof cmd);
+  CTUI_TEST_ASSERT(
+      v.row == HIDPPVIEW_ROW_LIGHT &&
+          ctui_wm_hidppview_key(&v, CTUI_KEY_LEFT, 0, cmd, sizeof cmd) &&
+          strstr(cmd, "\"light\":-1"),
+      "keys: the light row, left from a colour = off");
   v.mice[0].online = 0;
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "asleep") &&

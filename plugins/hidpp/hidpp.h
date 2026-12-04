@@ -32,6 +32,17 @@
  *          dpi, default], 3 set [sensor, dpi]; no Y, no LOD
  *   0x8060 report rate: 0 the rates (bit n = n + 1 ms), 1 get (ms),
  *          2 set [ms]
+ * and the lights (Solaar's RGB_EFFECTS code is the reference):
+ *   0x8071 RGB effects: 0 info -- [ff ff 00] -> the zone count at [2],
+ *          [zone ff 00] -> its effect count at [4], [zone effect 00] ->
+ *          the effect's id at [2..3] (0 disabled, 1 static); 1 set an
+ *          effect [zone, effect, 10 params (static: r g b), 1]; 5 software
+ *          control [1, 3, flags] (flags 4: the mouse tells when it idles,
+ *          2: when it's used again) / [1, 0, 0] gives it back; its event 1
+ *          = user activity [0 idle, else active]
+ * Taking the lights means host mode too, and the mouse's own idle dimming
+ * is then ours: the lights go off when it reports idle and come back when
+ * it's used.
  * Only in host mode do the sensor settings stick (in onboard mode the
  * active profile in the mouse's flash rules), and host mode is lost when
  * the mouse powers off: the service keeps what the user set per serial in
@@ -42,7 +53,8 @@
  * socketpair); ctui_wm_hidpp_open() adds the real devices. */
 
 #define CTUI_WM_HIDPP_MAX_DEVS 8
-#define CTUI_WM_HIDPP_MAX_QUEUE 24
+#define CTUI_WM_HIDPP_MAX_QUEUE 48
+#define CTUI_WM_HIDPP_MAX_ZONES 4
 #define CTUI_WM_HIDPP_MAX_RANGES 16
 #define CTUI_WM_HIDPP_SWID 0x0b
 #define CTUI_WM_HIDPP_TIMEOUT_MS 1500
@@ -57,6 +69,7 @@ typedef enum {
   CTUI_WM_HIDPP_FEAT_DPI_V1,  /* 0x2201, asked when 0x2202 isn't there */
   CTUI_WM_HIDPP_FEAT_RATE_V1, /* 0x8060, when 0x8061 isn't */
   CTUI_WM_HIDPP_FEAT_ONBOARD,
+  CTUI_WM_HIDPP_FEAT_RGB,
   CTUI_WM_HIDPP_FEAT_WSTATUS,
   CTUI_WM_HIDPP_DPI_CAPS,
   CTUI_WM_HIDPP_DPI_LIST,
@@ -68,7 +81,16 @@ typedef enum {
   CTUI_WM_HIDPP_MODE_GET,
   CTUI_WM_HIDPP_MODE_SET,
   CTUI_WM_HIDPP_PROFILE_GET,
+  CTUI_WM_HIDPP_RGB_INFO,
+  CTUI_WM_HIDPP_RGB_ZONE,
+  CTUI_WM_HIDPP_RGB_EFFECT,
+  CTUI_WM_HIDPP_RGB_SW,
+  CTUI_WM_HIDPP_RGB_SET,
 } CTUI_WM_HIDPP_KIND;
+
+/* a light want: CTUI_WM_HIDPP_LIGHT_* or 0xRRGGBB */
+#define CTUI_WM_HIDPP_LIGHT_PROFILE (-2) /* leave them to the mouse */
+#define CTUI_WM_HIDPP_LIGHT_OFF (-1)
 
 typedef struct {
   CTUI_WM_HIDPP_KIND kind;
@@ -83,9 +105,10 @@ typedef struct {
 /* what the user set, kept per serial: host mode with these */
 typedef struct {
   char serial[32];
-  int dpi;  /* 0 = leave */
-  int rate; /* Hz, 0 = leave */
-  int lod;  /* 0-2, -1 = leave */
+  int dpi;   /* 0 = leave */
+  int rate;  /* Hz, 0 = leave */
+  int lod;   /* 0-2, -1 = leave */
+  int light; /* CTUI_WM_HIDPP_LIGHT_*, or a colour */
 } CTUI_WM_HIDPP_WANT;
 
 typedef struct {
@@ -100,7 +123,7 @@ typedef struct {
   long retry_at; /* offline: when to probe again (0 = not waiting) */
 
   /* feature indices, 0 = the mouse hasn't got it */
-  unsigned char f_dpi, f_rate, f_onboard, f_wstatus;
+  unsigned char f_dpi, f_rate, f_onboard, f_wstatus, f_rgb;
   int dpi_v1, rate_v1; /* f_dpi is 0x2201's, f_rate 0x8060's */
 
   int dpi, dpi_y, lod; /* lod: 0-2, -1 = none */
@@ -113,6 +136,14 @@ typedef struct {
   int rate;       /* Hz, 0 = unknown */
   int onboard;    /* 1 = onboard profiles rule, 0 = host mode */
   int profile;    /* the active one (onboard) */
+
+  /* the lights: per zone the indices of its static and disabled effects
+   * (-1: none) */
+  int zone_n;
+  int zone_static[CTUI_WM_HIDPP_MAX_ZONES], zone_off[CTUI_WM_HIDPP_MAX_ZONES];
+  int light; /* as set: CTUI_WM_HIDPP_LIGHT_* or a colour */
+  int sw;    /* the lights are ours (software control) */
+  int idle;  /* ours and off because the mouse reported idle */
 
   CTUI_WM_HIDPP_REQ queue[CTUI_WM_HIDPP_MAX_QUEUE];
   int queued;
@@ -176,11 +207,13 @@ int ctui_wm_hidpp_dpi_step(const CTUI_WM_HIDPP_DEV *d, int dpi, int dir);
  * "widget":"hidpp","arg":serial,"mouse":{...}} each after a ',' when *n is
  * non-zero (counted up); "mouse": name, online, ready, mode "host" |
  * "onboard", profile, dpi, dpi_min, dpi_max, rate, rates [Hz...], lod
- * (-1 none), presets */
+ * (-1 none), presets, lights (true: it has them), light (as set: -2 the
+ * mouse's own, -1 off, else 0xRRGGBB) */
 void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_BUF *out, int *n);
 
 /* a widget's {"cmd":"mouse","serial","action":"set","dpi"?|"dpi_step"?
- * (+1/-1),"rate"?,"lod"?} (host mode with these: kept and sent) or
+ * (+1/-1),"rate"?,"lod"?,"light"? (-2 the mouse's own, -1 off, a colour)}
+ * (host mode with these: kept and sent) or
  * {"action":"onboard"} (back to the mouse's own profiles, the wants forgotten):
  * 1 if it was one of ours. The wants are saved (state_path) */
 int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_JSON *msg, long now_ms);

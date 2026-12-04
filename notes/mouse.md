@@ -98,6 +98,38 @@ behaves, and the popup should say so (or offer "onboard" more plainly).
 
 ## m2: RGB (`0x8071`, `0x8081`)
 
+**Built in session 356** (zones only; `0x8081` per LED not used),
+against a fake with the G502's one zone -- not yet on the real mouse.
+What it does, from Solaar's `hidpp20.py`, `settings_templates.py` and
+`rgb_power.py`:
+
+- The probe reads the zones (`0x8071` fn 0 `[ff ff 00]`), each zone's
+  effects (`[z ff 00]` -> count at [4]; `[z e 00]` -> id at [2..3]) and
+  keeps per zone the index of its static (id 1) and disabled (id 0)
+  effects.
+- A light want per serial: `-2` the mouse's own (default: nothing
+  touched), `-1` off, else `0xRRGGBB`; in the state file as `"light"`.
+- Taking them: host mode (as Solaar does: `0x8100` onboard off), then
+  `SetSWControl` fn 5 `[1, 3, 4]`, then fn 1 `[zone, effect, r, g, b,
+  0 x7, 1]` per zone (off: the disabled effect, else static black).
+  `-2` gives them back (`[1, 0, 0]`) but stays in host mode; `onboard`
+  gives them back with everything.
+- **The mouse's idle dimming is ours once taken**: its event fn 1
+  `[0]` (idle) -> `[1, 3, 2]` (tell us when used) + off; `[!0]` (used)
+  -> `[1, 3, 4]` + the colour. The firmware sends a burst of each; the
+  repeats are ignored. Solaar dims over ~5 s and sleeps after a timer;
+  ours just goes off -- simpler, and it's the battery that matters.
+- The popup's `light` row: `mouse` / `off` / `accent` (the look's
+  accent at click time, `ctui_drawn_look()`; white without a look), a
+  colour set otherwise shown as `#rrggbb`; the popup is 8 lines now.
+  ctui-settings' *Mouse hardware* page has a *Lights* row doing the same.
+
+To check on the real mouse: the zone count and effect ids in the probe;
+that the colour shows; that `mouse` (released, still host mode) brings
+the profile's lighting back or not (Solaar always returns to onboard
+when it releases -- if the LEDs stay dark, do the same); the idle
+events' timing (the firmware's default idle timeout, fn 7, untouched).
+
 Moderate. The pieces:
 
 - **Software control**: `0x8071` has a function that takes the LEDs from
@@ -288,7 +320,7 @@ can get it at all:
 | step | what | where | size |
 |---|---|---|---|
 | m1 | `0x2201` + `0x8060` | plugins/hidpp | built (356); the real mouse left |
-| m2 | RGB: software control, a colour/effect, the popup row | plugins/hidpp | ~1 session |
+| m2 | RGB: software control, a colour, idle off, the popup row | plugins/hidpp, ctui-settings | built (356); the real mouse left |
 | s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | half a session |
 | s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | half a session |
 | s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | 1-2 sessions, measured |

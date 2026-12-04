@@ -3,6 +3,8 @@
 #define _GNU_SOURCE /* strdup */
 #include "live.h"
 
+#include "look/drawn.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -134,6 +136,9 @@ int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_JSON *msg) {
       if (num(m, "lod") >= 0) {
         add(l, CTUI_WM_LIVE_MOUSE_LOD, e, NULL);
       }
+      if (flag(m, "lights")) {
+        add(l, CTUI_WM_LIVE_MOUSE_LIGHT, e, NULL);
+      }
       add(l, CTUI_WM_LIVE_MOUSE_MODE, e, NULL);
     }
     break;
@@ -166,6 +171,26 @@ static void bar(int percent, char *out, size_t cap) {
 }
 
 static const char *const LOD_NAMES[] = {"low", "medium", "high"};
+
+/* a mouse's light choices, as the hidpp popup's: the mouse's own (-2),
+ * off (-1), the look's accent */
+static const char *const LIGHT_NAMES[] = {"its profile's", "off", "the accent"};
+static int accent_rgb(void) {
+  const CTUI_LOOK *look = ctui_drawn_look();
+  const unsigned char *a = look ? look->color[CTUI_LOOK_ACCENT] : NULL;
+  return a ? a[0] << 16 | a[1] << 8 | a[2] : 0xffffff;
+}
+static int light_value(int i) {
+  return i == 0 ? -2 : i == 1 ? -1 : accent_rgb();
+}
+static int light_index(int light) {
+  for (int i = 0; i < 3; i++) {
+    if (light_value(i) == light) {
+      return i;
+    }
+  }
+  return -1; /* another colour */
+}
 
 /* a mouse's numbers in a list, "125 250 [1k] 2k" (the one it has in []);
  * k: 1000 as "1k" */
@@ -230,6 +255,22 @@ static void mouse_cell(const CTUI_WM_LIVE_ROW *r, int col, char *out,
       snprintf(out, cap, "Lift-off distance");
     } else if (col == 1 && lod >= 0 && lod <= 2) {
       snprintf(out, cap, "%s", LOD_NAMES[lod]);
+    }
+    break;
+  }
+  case CTUI_WM_LIVE_MOUSE_LIGHT: {
+    int light = num(m, "light");
+    if (col == 0) {
+      snprintf(out, cap, "Lights");
+    } else if (col == 1) {
+      int at = light_index(light);
+      if (at >= 0) {
+        snprintf(out, cap, "%s", LIGHT_NAMES[at]);
+      } else {
+        snprintf(out, cap, "#%06x", (unsigned)light & 0xffffff);
+      }
+    } else {
+      snprintf(out, cap, "its profile's · off · the accent (off while idle)");
     }
     break;
   }
@@ -461,6 +502,7 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
   case CTUI_WM_LIVE_MOUSE_DPI: /* mouse_cell()'s */
   case CTUI_WM_LIVE_MOUSE_RATE:
   case CTUI_WM_LIVE_MOUSE_LOD:
+  case CTUI_WM_LIVE_MOUSE_LIGHT:
   case CTUI_WM_LIVE_MOUSE_MODE:
     break;
   }
@@ -674,6 +716,7 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
   case CTUI_WM_LIVE_MOUSE_DPI:
   case CTUI_WM_LIVE_MOUSE_RATE:
   case CTUI_WM_LIVE_MOUSE_LOD:
+  case CTUI_WM_LIVE_MOUSE_LIGHT:
   case CTUI_WM_LIVE_MOUSE_MODE: {
     /* the hidpp popup's commands (plugins/hidpp/hidppview.c) */
     const CTUI_JSON *m = ctui_json_get(o, "mouse");
@@ -712,6 +755,16 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
       }
       WHAT("%s: %d Hz", name, rate);
       snprintf(extra, sizeof extra, "\"rate\":%d", rate);
+    } else if (r->kind == CTUI_WM_LIVE_MOUSE_LIGHT) {
+      int at = light_index(num(m, "light"));
+      int to = (at < 0 ? 2 : at) + (enter ? 1 : dir);
+      if (enter) {
+        to %= 3;
+      } else if (to < 0 || to > 2) {
+        return -1;
+      }
+      WHAT("%s: lights %s", name, LIGHT_NAMES[to]);
+      snprintf(extra, sizeof extra, "\"light\":%d", light_value(to));
     } else {
       int lod = num(m, "lod") + (enter ? 1 : dir);
       if (enter) {

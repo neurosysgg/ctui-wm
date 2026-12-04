@@ -3,6 +3,7 @@
 
 #include "hidppview.h"
 
+#include "look/drawn.h"
 #include "widgets/runtime.h"
 
 #include <stdio.h>
@@ -10,12 +11,16 @@
 #include <string.h>
 
 static const char *const LODS[] = {"low", "medium", "high"};
+/* the light row's choices, in order: what each sets */
+static const char *const LIGHTS[] = {"mouse", "off", "accent"};
+#define LIGHT_ACCENT_FALLBACK 0xffffff
 
 CTUI_WM_HIDPPVIEW ctui_wm_hidppview_make(void) {
   return (CTUI_WM_HIDPPVIEW){.fg = CTUI_COLOR_DEFAULT,
                              .bg = CTUI_COLOR_DEFAULT,
                              .dim_fg = CTUI_COLOR_BLUE,
                              .sel_fg = CTUI_COLOR_CYAN,
+                             .accent = LIGHT_ACCENT_FALLBACK,
                              .conn = {.fd = -1}};
 }
 
@@ -74,6 +79,8 @@ int ctui_wm_hidppview_load(CTUI_WM_HIDPPVIEW *v, const CTUI_JSON *msg) {
     m->lod = ctui_json_int(ctui_json_get(j, "lod"), -1);
     m->rate_n = read_ints(ctui_json_get(j, "rates"), m->rates, 8);
     m->preset_n = read_ints(ctui_json_get(j, "presets"), m->presets, 8);
+    m->lights = ctui_json_bool(ctui_json_get(j, "lights"), 0);
+    m->light = ctui_json_int(ctui_json_get(j, "light"), -2);
   }
   const char *want = v->want ? v->want : was;
   v->at = v->at < v->count ? v->at : 0;
@@ -132,9 +139,36 @@ static void label(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        sel ? v->sel_fg : v->dim_fg, v->bg);
 }
 
+/* the light a choice sets: -2 the mouse's, -1 off, the accent */
+static int light_value(const CTUI_WM_HIDPPVIEW *v, int i) {
+  return i == 0 ? -2 : i == 1 ? -1 : v->accent;
+}
+
+/* the choice lit for m's light, or -1 (a colour that isn't the accent) */
+static int light_index(const CTUI_WM_HIDPPVIEW *v,
+                       const CTUI_WM_HIDPPVIEW_MOUSE *m) {
+  for (int i = 0; i < 3; i++) {
+    if (light_value(v, i) == m->light) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* whether the keys skip row r for m */
+static int row_hidden(const CTUI_WM_HIDPPVIEW_MOUSE *m, int r) {
+  return (r == HIDPPVIEW_ROW_LOD && m->lod < 0) ||
+         (r == HIDPPVIEW_ROW_LIGHT && !m->lights);
+}
+
 void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_HIDPPVIEW *v = self->widget_data;
   v->hit_count = 0;
+  const CTUI_LOOK *look = ctui_drawn_look();
+  if (look) {
+    const unsigned char *a = look->color[CTUI_LOOK_ACCENT];
+    v->accent = a[0] << 16 | a[1] << 8 | a[2];
+  }
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
@@ -224,15 +258,33 @@ void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     ctui_widget_puts_cut(self, comp, row, col, "Hz", self->w - col, v->dim_fg,
                          v->bg);
   }
-  if (++row >= self->h || m->lod < 0) {
+  if (m->lod >= 0) {
+    if (++row >= self->h) {
+      return;
+    }
+    /* lift  low  medium  high */
+    label(self, comp, v, row, "lift", v->row == HIDPPVIEW_ROW_LOD);
+    col = LABEL_W;
+    for (int i = 0; i < 3; i++) {
+      col = choice(self, comp, v, row, col, LODS[i], m->lod == i, live,
+                   CTUI_WM_HIDPPVIEW_LOD, i);
+    }
+  }
+  if (!m->lights || ++row >= self->h) {
     return;
   }
-  /* lift  low  medium  high */
-  label(self, comp, v, row, "lift", v->row == HIDPPVIEW_ROW_LOD);
+  /* light mouse  off  accent  [#rrggbb] */
+  label(self, comp, v, row, "light", v->row == HIDPPVIEW_ROW_LIGHT);
   col = LABEL_W;
+  int lit = light_index(v, m);
   for (int i = 0; i < 3; i++) {
-    col = choice(self, comp, v, row, col, LODS[i], m->lod == i, live,
-                 CTUI_WM_HIDPPVIEW_LOD, i);
+    col = choice(self, comp, v, row, col, LIGHTS[i], lit == i, live,
+                 CTUI_WM_HIDPPVIEW_LIGHT, i);
+  }
+  if (lit < 0 && m->light >= 0) {
+    char hex[8];
+    snprintf(hex, sizeof hex, "#%06x", (unsigned)m->light);
+    choice(self, comp, v, row, col, hex, 1, 0, CTUI_WM_HIDPPVIEW_LIGHT, 3);
   }
 }
 
@@ -268,6 +320,15 @@ static int int_cmd(const CTUI_WM_HIDPPVIEW_MOUSE *m, const char *key, int value,
   char p[48];
   snprintf(p, sizeof p, "\"%s\":%d", key, value);
   return set_cmd(m, p, out, cap);
+}
+
+static int light_cmd(const CTUI_WM_HIDPPVIEW *v,
+                     const CTUI_WM_HIDPPVIEW_MOUSE *m, int i, char *out,
+                     size_t cap) {
+  if (i < 0 || i > 2 || light_value(v, i) == m->light) {
+    return 0;
+  }
+  return int_cmd(m, "light", light_value(v, i), out, cap);
 }
 
 static int mode_cmd(const CTUI_WM_HIDPPVIEW_MOUSE *m, int onboard, char *out,
@@ -346,6 +407,12 @@ int ctui_wm_hidppview_mouse(CTUI_WM_HIDPPVIEW *v, int row, int col, int wheel,
       }
       return int_cmd(m, "lod", i, out, cap);
     }
+    case CTUI_WM_HIDPPVIEW_LIGHT: {
+      v->row = HIDPPVIEW_ROW_LIGHT;
+      int at = light_index(v, m);
+      return light_cmd(v, m, wheel ? (at < 0 ? 2 : at) + wheel : hit->index,
+                       out, cap);
+    }
     }
   }
   /* the wheel anywhere on the first row: the other mice */
@@ -363,11 +430,10 @@ int ctui_wm_hidppview_key(CTUI_WM_HIDPPVIEW *v, int type, uint32_t ch,
   }
   if (type == CTUI_KEY_UP || type == CTUI_KEY_DOWN) {
     int n = type == CTUI_KEY_DOWN ? 1 : -1;
-    int rows = m->lod < 0 ? HIDPPVIEW_ROWS - 1 : HIDPPVIEW_ROWS;
     do {
       v->row =
           ((v->row + n) % HIDPPVIEW_ROWS + HIDPPVIEW_ROWS) % HIDPPVIEW_ROWS;
-    } while (rows < HIDPPVIEW_ROWS && v->row == HIDPPVIEW_ROW_LOD);
+    } while (row_hidden(m, v->row));
     return 0;
   }
   if (type == CTUI_KEY_TAB || type == CTUI_KEY_BACKTAB) {
@@ -389,6 +455,10 @@ int ctui_wm_hidppview_key(CTUI_WM_HIDPPVIEW *v, int type, uint32_t ch,
     return d && i >= 0 && i < m->rate_n
                ? int_cmd(m, "rate", m->rates[i], out, cap)
                : 0;
+  }
+  case HIDPPVIEW_ROW_LIGHT: {
+    int at = light_index(v, m);
+    return d ? light_cmd(v, m, (at < 0 ? 2 : at) + d, out, cap) : 0;
   }
   default: {
     int i = m->lod + d;

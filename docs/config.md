@@ -759,7 +759,11 @@ decides DPI and report rate, so a change is lost at the next switch-on.
 The first change from the popup puts the mouse in *host* mode instead
 and keeps what you set, by the mouse's serial, in `state`; whenever the
 mouse (re)connects or wakes it is put back in host mode and set again.
-`onboard` in the popup goes back to the profile and forgets it. The
+`onboard` in the popup goes back to the profile and forgets it. A mouse
+with RGB (0x8071) can have its lights taken the same way: off, or one
+colour (the popup offers the look's accent), kept as `"light"` by its
+serial; off while the mouse reports idle, given back with `onboard` or
+`mouse` on the popup's light row. The
 profiles in the flash are never written, so the mouse keeps working as
 before on another computer.
 
