@@ -6,6 +6,7 @@
 #define _GNU_SOURCE
 
 #include "term/pty.h"
+#include "term/termglide.h"
 #include "term/vt.h"
 
 #include "ctui.h"
@@ -228,6 +229,72 @@ static void test_resize_scrollback(void) {
       strstr(text, "line 9\n") != NULL && strstr(text, "line 6\n") != NULL,
       "the history comes back down into a taller screen (%s)", text);
   ctui_wm_term_vt_free(vt);
+}
+
+/* the view between rows (notes/mouse.md s4): how far back it is, the row
+ * below it, and the glide's easing */
+static void test_glide(void) {
+  CTUI_WM_TERM_VT *vt = mk(3, 10, 100);
+  for (int i = 0; i < 10; i++) {
+    char l[16];
+    snprintf(l, sizeof l, "line %d\r\n", i);
+    feed(vt, l);
+  }
+  int cr, cc, most = -1;
+  cells(vt, &cr, &cc);
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_back(vt, &most) == 0 && most == 8 &&
+                       ctui_wm_term_vt_below(vt) == NULL,
+                   "at the bottom: none back (8 at most), no row below (%d)",
+                   most);
+  ctui_wm_term_vt_scroll(vt, -3);
+  cells(vt, &cr, &cc);
+  const CTUI_CELL *below = ctui_wm_term_vt_below(vt);
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_back(vt, NULL) == 3 && below &&
+                       below[0].ch == 'l' && below[5].ch == '8',
+                   "3 back: the row below the screen is line 8's");
+  ctui_wm_term_vt_scroll(vt, 3);
+  cells(vt, &cr, &cc);
+  CTUI_TEST_ASSERT(ctui_wm_term_vt_below(vt) == NULL, "down again: none below");
+  ctui_wm_term_vt_free(vt);
+
+  /* a click up at 20 px a row: 3 rows (60 px) back, eased there */
+  CTUI_WM_TERM_GLIDE g = {0};
+  uint64_t t = 1000000000ull;
+  ctui_wm_term_glide_wheel(&g, -120, 20, 50, t);
+  int back = 0, dy = 0;
+  int moving = ctui_wm_term_glide_step(&g, t + 25000000ull, 20, &back, &dy);
+  CTUI_TEST_ASSERT(moving && g.pos > 37 && g.pos < 39 && back == 2 &&
+                       dy == back * 20 - (int)(g.pos + 0.5),
+                   "25 ms on (one time constant): ~63 %% of the way (%.1f px), "
+                   "2 rows back drawn %d px up",
+                   g.pos, dy);
+  int steps = 0;
+  for (; ctui_wm_term_glide_step(
+           &g, t + 25000000ull + 7000000ull * (uint64_t)(steps + 1), 20, &back,
+           &dy);
+       steps++) {
+  }
+  CTUI_TEST_ASSERT(
+      back == 3 && dy == 0 && steps < 30,
+      "then there: 3 rows back, no pixels over, settled (%d steps)", steps);
+  /* an eighth of a click (a hi-res wheel) down: 7.5 px nearer */
+  ctui_wm_term_glide_wheel(&g, 15, 20, 50, t);
+  for (int i = 1; ctui_wm_term_glide_step(&g, t + 7000000ull * (uint64_t)i, 20,
+                                          &back, &dy);
+       i++) {
+  }
+  CTUI_TEST_ASSERT(
+      back == 3 && dy == 7,
+      "an eighth of a click down: 52.5 px back, 3 rows drawn 7 px up "
+      "(%d, %d)",
+      back, dy);
+  ctui_wm_term_glide_wheel(&g, 120 * 100, 20, 50, t);
+  CTUI_TEST_ASSERT(g.to == 0, "past the bottom: held at it");
+  ctui_wm_term_glide_wheel(&g, -120 * 100, 20, 50, t);
+  CTUI_TEST_ASSERT(g.to == 1000, "past the top: held at the history's 50 rows");
+  ctui_wm_term_glide_sync(&g, 4, 20);
+  CTUI_TEST_ASSERT(!ctui_wm_term_glide_moving(&g) && g.back == 4 && g.pos == 80,
+                   "moved by something else: settled where it is");
 }
 
 static size_t key(CTUI_WM_TERM_VT *vt, CTUI_KEYTYPE t, uint32_t ch,
@@ -687,6 +754,7 @@ int main(void) {
   test_text();
   test_style();
   test_resize_scrollback();
+  test_glide();
   test_keys();
   test_mouse_replies();
   test_select();

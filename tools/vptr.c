@@ -6,7 +6,9 @@
  * is n clicks there (2: a double click) with that button (left by
  * default), without the drag's pauses; `vptr W H move x y
  * [ms]` only moves there (a hover) and stays ms (default 1000) before
- * it goes, for a screenshot meanwhile (`grim -c` draws the cursor). Needs
+ * it goes, for a screenshot meanwhile (`grim -c` draws the cursor);
+ * `vptr W H scroll x y n [ms]` turns the wheel n clicks there (negative:
+ * up), ms apart (default 150). Needs
  * zwlr_virtual_pointer_v1 (sway, river, most wlroots compositors). */
 #define _POSIX_C_SOURCE 200809L
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
@@ -47,17 +49,20 @@ static void nap(int ms) {
 
 int main(int argc, char **argv) {
   int hover = argc > 3 && !strcmp(argv[3], "move");
-  int click = hover || (argc > 3 && !strcmp(argv[3], "click"));
+  int wheel = argc > 3 && !strcmp(argv[3], "scroll");
+  int click = hover || wheel || (argc > 3 && !strcmp(argv[3], "click"));
   if (argc < (click ? 6 : 7)) {
     fprintf(stderr, "usage: vptr W H x1 y1 x2 y2 [steps] [ms]\n"
                     "       vptr W H click x y [n] [left|middle|right]\n"
-                    "       vptr W H move x y [ms]\n");
+                    "       vptr W H move x y [ms]\n"
+                    "       vptr W H scroll x y n [ms]\n");
     return 2;
   }
   unsigned W = atoi(argv[1]), H = atoi(argv[2]);
   int x1 = atoi(argv[3 + click]), y1 = atoi(argv[4 + click]);
   int x2 = click ? x1 : atoi(argv[5]), y2 = click ? y1 : atoi(argv[6]);
   int clicks = click && !hover ? (argc > 6 ? atoi(argv[6]) : 1) : 0;
+  int apart = wheel && argc > 7 ? atoi(argv[7]) : 150;
   int hold = hover ? (argc > 6 ? atoi(argv[6]) : 1000) : 0;
   const char *which = click && !hover && argc > 7 ? argv[7] : "left";
   unsigned button = !strcmp(which, "right")    ? BTN_RIGHT
@@ -90,6 +95,23 @@ int main(int argc, char **argv) {
   MOVE(x1, y1);
   nap(click ? 150 : 400);
   wl_display_roundtrip(d);
+  if (wheel) {
+    for (int i = 0; i < (clicks < 0 ? -clicks : clicks); i++) {
+      if (i)
+        nap(apart);
+      int dir = clicks < 0 ? -1 : 1;
+      zwlr_virtual_pointer_v1_axis_source(p, WL_POINTER_AXIS_SOURCE_WHEEL);
+      zwlr_virtual_pointer_v1_axis_discrete(p, now(),
+                                            WL_POINTER_AXIS_VERTICAL_SCROLL,
+                                            wl_fixed_from_int(15 * dir), dir);
+      zwlr_virtual_pointer_v1_frame(p);
+      wl_display_roundtrip(d);
+    }
+    nap(200);
+    zwlr_virtual_pointer_v1_destroy(p);
+    wl_display_roundtrip(d);
+    return 0;
+  }
   if (click) {
     /* 100 ms apart: well inside a double click's time (the WM's 400) */
     for (int i = 0; i < clicks; i++) {

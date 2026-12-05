@@ -9,6 +9,7 @@
 #include "link/hostwin.h"
 #include "node/ui.h"
 #include "termctl.h"
+#include "termglide.h"
 #include "termmux.h"
 #include "vt.h"
 #include "widgets/popmenu.h"
@@ -46,6 +47,10 @@ typedef struct {
   int fd;
   pid_t pid;
   int rows, cols;
+  /* the history's view gliding by pixels (termglide.h): the pixels the
+   * screen is drawn up by, a scroll layer's offset over the pane */
+  CTUI_WM_TERM_GLIDE glide;
+  int glide_dy;
   /* the find bar: open, its needle, where it is */
   int finding;
   char needle[256];
@@ -106,17 +111,18 @@ struct TERM_UI {
   /* the screen's scroll layers handed to the panes' apps this frame (ctui's
    * core/screen.h): each app's own, at its pane's place */
   int nlayer;
-  int status;          /* the last program's exit, for ours */
-  int grab;            /* the pane a left press went to (a selection), 0 */
-  int focused;         /* the window has the keyboard */
-  uint64_t blink_from; /* ms: the last key (or the focus), blinking from */
-  int blink_off;       /* the cursor in its off half: not drawn */
-  int told;            /* the pane last told it has the focus, 0 */
-  const char *pointer; /* the shape last asked for */
-  char *title;         /* the window's, last set */
-  int over_strip;      /* the pointer is over the strip */
-  int strip_scroll;    /* a fine scroll's rest over the strip */
-  int running;         /* ctui_app_init() done: panes get watched */
+  CTUI_TIMER *glide_timer; /* while a pane's view glides */
+  int status;              /* the last program's exit, for ours */
+  int grab;                /* the pane a left press went to (a selection), 0 */
+  int focused;             /* the window has the keyboard */
+  uint64_t blink_from;     /* ms: the last key (or the focus), blinking from */
+  int blink_off;           /* the cursor in its off half: not drawn */
+  int told;                /* the pane last told it has the focus, 0 */
+  const char *pointer;     /* the shape last asked for */
+  char *title;             /* the window's, last set */
+  int over_strip;          /* the pointer is over the strip */
+  int strip_scroll;        /* a fine scroll's rest over the strip */
+  int running;             /* ctui_app_init() done: panes get watched */
   /* the strip's right-click menu (termstrip.c), drawn over everything by
    * overlay_w, and what it's for */
   CTUI_WIDGET overlay_w;

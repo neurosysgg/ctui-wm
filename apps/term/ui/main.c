@@ -556,6 +556,55 @@ static void find_bar(TERM_PANE *tp, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   ctui_widget_puts_cut_cell(self, comp, y, r.x, line, r.w, &st);
 }
 
+/* a grid cell as drawn: its mark (CTUI_WM_TERM_MARK_*) over it */
+static CTUI_CELL marked(CTUI_CELL c, unsigned char mark) {
+  switch (mark) {
+  case CTUI_WM_TERM_MARK_SELECTED:
+    swap_colours(&c);
+    break;
+  case CTUI_WM_TERM_MARK_MATCH:
+    paint(&c, 0xc8b040);
+    break;
+  case CTUI_WM_TERM_MARK_CURRENT:
+    paint(&c, 0xf08030);
+    break;
+  default:
+    break;
+  }
+  return c;
+}
+
+/* a view between rows (the glide): the pane's rows over the screen's next
+ * scroll layer, drawn up by its pixels, the row below coming in -- the
+ * terminal's overscan row, or under an open find bar (which stays put)
+ * the grid's last. Only a pane shown whole, and only on a sink that draws
+ * layers (a terminal shows the whole rows) */
+static void glide_layer(TERM_PANE *tp, CTUI_WIDGET *self, CTUI_WM_TERM_RECT r,
+                        const CTUI_CELL *g, int rows, int cols) {
+  TERM_UI *ui = tp->ui;
+  const CTUI_CELL *below = ctui_wm_term_vt_below(tp->vt);
+  int lrows = rows - (tp->finding ? 1 : 0);
+  if (!tp->glide_dy || !ui->screen || ui->nlayer >= CTUI_LAYERS ||
+      rows != tp->rows || cols != tp->cols || lrows < 1 ||
+      (!below && !tp->finding)) {
+    return;
+  }
+  int slot = ui->nlayer;
+  if (ctui_screen_layer(ui->screen, slot, self->y + r.y, self->x + r.x, lrows,
+                        cols) != 0) {
+    return;
+  }
+  ui->nlayer++;
+  const unsigned char *marks = ctui_wm_term_vt_marks(tp->vt);
+  size_t at = (size_t)lrows * (size_t)tp->cols;
+  const CTUI_CELL *row = tp->finding ? g + at : below;
+  for (int x = 0; x < cols; x++) {
+    *ctui_screen_layer_cell(ui->screen, slot, lrows, x) =
+        marked(row[x], marks[at + (size_t)x]);
+  }
+  ctui_screen_layer_offset(ui->screen, slot, 0, tp->glide_dy);
+}
+
 static void pane_draw(TERM_PANE *tp, int focused, CTUI_WIDGET *self,
                       CTUI_COMPOSITOR *comp, CTUI_WM_TERM_RECT r) {
   if (term_link_shown(tp)) {
@@ -563,6 +612,14 @@ static void pane_draw(TERM_PANE *tp, int focused, CTUI_WIDGET *self,
     return;
   }
   int changed_rows, crow, ccol;
+  /* the view moved by something else than the glide: settled there */
+  int back = ctui_wm_term_vt_back(tp->vt, NULL);
+  if (back != tp->glide.back) {
+    int cw = 0, ch = 0;
+    ctui_cell_px(&cw, &ch);
+    ctui_wm_term_glide_sync(&tp->glide, back, ch > 0 ? ch : 16);
+    tp->glide_dy = 0;
+  }
   const CTUI_CELL *g =
       ctui_wm_term_vt_cells(tp->vt, &changed_rows, &crow, &ccol);
   const unsigned char *marks = ctui_wm_term_vt_marks(tp->vt);
@@ -574,26 +631,14 @@ static void pane_draw(TERM_PANE *tp, int focused, CTUI_WIDGET *self,
       if (g[at + (size_t)x].ch == CTUI_CELL_CONT) {
         continue;
       }
-      CTUI_CELL c = g[at + (size_t)x];
-      switch (marks[at + (size_t)x]) {
-      case CTUI_WM_TERM_MARK_SELECTED:
-        swap_colours(&c);
-        break;
-      case CTUI_WM_TERM_MARK_MATCH:
-        paint(&c, 0xc8b040);
-        break;
-      case CTUI_WM_TERM_MARK_CURRENT:
-        paint(&c, 0xf08030);
-        break;
-      default:
-        break;
-      }
+      CTUI_CELL c = marked(g[at + (size_t)x], marks[at + (size_t)x]);
       if (focused && !tp->ui->blink_off && y == crow && x == ccol) {
         swap_colours(&c); /* the cursor: a block */
       }
       ctui_widget_putc_cell(self, comp, r.y + y, r.x + x, c.ch, &c);
     }
   }
+  glide_layer(tp, self, r, g, rows, cols);
   if (tp->finding) {
     find_bar(tp, self, comp, r);
   }
@@ -1042,6 +1087,59 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 /* --- the mouse --- */
 
+/* the glide's steps: about the display's rate while a view moves */
+#define GLIDE_MS 7
+
+/* every gliding pane a step on: its whole rows to the terminal's view,
+ * the rest its layer's pixels; the timer gone once none moves */
+static int on_glide(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  TERM_UI *ui = self->widget_data;
+  (void)ev;
+  int cw = 0, ch = 0, moving = 0, moved = 0;
+  ctui_cell_px(&cw, &ch);
+  ch = ch > 0 ? ch : 16;
+  uint64_t now = now_ns();
+  for (int t = 0; t < ui->mux.tab_count; t++) {
+    CTUI_WM_TERM_PANE *ps[TERM_MAX_PLACES];
+    int n = ctui_wm_term_mux_panes(ui->mux.tabs[t], ps, TERM_MAX_PLACES);
+    for (int i = 0; i < n && i < TERM_MAX_PLACES; i++) {
+      TERM_PANE *tp = ps[i]->data;
+      if (!tp || !ctui_wm_term_glide_moving(&tp->glide)) {
+        continue;
+      }
+      int was = ctui_wm_term_vt_back(tp->vt, NULL), back, dy;
+      moving |= ctui_wm_term_glide_step(&tp->glide, now, ch, &back, &dy);
+      if (back != was) {
+        ctui_wm_term_vt_scroll(tp->vt, was - back);
+      }
+      tp->glide_dy = dy;
+      moved = 1;
+    }
+  }
+  if (!moving && ui->glide_timer) {
+    ctui_timer_cancel(ui->glide_timer);
+    ui->glide_timer = NULL;
+  }
+  return moved;
+}
+
+/* a wheel over a pane's history (amount in 120ths, + down): its view
+ * aimed there, gliding from the next step */
+static void glide_wheel(TERM_UI *ui, TERM_PANE *tp, int amount) {
+  int cw = 0, ch = 0, most = 0;
+  ctui_cell_px(&cw, &ch);
+  ch = ch > 0 ? ch : 16;
+  int back = ctui_wm_term_vt_back(tp->vt, &most);
+  if (back != tp->glide.back) {
+    ctui_wm_term_glide_sync(&tp->glide, back, ch);
+    tp->glide_dy = 0;
+  }
+  ctui_wm_term_glide_wheel(&tp->glide, amount, ch, most, now_ns());
+  if (!ui->glide_timer && ctui_wm_term_glide_moving(&tp->glide)) {
+    ui->glide_timer = ctui_timer_register(GLIDE_MS, &ui->grid_w, on_glide);
+  }
+}
+
 static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   TERM_UI *ui = self->widget_data;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
@@ -1095,6 +1193,14 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     CTUI_EVENT lev = *ev;
     lev.event_data = &lm;
     term_link_event(tp, &lev);
+    return redraw;
+  }
+  int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? -CTUI_SCROLL_CLICK
+              : m->action == CTUI_MOUSE_SCROLL_DOWN ? CTUI_SCROLL_CLICK
+              : m->action == CTUI_MOUSE_SCROLL      ? m->scroll_y
+                                                    : 0;
+  if (wheel && !ui->grab && !ctui_wm_term_vt_tracking(tp->vt)) {
+    glide_wheel(ui, tp, wheel); /* the history, by pixels */
     return redraw;
   }
   if (!ui->grab &&

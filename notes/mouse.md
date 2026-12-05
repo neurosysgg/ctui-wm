@@ -487,6 +487,31 @@ The view's top row at floor(position), the layer one row taller (the
 row below the view from libghostty's viewport), drawn up by the
 fraction. Only while scrolled back; the bottom stays as it is.
 
+Built in session 358. libghostty gives the row below as overscan
+(`GHOSTTY_RENDER_STATE_OPT_OVERSCAN` below 1: none at the bottom), the
+position by its scrollbar: vt.c keeps the row after its grid
+(`ctui_wm_term_vt_below()`), `ctui_wm_term_vt_back()` the rows back and
+the most, `ctui_wm_term_vt_tracking()`. apps/term/termglide.c is the
+easing, pure: the position and aim in pixels back from the bottom, a
+wheel's amount moving the aim (3 rows a click, held to the history), an
+exponential ease (tau 25 ms: a click's 60 px ~95 % there in 75 ms), each
+step whole rows back (to libghostty) plus the pixels the layer is drawn
+up by. ctui-term routes the wheel there when the program doesn't track
+the mouse, steps on a 7 ms timer only while something moves, and puts
+the pane on the screen's next layer (an open find bar stays put: the
+layer stops above it, the row under the bar its spill). Anything else
+moving the view (keys, PgUp, a search, output) is noticed at the next
+draw and the glide settles on that row. Inside kitty the offsets are
+ignored: the same ease by whole rows. A fine scroll can leave the view
+between rows, drawn up by the rest -- that's the "follows the finger".
+
+Seen headless (ctui-host in a headless sway, ctui-term `-w`, a wheel
+click through tools/vptr's new `scroll`, grim shots every ~16 ms): the
+text at 5, 34, 45, 54, 57, 58, 59, 60 px back -- one ease, its steps
+shrinking -- the top row cut under the tab strip, the next one coming
+in at the bottom. Pictures (pixel placements) in a pane don't move with
+it yet: they jump by rows meanwhile. Keys (PgUp) still jump.
+
 ### s5: ctui's widgets
 
 Lists, tables, the textview on layers: popups, ctui-files, ctui-mail,
@@ -537,7 +562,7 @@ can get it at all:
 | s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | built (356, ctui 48ec7c5) |
 | s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | built (357) |
 | s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | built + measured (358) |
-| s4 | ctui-term's history on a layer | apps/term | ~1 session |
+| s4 | ctui-term's history on a layer | apps/term | built (358), seen headless; live check by the user |
 | s5 | widgets on layers | ctui | ~1 session |
 | s6 | ctui-web; ctui-daw's arrangement | apps/web; ctui-daw | a session each |
 | s7 | the other apps' lists; ctui-mus onto the link first | apps/*, ctui-mus | per app, small |

@@ -219,7 +219,10 @@ carries their stdio.
 - **Programs that use the mouse** (htop, nvim, ...) get the clicks.
   Hold shift to select anyway.
 - **The wheel** scrolls the history, three lines a notch, unless the
-  program takes the mouse.
+  program takes the mouse. The view glides there (~100 ms) and, through
+  ctui-host, by pixels: a hi-res wheel or a touchpad moves it a pixel at
+  a time and it can rest between rows. Inside another terminal it moves
+  by whole rows. A key, a search or a page key puts it on a row again.
 - **The pointer's shape** is the program's when it asks for one (OSC
   22), otherwise the I-beam.
 - **Drag and drop** (kitty's OSC 72): files and text dragged from

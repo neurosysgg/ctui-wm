@@ -26,7 +26,10 @@ struct CTUI_WM_TERM_VT {
    * short of a program's wheel click */
   int scroll_acc, wheel_acc;
   GhosttyColorRgb fg, bg; /* the defaults, for inverse and lone colours */
+  /* rows + 1 rows: the screen, then the row below it while the view is
+   * scrolled back (libghostty's overscan; below 0: none, blank) */
   CTUI_CELL *grid;
+  int below;
   unsigned char *marks; /* CTUI_WM_TERM_MARK_* a cell, over the grid */
   int redraw;           /* every row again (a resize, the marks moved) */
   int held;             /* the program holds its output (mode 2026) */
@@ -157,14 +160,15 @@ static void set_palette(CTUI_WM_TERM_VT *vt, const uint32_t *pal) {
 }
 
 static int alloc_grid(CTUI_WM_TERM_VT *vt, int rows, int cols) {
-  CTUI_CELL *g = calloc((size_t)rows * (size_t)cols, sizeof *g);
+  size_t n = (size_t)(rows + 1) * (size_t)cols;
+  CTUI_CELL *g = calloc(n, sizeof *g);
   if (!g) {
     return -1;
   }
-  for (int i = 0; i < rows * cols; i++) {
+  for (size_t i = 0; i < n; i++) {
     g[i].ch = ' ';
   }
-  unsigned char *m = calloc((size_t)rows * (size_t)cols, 1);
+  unsigned char *m = calloc(n, 1);
   if (!m) {
     free(g);
     return -1;
@@ -175,6 +179,7 @@ static int alloc_grid(CTUI_WM_TERM_VT *vt, int rows, int cols) {
   vt->marks = m;
   vt->rows = rows;
   vt->cols = cols;
+  vt->below = 0;
   vt->redraw = 1;
   return 0;
 }
@@ -272,6 +277,10 @@ CTUI_WM_TERM_VT *ctui_wm_term_vt_new(int rows, int cols, size_t scrollback,
     ctui_wm_term_vt_free(vt);
     return NULL;
   }
+  /* the row below the screen too, for a view drawn between rows (the
+   * glide: termglide.h) */
+  GhosttyRenderStateOverscan over = {.above = 0, .below = 1};
+  ghostty_render_state_set(vt->rs, GHOSTTY_RENDER_STATE_OPT_OVERSCAN, &over);
   /* a double / triple click: within half a second and a few pixels */
   uint64_t interval = CTUI_WM_TERM_CLICK_MS * 1000000ull;
   double dist = 6.0;
@@ -503,10 +512,22 @@ const CTUI_CELL *ctui_wm_term_vt_cells(CTUI_WM_TERM_VT *vt, int *changed,
       ghostty_render_state_get(vt->rs, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR,
                                &vt->it) == GHOSTTY_SUCCESS) {
     int full = d == GHOSTTY_RENDER_STATE_DIRTY_FULL || vt->redraw;
-    memset(vt->marks, 0, (size_t)vt->rows * (size_t)vt->cols);
+    GhosttyRenderStateOverscan over = {0, 0};
+    ghostty_render_state_get(vt->rs, GHOSTTY_RENDER_STATE_DATA_OVERSCAN, &over);
+    int below = over.below ? 1 : 0;
+    if (!below && vt->below) {
+      CTUI_CELL *row = vt->grid + (size_t)vt->rows * (size_t)vt->cols;
+      memset(row, 0, (size_t)vt->cols * sizeof *row);
+      for (int x = 0; x < vt->cols; x++) {
+        row[x].ch = ' ';
+      }
+    }
+    vt->below = below;
+    memset(vt->marks, 0, (size_t)(vt->rows + 1) * (size_t)vt->cols);
     /* every row: a dirty one's cells again, each its selection */
     for (int y = 0;
-         y < vt->rows && ghostty_render_state_row_iterator_next(vt->it); y++) {
+         y < vt->rows + below && ghostty_render_state_row_iterator_next(vt->it);
+         y++) {
       GhosttyRenderStateRowSelection sel =
           GHOSTTY_INIT_SIZED(GhosttyRenderStateRowSelection);
       if (ghostty_render_state_row_get(vt->it,
@@ -757,6 +778,26 @@ size_t ctui_wm_term_vt_key(CTUI_WM_TERM_VT *vt,
 }
 
 /* --- the mouse --- */
+
+const CTUI_CELL *ctui_wm_term_vt_below(const CTUI_WM_TERM_VT *vt) {
+  return vt->below ? vt->grid + (size_t)vt->rows * (size_t)vt->cols : NULL;
+}
+
+int ctui_wm_term_vt_back(CTUI_WM_TERM_VT *vt, int *most) {
+  GhosttyTerminalScrollbar sb = {0, 0, 0};
+  ghostty_terminal_get(vt->t, GHOSTTY_TERMINAL_DATA_SCROLLBAR, &sb);
+  uint64_t end = sb.total > sb.len ? sb.total - sb.len : 0;
+  if (most) {
+    *most = end > 0x7fffffff ? 0x7fffffff : (int)end;
+  }
+  return sb.offset < end ? (int)(end - sb.offset) : 0;
+}
+
+int ctui_wm_term_vt_tracking(CTUI_WM_TERM_VT *vt) {
+  bool tracking = false;
+  ghostty_terminal_get(vt->t, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking);
+  return tracking;
+}
 
 void ctui_wm_term_vt_scroll(CTUI_WM_TERM_VT *vt, int delta) {
   vt->images_dirty = 1;

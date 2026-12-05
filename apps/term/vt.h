@@ -99,6 +99,14 @@ size_t ctui_wm_term_vt_mouse(CTUI_WM_TERM_VT *vt,
 
 /* the view moved by delta rows (negative: back into the history) */
 void ctui_wm_term_vt_scroll(CTUI_WM_TERM_VT *vt, int delta);
+/* how many rows the view is back from the bottom; the most it can be into
+ * *most (NULL: not wanted) */
+int ctui_wm_term_vt_back(CTUI_WM_TERM_VT *vt, int *most);
+/* the row below the screen as of the last ctui_wm_term_vt_cells() (cols
+ * cells, after the grid), NULL at the bottom: there's none */
+const CTUI_CELL *ctui_wm_term_vt_below(const CTUI_WM_TERM_VT *vt);
+/* the program tracks the mouse: its wheel reports, not the view's */
+int ctui_wm_term_vt_tracking(CTUI_WM_TERM_VT *vt);
 
 /* the screen's text, a line per row (the tests') */
 size_t ctui_wm_term_vt_text(CTUI_WM_TERM_VT *vt, char *out, size_t cap);

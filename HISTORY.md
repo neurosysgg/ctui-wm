@@ -1935,8 +1935,20 @@ spills, an offset alone, out-of-bounds refused); ctui 40 suites, the
 three touched under ASan+UBSan by hand (vk_test's test_ttf trips ASan
 on the untouched baseline too: uninitialised sizes in the test, left);
 `make check` here against the checkout clean (6771 each), compat_mus
-clean (60 suites, screens identical). The animation waits for s4 (its
-first user); the pane path has no app to run it yet.
+clean (60 suites, screens identical). Committed (ctui 8665205, pushed;
+here e6b10242) -- the ctui commit's message lacks the blank line after
+its subject (the whole first paragraph reads as it), left as pushed.
+Then s4: ctui-term's history glides by pixels. libghostty's overscan
+gives the row below the view, its scrollbar the position (vt.c:
+`_below()`, `_back()`, `_tracking()`); apps/term/termglide.c the ease
+(pixels back from the bottom, tau 25 ms); the wheel aims it when the
+program doesn't track the mouse, a 7 ms timer steps it while it moves,
+the pane goes on the screen's next layer (above an open find bar).
+tools/vptr learnt `scroll`. Seen headless in ctui-host: one ease, the
+rows cut and coming in at the pane's edges. term_test +9 (the row below,
+the back count, the ease's steps, an eighth of a click, the bounds,
+sync); `make check` clean but one TSAN flake in battery_test (its fd,
+3 of 3 alone after), lint clean.
 
 Session 357 (2026-12-05): **s2, line by line; the G502 live** (notes/mouse.md). The
 G502 not plugged in yet at first. ctui: `ctui_scroll_lines(&acc, m, per_click)` (a terminal's click
