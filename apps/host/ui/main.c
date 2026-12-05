@@ -405,7 +405,7 @@ static int surf_frame(void *ctx, const CTUI_SCREEN *s) {
   return ctui_vk_screen_sink()->frame(ctui_vk_win_vk(sf->win), s);
 }
 
-static const CTUI_SCREEN_SINK SURF_SINK = {surf_frame};
+static const CTUI_SCREEN_SINK SURF_SINK = {.frame = surf_frame};
 
 /* sf's Wayland surface and painter at s, its grid's size into rows x
  * cols: 0, or -1 with why in err */

@@ -1,5 +1,7 @@
 #include "termglide.h"
 
+#include "core/glide.h"
+
 #include <math.h>
 
 /* a click: 3 rows, as a terminal's wheel */
@@ -26,12 +28,9 @@ int ctui_wm_term_glide_moving(const CTUI_WM_TERM_GLIDE *g) {
 
 int ctui_wm_term_glide_step(CTUI_WM_TERM_GLIDE *g, uint64_t now_ns, int ch,
                             int *back, int *dy) {
-  double dt = now_ns > g->at_ns ? (double)(now_ns - g->at_ns) / 1e6 : 0;
+  g->pos =
+      ctui_glide_ease(g->pos, g->to, now_ns > g->at_ns ? now_ns - g->at_ns : 0);
   g->at_ns = now_ns;
-  g->pos += (g->to - g->pos) * (1.0 - exp(-dt / CTUI_WM_TERM_GLIDE_TAU_MS));
-  if (fabs(g->to - g->pos) < 0.5) {
-    g->pos = g->to;
-  }
   long p = lround(g->pos);
   ch = ch > 0 ? ch : 1;
   g->back = (int)((p + ch - 1) / ch);

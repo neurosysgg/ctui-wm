@@ -1948,7 +1948,26 @@ tools/vptr learnt `scroll`. Seen headless in ctui-host: one ease, the
 rows cut and coming in at the pane's edges. term_test +9 (the row below,
 the back count, the ease's steps, an eighth of a click, the bounds,
 sync); `make check` clean but one TSAN flake in battery_test (its fd,
-3 of 3 alone after), lint clean.
+3 of 3 alone after), lint clean. Committed (385f3c56).
+Then s5, the user asking it "just work" in the apps rather than be done
+twenty times: every app renders through `ctui_app_render()` and loops in
+`ctui_app_run()`, and the lists are ctui's CTUI_TABLE (files, top, mail,
+feeds, git, audio, vms, settings) and CTUI_TEXTVIEW -- so all of it went
+into ctui: the compositor holds layers (blit hands them on), a widget
+asks with `ctui_widget_layer()` and draws the incoming row on a spill
+widget, `ctui_timer_frame()` lets a render animate itself, core/glide.h
+eases a drawn position after the logical row, and the table/textview
+draw from it on a layer while it moves (their `scroll`/`top` jump as
+ever: no app code sees a difference). vk moves pixel placements with
+their layer, clipped; a placement on the row below a layer only goes
+with it when its id carries `CTUI_GFX_PUT_SPILL` (else a status bar's
+button would vanish during a glide -- found by the vk test's first
+draft). ctui-term's layers moved to the compositor too. Seen headless
+in ctui-files on ctui-term's pane link in ctui-host: a page glides,
+settles on the same rows. ctui: compositor_test, timer_test,
+table_test, vk_test grew; 40 suites. hostwin_test's "title over the
+link" failed 3 times while `make check` loaded the machine (16/16 six
+times after; not touched here).
 
 Session 357 (2026-12-05): **s2, line by line; the G502 live** (notes/mouse.md). The
 G502 not plugged in yet at first. ctui: `ctui_scroll_lines(&acc, m, per_click)` (a terminal's click

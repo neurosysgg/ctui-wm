@@ -260,7 +260,8 @@ static void link_msgs(const uint8_t *data, size_t size) {
                  sp) != 0) {
     return;
   }
-  CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){sink_frame},
+  CTUI_LINK_HOST_SINKS sinks = {.screen =
+                                    &(CTUI_SCREEN_SINK){.frame = sink_frame},
                                 .gfx = &GFX,
                                 .set_default = sink_default,
                                 .app = sink_app,

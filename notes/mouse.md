@@ -518,6 +518,59 @@ Lists, tables, the textview on layers: popups, ctui-files, ctui-mail,
 ctui-feeds ... all smooth through the host and the pane link, unchanged
 over kitty.
 
+The design (session 358, the user: "just works" in the apps, not 20
+implementations). Every app renders through `ctui_app_render()` into the
+compositor, blitted to the screen, and loops in `ctui_app_run()`; the
+lists are ctui's CTUI_TABLE (files, top, mail, feeds, git, audio, vms,
+settings) and CTUI_TEXTVIEW. So it goes in ctui, in four places, and no
+app changes:
+
+1. **The compositor holds layers** as the screen does (rect, offset, the
+   spill after its grid); `ctui_compositor_blit()` hands them on, the
+   slots it didn't get dropped. A widget asks with `ctui_widget_layer()`
+   and gets a one-row widget over the spill row, so the row coming in is
+   drawn with the same helpers (its placements too). Whether the screen
+   shows layers at all is the sink's (a new `layers` slot: vk yes, the
+   link once the host said LAYER_CAN, the terminal no) -- without, no
+   layer, no glide: kitty unchanged.
+2. **A frame on request**: `ctui_timer_frame()` (timer.c) -- the loop
+   wakes in ~7 ms and draws, so a widget animates from its render alone.
+3. **The ease** (`core/glide.h`): a view's drawn position following its
+   logical row (`ctui_glide_follow()`), time-based, the same tau as
+   ctui-term's; a jump over two pages lands at once.
+4. **CTUI_TABLE and CTUI_TEXTVIEW** keep their state as it is
+   (`scroll` jumps to its row, as now: the apps' code that reads it
+   unchanged), and their render draws the view from the eased position on
+   a layer. So everything that moves the view glides: the wheel, keys
+   (PgDn, the cursor pushing it), the scrollbar.
+
+And vk moves **pixel placements** anchored in a layer (the look's
+selection and hover bars) with it, clipped to its rect: the placement
+table gets a clip rect. ctui-term's layers go through the compositor too.
+Not here: the wheel still moves a table's cursor (3 rows, the view
+following it); ctui-web and ctui-daw (s6); lists an app draws itself
+(git's graph rows?) call the same helpers.
+
+Built in session 358, as designed (ctui's PROGRESS.md "Lists glide").
+The textview's wrapped lines were no trouble: the eased row is walked
+to from the real one on a copy (its own up/down steps). One thing the
+design missed: a pixel placement on the row just below a layer is
+either the incoming row's (its spill) or that row's own -- a status
+bar's button under a list -- and only the drawer knows. So a spill
+widget's under-placements carry `CTUI_GFX_PUT_SPILL` in their id (it
+passes through the link and ctui-term untouched), and vk moves only
+those with the layer. ctui-term's own layers (its history, its panes'
+apps) now go through the compositor as well (`ctui_compositor_layer()`),
+since the blit hands the compositor's on and drops the rest;
+termglide.c eases with ctui's `ctui_glide_ease()`.
+
+Seen headless: ctui-files in a ctui-term window in ctui-host (the app on
+the pane's link: app -> ctui-term -> host -> vk), 2000 files, PgDn twice
+-- the page glides 31 rows over ~200 ms, rows cut under the header and
+coming in at the bottom, the sidebar, preview, scrollbar and status line
+still; it settles on the same rows and cursor as before. Nothing in
+ctui-files changed. Over kitty nothing changes (no layer, no glide).
+
 ### s6: ctui-web and ctui-daw
 
 - **ctui-web**: the page is laid out in rows already; its view becomes
@@ -563,7 +616,7 @@ can get it at all:
 | s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | built (357) |
 | s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | built + measured (358) |
 | s4 | ctui-term's history on a layer | apps/term | built (358), seen headless; live check by the user |
-| s5 | widgets on layers | ctui | ~1 session |
+| s5 | widgets on layers | ctui | built (358), seen headless; live check by the user |
 | s6 | ctui-web; ctui-daw's arrangement | apps/web; ctui-daw | a session each |
 | s7 | the other apps' lists; ctui-mus onto the link first | apps/*, ctui-mus | per app, small |
 

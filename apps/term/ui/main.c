@@ -579,30 +579,28 @@ static CTUI_CELL marked(CTUI_CELL c, unsigned char mark) {
  * terminal's overscan row, or under an open find bar (which stays put)
  * the grid's last. Only a pane shown whole, and only on a sink that draws
  * layers (a terminal shows the whole rows) */
-static void glide_layer(TERM_PANE *tp, CTUI_WIDGET *self, CTUI_WM_TERM_RECT r,
-                        const CTUI_CELL *g, int rows, int cols) {
-  TERM_UI *ui = tp->ui;
+static void glide_layer(TERM_PANE *tp, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                        CTUI_WM_TERM_RECT r, const CTUI_CELL *g, int rows,
+                        int cols) {
   const CTUI_CELL *below = ctui_wm_term_vt_below(tp->vt);
   int lrows = rows - (tp->finding ? 1 : 0);
-  if (!tp->glide_dy || !ui->screen || ui->nlayer >= CTUI_LAYERS ||
-      rows != tp->rows || cols != tp->cols || lrows < 1 ||
+  if (!tp->glide_dy || rows != tp->rows || cols != tp->cols || lrows < 1 ||
       (!below && !tp->finding)) {
     return;
   }
-  int slot = ui->nlayer;
-  if (ctui_screen_layer(ui->screen, slot, self->y + r.y, self->x + r.x, lrows,
-                        cols) != 0) {
+  int slot =
+      ctui_compositor_layer(comp, self->y + r.y, self->x + r.x, lrows, cols);
+  if (slot < 0) {
     return;
   }
-  ui->nlayer++;
   const unsigned char *marks = ctui_wm_term_vt_marks(tp->vt);
   size_t at = (size_t)lrows * (size_t)tp->cols;
   const CTUI_CELL *row = tp->finding ? g + at : below;
   for (int x = 0; x < cols; x++) {
-    *ctui_screen_layer_cell(ui->screen, slot, lrows, x) =
+    *ctui_compositor_layer_cell(comp, slot, lrows, x) =
         marked(row[x], marks[at + (size_t)x]);
   }
-  ctui_screen_layer_offset(ui->screen, slot, 0, tp->glide_dy);
+  ctui_compositor_layer_offset(comp, slot, 0, tp->glide_dy);
 }
 
 static void pane_draw(TERM_PANE *tp, int focused, CTUI_WIDGET *self,
@@ -638,7 +636,7 @@ static void pane_draw(TERM_PANE *tp, int focused, CTUI_WIDGET *self,
       ctui_widget_putc_cell(self, comp, r.y + y, r.x + x, c.ch, &c);
     }
   }
-  glide_layer(tp, self, r, g, rows, cols);
+  glide_layer(tp, self, comp, r, g, rows, cols);
   if (tp->finding) {
     find_bar(tp, self, comp, r);
   }
@@ -693,7 +691,6 @@ static void grid_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_TERM_PLACE pl[TERM_MAX_PLACES];
   fit(ui);
   ui->frame++;
-  ui->nlayer = 0;
   int n = places(ui, pl);
   TERM_PANE *f = focused_pane(ui);
   const CTUI_WM_TERM_RECT *fr = NULL;
@@ -727,11 +724,6 @@ static void grid_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   free(lit);
   term_pics_hide(ui); /* another tab's pictures */
   term_link_frame_done(ui);
-  for (int i = ui->nlayer; ui->screen && i < CTUI_LAYERS; i++) {
-    if (ui->screen->layer[i].rows) {
-      ctui_screen_layer(ui->screen, i, 0, 0, 0, 0);
-    }
-  }
   if (!ui->over_strip) {
     const char *lp = f ? term_link_pointer(f) : NULL;
     term_ui_pointer(ui, lp ? lp : f ? ctui_wm_term_vt_pointer(f->vt) : "text");

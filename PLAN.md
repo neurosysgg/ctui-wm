@@ -2455,8 +2455,12 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   4K) built in 358; s4 (ctui-term's history glides by pixels:
   termglide.c's ease, libghostty's overscan row as the spill) built in
   358, seen headless, the live try the user's (ctui-term restarts);
-  next s5 (ctui's lists on layers), s6-s7 (s7 also: the apps'
-  own wheel handlers taking `CTUI_MOUSE_SCROLL`, so appshell can ask).
+  s5 (ctui's tables and textviews glide on layers in every app, no app
+  changes: compositor layers, `ctui_timer_frame()`, core/glide.h,
+  placements moving with their layer) built in 358, seen headless in
+  ctui-files; the live try the user's; next s6-s7 (s7 also: the apps'
+  own wheel handlers taking `CTUI_MOUSE_SCROLL`, so appshell can ask;
+  lists apps draw themselves -- git's graph -- with the same helpers).
   When done: check which of ~/Projects take the ctui bump (the note's
   last section: ctui-daw, ctui-wa, ctui-mus).
 - **ctui-parts** (a partition manager, user, session 145; not

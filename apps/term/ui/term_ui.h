@@ -108,9 +108,6 @@ struct TERM_UI {
   uint32_t pal[CTUI_WM_KITTY_COLOURS];
   int have_pal;
   int rows, cols;
-  /* the screen's scroll layers handed to the panes' apps this frame (ctui's
-   * core/screen.h): each app's own, at its pane's place */
-  int nlayer;
   CTUI_TIMER *glide_timer; /* while a pane's view glides */
   int status;              /* the last program's exit, for ours */
   int grab;                /* the pane a left press went to (a selection), 0 */

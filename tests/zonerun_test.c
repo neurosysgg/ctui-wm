@@ -435,7 +435,8 @@ static void test_link(void) {
   int asked_before = asked((const char *[]){"\"cmd\":", NULL});
   memset(&g_link, 0, sizeof g_link);
   memset(&g_img, 0, sizeof g_img);
-  CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){link_frame},
+  CTUI_LINK_HOST_SINKS sinks = {.screen =
+                                    &(CTUI_SCREEN_SINK){.frame = link_frame},
                                 .gfx = &g_gs,
                                 .set_default = link_default};
   CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
@@ -523,7 +524,8 @@ static void test_link_viz(void) {
                    "a socketpair for the viz's link");
   memset(&g_link, 0, sizeof g_link);
   memset(&g_img, 0, sizeof g_img);
-  CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){link_frame},
+  CTUI_LINK_HOST_SINKS sinks = {.screen =
+                                    &(CTUI_SCREEN_SINK){.frame = link_frame},
                                 .gfx = &g_gs,
                                 .set_default = link_default};
   CTUI_LINK_HOST *h = ctui_link_host_new(sp[0], &sinks);
@@ -625,7 +627,8 @@ static void test_link_popup(void) {
   if (g_heard.s) {
     g_heard.s[0] = '\0';
   }
-  CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){link_frame},
+  CTUI_LINK_HOST_SINKS sinks = {.screen =
+                                    &(CTUI_SCREEN_SINK){.frame = link_frame},
                                 .gfx = &g_gs,
                                 .set_default = link_default,
                                 .app = link_app};
@@ -835,7 +838,8 @@ static int overlay_up(void) {
 static int link_volume(void) { return strstr(g_link.text, "Volume") != NULL; }
 
 static void test_link_overlays(void) {
-  CTUI_LINK_HOST_SINKS sinks = {.screen = &(CTUI_SCREEN_SINK){link_frame},
+  CTUI_LINK_HOST_SINKS sinks = {.screen =
+                                    &(CTUI_SCREEN_SINK){.frame = link_frame},
                                 .gfx = &g_gs,
                                 .set_default = link_default,
                                 .app = link_app};

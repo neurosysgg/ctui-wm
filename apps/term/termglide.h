@@ -7,12 +7,10 @@
  * view eases there -- a click's 3 rows over ~100 ms, a fine scroll's
  * small steps followed closely -- and each step is whole rows back (the
  * terminal's view) plus the pixels the screen is drawn up by (a scroll
- * layer's offset, ctui's core/screen.h). Pure, for the tests. */
+ * layer's offset, ctui's core/screen.h). The ease is ctui's lists'
+ * (core/glide.h: CTUI_GLIDE_TAU_MS). Pure, for the tests. */
 
 #include <stdint.h>
-
-/* the ease's time constant: 1 - 1/e of the way in this time */
-#define CTUI_WM_TERM_GLIDE_TAU_MS 25
 
 typedef struct {
   double pos, to; /* pixels back from the bottom: shown, aimed at */

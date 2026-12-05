@@ -127,7 +127,7 @@ static int t_frame(void *ctx, const CTUI_SCREEN *s) {
   return 0;
 }
 
-static const CTUI_SCREEN_SINK T_SINK = {t_frame};
+static const CTUI_SCREEN_SINK T_SINK = {.frame = t_frame};
 
 /* a placement's cell: the app's (1-based, its grid's) at the pane's place;
  * -1 while it isn't shown (dropped: a reset brings it back) */
@@ -508,30 +508,29 @@ static CTUI_CELL ours(TERM_LINKED *tl, CTUI_CELL c) {
 /* the app's scroll layers onto the window's screen at the pane's place
  * (row0, col0), the next free slots; one not all in the rows x cols shown
  * isn't (its rows whole, as in a terminal) */
-static void layers_draw(TERM_LINKED *tl, TERM_UI *ui, int row0, int col0,
-                        int rows, int cols) {
+static void layers_draw(TERM_LINKED *tl, CTUI_COMPOSITOR *comp, int row0,
+                        int col0, int rows, int cols) {
   size_t spill0 = (size_t)tl->rows * (size_t)tl->cols;
-  for (int i = 0; i < CTUI_LAYERS && ui->nlayer < CTUI_LAYERS; i++) {
+  for (int i = 0; i < CTUI_LAYERS; i++) {
     const CTUI_LAYER *l = &tl->layer[i];
     if (!l->rows || l->row + l->rows > rows || l->col + l->cols > cols) {
       continue;
     }
-    int slot = ui->nlayer;
-    if (ctui_screen_layer(ui->screen, slot, row0 + l->row, col0 + l->col,
-                          l->rows, l->cols) != 0) {
+    int slot = ctui_compositor_layer(comp, row0 + l->row, col0 + l->col,
+                                     l->rows, l->cols);
+    if (slot < 0) {
       continue;
     }
-    ui->nlayer++;
     const CTUI_CELL *sp =
         tl->cells + spill0 + (size_t)i * CTUI_SPILL(tl->rows, tl->cols);
     for (int j = 0; j <= l->cols; j++) {
-      *ctui_screen_layer_cell(ui->screen, slot, l->rows, j) = ours(tl, sp[j]);
+      *ctui_compositor_layer_cell(comp, slot, l->rows, j) = ours(tl, sp[j]);
     }
     for (int j = 0; j < l->rows; j++) {
-      *ctui_screen_layer_cell(ui->screen, slot, j, l->cols) =
+      *ctui_compositor_layer_cell(comp, slot, j, l->cols) =
           ours(tl, sp[l->cols + 1 + j]);
     }
-    ctui_screen_layer_offset(ui->screen, slot, l->dx, l->dy);
+    ctui_compositor_layer_offset(comp, slot, l->dx, l->dy);
   }
 }
 
@@ -566,7 +565,7 @@ void term_link_draw(TERM_PANE *tp, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       ctui_widget_putc_cell(self, comp, r.y + y, r.x + x, c.ch, &c);
     }
   }
-  layers_draw(tl, tp->ui, row0, col0, rows, cols);
+  layers_draw(tl, comp, row0, col0, rows, cols);
 }
 
 const char *term_link_pointer(const TERM_PANE *tp) {
