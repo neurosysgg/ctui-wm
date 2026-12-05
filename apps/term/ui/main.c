@@ -648,6 +648,7 @@ static void grid_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_TERM_PLACE pl[TERM_MAX_PLACES];
   fit(ui);
   ui->frame++;
+  ui->nlayer = 0;
   int n = places(ui, pl);
   TERM_PANE *f = focused_pane(ui);
   const CTUI_WM_TERM_RECT *fr = NULL;
@@ -681,6 +682,11 @@ static void grid_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   free(lit);
   term_pics_hide(ui); /* another tab's pictures */
   term_link_frame_done(ui);
+  for (int i = ui->nlayer; ui->screen && i < CTUI_LAYERS; i++) {
+    if (ui->screen->layer[i].rows) {
+      ctui_screen_layer(ui->screen, i, 0, 0, 0, 0);
+    }
+  }
   if (!ui->over_strip) {
     const char *lp = f ? term_link_pointer(f) : NULL;
     term_ui_pointer(ui, lp ? lp : f ? ctui_wm_term_vt_pointer(f->vt) : "text");

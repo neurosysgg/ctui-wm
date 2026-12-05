@@ -2448,8 +2448,12 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   next s3;
   s1 (fine scroll events, ctui 48ec7c5)
   built, ctui-host asks for it; s2 (line by line: ctui-term's history,
-  ctui's table / textview; `ctui_scroll_lines()`) built in 357; next s3
-  the vk renderer's scroll layers (measured), s4-s7 (s7 also: the apps'
+  ctui's table / textview; `ctui_scroll_lines()`) built in 357; s3 (the
+  vk renderer's scroll layers: a rect + its spill + a pixel offset, the
+  link, ctui-term passing pane apps' on; measured with ctui's `make
+  vkbench`: a full-screen glide 0.16 ms of the card at 1440p, 0.34 ms at
+  4K) built in 358; next s4 (ctui-term's history on a layer, with the
+  easing), s5-s7 (s7 also: the apps'
   own wheel handlers taking `CTUI_MOUSE_SCROLL`, so appshell can ask).
   When done: check which of ~/Projects take the ctui bump (the note's
   last section: ctui-daw, ctui-wa, ctui-mus).

@@ -434,6 +434,53 @@ cheaper hack (the window's grid drawn one row taller, one offset for
 the whole screen). Grids of their own is what the browser's chrome and
 the DAW's fixed headers need; the hack can't keep a header still.
 
+Built in session 358 (ctui, uncommitted at first), between the two: a
+layer is a rect of the screen's *own* cells plus a spill -- the row
+below it (cols + 1 cells, the corner last) and the column right of it
+-- plus a pixel offset `dx, dy` below a cell. So a terminal shows the
+rect as it is (whole rows, s2) with nothing extra to send, and the
+fixed parts round a layer stay still (several layers a screen,
+`CTUI_LAYERS` 8). `ctui_screen_layer(s, i, row, col, rows, cols)`,
+`ctui_screen_layer_offset()`, `ctui_screen_layer_cell(s, i, r, c)` (the
+screen's cell in the rect, the spill's past it). The spills are cells
+after the grid (`ctui_screen_ncells()`), so the sink diff, the link's
+shared grid and the card's cell buffer just grew; the layer table rides
+in the cell buffer after the spills (a cell's four words a layer), so
+the shader got no new binding, only a loop over the layers and a push
+constant. A changed layer repaints its old and new rects; a cell in an
+offset layer marks the row above and the column left too. The link:
+`CTUI_LINK_LAYER_CAN` with SCROLL_CAN, `CTUI_LINK_LAYERS` right before
+the FRAME it goes with (an offset alone: a frame of one empty run), the
+spills' runs as rows past the grid's; an older host's grid has no
+spills, and the app maps only what the memfd holds. ctui-term hands its
+pane apps' layers on at the pane's place (`layers_draw()` in
+apps/term/ui/termlink.c, the next free slots a frame; a layer not all
+shown isn't). No "rows moved" message: measured, not needed.
+
+**Measured** (ctui's new `make vkbench`: a headless device, a screen of
+text, a full-screen layer drawn a pixel further up each frame, its text
+a row on each cell's height; RTX 3070 Ti, median / p95):
+
+| surface | mode | CPU ms | card ms | tiles a frame |
+|---|---|---|---|---|
+| 2560x1440, 9x20 cells | idle | 0.009 | 0 | 0 |
+| | a whole row every frame, no layer | 0.43 / 0.54 | 0.147 | 14080 |
+| | glide | 0.06 / 0.11 | 0.164 | 14080 |
+| 3840x2160 at 1.5, 13x30 | a whole row every frame | 0.49 / 0.58 | 0.293 | 31920 |
+| | glide | 0.08 / 0.13 | 0.344 | 31920 |
+
+The layer's lookup costs the card ~12 % over painting the same tiles
+without one; a full-screen glide at 4K is ~5 % of a 144 Hz frame. The
+row-crossing frame (every cell of the layer up again) is the p95, still
+below a terminal's whole-row scroll. Not measured: the swapchain
+images' catch-up copies (none in direct mode) and the compositor.
+
+Left for s4/s5: the animation (the position in pixels, easing a plain
+click's 3 rows over ~100 ms, paced by the frame clock) is built with its
+first user, ctui-term's history, rather than ahead of it; pixel
+placements don't move with a layer yet (placeholder cells do); the
+pane path in ctui-term has no app to run it until then.
+
 ### s4: ctui-term's history
 
 The view's top row at floor(position), the layer one row taller (the
@@ -489,7 +536,7 @@ can get it at all:
 | m4 | buttons (and DPI, rate, lights) written into the onboard profile | plugins/hidpp | built (session 357): hidpp_profile.c, ctui-settings rows; live check by the user next |
 | s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | built (356, ctui 48ec7c5) |
 | s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | built (357) |
-| s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | 1-2 sessions, measured |
+| s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | built + measured (358) |
 | s4 | ctui-term's history on a layer | apps/term | ~1 session |
 | s5 | widgets on layers | ctui | ~1 session |
 | s6 | ctui-web; ctui-daw's arrangement | apps/web; ctui-daw | a session each |

@@ -1914,6 +1914,30 @@ Estimate: a session each.
 
 ## Session log
 
+Session 358 (2026-12-05): **s3, scroll layers** (notes/mouse.md). In
+ctui: a layer is a rect of the screen's own cells, a spill (the row
+below, the column right) and a pixel offset -- between the note's two
+options, so a terminal needs nothing (whole rows) and fixed parts round
+it stay still. Core: `ctui_screen_layer()` / `_offset()` / `_cell()`,
+`CTUI_LAYERS` 8, the spills after the grid (`ctui_screen_ncells()`);
+src/vk/: the layer table in the cell buffer after the spills, cells.comp
+maps a pixel in a rect through its offset, the tiles of the old and new
+rects and of a changed cell's row above / column left marked; the link:
+LAYER_CAN, LAYERS before its FRAME, spill runs past the grid's rows,
+grids holding the spills (an older host's without: mapped by the memfd's
+size). Here ctui-term passes its pane apps' layers on at the pane's
+place. Measured with a new `make vkbench` in ctui (the table in the
+note): a full-screen glide 0.16 ms of the card a frame at 2560x1440,
+0.34 ms at 4K, 0.06-0.08 ms of CPU -- no "rows moved" message needed.
+Tests: ctui's screen_test, vk_test (pixels against the reference with
+offsets up and left, the spill's rows, the tiles), link_test (layers,
+spills, an offset alone, out-of-bounds refused); ctui 40 suites, the
+three touched under ASan+UBSan by hand (vk_test's test_ttf trips ASan
+on the untouched baseline too: uninitialised sizes in the test, left);
+`make check` here against the checkout clean (6771 each), compat_mus
+clean (60 suites, screens identical). The animation waits for s4 (its
+first user); the pane path has no app to run it yet.
+
 Session 357 (2026-12-05): **s2, line by line; the G502 live** (notes/mouse.md). The
 G502 not plugged in yet at first. ctui: `ctui_scroll_lines(&acc, m, per_click)` (a terminal's click
 per_click steps, a fine scroll its share, the rest kept); the table and

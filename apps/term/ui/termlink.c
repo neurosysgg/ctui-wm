@@ -43,8 +43,9 @@ struct TERM_LINKED {
   struct TERM_LINKED *below; /* the one it started over (aside), NULL */
   CTUI_LINK_HOST *h;
   CTUI_IO_WATCH *watch;
-  CTUI_CELL *cells; /* its last frame */
+  CTUI_CELL *cells; /* its last frame, its layers' spills after its grid */
   int rows, cols;
+  CTUI_LAYER layer[CTUI_LAYERS];
   int aside; /* stepped aside: the pane shows its terminal */
   /* its pictures on the host: placed (shown), at that cell of the window
    * (0-based), the frame it was last drawn in */
@@ -110,8 +111,8 @@ static void pics_hide(TERM_LINKED *tl) {
 
 static int t_frame(void *ctx, const CTUI_SCREEN *s) {
   TERM_LINKED *tl = ctx;
-  size_t n = (size_t)s->rows * (size_t)s->cols;
-  if (s->rows != tl->rows || s->cols != tl->cols) {
+  size_t n = ctui_screen_ncells(s);
+  if (s->rows != tl->rows || s->cols != tl->cols || !tl->cells) {
     CTUI_CELL *c = realloc(tl->cells, (n ? n : 1) * sizeof *c);
     if (!c) {
       return -1;
@@ -121,6 +122,7 @@ static int t_frame(void *ctx, const CTUI_SCREEN *s) {
     tl->cols = s->cols;
   }
   memcpy(tl->cells, s->cells, n * sizeof *tl->cells);
+  memcpy(tl->layer, s->layer, sizeof tl->layer);
   tl->dirty = 1;
   return 0;
 }
@@ -489,6 +491,50 @@ static int on_accept(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 /* --- the screen's side --- */
 
+/* an app's cell as ours: a picture's id (a placeholder's fg) ours for it */
+static CTUI_CELL ours(TERM_LINKED *tl, CTUI_CELL c) {
+  if (c.ch == CTUI_GFX_KITTY_PLACEHOLDER) {
+    unsigned app = (unsigned)c.fg_r << 16 | (unsigned)c.fg_g << 8 | c.fg_b;
+    IDMAP *m = id_find(tl, app);
+    if (m) {
+      c.fg_r = (unsigned char)(m->ours >> 16);
+      c.fg_g = (unsigned char)(m->ours >> 8);
+      c.fg_b = (unsigned char)m->ours;
+    }
+  }
+  return c;
+}
+
+/* the app's scroll layers onto the window's screen at the pane's place
+ * (row0, col0), the next free slots; one not all in the rows x cols shown
+ * isn't (its rows whole, as in a terminal) */
+static void layers_draw(TERM_LINKED *tl, TERM_UI *ui, int row0, int col0,
+                        int rows, int cols) {
+  size_t spill0 = (size_t)tl->rows * (size_t)tl->cols;
+  for (int i = 0; i < CTUI_LAYERS && ui->nlayer < CTUI_LAYERS; i++) {
+    const CTUI_LAYER *l = &tl->layer[i];
+    if (!l->rows || l->row + l->rows > rows || l->col + l->cols > cols) {
+      continue;
+    }
+    int slot = ui->nlayer;
+    if (ctui_screen_layer(ui->screen, slot, row0 + l->row, col0 + l->col,
+                          l->rows, l->cols) != 0) {
+      continue;
+    }
+    ui->nlayer++;
+    const CTUI_CELL *sp =
+        tl->cells + spill0 + (size_t)i * CTUI_SPILL(tl->rows, tl->cols);
+    for (int j = 0; j <= l->cols; j++) {
+      *ctui_screen_layer_cell(ui->screen, slot, l->rows, j) = ours(tl, sp[j]);
+    }
+    for (int j = 0; j < l->rows; j++) {
+      *ctui_screen_layer_cell(ui->screen, slot, j, l->cols) =
+          ours(tl, sp[l->cols + 1 + j]);
+    }
+    ctui_screen_layer_offset(ui->screen, slot, l->dx, l->dy);
+  }
+}
+
 TERM_LINKED *term_link_shown(const TERM_PANE *tp) {
   return tp->linked && !tp->linked->aside ? tp->linked : NULL;
 }
@@ -512,23 +558,15 @@ void term_link_draw(TERM_PANE *tp, CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int cols = tl->cols < r.w ? tl->cols : r.w;
   for (int y = 0; y < rows; y++) {
     for (int x = 0; x < cols; x++) {
-      CTUI_CELL c = tl->cells[(size_t)y * (size_t)tl->cols + (size_t)x];
+      CTUI_CELL c =
+          ours(tl, tl->cells[(size_t)y * (size_t)tl->cols + (size_t)x]);
       if (c.ch == CTUI_CELL_CONT) {
         continue;
-      }
-      if (c.ch == CTUI_GFX_KITTY_PLACEHOLDER) {
-        /* the picture's id is its fg: ours for it */
-        unsigned app = (unsigned)c.fg_r << 16 | (unsigned)c.fg_g << 8 | c.fg_b;
-        IDMAP *m = id_find(tl, app);
-        if (m) {
-          c.fg_r = (unsigned char)(m->ours >> 16);
-          c.fg_g = (unsigned char)(m->ours >> 8);
-          c.fg_b = (unsigned char)m->ours;
-        }
       }
       ctui_widget_putc_cell(self, comp, r.y + y, r.x + x, c.ch, &c);
     }
   }
+  layers_draw(tl, tp->ui, row0, col0, rows, cols);
 }
 
 const char *term_link_pointer(const TERM_PANE *tp) {
