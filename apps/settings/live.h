@@ -42,12 +42,16 @@ typedef enum {
   CTUI_WM_LIVE_MOUSE_LOD,   /* lift-off distance, when it has one */
   CTUI_WM_LIVE_MOUSE_LIGHT, /* its lights, when it has them */
   CTUI_WM_LIVE_MOUSE_MODE,  /* host / onboard */
+  /* the onboard profile's (index: which), when the mouse has one */
+  CTUI_WM_LIVE_MOUSE_LEVEL,  /* a DPI level */
+  CTUI_WM_LIVE_MOUSE_BUTTON, /* a button's mapping */
 } CTUI_WM_LIVE_KIND;
 
 typedef struct {
   CTUI_WM_LIVE_KIND kind;
   const CTUI_JSON *item; /* in the state's doc; NULL for a heading */
   const char *title;     /* a heading's */
+  int index;             /* a level's or button's */
 } CTUI_WM_LIVE_ROW;
 
 typedef struct {
@@ -99,6 +103,19 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
  * does, for the status line */
 int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
                          char *out, size_t cap, char *what, size_t what_cap);
+
+/* a mouse's button row i set to want ("default", "left", ...,
+ * "key:ctrl+c"), or its level row i to dpi (0: the factory's): the
+ * command in out, 0; -1 if row i isn't one. what as above */
+int ctui_wm_live_mouse_button(const CTUI_WM_LIVE *l, int i, const char *want,
+                              char *out, size_t cap, char *what,
+                              size_t what_cap);
+int ctui_wm_live_mouse_level(const CTUI_WM_LIVE *l, int i, int dpi, char *out,
+                             size_t cap, char *what, size_t what_cap);
+/* row i's button: what it does now, its factory binding and the want
+ * (names as the service gives them; "" if row i isn't a button) */
+void ctui_wm_live_mouse_binding(const CTUI_WM_LIVE *l, int i, char *now,
+                                char *factory, char *want, size_t cap);
 
 /* the first row the cursor can be on at or after i (dir 1) or before
  * (dir -1): headings are skipped; -1 if none */

@@ -2441,9 +2441,11 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   notes/mouse.md. m1 (`0x2201` + `0x8060` in plugins/hidpp) and m2
   (RGB: off / a colour, off while idle) confirmed live on the real mouse
   in 357 (its DPI buttons dead in host mode: the user's fine with it);
-  m3 (the LEDs one by one, `0x8081`) built in 357; the user's order:
-  m4 next (buttons written into the onboard profile, read-only dump
-  first, each write confirmed), then s3;
+  m3 (the LEDs one by one, `0x8081`) built and confirmed in 357; m4
+  (buttons and the 5 DPI levels written into the onboard profile's slot
+  1, ctui-settings' editor) built and confirmed live in 357 (buttons
+  to keys and a lone modifier, the LEDs on the profile), committed;
+  next s3;
   s1 (fine scroll events, ctui 48ec7c5)
   built, ctui-host asks for it; s2 (line by line: ctui-term's history,
   ctui's table / textview; `ctui_scroll_lines()`) built in 357; next s3

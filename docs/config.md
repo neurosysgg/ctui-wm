@@ -765,9 +765,23 @@ colour (the popup offers the look's accent), kept as `"light"` by its
 serial; off while the mouse reports idle, given back with `onboard` or
 `mouse` on the popup's light row. A mouse whose LEDs can be set one by
 one (0x8081, the G502's 8) keeps those as `"leds"` (one per LED: -2 as
-the light, -1 off, else the colour). The
-profiles in the flash are never written, so the mouse keeps working as
-before on another computer.
+the light, -1 off, else the colour).
+
+Button mappings and DPI levels (ctui-settings' *Mouse hardware* page)
+are different: a mouse's buttons only do what its onboard profile says,
+so a mouse with onboard memory (0x8100) gets a profile of ours written
+into its flash, user slot 1: the factory profile with your buttons, DPI
+levels and rate, written once per change (never on a plain reconnect),
+and the mouse runs onboard on it. That's the only flash write; the
+factory (ROM) profiles are never touched, and the mapping works on
+another computer too. Kept by the serial as `"buttons"` (one per
+button: `"default"`, `"left"`, `"right"`, `"middle"`, `"back"`,
+`"forward"`, `"key:ctrl+c"`, `"key:super"` -- a modifier alone, held), `"levels"` (five DPIs, 0 the factory's)
+and `"level"` (1-5). The lights stay the service's on that profile too,
+and come back after the mouse's DPI indicator. *Settings from* →
+Enter (or `onboard` in the popup) drops it all: slot 1 is unlisted (a
+write of the profile directory) and the mouse starts on its factory
+profile again.
 
 ## keyboard
 

@@ -186,7 +186,7 @@ popup: `leds` (pick one, `··` when dark) and `paint` (same, off, wiz's 9
 swatches, the accent). ctui-settings has no per-LED row yet. Tests:
 hidpp_test's fake answers 0x8081 as the real one did (99 assertions).
 
-## m4: buttons through the onboard profile (planned, the user's call)
+## m4: buttons through the onboard profile (built, session 357)
 
 The mouse has no `0x1B04`, so a mapping is written into the profile in
 the mouse's flash (`0x8100`; libratbag's hidpp20 driver has the format:
@@ -199,6 +199,94 @@ first (and kept, to restore), the format checked against it, then writes
 -- each one confirmed by the user (the firmware falls back to its ROM
 profile on a bad CRC). The per-LED colours stay software-only: a profile
 holds per-zone effects, not 8 colours.
+
+**Measured on the real mouse (session 357), by scripts with their own
+software id, each write confirmed by the user:**
+
+- The description: memory model 1, **profile format 0x0a** (libratbag
+  and Solaar both refuse anything above 5), 5 user profiles, 2 ROM
+  ones, **11 buttons**, 16 sectors of **255 bytes**. Memory reads work
+  in host mode. The user sectors 0-5 were blank (all 0xff: never
+  written); the mouse ran on ROM profiles 0x0101/0x0102. The dump is in
+  `~/.local/share/ctui-wm/mouse-backup/4e-4e-33-f1-2026-12-05/`.
+- The ROM profile decodes as libratbag's layout: 1 ms, default DPI index
+  2, DPIs 800/1200/1600/2400/3200 (LE), buttons at 0x20 four bytes each:
+  mouse buttons 1-4 (left, right, middle, back), 0x90 07 (DPI shift),
+  button 5 (forward), 0x90 01/02 (tilt left/right), 0x90 0a (cycle
+  profile), 0x90 03/04 (DPI up/down); LED modes 0x0f / 0x10 (newer than
+  libratbag's list: copy them as they are); 0xfc = 03 (the custom
+  animation index; libratbag zeroes it for this mouse).
+- The CRC: CRC-16/CCITT, seed 0xffff, poly 0x1021, no final xor
+  (libratbag's "provided by Logitech" function = Solaar's table), over
+  bytes 0..252, big-endian at 253..254. The ROM sectors carry none.
+- Written: user slot 1 (sector 0x0001) = ROM profile 1 byte for byte +
+  its CRC, then the directory (sector 0: `00 01 01 00`, `ff ff 00 00`,
+  0xff fill, CRC) -- 0x8100 fn 6 `[sector, 0, 0, 255]`, fn 7 per 16
+  bytes (the last one 15), fn 8; both read back identical. Then fn 1
+  `[1]` (onboard) + fn 3 `[0, 1]`: profile 1, DPI index 2, and the DPI
+  and sniper buttons work (the user).
+- The mouse reports its own DPI changes: 0x8100 event 1 `[index]` and
+  0x2201 event 0 `[sensor, dpi BE, dpi BE]` per press (the sniper too);
+  the service now takes the latter (the widget follows).
+- Software lights in onboard mode: taken (0x8071 fn 5 `[1, 3, 4]`, a
+  static colour) and shown, onboard mode and the buttons unaffected --
+  but the firmware's DPI indicator takes the LEDs on every DPI change,
+  and the live service (still thinking it owned the lights in host mode)
+  answered the activity events with its own colours meanwhile, so the
+  rest of that test is muddied. To redo with the service in charge: the
+  lights re-sent after each DPI event (and how long the indicator
+  lasts).
+
+### m4's design (the user's calls, session 357)
+
+- The editor in **ctui-settings** (the Mouse hardware page grows a
+  Buttons section, 11 rows); the popup stays small (the DPI level, the
+  lights).
+- A button can be a **mouse button** (left, right, middle, back, forward)
+  or a **key / chord** (a key with ctrl / shift / alt / super), or stay
+  its **factory default** (so DPI up/down, the sniper and the tilts keep
+  working without being offered as targets).
+- **DPI: the profile's 5 levels.** The popup picks a level (0x8100 fn
+  0xc, no flash write); the 5 values are edited in ctui-settings and
+  written with the profile. The mouse's DPI buttons step through them.
+- Once a mapping is saved, the service writes the profile (the factory
+  one with the changes) into user slot 1 and runs the mouse onboard on
+  it; the lights and LEDs are taken in onboard mode and sent again after
+  each DPI change (the firmware's indicator).
+
+### m4 as built (session 357)
+
+- `plugins/hidpp/hidpp_profile.c`: in the probe, 0x8100's description
+  (formats 1-5 and 0x0a taken), then the ROM profile (0x0101), the
+  directory and slot 1, 16 bytes a read; `slot_ok` when the directory
+  lists slot 1 enabled and both CRCs hold. A want with a button or a
+  level set builds the ROM profile + the changes + its CRC, writes slot 1
+  only when that differs from what's read (and the directory only when
+  it doesn't list it), then onboard + profile 1 + the level. With no
+  mapping, host mode as before (the slot stays, unused). `onboard`
+  drops it: the directory rewritten with slot 1 disabled, the ROM
+  profile picked (`[01 01]`), the wants gone.
+- The DPI on our profile is a level: `dpi_step` moves it, `dpi` picks
+  the nearest, the extras' presets are the five levels; 0x8100's event
+  1 and 0x2201's event 0 keep the widget up to date; the lights are
+  sent again 1.5 s after a DPI event (`CTUI_WM_HIDPP_RELIGHT_MS`).
+- Extras: `"mapping": {slot, level, levels, buttons: [{now, factory,
+  want}]}`; commands `buttons` / `button` / `levels` / `level`; the
+  state file keeps `buttons` / `levels` / `level` by serial.
+- ctui-settings: "DPI levels" and "Buttons" sections under the mouse,
+  Enter opens a box (`apps/settings/ui/page_system.c`'s `mb_*`).
+- Tests: the fake holds the memory (the real ROM profile embedded); the
+  CRC of the ROM copy checked against the 0x94fb the real mouse took.
+- Seen once (session 357): after a day of experiments (scratch scripts
+  and the service driving the lights at once, mode switches), the LEDs
+  stayed dark whatever was sent -- a zone colour in onboard or host
+  mode, the profile's own lighting -- while every request was accepted
+  and 0x8071's software control read "taken, awake". Switching the
+  mouse off and on fixed it (mappings and LEDs both fine). Not
+  reproduced; if it comes back: a power cycle first, then a trace.
+- Not done: media keys and DPI/profile specials as targets (the user
+  chose mouse buttons + keys), macros, the G-shift layer (alt buttons at
+  0x60), the profile's own lighting fields.
 
 ## The hi-res wheel: what it is
 
@@ -398,7 +486,7 @@ can get it at all:
 | m1 | `0x2201` + `0x8060` | plugins/hidpp | built (356), confirmed live (357) |
 | m2 | RGB: software control, a colour, idle off, the popup row | plugins/hidpp, ctui-settings | built (356), confirmed live (357) |
 | m3 | the LEDs one by one (`0x8081`), the popup's leds/paint rows | plugins/hidpp | built, confirmed live (357) |
-| m4 | buttons (and DPI, rate, lights) written into the onboard profile | plugins/hidpp | next; ~1 session |
+| m4 | buttons (and DPI, rate, lights) written into the onboard profile | plugins/hidpp | built (session 357): hidpp_profile.c, ctui-settings rows; live check by the user next |
 | s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | built (356, ctui 48ec7c5) |
 | s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | built (357) |
 | s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | 1-2 sessions, measured |

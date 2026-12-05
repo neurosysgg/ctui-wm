@@ -30,6 +30,9 @@
  *   0x2201 adjustable DPI: 1 the DPI list [sensor] (one reply, the same
  *          encoding from its second byte), 2 get [sensor] -> [sensor,
  *          dpi, default], 3 set [sensor, dpi]; no Y, no LOD
+ *          its event 0 = the DPI changed (the mouse's own buttons, in
+ *          onboard mode): [sensor, dpi, dpi] -- 0x8100's event 1 [index]
+ *          comes with it
  *   0x8060 report rate: 0 the rates (bit n = n + 1 ms), 1 get (ms),
  *          2 set [ms]
  * and the lights (Solaar's RGB_EFFECTS code is the reference):
@@ -47,6 +50,24 @@
  *          Only over a static effect, so a zone under LEDs that are set
  *          is static in the light's colour (black when the light is off or
  *          the mouse's own) and each LED gets its colour every frame
+ * and the onboard profiles' memory (libratbag's hidpp20.c and Solaar's
+ * hidpp20.py the reference; the G502's format 0x0a checked by hand):
+ *   0x8100 0 the description [memory model, format, macro format,
+ *          profiles, ROM profiles, buttons, sectors, sector size (BE16),
+ *          ...]; 5 read [sector, offset] (BE16 each) -> 16 bytes (the last
+ *          read of a sector from size - 16); 6 write start [sector, 0,
+ *          size]; 7 16 bytes; 8 write end; 0xc set the DPI level [i]; its
+ *          event 1 = the DPI level the mouse's buttons picked [i].
+ *          Sector 0 the directory ([sector, enabled, 0] each, ff ff 00 00
+ *          ends it), 1-n the user profiles, 0x101 the first ROM one. A
+ *          profile: [0] the rate (ms), [1] the default DPI level, [3..12]
+ *          five DPIs (LE16), [0x20 + 4i] button i's binding (80 01 mask:
+ *          mouse button; 80 02 mods key: a HID key; 90 n: a special; ff:
+ *          disabled); a CRC-16/CCITT (seed ffff) of all but the last two
+ *          bytes in them (BE). A mapping is the ROM profile with the
+ *          wanted buttons, DPIs and rate, written into user slot 1 (only
+ *          when it differs from what's there) and run onboard: the
+ *          buttons only act in onboard mode
  * Taking the lights means host mode too, and the mouse's own idle dimming
  * is then ours: the lights go off when it reports idle and come back when
  * it's used.
@@ -60,15 +81,19 @@
  * socketpair); ctui_wm_hidpp_open() adds the real devices. */
 
 #define CTUI_WM_HIDPP_MAX_DEVS 8
-#define CTUI_WM_HIDPP_MAX_QUEUE 48
+#define CTUI_WM_HIDPP_MAX_QUEUE 96
 #define CTUI_WM_HIDPP_MAX_ZONES 4
 #define CTUI_WM_HIDPP_MAX_LEDS 16
+#define CTUI_WM_HIDPP_MAX_BUTTONS 16
+#define CTUI_WM_HIDPP_LEVELS 5
+#define CTUI_WM_HIDPP_SECTOR_MAX 256
 #define CTUI_WM_HIDPP_MAX_RANGES 16
 #define CTUI_WM_HIDPP_SWID 0x0b
 #define CTUI_WM_HIDPP_TIMEOUT_MS 1500
 #define CTUI_WM_HIDPP_RETRY_MS 10000  /* a device that didn't answer */
 #define CTUI_WM_HIDPP_RESCAN_MS 30000 /* /sys/class/hidraw */
 #define CTUI_WM_HIDPP_RATES 7         /* 125 Hz .. 8 kHz */
+#define CTUI_WM_HIDPP_RELIGHT_MS 1500 /* the DPI indicator, then ours again */
 
 /* a request's purpose, so its reply knows where it goes */
 typedef enum {
@@ -99,6 +124,11 @@ typedef enum {
   CTUI_WM_HIDPP_PERKEY_KEYS,
   CTUI_WM_HIDPP_PERKEY_SET,
   CTUI_WM_HIDPP_PERKEY_FRAME,
+  CTUI_WM_HIDPP_PROF_INFO,
+  CTUI_WM_HIDPP_PROF_READ,
+  CTUI_WM_HIDPP_PROF_WRITE, /* start, data and end alike */
+  CTUI_WM_HIDPP_PROF_SELECT,
+  CTUI_WM_HIDPP_PROF_LEVEL,
 } CTUI_WM_HIDPP_KIND;
 
 /* a light want: CTUI_WM_HIDPP_LIGHT_* or 0xRRGGBB */
@@ -107,6 +137,11 @@ typedef enum {
 /* an LED's want: CTUI_WM_HIDPP_LED_SAME (as the light), _OFF or 0xRRGGBB */
 #define CTUI_WM_HIDPP_LED_SAME (-2)
 #define CTUI_WM_HIDPP_LED_OFF (-1)
+/* a button's want: 0 its factory binding, CTUI_WM_HIDPP_BTN_MOUSE | n (a
+ * mouse button, 1-16), CTUI_WM_HIDPP_BTN_KEY | mods << 8 | a HID key
+ * (mods: 1 ctrl, 2 shift, 4 alt, 8 super) */
+#define CTUI_WM_HIDPP_BTN_MOUSE 0x10000
+#define CTUI_WM_HIDPP_BTN_KEY 0x20000
 
 typedef struct {
   CTUI_WM_HIDPP_KIND kind;
@@ -126,6 +161,11 @@ typedef struct {
   int lod;                          /* 0-2, -1 = leave */
   int light;                        /* CTUI_WM_HIDPP_LIGHT_*, or a colour */
   int leds[CTUI_WM_HIDPP_MAX_LEDS]; /* CTUI_WM_HIDPP_LED_*, or a colour */
+  /* the profile: each button's (0 = its factory one), the DPI levels (0 =
+   * the factory's), the level picked (1-5, 0 = leave) */
+  int buttons[CTUI_WM_HIDPP_MAX_BUTTONS];
+  int levels[CTUI_WM_HIDPP_LEVELS];
+  int level;
 } CTUI_WM_HIDPP_WANT;
 
 typedef struct {
@@ -165,6 +205,17 @@ typedef struct {
   int led_n;
   unsigned char led_id[CTUI_WM_HIDPP_MAX_LEDS];
   int leds[CTUI_WM_HIDPP_MAX_LEDS];
+  long relight_at; /* the lights again after the DPI indicator (0: no) */
+
+  /* the onboard profiles (0x8100's memory): the description, the sectors
+   * read (bits: 1 the ROM profile, 2 the directory, 4 user slot 1), the
+   * slot and directory holding ours (CRC good, listed and enabled) */
+  int prof_format, prof_buttons, prof_size, prof_read;
+  int slot_ok, dir_ok;
+  unsigned char prof_rom[CTUI_WM_HIDPP_SECTOR_MAX];
+  unsigned char prof_dir[CTUI_WM_HIDPP_SECTOR_MAX];
+  unsigned char prof_slot[CTUI_WM_HIDPP_SECTOR_MAX];
+  int level; /* the DPI level in use (onboard), -1 unknown */
 
   CTUI_WM_HIDPP_REQ queue[CTUI_WM_HIDPP_MAX_QUEUE];
   int queued;
@@ -231,13 +282,19 @@ int ctui_wm_hidpp_dpi_step(const CTUI_WM_HIDPP_DEV *d, int dpi, int dir);
  * "onboard", profile, dpi, dpi_min, dpi_max, rate, rates [Hz...], lod
  * (-1 none), presets, lights (true: it has them), light (as set: -2 the
  * mouse's own, -1 off, else 0xRRGGBB), and with LEDs of its own leds [one
- * per LED, as set: -2 as the light, -1 off, else 0xRRGGBB] */
+ * per LED, as set: -2 as the light, -1 off, else 0xRRGGBB], and with an
+ * onboard memory read "mapping": {"slot" (ours in use), "level" (-1
+ * unknown), "levels" [5 DPIs: the slot's in use, else the ROM's],
+ * "buttons" [{"now","factory","want"}: names as
+ * ctui_wm_hidpp_button_name() makes them]} */
 void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_BUF *out, int *n);
 
 /* a widget's {"cmd":"mouse","serial","action":"set","dpi"?|"dpi_step"?
  * (+1/-1),"rate"?,"lod"?,"light"? (-2 the mouse's own, -1 off, a colour),
  * "leds"? [each LED's: -2 as the light, -1 off, a colour], "led"? [index,
- * the same]}
+ * the same], "buttons"? [each button's want, by name: "default", "left",
+ * "right", "middle", "back", "forward", "key:ctrl+c"], "button"? [index,
+ * the same], "levels"? [5 DPIs, 0 = the factory's], "level"? (0-4)}
  * (host mode with these: kept and sent) or
  * {"action":"onboard"} (back to the mouse's own profiles, the wants forgotten):
  * 1 if it was one of ours. The wants are saved (state_path) */
@@ -249,6 +306,12 @@ const CTUI_WM_HIDPP_WANT *ctui_wm_hidpp_want(const CTUI_WM_HIDPP *h,
 /* the wants from / into state_path; 0, or -1 */
 int ctui_wm_hidpp_load(CTUI_WM_HIDPP *h);
 int ctui_wm_hidpp_save(const CTUI_WM_HIDPP *h);
+
+/* a button want as text ("default", "left", ..., "key:ctrl+shift+t"):
+ * the code (0 = default), or -1 */
+int ctui_wm_hidpp_button_parse(const char *s);
+/* a want code as text, the same names */
+void ctui_wm_hidpp_button_name(int code, char *out, size_t cap);
 
 /* --- the devices --- */
 

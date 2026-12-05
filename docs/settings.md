@@ -92,7 +92,16 @@ only one writing to the mouse.
 | Report rate | the next rate down / up | the next one, round |
 | Lift-off distance (if it has one) | low / medium / high | the next one, round |
 | Lights (if it has them) | its profile's / off / the accent | the next one, round |
-| Settings from | | ctui-wm's (host mode) ↔ the mouse's profile (onboard) |
+| Settings from | | ctui-wm's (host mode) ↔ the mouse's profile (onboard); on your mapping: all back to the factory's |
+| DPI levels: Level 1-5 (mice with onboard memory) | the next level down / up | an editor: the level's DPI |
+| Buttons: 1-11 · its factory job | the next level down / up | an editor: *Does* (as from the factory, left, right, middle, back, forward, a key) and *Key* (`ctrl+c`, `super+d`, `f5`: ctrl / shift / alt / super (`meta`, `win` too) and a-z, 0-9, f1-f12, enter, tab, space, esc, the arrows, home, ...; a modifier alone, `super`, is held while the button is) |
+
+The levels and buttons are the mouse's onboard profile: a saved change
+writes a profile of ours into the mouse's flash (user slot 1, the
+factory's with your changes; [config](config.md#mouse)) and runs the
+mouse on it. The mouse's own DPI buttons then step through your five
+levels, the `●` marks the one in use, and the DPI row and the popup's
+presets pick among them.
 
 The rate and preset lists mark the current value in `[ ]`. Any change
 puts the mouse in host mode, as the popup does; a mouse asleep says so

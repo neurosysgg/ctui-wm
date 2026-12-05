@@ -1013,6 +1013,51 @@ static void test_live(void) {
           strstr(c, "\"light\":-1"),
       "mouse: lights: enter cycles, nothing before its profile's");
   ctui_wm_live_clear(&gs);
+
+  /* its onboard profile: the DPI levels and the buttons */
+  CTUI_WM_LIVE mp = {.page = CTUI_WM_LIVE_MOUSE};
+  take(&mp, "{\"battery\":{\"loaded\":true,\"extras\":[{\"serial\":\"G5\","
+            "\"widget\":\"hidpp\",\"mouse\":{\"name\":\"G502 X PLUS\","
+            "\"online\":true,\"mode\":\"onboard\",\"profile\":1,\"dpi\":1600,"
+            "\"lod\":-1,\"rates\":[125,1000],\"rate\":1000,"
+            "\"mapping\":{\"slot\":true,\"level\":2,\"levels\":[800,1200,"
+            "1600,2400,3200],\"buttons\":[{\"now\":\"left\",\"factory\":"
+            "\"left\",\"want\":\"default\"},{\"now\":\"key:ctrl+c\","
+            "\"factory\":\"back\",\"want\":\"key:ctrl+c\"}]}}}]}}");
+  /* head, DPI, rate, mode, "DPI levels", 5, "Buttons", 2 */
+  char c4[64];
+  ctui_wm_live_cell(&mp, 4, 0, c, sizeof c);
+  ctui_wm_live_cell(&mp, 7, 0, c2, sizeof c2);
+  ctui_wm_live_cell(&mp, 7, 1, c3, sizeof c3);
+  ctui_wm_live_cell(&mp, 12, 0, c4, sizeof c4);
+  CTUI_TEST_ASSERT(
+      mp.count == 13 && strcmp(c, "DPI levels") == 0 &&
+          mp.rows[7].kind == CTUI_WM_LIVE_MOUSE_LEVEL &&
+          mp.rows[7].index == 2 && strcmp(c2, "● Level 3") == 0 &&
+          strcmp(c3, "1600 dpi") == 0 &&
+          mp.rows[12].kind == CTUI_WM_LIVE_MOUSE_BUTTON &&
+          strcmp(c4, "  2 · back") == 0 && ctui_wm_live_next(&mp, 10, 1) == 11,
+      "mouse: the profile's levels and buttons (%s|%s|%s)", c2, c3, c4);
+  ctui_wm_live_cell(&mp, 12, 1, c, sizeof c);
+  ctui_wm_live_cell(&mp, 11, 1, c2, sizeof c2);
+  CTUI_TEST_ASSERT(strcmp(c, "key:ctrl+c") == 0 && strcmp(c2, "left") == 0,
+                   "mouse: a button's mapping shown");
+  CTUI_TEST_ASSERT(
+      ctui_wm_live_mouse_button(&mp, 11, "key:super+d", c, sizeof c, c2,
+                                sizeof c2) == 0 &&
+          strcmp(c, "{\"cmd\":\"mouse\",\"action\":\"set\",\"serial\":"
+                    "\"G5\",\"button\":[0,\"key:super+d\"]}") == 0 &&
+          strstr(c2, "Button 1 (left): key:super+d") &&
+          ctui_wm_live_mouse_level(&mp, 8, 2000, c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"levels\":[800,1200,1600,2000,3200]") &&
+          ctui_wm_live_mouse_button(&mp, 8, "left", c, sizeof c, NULL, 0) ==
+              -1 &&
+          ctui_wm_live_mouse_level(&mp, 11, 900, c, sizeof c, NULL, 0) == -1 &&
+          ctui_wm_live_command(&mp, 11, "enter", c, sizeof c, NULL, 0) == -1 &&
+          ctui_wm_live_command(&mp, 7, "up", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"dpi_step\":1"),
+      "mouse: a button's and a level's commands; enter: the page's editor");
+  ctui_wm_live_clear(&mp);
   CTUI_WM_LIVE none = {.page = CTUI_WM_LIVE_MOUSE};
   CTUI_TEST_ASSERT(
       take(&none, "{\"battery\":{\"loaded\":true}}") && none.loaded &&

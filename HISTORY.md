@@ -1943,6 +1943,46 @@ non-reproducing crash file again), the replay clean; installed and
 reloaded. ctui-host / ctui-term still run the old build until
 their next restart (the user's moment), so the main zone's line-by-line
 scrolling waits for that.
+Later the same day, m4: the onboard memory explored by scratch scripts
+(their own sw id, every write confirmed by the user), all sectors backed
+up first (`~/.local/share/ctui-wm/mouse-backup/4e-4e-33-f1-2026-12-05/`):
+profile format 0x0a (above what libratbag / Solaar take), 255-byte
+sectors, the user slots blank, ROM profile 1 decoded with libratbag's
+layout, the CRC (CCITT, seed ffff) confirmed. Step 1 wrote slot 1 (the
+ROM copy, CRC 94fb) + the directory, read back identical; step 2 ran it
+onboard: the DPI and sniper buttons work. The widget didn't follow them:
+the service now takes 0x2201's DPI event (installed). Step 3, software
+lights in onboard mode: they take, but the firmware's DPI indicator
+grabs the LEDs per change, and the live service's own light handling
+muddied the rest. The user's calls: the editor in ctui-settings, mouse
+buttons + keys as targets, the profile's 5 DPI levels. Built:
+plugins/hidpp/hidpp_profile.c (read in the probe, a mapping written into
+slot 1 only when it differs, onboard on it; the levels as the popup's
+presets; the lights re-sent 1.5 s after a DPI event; `onboard` unlists
+slot 1 and picks the ROM profile), ctui-settings' "DPI levels" and
+"Buttons" rows with an editor box. hidpp_test 122 (the fake holds the
+real ROM profile; its CRC = the mouse's 94fb), settings_test 112,
+`make check` clean (6765 each); installed, reloaded (the mouse in host
+mode, nothing mapped yet). Confirmed live by the user (ctrl+c / ctrl+v on
+buttons); a modifier alone (the sniper as meta) wasn't possible: now
+`key:super` (and `meta` / `win` as names for super) binds the modifier
+by itself, held with the button; hidpp_test 125, `make check` clean
+(6768 each), installed. Then the LEDs stayed dark on the profile: a
+trace of the mouse's reports (any reader of the hidraw node gets them)
+showed the wake events arriving and the lights sent, but every change
+also re-sent the DPI level (0x8100 fn 0xc), and setting one plays the
+mouse's DPI indicator over the lights. Now the level goes only when it
+changes, and the lights again 1.5 s after any level / profile / mode the
+service sets; hidpp_test 128, `make check` clean (6771 each), installed. Still dark: three
+RAM-only tests (a zone colour; per-key; host vs onboard; the profile's
+own lighting) all accepted, all dark -- until the user switched the
+mouse off and on: mappings and LEDs fine since (the firmware's lighting
+stuck after the day's experiments, the user's guess and ours). Then
+hidpp.c (1170 lines) split: the state file, extras and commands into
+plugins/hidpp/hidpp_cmd.c (827 + 356; apply / rate_bit / the DPI and
+rate reads / dpi_min / dpi_max shared through hidpp_internal.h);
+`make check` clean (6771 each, lint 0 new), the devices fuzzer 150 s
+clean, the replay clean; committed, installed.
 
 Session 356 (2026-12-04): **the G502 X PLUS researched; smooth
 scrolling studied** (notes/mouse.md). The new mouse's features from

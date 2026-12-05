@@ -7,6 +7,7 @@
 
 #include "look/drawn.h"
 
+#include <ctype.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -248,6 +249,155 @@ static void live_tool(SETTINGS_UI *ui, int k) {
       tui[k][0] && gui[k][0] ? ", " : "", gui[k][0] ? gui[k][0] : "");
 }
 
+/* --- the mouse page's editor: a button's mapping, a DPI level --- */
+
+static const char *const MB_NAMES[] = {"default", "left", "right",
+                                       "middle",  "back", "forward"};
+enum { MB_KEY_OPT = 6 };
+
+static void mb_send(SETTINGS_UI *ui, int rc, const char *line,
+                    const char *what) {
+  if (rc != 0) {
+    return;
+  }
+  if (ctui_wm_hubconn_send(&ui->lv[CTUI_WM_LIVE_MOUSE].conn, line) != 0) {
+    ctui_wm_settings_status(ui, 1, "ctui-wm isn't answering.");
+  } else {
+    ctui_wm_settings_status(ui, 0, "%s", what);
+    ui->box.open = 0;
+  }
+}
+
+static void mb_hints(SETTINGS_UI *ui) {
+  CTUI_FORM_ROW *w = ui->sys.mb.rows;
+  if (ui->sys.mb.level) {
+    w[MB_KEY].hint = ui->sys.mb.problem[0] ? ui->sys.mb.problem : "100-25600";
+    return;
+  }
+  w[MB_DOES].hint = w[MB_DOES].value == 0 ? ui->sys.mb.factory : NULL;
+  w[MB_KEY].hint = ui->sys.mb.problem[0] ? ui->sys.mb.problem
+                   : w[MB_DOES].value == MB_KEY_OPT
+                       ? "ctrl/shift/alt/super (alone: held), + a-z, 0-9, "
+                         "f1-f12, enter, tab, space, esc, arrows, ..."
+                       : "only with \"a key\"";
+}
+
+static void mb_save(SETTINGS_UI *ui) {
+  CTUI_WM_LIVE *l = &ui->lv[CTUI_WM_LIVE_MOUSE].live;
+  char line[CTUI_WM_HUBCONN_CMD_MAX], what[160];
+  ui->sys.mb.problem[0] = '\0';
+  if (ui->sys.mb.level) {
+    char *end = NULL;
+    long dpi = strtol(ui->sys.mb.text, &end, 10);
+    if (!ui->sys.mb.text[0] || *end || dpi < 100 || dpi > 25600) {
+      snprintf(ui->sys.mb.problem, sizeof ui->sys.mb.problem,
+               "✗ a number, 100-25600");
+      ctui_form_focus(&ui->box.form, MB_KEY);
+      return;
+    }
+    mb_send(ui,
+            ctui_wm_live_mouse_level(l, ui->sys.mb.row, (int)dpi, line,
+                                     sizeof line, what, sizeof what),
+            line, what);
+    return;
+  }
+  int v = ui->sys.mb.rows[MB_DOES].value;
+  char want[80];
+  if (v == MB_KEY_OPT) {
+    const char *t = ui->sys.mb.text + strspn(ui->sys.mb.text, " ");
+    if (!*t) {
+      snprintf(ui->sys.mb.problem, sizeof ui->sys.mb.problem,
+               "✗ which key: ctrl+c, super+d, f5, ...");
+      ctui_form_focus(&ui->box.form, MB_KEY);
+      return;
+    }
+    snprintf(want, sizeof want, "key:%s", t);
+    for (char *c = want; *c; c++) {
+      *c = *c == ' ' ? '+' : (char)tolower((unsigned char)*c);
+    }
+  } else {
+    snprintf(want, sizeof want, "%s", MB_NAMES[v]);
+  }
+  mb_send(ui,
+          ctui_wm_live_mouse_button(l, ui->sys.mb.row, want, line, sizeof line,
+                                    what, sizeof what),
+          line, what);
+}
+
+/* the editor for live row sel of the mouse page: 1 if it opened */
+static int mb_open(SETTINGS_UI *ui, int sel) {
+  CTUI_WM_LIVE *l = &ui->lv[CTUI_WM_LIVE_MOUSE].live;
+  if (sel < 0 || sel >= l->count) {
+    return 0;
+  }
+  const CTUI_WM_LIVE_ROW *r = &l->rows[sel];
+  if (r->kind != CTUI_WM_LIVE_MOUSE_BUTTON &&
+      r->kind != CTUI_WM_LIVE_MOUSE_LEVEL) {
+    return 0;
+  }
+  ui->sys.mb.row = sel;
+  ui->sys.mb.level = r->kind == CTUI_WM_LIVE_MOUSE_LEVEL;
+  ui->sys.mb.problem[0] = '\0';
+  ui->sys.mb.entry = (CTUI_ENTRY){.buf = ui->sys.mb.text,
+                                  .cap = sizeof ui->sys.mb.text,
+                                  .style = &ui->sh.style};
+  CTUI_FORM_ROW *w = ui->sys.mb.rows;
+  char title[96];
+  w[MB_GAP] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
+  w[MB_SAVE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Save"};
+  w[MB_CANCEL] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Cancel"};
+  if (ui->sys.mb.level) {
+    char dpi[32];
+    ctui_wm_live_cell(l, sel, 1, dpi, sizeof dpi);
+    ui->sys.mb.entry.placeholder = "1600";
+    ctui_entry_set(&ui->sys.mb.entry, dpi); /* "N dpi": the number kept */
+    ui->sys.mb.text[strcspn(ui->sys.mb.text, " ")] = '\0';
+    ui->sys.mb.entry.cursor = strlen(ui->sys.mb.text);
+    w[MB_DOES] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING,
+                                 .label = "Written into the mouse with "
+                                          "the buttons"};
+    w[MB_KEY] = (CTUI_FORM_ROW){
+        .kind = CTUI_FORM_ENTRY, .label = "DPI", .entry = &ui->sys.mb.entry};
+    snprintf(title, sizeof title, " DPI level %d ", r->index + 1);
+    ctui_wm_settings_box_open(ui, title, w, MB_ROWS, MB_SAVE, mb_save,
+                              mb_hints);
+    ctui_form_focus(&ui->box.form, MB_KEY);
+    return 1;
+  }
+  char now[64], factory[64], want[64];
+  ctui_wm_live_mouse_binding(l, sel, now, factory, want, sizeof now);
+  snprintf(ui->sys.mb.factory, sizeof ui->sys.mb.factory, "its own: %s",
+           factory);
+  ui->sys.mb.opts[0] = "as from the factory";
+  for (int i = 1; i < MB_KEY_OPT; i++) {
+    ui->sys.mb.opts[i] = MB_NAMES[i];
+  }
+  ui->sys.mb.opts[MB_KEY_OPT] = "a key";
+  int value = 0;
+  for (int i = 1; i < MB_KEY_OPT; i++) {
+    if (strcmp(want, MB_NAMES[i]) == 0) {
+      value = i;
+    }
+  }
+  ui->sys.mb.entry.placeholder = "ctrl+c";
+  if (strncmp(want, "key:", 4) == 0) {
+    value = MB_KEY_OPT;
+    ctui_entry_set(&ui->sys.mb.entry, want + 4);
+  } else {
+    ctui_entry_set(&ui->sys.mb.entry, "");
+  }
+  w[MB_DOES] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                               .label = "Does",
+                               .options = ui->sys.mb.opts,
+                               .option_count = MB_KEY_OPT + 1,
+                               .value = value};
+  w[MB_KEY] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = "Key", .entry = &ui->sys.mb.entry};
+  snprintf(title, sizeof title, " Button %d: %s ", r->index + 1, factory);
+  ctui_wm_settings_box_open(ui, title, w, MB_ROWS, MB_SAVE, mb_save, mb_hints);
+  return 1;
+}
+
 int ctui_wm_settings_live_key(SETTINGS_UI *ui, int k,
                               const CTUI_KEYPRESS_EVENT_DATA *kp) {
   int ch = kp->type == CTUI_KEY_CHAR ? (int)kp->ch : 0;
@@ -256,6 +406,9 @@ int ctui_wm_settings_live_key(SETTINGS_UI *ui, int k,
   const CTUI_WM_LIVE_ROW *r = sel >= 0 && sel < l->count ? &l->rows[sel] : NULL;
   if (ch == 'o') {
     live_tool(ui, k);
+  } else if (k == CTUI_WM_LIVE_MOUSE &&
+             (kp->type == CTUI_KEY_ENTER || ch == ' ') && mb_open(ui, sel)) {
+    return 1;
   } else if (kp->type == CTUI_KEY_ENTER || ch == ' ') {
     ctui_wm_settings_live_send(ui, k, "enter");
   } else if ((k == CTUI_WM_LIVE_SOUND || k == CTUI_WM_LIVE_POWER ||

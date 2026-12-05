@@ -334,8 +334,21 @@ typedef struct {
 } LISTS_PAGE;
 
 /* page_system.c: default apps, autostart, date & time */
+/* the mouse page's editor box: a button's mapping, a DPI level's value */
+enum { MB_DOES, MB_KEY, MB_GAP, MB_SAVE, MB_CANCEL, MB_ROWS };
+
 typedef struct {
   int lv_forget; /* the row a confirm is about */
+  struct {
+    int row; /* the live row edited (a button or a level) */
+    int level;
+    CTUI_FORM_ROW rows[MB_ROWS];
+    const char *opts[7];
+    char factory[80];
+    char text[64];
+    char problem[96];
+    CTUI_ENTRY entry;
+  } mb;
   CTUI_WM_APPS apps;
   int apps_read;
   CTUI_TABLE def_table, auto_table, time_table;

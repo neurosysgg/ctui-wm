@@ -32,6 +32,33 @@ enum { G_DPI = 7, G_RGB = 9, G_PERKEY = 10, G_ONBOARD = 11, G_RATE = 13 };
 /* its one zone's effects: cycle, static, disabled, breathe */
 static const int G_EFFECTS[] = {0x03, 0x01, 0x00, 0x0a};
 
+/* the G502 X PLUS's ROM profile 1 as read from a real one (255 bytes:
+ * 1 ms, DPI level 2 of 800/1200/1600/2400/3200, 11 buttons) */
+static const unsigned char G_ROM[255] = {
+    0x01, 0x02, 0x00, 0x20, 0x03, 0xb0, 0x04, 0x40, 0x06, 0x60, 0x09, 0x80,
+    0x0c, 0xff, 0xff, 0xff, 0xff, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0x3c, 0x00, 0x2c, 0x01, 0x80, 0x01, 0x00, 0x01,
+    0x80, 0x01, 0x00, 0x02, 0x80, 0x01, 0x00, 0x04, 0x80, 0x01, 0x00, 0x08,
+    0x90, 0x07, 0x00, 0x00, 0x80, 0x01, 0x00, 0x10, 0x90, 0x01, 0x00, 0x00,
+    0x90, 0x02, 0x00, 0x00, 0x90, 0x0a, 0x00, 0x00, 0x90, 0x03, 0x00, 0x00,
+    0x90, 0x04, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x64, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64,
+    0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x00,
+    0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x00, 0x00,
+    0x03, 0xff, 0xff,
+};
+
 /* 100..25600 by 50, in one reply */
 static const unsigned char G_DPI_LIST[] = {0x00, 0x64, 0xe0, 0x32,
                                            0x64, 0x00, 0x00, 0x00};
@@ -56,6 +83,11 @@ typedef struct {
   int led[256];          /* 0x8081: each key's colour as set */
   int shown[9];          /* keys 1-8 as the last frame showed them */
   int frames;
+  /* 0x8100's memory: the ROM profile, sector 0 (the directory), 1 (slot
+   * 1); the write going on; the profile and DPI level picked */
+  unsigned char mem[2][255];
+  int wsector, wlen, wpos, writes;
+  int profile, level, level_sets;
 } FAKE;
 
 static int fake_v1(FAKE *f, const unsigned char *q, unsigned char *p) {
@@ -92,7 +124,37 @@ static int fake_v1(FAKE *f, const unsigned char *q, unsigned char *p) {
   } else if (q[2] == G_ONBOARD && func == 2) {
     p[0] = (unsigned char)f->mode;
   } else if (q[2] == G_ONBOARD && func == 4) {
-    p[1] = 1;
+    p[1] = (unsigned char)(f->profile ? f->profile : 1);
+  } else if (q[2] == G_ONBOARD && func == 0) {
+    static const unsigned char desc[] = {1, 0x0a, 1, 5, 2, 11, 16, 0, 255};
+    memcpy(p, desc, sizeof desc);
+  } else if (q[2] == G_ONBOARD && func == 3) {
+    f->profile = a[0] << 8 | a[1];
+  } else if (q[2] == G_ONBOARD && func == 5) {
+    int sector = a[0] << 8 | a[1], off = a[2] << 8 | a[3];
+    const unsigned char *m = sector == 0x0101 ? G_ROM
+                             : sector <= 1    ? f->mem[sector]
+                                              : NULL;
+    if (!m || off + 16 > 255) {
+      return 0;
+    }
+    memcpy(p, m + off, 16);
+  } else if (q[2] == G_ONBOARD && func == 6) {
+    f->wsector = a[0] << 8 | a[1];
+    f->wlen = a[4] << 8 | a[5];
+    f->wpos = 0;
+    if (f->wsector > 1 || f->wlen != 255) {
+      return 0;
+    }
+  } else if (q[2] == G_ONBOARD && func == 7) {
+    for (int i = 0; i < 16 && f->wpos < f->wlen; i++) {
+      f->mem[f->wsector][f->wpos++] = a[i];
+    }
+  } else if (q[2] == G_ONBOARD && func == 8) {
+    f->writes += f->wpos == f->wlen;
+  } else if (q[2] == G_ONBOARD && func == 0xc) {
+    f->level = a[0];
+    f->level_sets++;
   } else if (q[2] == G_RGB && func == 0) {
     int n = (int)(sizeof G_EFFECTS / sizeof *G_EFFECTS);
     p[0] = a[0];
@@ -207,7 +269,7 @@ static void fake_answer(FAKE *f, const unsigned char *q) {
 
 /* answers what the store wrote and feeds the answers back, until quiet */
 static void pump(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d, FAKE *f, long now) {
-  for (int round = 0; round < 64; round++) {
+  for (int round = 0; round < 512; round++) {
     unsigned char q[64];
     ssize_t n = recv(f->fd, q, sizeof q, MSG_DONTWAIT);
     if (n <= 0) {
@@ -669,6 +731,21 @@ static void test_v1(void) {
                        d->light == CTUI_WM_HIDPP_LIGHT_PROFILE,
                    "lights: onboard gives them back with the rest");
 
+  /* the mouse's own DPI buttons (onboard): 0x2201's event, as the real
+   * one sends it (2400) */
+  unsigned char dpi_ev[20] = {0x11, 1,    G_DPI, 0x00, 0x00,
+                              0x09, 0x60, 0x09,  0x60};
+  changes = 0;
+  h.changed = on_changed;
+  (void)!write(sp[1], dpi_ev, sizeof dpi_ev);
+  ctui_wm_hidpp_read(&h, d, now);
+  CTUI_TEST_ASSERT(d->dpi == 2400 && changes == 1,
+                   "dpi: the mouse's own button -- 2400, shown (%d)", d->dpi);
+  (void)!write(sp[1], dpi_ev, sizeof dpi_ev);
+  ctui_wm_hidpp_read(&h, d, now);
+  CTUI_TEST_ASSERT(changes == 1, "dpi: the same again: nothing to redraw");
+  h.changed = NULL;
+
   /* the LEDs one by one (0x8081): keys 1-8 */
   CTUI_TEST_ASSERT(d->f_perkey == G_PERKEY && d->led_n == 8 &&
                        d->led_id[0] == 1 && d->led_id[7] == 8,
@@ -676,8 +753,9 @@ static void test_v1(void) {
   b = (CTUI_BUF){0};
   n = 0;
   ctui_wm_hidpp_extras(&h, &b, &n);
-  CTUI_TEST_ASSERT(strstr(b.s, "\"leds\":[-2,-2,-2,-2,-2,-2,-2,-2]}}"),
-                   "leds: in the extras, all as the light (%s)", b.s);
+  CTUI_TEST_ASSERT(
+      strstr(b.s, "\"leds\":[-2,-2,-2,-2,-2,-2,-2,-2],\"mapping\""),
+      "leds: in the extras, all as the light (%s)", b.s);
   free(b.s);
   cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
               "\"action\":\"set\",\"light\":8411336,\"led\":[2,16711680]}");
@@ -743,6 +821,234 @@ static void test_v1(void) {
   pump(&h, d, &f, now);
   CTUI_TEST_ASSERT(!d->sw && !ctui_wm_hidpp_leds_set(d->leds, d->led_n),
                    "leds: an LED past the eighth ignored");
+
+  ctui_wm_hidpp_free(&h);
+  close(sp[1]);
+  char path[700];
+  snprintf(path, sizeof path, "%s/mouse.json", dir);
+  unlink(path);
+  rmdir(dir);
+}
+
+/* the onboard profiles: the memory read, a mapping written once, onboard
+ * on it, the DPI levels */
+static void test_profile(void) {
+  char dir[] = "/tmp/hidpp_test.XXXXXX";
+  CTUI_TEST_ASSERT(mkdtemp(dir) != NULL, "profile: a scratch state dir");
+  char cfg[700];
+  snprintf(cfg, sizeof cfg, "{\"state\":\"%s/mouse.json\"}", dir);
+  CTUI_JSON *s = parse(cfg);
+  CTUI_WM_HIDPP h;
+  char err[256] = "";
+  ctui_wm_hidpp_init(&h, s, err, sizeof err);
+  ctui_json_free(s);
+
+  /* the names */
+  char name[48];
+  int c = ctui_wm_hidpp_button_parse("key:ctrl+shift+t");
+  ctui_wm_hidpp_button_name(c, name, sizeof name);
+  CTUI_TEST_ASSERT(c == (CTUI_WM_HIDPP_BTN_KEY | 3 << 8 | 0x17) &&
+                       strcmp(name, "key:ctrl+shift+t") == 0,
+                   "names: a chord both ways (%s)", name);
+  c = ctui_wm_hidpp_button_parse("key:super+f12");
+  ctui_wm_hidpp_button_name(c, name, sizeof name);
+  CTUI_TEST_ASSERT(strcmp(name, "key:super+f12") == 0, "names: f12 (%s)", name);
+  c = ctui_wm_hidpp_button_parse("key:super");
+  ctui_wm_hidpp_button_name(c, name, sizeof name);
+  CTUI_TEST_ASSERT(c == (CTUI_WM_HIDPP_BTN_KEY | 8 << 8) &&
+                       strcmp(name, "key:super") == 0,
+                   "names: a modifier alone, held (%s)", name);
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_button_parse("key:meta") == c &&
+                       ctui_wm_hidpp_button_parse("key:win+e") ==
+                           (CTUI_WM_HIDPP_BTN_KEY | 8 << 8 | 0x08),
+                   "names: meta and win are super");
+  c = ctui_wm_hidpp_button_parse("key:ctrl+shift");
+  ctui_wm_hidpp_button_name(c, name, sizeof name);
+  CTUI_TEST_ASSERT(c == (CTUI_WM_HIDPP_BTN_KEY | 3 << 8) &&
+                       strcmp(name, "key:ctrl+shift") == 0,
+                   "names: two modifiers alone (%s)", name);
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_button_parse("back") ==
+                           (CTUI_WM_HIDPP_BTN_MOUSE | 4) &&
+                       ctui_wm_hidpp_button_parse("default") == 0 &&
+                       ctui_wm_hidpp_button_parse("key:hyper+a") < 0 &&
+                       ctui_wm_hidpp_button_parse("key:ctrl+") < 0 &&
+                       ctui_wm_hidpp_button_parse("nonsense") < 0,
+                   "names: buttons, default, refusals");
+
+  int sp[2];
+  socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0, sp);
+  FAKE f = {.fd = sp[1], .mode = 2, .rate_ms = 1, .v1 = 1};
+  memset(f.mem, 0xff, sizeof f.mem);
+  long now = 1000;
+  CTUI_WM_HIDPP_DEV *d =
+      ctui_wm_hidpp_add(&h, sp[0], 1, "C6884511", "G502 X PLUS", now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(d->ready && d->prof_format == 0x0a && d->prof_size == 255 &&
+                       d->prof_buttons == 11 &&
+                       memcmp(d->prof_rom, G_ROM, 255) == 0 && !d->slot_ok &&
+                       !d->dir_ok,
+                   "profile: the description and the ROM profile read; slot 1 "
+                   "blank");
+  CTUI_TEST_ASSERT(f.writes == 0 && f.mode == 2,
+                   "profile: nothing wanted, nothing written");
+  CTUI_BUF b = {0};
+  int n = 0;
+  ctui_wm_hidpp_extras(&h, &b, &n);
+  CTUI_TEST_ASSERT(b.s &&
+                       strstr(b.s, "\"levels\":[800,1200,1600,2400,"
+                                   "3200]") &&
+                       strstr(b.s, "{\"now\":\"back\",\"factory\":\"back\","
+                                   "\"want\":\"default\"}") &&
+                       strstr(b.s, "\"now\":\"dpi shift\""),
+                   "profile: in the extras (%s)", b.s ? b.s : "");
+  free(b.s);
+
+  /* the back button as ctrl+c: written, onboard on it */
+  CTUI_JSON *cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+                         "\"action\":\"set\",\"button\":[3,\"key:ctrl+c\"]}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  unsigned char want[255];
+  memcpy(want, G_ROM, 255);
+  want[0x20 + 12] = 0x80;
+  want[0x20 + 13] = 0x02;
+  want[0x20 + 14] = 0x01;
+  want[0x20 + 15] = 0x06;
+  CTUI_TEST_ASSERT(f.writes == 2 && memcmp(f.mem[1], want, 253) == 0,
+                   "profile: the ROM's with back = ctrl+c into slot 1 (%d)",
+                   f.writes);
+  /* the CRC: the one the real G502 took for its ROM copy (94fb) is the
+   * same function; here checked against a plain bitwise CCITT */
+  unsigned crc = 0xffff;
+  for (int i = 0; i < 253; i++) {
+    crc ^= (unsigned)f.mem[1][i] << 8;
+    for (int k = 0; k < 8; k++) {
+      crc = crc & 0x8000 ? (crc << 1 ^ 0x1021) & 0xffff : crc << 1 & 0xffff;
+    }
+  }
+  CTUI_TEST_ASSERT(f.mem[1][253] == crc >> 8 && f.mem[1][254] == (crc & 0xff),
+                   "profile: its CRC");
+  memcpy(want, G_ROM, 255);
+  crc = 0xffff;
+  for (int i = 0; i < 253; i++) {
+    crc ^= (unsigned)want[i] << 8;
+    for (int k = 0; k < 8; k++) {
+      crc = crc & 0x8000 ? (crc << 1 ^ 0x1021) & 0xffff : crc << 1 & 0xffff;
+    }
+  }
+  CTUI_TEST_ASSERT(crc == 0x94fb,
+                   "profile: the real G502's CRC for its ROM copy (%04x)", crc);
+  CTUI_TEST_ASSERT(f.mem[0][0] == 0 && f.mem[0][1] == 1 && f.mem[0][2] == 1 &&
+                       f.mem[0][4] == 0xff && f.mem[0][5] == 0xff &&
+                       f.mem[0][6] == 0 && f.mem[0][8] == 0xff,
+                   "profile: the directory lists slot 1");
+  CTUI_TEST_ASSERT(f.mode == 1 && f.profile == 1 && d->onboard && d->slot_ok &&
+                       d->dpi == 1600 && d->level == 2,
+                   "profile: onboard on slot 1, its default level (%d dpi)",
+                   d->dpi);
+
+  /* the same again: nothing written; a level: no write either */
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"dpi_step\":1}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.writes == 2 && f.level == 3 && d->dpi == 2400,
+                   "profile: a DPI step picks the next level, no write");
+
+  /* the mouse's own buttons: 0x8100's event */
+  unsigned char ev[20] = {0x11, 1, G_ONBOARD, 0x10, 4};
+  changes = 0;
+  h.changed = on_changed;
+  (void)!write(sp[1], ev, sizeof ev);
+  ctui_wm_hidpp_read(&h, d, now);
+  CTUI_TEST_ASSERT(d->level == 4 && changes == 1,
+                   "profile: the mouse's level event");
+  h.changed = NULL;
+
+  /* a new start: the slot read back as ours, nothing written */
+  ctui_wm_hidpp_save(&h);
+  ctui_wm_hidpp_free(&h);
+  s = parse(cfg);
+  ctui_wm_hidpp_init(&h, s, err, sizeof err);
+  ctui_json_free(s);
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_load(&h) == 0, "profile: the state loads");
+  const CTUI_WM_HIDPP_WANT *w = ctui_wm_hidpp_want(&h, "C6884511");
+  CTUI_TEST_ASSERT(w && w->buttons[3] == (CTUI_WM_HIDPP_BTN_KEY | 1 << 8 | 6) &&
+                       w->level == 4,
+                   "profile: the mapping and level kept");
+  f.mode = 2;
+  close(sp[1]); /* sp[0] went with the store */
+  socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0, sp);
+  f.fd = sp[1];
+  d = ctui_wm_hidpp_add(&h, sp[0], 1, "C6884511", "G502 X PLUS", now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(d->slot_ok && f.writes == 2 && f.mode == 1 &&
+                       f.profile == 1 && f.level == 3,
+                   "profile: a new start: no write, onboard again (%d)",
+                   f.writes);
+
+  /* the popup's presets are the levels; one picks its level */
+  CTUI_BUF eb = {0};
+  int en = 0;
+  ctui_wm_hidpp_extras(&h, &eb, &en);
+  CTUI_TEST_ASSERT(eb.s &&
+                       strstr(eb.s, "\"presets\":[800,1200,1600,2400,3200]"),
+                   "profile: the presets are its levels");
+  free(eb.s);
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"dpi\":1250}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.level == 1 && d->dpi == 1200 && f.writes == 2,
+                   "profile: a DPI picks the nearest level");
+  /* another change (the rate): the level as it is, not sent again (it
+   * would play the DPI indicator over the lights) */
+  ctui_wm_hidpp_tick(&h, d->relight_at); /* the step before's */
+  pump(&h, d, &f, now);
+  int sets = f.level_sets;
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"light\":8411336}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.level_sets == sets && !d->relight_at,
+                   "profile: the same level isn't sent again");
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"dpi_step\":1}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.level_sets == sets + 1 && d->relight_at > now,
+                   "profile: a new level: the lights again after the "
+                   "indicator");
+  int rgb_sets = f.rgb_sets;
+  ctui_wm_hidpp_tick(&h, d->relight_at);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.rgb_sets > rgb_sets && !d->relight_at,
+                   "profile: ... and they're sent");
+
+  /* back to defaults: host mode again */
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"button\":[3,\"default\"]}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.mode == 2 && f.writes == 2,
+                   "profile: no mapping: host mode, the slot left");
+
+  /* all back to the mouse's own: slot 1 unlisted, the ROM profile */
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"onboard\"}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.mode == 1 && f.profile == 0x0101 && f.writes == 3 &&
+                       f.mem[0][2] == 0 && !d->dir_ok &&
+                       !ctui_wm_hidpp_want(&h, "C6884511"),
+                   "profile: its own again: slot 1 unlisted, the wants gone");
 
   ctui_wm_hidpp_free(&h);
   close(sp[1]);
@@ -993,6 +1299,7 @@ int main(void) {
   test_parsing();
   test_mouse();
   test_v1();
+  test_profile();
   test_batview();
   test_view();
   ctui_log_shutdown();

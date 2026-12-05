@@ -150,6 +150,12 @@ void ctui_wm_hidpp_light_activity(CTUI_WM_HIDPP_DEV *d, int active,
   ctui_wm_hidpp_send_head(d, now_ms);
 }
 
+void ctui_wm_hidpp_light_reshow(CTUI_WM_HIDPP_DEV *d) {
+  if (d->sw && !d->idle && lit(d)) {
+    show(d);
+  }
+}
+
 void ctui_wm_hidpp_light_give(CTUI_WM_HIDPP_DEV *d) {
   if (d->sw) {
     push_sw(d, 1, 0); /* the profile's lights with it */

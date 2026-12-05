@@ -37,7 +37,22 @@ static void add(CTUI_WM_LIVE *l, CTUI_WM_LIVE_KIND kind, const CTUI_JSON *item,
     return;
   }
   l->rows = n;
-  l->rows[l->count++] = (CTUI_WM_LIVE_ROW){kind, item, title};
+  l->rows[l->count++] = (CTUI_WM_LIVE_ROW){kind, item, title, 0};
+}
+
+/* list's item k, or NULL */
+static const CTUI_JSON *item_at(const CTUI_JSON *list, int k) {
+  return list && list->type == CTUI_JSON_ARRAY && k >= 0 && k < list->count
+             ? &list->items[k]
+             : NULL;
+}
+
+static void add_at(CTUI_WM_LIVE *l, CTUI_WM_LIVE_KIND kind,
+                   const CTUI_JSON *item, int index) {
+  add(l, kind, item, NULL);
+  if (l->count && l->rows[l->count - 1].item == item) {
+    l->rows[l->count - 1].index = index;
+  }
 }
 
 static void add_list(CTUI_WM_LIVE *l, const CTUI_JSON *list,
@@ -140,6 +155,21 @@ int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_JSON *msg) {
         add(l, CTUI_WM_LIVE_MOUSE_LIGHT, e, NULL);
       }
       add(l, CTUI_WM_LIVE_MOUSE_MODE, e, NULL);
+      const CTUI_JSON *map = ctui_json_get(m, "mapping");
+      const CTUI_JSON *lv = ctui_json_get(map, "levels");
+      const CTUI_JSON *bs = ctui_json_get(map, "buttons");
+      if (lv && lv->type == CTUI_JSON_ARRAY && lv->count) {
+        add(l, CTUI_WM_LIVE_HEAD, e, "DPI levels");
+        for (int k = 0; k < lv->count; k++) {
+          add_at(l, CTUI_WM_LIVE_MOUSE_LEVEL, e, k);
+        }
+      }
+      if (bs && bs->type == CTUI_JSON_ARRAY && bs->count) {
+        add(l, CTUI_WM_LIVE_HEAD, e, "Buttons");
+        for (int k = 0; k < bs->count; k++) {
+          add_at(l, CTUI_WM_LIVE_MOUSE_BUTTON, e, k);
+        }
+      }
     }
     break;
   }
@@ -213,13 +243,33 @@ static void num_list(const CTUI_JSON *list, int now, int k, char *out,
   }
 }
 
+/* a button row's names: what it does now, its factory binding, the want */
+static void mouse_binding(const CTUI_WM_LIVE_ROW *r, char *now, char *factory,
+                          char *want, size_t cap) {
+  const CTUI_JSON *m = ctui_json_get(r->item, "mouse");
+  const CTUI_JSON *b =
+      item_at(ctui_json_get(ctui_json_get(m, "mapping"), "buttons"), r->index);
+  snprintf(now, cap, "%s", str(b, "now"));
+  snprintf(factory, cap, "%s", str(b, "factory"));
+  snprintf(want, cap, "%s", b ? str(b, "want") : "default");
+}
+
 static void mouse_cell(const CTUI_WM_LIVE_ROW *r, int col, char *out,
                        size_t cap) {
   const CTUI_JSON *m = ctui_json_get(r->item, "mouse");
   int onboard = strcmp(str(m, "mode"), "onboard") == 0;
   switch (r->kind) {
   case CTUI_WM_LIVE_HEAD:
-    if (col == 0) {
+    if (r->title) {
+      if (col == 0) {
+        snprintf(out, cap, "%s", r->title);
+      } else if (col == 2) {
+        snprintf(out, cap, "%s",
+                 strcmp(r->title, "Buttons") == 0
+                     ? "a change is written into the mouse (its slot 1)"
+                     : "the mouse's DPI buttons step through them");
+      }
+    } else if (col == 0) {
       snprintf(out, cap, "%s", str(m, "name"));
     } else if (col == 1 && !flag(m, "online")) {
       snprintf(out, cap, "asleep");
@@ -274,19 +324,57 @@ static void mouse_cell(const CTUI_WM_LIVE_ROW *r, int col, char *out,
     }
     break;
   }
+  case CTUI_WM_LIVE_MOUSE_LEVEL: {
+    const CTUI_JSON *map = ctui_json_get(m, "mapping");
+    int dpi = ctui_json_int(item_at(ctui_json_get(map, "levels"), r->index), 0);
+    if (col == 0) {
+      snprintf(out, cap, "%s Level %d",
+               num(map, "level") == r->index ? "●" : " ", r->index + 1);
+    } else if (col == 1) {
+      snprintf(out, cap, "%d dpi", dpi);
+    } else {
+      snprintf(out, cap, "%s",
+               num(map, "level") == r->index ? "in use · enter: change it"
+                                             : "enter: change it");
+    }
+    break;
+  }
+  case CTUI_WM_LIVE_MOUSE_BUTTON: {
+    char now[64], factory[64], want[64];
+    mouse_binding(r, now, factory, want, sizeof now);
+    if (col == 0) {
+      snprintf(out, cap, "  %d · %s", r->index + 1, factory);
+    } else if (col == 1) {
+      snprintf(out, cap, "%s",
+               strcmp(want, "default") != 0 ? want
+               : strcmp(now, factory) != 0  ? factory
+                                            : now);
+    } else if (strcmp(want, "default") != 0 && strcmp(now, want) != 0) {
+      snprintf(out, cap, "set when the mouse wakes");
+    } else {
+      snprintf(out, cap, "%s",
+               strcmp(want, "default") != 0 ? "yours · enter: change it"
+                                            : "enter: change it");
+    }
+    break;
+  }
   case CTUI_WM_LIVE_MOUSE_MODE:
     if (col == 0) {
       snprintf(out, cap, "Settings from");
     } else if (col == 1) {
-      if (onboard) {
+      if (onboard && flag(ctui_json_get(m, "mapping"), "slot")) {
+        snprintf(out, cap, "your mapping");
+      } else if (onboard) {
         snprintf(out, cap, "its profile %d", num(m, "profile"));
       } else {
         snprintf(out, cap, "ctui-wm");
       }
     } else {
       snprintf(out, cap, "%s",
-               onboard ? "the mouse's own (G HUB's); a change here takes over"
-                       : "set again whenever it wakes; enter: its profile");
+               onboard && flag(ctui_json_get(m, "mapping"), "slot")
+                   ? "kept in the mouse; enter: all back to the factory's"
+               : onboard ? "the mouse's own (G HUB's); a change here takes over"
+                         : "set again whenever it wakes; enter: its profile");
     }
     break;
   default:
@@ -504,6 +592,8 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
   case CTUI_WM_LIVE_MOUSE_LOD:
   case CTUI_WM_LIVE_MOUSE_LIGHT:
   case CTUI_WM_LIVE_MOUSE_MODE:
+  case CTUI_WM_LIVE_MOUSE_LEVEL:
+  case CTUI_WM_LIVE_MOUSE_BUTTON:
     break;
   }
 }
@@ -731,7 +821,10 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
       if (!enter) {
         return -1;
       }
-      int onboard = strcmp(str(m, "mode"), "onboard") == 0;
+      /* on a mapping of ours: all back to the factory's (onboard drops
+       * every setting) */
+      int onboard = strcmp(str(m, "mode"), "onboard") == 0 &&
+                    !flag(ctui_json_get(m, "mapping"), "slot");
       WHAT("%s: %s", name,
            onboard ? "set by ctui-wm now" : "back to its own profile");
       return build(out, cap, "mouse", onboard ? "host" : "onboard", "serial",
@@ -777,10 +870,78 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
     }
     return build(out, cap, "mouse", "set", "serial", serial, extra);
   }
+  case CTUI_WM_LIVE_MOUSE_LEVEL:
+  case CTUI_WM_LIVE_MOUSE_BUTTON:
+    if (strcmp(verb, "up") == 0 || strcmp(verb, "down") == 0) {
+      /* the DPI row's: the next level */
+      char extra[32];
+      snprintf(extra, sizeof extra, "\"dpi_step\":%d",
+               strcmp(verb, "up") == 0 ? 1 : -1);
+      return build(out, cap, "mouse", "set", "serial", str(o, "serial"), extra);
+    }
+    return -1; /* enter: the page's editor */
   case CTUI_WM_LIVE_BATTERY:
   case CTUI_WM_LIVE_AWAKE:
   case CTUI_WM_LIVE_HEAD:
     break;
   }
   return -1;
+}
+
+void ctui_wm_live_mouse_binding(const CTUI_WM_LIVE *l, int i, char *now,
+                                char *factory, char *want, size_t cap) {
+  now[0] = factory[0] = want[0] = '\0';
+  if (i >= 0 && i < l->count && l->rows[i].kind == CTUI_WM_LIVE_MOUSE_BUTTON) {
+    mouse_binding(&l->rows[i], now, factory, want, cap);
+  }
+}
+
+int ctui_wm_live_mouse_button(const CTUI_WM_LIVE *l, int i, const char *want,
+                              char *out, size_t cap, char *what,
+                              size_t what_cap) {
+  if (what && what_cap) {
+    what[0] = '\0';
+  }
+  if (i < 0 || i >= l->count || l->rows[i].kind != CTUI_WM_LIVE_MOUSE_BUTTON) {
+    return -1;
+  }
+  const CTUI_WM_LIVE_ROW *r = &l->rows[i];
+  CTUI_BUF b = {0};
+  ctui_buf_printf(&b, "\"button\":[%d,", r->index);
+  ctui_json_quote(&b, want);
+  ctui_buf_add(&b, "]", 1);
+  char now[64], factory[64], was[64];
+  mouse_binding(r, now, factory, was, sizeof now);
+  WHAT("Button %d (%s): %s", r->index + 1, factory,
+       strcmp(want, "default") == 0 ? "as from the factory" : want);
+  int rc = build(out, cap, "mouse", "set", "serial", str(r->item, "serial"),
+                 b.s ? b.s : "");
+  free(b.s);
+  return rc;
+}
+
+int ctui_wm_live_mouse_level(const CTUI_WM_LIVE *l, int i, int dpi, char *out,
+                             size_t cap, char *what, size_t what_cap) {
+  if (what && what_cap) {
+    what[0] = '\0';
+  }
+  if (i < 0 || i >= l->count || l->rows[i].kind != CTUI_WM_LIVE_MOUSE_LEVEL) {
+    return -1;
+  }
+  const CTUI_WM_LIVE_ROW *r = &l->rows[i];
+  const CTUI_JSON *m = ctui_json_get(r->item, "mouse");
+  const CTUI_JSON *lv = ctui_json_get(ctui_json_get(m, "mapping"), "levels");
+  /* all five sent: the others as they are */
+  CTUI_BUF b = {0};
+  ctui_buf_add(&b, "\"levels\":[", 10);
+  for (int k = 0; lv && lv->type == CTUI_JSON_ARRAY && k < lv->count; k++) {
+    ctui_buf_printf(&b, "%s%d", k ? "," : "",
+                    k == r->index ? dpi : ctui_json_int(&lv->items[k], 0));
+  }
+  ctui_buf_add(&b, "]", 1);
+  WHAT("Level %d: %d dpi", r->index + 1, dpi);
+  int rc = build(out, cap, "mouse", "set", "serial", str(r->item, "serial"),
+                 b.s ? b.s : "");
+  free(b.s);
+  return rc;
 }
