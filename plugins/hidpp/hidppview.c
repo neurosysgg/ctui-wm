@@ -14,6 +14,12 @@ static const char *const LODS[] = {"low", "medium", "high"};
 /* the light row's choices, in order: what each sets */
 static const char *const LIGHTS[] = {"mouse", "off", "accent"};
 #define LIGHT_ACCENT_FALLBACK 0xffffff
+/* the paint row's swatches (wiz's), after "same" and "off", before the
+ * accent */
+static const int SWATCHES[] = {0xff0000, 0xff6e00, 0xffd200, 0x00ff3c, 0x00dcff,
+                               0x003cff, 0x9600ff, 0xff00aa, 0xffffff};
+#define NSWATCHES (int)(sizeof SWATCHES / sizeof *SWATCHES)
+#define PAINTS (2 + NSWATCHES + 1)
 
 CTUI_WM_HIDPPVIEW ctui_wm_hidppview_make(void) {
   return (CTUI_WM_HIDPPVIEW){.fg = CTUI_COLOR_DEFAULT,
@@ -81,8 +87,12 @@ int ctui_wm_hidppview_load(CTUI_WM_HIDPPVIEW *v, const CTUI_JSON *msg) {
     m->preset_n = read_ints(ctui_json_get(j, "presets"), m->presets, 8);
     m->lights = ctui_json_bool(ctui_json_get(j, "lights"), 0);
     m->light = ctui_json_int(ctui_json_get(j, "light"), -2);
+    m->led_n = read_ints(ctui_json_get(j, "leds"), m->leds, 16);
   }
   const char *want = v->want ? v->want : was;
+  if (shown(v) && v->led >= shown(v)->led_n) {
+    v->led = 0;
+  }
   v->at = v->at < v->count ? v->at : 0;
   for (int i = 0; *want && i < v->count; i++) {
     if (strcmp(v->mice[i].serial, want) == 0) {
@@ -155,10 +165,99 @@ static int light_index(const CTUI_WM_HIDPPVIEW *v,
   return -1;
 }
 
+/* what paint choice i sets: -2 as the light, -1 off, a swatch, the accent */
+static int paint_value(const CTUI_WM_HIDPPVIEW *v, int i) {
+  return i == 0           ? -2
+         : i == 1         ? -1
+         : i < PAINTS - 1 ? SWATCHES[i - 2]
+                          : v->accent;
+}
+
+/* the paint choice lit for the picked LED, or -1 (another colour) */
+static int paint_index(const CTUI_WM_HIDPPVIEW *v,
+                       const CTUI_WM_HIDPPVIEW_MOUSE *m) {
+  if (v->led >= m->led_n) {
+    return -1;
+  }
+  for (int i = 0; i < PAINTS; i++) {
+    if (paint_value(v, i) == m->leds[v->led]) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 /* whether the keys skip row r for m */
 static int row_hidden(const CTUI_WM_HIDPPVIEW_MOUSE *m, int r) {
   return (r == HIDPPVIEW_ROW_LOD && m->lod < 0) ||
-         (r == HIDPPVIEW_ROW_LIGHT && !m->lights);
+         (r == HIDPPVIEW_ROW_LIGHT && !m->lights) ||
+         ((r == HIDPPVIEW_ROW_LEDS || r == HIDPPVIEW_ROW_PAINT) &&
+          (!m->lights || !m->led_n));
+}
+
+/* a two-cell swatch at col in rgb: ▣▣ when picked, ██ else */
+static void swatch(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                   const CTUI_WM_HIDPPVIEW *v, int row, int col, int rgb,
+                   int picked) {
+  uint32_t glyph = picked ? 0x25a3 : 0x2588; /* ▣ / █ */
+  for (int i = 0; i < 2; i++) {
+    ctui_widget_putc_rgb_fg(
+        self, comp, row, col + i, glyph, (unsigned char)(rgb >> 16),
+        (unsigned char)(rgb >> 8), (unsigned char)rgb, v->bg);
+  }
+}
+
+/* leds  ██ ██ ▣▣ ...: each LED as it shows (as the light: the light's
+ * colour; nothing lit: ··), the picked one ▣▣; then paint same off ██ ... */
+static int render_leds(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                       CTUI_WM_HIDPPVIEW *v, const CTUI_WM_HIDPPVIEW_MOUSE *m,
+                       int row, int live) {
+  label(self, comp, v, row, "leds", v->row == HIDPPVIEW_ROW_LEDS);
+  for (int i = 0; i < m->led_n; i++) {
+    int col = LABEL_W + i * 3;
+    if (col + 2 > self->w) {
+      break;
+    }
+    int c = m->leds[i] == -2 ? m->light : m->leds[i];
+    if (c >= 0) {
+      swatch(self, comp, v, row, col, c, i == v->led);
+    } else {
+      ctui_widget_puts(self, comp, row, col, i == v->led ? "▣▣" : "··",
+                       i == v->led ? v->sel_fg : v->dim_fg, v->bg);
+    }
+    if (live) {
+      add_hit(v, row, col, col + 2, CTUI_WM_HIDPPVIEW_LED, i);
+    }
+  }
+  if (++row >= self->h) {
+    return row;
+  }
+  label(self, comp, v, row, "paint", v->row == HIDPPVIEW_ROW_PAINT);
+  int lit = paint_index(v, m);
+  int col = LABEL_W;
+  static const char *const WORDS[] = {"same", "off"};
+  for (int i = 0; i < 2; i++) {
+    int w = (int)strlen(WORDS[i]);
+    if (col + w > self->w) {
+      return row;
+    }
+    ctui_widget_puts(self, comp, row, col, WORDS[i],
+                     lit == i ? v->sel_fg
+                     : live   ? v->fg
+                              : v->dim_fg,
+                     v->bg);
+    if (live) {
+      add_hit(v, row, col, col + w, CTUI_WM_HIDPPVIEW_PAINT, i);
+    }
+    col += w + (i ? 2 : 1);
+  }
+  for (int i = 2; i < PAINTS && col + 2 <= self->w; i++, col += 3) {
+    swatch(self, comp, v, row, col, paint_value(v, i), lit == i);
+    if (live) {
+      add_hit(v, row, col, col + 2, CTUI_WM_HIDPPVIEW_PAINT, i);
+    }
+  }
+  return row;
 }
 
 void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -286,6 +385,9 @@ void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     snprintf(hex, sizeof hex, "#%06x", (unsigned)m->light);
     choice(self, comp, v, row, col, hex, 1, 0, CTUI_WM_HIDPPVIEW_LIGHT, 3);
   }
+  if (m->led_n && ++row < self->h) {
+    render_leds(self, comp, v, m, row, live);
+  }
 }
 
 /* {"cmd":"mouse","serial","action":"set",<what>} */
@@ -329,6 +431,26 @@ static int light_cmd(const CTUI_WM_HIDPPVIEW *v,
     return 0;
   }
   return int_cmd(m, "light", light_value(v, i), out, cap);
+}
+
+/* the picked LED painted with choice i */
+static int paint_cmd(const CTUI_WM_HIDPPVIEW *v,
+                     const CTUI_WM_HIDPPVIEW_MOUSE *m, int i, char *out,
+                     size_t cap) {
+  if (i < 0 || i >= PAINTS || v->led >= m->led_n ||
+      paint_value(v, i) == m->leds[v->led]) {
+    return 0;
+  }
+  char p[48];
+  snprintf(p, sizeof p, "\"led\":[%d,%d]", v->led, paint_value(v, i));
+  return set_cmd(m, p, out, cap);
+}
+
+static void step_led(CTUI_WM_HIDPPVIEW *v, const CTUI_WM_HIDPPVIEW_MOUSE *m,
+                     int d) {
+  if (m->led_n) {
+    v->led = ((v->led + d) % m->led_n + m->led_n) % m->led_n;
+  }
 }
 
 static int mode_cmd(const CTUI_WM_HIDPPVIEW_MOUSE *m, int onboard, char *out,
@@ -413,6 +535,20 @@ int ctui_wm_hidppview_mouse(CTUI_WM_HIDPPVIEW *v, int row, int col, int wheel,
       return light_cmd(v, m, wheel ? (at < 0 ? 2 : at) + wheel : hit->index,
                        out, cap);
     }
+    case CTUI_WM_HIDPPVIEW_LED:
+      v->row = HIDPPVIEW_ROW_LEDS;
+      if (wheel) {
+        step_led(v, m, -wheel);
+      } else {
+        v->led = hit->index;
+      }
+      return 0;
+    case CTUI_WM_HIDPPVIEW_PAINT: {
+      v->row = HIDPPVIEW_ROW_PAINT;
+      int at = paint_index(v, m);
+      return paint_cmd(v, m, wheel ? (at < 0 ? 0 : at) - wheel : hit->index,
+                       out, cap);
+    }
     }
   }
   /* the wheel anywhere on the first row: the other mice */
@@ -459,6 +595,13 @@ int ctui_wm_hidppview_key(CTUI_WM_HIDPPVIEW *v, int type, uint32_t ch,
   case HIDPPVIEW_ROW_LIGHT: {
     int at = light_index(v, m);
     return d ? light_cmd(v, m, (at < 0 ? 2 : at) + d, out, cap) : 0;
+  }
+  case HIDPPVIEW_ROW_LEDS:
+    step_led(v, m, d);
+    return 0;
+  case HIDPPVIEW_ROW_PAINT: {
+    int at = paint_index(v, m);
+    return d ? paint_cmd(v, m, (at < 0 ? 0 : at) + d, out, cap) : 0;
   }
   default: {
     int i = m->lod + d;

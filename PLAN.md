@@ -2438,11 +2438,13 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   for `"renderer": "kitty"` terminal zones now, parked (the backdrop
   went first, session 355); "kitty" > "Docked windows" above (session 121).
 - **The G502 X PLUS and smooth scrolling** (the user, session 356):
-  notes/mouse.md. m1 (`0x2201` + `0x8060` in plugins/hidpp) built
-  against a fake; left: the real mouse (2026-12-05) -- `make install`, a
-  reload, its probe line in the log, then with the user the host-mode
-  DPI-button check; m2 (RGB: off / a colour, off while idle) built
-  likewise, to check on it too; s1 (fine scroll events, ctui 48ec7c5)
+  notes/mouse.md. m1 (`0x2201` + `0x8060` in plugins/hidpp) and m2
+  (RGB: off / a colour, off while idle) confirmed live on the real mouse
+  in 357 (its DPI buttons dead in host mode: the user's fine with it);
+  m3 (the LEDs one by one, `0x8081`) built in 357; the user's order:
+  m4 next (buttons written into the onboard profile, read-only dump
+  first, each write confirmed), then s3;
+  s1 (fine scroll events, ctui 48ec7c5)
   built, ctui-host asks for it; s2 (line by line: ctui-term's history,
   ctui's table / textview; `ctui_scroll_lines()`) built in 357; next s3
   the vk renderer's scroll layers (measured), s4-s7 (s7 also: the apps'

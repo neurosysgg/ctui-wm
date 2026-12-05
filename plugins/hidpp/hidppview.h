@@ -16,6 +16,8 @@
  *   rate  125  250  500  1k  2k  4k  8k
  *   lift  low  medium  high
  *   light mouse  off  accent
+ *   leds  ██ ██ ▣▣ ██ ██ ██ ██ ██
+ *   paint same off  ██ ██ ██ ██ ██ ██ ██ ██ ██ ██
  *
  * The mode lit is the one the mouse is in: "onboard N" = its profile N in
  * flash rules (what G HUB set); any change here goes to host mode, kept
@@ -23,12 +25,14 @@
  * Mouse: ‹ › (or the wheel on the value) step the DPI, a preset/rate/lift
  * sets it, host/onboard switch; "light": the mouse's own (its profile's),
  * off, or the look's accent (lit, and off while the mouse idles; taking
- * the lights means host mode). Keys: up/down pick a row, left/right step
- * it, tab = the next mouse. "arg": the mouse to start on (its serial);
- * colours as the battery widget's. */
+ * the lights means host mode); "leds" (a mouse with LEDs of its own, the
+ * G502's 8): pick one, "paint" gives it a colour -- "same" as the light,
+ * off, a swatch or the accent (the last one). Keys: up/down pick a row,
+ * left/right step it, tab = the next mouse. "arg": the mouse to start on (its
+ * serial); colours as the battery widget's. */
 
 #define CTUI_WM_HIDPPVIEW_MAX 8
-#define CTUI_WM_HIDPPVIEW_MAX_HITS 48
+#define CTUI_WM_HIDPPVIEW_MAX_HITS 64
 
 typedef struct {
   char *serial, *name;
@@ -36,8 +40,9 @@ typedef struct {
   int dpi, dpi_min, dpi_max, rate, lod; /* lod -1: none */
   int rates[8], rate_n;
   int presets[8], preset_n;
-  int lights; /* it has them */
-  int light;  /* -2 the mouse's own, -1 off, else 0xRRGGBB */
+  int lights;          /* it has them */
+  int light;           /* -2 the mouse's own, -1 off, else 0xRRGGBB */
+  int leds[16], led_n; /* each: -2 as the light, -1 off, else 0xRRGGBB */
 } CTUI_WM_HIDPPVIEW_MOUSE;
 
 typedef enum {
@@ -50,6 +55,8 @@ typedef enum {
   CTUI_WM_HIDPPVIEW_RATE,   /* index: into rates */
   CTUI_WM_HIDPPVIEW_LOD,    /* index: 0-2 */
   CTUI_WM_HIDPPVIEW_LIGHT,  /* index: into the light choices */
+  CTUI_WM_HIDPPVIEW_LED,    /* index: which LED */
+  CTUI_WM_HIDPPVIEW_PAINT,  /* index: into the paint choices */
 } CTUI_WM_HIDPPVIEW_WHAT;
 
 typedef struct {
@@ -64,6 +71,8 @@ enum {
   HIDPPVIEW_ROW_RATE,
   HIDPPVIEW_ROW_LOD,
   HIDPPVIEW_ROW_LIGHT,
+  HIDPPVIEW_ROW_LEDS,
+  HIDPPVIEW_ROW_PAINT,
   HIDPPVIEW_ROW_MODE,
   HIDPPVIEW_ROWS
 };
@@ -76,6 +85,7 @@ typedef struct {
   int count;
   int at;     /* the mouse shown */
   int row;    /* the row the keys act on */
+  int led;    /* the LED "paint" colours */
   int accent; /* the look's accent (0xRRGGBB), what "accent" sets */
 
   CTUI_WM_HIDPPVIEW_HIT hits[CTUI_WM_HIDPPVIEW_MAX_HITS];

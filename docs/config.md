@@ -763,7 +763,9 @@ mouse (re)connects or wakes it is put back in host mode and set again.
 with RGB (0x8071) can have its lights taken the same way: off, or one
 colour (the popup offers the look's accent), kept as `"light"` by its
 serial; off while the mouse reports idle, given back with `onboard` or
-`mouse` on the popup's light row. The
+`mouse` on the popup's light row. A mouse whose LEDs can be set one by
+one (0x8081, the G502's 8) keeps those as `"leds"` (one per LED: -2 as
+the light, -1 off, else the colour). The
 profiles in the flash are never written, so the mouse keeps working as
 before on another computer.
 

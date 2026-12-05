@@ -1,7 +1,7 @@
 /* strdup(), strcasecmp() and the epoll/dirent bits are POSIX/Linux, not C11 */
 #define _DEFAULT_SOURCE
 
-#include "hidpp.h"
+#include "hidpp_internal.h"
 
 #include "ctui.h"
 
@@ -21,10 +21,7 @@ enum {
   FEATURE_RATE_V1 = 0x8060,
   FEATURE_ONBOARD = 0x8100,
   FEATURE_WSTATUS = 0x1d4b,
-  FEATURE_RGB = 0x8071,
 };
-
-enum { EFFECT_OFF = 0, EFFECT_STATIC = 1 };
 
 static const int DEFAULT_PRESETS[] = {400, 800, 1600, 3200, 6400};
 
@@ -130,6 +127,15 @@ int ctui_wm_hidpp_load(CTUI_WM_HIDPP *h) {
     w->lod = ctui_json_int(ctui_json_get(o, "lod"), -1);
     w->light =
         ctui_json_int(ctui_json_get(o, "light"), CTUI_WM_HIDPP_LIGHT_PROFILE);
+    const CTUI_JSON *leds = ctui_json_get(o, "leds");
+    for (int k = 0; k < CTUI_WM_HIDPP_MAX_LEDS; k++) {
+      int v = leds && leds->type == CTUI_JSON_ARRAY && k < leds->count
+                  ? ctui_json_int(&leds->items[k], CTUI_WM_HIDPP_LED_SAME)
+                  : CTUI_WM_HIDPP_LED_SAME;
+      w->leds[k] = v >= CTUI_WM_HIDPP_LED_SAME && v <= 0xffffff
+                       ? v
+                       : CTUI_WM_HIDPP_LED_SAME;
+    }
   }
   ctui_json_free(doc);
   return 0;
@@ -143,8 +149,16 @@ int ctui_wm_hidpp_save(const CTUI_WM_HIDPP *h) {
     ctui_buf_add(&s, i ? ",\n  " : "\n  ", i ? 4 : 3);
     ctui_json_quote(&s, w->serial);
     ctui_buf_printf(&s,
-                    ": {\"dpi\": %d, \"rate\": %d, \"lod\": %d, \"light\": %d}",
+                    ": {\"dpi\": %d, \"rate\": %d, \"lod\": %d, \"light\": %d",
                     w->dpi, w->rate, w->lod, w->light);
+    int last = CTUI_WM_HIDPP_MAX_LEDS;
+    while (last > 0 && w->leds[last - 1] == CTUI_WM_HIDPP_LED_SAME) {
+      last--;
+    }
+    for (int k = 0; k < last; k++) { /* only up to the last one set */
+      ctui_buf_printf(&s, "%s%d", k ? ", " : ", \"leds\": [", w->leds[k]);
+    }
+    ctui_buf_add(&s, last ? "]}" : "}", last ? 2 : 1);
   }
   ctui_buf_add(&s, "\n}\n", 3);
   char tmp[600];
@@ -162,9 +176,9 @@ int ctui_wm_hidpp_save(const CTUI_WM_HIDPP *h) {
 
 /* --- requests --- */
 
-static void push(CTUI_WM_HIDPP_DEV *d, CTUI_WM_HIDPP_KIND kind,
-                 unsigned char feature, int func, const unsigned char *params,
-                 int n) {
+void ctui_wm_hidpp_push(CTUI_WM_HIDPP_DEV *d, CTUI_WM_HIDPP_KIND kind,
+                        unsigned char feature, int func,
+                        const unsigned char *params, int n) {
   if (d->queued >= CTUI_WM_HIDPP_MAX_QUEUE) {
     ctui_logf(E_WRN, "[CTUI_WM:MOUSE] - %s: queue full\n", d->serial);
     return;
@@ -181,14 +195,13 @@ static void push(CTUI_WM_HIDPP_DEV *d, CTUI_WM_HIDPP_KIND kind,
   }
 }
 
-static void push_feature(CTUI_WM_HIDPP_DEV *d, CTUI_WM_HIDPP_KIND kind,
-                         int code) {
+void ctui_wm_hidpp_push_feature(CTUI_WM_HIDPP_DEV *d, CTUI_WM_HIDPP_KIND kind,
+                                int code) {
   unsigned char p[2] = {(unsigned char)(code >> 8), (unsigned char)code};
-  push(d, kind, 0, 0, p, 2);
+  ctui_wm_hidpp_push(d, kind, 0, 0, p, 2);
 }
 
-/* the head of the queue written, if it isn't yet */
-static void send_head(CTUI_WM_HIDPP_DEV *d, long now_ms) {
+void ctui_wm_hidpp_send_head(CTUI_WM_HIDPP_DEV *d, long now_ms) {
   if (!d->queued || d->sent_at || d->fd < 0) {
     return;
   }
@@ -214,14 +227,12 @@ static void probe(CTUI_WM_HIDPP_DEV *d, long now_ms) {
   d->retry_at = 0;
   d->dpi_raw_n = 0;
   d->dpi_v1 = d->rate_v1 = 0;
-  d->zone_n = 0;
-  d->sw = d->idle = 0; /* a power cycle gave the lights back */
-  push_feature(d, CTUI_WM_HIDPP_FEAT_DPI, FEATURE_DPI);
-  push_feature(d, CTUI_WM_HIDPP_FEAT_RATE, FEATURE_RATE);
-  push_feature(d, CTUI_WM_HIDPP_FEAT_ONBOARD, FEATURE_ONBOARD);
-  push_feature(d, CTUI_WM_HIDPP_FEAT_RGB, FEATURE_RGB);
-  push_feature(d, CTUI_WM_HIDPP_FEAT_WSTATUS, FEATURE_WSTATUS);
-  send_head(d, now_ms);
+  ctui_wm_hidpp_push_feature(d, CTUI_WM_HIDPP_FEAT_DPI, FEATURE_DPI);
+  ctui_wm_hidpp_push_feature(d, CTUI_WM_HIDPP_FEAT_RATE, FEATURE_RATE);
+  ctui_wm_hidpp_push_feature(d, CTUI_WM_HIDPP_FEAT_ONBOARD, FEATURE_ONBOARD);
+  ctui_wm_hidpp_light_probe(d); /* a power cycle gave the lights back */
+  ctui_wm_hidpp_push_feature(d, CTUI_WM_HIDPP_FEAT_WSTATUS, FEATURE_WSTATUS);
+  ctui_wm_hidpp_send_head(d, now_ms);
 }
 
 CTUI_WM_HIDPP_DEV *ctui_wm_hidpp_add(CTUI_WM_HIDPP *h, int fd, int index,
@@ -235,6 +246,9 @@ CTUI_WM_HIDPP_DEV *ctui_wm_hidpp_add(CTUI_WM_HIDPP *h, int fd, int index,
                            .index = index,
                            .lod = -1,
                            .light = CTUI_WM_HIDPP_LIGHT_PROFILE};
+  for (int i = 0; i < CTUI_WM_HIDPP_MAX_LEDS; i++) {
+    d->leds[i] = CTUI_WM_HIDPP_LED_SAME;
+  }
   snprintf(d->serial, sizeof d->serial, "%s", serial);
   if (strncmp(name, "Logitech ", 9) == 0) {
     name += 9;
@@ -263,13 +277,11 @@ void ctui_wm_hidpp_remove(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d) {
 
 /* --- DPI lists --- */
 
-static int be16(const unsigned char *p) { return p[0] << 8 | p[1]; }
-
 int ctui_wm_hidpp_dpi_ranges(const unsigned char *raw, int n,
                              CTUI_WM_HIDPP_RANGE *out, int cap) {
   int count = 0;
   for (int i = 0; i + 1 < n && count < cap;) {
-    int v = be16(raw + i);
+    int v = ctui_wm_hidpp_be16(raw + i);
     if (v == 0) {
       break;
     }
@@ -278,7 +290,7 @@ int ctui_wm_hidpp_dpi_ranges(const unsigned char *raw, int n,
       if (i + 3 >= n || !count) {
         break;
       }
-      int last = be16(raw + i + 2);
+      int last = ctui_wm_hidpp_be16(raw + i + 2);
       CTUI_WM_HIDPP_RANGE *r = &out[count - 1];
       if (last <= r->to || (v & 0x1fff) == 0) {
         break; /* malformed */
@@ -307,7 +319,7 @@ int ctui_wm_hidpp_dpi_ranges(const unsigned char *raw, int n,
 /* whether the list's bytes so far hold its end (a 0 value) */
 static int dpi_list_done(const unsigned char *raw, int n) {
   for (int i = 0; i + 1 < n;) {
-    int v = be16(raw + i);
+    int v = ctui_wm_hidpp_be16(raw + i);
     if (v == 0) {
       return 1;
     }
@@ -393,22 +405,25 @@ static int bit_ms(int bit) { return bit >= 0 && bit <= 3 ? 8 >> bit : 0; }
 
 static void push_dpi_get(CTUI_WM_HIDPP_DEV *d) {
   unsigned char s = 0;
-  push(d, CTUI_WM_HIDPP_DPI_GET, d->f_dpi, d->dpi_v1 ? 2 : 5, &s, 1);
+  ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_DPI_GET, d->f_dpi, d->dpi_v1 ? 2 : 5, &s,
+                     1);
 }
 
 static void push_rate_get(CTUI_WM_HIDPP_DEV *d) {
-  push(d, CTUI_WM_HIDPP_RATE_GET, d->f_rate, d->rate_v1 ? 1 : 2, NULL, 0);
+  ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_RATE_GET, d->f_rate, d->rate_v1 ? 1 : 2,
+                     NULL, 0);
 }
 
 static void push_rate_set(CTUI_WM_HIDPP_DEV *d, int bit) {
   unsigned char p = (unsigned char)(d->rate_v1 ? bit_ms(bit) : bit);
-  push(d, CTUI_WM_HIDPP_RATE_SET, d->f_rate, d->rate_v1 ? 2 : 3, &p, 1);
+  ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_RATE_SET, d->f_rate, d->rate_v1 ? 2 : 3,
+                     &p, 1);
 }
 
 static void send_dpi(CTUI_WM_HIDPP_DEV *d, int dpi, int lod) {
   if (d->dpi_v1) {
     unsigned char p[3] = {0, (unsigned char)(dpi >> 8), (unsigned char)dpi};
-    push(d, CTUI_WM_HIDPP_DPI_SET, d->f_dpi, 3, p, 3);
+    ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_DPI_SET, d->f_dpi, 3, p, 3);
     d->dpi = d->dpi_y = dpi;
     return;
   }
@@ -418,72 +433,11 @@ static void send_dpi(CTUI_WM_HIDPP_DEV *d, int dpi, int lod) {
                         d->has_y ? (unsigned char)(dpi >> 8) : 0,
                         d->has_y ? (unsigned char)dpi : 0,
                         d->has_lod && lod >= 0 ? (unsigned char)lod : 0};
-  push(d, CTUI_WM_HIDPP_DPI_SET, d->f_dpi, 6, p, 6);
+  ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_DPI_SET, d->f_dpi, 6, p, 6);
   d->dpi = d->dpi_y = dpi;
   if (d->has_lod && lod >= 0) {
     d->lod = lod;
   }
-}
-
-/* --- the lights --- */
-
-/* software control: flags 4 = tell us when idle, 2 = when used again;
- * give = hand them back */
-static void push_sw(CTUI_WM_HIDPP_DEV *d, int give, int flags) {
-  unsigned char p[3] = {1, give ? 0 : 3, give ? 0 : (unsigned char)flags};
-  push(d, CTUI_WM_HIDPP_RGB_SW, d->f_rgb, 5, p, 3);
-}
-
-/* every zone static in rgb, or off (rgb < 0) */
-static void push_light(CTUI_WM_HIDPP_DEV *d, int rgb) {
-  for (int z = 0; z < d->zone_n; z++) {
-    int e = rgb < 0 ? d->zone_off[z] : d->zone_static[z];
-    unsigned char p[13] = {(unsigned char)z, 0};
-    if (e < 0 && rgb < 0 && d->zone_static[z] >= 0) {
-      e = d->zone_static[z]; /* no "disabled" effect: static black */
-    }
-    if (e < 0) {
-      continue;
-    }
-    p[1] = (unsigned char)e;
-    if (rgb >= 0) {
-      p[2] = (unsigned char)(rgb >> 16);
-      p[3] = (unsigned char)(rgb >> 8);
-      p[4] = (unsigned char)rgb;
-    }
-    p[12] = 1;
-    push(d, CTUI_WM_HIDPP_RGB_SET, d->f_rgb, 1, p, 13);
-  }
-}
-
-/* the lights as wanted: taken and lit (or off), or given back */
-static void set_light(CTUI_WM_HIDPP_DEV *d, int light) {
-  if (!d->f_rgb || !d->zone_n) {
-    return;
-  }
-  d->light = light;
-  d->idle = 0;
-  if (light == CTUI_WM_HIDPP_LIGHT_PROFILE) {
-    if (d->sw) {
-      push_sw(d, 1, 0);
-      d->sw = 0;
-    }
-    return;
-  }
-  push_sw(d, 0, 4);
-  d->sw = 1;
-  push_light(d, light);
-}
-
-/* the mouse's user-activity event: lights off while it's idle */
-static void activity(CTUI_WM_HIDPP_DEV *d, int active, long now_ms) {
-  if (!d->sw || d->light == CTUI_WM_HIDPP_LIGHT_OFF || active == !d->idle) {
-    return; /* not ours, off anyway, or the burst's repeats */
-  }
-  d->idle = !active;
-  push_sw(d, 0, active ? 4 : 2);
-  push_light(d, active ? d->light : CTUI_WM_HIDPP_LIGHT_OFF);
-  send_head(d, now_ms);
 }
 
 /* host mode, then the wants: queued (and the store updated at once) */
@@ -494,7 +448,7 @@ static void apply(CTUI_WM_HIDPP_DEV *d, const CTUI_WM_HIDPP_WANT *w,
   }
   if (d->f_onboard && d->onboard) {
     unsigned char host = 2;
-    push(d, CTUI_WM_HIDPP_MODE_SET, d->f_onboard, 1, &host, 1);
+    ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_MODE_SET, d->f_onboard, 1, &host, 1);
     d->onboard = 0;
   }
   if (w->dpi > 0 || w->lod >= 0) {
@@ -506,11 +460,10 @@ static void apply(CTUI_WM_HIDPP_DEV *d, const CTUI_WM_HIDPP_WANT *w,
     push_rate_set(d, bit);
     d->rate = w->rate;
   }
-  if (w->light != d->light ||
-      (w->light != CTUI_WM_HIDPP_LIGHT_PROFILE && !d->sw)) {
-    set_light(d, w->light);
+  if (ctui_wm_hidpp_light_differs(d, w)) {
+    ctui_wm_hidpp_light_set(d, w->light, w->leds);
   }
-  send_head(d, now_ms);
+  ctui_wm_hidpp_send_head(d, now_ms);
 }
 
 /* --- replies --- */
@@ -531,24 +484,28 @@ static void offline(CTUI_WM_HIDPP_DEV *d, long now_ms, const char *why) {
 static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
                   const CTUI_WM_HIDPP_REQ *q, const unsigned char *p) {
   (void)h;
+  if (ctui_wm_hidpp_light_reply(d, q, p)) {
+    return;
+  }
   switch (q->kind) {
   case CTUI_WM_HIDPP_FEAT_DPI:
     d->f_dpi = p[0];
     if (!d->f_dpi) {
-      push_feature(d, CTUI_WM_HIDPP_FEAT_DPI_V1, FEATURE_DPI_V1);
+      ctui_wm_hidpp_push_feature(d, CTUI_WM_HIDPP_FEAT_DPI_V1, FEATURE_DPI_V1);
     } else {
       unsigned char s[3] = {0, 0, 0};
-      push(d, CTUI_WM_HIDPP_DPI_CAPS, d->f_dpi, 1, s, 1);
-      push(d, CTUI_WM_HIDPP_DPI_LIST, d->f_dpi, 2, s, 3);
-      push(d, CTUI_WM_HIDPP_DPI_GET, d->f_dpi, 5, s, 1);
+      ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_DPI_CAPS, d->f_dpi, 1, s, 1);
+      ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_DPI_LIST, d->f_dpi, 2, s, 3);
+      ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_DPI_GET, d->f_dpi, 5, s, 1);
     }
     break;
   case CTUI_WM_HIDPP_FEAT_RATE:
     d->f_rate = p[0];
     if (!d->f_rate) {
-      push_feature(d, CTUI_WM_HIDPP_FEAT_RATE_V1, FEATURE_RATE_V1);
+      ctui_wm_hidpp_push_feature(d, CTUI_WM_HIDPP_FEAT_RATE_V1,
+                                 FEATURE_RATE_V1);
     } else {
-      push(d, CTUI_WM_HIDPP_RATE_LIST, d->f_rate, 1, NULL, 0);
+      ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_RATE_LIST, d->f_rate, 1, NULL, 0);
       push_rate_get(d);
     }
     break;
@@ -558,7 +515,7 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
     if (d->f_dpi) {
       unsigned char s = 0;
       d->has_y = d->has_lod = 0;
-      push(d, CTUI_WM_HIDPP_DPI_LIST, d->f_dpi, 1, &s, 1);
+      ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_DPI_LIST, d->f_dpi, 1, &s, 1);
       push_dpi_get(d);
     }
     break;
@@ -566,51 +523,19 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
     d->f_rate = p[0];
     d->rate_v1 = d->f_rate != 0;
     if (d->f_rate) {
-      push(d, CTUI_WM_HIDPP_RATE_LIST, d->f_rate, 0, NULL, 0);
+      ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_RATE_LIST, d->f_rate, 0, NULL, 0);
       push_rate_get(d);
     }
     break;
   case CTUI_WM_HIDPP_FEAT_ONBOARD:
     d->f_onboard = p[0];
     if (d->f_onboard) {
-      push(d, CTUI_WM_HIDPP_MODE_GET, d->f_onboard, 2, NULL, 0);
+      ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_MODE_GET, d->f_onboard, 2, NULL, 0);
     }
     break;
   case CTUI_WM_HIDPP_FEAT_WSTATUS:
     d->f_wstatus = p[0];
     break;
-  case CTUI_WM_HIDPP_FEAT_RGB:
-    d->f_rgb = p[0];
-    if (d->f_rgb) {
-      unsigned char s[3] = {0xff, 0xff, 0};
-      push(d, CTUI_WM_HIDPP_RGB_INFO, d->f_rgb, 0, s, 3);
-    }
-    break;
-  case CTUI_WM_HIDPP_RGB_INFO:
-    d->zone_n = p[2] < CTUI_WM_HIDPP_MAX_ZONES ? p[2] : CTUI_WM_HIDPP_MAX_ZONES;
-    for (int z = 0; z < d->zone_n; z++) {
-      unsigned char s[3] = {(unsigned char)z, 0xff, 0};
-      d->zone_static[z] = d->zone_off[z] = -1;
-      push(d, CTUI_WM_HIDPP_RGB_ZONE, d->f_rgb, 0, s, 3);
-    }
-    break;
-  case CTUI_WM_HIDPP_RGB_ZONE: {
-    int z = q->msg[4];
-    for (int e = 0; z < d->zone_n && e < p[4] && e < 16; e++) {
-      unsigned char s[3] = {(unsigned char)z, (unsigned char)e, 0};
-      push(d, CTUI_WM_HIDPP_RGB_EFFECT, d->f_rgb, 0, s, 3);
-    }
-    break;
-  }
-  case CTUI_WM_HIDPP_RGB_EFFECT: {
-    int z = q->msg[4], e = q->msg[5], id = be16(p + 2);
-    if (z < d->zone_n && id == EFFECT_STATIC && d->zone_static[z] < 0) {
-      d->zone_static[z] = e;
-    } else if (z < d->zone_n && id == EFFECT_OFF && d->zone_off[z] < 0) {
-      d->zone_off[z] = e;
-    }
-    break;
-  }
   case CTUI_WM_HIDPP_DPI_CAPS:
     d->has_y = p[2] & 1;
     d->has_lod = (p[2] & 2) != 0;
@@ -634,7 +559,7 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
       int kept = d->queued - 1;
       memcpy(keep, d->queue + 1, sizeof *keep * (size_t)kept);
       d->queued = 1; /* the head, popped by the caller */
-      push(d, CTUI_WM_HIDPP_DPI_LIST, d->f_dpi, 2, s, 3);
+      ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_DPI_LIST, d->f_dpi, 2, s, 3);
       memcpy(d->queue + 2, keep, sizeof *keep * (size_t)kept);
       d->queued += kept;
     } else {
@@ -645,14 +570,14 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
   }
   case CTUI_WM_HIDPP_DPI_GET: {
     if (d->dpi_v1) {
-      int v = be16(p + 1); /* 0: the default's in use */
-      d->dpi = d->dpi_y = v ? v : be16(p + 3);
+      int v = ctui_wm_hidpp_be16(p + 1); /* 0: the default's in use */
+      d->dpi = d->dpi_y = v ? v : ctui_wm_hidpp_be16(p + 3);
       d->lod = -1;
       break;
     }
-    int x = be16(p + 1), y = be16(p + 5);
-    d->dpi = x ? x : be16(p + 3);
-    d->dpi_y = y ? y : be16(p + 7);
+    int x = ctui_wm_hidpp_be16(p + 1), y = ctui_wm_hidpp_be16(p + 5);
+    d->dpi = x ? x : ctui_wm_hidpp_be16(p + 3);
+    d->dpi_y = y ? y : ctui_wm_hidpp_be16(p + 7);
     d->lod = d->has_lod ? p[9] : -1;
     break;
   }
@@ -667,7 +592,8 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
       }
       break;
     }
-    d->rates = (unsigned)be16(p) & ((1u << CTUI_WM_HIDPP_RATES) - 1);
+    d->rates =
+        (unsigned)ctui_wm_hidpp_be16(p) & ((1u << CTUI_WM_HIDPP_RATES) - 1);
     break;
   case CTUI_WM_HIDPP_RATE_GET:
     if (d->rate_v1) {
@@ -680,17 +606,18 @@ static void reply(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
   case CTUI_WM_HIDPP_MODE_GET:
     d->onboard = p[0] == 1;
     if (d->onboard) {
-      push(d, CTUI_WM_HIDPP_PROFILE_GET, d->f_onboard, 4, NULL, 0);
+      ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_PROFILE_GET, d->f_onboard, 4, NULL,
+                         0);
     }
     break;
   case CTUI_WM_HIDPP_PROFILE_GET:
-    d->profile = be16(p);
+    d->profile = ctui_wm_hidpp_be16(p);
     break;
   case CTUI_WM_HIDPP_DPI_SET:
   case CTUI_WM_HIDPP_RATE_SET:
   case CTUI_WM_HIDPP_MODE_SET:
-  case CTUI_WM_HIDPP_RGB_SW:
-  case CTUI_WM_HIDPP_RGB_SET:
+    break;
+  default: /* the lights': taken above */
     break;
   }
 }
@@ -730,7 +657,7 @@ int ctui_wm_hidpp_input(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d,
                 d->serial);
       probe(d, now_ms);
     } else if (d->f_rgb && r[2] == d->f_rgb && r[3] >> 4 == 1) {
-      activity(d, r[4] != 0, now_ms);
+      ctui_wm_hidpp_light_activity(d, r[4] != 0, now_ms);
     }
     return 0;
   }
@@ -756,7 +683,7 @@ next:
     }
     apply(d, ctui_wm_hidpp_want(h, d->serial), now_ms);
   }
-  send_head(d, now_ms);
+  ctui_wm_hidpp_send_head(d, now_ms);
   return !d->probing;
 }
 
@@ -804,8 +731,13 @@ void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_BUF *out, int *n) {
       ctui_buf_printf(out, "%s%d", p ? "," : "",
                       ctui_wm_hidpp_dpi_snap(d, h->presets[p]));
     }
-    ctui_buf_printf(out, "],\"lights\":%s,\"light\":%d}}",
+    ctui_buf_printf(out, "],\"lights\":%s,\"light\":%d",
                     d->f_rgb && d->zone_n ? "true" : "false", d->light);
+    for (int k = 0; d->f_rgb && d->zone_n && k < d->led_n; k++) {
+      ctui_buf_printf(out, "%s%d", k ? "," : ",\"leds\":[", d->leds[k]);
+    }
+    ctui_buf_add(out, d->f_rgb && d->zone_n && d->led_n ? "]}}" : "}}",
+                 d->f_rgb && d->zone_n && d->led_n ? 3 : 2);
   }
 }
 
@@ -823,6 +755,7 @@ static CTUI_WM_HIDPP_WANT *want_for(CTUI_WM_HIDPP *h,
   CTUI_WM_HIDPP_WANT *w = &h->wants[h->want_n++];
   *w = (CTUI_WM_HIDPP_WANT){
       .dpi = d->dpi, .rate = d->rate, .lod = d->lod, .light = d->light};
+  memcpy(w->leds, d->leds, sizeof w->leds);
   snprintf(w->serial, sizeof w->serial, "%s", d->serial);
   return w;
 }
@@ -847,19 +780,15 @@ int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_JSON *msg, long now_ms) {
     }
     /* back to the profile: its values come back with it, read them */
     unsigned char mode = 1;
-    if (d->sw) {
-      push_sw(d, 1, 0); /* the profile's lights with it */
-      d->sw = d->idle = 0;
-    }
-    d->light = CTUI_WM_HIDPP_LIGHT_PROFILE;
-    push(d, CTUI_WM_HIDPP_MODE_SET, d->f_onboard, 1, &mode, 1);
-    push(d, CTUI_WM_HIDPP_PROFILE_GET, d->f_onboard, 4, NULL, 0);
+    ctui_wm_hidpp_light_give(d);
+    ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_MODE_SET, d->f_onboard, 1, &mode, 1);
+    ctui_wm_hidpp_push(d, CTUI_WM_HIDPP_PROFILE_GET, d->f_onboard, 4, NULL, 0);
     push_dpi_get(d);
     if (d->f_rate) {
       push_rate_get(d);
     }
     d->onboard = 1;
-    send_head(d, now_ms);
+    ctui_wm_hidpp_send_head(d, now_ms);
     return 1;
   }
   if (strcmp(action, "set") != 0 && strcmp(action, "host") != 0) {
@@ -891,6 +820,24 @@ int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_JSON *msg, long now_ms) {
     w->light = light >= CTUI_WM_HIDPP_LIGHT_PROFILE && light <= 0xffffff
                    ? light
                    : w->light;
+  }
+  if ((v = ctui_json_get(msg, "leds")) && v->type == CTUI_JSON_ARRAY &&
+      d->f_rgb && d->zone_n) {
+    for (int k = 0; k < d->led_n; k++) {
+      int c = k < v->count ? ctui_json_int(&v->items[k], CTUI_WM_HIDPP_LED_SAME)
+                           : CTUI_WM_HIDPP_LED_SAME;
+      w->leds[k] =
+          c >= CTUI_WM_HIDPP_LED_SAME && c <= 0xffffff ? c : w->leds[k];
+    }
+  }
+  if ((v = ctui_json_get(msg, "led")) && v->type == CTUI_JSON_ARRAY &&
+      v->count == 2 && d->f_rgb && d->zone_n) {
+    int k = ctui_json_int(&v->items[0], -1);
+    int c = ctui_json_int(&v->items[1], CTUI_WM_HIDPP_LED_SAME - 1);
+    if (k >= 0 && k < d->led_n && c >= CTUI_WM_HIDPP_LED_SAME &&
+        c <= 0xffffff) {
+      w->leds[k] = c;
+    }
   }
   ctui_wm_hidpp_save(h);
   if (!d->online) {

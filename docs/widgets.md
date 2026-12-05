@@ -514,6 +514,8 @@ dpi   ‹  1600 ›   400  800  1600  3200  6400
 rate  125  250  500  1k  2k  4k  8k  Hz
 lift  low  medium  high
 light mouse  off  accent
+leds  ██ ██ ▣▣ ██ ██ ██ ·· ██
+paint same off  ██ ██ ██ ██ ██ ██ ██ ██ ██ ██
 ```
 
 The mode lit is the one the mouse is in: `onboard 1` = its profile 1 in
@@ -525,14 +527,21 @@ lighting), `off` turns them off, `accent` lights them in the look's
 accent colour, a colour set some other way is shown as `#rrggbb`. Taking
 the lights takes host mode too, and the mouse's own idle dimming with
 it: the service turns them off when the mouse reports it's idle and back
-on when it's used. While the mouse sleeps the popup says
+on when it's used. `leds` (on mice whose LEDs can be set one by one,
+the G502 X PLUS's 8 over 0x8081) shows each LED as it's lit (`··` when
+it isn't); a click picks one (`▣▣`), and `paint` gives it a colour:
+`same` follows the light, `off`, one of nine swatches, or the look's
+accent (the last swatch). An LED set this way keeps the lights the
+service's even with `light` on `mouse`; the LEDs left on `same` are dark
+then. While the mouse sleeps the popup says
 `asleep` and sets nothing; the service keeps trying every 10 s, and a
 change made meanwhile is set when it wakes.
 
 Mouse: `‹ ›` (or the wheel on the number or the presets) step the DPI:
 by 50 below 1000, 100 up to 5000, then 500; a preset, a rate or a
-distance or a light sets it; `host`/`onboard` switch. Keys: up/down pick a row,
-left/right step it, space/enter on the mode row switch it, tab = the
+distance or a light sets it, an LED is picked and painted;
+`host`/`onboard` switch. Keys: up/down pick a row,
+left/right step it (on `leds`: pick the next LED), space/enter on the mode row switch it, tab = the
 next mouse, Esc closes the popup.
 
 | key | type | default | meaning |

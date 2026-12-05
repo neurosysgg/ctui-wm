@@ -50,7 +50,9 @@ pwr-Solaar/Solaar), next to the PRO X 2's (`PRO X 2 40A9.text`):
 There is no `0x1B04` (reprogrammable controls): no Solaar-style divert
 per button on this mouse. Buttons would mean writing onboard profiles
 (`0x8100`'s flash sectors; libratbag's hidpp20 driver has the format) or
-button spy in host mode -- both out.
+button spy in host mode -- both out at first; **the user's call in
+session 357: buttons after all, by writing the onboard profile** (m4
+below; it brings the DPI buttons back too), and the LEDs one by one (m3).
 
 ### What the plugin does with it today
 
@@ -96,6 +98,11 @@ host mode?** G HUB handles them itself through button spy in host mode;
 if they go dead, setting DPI from the popup changes how the mouse
 behaves, and the popup should say so (or offer "onboard" more plainly).
 
+**Checked on the real mouse (session 357, 2026-12-05):** found behind its
+receiver (C547) with no change, DPI set from the popup works. The DPI
+buttons go dead in host mode, as feared; the user's call: fine as it is
+("set it and forget it"), so no hint in the popup.
+
 ## m2: RGB (`0x8071`, `0x8081`)
 
 **Built in session 356** (zones only; `0x8081` per LED not used),
@@ -130,6 +137,11 @@ the profile's lighting back or not (Solaar always returns to onboard
 when it releases -- if the LEDs stay dark, do the same); the idle
 events' timing (the firmware's default idle timeout, fn 7, untouched).
 
+**Checked on the real mouse (session 357):** a colour shows; `mouse`
+brings the profile's lighting back (no need to return to onboard as
+Solaar does); the lights go off after ~1 min idle and come back when the
+mouse moves.
+
 Moderate. The pieces:
 
 - **Software control**: `0x8071` has a function that takes the LEDs from
@@ -152,6 +164,41 @@ follows a look change), a battery-low colour, off when the screen
 locks, off by default on battery-saving grounds (130 h with RGB off per
 Logitech, much less with it on), ctui-mus's visualizer on the 8 LEDs.
 The popup gets a lighting row (off / accent / a colour / an effect).
+
+## m3: the LEDs one by one (`0x8081`), session 357
+
+Read on the real mouse first (a read-only peek with its own software id,
+the service ignoring it): `0x8071` at index 9, `0x8081` at 10, `0x8100`
+at 12; the key bitmap's three pages (fn 0 `[0, page]` -> `[0, page, 14
+bytes]`) give keys **1-8** (page 0 `ff 01`: bit 0 is key 0, skipped).
+From Solaar's `settings_templates.py`: fn 1 `[key, r, g, b] x 4`, fn 5 a
+range, fn 6 one colour to up to 13 keys, fn 7 `[0]` shows the frame;
+only over a static zone effect, and with software control taken.
+
+Built: the lights moved out of hidpp.c into `plugins/hidpp/hidpp_light.c`
+(`hidpp_internal.h` the shared part); the probe reads the bitmap; a
+`"leds"` want per serial (one per LED: -2 as the light, -1 off, a
+colour). Any LED set keeps the lights ours even with the light on
+`mouse`: the zone static in the light's colour (black when the light is
+off or the mouse's own) and every LED sent each frame (2 messages of 4 +
+the frame); idle turns the zone off, waking sends the frame again. The
+popup: `leds` (pick one, `··` when dark) and `paint` (same, off, wiz's 9
+swatches, the accent). ctui-settings has no per-LED row yet. Tests:
+hidpp_test's fake answers 0x8081 as the real one did (99 assertions).
+
+## m4: buttons through the onboard profile (planned, the user's call)
+
+The mouse has no `0x1B04`, so a mapping is written into the profile in
+the mouse's flash (`0x8100`; libratbag's hidpp20 driver has the format:
+the profile's sectors, the button bindings -- a button, a key / chord, a
+media key, DPI up / down / cycle / shift, a profile switch -- its DPI
+list, report rate and per-zone lighting, a CRC per sector). It then works
+with nothing running, and the mouse can go back to onboard mode, which
+brings the DPI buttons back. The steps: a read-only dump of the sectors
+first (and kept, to restore), the format checked against it, then writes
+-- each one confirmed by the user (the firmware falls back to its ROM
+profile on a bad CRC). The per-LED colours stay software-only: a profile
+holds per-zone effects, not 8 colours.
 
 ## The hi-res wheel: what it is
 
@@ -348,8 +395,10 @@ can get it at all:
 
 | step | what | where | size |
 |---|---|---|---|
-| m1 | `0x2201` + `0x8060` | plugins/hidpp | built (356); the real mouse left |
-| m2 | RGB: software control, a colour, idle off, the popup row | plugins/hidpp, ctui-settings | built (356); the real mouse left |
+| m1 | `0x2201` + `0x8060` | plugins/hidpp | built (356), confirmed live (357) |
+| m2 | RGB: software control, a colour, idle off, the popup row | plugins/hidpp, ctui-settings | built (356), confirmed live (357) |
+| m3 | the LEDs one by one (`0x8081`), the popup's leds/paint rows | plugins/hidpp | built, confirmed live (357) |
+| m4 | buttons (and DPI, rate, lights) written into the onboard profile | plugins/hidpp | next; ~1 session |
 | s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | built (356, ctui 48ec7c5) |
 | s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | built (357) |
 | s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | 1-2 sessions, measured |

@@ -6,7 +6,7 @@
 /* strdup(), mkdtemp() are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
-#include "hidpp.h"
+#include "hidpp_internal.h"
 #include "hidppview.h"
 #include "widgets/batview.h"
 
@@ -28,7 +28,7 @@ static CTUI_JSON *parse(const char *text) {
 
 enum { F_WSTATUS = 4, F_DPI = 9, F_RATE = 12, F_ONBOARD = 13 };
 /* the G502 X PLUS's (Solaar's dump): the older 0x2201 / 0x8060 */
-enum { G_DPI = 7, G_RGB = 9, G_ONBOARD = 11, G_RATE = 13 };
+enum { G_DPI = 7, G_RGB = 9, G_PERKEY = 10, G_ONBOARD = 11, G_RATE = 13 };
 /* its one zone's effects: cycle, static, disabled, breathe */
 static const int G_EFFECTS[] = {0x03, 0x01, 0x00, 0x0a};
 
@@ -53,6 +53,9 @@ typedef struct {
   int sw_mode, sw_flags; /* 0x8071's software control */
   int effect, color;     /* the zone's effect (index) and colour */
   int rgb_sets;          /* effects set */
+  int led[256];          /* 0x8081: each key's colour as set */
+  int shown[9];          /* keys 1-8 as the last frame showed them */
+  int frames;
 } FAKE;
 
 static int fake_v1(FAKE *f, const unsigned char *q, unsigned char *p) {
@@ -63,6 +66,7 @@ static int fake_v1(FAKE *f, const unsigned char *q, unsigned char *p) {
     p[0] = code == 0x2201   ? G_DPI
            : code == 0x8060 ? G_RATE
            : code == 0x8071 ? G_RGB
+           : code == 0x8081 ? G_PERKEY
            : code == 0x8100 ? G_ONBOARD
            : code == 0x1d4b ? F_WSTATUS
                             : 0;
@@ -113,6 +117,22 @@ static int fake_v1(FAKE *f, const unsigned char *q, unsigned char *p) {
   } else if (q[2] == G_RGB && func == 5) {
     f->sw_mode = a[1];
     f->sw_flags = a[2];
+  } else if (q[2] == G_PERKEY && func == 0) {
+    p[0] = 0; /* the real one's pages: keys 1-8 (and bit 0, key 0) */
+    p[1] = a[1];
+    if (a[1] == 0) {
+      p[2] = 0xff;
+      p[3] = 0x01;
+    }
+  } else if (q[2] == G_PERKEY && func == 1) {
+    for (int i = 0; i < 4 && a[i * 4]; i++) {
+      f->led[a[i * 4]] = a[i * 4 + 1] << 16 | a[i * 4 + 2] << 8 | a[i * 4 + 3];
+    }
+  } else if (q[2] == G_PERKEY && func == 7) {
+    for (int k = 1; k <= 8; k++) {
+      f->shown[k] = f->led[k];
+    }
+    f->frames++;
   } else {
     return 0;
   }
@@ -649,6 +669,81 @@ static void test_v1(void) {
                        d->light == CTUI_WM_HIDPP_LIGHT_PROFILE,
                    "lights: onboard gives them back with the rest");
 
+  /* the LEDs one by one (0x8081): keys 1-8 */
+  CTUI_TEST_ASSERT(d->f_perkey == G_PERKEY && d->led_n == 8 &&
+                       d->led_id[0] == 1 && d->led_id[7] == 8,
+                   "leds: eight, keys 1-8 (key 0's bit skipped)");
+  b = (CTUI_BUF){0};
+  n = 0;
+  ctui_wm_hidpp_extras(&h, &b, &n);
+  CTUI_TEST_ASSERT(strstr(b.s, "\"leds\":[-2,-2,-2,-2,-2,-2,-2,-2]}}"),
+                   "leds: in the extras, all as the light (%s)", b.s);
+  free(b.s);
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"light\":8411336,\"led\":[2,16711680]}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.sw_mode == 3 && f.effect == 1 && f.color == 0x8058c8 &&
+                       f.frames == 1 && f.shown[3] == 0xff0000 &&
+                       f.shown[1] == 0x8058c8 && f.shown[8] == 0x8058c8,
+                   "leds: the third red, the rest the light's, one frame "
+                   "(%d %06x %06x)",
+                   f.frames, (unsigned)f.shown[3], (unsigned)f.shown[1]);
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"light\":-1}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.effect == 1 && f.color == 0 && f.shown[3] == 0xff0000 &&
+                       f.shown[1] == 0 && f.frames == 2,
+                   "leds: the light off -- the zone static black under them, "
+                   "the red one stays");
+  int frames = f.frames;
+  (void)!write(sp[1], idle, sizeof idle);
+  ctui_wm_hidpp_read(&h, d, now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(d->idle && f.effect == 2 && f.frames == frames,
+                   "leds: idle -> all off (an LED of its own counts as lit)");
+  (void)!write(sp[1], active, sizeof active);
+  ctui_wm_hidpp_read(&h, d, now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(!d->idle && f.effect == 1 && f.frames == frames + 1 &&
+                       f.shown[3] == 0xff0000,
+                   "leds: used again -> the frame again");
+  CTUI_WM_HIDPP h4;
+  s = parse(cfg);
+  ctui_wm_hidpp_init(&h4, s, err, sizeof err);
+  ctui_json_free(s);
+  const CTUI_WM_HIDPP_WANT *w4 =
+      ctui_wm_hidpp_load(&h4) == 0 ? ctui_wm_hidpp_want(&h4, "C6884511") : NULL;
+  CTUI_TEST_ASSERT(w4 && w4->leds[2] == 0xff0000 &&
+                       w4->leds[0] == CTUI_WM_HIDPP_LED_SAME &&
+                       w4->leds[15] == CTUI_WM_HIDPP_LED_SAME,
+                   "leds: kept in the state file");
+  ctui_wm_hidpp_free(&h4);
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"light\":-2}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(d->sw && f.sw_mode == 3 && f.shown[3] == 0xff0000,
+                   "leds: the mouse's own light with an LED set: still ours");
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"leds\":[-2,-2,-2]}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(!d->sw && f.sw_mode == 0,
+                   "leds: none set and the mouse's own: given back");
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"C6884511\","
+              "\"action\":\"set\",\"led\":[9,255]}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(!d->sw && !ctui_wm_hidpp_leds_set(d->leds, d->led_n),
+                   "leds: an LED past the eighth ignored");
+
   ctui_wm_hidpp_free(&h);
   close(sp[1]);
   char path[700];
@@ -831,6 +926,56 @@ static void test_view(void) {
           ctui_wm_hidppview_key(&v, CTUI_KEY_LEFT, 0, cmd, sizeof cmd) &&
           strstr(cmd, "\"light\":-1"),
       "keys: the light row, left from a colour = off");
+
+  /* a mouse with LEDs of its own (the G502's 8): leds and paint, in the
+   * popup's 46 columns */
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+  rows = 8;
+  cols = 46;
+  screen = ctui_screen_create(rows, cols);
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  v.mice[0].led_n = 8;
+  for (int i = 0; i < 8; i++) {
+    v.mice[0].leds[i] = -2;
+  }
+  v.mice[0].leds[2] = 0xff0000;
+  v.mice[0].leds[5] = -1;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 6, "leds") &&
+                       ctui_test_row_contains(screen, 7, "paint same off") &&
+                       ctui_test_cell(screen, 6, 6) == 0x25a3 &&
+                       ctui_test_cell(screen, 6, 12) == 0x2588 &&
+                       ctui_test_cell(screen, 6, 21) == 0xb7 &&
+                       ctui_test_cell(screen, 7, 43) == 0x2588,
+                   "view: the LEDs (the picked one ▣, an off one ··) and the "
+                   "paint row, the accent's swatch last, in 46 columns");
+  CTUI_TEST_ASSERT(!ctui_wm_hidppview_mouse(&v, 6, 12, 0, cmd, sizeof cmd) &&
+                       v.led == 2 && v.row == HIDPPVIEW_ROW_LEDS,
+                   "view: a click on an LED picks it");
+  c = find_col(screen, 7, "off");
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_mouse(&v, 7, c, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"led\":[2,-1]"),
+                   "view: off paints the picked LED off");
+  CTUI_TEST_ASSERT(!ctui_wm_hidppview_mouse(&v, 7, 16, 0, cmd, sizeof cmd),
+                   "view: red on the red one: nothing");
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_mouse(&v, 7, 19, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"led\":[2,16739840]"),
+                   "view: a swatch paints it");
+  v.row = HIDPPVIEW_ROW_PAINT;
+  CTUI_TEST_ASSERT(
+      ctui_wm_hidppview_key(&v, CTUI_KEY_LEFT, 0, cmd, sizeof cmd) &&
+          strstr(cmd, "\"led\":[2,-1]"),
+      "keys: paint, left from red = off");
+  ctui_wm_hidppview_key(&v, CTUI_KEY_UP, 0, cmd, sizeof cmd);
+  ctui_wm_hidppview_key(&v, CTUI_KEY_RIGHT, 0, cmd, sizeof cmd);
+  CTUI_TEST_ASSERT(v.row == HIDPPVIEW_ROW_LEDS && v.led == 3,
+                   "keys: up to the LEDs, right picks the next");
+  v.mice[0].led_n = 0;
+  v.row = HIDPPVIEW_ROW_LIGHT;
+  ctui_wm_hidppview_key(&v, CTUI_KEY_DOWN, 0, cmd, sizeof cmd);
+  CTUI_TEST_ASSERT(v.row == HIDPPVIEW_ROW_MODE,
+                   "keys: no LEDs, their rows skipped");
   v.mice[0].online = 0;
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "asleep") &&

@@ -1914,9 +1914,8 @@ Estimate: a session each.
 
 ## Session log
 
-Session 357 (2026-12-05): **s2, line by line** (notes/mouse.md). The
-G502's receiver (C547) not plugged in yet, so m1/m2's live checks still
-wait. ctui: `ctui_scroll_lines(&acc, m, per_click)` (a terminal's click
+Session 357 (2026-12-05): **s2, line by line; the G502 live** (notes/mouse.md). The
+G502 not plugged in yet at first. ctui: `ctui_scroll_lines(&acc, m, per_click)` (a terminal's click
 per_click steps, a fine scroll its share, the rest kept); the table and
 textview a row per 40, form and tabs a step per click, each a
 `scroll_acc`; the popmenu ignores fine scroll as it does the wheel.
@@ -1926,7 +1925,24 @@ click's worth (not per line as planned: vim's speed kept; several at
 once into a bigger buffer). ctui 1718 assertions; here term_test +2
 (30 + 30 up: a line back; three eighths nothing, two clicks' worth two
 wheel downs); `make check` against the checkout clean (6721 each),
-compat_mus clean (60 suites, screens identical).
+compat_mus clean (60 suites, screens identical). Committed (ctui
+4fa7313, ctui-wm 8844a7e7), installed, reloaded (the supervisor re-exec'd
+onto it; an old log's "check failed" lines were from earlier reloads).
+Then the G502 X PLUS plugged in: m1 and m2 confirmed live -- found with no
+change, DPI and the colour set from the popup, `mouse` brings the
+profile's lighting back, the lights off after ~1 min idle and back on
+movement. Its DPI buttons go dead in host mode; the user's call: fine,
+no hint in the popup. Then the user's new wants: the LEDs one by one and
+the buttons (both out in 356; now in, buttons through the onboard
+profile, order m3, m4, s3). m3 built: a read-only peek at the real mouse
+(0x8081 at index 10, keys 1-8), Solaar's per-key protocol, the lights
+moved into plugins/hidpp/hidpp_light.c, a "leds" want per serial, the
+popup's leds / paint rows (popup 9 lines); hidpp_test 99, confirmed live by the user, `make check`
+clean (6739 each), the devices fuzzer 150 s (only fuzz.py's empty
+non-reproducing crash file again), the replay clean; installed and
+reloaded. ctui-host / ctui-term still run the old build until
+their next restart (the user's moment), so the main zone's line-by-line
+scrolling waits for that.
 
 Session 356 (2026-12-04): **the G502 X PLUS researched; smooth
 scrolling studied** (notes/mouse.md). The new mouse's features from
