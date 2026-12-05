@@ -21,7 +21,10 @@ struct CTUI_WM_TERM_VT {
   GhosttyMouseEvent mev;
   CTUI_WM_TERM_VT_HOOKS hooks;
   int rows, cols, cw, ch;
-  int mouse_held;         /* a button down: motion is a drag */
+  int mouse_held; /* a button down: motion is a drag */
+  /* a fine scroll's rests (CTUI_MOUSE_SCROLL): short of a history line,
+   * short of a program's wheel click */
+  int scroll_acc, wheel_acc;
   GhosttyColorRgb fg, bg; /* the defaults, for inverse and lone colours */
   CTUI_CELL *grid;
   unsigned char *marks; /* CTUI_WM_TERM_MARK_* a cell, over the grid */
@@ -769,15 +772,28 @@ size_t ctui_wm_term_vt_mouse(CTUI_WM_TERM_VT *vt,
   *scrolled = 0;
   bool tracking = false;
   ghostty_terminal_get(vt->t, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking);
-  int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? -1
-              : m->action == CTUI_MOUSE_SCROLL_DOWN ? 1
-                                                    : 0;
   if (!tracking) {
-    if (wheel) {
-      ctui_wm_term_vt_scroll(vt, wheel * 3);
+    /* the history: 3 lines a click, one per 40 of a fine scroll */
+    int by = ctui_scroll_lines(&vt->scroll_acc, m, 3);
+    if (by) {
+      ctui_wm_term_vt_scroll(vt, by);
       *scrolled = 1;
     }
     return 0;
+  }
+  int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? -1
+              : m->action == CTUI_MOUSE_SCROLL_DOWN ? 1
+                                                    : 0;
+  int wheels = wheel ? 1 : 0;
+  if (m->action == CTUI_MOUSE_SCROLL) {
+    /* a program only knows wheel clicks: one per click's worth, so it
+     * scrolls as fast as with a plain wheel */
+    int n = ctui_scroll_clicks(&vt->wheel_acc, m->scroll_y);
+    if (!n) {
+      return 0;
+    }
+    wheel = n < 0 ? -1 : 1;
+    wheels = n < 0 ? -n : n;
   }
   cw = cw > 0 ? cw : 8;
   ch = ch > 0 ? ch : 16;
@@ -824,9 +840,14 @@ size_t ctui_wm_term_vt_mouse(CTUI_WM_TERM_VT *vt,
                               (float)(py >= 0 ? py : row * ch + ch / 2)};
   ghostty_mouse_event_set_position(vt->mev, pos);
   size_t n = 0;
-  if (ghostty_mouse_encoder_encode(vt->mouse, vt->mev, (uint8_t *)out, cap,
-                                   &n) != GHOSTTY_SUCCESS) {
-    return 0;
+  for (int i = 0; i < (wheels ? wheels : 1); i++) {
+    /* a fine scroll's several clicks: as many reports as fit */
+    size_t one = 0;
+    if (ghostty_mouse_encoder_encode(vt->mouse, vt->mev, (uint8_t *)out + n,
+                                     cap - n, &one) != GHOSTTY_SUCCESS) {
+      break;
+    }
+    n += one;
   }
   return n;
 }

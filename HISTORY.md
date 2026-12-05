@@ -1914,6 +1914,20 @@ Estimate: a session each.
 
 ## Session log
 
+Session 357 (2026-12-05): **s2, line by line** (notes/mouse.md). The
+G502's receiver (C547) not plugged in yet, so m1/m2's live checks still
+wait. ctui: `ctui_scroll_lines(&acc, m, per_click)` (a terminal's click
+per_click steps, a fine scroll its share, the rest kept); the table and
+textview a row per 40, form and tabs a step per click, each a
+`scroll_acc`; the popmenu ignores fine scroll as it does the wheel.
+ctui-term asks for fine scroll: the history a line per 40, its strip a
+tab per click's worth, a program tracking the mouse a wheel report per
+click's worth (not per line as planned: vim's speed kept; several at
+once into a bigger buffer). ctui 1718 assertions; here term_test +2
+(30 + 30 up: a line back; three eighths nothing, two clicks' worth two
+wheel downs); `make check` against the checkout clean (6721 each),
+compat_mus clean (60 suites, screens identical).
+
 Session 356 (2026-12-04): **the G502 X PLUS researched; smooth
 scrolling studied** (notes/mouse.md). The new mouse's features from
 Solaar's dump (wireless PID 4099, receiver C547 -- in 7.3.6's

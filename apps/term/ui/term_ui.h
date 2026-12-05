@@ -112,6 +112,7 @@ struct TERM_UI {
   const char *pointer; /* the shape last asked for */
   char *title;         /* the window's, last set */
   int over_strip;      /* the pointer is over the strip */
+  int strip_scroll;    /* a fine scroll's rest over the strip */
   int running;         /* ctui_app_init() done: panes get watched */
   /* the strip's right-click menu (termstrip.c), drawn over everything by
    * overlay_w, and what it's for */

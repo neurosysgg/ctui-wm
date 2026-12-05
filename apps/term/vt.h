@@ -89,7 +89,9 @@ size_t ctui_wm_term_vt_key(CTUI_WM_TERM_VT *vt,
 /* a mouse event at the pane's cell (row, col), pixel (px, py) inside it
  * (-1: from the cell), a cell cw x ch pixels: the bytes for the program
  * when it tracks the mouse, else 0 -- a wheel then scrolls the view
- * (*scrolled set) */
+ * (*scrolled set): 3 lines a click, a fine scroll (CTUI_MOUSE_SCROLL) a
+ * line per 40; to a program, a wheel report per click's worth (several
+ * in out at once, as many as fit) */
 size_t ctui_wm_term_vt_mouse(CTUI_WM_TERM_VT *vt,
                              const CTUI_MOUSE_EVENT_DATA *m, int row, int col,
                              int px, int py, int cw, int ch, int *scrolled,

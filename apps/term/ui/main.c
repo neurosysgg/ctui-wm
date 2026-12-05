@@ -1095,7 +1095,7 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       !(left && m->action == CTUI_MOUSE_PRESS && (m->mods & CTUI_MOD_SHIFT))) {
     /* the program's, while it tracks the mouse (shift takes the button
      * back for a selection); else the wheel scrolls the history */
-    char out[64];
+    char out[256];
     size_t sent = ctui_wm_term_vt_mouse(tp->vt, m, row, col, px, py, cw, ch,
                                         &scrolled, out, sizeof out);
     if (sent || scrolled) {
@@ -1347,6 +1347,9 @@ int main(int argc, char **argv) {
   tp->watch = ctui_io_watch(tp->fd, CTUI_IO_READ, &ui->grid_w, on_pty);
   ctui_timer_register(TERM_TICK_MS, &ui->grid_w, on_tick);
   ctui_mouse_enable(CTUI_MOUSE_TRACK_ANY);
+  /* a hi-res wheel's or a touchpad's amounts where the host has them: the
+   * history by lines, pane apps that ask by theirs (the pane link) */
+  ctui_mouse_scroll_fine();
   ctui_mouse_pixels_enable();
   ctui_focus_enable();
   if (!ui->hostwin) {

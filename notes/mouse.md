@@ -235,6 +235,22 @@ This is "smoother" only in the sense of 1-line steps that follow the
 finger. A cell grid moves by whole rows -- unless the renderer draws it
 offset by pixels.
 
+Built in session 357: ctui's `ctui_scroll_lines(&acc, m, per_click)`
+gives any mouse event's steps (a terminal's click per_click, a fine scroll its
+share), and ctui's table and textview move a row per 40 with it (form,
+tabs: a step per click), each with a `scroll_acc` of its own. ctui-term
+asks for fine scroll: the history a line per 40, its tab strip a tab per
+click's worth. One change from the plan: a program tracking the mouse
+gets a wheel report per *click's* worth, not per line -- vim or less
+scroll 3 lines a report, so a report per line would have tripled their
+speed (several reports go out at once when a fast flick covers more than
+a click). Pane apps on the link get the amounts only if they ask, else
+whole clicks from ctui-term's link host. No app on the appshell asks yet:
+their own wheel handlers (apps/*/ui, src/widgets here) only know
+SCROLL_UP/DOWN, so asking would lose them the wheel -- that's s7's pass,
+one app at a time. Horizontal amounts (`scroll_x`, the G502's tilt) are
+left out: nothing scrolls sideways by them yet.
+
 ### s3: the Vulkan renderer draws a region offset by pixels
 
 The idea: everything on our own surfaces is painted by ctui's
@@ -335,7 +351,7 @@ can get it at all:
 | m1 | `0x2201` + `0x8060` | plugins/hidpp | built (356); the real mouse left |
 | m2 | RGB: software control, a colour, idle off, the popup row | plugins/hidpp, ctui-settings | built (356); the real mouse left |
 | s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | built (356, ctui 48ec7c5) |
-| s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | half a session |
+| s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | built (357) |
 | s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | 1-2 sessions, measured |
 | s4 | ctui-term's history on a layer | apps/term | ~1 session |
 | s5 | widgets on layers | ctui | ~1 session |

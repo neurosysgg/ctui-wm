@@ -201,6 +201,18 @@ static void test_resize_scrollback(void) {
   ctui_wm_term_vt_text(vt, text, sizeof text);
   CTUI_TEST_ASSERT(strcmp(text, "line 6\nline 7\nline 8\n") == 0,
                    "scrolled back two rows (%s)", text);
+  /* a hi-res wheel or a touchpad: a line per 40 */
+  CTUI_MOUSE_EVENT_DATA m = {
+      .action = CTUI_MOUSE_SCROLL, .button = -1, .scroll_y = -30};
+  int scrolled = 0;
+  char mo[64];
+  ctui_wm_term_vt_mouse(vt, &m, 0, 0, -1, -1, 8, 16, &scrolled, mo, sizeof mo);
+  int short_of_a_line = scrolled;
+  ctui_wm_term_vt_mouse(vt, &m, 0, 0, -1, -1, 8, 16, &scrolled, mo, sizeof mo);
+  ctui_wm_term_vt_text(vt, text, sizeof text);
+  CTUI_TEST_ASSERT(!short_of_a_line && scrolled &&
+                       strcmp(text, "line 5\nline 6\nline 7\n") == 0,
+                   "30 then 30 up: one line back (%s)", text);
   CTUI_KEYPRESS_EVENT_DATA k = {.type = CTUI_KEY_CHAR, .ch = 'a'};
   char out[64];
   ctui_wm_term_vt_key(vt, &k, 0, out, sizeof out);
@@ -294,6 +306,18 @@ static void test_mouse_replies(void) {
                             sizeof o);
   o[n] = '\0';
   CTUI_TEST_ASSERT(strcmp(o, "\x1b[<64;1;1M") == 0, "the wheel up (%s)", o + 1);
+  /* a hi-res wheel: a report per click's worth, several at once */
+  m.action = CTUI_MOUSE_SCROLL;
+  m.scroll_y = 90;
+  n = ctui_wm_term_vt_mouse(vt, &m, 0, 0, -1, -1, 8, 16, &scrolled, o,
+                            sizeof o);
+  CTUI_TEST_ASSERT(n == 0 && !scrolled, "three eighths of a click: nothing");
+  m.scroll_y = 150;
+  n = ctui_wm_term_vt_mouse(vt, &m, 0, 0, -1, -1, 8, 16, &scrolled, o,
+                            sizeof o);
+  o[n] = '\0';
+  CTUI_TEST_ASSERT(strcmp(o, "\x1b[<65;1;1M\x1b[<65;1;1M") == 0,
+                   "two clicks' worth: two wheel downs (%s)", o + 1);
 
   feed(vt, "\x1b[c");
   CTUI_TEST_ASSERT(nreplies > 0 && strncmp(replies, "\x1b[?", 3) == 0,

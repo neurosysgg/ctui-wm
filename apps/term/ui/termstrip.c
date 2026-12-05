@@ -177,8 +177,13 @@ int term_strip_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   int n = ui->mux.tab_count;
   if (m->action == CTUI_MOUSE_SCROLL_UP ||
-      m->action == CTUI_MOUSE_SCROLL_DOWN) {
-    int by = m->action == CTUI_MOUSE_SCROLL_DOWN ? 1 : -1;
+      m->action == CTUI_MOUSE_SCROLL_DOWN || m->action == CTUI_MOUSE_SCROLL) {
+    /* a tab per click, however fine the wheel */
+    int by = ctui_scroll_lines(&ui->strip_scroll, m, 1);
+    if (!by) {
+      return 0;
+    }
+    by = by > 0 ? 1 : -1;
     ctui_wm_term_mux_focus_tab(&ui->mux,
                                ui->mux.tabs[(ui->mux.active + by + n) % n]->id);
     term_ui_changed(ui);
