@@ -166,7 +166,8 @@ static void g_commit(void *ctx, unsigned id, int row, int col, int cc, int cr,
                      int z) {
   TERM_LINKED *tl = ctx;
   IDMAP *m = id_find(tl, id);
-  if (m && m->img && at(tl, &row, &col) == 0) {
+  /* no cells: held, nowhere on the screen (its puts place it) */
+  if (m && m->img && ((cc == 0 && cr == 0) || at(tl, &row, &col) == 0)) {
     ctui_gfx_kitty_image_commit(m->img, row, col, cc, cr, z);
   }
 }
@@ -225,6 +226,25 @@ static void g_put(void *ctx, unsigned id, unsigned pid, int row, int col,
   }
 }
 
+/* a pane's cropped put, on to ours (offered the pane while ours crops:
+ * CROP_CAN goes out at its HELLO and every reset); ours stopped since: the
+ * whole image, squeezed, rather than nothing */
+static void g_put_src(void *ctx, unsigned id, unsigned pid, int row, int col,
+                      int cols, int rows, int z, int sx, int sy, int sw,
+                      int sh) {
+  TERM_LINKED *tl = ctx;
+  if (at(tl, &row, &col) == 0 &&
+      ctui_gfx_kitty_put_src(id_of(tl, id), pid, row, col, cols, rows, z, sx,
+                             sy, sw, sh) != 0) {
+    ctui_gfx_kitty_put(id_of(tl, id), pid, row, col, cols, rows, z);
+  }
+}
+
+static int g_put_src_ok(void *ctx) {
+  (void)ctx;
+  return ctui_gfx_kitty_put_src_ok();
+}
+
 static void g_unput(void *ctx, unsigned id, unsigned pid) {
   TERM_LINKED *tl = ctx;
   IDMAP *m = id_find(tl, id);
@@ -246,7 +266,9 @@ static const CTUI_GFX_SINK T_GFX = {.display = g_display,
                                     .wipe = g_wipe,
                                     .put = g_put,
                                     .unput = g_unput,
-                                    .flush = g_flush};
+                                    .flush = g_flush,
+                                    .put_src = g_put_src,
+                                    .put_src_ok = g_put_src_ok};
 
 static void t_pointer(void *ctx, const char *name) {
   TERM_LINKED *tl = ctx;
