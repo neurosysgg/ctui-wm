@@ -89,9 +89,9 @@ static int aim(void *ctx, const char *url, const char *target) {
 }
 
 /* the index in m's pictures of its k-th iframe, -1 none */
-static int nth_iframe(const CTUI_WM_MARKUP *m, int k) {
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = m ? ctui_wm_markup_images(m, &im) : 0;
+static int nth_iframe(const CMARKUP_MARKUP *m, int k) {
+  const CMARKUP_IMAGE *im;
+  int n = m ? cmarkup_images(m, &im) : 0;
   for (int i = 0; i < n; i++) {
     if (im[i].iframe && k-- == 0) {
       return i;
@@ -101,9 +101,9 @@ static int nth_iframe(const CTUI_WM_MARKUP *m, int k) {
 }
 
 /* how many iframes of m before picture i have the same src */
-static int same_before(const CTUI_WM_MARKUP *m, int i) {
-  const CTUI_WM_MARKUP_IMAGE *im;
-  ctui_wm_markup_images(m, &im);
+static int same_before(const CMARKUP_MARKUP *m, int i) {
+  const CMARKUP_IMAGE *im;
+  cmarkup_images(m, &im);
   int n = 0;
   for (int k = 0; k < i; k++) {
     n +=
@@ -113,9 +113,9 @@ static int same_before(const CTUI_WM_MARKUP *m, int i) {
 }
 
 /* the frame made for m's picture i (an iframe), -1 none */
-static int frame_of(CTUI_WM_IFRAMES *fr, const CTUI_WM_MARKUP *m, int i) {
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = m ? ctui_wm_markup_images(m, &im) : 0;
+static int frame_of(CTUI_WM_IFRAMES *fr, const CMARKUP_MARKUP *m, int i) {
+  const CMARKUP_IMAGE *im;
+  int n = m ? cmarkup_images(m, &im) : 0;
   if (i < 0 || i >= n || !im[i].iframe || !im[i].src) {
     return -1;
   }
@@ -130,9 +130,9 @@ static int frame_of(CTUI_WM_IFRAMES *fr, const CTUI_WM_MARKUP *m, int i) {
 }
 
 /* frame k's picture (its box) in m, -1 none: not laid out there */
-static int img_of(CTUI_WM_IFRAMES *fr, const CTUI_WM_MARKUP *m, int k) {
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = m ? ctui_wm_markup_images(m, &im) : 0;
+static int img_of(CTUI_WM_IFRAMES *fr, const CMARKUP_MARKUP *m, int k) {
+  const CMARKUP_IMAGE *im;
+  int n = m ? cmarkup_images(m, &im) : 0;
   const IFRAME *f = &fr->f[k];
   for (int i = 0, same = 0; f->src && i < n; i++) {
     if (im[i].iframe && im[i].src && !strcmp(im[i].src, f->src) &&
@@ -144,9 +144,9 @@ static int img_of(CTUI_WM_IFRAMES *fr, const CTUI_WM_MARKUP *m, int k) {
 }
 
 /* 1 if m shows nothing: no run with a letter in it */
-static int empty(const CTUI_WM_MARKUP *m) {
-  CTUI_WM_MARKUP_LINES l = {0};
-  if (!m || ctui_wm_markup_layout(m, 60, &l) != 0) {
+static int empty(const CMARKUP_MARKUP *m) {
+  CMARKUP_LINES l = {0};
+  if (!m || cmarkup_layout(m, 60, &l) != 0) {
     return 1;
   }
   int none = 1;
@@ -156,7 +156,7 @@ static int empty(const CTUI_WM_MARKUP *m) {
       none = c == ' ' || c == '\t' || c == '\n';
     }
   }
-  ctui_wm_markup_lines_free(&l);
+  cmarkup_lines_free(&l);
   return none;
 }
 
@@ -180,9 +180,9 @@ int ctui_wm_iframes_sync(CTUI_WM_IFRAMES *fr, CTUI_WM_PAGE *top) {
     }
     n = n > MAX_IFRAMES ? MAX_IFRAMES : n;
     fr->f = n ? calloc((size_t)n, sizeof *fr->f) : NULL;
-    const CTUI_WM_MARKUP_IMAGE *im = NULL;
+    const CMARKUP_IMAGE *im = NULL;
     if (fr->f) {
-      ctui_wm_markup_images(top->view.doc, &im);
+      cmarkup_images(top->view.doc, &im);
     }
     for (int k = 0; fr->f && im && k < n; k++) {
       IFRAME *f = &fr->f[fr->n++];
@@ -220,16 +220,14 @@ int ctui_wm_iframes_sync(CTUI_WM_IFRAMES *fr, CTUI_WM_PAGE *top) {
   /* those gone to their link lines (and those past the first few): so in
    * the document shown, which may be a new parse of the same page */
   int relaid = 0;
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int nim = top->iframes && top->view.doc
-                ? ctui_wm_markup_images(top->view.doc, &im)
-                : 0;
+  const CMARKUP_IMAGE *im;
+  int nim =
+      top->iframes && top->view.doc ? cmarkup_images(top->view.doc, &im) : 0;
   for (int i = 0; i < nim; i++) {
-    int k = im[i].iframe == CTUI_WM_MARKUP_IFRAME_BOX
-                ? frame_of(fr, top->view.doc, i)
-                : 0;
-    if (im[i].iframe == CTUI_WM_MARKUP_IFRAME_BOX && (k < 0 || fr->f[k].text)) {
-      ctui_wm_markup_iframe_text(top->view.doc, i);
+    int k =
+        im[i].iframe == CMARKUP_IFRAME_BOX ? frame_of(fr, top->view.doc, i) : 0;
+    if (im[i].iframe == CMARKUP_IFRAME_BOX && (k < 0 || fr->f[k].text)) {
+      cmarkup_iframe_text(top->view.doc, i);
       relaid = 1;
     }
   }
@@ -246,14 +244,14 @@ int ctui_wm_iframes_sync(CTUI_WM_IFRAMES *fr, CTUI_WM_PAGE *top) {
  * Wikidot's own script (which isn't run) makes it: no scrolling inside.
  * Its page laid out at the box's width now: top laid out again when that
  * changes the box */
-static void fit(CTUI_WM_PAGE *top, int img, const CTUI_WM_MARKUP_FRAME *box,
+static void fit(CTUI_WM_PAGE *top, int img, const CMARKUP_FRAME *box,
                 const CTUI_WM_PAGE *p) {
   int rows = p->view.lines.nlines;
   if (!p->view.nobar || !p->view.width || rows <= 0 ||
       rows == box->last - box->first + 1) {
     return;
   }
-  ctui_wm_markup_iframe_rows(top->view.doc, img, rows);
+  cmarkup_iframe_rows(top->view.doc, img, rows);
   ctui_wm_markup_view_relayout(&top->view);
 }
 
@@ -262,7 +260,7 @@ static void fit(CTUI_WM_PAGE *top, int img, const CTUI_WM_MARKUP_FRAME *box,
  * them on, a click outside back) */
 static void focus_tag(IFRAME *f, CTUI_COMPOSITOR *comp) {
   static const char *const tags[] = {" ◆ keys here · w ", " ◆ keys ", "◆"};
-  CTUI_CELL c = ctui_wm_markup_view_cell(&f->page.view, CTUI_WM_MARKUP_SEL);
+  CTUI_CELL c = ctui_wm_markup_view_cell(&f->page.view, CMARKUP_SEL);
   for (int i = 0; i < 3; i++) {
     int n = ctui_utf8_width(tags[i]);
     /* left of its scrollbar, room for a few columns of the page */
@@ -282,10 +280,10 @@ void ctui_wm_iframes_draw(CTUI_WM_IFRAMES *fr, CTUI_WM_PAGE *top,
     IFRAME *f = &fr->f[k];
     f->w.x = f->w.y = f->w.w = f->w.h = 0;
     int img = f->text ? -1 : img_of(fr, v->doc, k);
-    const CTUI_WM_MARKUP_FRAME *box = NULL;
+    const CMARKUP_FRAME *box = NULL;
     for (int i = 0; img >= 0 && i < v->lines.nframes && !box; i++) {
-      const CTUI_WM_MARKUP_FRAME *b = &v->lines.frames[i];
-      box = b->style == CTUI_WM_MARKUP_FRAME_IMAGE && b->img == img ? b : NULL;
+      const CMARKUP_FRAME *b = &v->lines.frames[i];
+      box = b->style == CMARKUP_FRAME_IMAGE && b->img == img ? b : NULL;
     }
     /* its rows shown: the box's, less what's scrolled past */
     int first = box ? (box->first > v->top ? box->first : v->top) : 0;

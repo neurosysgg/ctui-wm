@@ -52,7 +52,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = os.path.join(ROOT, "tools", "lint-baseline.txt")
-FOREIGN = ("ctui/", "c-udsp/", "c-serve/", "quickjs/")
+FOREIGN = ("ctui/", "c-udsp/", "c-serve/", "c-markup/", "quickjs/")
 # flags a compile line keeps for the database (the rest: -o, -MMD, ...)
 KEEP = re.compile(r"-(I|D|U|W(?!l,)|std=|O|g|f|m|pthread|include)")
 # gcc's own warnings (Makefile WARN): the database is for clang's tools

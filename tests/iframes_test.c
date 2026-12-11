@@ -134,10 +134,10 @@ static void draw(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
 }
 
 /* the k-th iframe box of p's layout (its first and last line), NULL */
-static const CTUI_WM_MARKUP_FRAME *box(const CTUI_WM_PAGE *p, int k) {
-  const CTUI_WM_MARKUP_LINES *l = &p->view.lines;
+static const CMARKUP_FRAME *box(const CTUI_WM_PAGE *p, int k) {
+  const CMARKUP_LINES *l = &p->view.lines;
   for (int i = 0; i < l->nframes; i++) {
-    if (l->frames[i].style == CTUI_WM_MARKUP_FRAME_IMAGE && k-- == 0) {
+    if (l->frames[i].style == CMARKUP_FRAME_IMAGE && k-- == 0) {
       return &l->frames[i];
     }
   }
@@ -179,7 +179,7 @@ int main(void) {
   for (int i = 0; i < 4; i++) {
     draw(&p, fx);
   }
-  const CTUI_WM_MARKUP_FRAME *b0 = box(&p, 0), *b1 = box(&p, 1);
+  const CMARKUP_FRAME *b0 = box(&p, 0), *b1 = box(&p, 1);
   CTUI_TEST_ASSERT(b0 && b1, "the whole page after reader mode: two boxes");
   CTUI_WIDGET *fw = NULL;
   CTUI_WM_PAGE *fp = NULL;
@@ -224,13 +224,13 @@ int main(void) {
 
   /* the screen narrowed: a restyle lays out one iframe less -- the box
    * left still shows its own page, not the one before it */
-  ctui_wm_markup_set_viewport(80, 20, 0);
+  cmarkup_set_viewport(80, 20, 0);
   ctui_wm_page_open(&p, "https://a.test/narrow");
   for (int i = 0; i < 4; i++) {
     draw(&p, fx);
   }
   CTUI_TEST_ASSERT(box(&p, 0) && box(&p, 1), "wide: both iframes laid out");
-  ctui_wm_markup_set_viewport(70, 20, 0);
+  cmarkup_set_viewport(70, 20, 0);
   ctui_wm_page_restyle(&p);
   for (int i = 0; i < 2; i++) {
     draw(&p, fx);
@@ -246,7 +246,7 @@ int main(void) {
                        !strcmp(fp->cur.url, BLOCK),
                    "narrow: one box, showing the block (%s)",
                    fp && fp->cur.url ? fp->cur.url : "none");
-  ctui_wm_markup_set_viewport(0, 0, 0);
+  cmarkup_set_viewport(0, 0, 0);
   ctui_wm_iframes_free(g_fr);
   ctui_wm_page_free(&p);
 
@@ -265,7 +265,7 @@ int main(void) {
   }
   int at[2][2] = {{-1, -1}, {-1, -1}}; /* each frame's first cell */
   for (int k = 0; k < 2; k++) {
-    const CTUI_WM_MARKUP_FRAME *b = box(&wv.page, k);
+    const CMARKUP_FRAME *b = box(&wv.page, k);
     at[k][0] = b ? g_w.y + b->first - wv.page.view.top : -1;
     at[k][1] = b ? g_w.x + b->col : -1;
   }
@@ -406,7 +406,7 @@ int main(void) {
   }
   int said = 0;
   for (int i = 0; bp && i < bp->view.lines.nlines; i++) {
-    const CTUI_WM_MARKUP_LINE *ln = &bp->view.lines.lines[i];
+    const CMARKUP_LINE *ln = &bp->view.lines.lines[i];
     for (uint32_t k = ln->run; k < ln->run + ln->nrun; k++) {
       said |= !strncmp(bp->view.lines.text + bp->view.lines.runs[k].off,
                        "ads.test", 8);

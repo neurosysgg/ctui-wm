@@ -13,3 +13,6 @@
 [submodule "c-serve"]
 	path = c-serve
 	url = https://github.com/neurosysgg/c-serve.git
+[submodule "c-markup"]
+	path = c-markup
+	url = https://github.com/neurosysgg/c-markup.git

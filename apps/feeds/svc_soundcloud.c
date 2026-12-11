@@ -180,7 +180,7 @@ static int ask_asset(CTUI_WM_FEEDS_SVC_JOB *j) {
 static void assets(CTUI_WM_FEEDS_SVC_JOB *j, const char *body, size_t len) {
   CTUI_XML x;
   ctui_xml_init(&x, body, len);
-  x.entity = ctui_wm_markup_entity;
+  x.entity = cmarkup_entity;
   size_t o = 0;
   j->scratch[0] = '\0';
   for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {

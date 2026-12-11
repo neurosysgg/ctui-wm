@@ -147,7 +147,8 @@ make COV=1 coverage                      # what the suites run, per module
 Related projects: [ctui](https://github.com/neurosysgg/ctui) (the TUI
 library), [c-µdsp](https://github.com/neurosysgg/c-udsp) (the
 visualizer's DSP), [c-serve](https://github.com/neurosysgg/c-serve)
-(HTTP and TLS), [phpanta](https://github.com/neurosysgg/phpanta)
+(HTTP and TLS), [c-markup](https://github.com/neurosysgg/c-markup) (HTML,
+CSS and markdown laid out), [phpanta](https://github.com/neurosysgg/phpanta)
 (ctui-remote's pages), and [ctui-daw](https://github.com/neurosysgg/ctui-daw),
 a DAW on the same stack that runs in ctui-host's windows.
 
@@ -182,12 +183,12 @@ is:
 - `src/webview/`: the web view every app showing HTML draws pages
   through (`webview.h`; on the shell, markup and web; only the apps link
   it)
-- `src/markup/`: markdown and HTML for the terminal: one document model,
-  a front end for each, the layout and the scrolling view; HTML goes
-  through its element tree (`dom.c`) and CSS (`css.c` sheets, `sheets.c`
-  a page's, `select.c` selectors, `cascade.c` computed styles, `color.c`
-  colours, `content.c` generated content and counters) on the way (the
-  apps link it; the zones don't)
+- `src/markup/`: the scrolling view (`view.c`) that draws c-markup's
+  lines into cells, and the hook that puts c-markup's log lines into
+  ctui's. The library itself -- markdown and HTML for the terminal: one
+  document model, a front end for each, the element tree, CSS and its
+  cascade, reader mode, the layout -- is the `c-markup/` submodule
+  (`"markup/X.h"` from its root; the apps link it, the zones don't)
 - `apps/NAME/` -> `ctui-NAME`: `apps/NAME/*.c` is the logic (the tests
   link it), `apps/NAME/ui/` the screen (only the app links it; private
   state behind `ui/NAME_internal.h`)

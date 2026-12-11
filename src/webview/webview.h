@@ -62,7 +62,7 @@ typedef struct CTUI_WM_WEBVIEW {
   CTUI_WM_PANES panes;
   CTUI_WM_IFRAMES iframes;
   int look; /* colours from the look */
-  CTUI_CELL roles[CTUI_WM_MARKUP_ROLES];
+  CTUI_CELL roles[CMARKUP_ROLES];
   /* the look's: the page's paper (its sunken field), the face round it,
    * text, dimmed text, the accent (0xRRGGBB) */
   uint32_t paper, face, text, dim, accent;

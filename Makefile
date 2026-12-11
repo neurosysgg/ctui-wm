@@ -16,7 +16,7 @@ ARCH ?=
 # -ffunction-sections -fdata-sections: a section per function and object,
 # so the apps' link (--gc-sections, below) drops what they never call
 CFLAGS = -Wall -Wextra -Wno-format-truncation $(WARN) -std=c11 -I$(CTUI_DIR)/src -Isrc \
-	-Igen -I$(SERVE_DIR)/src -g $(OPT) $(if $(ARCH),-march=$(ARCH)) -ffunction-sections -fdata-sections
+	-Igen -I$(SERVE_DIR)/src -I$(MARKUP_DIR) -g $(OPT) $(if $(ARCH),-march=$(ARCH)) -ffunction-sections -fdata-sections
 # -rdynamic: plugins (src/base/plugin.h) use ctui and ctui-wm from the binary
 LDLIBS = -lm -lwayland-client -rdynamic
 
@@ -49,6 +49,16 @@ endif
 # the tarpit) is cserve's alone and wants its kit/ on the path
 SERVE_SRC = $(addprefix $(SERVE_DIR)/src/,http.c httpd.c conn.c tls.c net.c \
 	coding.c listen.c static.c cgi.c process.c route.c log.c)
+
+# c-markup, HTML / CSS / markdown into lines (a submodule like c-serve;
+# changes go to ../c-markup first): what ctui-web, feeds, files and mail
+# lay out, drawn by src/markup/view.c. Its headers are "markup/X.h" from
+# its root, after src/ (whose markup/ holds only the view)
+MARKUP_DIR = c-markup
+ifeq ($(wildcard $(MARKUP_DIR)/markup/markup.h),)
+$(error $(MARKUP_DIR)/ is empty: run `git submodule update --init`)
+endif
+MARKUP_SRC = $(wildcard $(MARKUP_DIR)/markup/*.c)
 
 # the river plugin (plugins/river/): ctui-wm as river 0.4's window manager
 # (`ctui-wm wm`); xkbcommon names its keys, and its window frames are
@@ -254,7 +264,7 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 # APP_EXTRA_NAME.
 APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
-APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/webview/*.c src/markup/*.c src/web/*.c) src/base/jsonedit.c src/base/fileread.c src/base/md5.c src/base/sha2.c \
+APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/webview/*.c src/markup/*.c src/web/*.c) $(MARKUP_SRC) src/base/jsonedit.c src/base/fileread.c src/base/md5.c src/base/sha2.c \
 	src/base/charset.c src/base/plugin.c src/base/hostmsg.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
 	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c \
@@ -352,13 +362,14 @@ export LLVM_PROFILE_FILE = $(CURDIR)/build/cov/raw/%c%p-%m.profraw
 endif
 
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
-# ctui, c-µdsp and c-serve under ctui/, udsp/ and serve/, wherever
-# CTUI_DIR/UDSP_DIR/SERVE_DIR point), with -MMD's header dependencies;
+# ctui, c-µdsp, c-serve and c-markup under ctui/, udsp/, serve/ and
+# cmarkup/, wherever CTUI_DIR/UDSP_DIR/SERVE_DIR/MARKUP_DIR point), with -MMD's header dependencies;
 # the binaries, plugins and tests only link. -fPIC: the plugins' objects are linked into the tests too (and
 # the binaries are PIE anyway). Each directory compiles with its target's
 # flags (OBJ_CFLAGS below).
 B = build/$(BUS)$(OPT)$(if $(ARCH),-$(ARCH))$(if $(SAN),-san)$(if $(TSAN),-tsan)$(if $(FUZZ),-fuzz)$(if $(COV),-cov)
-obj = $(patsubst %.c,$(B)/%.o,$(patsubst $(SERVE_DIR)/src/%,serve/%,$(1)))
+obj = $(patsubst %.c,$(B)/%.o,$(patsubst $(MARKUP_DIR)/markup/%,cmarkup/%,\
+	$(patsubst $(SERVE_DIR)/src/%,serve/%,$(1))))
 ctui_obj = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(1))
 udsp_obj = $(patsubst $(UDSP_DIR)/src/%.c,$(B)/udsp/%.o,$(1))
 OBJ_FLAGS = $(CFLAGS) $(OBJ_CFLAGS) -fPIC -MMD -MP
@@ -379,6 +390,10 @@ $(B)/udsp/%.o: $(UDSP_DIR)/src/%.c
 	$(CC) $(OBJ_FLAGS) -c -o $@ $<
 
 $(B)/serve/%.o: $(SERVE_DIR)/src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(OBJ_FLAGS) -c -o $@ $<
+
+$(B)/cmarkup/%.o: $(MARKUP_DIR)/markup/%.c
 	@mkdir -p $(@D)
 	$(CC) $(OBJ_FLAGS) -c -o $@ $<
 
@@ -694,7 +709,7 @@ TEST_BIN = $(patsubst tests/%.c,$(BIN)/test-%,$(TEST_SRC))
 TEST_RUN = $(if $(T),$(foreach t,$(TEST_BIN),\
 	$(if $(findstring $(T),$(notdir $t)),$t)),$(TEST_BIN))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c src/webview/*.c) \
-	$(wildcard src/markup/*.c) $(wildcard src/web/*.c) \
+	$(wildcard src/markup/*.c) $(MARKUP_SRC) $(wildcard src/web/*.c) \
 	$(filter-out $(patsubst %,apps/%/%,$(filter-out host,$(NO_APPS)) term),$(wildcard apps/*/*.c)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \

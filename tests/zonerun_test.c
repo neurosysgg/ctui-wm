@@ -424,8 +424,9 @@ static void img_unput(void *c, unsigned id, unsigned p) {
 static void img_flush(void *c) { (void)c; }
 
 static const CTUI_GFX_SINK g_gs = {
-    img_display, img_begin, img_commit, img_id,  img_id,    img_file,
-    img_rgba,    img_px,    img_wipe,   img_put, img_unput, img_flush};
+    img_display, img_begin, img_commit, img_id,   img_id,
+    img_file,    img_rgba,  img_px,     img_wipe, img_put,
+    img_unput,   img_flush, NULL,       NULL};
 
 static void test_link(void) {
   int sp[2];

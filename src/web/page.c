@@ -198,7 +198,7 @@ void ctui_wm_page_free(CTUI_WM_PAGE *p) {
   p->msgs = NULL;
   p->capreqs = p->capmsgs = 0;
   ctui_wm_markup_view_free(&p->view);
-  ctui_wm_markup_state_clear(&p->form);
+  cmarkup_state_clear(&p->form);
   stop_free(&p->cur);
   stack_clear(p->back, &p->nback);
   stack_clear(p->fwd, &p->nfwd);
@@ -227,7 +227,7 @@ void ctui_wm_page_clear(CTUI_WM_PAGE *p) {
   }
   ctui_wm_page_logs_clear(p);
   ctui_wm_markup_view_set(&p->view, NULL);
-  ctui_wm_markup_state_clear(&p->form);
+  cmarkup_state_clear(&p->form);
   p->form_body = NULL;
   p->field = -1;
   stop_free(&p->cur);
@@ -354,12 +354,12 @@ static void show_begin(CTUI_WM_PAGE *p, int top, int sel) {
 
 /* doc into the view, where the view starts (top < 0: the fragment, else
  * the top), what it asked for kept (its sheets, its pictures) */
-static void show(CTUI_WM_PAGE *p, CTUI_WM_MARKUP *doc, int top, int sel) {
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int nim = doc && !p->iframes ? ctui_wm_markup_images(doc, &im) : 0;
+static void show(CTUI_WM_PAGE *p, CMARKUP_MARKUP *doc, int top, int sel) {
+  const CMARKUP_IMAGE *im;
+  int nim = doc && !p->iframes ? cmarkup_images(doc, &im) : 0;
   for (int i = 0; i < nim; i++) {
     /* iframes the app doesn't draw: their link lines */
-    ctui_wm_markup_iframe_text(doc, i);
+    cmarkup_iframe_text(doc, i);
   }
   ctui_wm_markup_view_set(&p->view, doc);
   const char *frag = frag_of(p->cur.url);
@@ -380,21 +380,21 @@ static void show(CTUI_WM_PAGE *p, CTUI_WM_MARKUP *doc, int top, int sel) {
  * made to it (no parse: what the inspector changed stays): 1, or 0 if it
  * has no tree (or no memory) */
 static int restyle_tree(CTUI_WM_PAGE *p, int top, int sel) {
-  if (!p->view.doc || !ctui_wm_markup_dom(p->view.doc) || p->source) {
+  if (!p->view.doc || !cmarkup_dom(p->view.doc) || p->source) {
     return 0;
   }
   show_begin(p, top, sel);
-  CTUI_WM_MARKUP_PAGE info = {0};
+  CMARKUP_PAGE info = {0};
   snprintf(info.base, sizeof info.base, "%s", p->base);
   LINKED l = {.p = p, .info = &info};
-  ctui_wm_markup_state_target(&p->form, frag_of(p->cur.url));
-  CTUI_WM_MARKUP *doc = ctui_wm_markup_restyle(
-      p->view.doc,
-      &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get,
-                            .ctx = &l,
-                            .hide = ctui_wm_page_hide_css,
-                            .user = ctui_wm_page_user_css},
-      &p->form);
+  cmarkup_state_target(&p->form, frag_of(p->cur.url));
+  CMARKUP_MARKUP *doc =
+      cmarkup_restyle(p->view.doc,
+                      &(CMARKUP_CSS_LINKED){.get = ctui_wm_page_linked_get,
+                                            .ctx = &l,
+                                            .hide = ctui_wm_page_hide_css,
+                                            .user = ctui_wm_page_user_css},
+                      &p->form);
   if (!doc) {
     p->counting = 0;
     return 0;
@@ -425,8 +425,8 @@ static int parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
   ext_of(s->url, ext, sizeof ext);
   CTUI_BUF u = {0};
   utf8(s, &u);
-  CTUI_WM_MARKUP_PAGE info = {0};
-  CTUI_WM_MARKUP *doc;
+  CMARKUP_PAGE info = {0};
+  CMARKUP_MARKUP *doc;
   int md = ctui_wm_page_type_is(type, "text/markdown") ||
            ctui_wm_page_type_is(type, "text/x-markdown") ||
            (ctui_wm_page_type_is(type, "text/plain") &&
@@ -438,14 +438,14 @@ static int parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
              !ctui_wm_page_type_is(type, "text/csv");
   if (p->source || css) {
     /* a stylesheet shown is its source */
-    doc = ctui_wm_markup_source(u.s, u.len,
-                                css    ? CTUI_WM_MARKUP_SOURCE_CSS
-                                : html ? CTUI_WM_MARKUP_SOURCE_HTML
-                                       : CTUI_WM_MARKUP_SOURCE_PLAIN);
+    doc = cmarkup_source(u.s, u.len,
+                         css    ? CMARKUP_SOURCE_CSS
+                         : html ? CMARKUP_SOURCE_HTML
+                                : CMARKUP_SOURCE_PLAIN);
   } else if (md) {
-    doc = ctui_wm_markup_md(u.s, u.len);
+    doc = cmarkup_md(u.s, u.len);
   } else if (!html) {
-    doc = ctui_wm_markup_text(u.s, u.len);
+    doc = cmarkup_text(u.s, u.len);
   } else {
     LINKED l = {.p = p, .info = &info};
     /* the app's own pages (about:) are shown whole: their forms are the
@@ -458,20 +458,19 @@ static int parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
     int reader = p->reader && strncasecmp(s->url, "about:", 6) && !p->scripted;
     if (p->form_body != s->body || p->form_reader != reader) {
       /* another document: its controls as it has them */
-      ctui_wm_markup_state_clear(&p->form);
+      cmarkup_state_clear(&p->form);
       p->form_body = s->body;
       p->form_reader = reader;
       p->field = -1;
     }
-    ctui_wm_markup_state_target(&p->form, frag_of(s->url));
+    cmarkup_state_target(&p->form, frag_of(s->url));
     p->form.scripted = p->scripted;
-    doc = ctui_wm_markup_page_as(
-        u.s, u.len, reader, &info,
-        &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get,
-                              .ctx = &l,
-                              .hide = ctui_wm_page_hide_css,
-                              .user = ctui_wm_page_user_css},
-        &p->form);
+    doc = cmarkup_page_as(u.s, u.len, reader, &info,
+                          &(CMARKUP_CSS_LINKED){.get = ctui_wm_page_linked_get,
+                                                .ctx = &l,
+                                                .hide = ctui_wm_page_hide_css,
+                                                .user = ctui_wm_page_user_css},
+                          &p->form);
   }
   free(u.s);
   snprintf(p->title, sizeof p->title, "%s",
@@ -878,7 +877,7 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
     stack_clear(p->fwd, &p->nfwd);
     free(p->cur.url);
     p->cur.url = u;
-    if (ctui_wm_markup_uses_target(p->view.doc) && p->cur.body) {
+    if (cmarkup_uses_target(p->view.doc) && p->cur.body) {
       /* its :target rules: restyled, then gone to it */
       p->restyle = 2;
     } else {
@@ -1276,10 +1275,9 @@ int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap) {
 
 int ctui_wm_page_follow(CTUI_WM_PAGE *p) {
   /* a click on its element first: a listener can keep it from happening */
-  int node =
-      p->view.sel >= 0
-          ? ctui_wm_markup_link_node(p->view.doc, &p->view.lines, p->view.sel)
-          : -1;
+  int node = p->view.sel >= 0
+                 ? cmarkup_link_node(p->view.doc, &p->view.lines, p->view.sel)
+                 : -1;
   if (node >= 0 && !ctui_wm_page_fire(p, "click", node, NULL)) {
     return CTUI_WM_PAGE_DONE;
   }
@@ -1300,32 +1298,32 @@ int ctui_wm_page_follow(CTUI_WM_PAGE *p) {
   return ctui_wm_page_follow_url(p, l);
 }
 
-/* what a control did (CTUI_WM_MARKUP_DO_*) made the page's */
-static int control_did(CTUI_WM_PAGE *p, int what, CTUI_WM_MARKUP_DID *did) {
+/* what a control did (CMARKUP_DO_*) made the page's */
+static int control_did(CTUI_WM_PAGE *p, int what, CMARKUP_DID *did) {
   int r = CTUI_WM_PAGE_DONE;
-  if (what == CTUI_WM_MARKUP_DO_GET || what == CTUI_WM_MARKUP_DO_POST) {
+  if (what == CMARKUP_DO_GET || what == CMARKUP_DO_POST) {
     /* the form's listeners can keep it from being sent (what was typed
      * stays) */
-    const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
-    int form = d ? ctui_wm_markup_form_of(d, did->node) : -1;
+    const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
+    int form = d ? cmarkup_form_of(d, did->node) : -1;
     if (form >= 0 && !ctui_wm_page_fire(p, "submit", form, NULL)) {
-      what = CTUI_WM_MARKUP_DO_CHANGED;
+      what = CMARKUP_DO_CHANGED;
     }
   }
   switch (what) {
-  case CTUI_WM_MARKUP_DO_CHANGED:
+  case CMARKUP_DO_CHANGED:
     /* parsed again where it is: the same view, the same link selected */
     ctui_wm_page_restyle(p);
     break;
-  case CTUI_WM_MARKUP_DO_TEXT:
+  case CMARKUP_DO_TEXT:
     p->field = did->node;
     r = CTUI_WM_PAGE_FIELD;
     break;
-  case CTUI_WM_MARKUP_DO_GET:
+  case CMARKUP_DO_GET:
     ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO, "form sent: %s", did->url.s);
     r = ctui_wm_page_follow_url(p, did->url.s);
     break;
-  case CTUI_WM_MARKUP_DO_POST:
+  case CMARKUP_DO_POST:
     /* the app's to send (or ask about first) */
     ctui_wm_page_post_drop(p);
     if (ctui_wm_page_resolve(p, did->url.s, p->outside, sizeof p->outside) !=
@@ -1350,26 +1348,25 @@ static int control_did(CTUI_WM_PAGE *p, int what, CTUI_WM_MARKUP_DID *did) {
 }
 
 int ctui_wm_page_control(CTUI_WM_PAGE *p, int link) {
-  const CTUI_WM_MARKUP *m = p->view.doc;
-  if (!m || ctui_wm_markup_control(m, link) < 0) {
+  const CMARKUP_MARKUP *m = p->view.doc;
+  if (!m || cmarkup_control(m, link) < 0) {
     return CTUI_WM_PAGE_NONE;
   }
-  CTUI_WM_MARKUP_DID did = {0};
+  CMARKUP_DID did = {0};
   /* one that does nothing still isn't a link to follow: DONE */
-  return control_did(p, ctui_wm_markup_control_do(m, link, &p->form, &did),
-                     &did);
+  return control_did(p, cmarkup_control_do(m, link, &p->form, &did), &did);
 }
 
 int ctui_wm_page_field_text(CTUI_WM_PAGE *p, const char *text) {
-  const CTUI_WM_MARKUP *m = p->view.doc;
+  const CMARKUP_MARKUP *m = p->view.doc;
   if (!m || p->field < 0) {
     return CTUI_WM_PAGE_NONE;
   }
-  CTUI_WM_MARKUP_DID did = {0};
+  CMARKUP_DID did = {0};
   int node = p->field;
-  int what = ctui_wm_markup_control_text(m, node, text, &p->form, &did);
+  int what = cmarkup_control_text(m, node, text, &p->form, &did);
   p->field = -1;
-  if (what != CTUI_WM_MARKUP_DO_NONE) {
+  if (what != CMARKUP_DO_NONE) {
     ctui_wm_page_fire(p, "input", node, NULL);
     ctui_wm_page_fire(p, "change", node, NULL);
   }
@@ -1377,9 +1374,9 @@ int ctui_wm_page_field_text(CTUI_WM_PAGE *p, const char *text) {
 }
 
 int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item) {
-  const CTUI_WM_MARKUP *m = p->view.doc;
-  if (!m || ctui_wm_markup_control_pick(m, link, item, &p->form) !=
-                CTUI_WM_MARKUP_DO_CHANGED) {
+  const CMARKUP_MARKUP *m = p->view.doc;
+  if (!m ||
+      cmarkup_control_pick(m, link, item, &p->form) != CMARKUP_DO_CHANGED) {
     return CTUI_WM_PAGE_NONE;
   }
   p->view.sel = link;
@@ -1389,9 +1386,9 @@ int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item) {
 
 int ctui_wm_page_edit(CTUI_WM_PAGE *p, int op, int node, const char *name,
                       const char *value) {
-  const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
+  const CMARKUP_DOM *d = p->view.doc ? cmarkup_dom(p->view.doc) : NULL;
   if (!d || p->source ||
-      ctui_wm_markup_state_edit(&p->form, d, op, node, name, value) != 0) {
+      cmarkup_state_edit(&p->form, d, op, node, name, value) != 0) {
     return -1;
   }
   ctui_wm_page_restyle(p);
@@ -1419,8 +1416,8 @@ int ctui_wm_page_settle(CTUI_WM_PAGE *p) {
     /* a script's focus(): its element's control selected (the index
      * kept above is another's once the tree changed round it) */
     p->focus_set = 0;
-    const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
-    int node = d && p->focus.node >= 0 ? ctui_wm_dom_deref(d, p->focus) : -1;
+    const CMARKUP_DOM *d = p->view.doc ? cmarkup_dom(p->view.doc) : NULL;
+    int node = d && p->focus.node >= 0 ? cmarkup_dom_deref(d, p->focus) : -1;
     if (node > 0) {
       ctui_wm_markup_view_focus(&p->view, node);
     }

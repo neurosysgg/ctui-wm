@@ -468,8 +468,8 @@ static void test_more(CTUI_WM_FETCH *fx) {
   ctui_wm_page_show_html(&p, "about:more",
                          "<p><img src=\"data:,TIF%20x\"> "
                          "<img src=\"data:,odd\"></p>");
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = ctui_wm_markup_images(p.view.doc, &im);
+  const CMARKUP_IMAGE *im;
+  int n = cmarkup_images(p.view.doc, &im);
   CTUI_TEST_ASSERT(n == 2 && im[0].nw == 5 && im[1].nw == 3 && g_more == 1 &&
                        g_more_asked == 2,
                    "TIF by the other decoder (%d, asked %d), the rest img's",
@@ -478,7 +478,7 @@ static void test_more(CTUI_WM_FETCH *fx) {
   ctui_wm_page_init(&p, fx);
   p.img = &ANI;
   ctui_wm_page_show_html(&p, "about:more", "<p><img src=\"data:,TIF%20x\">");
-  n = ctui_wm_markup_images(p.view.doc, &im);
+  n = cmarkup_images(p.view.doc, &im);
   CTUI_TEST_ASSERT(n == 1 && im[0].nw == 3 && g_more == 1,
                    "no other decoder: img's");
   ctui_wm_page_free(&p);
@@ -519,8 +519,8 @@ static void test_big_picture(CTUI_WM_FETCH *fx) {
     }
   }
   settle(&p);
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = ctui_wm_markup_images(p.view.doc, &im);
+  const CMARKUP_IMAGE *im;
+  int n = cmarkup_images(p.view.doc, &im);
   const CTUI_WM_PAGE_PIC *big = ctui_wm_page_picture(&p, 0);
   long long got, total;
   CTUI_TEST_ASSERT(fetch && decoding && small_at_once && n == 2 &&
@@ -593,8 +593,8 @@ static void test_pictures(CTUI_WM_FETCH *fx) {
                    "one decoded at once (%d), four loading (%d)",
                    p.npics, g_decoded, loading);
   settle(&p);
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = ctui_wm_markup_images(p.view.doc, &im);
+  const CMARKUP_IMAGE *im;
+  int n = cmarkup_images(p.view.doc, &im);
   const CTUI_WM_PAGE_PIC *one = ctui_wm_page_picture(&p, 0);
   CTUI_TEST_ASSERT(
       n == 6 && im[0].nw == 320 && im[0].nh == 160 && im[1].nw == 16 &&
@@ -656,14 +656,14 @@ static void test_pictures(CTUI_WM_FETCH *fx) {
                    was);
   ctui_wm_page_reload(&p);
   settle(&p);
-  ctui_wm_markup_images(p.view.doc, &im);
+  cmarkup_images(p.view.doc, &im);
   CTUI_TEST_ASSERT(p.npics == 5 && im[0].nw == 320,
                    "shown again: asked for again, and come (%d)", p.npics);
   /* again: kept, nothing fetched */
   asked = g_asked;
   ctui_wm_page_reload(&p);
   settle(&p);
-  ctui_wm_markup_images(p.view.doc, &im);
+  cmarkup_images(p.view.doc, &im);
   CTUI_TEST_ASSERT(g_asked - asked == 1 && im[0].nw == 320 && im[2].failed,
                    "the page again: its pictures from what's kept (%d asked)",
                    g_asked - asked);
@@ -683,8 +683,8 @@ static void test_svgs(CTUI_WM_FETCH *fx) {
   ctui_wm_page_open(&p, "https://a.test/svgs");
   settle(&p);
   settle(&p);
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = ctui_wm_markup_images(p.view.doc, &im);
+  const CMARKUP_IMAGE *im;
+  int n = cmarkup_images(p.view.doc, &im);
   CTUI_TEST_ASSERT(n == 3 && im[0].nw == 24 && im[2].nw == 24 && im[1].failed &&
                        g_svgs == 2 && g_svg_asked == 2 &&
                        g_decoded - decoded == 1,
@@ -697,7 +697,7 @@ static void test_svgs(CTUI_WM_FETCH *fx) {
   ctui_wm_page_open(&p, "https://a.test/svgs");
   settle(&p);
   settle(&p);
-  n = ctui_wm_markup_images(p.view.doc, &im);
+  n = cmarkup_images(p.view.doc, &im);
   CTUI_TEST_ASSERT(n == 3 && im[0].failed && im[2].failed && g_svgs == 2,
                    "no SVG decoder: they fail (%d)", g_svgs);
   ctui_wm_page_free(&p);
@@ -709,7 +709,7 @@ static void test_svgs(CTUI_WM_FETCH *fx) {
                          "<p>a <svg width=16 height=16 viewBox='0 0 16 16'>"
                          "<path d='M0 0h16v16z'/></svg> b <svg><title>Logo"
                          "</title></svg></p>");
-  n = ctui_wm_markup_images(p.view.doc, &im);
+  n = cmarkup_images(p.view.doc, &im);
   CTUI_TEST_ASSERT(n == 2 && im[0].quiet && !im[1].quiet && im[0].w == 16 &&
                        im[0].nw == 24 &&
                        !strncmp(im[0].src, "data:image/svg+xml;base64,", 26) &&
@@ -747,7 +747,7 @@ static const char *vline(const CTUI_WM_PAGE *p, int i) {
   static char buf[1024];
   size_t k = 0;
   buf[0] = '\0';
-  const CTUI_WM_MARKUP_LINES *l = &p->view.lines;
+  const CMARKUP_LINES *l = &p->view.lines;
   if (i < 0 || i >= l->nlines) {
     return "(none)";
   }
@@ -773,7 +773,7 @@ static int has_line(const CTUI_WM_PAGE *p, const char *s) {
 
 /* anchor id's line on screen (the end of a page can't come to the top) */
 static int shows(const CTUI_WM_PAGE *p, const char *id) {
-  int li = ctui_wm_markup_anchor_line(&p->view.lines, id);
+  int li = cmarkup_anchor_line(&p->view.lines, id);
   return li >= p->view.top && li < p->view.top + p->view.page;
 }
 
@@ -1046,10 +1046,10 @@ static CTUI_KEYPRESS_EVENT_DATA key(CTUI_KEYTYPE t, unsigned mods) {
 /* the link standing for the shown page's element named name, -1 none */
 /* the link of the nth control named name, -1 */
 static int control_nth(const CTUI_WM_PAGE *p, const char *name, int nth) {
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
   for (int l = 0; d && l < p->view.lines.nlinks; l++) {
-    int e = ctui_wm_markup_control(p->view.doc, l);
-    if (e >= 0 && !strcmp(ctui_wm_dom_name(d, e), name) && nth-- == 0) {
+    int e = cmarkup_control(p->view.doc, l);
+    if (e >= 0 && !strcmp(cmarkup_dom_name(d, e), name) && nth-- == 0) {
       return l;
     }
   }
@@ -1101,14 +1101,14 @@ static const char *value_of(const CTUI_WM_PAGE *p, int node) {
   static CTUI_BUF v, label;
   v.len = label.len = 0;
   ctui_buf_printf(&v, "%s", "");
-  ctui_wm_markup_control_value(p->view.doc, node, &v, &label);
+  cmarkup_control_value(p->view.doc, node, &v, &label);
   return v.s;
 }
 
 static const char *name_of(const CTUI_WM_PAGE *p, int node) {
-  const char *n =
-      node > 0 ? ctui_wm_dom_attr(ctui_wm_markup_dom(p->view.doc), node, "name")
-               : NULL;
+  const char *n = node > 0
+                      ? cmarkup_dom_attr(cmarkup_dom(p->view.doc), node, "name")
+                      : NULL;
   return n ? n : "";
 }
 
@@ -1164,7 +1164,7 @@ static void test_login(CTUI_WM_FETCH *fx) {
                    "filled as typed (restyled), nothing sent");
   int login = -1;
   for (int e = 0;
-       (e = ctui_wm_dom_next(ctui_wm_markup_dom(p.view.doc), e, 0, 0)) >= 0 &&
+       (e = cmarkup_dom_next(cmarkup_dom(p.view.doc), e, 0, 0)) >= 0 &&
        login < 0;) {
     login = !strcmp(name_of(&p, e), "login") ? e : -1;
   }
@@ -1230,10 +1230,10 @@ static void test_target(CTUI_WM_FETCH *fx) {
 
 /* the element of the shown document whose id= is id, -1 none */
 static int by_id(const CTUI_WM_PAGE *p, const char *id) {
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
-  for (int e = 0; d && e >= 0; e = ctui_wm_dom_next(d, e, 0, 0)) {
-    const char *v = d->nodes[e].type == CTUI_WM_DOM_ELEM
-                        ? ctui_wm_dom_attr(d, e, "id")
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
+  for (int e = 0; d && e >= 0; e = cmarkup_dom_next(d, e, 0, 0)) {
+    const char *v = d->nodes[e].type == CMARKUP_DOM_ELEM
+                        ? cmarkup_dom_attr(d, e, "id")
                         : NULL;
     if (v && !strcmp(v, id)) {
       return e;
@@ -1251,42 +1251,41 @@ static void test_edits(CTUI_WM_FETCH *fx) {
   p.reader = 0;
   ctui_wm_page_open(&p, "https://a.test/tabs#one");
   settle(&p);
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p.view.doc);
+  const CMARKUP_DOM *d = cmarkup_dom(p.view.doc);
   int one = by_id(&p, "one"), two = by_id(&p, "two");
   int links = d ? d->nodes[one].prev : -1;
-  while (links >= 0 && d->nodes[links].type != CTUI_WM_DOM_ELEM) {
+  while (links >= 0 && d->nodes[links].type != CMARKUP_DOM_ELEM) {
     links = d->nodes[links].prev;
   }
   CTUI_TEST_ASSERT(one > 0 && two > 0 && links > 0 && has_line(&p, "One"),
                    "the tabs page");
-  CTUI_TEST_ASSERT(ctui_wm_page_edit(&p, CTUI_WM_MARKUP_EDIT_ATTR, two, "class",
-                                     NULL) == 0 &&
-                       ctui_wm_page_edit(&p, CTUI_WM_MARKUP_EDIT_TEXT, one,
-                                         NULL, "edited <panel>") == 0 &&
-                       ctui_wm_page_edit(&p, CTUI_WM_MARKUP_EDIT_REMOVE, links,
-                                         NULL, NULL) == 0 &&
-                       p.restyle && has_line(&p, "first panel"),
-                   "edits kept, not shown before a settle");
   CTUI_TEST_ASSERT(
-      ctui_wm_page_edit(&p, CTUI_WM_MARKUP_EDIT_ATTR, 9999, "x", "y") == -1,
-      "no edit of a node it hasn't");
+      ctui_wm_page_edit(&p, CMARKUP_EDIT_ATTR, two, "class", NULL) == 0 &&
+          ctui_wm_page_edit(&p, CMARKUP_EDIT_TEXT, one, NULL,
+                            "edited <panel>") == 0 &&
+          ctui_wm_page_edit(&p, CMARKUP_EDIT_REMOVE, links, NULL, NULL) == 0 &&
+          p.restyle && has_line(&p, "first panel"),
+      "edits kept, not shown before a settle");
+  CTUI_TEST_ASSERT(ctui_wm_page_edit(&p, CMARKUP_EDIT_ATTR, 9999, "x", "y") ==
+                       -1,
+                   "no edit of a node it hasn't");
   settle(&p);
-  CTUI_TEST_ASSERT(ctui_wm_markup_dom(p.view.doc) == d,
+  CTUI_TEST_ASSERT(cmarkup_dom(p.view.doc) == d,
                    "settled from the same tree (no parse)");
   CTUI_TEST_ASSERT(has_line(&p, "second panel") &&
                        has_line(&p, "edited <panel>") &&
                        !has_line(&p, "first panel") && !has_line(&p, "One"),
                    "the edits shown: a class gone, a text, the links gone");
-  CTUI_TEST_ASSERT(ctui_wm_page_edit(&p, CTUI_WM_MARKUP_EDIT_TEXT, one, NULL,
-                                     "again") == 0 &&
-                       settle(&p) && has_line(&p, "again") &&
-                       !has_line(&p, "edited <panel>"),
-                   "a text set twice: the last one");
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_edit(&p, CMARKUP_EDIT_TEXT, one, NULL, "again") == 0 &&
+          settle(&p) && has_line(&p, "again") &&
+          !has_line(&p, "edited <panel>"),
+      "a text set twice: the last one");
   /* parsed again from the source (a sheet arriving would): the edits
    * made again, in order */
   ctui_wm_page_set_reader(&p, 0);
   settle(&p);
-  CTUI_TEST_ASSERT(ctui_wm_markup_dom(p.view.doc) != d &&
+  CTUI_TEST_ASSERT(cmarkup_dom(p.view.doc) != d &&
                        has_line(&p, "second panel") && has_line(&p, "again") &&
                        !has_line(&p, "One"),
                    "parsed again: the same page");
@@ -1300,12 +1299,12 @@ static void test_edits(CTUI_WM_FETCH *fx) {
 static char g_ev[512];
 static int g_ev_cancel; /* the next ones cancel */
 
-static void ev_hear(void *ctx, CTUI_WM_DOM *d, CTUI_WM_DOM_EVENT *ev) {
+static void ev_hear(void *ctx, CMARKUP_DOM *d, CMARKUP_DOM_EVENT *ev) {
   (void)ctx;
   size_t n = strlen(g_ev);
-  const char *href = ctui_wm_dom_attr(d, ev->target, "href");
+  const char *href = cmarkup_dom_attr(d, ev->target, "href");
   snprintf(g_ev + n, sizeof g_ev - n, "%s@%s%s%s ", ev->type,
-           ctui_wm_dom_name(d, ev->target), href ? ":" : "", href ? href : "");
+           cmarkup_dom_name(d, ev->target), href ? ":" : "", href ? href : "");
   if (ev->key) {
     n = strlen(g_ev);
     snprintf(g_ev + n - 1, sizeof g_ev - n + 1, "[%s] ", ev->key);
@@ -1314,9 +1313,9 @@ static void ev_hear(void *ctx, CTUI_WM_DOM *d, CTUI_WM_DOM_EVENT *ev) {
 }
 
 /* a listener changing the tree: p#t's text */
-static void ev_retext(void *ctx, CTUI_WM_DOM *d, CTUI_WM_DOM_EVENT *ev) {
+static void ev_retext(void *ctx, CMARKUP_DOM *d, CMARKUP_DOM_EVENT *ev) {
   (void)ctx;
-  ctui_wm_dom_set_text(d, ev->node, "clicked");
+  cmarkup_dom_set_text(d, ev->node, "clicked");
 }
 
 /* the shown document's events (set 3): Tab's order with tabindex=, the
@@ -1328,7 +1327,7 @@ static void test_events(CTUI_WM_FETCH *fx) {
   p.reader = 0;
   ctui_wm_page_open(&p, "https://a.test/events");
   settle(&p);
-  CTUI_WM_DOM *d = ctui_wm_markup_dom_edit(p.view.doc);
+  CMARKUP_DOM *d = cmarkup_dom_edit(p.view.doc);
   CTUI_KEYPRESS_EVENT_DATA tab = key(CTUI_KEY_TAB, 0);
   /* the order: tabindex 1, 2, then the rest where they show; -1 never */
   char order[256] = "";
@@ -1345,11 +1344,11 @@ static void test_events(CTUI_WM_FETCH *fx) {
   p.view.sel = -1;
   ctui_wm_page_focus_moved(&p);
   CTUI_TEST_ASSERT(
-      d && ctui_wm_dom_listen(d, 0, "focus", ev_hear, NULL) == 0 &&
-          ctui_wm_dom_listen(d, 0, "blur", ev_hear, NULL) == 0 &&
-          ctui_wm_dom_listen(d, 0, "focusin", ev_hear, NULL) == 0 &&
-          ctui_wm_dom_listen(d, 0, "focusout", ev_hear, NULL) == 0 &&
-          ctui_wm_dom_listen(d, 0, "click", ev_hear, NULL) == 0,
+      d && cmarkup_dom_listen(d, 0, "focus", ev_hear, NULL) == 0 &&
+          cmarkup_dom_listen(d, 0, "blur", ev_hear, NULL) == 0 &&
+          cmarkup_dom_listen(d, 0, "focusin", ev_hear, NULL) == 0 &&
+          cmarkup_dom_listen(d, 0, "focusout", ev_hear, NULL) == 0 &&
+          cmarkup_dom_listen(d, 0, "click", ev_hear, NULL) == 0,
       "listening on the document");
   g_ev[0] = '\0';
   ctui_wm_page_key(&p, &tab);
@@ -1383,11 +1382,11 @@ static void test_events(CTUI_WM_FETCH *fx) {
     li = strstr(vline(&p, i), "some text") ? i : -1;
   }
   int t = li >= 0 ? ctui_wm_page_node_at(&p, &g_w, li - p.view.top, 2) : -1;
-  d = ctui_wm_markup_dom_edit(p.view.doc);
-  CTUI_TEST_ASSERT(t > 0 && !strcmp(ctui_wm_dom_name(d, t), "p") &&
-                       !strcmp(ctui_wm_dom_attr(d, t, "id"), "t"),
+  d = cmarkup_dom_edit(p.view.doc);
+  CTUI_TEST_ASSERT(t > 0 && !strcmp(cmarkup_dom_name(d, t), "p") &&
+                       !strcmp(cmarkup_dom_attr(d, t, "id"), "t"),
                    "the element at a cell: p#t (line %d)", li);
-  ctui_wm_dom_listen(d, t, "click", ev_retext, NULL);
+  cmarkup_dom_listen(d, t, "click", ev_retext, NULL);
   CTUI_MOUSE_EVENT_DATA click = {.action = CTUI_MOUSE_PRESS,
                                  .button = 0,
                                  .row = g_w.y + li - p.view.top,
@@ -1398,13 +1397,13 @@ static void test_events(CTUI_WM_FETCH *fx) {
                        has_line(&p, "clicked") && !has_line(&p, "some text"),
                    "clicked: heard, the tree changed, restyled (%s)", g_ev);
   /* a form's submit cancelled: what was typed stays, nothing sent */
-  d = ctui_wm_markup_dom_edit(p.view.doc);
+  d = cmarkup_dom_edit(p.view.doc);
   int form = -1;
-  for (int e = 0; (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0 && form < 0;) {
-    form = !strcmp(ctui_wm_dom_name(d, e), "form") ? e : -1;
+  for (int e = 0; (e = cmarkup_dom_next(d, e, 0, 0)) >= 0 && form < 0;) {
+    form = !strcmp(cmarkup_dom_name(d, e), "form") ? e : -1;
   }
-  ctui_wm_dom_listen(d, form, "submit", ev_hear, NULL);
-  ctui_wm_dom_listen(d, 0, "change", ev_hear, NULL);
+  cmarkup_dom_listen(d, form, "submit", ev_hear, NULL);
+  cmarkup_dom_listen(d, 0, "change", ev_hear, NULL);
   g_ev_cancel = 1;
   g_ev[0] = '\0';
   p.view.sel = control_named(&p, "input");
@@ -1423,8 +1422,8 @@ static void test_events(CTUI_WM_FETCH *fx) {
   settle(&p);
   CTUI_TEST_ASSERT(has_line(&p, "two words"), "what was typed stays");
   /* keys before the app's */
-  d = ctui_wm_markup_dom_edit(p.view.doc);
-  ctui_wm_dom_listen(d, 0, "keydown", ev_hear, NULL);
+  d = cmarkup_dom_edit(p.view.doc);
+  cmarkup_dom_listen(d, 0, "keydown", ev_hear, NULL);
   g_ev[0] = '\0';
   CTUI_KEYPRESS_EVENT_DATA x = {.type = CTUI_KEY_CHAR, .ch = 'x'};
   CTUI_KEYPRESS_EVENT_DATA up = key(CTUI_KEY_UP, 0);
@@ -1436,7 +1435,7 @@ static void test_events(CTUI_WM_FETCH *fx) {
                    "keydown at the focus, named as the web names them: %s",
                    g_ev);
   /* typing in place: input as it goes, change at the end */
-  ctui_wm_dom_listen(d, 0, "input", ev_hear, NULL);
+  cmarkup_dom_listen(d, 0, "input", ev_hear, NULL);
   p.view.sel = control_named(&p, "input");
   ctui_wm_page_key(&p, &enter);
   g_ev[0] = '\0';
@@ -1506,15 +1505,15 @@ static void test_hover(CTUI_WM_FETCH *fx) {
                        !has_line(&p, "tip text"),
                    "a rule that shows: still a drop-down, no restyle");
   /* the events, as a browser tells them */
-  CTUI_WM_DOM *d = ctui_wm_markup_dom_edit(p.view.doc);
+  CMARKUP_DOM *d = cmarkup_dom_edit(p.view.doc);
   int a = -1;
-  for (int e = 0; (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0 && a < 0;) {
-    a = !strcmp(ctui_wm_dom_name(d, e), "a") ? e : -1;
+  for (int e = 0; (e = cmarkup_dom_next(d, e, 0, 0)) >= 0 && a < 0;) {
+    a = !strcmp(cmarkup_dom_name(d, e), "a") ? e : -1;
   }
-  ctui_wm_dom_listen(d, 0, "mouseover", ev_hear, NULL);
-  ctui_wm_dom_listen(d, 0, "mouseout", ev_hear, NULL);
-  ctui_wm_dom_listen(d, a, "mouseenter", ev_hear, NULL);
-  ctui_wm_dom_listen(d, a, "mouseleave", ev_hear, NULL);
+  cmarkup_dom_listen(d, 0, "mouseover", ev_hear, NULL);
+  cmarkup_dom_listen(d, 0, "mouseout", ev_hear, NULL);
+  cmarkup_dom_listen(d, a, "mouseenter", ev_hear, NULL);
+  cmarkup_dom_listen(d, a, "mouseleave", ev_hear, NULL);
   g_ev[0] = '\0';
   pointer_at(&p, "link", &m);
   ctui_wm_page_hover(&p, &g_w, &m);
@@ -1672,9 +1671,9 @@ static void test_iframes(CTUI_WM_FETCH *fx) {
   int asked = g_asked;
   ctui_wm_page_open(&p, "https://a.test/framed");
   settle(&p);
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = ctui_wm_markup_images(p.view.doc, &im);
-  CTUI_TEST_ASSERT(n == 2 && im[1].iframe == CTUI_WM_MARKUP_IFRAME_TEXT &&
+  const CMARKUP_IMAGE *im;
+  int n = cmarkup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(n == 2 && im[1].iframe == CMARKUP_IFRAME_TEXT &&
                        has_line(&p, "[embedded: Start]") && p.npics == 1 &&
                        g_asked - asked <= 2,
                    "not drawn: its link line, only the picture fetched (%d "
@@ -1683,9 +1682,8 @@ static void test_iframes(CTUI_WM_FETCH *fx) {
   p.iframes = 1;
   ctui_wm_page_reload(&p);
   settle(&p);
-  n = ctui_wm_markup_images(p.view.doc, &im);
-  CTUI_TEST_ASSERT(n == 2 && im[1].iframe == CTUI_WM_MARKUP_IFRAME_BOX &&
-                       p.npics == 1,
+  n = cmarkup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(n == 2 && im[1].iframe == CMARKUP_IFRAME_BOX && p.npics == 1,
                    "drawn by the app: its box kept, still not a picture");
   ctui_wm_page_free(&p);
 }
@@ -1830,8 +1828,8 @@ static void test_gate(CTUI_WM_FETCH *fx) {
       ctui_wm_page_show(&p, "mid:m@x", HTML, sizeof HTML - 1, "text/html") == 0,
       "a document shown under its own address");
   settle_all(&p);
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = ctui_wm_markup_images(p.view.doc, &im);
+  const CMARKUP_IMAGE *im;
+  int n = cmarkup_images(p.view.doc, &im);
   CTUI_TEST_ASSERT(g_asked == asked && p.blocked == 2 && n == 3 &&
                        im[0].nw == 8 && ctui_wm_page_picture(&p, 0) &&
                        !ctui_wm_page_picture(&p, 1) && has_line(&p, "hidden"),
@@ -1850,7 +1848,7 @@ static void test_gate(CTUI_WM_FETCH *fx) {
                    "what the app set kept");
   ctui_wm_page_show(&p, "mid:m@x", HTML, sizeof HTML - 1, "text/html");
   settle_all(&p);
-  n = ctui_wm_markup_images(p.view.doc, &im);
+  n = cmarkup_images(p.view.doc, &im);
   CTUI_TEST_ASSERT(g_asked - asked == 2 && !p.blocked && n == 3 &&
                        ctui_wm_page_picture(&p, 1) && im[1].nw == 320 &&
                        !ctui_wm_page_picture(&p, 2) && !has_line(&p, "hidden"),
@@ -2023,8 +2021,7 @@ int main(void) {
   ctui_wm_page_open(&p, "https://a.test/readme");
   settle(&p);
   CTUI_TEST_ASSERT(!strcmp(vline(&p, 0), "Read me") &&
-                       ctui_wm_markup_anchor_line(&p.view.lines, "read-me") ==
-                           0,
+                       cmarkup_anchor_line(&p.view.lines, "read-me") == 0,
                    "text/markdown as markdown, its heading an anchor");
   ctui_wm_page_open(&p, "https://a.test/notes.txt");
   settle(&p);

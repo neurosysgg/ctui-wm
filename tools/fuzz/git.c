@@ -22,11 +22,11 @@ static void gh(const char *s) {
   for (int i = 0; i < r.count; i++) {
     CTUI_BUF md = {0};
     ctui_wm_gh_card_md(&r.items[i], 1790000000, &md);
-    CTUI_WM_MARKUP *m = ctui_wm_markup_md(md.s ? md.s : "", md.len);
-    CTUI_WM_MARKUP_LINES l = {0};
-    ctui_wm_markup_layout(m, 40, &l);
-    ctui_wm_markup_lines_free(&l);
-    ctui_wm_markup_free(m);
+    CMARKUP_MARKUP *m = cmarkup_md(md.s ? md.s : "", md.len);
+    CMARKUP_LINES l = {0};
+    cmarkup_layout(m, 40, &l);
+    cmarkup_lines_free(&l);
+    cmarkup_free(m);
     free(md.s);
   }
   ctui_wm_gh_search_free(&r);

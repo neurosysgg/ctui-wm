@@ -1914,6 +1914,27 @@ Estimate: a session each.
 
 ## Session log
 
+Session 360 (2026-12-11): **c-serve's address check; the markup split
+out as c-markup** (notes/markup-split.md, for local-llm's web search).
+c-serve: `CSERVE_HTTP_REQ.addr` judges each address a name resolves to
+before `connect` (a redirect's hop too), `cserve_net_public_only()` the
+usual policy (global unicast; mapped, NAT64 and 6to4 judged as their
+IPv4), the keep-alive pool keyed by the check so a checked request never
+takes an unchecked connection; its `make check` green, pushed (10881c9; bumped here).
+c-markup (`~/Projects/c-markup`, the user's name; public on GitHub after
+the scrub lists found nothing new): ctui-wm's
+`src/markup/` less the view, its history by `git filter-repo`, 449 names
+`ctui_wm_` -> `cmarkup_` (`ctui_wm_markup_X` -> `cmarkup_X`), headers
+still `"markup/X.h"` (c-serve's `kit/markup.h` rules out flat ones), on
+ctui's core alone, its log through a hook that `src/markup/log_hook.c`
+points at ctui's (lines unchanged, tag and tick); `cmarkup_plain()` new,
+the lines as text for a model (headings marked, links numbered and
+listed). ctui-wm vendors it as `c-markup/` (`MARKUP_DIR`, deps / lint /
+coverage / musl-check), keeps view.c with markview_test.c (the
+assertions add up across the split), tools/fuzz/css.c for ctui-web's
+outline and inspector; the dom / markup / source fuzzers went. Committed after c-markup was
+pushed, its pointer fetchable; `make check` green with both bumps.
+
 Session 358 (2026-12-05): **s3, scroll layers** (notes/mouse.md). In
 ctui: a layer is a rect of the screen's own cells, a spill (the row
 below, the column right) and a pixel offset -- between the note's two

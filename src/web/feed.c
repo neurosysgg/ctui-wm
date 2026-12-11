@@ -210,10 +210,10 @@ static char *html_text(char *html) {
   CTUI_XML x;
   CTUI_BUF b = {0};
   ctui_xml_init(&x, html, strlen(html));
-  x.entity = ctui_wm_markup_entity;
+  x.entity = cmarkup_entity;
   for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
     if (t == CTUI_XML_TEXT) {
-      ctui_xml_unescape(x.text, x.text_len, ctui_wm_markup_entity, &b);
+      ctui_xml_unescape(x.text, x.text_len, cmarkup_entity, &b);
     } else if (t == CTUI_XML_CDATA) {
       ctui_buf_add(&b, x.text, x.text_len);
     }
@@ -235,7 +235,7 @@ static char *attr(const CTUI_XML *x, const char *name) {
     return NULL;
   }
   CTUI_BUF b = {0};
-  ctui_xml_unescape(v, len, ctui_wm_markup_entity, &b);
+  ctui_xml_unescape(v, len, cmarkup_entity, &b);
   return take(&b);
 }
 
@@ -495,7 +495,7 @@ static void channel_elem(CTUI_XML *x, CTUI_WM_FEED *f) {
 static int parse_xml(CTUI_WM_FEED *f, const char *s, size_t n, int max) {
   CTUI_XML x;
   ctui_xml_init(&x, s, n);
-  x.entity = ctui_wm_markup_entity;
+  x.entity = cmarkup_entity;
   int item = -1, in_author = 0;
   long long updated = 0;
   for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
@@ -696,7 +696,7 @@ int ctui_wm_feed_head_links(const char *html, size_t n, const char *rel,
                             const char *const *types, char **urls, int max) {
   CTUI_XML x;
   ctui_xml_init(&x, html, n);
-  x.entity = ctui_wm_markup_entity;
+  x.entity = cmarkup_entity;
   int got = 0;
   for (int t; got < max && (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
     if (t != CTUI_XML_OPEN) {

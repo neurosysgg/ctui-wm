@@ -21,12 +21,12 @@ void ctui_wm_web_br_field_edit(WEB_UI *ui,
                                const CTUI_KEYPRESS_EVENT_DATA *first) {
   CTUI_WM_PAGE *p = ctui_wm_web_br_pg(ui);
   CTUI_BUF v = {0}, label = {0};
-  ctui_wm_markup_control_value(p->view.doc, p->field, &v, &label);
+  cmarkup_control_value(p->view.doc, p->field, &v, &label);
   snprintf(ui->field_label, sizeof ui->field_label, "%s",
            label.s && label.len ? label.s : "Text:");
   /* a password field's text as dots, here as on the page */
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
-  const char *type = d ? ctui_wm_dom_attr(d, p->field, "type") : NULL;
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
+  const char *type = d ? cmarkup_dom_attr(d, p->field, "type") : NULL;
   ui->infield.secret = ui->field_secret = type && !strcasecmp(type, "password");
   int r, c, w;
   if (p == &ui->wv->page &&
@@ -58,14 +58,13 @@ int ctui_wm_web_br_field_follow(WEB_UI *ui) {
   if (!p->view.width) {
     return 0; /* the selection's where the next layout puts it */
   }
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
-  int now = d && p->view.sel >= 0
-                ? ctui_wm_markup_control(p->view.doc, p->view.sel)
-                : -1;
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
+  int now =
+      d && p->view.sel >= 0 ? cmarkup_control(p->view.doc, p->view.sel) : -1;
   if (now > 0 && now == p->field) {
     return 0;
   }
-  if (now <= 0 || !ctui_wm_markup_is_field(d, now)) {
+  if (now <= 0 || !cmarkup_is_field(d, now)) {
     ui->editing = EDIT_NONE;
     p->field = -1;
     return 1;
@@ -86,10 +85,9 @@ int ctui_wm_web_br_field_follow(WEB_UI *ui) {
  * a key typed goes into it */
 static int field_selected(WEB_UI *ui) {
   CTUI_WM_PAGE *p = ctui_wm_web_br_pg(ui);
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
   return d && p == &ui->wv->page && p->view.sel >= 0 &&
-         ctui_wm_markup_is_field(
-             d, ctui_wm_markup_control(p->view.doc, p->view.sel));
+         cmarkup_is_field(d, cmarkup_control(p->view.doc, p->view.sel));
 }
 
 /* a key while the field typed into in place has them: the field's
@@ -183,7 +181,7 @@ int ctui_wm_web_br_link_tab(WEB_UI *ui, CTUI_WM_PAGE *p, int link, int show) {
       link >= 0 ? ctui_wm_markup_view_link_url(&p->view, link) : NULL;
   char url[4096];
   if (!l || !*l || l[0] == '#' || !strncasecmp(l, "javascript:", 11) ||
-      ctui_wm_markup_control(p->view.doc, link) >= 0 ||
+      cmarkup_control(p->view.doc, link) >= 0 ||
       ctui_wm_page_resolve(p, l, url, sizeof url) != 0) {
     return 0;
   }
@@ -240,7 +238,7 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (typing(kp) && !ctui_wm_inspector_has_keys(&ui->ins) &&
       field_selected(ui)) {
     CTUI_WM_PAGE *fp = ctui_wm_web_br_pg(ui);
-    fp->field = ctui_wm_markup_control(fp->view.doc, fp->view.sel);
+    fp->field = cmarkup_control(fp->view.doc, fp->view.sel);
     ctui_wm_web_br_field_edit(ui, kp);
     return 1;
   }

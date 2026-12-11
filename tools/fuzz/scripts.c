@@ -92,15 +92,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     }
     /* what they changed, laid out */
     ctui_wm_page_settle(&p);
-    CTUI_WM_MARKUP_LINES l = {0};
-    if (p.view.doc && ctui_wm_markup_layout(p.view.doc, 40, &l) == 0) {
-      ctui_wm_markup_lines_free(&l);
+    CMARKUP_LINES l = {0};
+    if (p.view.doc && cmarkup_layout(p.view.doc, 40, &l) == 0) {
+      cmarkup_lines_free(&l);
     }
     /* a click on every link's element, its listeners hearing it */
     for (int k = 0; p.view.doc && k < p.view.lines.nlinks && k < 16; k++) {
       ctui_wm_page_fire(&p, "click",
-                        ctui_wm_markup_link_node(p.view.doc, &p.view.lines, k),
-                        NULL);
+                        cmarkup_link_node(p.view.doc, &p.view.lines, k), NULL);
     }
     ctui_wm_scripts_close(s);
   }

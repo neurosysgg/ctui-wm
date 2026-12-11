@@ -341,6 +341,12 @@ view's deep view (ctui-daw's PLAN.md "State, projects").
 
 ## Next
 
+**Next: local-llm takes c-serve and c-markup** (session 360, all
+pushed: c-serve 10881c9 with the address check, `neurosysgg/c-markup`
+public at 78b61cd, ctui-wm vendoring it; notes/markup-split.md "Done"):
+both as pinned submodules there -- that's local-llm's work, not this
+repo's.
+
 **Next session (handoff from 355)**: kitty 0.51.1 checked and the fork
 retired (committed: ctui bf1611d, 410bddae); the backdrop on ctui-host
 committed (a9609d07), installed and live (2026-12-04: a reload, both

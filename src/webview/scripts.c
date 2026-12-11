@@ -23,7 +23,7 @@
 typedef struct {
   CTUI_WM_SCRIPTS *s;
   int cookie;
-  CTUI_WM_DOM_REF at;
+  CMARKUP_DOM_REF at;
   char type[16];
   int dead;
 } EAR;
@@ -43,7 +43,7 @@ typedef struct {
 /* a <script src> their code put into the document (h_load()), its file
  * on its way */
 typedef struct {
-  CTUI_WM_DOM_REF at;
+  CMARKUP_DOM_REF at;
   int cookie;
   char *url; /* absolute */
 } LOAD;
@@ -71,9 +71,9 @@ struct CTUI_WM_SCRIPTS {
   /* the document's own scripts (run_page()), in order, the next at at: a
    * linked one still coming holds the rest back (waiting); running:
    * until the last has run and load been told */
-  CTUI_WM_DOM_REF *queue;
+  CMARKUP_DOM_REF *queue;
   int nqueue, at, running, waiting;
-  CTUI_WM_DOM_REF current; /* the <script> running (node -1: none) */
+  CMARKUP_DOM_REF current; /* the <script> running (node -1: none) */
   int (*linked)(const char *page, const char *src);
   ASK *asks;
   int nasks, capasks;
@@ -108,27 +108,26 @@ static long long now_ms(void) {
 }
 
 /* the tree the scripts were given, NULL once it's gone */
-static CTUI_WM_DOM *dom(const CTUI_WM_SCRIPTS *s) {
-  return s->p->trees == s->tree ? ctui_wm_markup_dom_edit(s->p->view.doc)
-                                : NULL;
+static CMARKUP_DOM *dom(const CTUI_WM_SCRIPTS *s) {
+  return s->p->trees == s->tree ? cmarkup_dom_edit(s->p->view.doc) : NULL;
 }
 
-static CTUI_WM_SCRIPT_NODE pack(const CTUI_WM_DOM *d, int node) {
+static CTUI_WM_SCRIPT_NODE pack(const CMARKUP_DOM *d, int node) {
   if (!d || node < 0) {
     return 0;
   }
-  CTUI_WM_DOM_REF r = ctui_wm_dom_ref(d, node);
+  CMARKUP_DOM_REF r = cmarkup_dom_ref(d, node);
   return (CTUI_WM_SCRIPT_NODE)r.gen << 32 | (uint32_t)(node + 1);
 }
 
 /* the node h names, -1 gone */
-static int unpack(const CTUI_WM_DOM *d, CTUI_WM_SCRIPT_NODE h) {
+static int unpack(const CMARKUP_DOM *d, CTUI_WM_SCRIPT_NODE h) {
   if (!d || !h) {
     return -1;
   }
-  CTUI_WM_DOM_REF r = {.node = (int32_t)(uint32_t)h - 1,
+  CMARKUP_DOM_REF r = {.node = (int32_t)(uint32_t)h - 1,
                        .gen = (uint32_t)(h >> 32)};
-  return ctui_wm_dom_deref(d, r);
+  return cmarkup_dom_deref(d, r);
 }
 
 #define S ((CTUI_WM_SCRIPTS *)ctx)
@@ -138,17 +137,17 @@ static int unpack(const CTUI_WM_DOM *d, CTUI_WM_SCRIPT_NODE h) {
 static CTUI_WM_SCRIPT_NODE h_document(void *ctx) { return pack(dom(S), 0); }
 
 static int h_kind(void *ctx, CTUI_WM_SCRIPT_NODE h) {
-  const CTUI_WM_DOM *d = dom(S);
+  const CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
   if (n < 0) {
     return CTUI_WM_SCRIPT_GONE;
   }
   switch (d->nodes[n].type) {
-  case CTUI_WM_DOM_ELEM:
+  case CMARKUP_DOM_ELEM:
     return CTUI_WM_SCRIPT_ELEMENT;
-  case CTUI_WM_DOM_TEXT:
+  case CMARKUP_DOM_TEXT:
     return CTUI_WM_SCRIPT_TEXT;
-  case CTUI_WM_DOM_DOC:
+  case CMARKUP_DOM_DOC:
     return CTUI_WM_SCRIPT_DOCUMENT;
   default:
     return CTUI_WM_SCRIPT_GONE;
@@ -156,16 +155,16 @@ static int h_kind(void *ctx, CTUI_WM_SCRIPT_NODE h) {
 }
 
 static char *h_name(void *ctx, CTUI_WM_SCRIPT_NODE h) {
-  const CTUI_WM_DOM *d = dom(S);
+  const CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
-  return n >= 0 ? strdup(ctui_wm_dom_name(d, n)) : NULL;
+  return n >= 0 ? strdup(cmarkup_dom_name(d, n)) : NULL;
 }
 
 static CTUI_WM_SCRIPT_NODE h_by_id(void *ctx, const char *id) {
-  const CTUI_WM_DOM *d = dom(S);
-  for (int e = 0; d && (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
-    const char *v = d->nodes[e].type == CTUI_WM_DOM_ELEM
-                        ? ctui_wm_dom_attr(d, e, "id")
+  const CMARKUP_DOM *d = dom(S);
+  for (int e = 0; d && (e = cmarkup_dom_next(d, e, 0, 0)) >= 0;) {
+    const char *v = d->nodes[e].type == CMARKUP_DOM_ELEM
+                        ? cmarkup_dom_attr(d, e, "id")
                         : NULL;
     if (v && !strcmp(v, id)) {
       return pack(d, e);
@@ -176,17 +175,17 @@ static CTUI_WM_SCRIPT_NODE h_by_id(void *ctx, const char *id) {
 
 static int h_query(void *ctx, CTUI_WM_SCRIPT_NODE root, const char *sel,
                    CTUI_WM_SCRIPT_NODE *out, int cap) {
-  const CTUI_WM_DOM *d = dom(S);
+  const CMARKUP_DOM *d = dom(S);
   int r = unpack(d, root);
   char err[128];
-  CTUI_WM_CSS_SEL *cs =
-      r >= 0 ? ctui_wm_css_sel_parse(sel, err, sizeof err) : NULL;
+  CMARKUP_CSS_SEL *cs =
+      r >= 0 ? cmarkup_css_sel_parse(sel, err, sizeof err) : NULL;
   if (!cs) {
     return r >= 0 ? -1 : 0;
   }
   int *m = NULL;
-  int n = ctui_wm_css_select(cs, d, r, &m);
-  ctui_wm_css_sel_free(cs);
+  int n = cmarkup_css_select(cs, d, r, &m);
+  cmarkup_css_sel_free(cs);
   int k = 0;
   /* below root: not root itself */
   for (int i = 0; i < n && k < cap; i++) {
@@ -199,12 +198,12 @@ static int h_query(void *ctx, CTUI_WM_SCRIPT_NODE root, const char *sel,
 }
 
 static CTUI_WM_SCRIPT_NODE h_rel(void *ctx, CTUI_WM_SCRIPT_NODE h, int which) {
-  const CTUI_WM_DOM *d = dom(S);
+  const CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
   if (n < 0) {
     return 0;
   }
-  const CTUI_WM_DOM_NODE *x = &d->nodes[n];
+  const CMARKUP_DOM_NODE *x = &d->nodes[n];
   switch (which) {
   case CTUI_WM_SCRIPT_PARENT:
     return pack(d, x->parent);
@@ -222,30 +221,30 @@ static CTUI_WM_SCRIPT_NODE h_rel(void *ctx, CTUI_WM_SCRIPT_NODE h, int which) {
 }
 
 static char *h_attr(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *name) {
-  const CTUI_WM_DOM *d = dom(S);
+  const CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
-  const char *v = n >= 0 && d->nodes[n].type == CTUI_WM_DOM_ELEM
-                      ? ctui_wm_dom_attr(d, n, name)
+  const char *v = n >= 0 && d->nodes[n].type == CMARKUP_DOM_ELEM
+                      ? cmarkup_dom_attr(d, n, name)
                       : NULL;
   return v ? strdup(v) : NULL;
 }
 
 static int h_set_attr(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *name,
                       const char *value) {
-  CTUI_WM_DOM *d = dom(S);
+  CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
   if (n < 0 || !*name || strlen(name) >= 64 || strpbrk(name, " \t\n/=>\"'")) {
     return -1;
   }
-  return ctui_wm_dom_set_attr(d, n, name, value);
+  return cmarkup_dom_set_attr(d, n, name, value);
 }
 
 static char *h_attr_names(void *ctx, CTUI_WM_SCRIPT_NODE h) {
-  const CTUI_WM_DOM *d = dom(S);
+  const CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
   CTUI_BUF b = {0};
-  if (n >= 0 && d->nodes[n].type == CTUI_WM_DOM_ELEM) {
-    const CTUI_WM_DOM_NODE *x = &d->nodes[n];
+  if (n >= 0 && d->nodes[n].type == CMARKUP_DOM_ELEM) {
+    const CMARKUP_DOM_NODE *x = &d->nodes[n];
     for (uint32_t a = x->attr; a < x->attr + x->nattr; a++) {
       const char *nm = d->pool.s + d->attrs[a].name;
       ctui_buf_add(&b, nm, strlen(nm) + 1);
@@ -256,24 +255,24 @@ static char *h_attr_names(void *ctx, CTUI_WM_SCRIPT_NODE h) {
 }
 
 static char *h_text(void *ctx, CTUI_WM_SCRIPT_NODE h) {
-  const CTUI_WM_DOM *d = dom(S);
+  const CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
   if (n < 0) {
     return NULL;
   }
   CTUI_BUF b = {0};
-  ctui_wm_dom_text_content(d, n, &b);
+  cmarkup_dom_text_content(d, n, &b);
   return b.s ? b.s : strdup("");
 }
 
 static int h_set_text(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *text) {
-  CTUI_WM_DOM *d = dom(S);
+  CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
-  return n > 0 ? ctui_wm_dom_set_text(d, n, text) : -1;
+  return n > 0 ? cmarkup_dom_set_text(d, n, text) : -1;
 }
 
 static char *h_html(void *ctx, CTUI_WM_SCRIPT_NODE h) {
-  const CTUI_WM_DOM *d = dom(S);
+  const CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
   if (n < 0) {
     return NULL;
@@ -281,65 +280,65 @@ static char *h_html(void *ctx, CTUI_WM_SCRIPT_NODE h) {
   CTUI_BUF b = {0};
   ctui_buf_add(&b, "", 0);
   for (int c = d->nodes[n].first; c >= 0; c = d->nodes[c].next) {
-    ctui_wm_dom_html(d, c, &b);
+    cmarkup_dom_html(d, c, &b);
   }
   return b.s ? b.s : strdup("");
 }
 
 static int h_set_html(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *html) {
-  CTUI_WM_DOM *d = dom(S);
+  CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
-  if (n < 0 || d->nodes[n].type == CTUI_WM_DOM_TEXT || ctui_wm_dom_void(d, n)) {
+  if (n < 0 || d->nodes[n].type == CMARKUP_DOM_TEXT || cmarkup_dom_void(d, n)) {
     return -1;
   }
-  CTUI_WM_DOM *f = ctui_wm_dom_parse(html, strlen(html));
+  CMARKUP_DOM *f = cmarkup_dom_parse(html, strlen(html));
   if (!f) {
     return -1;
   }
   while (d->nodes[n].first >= 0) {
-    ctui_wm_dom_remove(d, d->nodes[n].first);
+    cmarkup_dom_remove(d, d->nodes[n].first);
   }
   for (int c = f->nodes[0].first; c >= 0; c = f->nodes[c].next) {
-    int k = ctui_wm_dom_import(d, f, c);
-    if (k >= 0 && ctui_wm_dom_insert(d, k, n, -1) != 0) {
-      ctui_wm_dom_remove(d, k);
+    int k = cmarkup_dom_import(d, f, c);
+    if (k >= 0 && cmarkup_dom_insert(d, k, n, -1) != 0) {
+      cmarkup_dom_remove(d, k);
     }
   }
-  ctui_wm_dom_free(f);
+  cmarkup_dom_free(f);
   return 0;
 }
 
 static CTUI_WM_SCRIPT_NODE h_create(void *ctx, const char *tag) {
-  CTUI_WM_DOM *d = dom(S);
-  return d ? pack(d, ctui_wm_dom_create(d, tag)) : 0;
+  CMARKUP_DOM *d = dom(S);
+  return d ? pack(d, cmarkup_dom_create(d, tag)) : 0;
 }
 
 static CTUI_WM_SCRIPT_NODE h_create_text(void *ctx, const char *text) {
-  CTUI_WM_DOM *d = dom(S);
-  return d ? pack(d, ctui_wm_dom_create_text(d, text)) : 0;
+  CMARKUP_DOM *d = dom(S);
+  return d ? pack(d, cmarkup_dom_create_text(d, text)) : 0;
 }
 
 static int h_insert(void *ctx, CTUI_WM_SCRIPT_NODE h,
                     CTUI_WM_SCRIPT_NODE parent, CTUI_WM_SCRIPT_NODE before) {
-  CTUI_WM_DOM *d = dom(S);
+  CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h), p = unpack(d, parent);
   int b = before ? unpack(d, before) : -1;
   if (n < 0 || p < 0 || (before && b < 0)) {
     return -1;
   }
-  return ctui_wm_dom_insert(d, n, p, b);
+  return cmarkup_dom_insert(d, n, p, b);
 }
 
 /* taken out, kept: a script can put it back */
 static int h_remove(void *ctx, CTUI_WM_SCRIPT_NODE h) {
-  CTUI_WM_DOM *d = dom(S);
+  CMARKUP_DOM *d = dom(S);
   int n = unpack(d, h);
-  return n > 0 ? ctui_wm_dom_detach(d, n) : -1;
+  return n > 0 ? cmarkup_dom_detach(d, n) : -1;
 }
 
 /* --- events --- */
 
-static void heard(void *ctx, CTUI_WM_DOM *d, CTUI_WM_DOM_EVENT *ev) {
+static void heard(void *ctx, CMARKUP_DOM *d, CMARKUP_DOM_EVENT *ev) {
   EAR *e = ctx;
   CTUI_WM_SCRIPTS *s = e->s;
   if (e->dead || !s->eng || dom(s) != d) {
@@ -374,7 +373,7 @@ static void heard(void *ctx, CTUI_WM_DOM *d, CTUI_WM_DOM_EVENT *ev) {
 static int h_listen(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *type,
                     int cookie) {
   CTUI_WM_SCRIPTS *s = S;
-  CTUI_WM_DOM *d = dom(s);
+  CMARKUP_DOM *d = dom(s);
   int n = unpack(d, h);
   if (n < 0 || strlen(type) >= sizeof((EAR){0}).type) {
     return -1;
@@ -392,9 +391,9 @@ static int h_listen(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *type,
   if (!e) {
     return -1;
   }
-  *e = (EAR){.s = s, .cookie = cookie, .at = ctui_wm_dom_ref(d, n)};
+  *e = (EAR){.s = s, .cookie = cookie, .at = cmarkup_dom_ref(d, n)};
   snprintf(e->type, sizeof e->type, "%s", type);
-  if (ctui_wm_dom_listen(d, n, type, heard, e) != 0) {
+  if (cmarkup_dom_listen(d, n, type, heard, e) != 0) {
     free(e);
     return -1;
   }
@@ -405,13 +404,13 @@ static int h_listen(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *type,
 static void h_unlisten(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *type,
                        int cookie) {
   CTUI_WM_SCRIPTS *s = S;
-  CTUI_WM_DOM *d = dom(s);
+  CMARKUP_DOM *d = dom(s);
   int n = unpack(d, h);
   for (int i = 0; n >= 0 && i < s->nears; i++) {
     EAR *e = s->ears[i];
     if (!e->dead && e->cookie == cookie && !strcmp(e->type, type) &&
-        ctui_wm_dom_deref(d, e->at) == n) {
-      ctui_wm_dom_unlisten(d, n, type, heard, e);
+        cmarkup_dom_deref(d, e->at) == n) {
+      cmarkup_dom_unlisten(d, n, type, heard, e);
       e->dead = 1;
     }
   }
@@ -476,8 +475,8 @@ static void h_log(void *ctx, int level, const char *msg) {
 }
 
 static CTUI_WM_SCRIPT_NODE h_current(void *ctx) {
-  const CTUI_WM_DOM *d = dom(S);
-  return S->current.node >= 0 && d ? pack(d, ctui_wm_dom_deref(d, S->current))
+  const CMARKUP_DOM *d = dom(S);
+  return S->current.node >= 0 && d ? pack(d, cmarkup_dom_deref(d, S->current))
                                    : 0;
 }
 
@@ -713,13 +712,13 @@ static void h_post(void *ctx, const char *url, const char *type,
 
 static void h_focus(void *ctx, CTUI_WM_SCRIPT_NODE h) {
   CTUI_WM_SCRIPTS *s = S;
-  const CTUI_WM_DOM *d = dom(s);
+  const CMARKUP_DOM *d = dom(s);
   int n = unpack(d, h);
   /* only from a field being typed into (Vue's box made again under the
    * typing): otherwise the keys stay the app's -- BeamNG's login box,
    * focused as the page loads, would take `p` */
   if (n > 0 && !s->closed && s->p->field > 0) {
-    s->p->focus = ctui_wm_dom_ref(d, n);
+    s->p->focus = cmarkup_dom_ref(d, n);
     s->p->focus_set = 1;
     ctui_wm_page_restyle(s->p);
   }
@@ -736,7 +735,7 @@ static int filtered(CTUI_WM_SCRIPTS *s, const char *src, const char *abs);
 static int h_load(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *src,
                   int cookie) {
   CTUI_WM_SCRIPTS *s = S;
-  const CTUI_WM_DOM *d = dom(s);
+  const CMARKUP_DOM *d = dom(s);
   int n = unpack(d, h);
   char abs[4096];
   const char *body;
@@ -774,7 +773,7 @@ static int h_load(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *src,
     return -1;
   }
   s->loads[s->nloads++] =
-      (LOAD){.at = ctui_wm_dom_ref(d, n), .cookie = cookie, .url = u};
+      (LOAD){.at = cmarkup_dom_ref(d, n), .cookie = cookie, .url = u};
   s->load_ready |= got > 0;
   return 0;
 }
@@ -851,8 +850,8 @@ static int h_set_address(void *ctx, const char *url) {
 /* the media as scripts see them: the viewport in 100 px steps (down, 100
  * at least), its size and matchMedia() alike -- a window's exact size
  * tells it from the crowd's; the page's own @media rules see it whole */
-static CTUI_WM_CSS_MEDIA script_media(void) {
-  CTUI_WM_CSS_MEDIA m = ctui_wm_markup_media();
+static CMARKUP_CSS_MEDIA script_media(void) {
+  CMARKUP_CSS_MEDIA m = cmarkup_media();
   m.width = m.width < 200 ? 100 : m.width / 100 * 100;
   m.height = m.height < 200 ? 100 : m.height / 100 * 100;
   return m;
@@ -860,20 +859,20 @@ static CTUI_WM_CSS_MEDIA script_media(void) {
 
 static void h_viewport(void *ctx, int *w, int *h) {
   (void)ctx;
-  CTUI_WM_CSS_MEDIA m = script_media();
+  CMARKUP_CSS_MEDIA m = script_media();
   *w = m.width;
   *h = m.height;
 }
 
 static int h_media(void *ctx, const char *query) {
   (void)ctx;
-  CTUI_WM_CSS_MEDIA m = script_media();
-  return ctui_wm_css_media_match(query, strlen(query), &m);
+  CMARKUP_CSS_MEDIA m = script_media();
+  return cmarkup_css_media_match(query, strlen(query), &m);
 }
 
 static char *h_computed(void *ctx, CTUI_WM_SCRIPT_NODE h) {
   CTUI_BUF b = {0};
-  const CTUI_WM_DOM *d = dom(S);
+  const CMARKUP_DOM *d = dom(S);
   int n = d ? unpack(d, h) : -1;
   if (n < 0 || ctui_wm_page_computed(S->p, n, &b) != 0) {
     free(b.s);
@@ -1052,14 +1051,14 @@ void ctui_wm_scripts_storage_clear(CTUI_WM_SCRIPT_STORAGE *st) {
 
 /* after code ran: what it changed shows (a restyle) */
 static void changed(CTUI_WM_SCRIPTS *s, uint32_t was) {
-  const CTUI_WM_DOM *d = dom(s);
+  const CMARKUP_DOM *d = dom(s);
   if (d && d->version != was) {
     ctui_wm_page_restyle(s->p);
   }
 }
 
 static uint32_t version(const CTUI_WM_SCRIPTS *s) {
-  const CTUI_WM_DOM *d = dom(s);
+  const CMARKUP_DOM *d = dom(s);
   return d ? d->version : 0;
 }
 
@@ -1067,7 +1066,7 @@ CTUI_WM_SCRIPTS *ctui_wm_scripts_open(CTUI_WM_PAGE *p,
                                       const CTUI_WM_SCRIPT_OPS *ops,
                                       const CTUI_WM_SCRIPT_UI *ui,
                                       const char *origin, int budget_ms) {
-  if (!ops || !ctui_wm_markup_dom(p->view.doc)) {
+  if (!ops || !cmarkup_dom(p->view.doc)) {
     return NULL;
   }
   CTUI_WM_SCRIPTS *s = calloc(1, sizeof *s);
@@ -1132,7 +1131,7 @@ CTUI_WM_SCRIPTS *ctui_wm_scripts_open(CTUI_WM_PAGE *p,
   };
   /* the controls' edits made to the tree first: scripts read the page as
    * the user left it */
-  ctui_wm_markup_state_make(p->view.doc, &p->form);
+  cmarkup_state_make(p->view.doc, &p->form);
   uint32_t was = version(s);
   s->eng = ops->open(&host, budget_ms > 0 ? budget_ms : 1000);
   if (!s->eng) {
@@ -1300,11 +1299,11 @@ int ctui_wm_scripts_integrity(const char *meta, const char *body, size_t len) {
 
 /* a linked script's bytes, at (its element) checked against its
  * integrity= and the page's cap, then run as at: 1 if it ran */
-static int run_linked(CTUI_WM_SCRIPTS *s, CTUI_WM_DOM_REF at, const char *abs,
+static int run_linked(CTUI_WM_SCRIPTS *s, CMARKUP_DOM_REF at, const char *abs,
                       const char *body, size_t len) {
-  const CTUI_WM_DOM *d = dom(s);
-  int e = d ? ctui_wm_dom_deref(d, at) : -1;
-  const char *sri = e >= 0 ? ctui_wm_dom_attr(d, e, "integrity") : NULL;
+  const CMARKUP_DOM *d = dom(s);
+  int e = d ? cmarkup_dom_deref(d, at) : -1;
+  const char *sri = e >= 0 ? cmarkup_dom_attr(d, e, "integrity") : NULL;
   if (sri && !ctui_wm_scripts_integrity(sri, body, len)) {
     s->refused++;
     ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
@@ -1323,7 +1322,7 @@ static int run_linked(CTUI_WM_SCRIPTS *s, CTUI_WM_DOM_REF at, const char *abs,
   }
   s->linked_bytes += len;
   s->ran++;
-  CTUI_WM_DOM_REF was = s->current;
+  CMARKUP_DOM_REF was = s->current;
   s->current = at;
   ctui_wm_scripts_run(s, body, len, abs);
   s->current = was;
@@ -1363,12 +1362,12 @@ static int loads_go_on(CTUI_WM_SCRIPTS *s) {
 static void go_on(CTUI_WM_SCRIPTS *s) {
   s->waiting = 0;
   for (; s->at < s->nqueue && !s->closed; s->at++) {
-    const CTUI_WM_DOM *d = dom(s);
-    int e = d ? ctui_wm_dom_deref(d, s->queue[s->at]) : -1;
+    const CMARKUP_DOM *d = dom(s);
+    int e = d ? cmarkup_dom_deref(d, s->queue[s->at]) : -1;
     if (e < 0) {
       continue;
     }
-    const char *src = ctui_wm_dom_attr(d, e, "src");
+    const char *src = cmarkup_dom_attr(d, e, "src");
     if (src) {
       char abs[4096];
       const char *body = NULL;
@@ -1399,7 +1398,7 @@ static void go_on(CTUI_WM_SCRIPTS *s) {
       continue;
     }
     CTUI_BUF b = {0};
-    ctui_wm_dom_text_content(d, e, &b);
+    cmarkup_dom_text_content(d, e, &b);
     char name[32];
     snprintf(name, sizeof name, "<script %d>", s->at + 1);
     s->ran++;
@@ -1434,18 +1433,18 @@ static void go_on(CTUI_WM_SCRIPTS *s) {
  * document (defer), whenever it's in (async) -- here: after the defer
  * ones. A linked one's attributes only */
 enum { AS_PLAIN, AS_DEFER, AS_ASYNC };
-static int run_when(const CTUI_WM_DOM *d, int e) {
-  if (!ctui_wm_dom_attr(d, e, "src")) {
+static int run_when(const CMARKUP_DOM *d, int e) {
+  if (!cmarkup_dom_attr(d, e, "src")) {
     return AS_PLAIN;
   }
-  return ctui_wm_dom_attr(d, e, "async")   ? AS_ASYNC
-         : ctui_wm_dom_attr(d, e, "defer") ? AS_DEFER
+  return cmarkup_dom_attr(d, e, "async")   ? AS_ASYNC
+         : cmarkup_dom_attr(d, e, "defer") ? AS_DEFER
                                            : AS_PLAIN;
 }
 
 int ctui_wm_scripts_run_page(CTUI_WM_SCRIPTS *s,
                              int (*linked)(const char *page, const char *src)) {
-  const CTUI_WM_DOM *d = dom(s);
+  const CMARKUP_DOM *d = dom(s);
   if (!d || s->running) {
     return 0;
   }
@@ -1455,23 +1454,23 @@ int ctui_wm_scripts_run_page(CTUI_WM_SCRIPTS *s,
    * ones' fetches started as they're met, all at once */
   int cap = 0;
   for (int when = AS_PLAIN; when <= AS_ASYNC; when++) {
-    for (int e = 0; (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
-      if (d->nodes[e].type != CTUI_WM_DOM_ELEM ||
-          strcmp(ctui_wm_dom_name(d, e), "script") ||
-          !classic(ctui_wm_dom_attr(d, e, "type")) || run_when(d, e) != when) {
+    for (int e = 0; (e = cmarkup_dom_next(d, e, 0, 0)) >= 0;) {
+      if (d->nodes[e].type != CMARKUP_DOM_ELEM ||
+          strcmp(cmarkup_dom_name(d, e), "script") ||
+          !classic(cmarkup_dom_attr(d, e, "type")) || run_when(d, e) != when) {
         continue;
       }
       if (s->nqueue == cap) {
         int more = cap ? cap * 2 : 8;
-        CTUI_WM_DOM_REF *x = realloc(s->queue, sizeof *x * (size_t)more);
+        CMARKUP_DOM_REF *x = realloc(s->queue, sizeof *x * (size_t)more);
         if (!x) {
           continue; /* without memory: this one left out */
         }
         s->queue = x;
         cap = more;
       }
-      s->queue[s->nqueue++] = ctui_wm_dom_ref(d, e);
-      const char *src = ctui_wm_dom_attr(d, e, "src");
+      s->queue[s->nqueue++] = cmarkup_dom_ref(d, e);
+      const char *src = cmarkup_dom_attr(d, e, "src");
       char abs[4096];
       const char *body;
       size_t len;
@@ -1589,12 +1588,12 @@ void ctui_wm_scripts_close(CTUI_WM_SCRIPTS *s) {
 }
 
 static void really_close(CTUI_WM_SCRIPTS *s) {
-  CTUI_WM_DOM *d = dom(s);
+  CMARKUP_DOM *d = dom(s);
   for (int i = 0; i < s->nears; i++) {
     EAR *e = s->ears[i];
-    int n = d ? ctui_wm_dom_deref(d, e->at) : -1;
+    int n = d ? cmarkup_dom_deref(d, e->at) : -1;
     if (!e->dead && n >= 0) {
-      ctui_wm_dom_unlisten(d, n, e->type, heard, e);
+      cmarkup_dom_unlisten(d, n, e->type, heard, e);
     }
     free(e);
   }

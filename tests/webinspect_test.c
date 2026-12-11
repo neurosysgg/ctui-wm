@@ -23,16 +23,16 @@ static const char PAGE[] =
     "<p hidden-not>&amp; more</p>"
     "</main></div></body></html>";
 
-static int find(const CTUI_WM_DOM *d, const char *sel) {
+static int find(const CMARKUP_DOM *d, const char *sel) {
   char err[100];
-  CTUI_WM_CSS_SEL *s = ctui_wm_css_sel_parse(sel, err, sizeof err);
+  CMARKUP_CSS_SEL *s = cmarkup_css_sel_parse(sel, err, sizeof err);
   int *m;
-  int n = s ? ctui_wm_css_select(s, d, 0, &m) : 0;
+  int n = s ? cmarkup_css_select(s, d, 0, &m) : 0;
   int first = n > 0 ? m[0] : -1;
   if (n > 0) {
     free(m);
   }
-  ctui_wm_css_sel_free(s);
+  cmarkup_css_sel_free(s);
   return first;
 }
 
@@ -46,7 +46,7 @@ static const char *row(const CTUI_WM_OUTLINE *o, int r) {
 }
 
 static void test_outline(void) {
-  CTUI_WM_DOM *d = ctui_wm_dom_parse(PAGE, strlen(PAGE));
+  CMARKUP_DOM *d = cmarkup_dom_parse(PAGE, strlen(PAGE));
   CTUI_WM_OUTLINE o = {0};
   ctui_wm_outline_set(&o, d);
   /* html, its head closed, body open and down its single children */
@@ -107,18 +107,18 @@ static void test_outline(void) {
 
   /* a fragment (a mail's): its top elements, each opened */
   const char *fs = "<p>a</p><div><p>b</p></div>";
-  CTUI_WM_DOM *f = ctui_wm_dom_parse(fs, strlen(fs));
+  CMARKUP_DOM *f = cmarkup_dom_parse(fs, strlen(fs));
   ctui_wm_outline_set(&o, f);
   CTUI_TEST_ASSERT(o.nrows == 4 && !strcmp(row(&o, 2), "div") &&
                        !strcmp(row(&o, 3), "  p"),
                    "a fragment's top elements open (%d)", o.nrows);
   ctui_wm_outline_free(&o);
-  ctui_wm_dom_free(f);
+  cmarkup_dom_free(f);
 
   CTUI_BUF l = {0};
   const char *gs = "<div id=x class='a   b\tc' title=t>"
                    "0123456789012345678901234567890</div>";
-  CTUI_WM_DOM *g = ctui_wm_dom_parse(gs, strlen(gs));
+  CMARKUP_DOM *g = cmarkup_dom_parse(gs, strlen(gs));
   ctui_wm_inspect_label(g, 1, 100, &l);
   CTUI_TEST_ASSERT(l.s && !strcmp(l.s, "div#x.a.b.c"), "a label: %s", l.s);
   free(l.s);
@@ -127,11 +127,11 @@ static void test_outline(void) {
   CTUI_TEST_ASSERT(l.s && !strcmp(l.s, "\"0123456789…\""), "a text cut: %s",
                    l.s);
   free(l.s);
-  ctui_wm_dom_free(g);
-  ctui_wm_dom_free(d);
+  cmarkup_dom_free(g);
+  cmarkup_dom_free(d);
 }
 
-static const char *q(const CTUI_WM_DOM *d, const char *sel, int how,
+static const char *q(const CMARKUP_DOM *d, const char *sel, int how,
                      const char *attr, int *n) {
   static char out[2000];
   CTUI_BUF b = {0};
@@ -143,7 +143,7 @@ static const char *q(const CTUI_WM_DOM *d, const char *sel, int how,
 }
 
 static void test_query(void) {
-  CTUI_WM_DOM *d = ctui_wm_dom_parse(PAGE, strlen(PAGE));
+  CMARKUP_DOM *d = cmarkup_dom_parse(PAGE, strlen(PAGE));
   int n;
   const char *o = q(d, "p", CTUI_WM_QUERY_TEXT, NULL, &n);
   CTUI_TEST_ASSERT(n == 3 && !strcmp(o, "First bold para.\nSecond\n& more\n"),
@@ -170,37 +170,36 @@ static void test_query(void) {
                    "a mistake said: '%s'", o);
   o = q(d, "table", CTUI_WM_QUERY_TEXT, NULL, &n);
   CTUI_TEST_ASSERT(n == 0 && !strcmp(o, ""), "no match, nothing out");
-  ctui_wm_dom_free(d);
+  cmarkup_dom_free(d);
 }
 
 static void test_lines(void) {
-  CTUI_WM_MARKUP *m = ctui_wm_markup_html(PAGE, strlen(PAGE));
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(m);
-  CTUI_TEST_ASSERT(d != NULL && ctui_wm_markup_dom(NULL) == NULL,
+  CMARKUP_MARKUP *m = cmarkup_html(PAGE, strlen(PAGE));
+  const CMARKUP_DOM *d = cmarkup_dom(m);
+  CTUI_TEST_ASSERT(d != NULL && cmarkup_dom(NULL) == NULL,
                    "an HTML document keeps its tree");
-  CTUI_WM_MARKUP_LINES l = {0};
-  ctui_wm_markup_layout(m, 40, &l);
+  CMARKUP_LINES l = {0};
+  cmarkup_layout(m, 40, &l);
   int a, b;
   int li2 = find(d, "li:nth-child(2)");
-  CTUI_TEST_ASSERT(ctui_wm_markup_node_lines(m, &l, li2, &a, &b) && a == b &&
+  CTUI_TEST_ASSERT(cmarkup_node_lines(m, &l, li2, &a, &b) && a == b &&
                        strstr(l.text + l.runs[l.lines[a].run].off, "two"),
                    "an item's line (%d-%d)", a, b);
   int ul = find(d, "ul");
   int ua, ub;
-  CTUI_TEST_ASSERT(ctui_wm_markup_node_lines(m, &l, ul, &ua, &ub) &&
-                       ub - ua == 2 && ua < a && ub > a,
+  CTUI_TEST_ASSERT(cmarkup_node_lines(m, &l, ul, &ua, &ub) && ub - ua == 2 &&
+                       ua < a && ub > a,
                    "the list's lines hold it (%d-%d)", ua, ub);
   int bold = find(d, "b");
   int from, to;
-  CTUI_TEST_ASSERT(
-      ctui_wm_markup_node_spans(m, bold, &from, &to) && to == from + 1,
-      "<b> its own span, not joined to its neighbours (%d-%d)", from, to);
-  CTUI_TEST_ASSERT(
-      !ctui_wm_markup_node_lines(m, &l, find(d, "title"), &a, &b) &&
-          !ctui_wm_markup_node_lines(m, &l, find(d, "script"), &a, &b),
-      "what isn't shown has no lines");
-  CTUI_TEST_ASSERT(!ctui_wm_markup_node_lines(m, &l, -1, &a, &b) &&
-                       !ctui_wm_markup_node_lines(m, &l, 100000, &a, &b),
+  CTUI_TEST_ASSERT(cmarkup_node_spans(m, bold, &from, &to) && to == from + 1,
+                   "<b> its own span, not joined to its neighbours (%d-%d)",
+                   from, to);
+  CTUI_TEST_ASSERT(!cmarkup_node_lines(m, &l, find(d, "title"), &a, &b) &&
+                       !cmarkup_node_lines(m, &l, find(d, "script"), &a, &b),
+                   "what isn't shown has no lines");
+  CTUI_TEST_ASSERT(!cmarkup_node_lines(m, &l, -1, &a, &b) &&
+                       !cmarkup_node_lines(m, &l, 100000, &a, &b),
                    "nor a node that isn't there");
 
   /* marked in the view: that text in the selection's colours, scrolled
@@ -231,7 +230,7 @@ static void test_lines(void) {
                    "marking what isn't shown: no mark");
   ctui_wm_markup_view_free(&v);
   ctui_compositor_free(comp);
-  ctui_wm_markup_lines_free(&l);
+  cmarkup_lines_free(&l);
 }
 
 int main(void) {

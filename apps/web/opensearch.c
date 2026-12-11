@@ -34,7 +34,7 @@ static void attr(const CTUI_XML *x, const char *name, char *out, size_t cap) {
     return;
   }
   CTUI_BUF b = {0};
-  ctui_xml_unescape(v, len, ctui_wm_markup_entity, &b);
+  ctui_xml_unescape(v, len, cmarkup_entity, &b);
   snprintf(out, cap, "%s", b.s ? b.s : "");
   free(b.s);
 }
@@ -70,7 +70,7 @@ static int root(CTUI_XML *x) {
 int ctui_wm_opensearch_is(const char *s, size_t n) {
   CTUI_XML x;
   ctui_xml_init(&x, s, n);
-  x.entity = ctui_wm_markup_entity;
+  x.entity = cmarkup_entity;
   return root(&x) != 0;
 }
 
@@ -198,7 +198,7 @@ int ctui_wm_opensearch_parse(const char *s, size_t n, CTUI_WM_OPENSEARCH *o,
   *o = (CTUI_WM_OPENSEARCH){0};
   CTUI_XML x;
   ctui_xml_init(&x, s, n);
-  x.entity = ctui_wm_markup_entity;
+  x.entity = cmarkup_entity;
   int kind = root(&x);
   if (!kind) {
     snprintf(err, err_cap, "not an OpenSearch description");

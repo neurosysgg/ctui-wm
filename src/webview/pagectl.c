@@ -20,29 +20,29 @@
 CTUI_LOOK_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper) {
   CTUI_LOOK_CONTROL c = {.kind = CTUI_LOOK_CTL_BUTTON,
                          .under = CTUI_LOOK_CTL_TINT | (paper & 0xffffffu)};
-  switch (ctl & CTUI_WM_MARKUP_CTL_KIND) {
-  case CTUI_WM_MARKUP_CTL_FIELD:
+  switch (ctl & CMARKUP_CTL_KIND) {
+  case CMARKUP_CTL_FIELD:
     c.kind = CTUI_LOOK_CTL_FIELD;
     break;
-  case CTUI_WM_MARKUP_CTL_SELECT:
+  case CMARKUP_CTL_SELECT:
     c.kind = CTUI_LOOK_CTL_FIELD;
     c.glyph = CTUI_LOOK_GLYPH_DOWN;
     break;
-  case CTUI_WM_MARKUP_CTL_CHECK:
+  case CMARKUP_CTL_CHECK:
     c.kind = CTUI_LOOK_CTL_CHECK;
     break;
-  case CTUI_WM_MARKUP_CTL_RADIO:
+  case CMARKUP_CTL_RADIO:
     c.kind = CTUI_LOOK_CTL_RADIO;
     break;
-  case CTUI_WM_MARKUP_CTL_CHIP:
+  case CMARKUP_CTL_CHIP:
     c.kind = CTUI_LOOK_CTL_FRAME;
     break;
   default:
     break;
   }
-  c.flags = ((ctl & CTUI_WM_MARKUP_CTL_ON) ? CTUI_LOOK_CTL_CHECKED : 0) |
-            ((ctl & CTUI_WM_MARKUP_CTL_OFF) ? CTUI_LOOK_CTL_OFF : 0) |
-            ((ctl & CTUI_WM_MARKUP_CTL_SEL) ? CTUI_LOOK_CTL_FOCUSED : 0);
+  c.flags = ((ctl & CMARKUP_CTL_ON) ? CTUI_LOOK_CTL_CHECKED : 0) |
+            ((ctl & CMARKUP_CTL_OFF) ? CTUI_LOOK_CTL_OFF : 0) |
+            ((ctl & CMARKUP_CTL_SEL) ? CTUI_LOOK_CTL_FOCUSED : 0);
   return c;
 }
 
@@ -59,10 +59,9 @@ CTUI_LOOK_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground) {
                              .fill = ground};
 }
 
-_Static_assert((int)CTUI_LOOK_BOX_FIELD == (int)CTUI_WM_MARKUP_FRAME_FIELD &&
-                   (int)CTUI_LOOK_BOX_ERROR ==
-                       (int)CTUI_WM_MARKUP_FRAME_ERROR &&
-                   (int)CTUI_LOOK_BOX_OUTSET == (int)CTUI_WM_CSS_BORDER_OUTSET,
+_Static_assert((int)CTUI_LOOK_BOX_FIELD == (int)CMARKUP_FRAME_FIELD &&
+                   (int)CTUI_LOOK_BOX_ERROR == (int)CMARKUP_FRAME_ERROR &&
+                   (int)CTUI_LOOK_BOX_OUTSET == (int)CMARKUP_CSS_BORDER_OUTSET,
                "a frame's style is its box");
 
 /* the message boxes' icons: information blue, an error red */
@@ -71,12 +70,12 @@ _Static_assert((int)CTUI_LOOK_BOX_FIELD == (int)CTUI_WM_MARKUP_FRAME_FIELD &&
 /* a picture not there: its icon's hill */
 #define HILL_GREEN 0x208020u
 
-CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
+CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CMARKUP_FRAME *f, int line,
                                         uint32_t paper, uint32_t ink,
                                         uint32_t fill) {
   int top = line == f->first, bottom = line == f->last;
-  int ft = f->flush & (CTUI_WM_MARKUP_FLUSH_ROWS | CTUI_WM_MARKUP_FLUSH_TOP);
-  int fb = f->flush & (CTUI_WM_MARKUP_FLUSH_ROWS | CTUI_WM_MARKUP_FLUSH_BOTTOM);
+  int ft = f->flush & (CMARKUP_FLUSH_ROWS | CMARKUP_FLUSH_TOP);
+  int fb = f->flush & (CMARKUP_FLUSH_ROWS | CMARKUP_FLUSH_BOTTOM);
   /* its edge rows along their outer side or through the middle, each by
    * its own (padding in the top edge's row, none in the bottom one's) */
   int flush = top && bottom ? ft && fb : top ? ft : bottom ? fb : 0;
@@ -90,15 +89,12 @@ CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
                     (bottom ? CTUI_LOOK_BOX_BOTTOM : 0) |
                     (flush ? CTUI_LOOK_BOX_FLUSH : 0) |
                     (top && bottom && ft && !fb ? CTUI_LOOK_BOX_FLUSH_TOP : 0) |
-                    (f->flush & CTUI_WM_MARKUP_FLUSH_COLS
-                         ? CTUI_LOOK_BOX_FLUSH_X
-                         : 0) |
-                    (f->flush & CTUI_WM_MARKUP_FLUSH_LEFT
-                         ? CTUI_LOOK_BOX_FLUSH_LEFT
-                         : 0) |
-                    (f->flush & CTUI_WM_MARKUP_FLUSH_RIGHT
-                         ? CTUI_LOOK_BOX_FLUSH_RIGHT
-                         : 0) |
+                    (f->flush & CMARKUP_FLUSH_COLS ? CTUI_LOOK_BOX_FLUSH_X
+                                                   : 0) |
+                    (f->flush & CMARKUP_FLUSH_LEFT ? CTUI_LOOK_BOX_FLUSH_LEFT
+                                                   : 0) |
+                    (f->flush & CMARKUP_FLUSH_RIGHT ? CTUI_LOOK_BOX_FLUSH_RIGHT
+                                                    : 0) |
                     (f->px >= 2 ? CTUI_LOOK_BOX_THICK : 0))};
   if (f->style >= CTUI_LOOK_BOX_INFO) {
     /* over the box it's in: clear around it */
@@ -218,11 +214,11 @@ void ctui_wm_pagectl_pictures_clear(CTUI_WM_PAGECTL_PICS *pf) {
  * cut to fill it (cover, none); through the web filter either way */
 static int fitted(const unsigned char *rgba, int w, int h, int fit, int pw,
                   int ph, unsigned char *out) {
-  if (fit == CTUI_WM_CSS_FIT_FILL || w <= 0 || h <= 0) {
+  if (fit == CMARKUP_CSS_FIT_FILL || w <= 0 || h <= 0) {
     ctui_look_filter_web(rgba, w, h, out, pw, ph);
     return 0;
   }
-  if (fit == CTUI_WM_CSS_FIT_COVER || fit == CTUI_WM_CSS_FIT_NONE) {
+  if (fit == CMARKUP_CSS_FIT_COVER || fit == CMARKUP_CSS_FIT_NONE) {
     /* the middle of it in the box's shape */
     int cw = w, ch = h;
     if ((long long)w * ph > (long long)h * pw) {
@@ -252,7 +248,7 @@ static int fitted(const unsigned char *rgba, int w, int h, int fit, int pw,
     fh = ph;
     fw = (int)((long long)w * ph / h);
   }
-  if (fit == CTUI_WM_CSS_FIT_SCALE_DOWN && w <= fw && h <= fh) {
+  if (fit == CMARKUP_CSS_FIT_SCALE_DOWN && w <= fw && h <= fh) {
     fw = w;
     fh = h;
   }
@@ -513,13 +509,13 @@ unsigned ctui_wm_pagectl_picture(CTUI_WM_PAGECTL_PICS *pf,
                                  const unsigned char *rgba, int w, int h,
                                  uint64_t key, int cols, int rows) {
   return ctui_wm_pagectl_animation(pf, rgba, w, h, 0, NULL, 0,
-                                   CTUI_WM_CSS_FIT_FILL, key, cols, rows);
+                                   CMARKUP_CSS_FIT_FILL, key, cols, rows);
 }
 
 void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,
                             uint32_t *out) {
   const CTUI_LOOK *l = ctui_drawn_look();
-  for (int i = 0; i < CTUI_WM_CSS_PANELS; i++) {
+  for (int i = 0; i < CMARKUP_CSS_PANELS; i++) {
     out[i] = 0;
   }
   if (!l) {
@@ -528,14 +524,13 @@ void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,
   paper &= 0xffffffu;
   const unsigned char *fc = l->color[CTUI_LOOK_FACE];
   uint32_t face = (uint32_t)fc[0] << 16 | (uint32_t)fc[1] << 8 | fc[2];
-  out[CTUI_WM_CSS_PANEL_PAPER] = CTUI_LOOK_CTL_TINT | paper;
-  out[CTUI_WM_CSS_PANEL_LIGHT] = CTUI_LOOK_CTL_TINT | mix(face, 128, paper);
-  out[CTUI_WM_CSS_PANEL_FACE] = CTUI_LOOK_CTL_TINT | face;
-  for (int h = CTUI_WM_CSS_HUE_RED; h <= CTUI_WM_CSS_HUE_MAGENTA; h++) {
+  out[CMARKUP_CSS_PANEL_PAPER] = CTUI_LOOK_CTL_TINT | paper;
+  out[CMARKUP_CSS_PANEL_LIGHT] = CTUI_LOOK_CTL_TINT | mix(face, 128, paper);
+  out[CMARKUP_CSS_PANEL_FACE] = CTUI_LOOK_CTL_TINT | face;
+  for (int h = CMARKUP_CSS_HUE_RED; h <= CMARKUP_CSS_HUE_MAGENTA; h++) {
     /* a hue's pale tint: the theme's colour for it, faint on the paper */
-    uint32_t ink =
-        fg_of(ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(h)));
-    out[CTUI_WM_CSS_PANEL_RED + h - CTUI_WM_CSS_HUE_RED] =
+    uint32_t ink = fg_of(ctui_wm_markup_view_cell(v, cmarkup_hue_role(h)));
+    out[CMARKUP_CSS_PANEL_RED + h - CMARKUP_CSS_HUE_RED] =
         ink ? CTUI_LOOK_CTL_TINT | mix(ink & 0xffffffu, 56, paper) : 0;
   }
 }
@@ -547,16 +542,16 @@ static void frames_draw(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
   int w = v->width < self->w ? v->width : self->w;
   /* flat lines in the ink the text tier's box drawing has, or the hue
    * the page gave them */
-  uint32_t dim = fg_of(ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_DIM));
+  uint32_t dim = fg_of(ctui_wm_markup_view_cell(v, CMARKUP_DIM));
   /* the frames the next ones may be in, and what each has inside (its
    * fill, else what it is on): one inside a panel is on the panel */
   struct {
-    const CTUI_WM_MARKUP_FRAME *f;
+    const CMARKUP_FRAME *f;
     uint32_t ground;
   } in[34];
   int nin = 0;
   for (int i = 0; i < v->lines.nframes; i++) {
-    const CTUI_WM_MARKUP_FRAME *f = &v->lines.frames[i];
+    const CMARKUP_FRAME *f = &v->lines.frames[i];
     if (f->first >= v->top + self->h) {
       break;
     }
@@ -567,24 +562,24 @@ static void frames_draw(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
       nin--;
     }
     uint32_t ground = nin ? in[nin - 1].ground : CTUI_LOOK_CTL_TINT | paper;
-    uint32_t ink = f->ink ? fg_of(ctui_wm_markup_view_cell(
-                                v, ctui_wm_markup_hue_role(f->ink)))
-                          : dim;
-    uint32_t fill = f->fill < CTUI_WM_CSS_PANELS ? v->panels[f->fill] : 0;
+    uint32_t ink =
+        f->ink ? fg_of(ctui_wm_markup_view_cell(v, cmarkup_hue_role(f->ink)))
+               : dim;
+    uint32_t fill = f->fill < CMARKUP_CSS_PANELS ? v->panels[f->fill] : 0;
     if (nin < (int)(sizeof in / sizeof *in)) {
       in[nin].f = f;
       in[nin++].ground = fill ? fill : ground;
     }
     int cols = f->col + f->cols > w ? w - f->col : f->cols;
-    CTUI_WM_MARKUP_FRAME pic;
-    if (f->style == CTUI_WM_MARKUP_FRAME_IMAGE) {
+    CMARKUP_FRAME pic;
+    if (f->style == CMARKUP_FRAME_IMAGE) {
       /* a picture over its cells (the view's), else a sunken box with
        * the broken picture's icon at its top left */
       if (ctui_wm_markup_view_picture(v, f)) {
         continue;
       }
-      const CTUI_WM_MARKUP_IMAGE *im;
-      int nim = v->doc ? ctui_wm_markup_images(v->doc, &im) : 0;
+      const CMARKUP_IMAGE *im;
+      int nim = v->doc ? cmarkup_images(v->doc, &im) : 0;
       int iframe = f->img >= 0 && f->img < nim && im[f->img].iframe;
       if (f->first >= v->top && f->cols >= CTUI_DRAWN_PICTO_COLS && !iframe) {
         CTUI_LOOK_CONTROL ic = {.kind = CTUI_LOOK_CTL_PICTO,
@@ -620,11 +615,11 @@ void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
   for (int i = 0; v->controls && i < v->nctls; i++) {
     const CTUI_WM_MARKUP_VIEW_CTL *k = &v->ctls[i];
     CTUI_LOOK_CONTROL c =
-        k->ctl == CTUI_WM_MARKUP_CTL_FOCUS
+        k->ctl == CMARKUP_CTL_FOCUS
             ? ctui_wm_pagectl_focus(
                   k->ink, k->ground ? k->ground : CTUI_LOOK_CTL_TINT | paper)
             : ctui_wm_pagectl_control(k->ctl, paper);
-    if (k->ctl == CTUI_WM_MARKUP_CTL_FOCUS) {
+    if (k->ctl == CMARKUP_CTL_FOCUS) {
       c.span = k->cols;
     }
     ctui_drawn_under(u, self, k->row, k->col, &c, k->cols);

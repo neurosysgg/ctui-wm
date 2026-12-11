@@ -24,7 +24,7 @@ static void opml_attr(const CTUI_XML *x, const char *name, char *out,
     return;
   }
   CTUI_BUF b = {0};
-  ctui_xml_unescape(v, len, ctui_wm_markup_entity, &b);
+  ctui_xml_unescape(v, len, cmarkup_entity, &b);
   if (b.s) {
     snprintf(out, cap, "%s", b.s);
   }
@@ -35,7 +35,7 @@ int ctui_wm_feeds_opml_read(const char *doc, size_t n, SUBS *l, char *err,
                             size_t err_cap) {
   CTUI_XML x;
   ctui_xml_init(&x, doc, n);
-  x.entity = ctui_wm_markup_entity;
+  x.entity = cmarkup_entity;
   /* the folder: the outermost open outline without an xmlUrl, opened at
    * depth folder_at */
   int depth = 0, folder_at = -1, any = 0, added = 0;

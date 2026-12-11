@@ -87,19 +87,19 @@ static int add(CTUI_WM_FRAMES *f, int kind, int parent) {
 }
 
 /* the set e (a <frameset>) under parent: its index, -1 if none fit */
-static int set_of(const CTUI_WM_DOM *d, int e, CTUI_WM_FRAMES *f, int parent,
+static int set_of(const CMARKUP_DOM *d, int e, CTUI_WM_FRAMES *f, int parent,
                   int depth) {
   int s = add(f, CTUI_WM_FRAME_SET, parent);
   if (s < 0) {
     return -1;
   }
   CTUI_WM_FRAME *set = &f->f[s];
-  if (no_border(ctui_wm_dom_attr(d, e, "frameborder")) ||
-      no_border(ctui_wm_dom_attr(d, e, "border"))) {
+  if (no_border(cmarkup_dom_attr(d, e, "frameborder")) ||
+      no_border(cmarkup_dom_attr(d, e, "border"))) {
     set->border = 0;
   }
-  const char *rows = ctui_wm_dom_attr(d, e, "rows");
-  const char *cols = ctui_wm_dom_attr(d, e, "cols");
+  const char *rows = cmarkup_dom_attr(d, e, "rows");
+  const char *cols = cmarkup_dom_attr(d, e, "cols");
   /* both: a grid -- rows here, each a set of the columns */
   CTUI_WM_FRAME grid = {0};
   int ncols = rows && cols ? lengths(cols, &grid) : 0;
@@ -111,7 +111,7 @@ static int set_of(const CTUI_WM_DOM *d, int e, CTUI_WM_FRAMES *f, int parent,
   }
   int nrows = set->nsizes, row = -1, in_row = 0, kids = 0;
   for (int c = d->nodes[e].first; c >= 0; c = d->nodes[c].next) {
-    const char *nm = ctui_wm_dom_name(d, c);
+    const char *nm = cmarkup_dom_name(d, c);
     int is_set = !strcmp(nm, "frameset");
     if (!is_set && strcmp(nm, "frame")) {
       continue;
@@ -149,12 +149,12 @@ static int set_of(const CTUI_WM_DOM *d, int e, CTUI_WM_FRAMES *f, int parent,
     if (k < 0) {
       break;
     }
-    f->f[k].border = no_border(ctui_wm_dom_attr(d, c, "frameborder"))
+    f->f[k].border = no_border(cmarkup_dom_attr(d, c, "frameborder"))
                          ? 0
                          : f->f[under].border;
-    f->f[k].name = keep(f, ctui_wm_dom_attr(d, c, "name"));
-    f->f[k].src = keep(f, ctui_wm_dom_attr(d, c, "src"));
-    f->f[k].title = keep(f, ctui_wm_dom_attr(d, c, "title"));
+    f->f[k].name = keep(f, cmarkup_dom_attr(d, c, "name"));
+    f->f[k].src = keep(f, cmarkup_dom_attr(d, c, "src"));
+    f->f[k].title = keep(f, cmarkup_dom_attr(d, c, "title"));
     f->panes++;
   }
   return s;
@@ -163,15 +163,15 @@ static int set_of(const CTUI_WM_DOM *d, int e, CTUI_WM_FRAMES *f, int parent,
 int ctui_wm_frames_parse(const char *html, size_t len, CTUI_WM_FRAMES *out) {
   memset(out, 0, sizeof *out);
   ctui_buf_add(&out->pool, "", 1);
-  CTUI_WM_DOM *d = ctui_wm_dom_parse(html, len);
+  CMARKUP_DOM *d = cmarkup_dom_parse(html, len);
   if (!d) {
     return 0;
   }
   /* the first frameset or body, not looking inside <noframes> (nor
    * <head>, where nothing is drawn) */
   int top = -1;
-  for (int e = ctui_wm_dom_next(d, 0, 0, 0); e >= 0;) {
-    const char *nm = ctui_wm_dom_name(d, e);
+  for (int e = cmarkup_dom_next(d, 0, 0, 0); e >= 0;) {
+    const char *nm = cmarkup_dom_name(d, e);
     if (!strcmp(nm, "frameset")) {
       top = e;
       break;
@@ -179,13 +179,13 @@ int ctui_wm_frames_parse(const char *html, size_t len, CTUI_WM_FRAMES *out) {
     if (!strcmp(nm, "body")) {
       break;
     }
-    e = ctui_wm_dom_next(d, e, 0,
+    e = cmarkup_dom_next(d, e, 0,
                          !strcmp(nm, "noframes") || !strcmp(nm, "head"));
   }
   if (top >= 0) {
     set_of(d, top, out, -1, 0);
   }
-  ctui_wm_dom_free(d);
+  cmarkup_dom_free(d);
   return out->panes > 0;
 }
 

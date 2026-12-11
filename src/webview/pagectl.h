@@ -30,7 +30,7 @@ void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
                           CTUI_COMPOSITOR *comp, CTUI_DRAWN_UNDER *u,
                           uint32_t paper);
 
-/* the look's control for a view's (CTUI_WM_MARKUP_CTL_* bits), on paper */
+/* the look's control for a view's (CMARKUP_CTL_* bits), on paper */
 CTUI_LOOK_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper);
 /* the look's focus rectangle round a selected link's text in ink (95's
  * dotted one, at the cells' edges), on ground (CTUI_LOOK_CTL_TINT |
@@ -40,7 +40,7 @@ CTUI_LOOK_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground);
  * edges, a table's, a code block's field, an icon), on paper, a flat
  * line in ink (CTUI_LOOK_CTL_TINT | 0xRRGGBB; 0: the look's shadow), fill
  * inside (the same; 0: the paper) */
-CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
+CTUI_LOOK_CONTROL ctui_wm_pagectl_frame(const CMARKUP_FRAME *f, int line,
                                         uint32_t paper, uint32_t ink,
                                         uint32_t fill);
 /* the picture files a program made ($XDG_RUNTIME_DIR/ctui-wm/pic-*.png,
@@ -84,7 +84,7 @@ unsigned ctui_wm_pagectl_picture(CTUI_WM_PAGECTL_PICS *pf,
 /* the same for an animation: rgba its first frame (shown gap0 ms), more
  * the nmore after it (w x h each); when it's placed, each frame's file
  * too (pic-KEY-WxH-N.png) as kitty's frames of it, which kitty plays.
- * fit: CSS's object-fit (CTUI_WM_CSS_FIT_*; FILL stretches) */
+ * fit: CSS's object-fit (CMARKUP_CSS_FIT_*; FILL stretches) */
 unsigned ctui_wm_pagectl_animation(CTUI_WM_PAGECTL_PICS *pf,
                                    const unsigned char *rgba, int w, int h,
                                    int gap0, const CTUI_WM_IMAGE_FRAME *more,
@@ -102,7 +102,7 @@ int ctui_wm_pagectl_take(CTUI_WM_PAGECTL_PICS *pf, CTUI_WM_FETCHED *r);
 void ctui_wm_pagectl_pictures_clear(CTUI_WM_PAGECTL_PICS *pf);
 
 /* the colours a page's backgrounds are painted in, on paper, by their
- * CTUI_WM_CSS_PANEL_* (out: CTUI_WM_CSS_PANELS of them, CTUI_LOOK_CTL_TINT
+ * CMARKUP_CSS_PANEL_* (out: CMARKUP_CSS_PANELS of them, CTUI_LOOK_CTL_TINT
  * | 0xRRGGBB, 0 none): the paper, the look's face and halfway to it, a
  * hue's colour (v's) faint on the paper; all 0 without a look */
 void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,

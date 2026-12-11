@@ -159,7 +159,7 @@ int ctui_wm_page_sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
     p->sheets_came = 1;
   }
   if (p->sheets_came && !sheets_waiting(p) && p->cur.body && p->scripted &&
-      ctui_wm_markup_dom(p->view.doc)) {
+      cmarkup_dom(p->view.doc)) {
     /* its scripts hold the tree (and what they did to it): restyled
      * from it, not parsed again (they'd run again on a new one) */
     p->sheets_came = 0;
@@ -177,7 +177,7 @@ int ctui_wm_page_sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
 
 /* --- element hiding --- */
 
-const char *ctui_wm_page_hide_css(void *ctx, const CTUI_WM_DOM *d,
+const char *ctui_wm_page_hide_css(void *ctx, const CMARKUP_DOM *d,
                                   size_t *len) {
   LINKED *l = ctx;
   CTUI_WM_PAGE *p = l->p;
@@ -192,14 +192,14 @@ const char *ctui_wm_page_hide_css(void *ctx, const CTUI_WM_DOM *d,
   /* the tree's ids and classes, as "#id" / ".class" */
   CTUI_BUF nb = {0};
   int n = 0;
-  for (int e = ctui_wm_dom_next(d, 0, 0, 0); e >= 0;
-       e = ctui_wm_dom_next(d, e, 0, 0)) {
-    const char *id = ctui_wm_dom_attr(d, e, "id");
+  for (int e = cmarkup_dom_next(d, 0, 0, 0); e >= 0;
+       e = cmarkup_dom_next(d, e, 0, 0)) {
+    const char *id = cmarkup_dom_attr(d, e, "id");
     if (id && *id) {
       ctui_buf_printf(&nb, "#%s%c", id, 0);
       n++;
     }
-    const char *cl = ctui_wm_dom_attr(d, e, "class");
+    const char *cl = cmarkup_dom_attr(d, e, "class");
     while (cl && *cl) {
       size_t sp = strspn(cl, " \t\n\r\f");
       cl += sp;

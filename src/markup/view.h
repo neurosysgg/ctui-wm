@@ -21,20 +21,20 @@
 /* a page's form control where the last draw put it */
 typedef struct {
   int row, col, cols; /* in the view's cells */
-  int ctl;            /* CTUI_WM_MARKUP_CTL_* bits, never EDGE */
+  int ctl;            /* CMARKUP_CTL_* bits, never EDGE */
   /* a FOCUS's: its text's colour, the panel it is on (CTUI_LOOK_CTL_TINT-
    * style: 0x1000000 | 0xRRGGBB; 0 = the paper's) */
   uint32_t ink, ground;
 } CTUI_WM_MARKUP_VIEW_CTL;
 
 typedef struct {
-  CTUI_WM_MARKUP *doc; /* the view's (set takes it) */
-  CTUI_WM_MARKUP_LINES lines;
+  CMARKUP_MARKUP *doc; /* the view's (set takes it) */
+  CMARKUP_LINES lines;
   int top;         /* the first line shown */
   int page, width; /* the last render's rows, the layout's columns */
   int sel;         /* the selected link, -1 = none */
   const CTUI_STYLE *style;
-  /* a cell per CTUI_WM_MARKUP_* role (colours and attributes; a run's own
+  /* a cell per CMARKUP_* role (colours and attributes; a run's own
    * attributes are added), NULL = colours from style. With them, the
    * whole pane is painted in TEXT's first (a page's paper) */
   const CTUI_CELL *roles;
@@ -53,18 +53,18 @@ typedef struct {
   /* 1: the app draws a page's form controls under their text (the look's,
    * in kitty): their edges ("[ ", " ▾ ]", ☐) are left blank, their text
    * is in CONTROL's colours (a chip's in its own: laid out with
-   * CTUI_WM_MARKUP_LAYOUT_CHIPS) over the terminal's own background (which
+   * CMARKUP_LAYOUT_CHIPS) over the terminal's own background (which
    * shows an image below the text), and each draw lists where they are
    * in ctls (nctls; the view's); laid out with frames too
-   * (CTUI_WM_MARKUP_LAYOUT_FRAMES: lines.frames), the cells over them on
+   * (CMARKUP_LAYOUT_FRAMES: lines.frames), the cells over them on
    * the terminal's background as well */
   int controls;
   int laid_controls; /* controls when last laid out (chips or not) */
   /* with controls: the colours a run's background (a highlight, a
    * badge) and a fieldset's legend are painted in, by
-   * CTUI_WM_CSS_PANEL_* (CTUI_LOOK_CTL_TINT-style: 0x1000000 | 0xRRGGBB;
+   * CMARKUP_CSS_PANEL_* (CTUI_LOOK_CTL_TINT-style: 0x1000000 | 0xRRGGBB;
    * 0 none) -- the app's (pagectl.h) */
-  uint32_t panels[CTUI_WM_CSS_PANELS];
+  uint32_t panels[CMARKUP_CSS_PANELS];
   CTUI_WM_MARKUP_VIEW_CTL *ctls;
   int nctls, ctls_cap;
   /* whether a link (its URL as written) was followed before: drawn in
@@ -98,7 +98,7 @@ typedef struct {
 } CTUI_WM_MARKUP_VIEW;
 
 /* shows doc (the view frees it, and the one it showed), from the top */
-void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc);
+void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CMARKUP_MARKUP *doc);
 void ctui_wm_markup_view_free(CTUI_WM_MARKUP_VIEW *v);
 
 /* With controls (above), the selected link keeps its colours, over the
@@ -118,7 +118,7 @@ int ctui_wm_markup_view_mouse(CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
 int ctui_wm_markup_view_select(CTUI_WM_MARKUP_VIEW *v, int dir);
 
 /* the line anchor id (a URL's fragment without '#';
- * ctui_wm_markup_anchor_line()) scrolled to the top -- once laid out if
+ * cmarkup_anchor_line()) scrolled to the top -- once laid out if
  * the view isn't yet: 1, or 0 if the document has no such anchor */
 int ctui_wm_markup_view_anchor(CTUI_WM_MARKUP_VIEW *v, const char *id);
 
@@ -166,7 +166,7 @@ void ctui_wm_markup_view_relayout(CTUI_WM_MARKUP_VIEW *v);
 
 /* frame f's picture (a FRAME_IMAGE's, from picture), 0 none */
 unsigned ctui_wm_markup_view_picture(const CTUI_WM_MARKUP_VIEW *v,
-                                     const CTUI_WM_MARKUP_FRAME *f);
+                                     const CMARKUP_FRAME *f);
 
 /* the links' visited asked again (one was followed) */
 void ctui_wm_markup_view_revisit(CTUI_WM_MARKUP_VIEW *v);

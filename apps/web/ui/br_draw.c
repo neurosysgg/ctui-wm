@@ -322,9 +322,9 @@ void ctui_wm_web_br_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   CTUI_CELL paper =
-      ui->look ? ui->wv->roles[CTUI_WM_MARKUP_TEXT]
+      ui->look ? ui->wv->roles[CMARKUP_TEXT]
                : (CTUI_CELL){.fg = ui->sh->style.fg, .bg = ui->sh->style.bg};
-  CTUI_CELL dim = ui->look ? ui->wv->roles[CTUI_WM_MARKUP_DIM]
+  CTUI_CELL dim = ui->look ? ui->wv->roles[CMARKUP_DIM]
                            : (CTUI_CELL){.fg = ui->sh->style.dim_fg,
                                          .bg = ui->sh->style.bg};
   for (int r = 0; r < self->h; r++) {
@@ -374,20 +374,20 @@ static long long kilo(long long n) { return (n + 1023) / 1024; }
 /* what control link ln does, as the status line says it: 1, or 0 when
  * it's a plain link */
 static int control_says(CTUI_WM_PAGE *p, int ln, char *what, size_t cap) {
-  const CTUI_WM_MARKUP *doc = p->view.doc;
-  int e = doc ? ctui_wm_markup_control(doc, ln) : -1;
-  const CTUI_WM_DOM *d = doc ? ctui_wm_markup_dom(doc) : NULL;
+  const CMARKUP_MARKUP *doc = p->view.doc;
+  int e = doc ? cmarkup_control(doc, ln) : -1;
+  const CMARKUP_DOM *d = doc ? cmarkup_dom(doc) : NULL;
   if (e < 0 || !d) {
     return 0;
   }
-  const char *nm = ctui_wm_dom_name(d, e);
-  int w = ctui_wm_markup_widget_kind(d, e);
+  const char *nm = cmarkup_dom_name(d, e);
+  int w = cmarkup_widget_kind(d, e);
   if (w) {
     snprintf(what, cap, "%s",
-             w == CTUI_WM_MARKUP_WIDGET_OPEN    ? "▸ opens this section"
-             : w == CTUI_WM_MARKUP_WIDGET_CLOSE ? "▾ closes this section"
-                                                : "a tab: Enter or a click "
-                                                  "shows it");
+             w == CMARKUP_WIDGET_OPEN    ? "▸ opens this section"
+             : w == CMARKUP_WIDGET_CLOSE ? "▾ closes this section"
+                                         : "a tab: Enter or a click "
+                                           "shows it");
     return 1;
   }
   static const char *const forms[] = {"input", "select",  "textarea", "button",
@@ -399,31 +399,31 @@ static int control_says(CTUI_WM_PAGE *p, int ln, char *what, size_t cap) {
   if (!form) {
     /* what a page's script listens to clicks on (its scripts run) */
     CTUI_BUF t = {0};
-    ctui_wm_dom_text(d, e, &t, 40);
+    cmarkup_dom_text(d, e, &t, 40);
     snprintf(what, cap, "\"%s\": the page's script does what a click does",
              t.s ? t.s : "");
     free(t.s);
     return 1;
   }
   if (!strcmp(nm, "summary")) {
-    int open = ctui_wm_dom_attr(d, d->nodes[e].parent, "open") != NULL;
+    int open = cmarkup_dom_attr(d, d->nodes[e].parent, "open") != NULL;
     snprintf(what, cap,
              open ? "▾ closes this section" : "▸ opens this section");
     return 1;
   }
   if (!strcmp(nm, "label")) {
-    int c = ctui_wm_markup_label_for(d, e);
+    int c = cmarkup_label_for(d, e);
     e = c >= 0 ? c : e;
-    nm = ctui_wm_dom_name(d, e);
+    nm = cmarkup_dom_name(d, e);
   }
-  const char *t = ctui_wm_dom_attr(d, e, "type");
+  const char *t = cmarkup_dom_attr(d, e, "type");
   t = t ? t : !strcmp(nm, "button") ? "submit" : "text";
   char abs[4096];
   int f = e;
-  while (f > 0 && strcmp(ctui_wm_dom_name(d, f), "form")) {
+  while (f > 0 && strcmp(cmarkup_dom_name(d, f), "form")) {
     f = d->nodes[f].parent;
   }
-  const char *action = f > 0 ? ctui_wm_dom_attr(d, f, "action") : NULL;
+  const char *action = f > 0 ? cmarkup_dom_attr(d, f, "action") : NULL;
   if (!strcmp(nm, "select")) {
     snprintf(what, cap, "a drop-down: Enter or a click shows its choices");
   } else if (!strcmp(nm, "textarea")) {

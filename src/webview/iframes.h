@@ -11,7 +11,7 @@
 
 /* ctui-web's iframes (PLAN.md "Next", ctui-web v1): where frames are drawn
  * the page lays an <iframe> out as a box its size (the markup's
- * CTUI_WM_MARKUP_IFRAME_BOX) and the page it names is a page of its own
+ * CMARKUP_IFRAME_BOX) and the page it names is a page of its own
  * drawn in that box, scrolling with the page round it. One that comes
  * back empty or fails (a player, a map, an ad: JavaScript's) goes back to
  * its link line, as do those past the first few. w / W and a click give

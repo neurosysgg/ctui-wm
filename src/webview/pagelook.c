@@ -36,7 +36,7 @@ static int luma(uint32_t c) {
 }
 
 void ctui_wm_pagelook_roles(const CTUI_LOOK *l,
-                            CTUI_CELL roles[CTUI_WM_MARKUP_ROLES]) {
+                            CTUI_CELL roles[CMARKUP_ROLES]) {
   uint32_t paper = ctui_wm_pagelook_rgb(l, CTUI_LOOK_GROOVE);
   uint32_t text = ctui_wm_pagelook_rgb(l, CTUI_LOOK_TEXT);
   uint32_t accent = ctui_wm_pagelook_rgb(l, CTUI_LOOK_ACCENT);
@@ -56,12 +56,12 @@ void ctui_wm_pagelook_roles(const CTUI_LOOK *l,
   uint32_t note = dark ? 0x7aa7e0 : 0x1f5fa8, tip = dark ? 0x7cc47c : 0x2e7d32,
            warn = dark ? 0xe0c060 : 0x8a6d00,
            caution = dark ? 0xe07a7a : 0xb03030;
-  for (int r = 0; r < CTUI_WM_MARKUP_ROLES; r++) {
+  for (int r = 0; r < CMARKUP_ROLES; r++) {
     roles[r] = ctui_wm_pagelook_cell(text, paper, 0);
   }
-  roles[CTUI_WM_MARKUP_HEADING] = ctui_wm_pagelook_cell(ink, paper, 0);
-  roles[CTUI_WM_MARKUP_HEADING3] = ctui_wm_pagelook_cell(text, paper, 0);
-  roles[CTUI_WM_MARKUP_CODE] = ctui_wm_pagelook_cell(text, code_bg, 0);
+  roles[CMARKUP_HEADING] = ctui_wm_pagelook_cell(ink, paper, 0);
+  roles[CMARKUP_HEADING3] = ctui_wm_pagelook_cell(text, paper, 0);
+  roles[CMARKUP_CODE] = ctui_wm_pagelook_cell(text, code_bg, 0);
   /* links as Netscape's pair: blue, purple once followed -- the accent's
    * ink where it is a purple (red and blue over green), else Netscape's */
   int ar = (int)(accent >> 16 & 0xff), ag = (int)(accent >> 8 & 0xff),
@@ -69,31 +69,31 @@ void ctui_wm_pagelook_roles(const CTUI_LOOK *l,
   uint32_t purple = ar > ag + 30 && ab > ag + 30 ? ink
                     : dark                       ? 0xc090f0
                                                  : 0x551a8b;
-  roles[CTUI_WM_MARKUP_LINK] = ctui_wm_pagelook_cell(
-      dark ? 0x80a8ff : 0x0000ee, paper, CTUI_ATTR_UNDERLINE);
-  roles[CTUI_WM_MARKUP_VISITED] =
+  roles[CMARKUP_LINK] = ctui_wm_pagelook_cell(dark ? 0x80a8ff : 0x0000ee, paper,
+                                              CTUI_ATTR_UNDERLINE);
+  roles[CMARKUP_VISITED] =
       ctui_wm_pagelook_cell(purple, paper, CTUI_ATTR_UNDERLINE);
-  roles[CTUI_WM_MARKUP_MARK] = ctui_wm_pagelook_cell(ink, paper, 0);
-  roles[CTUI_WM_MARKUP_DIM] = ctui_wm_pagelook_cell(dim, paper, 0);
-  roles[CTUI_WM_MARKUP_NOTE] = ctui_wm_pagelook_cell(note, paper, 0);
-  roles[CTUI_WM_MARKUP_TIP] = ctui_wm_pagelook_cell(tip, paper, 0);
-  roles[CTUI_WM_MARKUP_IMPORTANT] = ctui_wm_pagelook_cell(ink, paper, 0);
-  roles[CTUI_WM_MARKUP_WARNING] = ctui_wm_pagelook_cell(warn, paper, 0);
-  roles[CTUI_WM_MARKUP_CAUTION] = ctui_wm_pagelook_cell(caution, paper, 0);
-  roles[CTUI_WM_MARKUP_QUOTE1] = ctui_wm_pagelook_cell(ink, paper, 0);
-  roles[CTUI_WM_MARKUP_QUOTE2] = ctui_wm_pagelook_cell(tip, paper, 0);
-  roles[CTUI_WM_MARKUP_QUOTE3] = ctui_wm_pagelook_cell(note, paper, 0);
+  roles[CMARKUP_MARK] = ctui_wm_pagelook_cell(ink, paper, 0);
+  roles[CMARKUP_DIM] = ctui_wm_pagelook_cell(dim, paper, 0);
+  roles[CMARKUP_NOTE] = ctui_wm_pagelook_cell(note, paper, 0);
+  roles[CMARKUP_TIP] = ctui_wm_pagelook_cell(tip, paper, 0);
+  roles[CMARKUP_IMPORTANT] = ctui_wm_pagelook_cell(ink, paper, 0);
+  roles[CMARKUP_WARNING] = ctui_wm_pagelook_cell(warn, paper, 0);
+  roles[CMARKUP_CAUTION] = ctui_wm_pagelook_cell(caution, paper, 0);
+  roles[CMARKUP_QUOTE1] = ctui_wm_pagelook_cell(ink, paper, 0);
+  roles[CMARKUP_QUOTE2] = ctui_wm_pagelook_cell(tip, paper, 0);
+  roles[CMARKUP_QUOTE3] = ctui_wm_pagelook_cell(note, paper, 0);
   /* an author's colours: the same tones, cyan and magenta beside them */
-  roles[CTUI_WM_MARKUP_RED] = ctui_wm_pagelook_cell(caution, paper, 0);
-  roles[CTUI_WM_MARKUP_YELLOW] = ctui_wm_pagelook_cell(warn, paper, 0);
-  roles[CTUI_WM_MARKUP_GREEN] = ctui_wm_pagelook_cell(tip, paper, 0);
-  roles[CTUI_WM_MARKUP_CYAN] =
+  roles[CMARKUP_RED] = ctui_wm_pagelook_cell(caution, paper, 0);
+  roles[CMARKUP_YELLOW] = ctui_wm_pagelook_cell(warn, paper, 0);
+  roles[CMARKUP_GREEN] = ctui_wm_pagelook_cell(tip, paper, 0);
+  roles[CMARKUP_CYAN] =
       ctui_wm_pagelook_cell(dark ? 0x6cc8c8 : 0x00796b, paper, 0);
-  roles[CTUI_WM_MARKUP_BLUE] = ctui_wm_pagelook_cell(note, paper, 0);
-  roles[CTUI_WM_MARKUP_MAGENTA] =
+  roles[CMARKUP_BLUE] = ctui_wm_pagelook_cell(note, paper, 0);
+  roles[CMARKUP_MAGENTA] =
       ctui_wm_pagelook_cell(dark ? 0xd889c4 : 0x9c2f7e, paper, 0);
   /* a control's label: on the face, in the field (pagectl.h) */
-  roles[CTUI_WM_MARKUP_CONTROL] = ctui_wm_pagelook_cell(text, paper, 0);
-  roles[CTUI_WM_MARKUP_SEL] = ctui_wm_pagelook_cell(
+  roles[CMARKUP_CONTROL] = ctui_wm_pagelook_cell(text, paper, 0);
+  roles[CMARKUP_SEL] = ctui_wm_pagelook_cell(
       ctui_wm_pagelook_rgb(l, CTUI_LOOK_ACCENT_TEXT), accent, 0);
 }

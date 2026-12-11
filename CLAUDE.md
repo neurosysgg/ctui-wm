@@ -196,6 +196,19 @@ Differences specific to this repo:
   static files and CGI are c-serve's `static.c`/`cgi.c` (apps/remote is
   the config, the pinning and the device's CGI variables), so its routing
   and CGI tests and every fuzz case of the stack live there.
+- c-markup (HTML, CSS and markdown into lines of runs: the DOM, the
+  cascade, reader mode, the layout; out of `src/markup/` in session 360,
+  notes/markup-split.md) is vendored the same way as `c-markup/`: change
+  it in `../c-markup` with its suites and fuzzers (its own CLAUDE.md;
+  `make check` there), then `git -C c-markup pull origin main` and commit
+  the pointer here; `make MARKUP_DIR=../c-markup` builds against the
+  checkout meanwhile (after `rm -rf build/systemd-O2`). Its names are
+  `cmarkup_*` (`ctui_wm_markup_X` was `cmarkup_X`), its headers
+  `"markup/X.h"` from its root; `src/markup/` here is only the view
+  (`view.c`, `ctui_wm_markup_view_*`) and the hook putting its log lines
+  into ctui's (`log_hook.c`). Its suites are markup and css there;
+  markview_test here; tools/fuzz/css.c stays (ctui-web's outline and
+  inspector on the tree), the dom, markup and source fuzzers are there.
 - ctui-rs (`~/Projects/ctui-rs`, notes/rust-bridge.md) holds the Rust
   crates behind plugins: pinned upstream projects as submodules, our
   interop crates exposing C headers (`include/ctuirs/`), `Cargo.lock`.

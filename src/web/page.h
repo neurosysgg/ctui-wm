@@ -131,7 +131,7 @@ typedef struct {
   const CTUI_WM_PAGE_SOURCE *src; /* the app's to set, NULL = none */
   int reader;                     /* reader mode (on after init) */
   /* the app draws the page's iframes in their boxes (the markup's
-   * CTUI_WM_MARKUP_IFRAME_BOX); 0: their link lines */
+   * CMARKUP_IFRAME_BOX); 0: their link lines */
   int iframes;
   int source; /* the page's source as it came, as plain text (View's) */
   /* shown: its URL (after redirects, its fragment kept; NULL = none yet),
@@ -204,13 +204,13 @@ typedef struct {
   /* the shown document's form controls and <details> as worked
    * (markup.h's state): kept while it's the one shown the same way (its
    * body, reader mode), from scratch for another */
-  CTUI_WM_MARKUP_STATE form;
+  CMARKUP_STATE form;
   const char *form_body;
   int form_reader;
   int field; /* the text field the app asks the text of (FIELD), -1 none */
   /* the element the focus is on (the selected link's: page_events.c), a
    * ref into the shown document's tree; node -1 none */
-  CTUI_WM_DOM_REF focus;
+  CMARKUP_DOM_REF focus;
   /* a script moved the focus (focus(), while a field is typed into):
    * the next settle selects its element's control, wherever the tree's
    * change put it */
@@ -223,10 +223,10 @@ typedef struct {
    * restyle, which keeps its tree) -- what holds nodes of the shown tree
    * (a page's scripts) knows it went */
   unsigned trees;
-  int app; /* the document is an app (markup.h's CTUI_WM_MARKUP_PAGE) */
+  int app; /* the document is an app (markup.h's CMARKUP_PAGE) */
   /* the computed styles a script asked for (page_computed()), for the
    * tree (trees) as it was (version) */
-  CTUI_WM_CSS_STYLES *computed;
+  CMARKUP_CSS_STYLES *computed;
   unsigned computed_tree;
   uint32_t computed_version;
   /* the input being handled (page_key(), page_mouse(), page_keydown()):
@@ -299,7 +299,7 @@ typedef struct {
 void ctui_wm_page_msg(CTUI_WM_PAGE *p, int level, const char *fmt, ...)
     __attribute__((format(printf, 3, 4)));
 /* why the shown document's element node looks as it does
- * (ctui_wm_css_explain() over the sheets it has: none fetched for it),
+ * (cmarkup_css_explain() over the sheets it has: none fetched for it),
  * appended to out: 0, -1 (not an element, not an HTML page) */
 int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_BUF *out);
 /* the shown document's element node's computed style as a page's
@@ -514,7 +514,7 @@ int ctui_wm_page_login_fill(CTUI_WM_PAGE *p, const CTUI_WM_PAGE_LOGIN *f,
  * "input" / "change", the selection moving "blur" / "focus", a key the
  * app passes "keydown" (ctui_wm_page_keydown()). A listener changing the
  * tree restyles the page. Nothing listens unless someone listened
- * (ctui_wm_markup_dom_edit() + dom_listen(): the tests, a script host
+ * (cmarkup_dom_edit() + dom_listen(): the tests, a script host
  * later). */
 
 /* type at node told up the tree (key: a keydown's): 1 if its default
@@ -553,7 +553,7 @@ int ctui_wm_page_node_at(const CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
                          int row, int col);
 
 /* the shown HTML document's tree changed (the inspector's): an edit of
- * node (markup.h's CTUI_WM_MARKUP_EDIT_*: an attribute set or removed, a
+ * node (markup.h's CMARKUP_EDIT_*: an attribute set or removed, a
  * text, the node taken out), kept with the controls' -- shown once
  * settled, kept while the page is shown the same way (a sheet arriving
  * parses it again, the edits made again). 0, or -1 (no such node, no

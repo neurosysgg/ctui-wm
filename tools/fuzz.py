@@ -36,28 +36,25 @@ escapes) -- the HTTP stack's parsers, ctui-remote's CGI head among
 them, are fuzzed in c-serve (c-serve/fuzz/http.c) -- mail
 (Thunderbird's prefs.js and the accounts in it, its logins.json, IMAP
 responses, OAuth2 token replies, base64; the reader's FETCH/LIST replies,
-BODYSTRUCTURE, part texts, dates, folder names), markup
-(markdown, HTML and plain-text documents laid out at a width), feed (src/web's
+BODYSTRUCTURE, part texts, dates, folder names), feed (src/web's
 feeds in any charset, the XML reader, charsets, dates, feed links), png
 (icon files: ctui's look/png_read.c, its inflate and decoder), sites (the site searches:
 sites.json, filled URLs, OpenSearch descriptions, templates, .mozlz4 and
 search.json, DuckDuckGo's bangs, the launcher's search lines, ctui-web's
 pages made from APIs' answers), css (HTML's element tree, CSS selectors
-matched on it, each match's own selector, ctui-web's outline of it), img
+matched on it, each match's own selector, ctui-web's outline of it and
+its inspector's queries; c-markup fuzzes the tree and the CSS alone, and
+its markup, dom and source, in c-markup/fuzz/), img
 (a web page's pictures: plugins/img's decoders, scaled to a size),
 bookmarks (ctui-web's Netscape-format bookmarks, read and written back),
-source (View > Document Source: HTML / CSS / plain text coloured, laid
-out, wrapped at blanks), qobuz (ctui-qobuz: Qobuz's replies read as
+qobuz (ctui-qobuz: Qobuz's replies read as
 albums, purchases, files, users, sign-ins; a FLAC head retagged, whole
 and in pieces; sign-in codes and path names), frames (ctui-web's
 framesets read and placed at a few sizes), cookies (ctui-web's jar:
 Set-Cookie lines, a cookies.txt, the decisions file, cookie dates),
 webhome (ctui-web's home page: its made-up elements expanded, the
 recent pages' file, about:search), filter (ctui-web's filter lists:
-uBlock Origin's rules read, addresses matched), dom (the element tree changed: nodes
-made, put in, moved, taken out, texts and attributes set, listeners
-hearing events and changing it as they hear, then the page made again
-from it and laid out, each cell's element asked), scripts (a page's
+uBlock Origin's rules read, addresses matched), scripts (a page's
 scripts on quickjs-ng through the host's table: the page's HTML and a
 script, run, timers fired, the result laid out; the page's text read as
 an integrity= value too), devices (a WiZ light's UDP replies, a HID++
@@ -776,18 +773,6 @@ def seeds(name):
                  b"}@document url-prefix('\\68 ttps://'),regexp('(?=x)'){.c"
                  b"{x:y}}@media screen{@-moz-document domain(test){p{z:w}}}"
                  b"a{b:c}"])
-    if name == "source":
-        pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
-                                              "*.html")))
-        return ([bytes([1 | 60 << 2]) + read(f) for f in pages] +
-                [bytes([1 | 10 << 2]) + b"<!DOCTYPE html><!-- c --><p a=b "
-                 b"c='d' e>x &amp; y<style>.a,#b{c:d!important;e:1px #fff}"
-                 b"@media x{p{q:r}}/* z */</style><script>a<b</script><a "
-                 b"href='x",
-                 bytes([2 | 30 << 2]) + b"@import url(a.css);a{b:c;d:e f}"
-                 b"@font-face{x:y}@keyframes k{from{a:b}}/* c */ p{&:hover"
-                 b"{x:y}}",
-                 bytes([0 | 5 << 2]) + b"plain\ttext\r\nlines  here"])
     if name == "scripts":
         js = [b"document.getElementById('a').textContent = 'x';"
               b"for (const e of document.querySelectorAll('*'))"
@@ -825,21 +810,6 @@ def seeds(name):
                 b"sha384-AAAA sha256-4D/CphhMSEoLDw+aqIROC3qJAhM5CfmcTDIi8TRo"
                 b"h2w=?x md5-q\0var cdn = 1;",
                 b"  sha512-_-==\tsha256-\0"]
-    if name == "dom":
-        pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
-                                              "*.html")))
-        ops = bytes([12, 0, 3, 0, 1, 10, 0, 0, 2, 13, 14, 255, 2, 12, 4, 255,
-                     6, 4, 0, 1, 5, 4, 9, 0, 3, 5, 0, 0, 2, 5, 1, 255,
-                     4, 6, 0, 0, 7, 3, 2, 4, 7, 4, 1, 0, 6, 2, 1, 6, 0])
-        return ([ops + read(f) for f in pages] +
-                [ops + b"<style>.a{color:red}</style><div class=a><p>x<b>y"
-                 b"</b></p><ul><li>1<li>2</ul></div><details><summary>s"
-                 b"</summary>in</details><table><tr><td>c</table>",
-                 bytes([0]) + b"<p>no edits",
-                 bytes([6, 0x51, 3, 4, 2, 0xf6, 4, 5, 1, 0x72, 5, 6, 3,
-                        0xd0, 6, 7, 4, 0x53, 2, 8, 5, 0xc1, 7, 9, 6]) +
-                 b"<div><p><a href=x>a</a><b>b</b></p><ul><li>1<li>2</ul>"
-                 b"</div>"])
     if name == "osc22":
         return [bytes([3]) + b"ab\x1b]22;=grab\x1b\\cd\x1b]22;>grabbing,grab\x07",
                 bytes([0]) + b"\x1b]22;<\x1b\\\x1b]2;=title\x07\x1b]22;pointer\x1b\\",
@@ -905,73 +875,6 @@ def seeds(name):
                 [bytes([3, 9, 1]) + "ab\x1b[2;4Hc\u4f60d\x1b[0;1;38;2;1;2;3"
                  ";48;5;9me\u0301\U0001f1e9\U0001f1ea\x1b]0;t\x07\x1b_Ga=q,"
                  "i=3,t=s;x\x1b\\\x1b[?1049h\x1b[K\x1b[1J\r\n\tz".encode()])
-    if name == "markup":
-        docs = [read(os.path.join(ROOT, p)) for p in
-                ("README.md", "ctui/README.md", "docs/git.md",
-                 "docs/files.md")]
-        pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
-                                              "*.html")))
-        return ([bytes([80]) + d for d in docs if d] +
-                [bytes([0x81 | 60]) + read(f) for f in pages] +
-                [bytes([0x81 | 20]) + b"<html><head><title>T &amp; u</title>"
-                 b"<base href=/b/><meta http-equiv=refresh content='0;url=/x'>"
-                 b"</head><body><nav><h1>site</h1></nav><article><header><h2>"
-                 b"H</h2></header><p>text, more text, text text text</p>"
-                 b"<aside>no</aside><div class=comments>no<p>x</div>"
-                 b"<p id=a>b</article><footer>f</footer>"] +
-                [bytes([0x80 | 60]) + b"Hi,\n> quoted https://a.b/c.\n>> "
-                 b"deeper www.x.de!\n\n-- \nsig\ttab",
-                 bytes([81]) + b"<html><body><h1>T</h1><p>a <b>b</b> "
-                 b"<a href='x'>c</a><br><img alt=i></p><iframe src=f.html width=50% "
-                 b"title=t></iframe><iframe src=//h/e height=9></iframe>"
-                 b"<ul><li>1<li>2"
-                 b"<ol><li>x</ol></ul><table><tr><th>A<td>B<tr><td><table>"
-                 b"<tr><td>in</table></table><pre> x\n y</pre>&amp;&#x41;"
-                 b"<script>no</script></body></html>",
-                 bytes([40]) + b"> [!NOTE]\n> - [x] **a** _b_ ~~c~~ `d`\n"
-                 b">   1. [l](u 't') [r][] <https://a.b> www.c.de\n\n"
-                 b"| a | b |\n|:-|-:|\n| 1 | 2 |\n\n```c\nx\n```\n"
-                 b"<p align=center><img src=x alt=y></p>\n\n[r]: /u\n",
-                 bytes([81]) + b"<style>body{color:#222} .e{color:#c00} "
-                 b".m{color:#888} li::before{counter-increment:n;content:"
-                 b"counter(n) '. '}</style><p>ok <span class=e>bad</span> "
-                 b"<a class=e href=x>l</a></p><pre><span class=e>a\n b"
-                 b"</span> c\n<b class=m>d</b></pre><ul><li>x<li>y</ul>",
-                 bytes([60]) + b"<style>.f{display:flex;flex-flow:row wrap;"
-                 b"gap:8px 16px;justify-content:space-around;align-items:"
-                 b"center} .f>*{flex:1 0 30%;border:1px solid;border-radius:"
-                 b"4px;padding:4px 12px;order:-1} .b{margin:0 auto;max-width:"
-                 b"200px;border-left:4px solid;padding-left:2em} ul{padding:0"
-                 b";list-style:none} ul ul{margin-left:2em} .n{padding-right:"
-                 b".5em} h2::before{content:'1';margin-right:8px} .c{display"
-                 b":flex} .c>div{flex:0 0 100%} .w{width:50%;float:left}"
-                 b"</style><div class=f><span>a</span><p>bb cc</p>text<b>d"
-                 b"</b></div><div class=b><h2>H</h2><ul><li><span class=n>1"
-                 b"</span>x<ul><li>y</ul></ul></div><table><tr><td><div "
-                 b"class=f><i>z</i><button>Go</button></div><td>q</table>"
-                 b"<div class=c><div class=w>l</div><div>r</div></div>",
-                 bytes([50]) + b"<style>.b,.t span{border:1px solid;padding:"
-                 b"0 6px} .t{display:flex;gap:8px} .n{border:2px solid}"
-                 b"</style><p>x<span class=b>MIT </span>, y<span class=b>"
-                 b"<a href=u>v1</a></span>z <span class=b>a<div>b</div>"
-                 b"</span></p><div class=t><span>c</span><span>d e</span>"
-                 b"</div><div class=n>one <b>line</b></div><div class=n>"
-                 b"<input></div>",
-                 bytes([70]) + b"<style>p{margin:0 0 8px} .g{background:"
-                 b"#c0c0c0;padding:8px 16px;margin-top:48px} .c{box-shadow:"
-                 b"0 1px 3px #0004;padding:12px} .e{border:2px solid #d00;"
-                 b"padding:40px 4px} mark{background:#ff0}</style><p>most "
-                 b"text on the paper <mark>hi</mark></p><div class=g><p>g"
-                 b"</p><div class=c style='background:#fff'><p>c</p></div>"
-                 b"</div><fieldset><legend>Group</legend><p>x</p><div "
-                 b"class=e>e</div></fieldset><table><tr><td bgcolor=#fcc>r"
-                 b"<td>p<tr><td>q<td bgcolor=#cfc>s</table>",
-                 bytes([60]) + b"<p>an <img src=a.png width=16 height=16 "
-                 b"alt=dot> icon <img src=b.jpg alt='a cat'> and <a href=x>"
-                 b"<img src=c.gif width=50% alt=half></a></p><ul><li><img "
-                 b"src=d style='width:200px;height:48px'></ul><table><tr><td>"
-                 b"<img src='e?x&amp;y' width=1 height=1><td><img src=f "
-                 b"height=300></table><pre><img src=g></pre>"])
     return []
 
 

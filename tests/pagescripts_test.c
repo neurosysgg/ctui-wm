@@ -460,7 +460,7 @@ static void show(CTUI_WM_PAGE *p) {
 }
 
 static int has_line(const CTUI_WM_PAGE *p, const char *s) {
-  const CTUI_WM_MARKUP_LINES *l = &p->view.lines;
+  const CMARKUP_LINES *l = &p->view.lines;
   for (int i = 0; i < l->nlines; i++) {
     char buf[512];
     size_t k = 0;
@@ -1038,12 +1038,12 @@ static void test_more(CTUI_WM_PAGE *p) {
                    "history.forward() from the script");
 
   int stops = 0, inner = 0, skipped = 0;
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
   for (int l = 0; d && l < p->view.lines.nlinks; l++) {
-    int e = ctui_wm_markup_link_node(p->view.doc, &p->view.lines, l);
+    int e = cmarkup_link_node(p->view.doc, &p->view.lines, l);
     CTUI_BUF b = {0};
     if (e > 0) {
-      ctui_wm_dom_text_content(d, e, &b);
+      cmarkup_dom_text_content(d, e, &b);
     }
     stops += b.s && !strcmp(b.s, "first stop");
     inner += b.s && !strcmp(b.s, "inner link");
@@ -1436,12 +1436,12 @@ static void test_cookie(CTUI_WM_PAGE *p, CTUI_WM_COOKIES *jar) {
 
 /* the link written as text selected: 1, 0 none */
 static int select_text(CTUI_WM_PAGE *p, const char *text) {
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
   for (int l = 0; d && l < p->view.lines.nlinks; l++) {
-    int e = ctui_wm_markup_link_node(p->view.doc, &p->view.lines, l);
+    int e = cmarkup_link_node(p->view.doc, &p->view.lines, l);
     CTUI_BUF b = {0};
     if (e > 0) {
-      ctui_wm_dom_text_content(d, e, &b);
+      cmarkup_dom_text_content(d, e, &b);
     }
     int is = b.s && !strcmp(b.s, text);
     free(b.s);
@@ -1481,10 +1481,10 @@ static void test_news(CTUI_WM_PAGE *p) {
 
 /* the control with id selected: its node, -1 none */
 static int select_id(CTUI_WM_PAGE *p, const char *id) {
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
   for (int l = 0; d && l < p->view.lines.nlinks; l++) {
-    int e = ctui_wm_markup_link_node(p->view.doc, &p->view.lines, l);
-    const char *x = e > 0 ? ctui_wm_dom_attr(d, e, "id") : NULL;
+    int e = cmarkup_link_node(p->view.doc, &p->view.lines, l);
+    const char *x = e > 0 ? cmarkup_dom_attr(d, e, "id") : NULL;
     if (x && !strcmp(x, id)) {
       p->view.sel = l;
       return e;
@@ -1501,18 +1501,18 @@ static void test_suggest(CTUI_WM_PAGE *p) {
   ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
   pump(p, &slot);
   CTUI_TEST_ASSERT(select_id(p, "q") > 0, "the search field");
-  p->field = ctui_wm_markup_control(p->view.doc, p->view.sel);
+  p->field = cmarkup_control(p->view.doc, p->view.sel);
   ctui_wm_page_field_typed(p, "li", 0);
   pump(p, &slot);
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
   int ul = -1;
-  for (int e = 0; d && (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
-    ul = d->nodes[e].type == CTUI_WM_DOM_ELEM &&
-                 !strcmp(ctui_wm_dom_name(d, e), "ul")
+  for (int e = 0; d && (e = cmarkup_dom_next(d, e, 0, 0)) >= 0;) {
+    ul = d->nodes[e].type == CMARKUP_DOM_ELEM &&
+                 !strcmp(cmarkup_dom_name(d, e), "ul")
              ? e
              : ul;
   }
-  const char *n = ul >= 0 ? ctui_wm_dom_attr(d, ul, "data-n") : NULL;
+  const char *n = ul >= 0 ? cmarkup_dom_attr(d, ul, "data-n") : NULL;
   CTUI_TEST_ASSERT(has_line(p, "linux-lts") && n && !strcmp(n, "3 li"),
                    "typed: the names fetched and listed, the fragment's "
                    "children put in, not the fragment");
@@ -1567,8 +1567,8 @@ static void test_hover(CTUI_WM_PAGE *p) {
       m.row = g_w.y + i - p->view.top;
       m.col = g_w.x + c;
       int e = ctui_wm_page_node_at(p, &g_w, m.row, m.col);
-      const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
-      const char *id = e > 0 ? ctui_wm_dom_attr(d, e, "id") : NULL;
+      const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
+      const char *id = e > 0 ? cmarkup_dom_attr(d, e, "id") : NULL;
       found = id && !strcmp(id, "t");
     }
   }
@@ -1629,13 +1629,13 @@ static void test_dom(CTUI_WM_PAGE *p) {
   CTUI_TEST_ASSERT(has_line(p, "w 600 true false io true 1 ro 600"),
                    "the viewport as @media sees it, in 100 px steps; "
                    "everything intersects; a size told at the start");
-  ctui_wm_markup_set_viewport(120, 25, 0);
+  cmarkup_set_viewport(120, 25, 0);
   ctui_wm_scripts_slot_resized(&slot);
   show(p);
   CTUI_TEST_ASSERT(has_line(p, "resize 900 mq false ro 900"),
                    "resized: the window told, the query that changed, the "
                    "ResizeObserver");
-  ctui_wm_markup_set_viewport(80, 25, 0);
+  cmarkup_set_viewport(80, 25, 0);
   static const char STYLE[] =
       "{ const g = getComputedStyle(document.getElementById('g'));"
       "const l = getComputedStyle(document.getElementById('shout'));"

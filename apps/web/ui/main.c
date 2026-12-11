@@ -251,7 +251,7 @@ static int page_text(const char *where, CTUI_BUF *b, char *url, size_t cap) {
   return 0;
 }
 
-static int query_why(const CTUI_WM_DOM *d, const char *sel, const char *url);
+static int query_why(const CMARKUP_DOM *d, const char *sel, const char *url);
 
 static int query(int argc, char **argv) {
   const char *sel = NULL, *where = "-", *attr = NULL;
@@ -293,7 +293,7 @@ static int query(int argc, char **argv) {
   if (page_text(where, &page, url, sizeof url) != 0) {
     return 1;
   }
-  CTUI_WM_DOM *d = ctui_wm_dom_parse(page.s ? page.s : "", page.len);
+  CMARKUP_DOM *d = cmarkup_dom_parse(page.s ? page.s : "", page.len);
   free(page.s);
   if (!d) {
     fprintf(stderr, "ctui-web: out of memory\n");
@@ -301,13 +301,13 @@ static int query(int argc, char **argv) {
   }
   if (why) {
     int rc = query_why(d, sel, url);
-    ctui_wm_dom_free(d);
+    cmarkup_dom_free(d);
     return rc;
   }
   CTUI_BUF out = {0};
   char err[256];
   int n = ctui_wm_inspect_query(d, sel, how, attr, &out, err, sizeof err);
-  ctui_wm_dom_free(d);
+  cmarkup_dom_free(d);
   if (n < 0) {
     fprintf(stderr, "ctui-web: %s: %s\n", sel, err);
     free(out.s);
@@ -333,7 +333,7 @@ typedef struct {
 typedef struct {
   CTUI_WM_FETCH *fx;
   const char *url; /* the page's, after redirects */
-  const CTUI_WM_MARKUP_PAGE *info;
+  const CMARKUP_PAGE *info;
   GOT *got;
   int n;
 } SHEETS;
@@ -399,33 +399,33 @@ static const char *dump_sheet(void *ctx, const char *from, const char *href,
 
 /* query --why: each match's rules and what was computed (the dev
  * console's Styles), a URL's linked sheets fetched as dump does */
-static int query_why(const CTUI_WM_DOM *d, const char *sel, const char *url) {
+static int query_why(const CMARKUP_DOM *d, const char *sel, const char *url) {
   char err[256];
-  CTUI_WM_CSS_SEL *x = ctui_wm_css_sel_parse(sel, err, sizeof err);
+  CMARKUP_CSS_SEL *x = cmarkup_css_sel_parse(sel, err, sizeof err);
   if (!x) {
     fprintf(stderr, "ctui-web: %s: %s\n", sel, err);
     return 2;
   }
   int *m = NULL;
-  int n = ctui_wm_css_select(x, d, 0, &m);
-  ctui_wm_css_sel_free(x);
-  CTUI_WM_MARKUP_PAGE info = {0};
+  int n = cmarkup_css_select(x, d, 0, &m);
+  cmarkup_css_sel_free(x);
+  CMARKUP_PAGE info = {0};
   SHEETS sh = {.url = url, .info = &info};
-  CTUI_WM_CSS_LINKED linked = {.get = dump_sheet, .ctx = &sh};
-  CTUI_WM_CSS_MEDIA media = ctui_wm_markup_media();
-  CTUI_WM_CSS_SHEET **sheets = NULL;
-  int ns = n > 0 ? ctui_wm_css_page_sheets(d, &media, url[0] ? &linked : NULL,
+  CMARKUP_CSS_LINKED linked = {.get = dump_sheet, .ctx = &sh};
+  CMARKUP_CSS_MEDIA media = cmarkup_media();
+  CMARKUP_CSS_SHEET **sheets = NULL;
+  int ns = n > 0 ? cmarkup_css_page_sheets(d, &media, url[0] ? &linked : NULL,
                                            &sheets)
                  : 0;
   for (int i = 0; i < n && ns >= 0; i++) {
     CTUI_BUF out = {0};
     ctui_wm_inspect_label(d, m[i], 200, &out);
     ctui_buf_add(&out, "\n", 1);
-    ctui_wm_css_explain(d, sheets, ns, &media, m[i], &out);
+    cmarkup_css_explain(d, sheets, ns, &media, m[i], &out);
     printf("%s%.*s", i ? "\n" : "", (int)out.len, out.s ? out.s : "");
     free(out.s);
   }
-  ctui_wm_css_sheets_free(sheets, ns > 0 ? ns : 0);
+  cmarkup_css_sheets_free(sheets, ns > 0 ? ns : 0);
   for (int i = 0; i < sh.n; i++) {
     free(sh.got[i].body);
     free(sh.got[i].url);
@@ -462,7 +462,7 @@ static int dump(int argc, char **argv) {
         ctui_wm_web_usage(stderr);
         return 2;
       }
-      ctui_wm_markup_set_cell(cw, ch);
+      cmarkup_set_cell(cw, ch);
     } else if (argv[i][0] == '-' && argv[i][1]) {
       ctui_wm_web_usage(stderr);
       return 2;
@@ -479,20 +479,19 @@ static int dump(int argc, char **argv) {
   if (page_text(where, &page, url, sizeof url) != 0) {
     return 1;
   }
-  ctui_wm_markup_set_viewport(width, 25, 0);
+  cmarkup_set_viewport(width, 25, 0);
   /* a URL's linked sheets come too (a file's would be relative to what?) */
-  CTUI_WM_MARKUP_PAGE info;
+  CMARKUP_PAGE info;
   SHEETS sh = {.url = url, .info = &info};
-  CTUI_WM_CSS_LINKED linked = {.get = dump_sheet, .ctx = &sh};
+  CMARKUP_CSS_LINKED linked = {.get = dump_sheet, .ctx = &sh};
   /* a source: a stylesheet's by its name, else HTML's */
   size_t ul = strlen(where);
   int sheet = ul > 4 && !strcasecmp(where + ul - 4, ".css");
-  CTUI_WM_MARKUP *m =
-      source ? ctui_wm_markup_source(page.s ? page.s : "", page.len,
-                                     sheet ? CTUI_WM_MARKUP_SOURCE_CSS
-                                           : CTUI_WM_MARKUP_SOURCE_HTML)
-             : ctui_wm_markup_page(page.s ? page.s : "", page.len, !all, &info,
-                                   css && url[0] ? &linked : NULL);
+  CMARKUP_MARKUP *m =
+      source ? cmarkup_source(page.s ? page.s : "", page.len,
+                              sheet ? CMARKUP_SOURCE_CSS : CMARKUP_SOURCE_HTML)
+             : cmarkup_page(page.s ? page.s : "", page.len, !all, &info,
+                            css && url[0] ? &linked : NULL);
   free(page.s);
   for (int i = 0; i < sh.n; i++) {
     free(sh.got[i].body);
@@ -500,24 +499,22 @@ static int dump(int argc, char **argv) {
   }
   free(sh.got);
   ctui_wm_fetch_free(sh.fx);
-  CTUI_WM_MARKUP_LINES l = {0};
-  int flags =
-      frames ? CTUI_WM_MARKUP_LAYOUT_CHIPS | CTUI_WM_MARKUP_LAYOUT_FRAMES : 0;
-  if (!m || ctui_wm_markup_layout_as(m, width, flags, &l) != 0) {
-    ctui_wm_markup_free(m);
+  CMARKUP_LINES l = {0};
+  int flags = frames ? CMARKUP_LAYOUT_CHIPS | CMARKUP_LAYOUT_FRAMES : 0;
+  if (!m || cmarkup_layout_as(m, width, flags, &l) != 0) {
+    cmarkup_free(m);
     fprintf(stderr, "ctui-web: out of memory\n");
     return 1;
   }
   for (int i = 0; i < l.nlines; i++) {
-    const CTUI_WM_MARKUP_LINE *x = &l.lines[i];
+    const CMARKUP_LINE *x = &l.lines[i];
     for (uint32_t r = x->run; r < x->run + x->nrun; r++) {
-      const CTUI_WM_MARKUP_RUN *span = &l.runs[r];
+      const CMARKUP_RUN *span = &l.runs[r];
       /* as the view draws them: on text and code */
       static const char *const sgr[] = {"",   "2",  "31", "33",
                                         "32", "36", "34", "35"};
       int on = color && span->hue && span->hue < sizeof sgr / sizeof *sgr &&
-               (span->role == CTUI_WM_MARKUP_TEXT ||
-                span->role == CTUI_WM_MARKUP_CODE);
+               (span->role == CMARKUP_TEXT || span->role == CMARKUP_CODE);
       if (on) {
         printf("\x1b[%sm", sgr[span->hue]);
       }
@@ -532,19 +529,19 @@ static int dump(int argc, char **argv) {
    * border styles, then field / info / warning / error), sides, px,
    * flush, depth, background, ink, a legend's gap */
   for (int i = 0; i < l.nframes; i++) {
-    const CTUI_WM_MARKUP_FRAME *f = &l.frames[i];
+    const CMARKUP_FRAME *f = &l.frames[i];
     printf("frame %d-%d col %d+%d style %d sides %x px %d flush %d depth %d "
            "fill %d ink %d gap %d+%d",
            f->first, f->last, f->col, f->cols, f->style, f->sides, f->px,
            f->flush, f->depth, f->fill, f->ink, f->gap, f->gap_cols);
-    if (f->style == CTUI_WM_MARKUP_FRAME_IMAGE) {
+    if (f->style == CMARKUP_FRAME_IMAGE) {
       printf(" img %d", f->img);
     }
     printf("\n");
   }
   /* the page's CSS-only menus: the link each drops from, its items */
-  const CTUI_WM_MARKUP_MENU *mn;
-  int nm = frames ? ctui_wm_markup_menus(m, &mn) : 0;
+  const CMARKUP_MENU *mn;
+  int nm = frames ? cmarkup_menus(m, &mn) : 0;
   for (int i = 0; i < nm; i++) {
     printf("menu from link %d (%s):", mn[i].link,
            mn[i].link < l.nlinks ? l.links[mn[i].link] : "?");
@@ -554,8 +551,8 @@ static int dump(int argc, char **argv) {
     }
     printf("\n");
   }
-  ctui_wm_markup_lines_free(&l);
-  ctui_wm_markup_free(m);
+  cmarkup_lines_free(&l);
+  cmarkup_free(m);
   return 0;
 }
 

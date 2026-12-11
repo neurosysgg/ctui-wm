@@ -34,7 +34,7 @@ typedef struct {
 /* its state: one per page view, handed to every function here */
 typedef struct {
   CTUI_WM_INSPECTOR hooks;
-  const CTUI_WM_MARKUP *seen; /* the document the state is for */
+  const CMARKUP_MARKUP *seen; /* the document the state is for */
   CTUI_WM_OUTLINE ol;
   int open;  /* the panel shown */
   int focus; /* the panel has the keys */
@@ -46,11 +46,11 @@ typedef struct {
   /* Styles: its text, for which element of which document */
   CTUI_BUF why;
   int why_node;
-  const CTUI_WM_MARKUP *why_doc;
+  const CMARKUP_MARKUP *why_doc;
   /* the status line's prompt: a selector, or an edit of the tree cursor's
    * node (edit) -- its start tag, its text */
   int prompt;
-  CTUI_WM_DOM_REF edit;
+  CMARKUP_DOM_REF edit;
   char text[4096];
   CTUI_ENTRY entry;
   char last[512]; /* the selector run last */

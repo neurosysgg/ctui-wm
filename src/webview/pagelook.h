@@ -13,8 +13,7 @@
  * white-on-accent like a selection; truecolor cells. Pure. */
 
 /* the roles for l into roles (a markup view's .roles) */
-void ctui_wm_pagelook_roles(const CTUI_LOOK *l,
-                            CTUI_CELL roles[CTUI_WM_MARKUP_ROLES]);
+void ctui_wm_pagelook_roles(const CTUI_LOOK *l, CTUI_CELL roles[CMARKUP_ROLES]);
 
 /* a truecolor cell: fg over bg, 0xRRGGBB each */
 CTUI_CELL ctui_wm_pagelook_cell(uint32_t fg, uint32_t bg, int attr);

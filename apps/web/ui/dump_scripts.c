@@ -91,7 +91,7 @@ int ctui_wm_web_dump_scripts(const CTUI_WM_NET_OPS *net, const char *url,
   ctui_wm_filter_open(
       &filters,
       ctui_wm_cookies_path("filters", fpath, sizeof fpath) == 0 ? fpath : NULL);
-  ctui_wm_markup_set_viewport(width, 25, 0);
+  cmarkup_set_viewport(width, 25, 0);
   CTUI_WM_PAGE p;
   ctui_wm_page_init(&p, fx);
   p.filters = &filters;
@@ -131,17 +131,17 @@ int ctui_wm_web_dump_scripts(const CTUI_WM_NET_OPS *net, const char *url,
     ctui_wm_scripts_slot_tick(&slot, &p, now_ms(), &fired);
   }
   ctui_wm_page_settle(&p);
-  CTUI_WM_MARKUP_LINES l = {0};
-  if (p.view.doc && ctui_wm_markup_layout_as(p.view.doc, width, 0, &l) == 0) {
+  CMARKUP_LINES l = {0};
+  if (p.view.doc && cmarkup_layout_as(p.view.doc, width, 0, &l) == 0) {
     for (int i = 0; i < l.nlines; i++) {
-      const CTUI_WM_MARKUP_LINE *x = &l.lines[i];
+      const CMARKUP_LINE *x = &l.lines[i];
       for (uint32_t r = x->run; r < x->run + x->nrun; r++) {
         fwrite(l.text + l.runs[r].off, 1, l.runs[r].len, stdout);
       }
       fputc('\n', stdout);
     }
   }
-  ctui_wm_markup_lines_free(&l);
+  cmarkup_lines_free(&l);
   static const char *const LEVEL[] = {"", "warn: ", "error: "};
   printf("--- console\n");
   for (int i = 0; i < p.nmsgs; i++) {

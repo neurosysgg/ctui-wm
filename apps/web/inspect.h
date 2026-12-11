@@ -14,7 +14,7 @@
 /* --- the outline --- */
 
 typedef struct {
-  const CTUI_WM_DOM *d; /* NULL = none */
+  const CMARKUP_DOM *d; /* NULL = none */
   uint8_t *open;        /* per node: its children shown */
   int nopen;            /* the nodes open has room for */
   int *rows;            /* the nodes shown, in order */
@@ -26,7 +26,7 @@ typedef struct {
 /* d outlined (NULL: none): the top elements (not a head, a script or a
  * style) and body open, and single children after them; the cursor on
  * the first row */
-void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CTUI_WM_DOM *d);
+void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CMARKUP_DOM *d);
 void ctui_wm_outline_free(CTUI_WM_OUTLINE *o);
 /* the same tree changed (dom.h's edits): the rows made again, what was
  * open kept, the cursor on its node while it's shown, else the row it
@@ -49,7 +49,7 @@ int ctui_wm_outline_has_kids(const CTUI_WM_OUTLINE *o, int node);
 /* a node as the outline shows it: an element "div#main.card.big" (its
  * other attributes left out), a text node its text in quotes, cut to max
  * bytes; appended to b */
-void ctui_wm_inspect_label(const CTUI_WM_DOM *d, int node, size_t max,
+void ctui_wm_inspect_label(const CMARKUP_DOM *d, int node, size_t max,
                            CTUI_BUF *b);
 
 /* --- queries --- */
@@ -65,7 +65,7 @@ enum {
 /* sel over the HTML d, each match written to out as how says (attr: the
  * attribute for CTUI_WM_QUERY_ATTR): the number of matches, or -1 with
  * why in err */
-int ctui_wm_inspect_query(const CTUI_WM_DOM *d, const char *sel, int how,
+int ctui_wm_inspect_query(const CMARKUP_DOM *d, const char *sel, int how,
                           const char *attr, CTUI_BUF *out, char *err,
                           size_t cap);
 

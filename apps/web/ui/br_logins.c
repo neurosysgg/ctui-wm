@@ -195,7 +195,7 @@ void ctui_wm_web_br_logins_pick(WEB_UI *ui, int item) {
 static int pass_link(const CTUI_WM_PAGE *p, int pass) {
   for (int i = 0; i < p->view.lines.nlinks; i++) {
     if (p->view.lines.link_line[i] >= 0 &&
-        ctui_wm_markup_control(p->view.doc, i) == pass) {
+        cmarkup_control(p->view.doc, i) == pass) {
       return i;
     }
   }

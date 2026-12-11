@@ -353,8 +353,8 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
 
 /* the shown document's picture img: its URL into out (0), or -1 */
 static int pic_url(const CTUI_WM_PAGE *p, int img, char *out, size_t cap) {
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = p->view.doc ? ctui_wm_markup_images(p->view.doc, &im) : 0;
+  const CMARKUP_IMAGE *im;
+  int n = p->view.doc ? cmarkup_images(p->view.doc, &im) : 0;
   if (img < 0 || img >= n || img >= PICS_ASKED || !im[img].src[0] ||
       im[img].iframe) {
     return -1; /* an iframe is a page, not a picture */
@@ -460,8 +460,8 @@ const CTUI_WM_PAGE_PIC *ctui_wm_page_standin(CTUI_WM_PAGE *p, int img, int pw,
  * rest are fetched. 1 if a size was given */
 int ctui_wm_page_pics_ask(CTUI_WM_PAGE *p) {
   enum { CAP = 1 << 16 };
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = p->img && p->view.doc ? ctui_wm_markup_images(p->view.doc, &im) : 0;
+  const CMARKUP_IMAGE *im;
+  int n = p->img && p->view.doc ? cmarkup_images(p->view.doc, &im) : 0;
   char *url = n ? malloc(CAP) : NULL;
   if (!url) {
     return 0;
@@ -478,8 +478,8 @@ int ctui_wm_page_pics_ask(CTUI_WM_PAGE *p) {
     c->used = p->shows;
     if ((c->rgba && (im[i].nw != c->nw || im[i].nh != c->nh)) ||
         (c->failed && !im[i].failed)) {
-      ctui_wm_markup_image_size(p->view.doc, i, c->rgba ? c->nw : 0,
-                                c->rgba ? c->nh : 0);
+      cmarkup_image_size(p->view.doc, i, c->rgba ? c->nw : 0,
+                         c->rgba ? c->nh : 0);
       sized = 1;
     }
   }

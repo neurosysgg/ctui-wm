@@ -206,7 +206,7 @@ int ctui_wm_feeds_svc_tag(const char *html, size_t n, const char *tag,
                           char *out, size_t cap) {
   CTUI_XML x;
   ctui_xml_init(&x, html, n);
-  x.entity = ctui_wm_markup_entity;
+  x.entity = cmarkup_entity;
   size_t vn = strlen(val);
   for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {
     const char *v, *w;
@@ -217,7 +217,7 @@ int ctui_wm_feeds_svc_tag(const char *html, size_t n, const char *tag,
       continue;
     }
     CTUI_BUF b = {0};
-    ctui_xml_unescape(w, wlen, ctui_wm_markup_entity, &b);
+    ctui_xml_unescape(w, wlen, cmarkup_entity, &b);
     int ok = b.s && b.len < cap;
     if (ok) {
       memcpy(out, b.s, b.len + 1);

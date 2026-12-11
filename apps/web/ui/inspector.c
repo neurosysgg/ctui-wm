@@ -31,8 +31,8 @@ static const CTUI_WM_MARKUP_VIEW *view(CTUI_WM_INSPECTOR_UI *ins) {
   return &ins->hooks.page->view;
 }
 
-static const CTUI_WM_DOM *dom(CTUI_WM_INSPECTOR_UI *ins) {
-  return ctui_wm_markup_dom(ins->hooks.page->view.doc);
+static const CMARKUP_DOM *dom(CTUI_WM_INSPECTOR_UI *ins) {
+  return cmarkup_dom(ins->hooks.page->view.doc);
 }
 
 static void clear_matches(CTUI_WM_INSPECTOR_UI *ins) {
@@ -101,8 +101,8 @@ static int is_match(CTUI_WM_INSPECTOR_UI *ins, int node) {
 
 /* the element a node stands for on the page (a text node: its parent) */
 static int element(CTUI_WM_INSPECTOR_UI *ins, int node) {
-  const CTUI_WM_DOM *d = dom(ins);
-  return d && node > 0 && d->nodes[node].type == CTUI_WM_DOM_TEXT
+  const CMARKUP_DOM *d = dom(ins);
+  return d && node > 0 && d->nodes[node].type == CMARKUP_DOM_TEXT
              ? d->nodes[node].parent
              : node;
 }
@@ -141,19 +141,19 @@ static void run(CTUI_WM_INSPECTOR_UI *ins, const char *sel) {
   snprintf(ins->last, sizeof ins->last, "%s", sel);
   clear_matches(ins);
   unmark(ins);
-  const CTUI_WM_DOM *d = dom(ins);
+  const CMARKUP_DOM *d = dom(ins);
   if (!d) {
     ins->hooks.status(ins->hooks.ctx, 1, "no element tree: not an HTML page");
     return;
   }
   char err[256];
-  CTUI_WM_CSS_SEL *s = ctui_wm_css_sel_parse(sel, err, sizeof err);
+  CMARKUP_CSS_SEL *s = cmarkup_css_sel_parse(sel, err, sizeof err);
   if (!s) {
     ins->hooks.status(ins->hooks.ctx, 1, "%s: %s", sel, err);
     return;
   }
-  ins->nmatch = ctui_wm_css_select(s, d, 0, &ins->match);
-  ctui_wm_css_sel_free(s);
+  ins->nmatch = cmarkup_css_select(s, d, 0, &ins->match);
+  cmarkup_css_sel_free(s);
   if (ins->nmatch <= 0) {
     clear_matches(ins);
     ins->status[0] = '\0';
@@ -167,7 +167,7 @@ static void run(CTUI_WM_INSPECTOR_UI *ins, const char *sel) {
   int first = 0;
   for (int i = 0; i < ins->nmatch; i++) {
     int a, b;
-    if (ctui_wm_markup_node_lines(v->doc, &v->lines, ins->match[i], &a, &b) &&
+    if (cmarkup_node_lines(v->doc, &v->lines, ins->match[i], &a, &b) &&
         a >= v->top) {
       first = i;
       break;
@@ -375,43 +375,43 @@ static int is_char(const CTUI_KEYPRESS_EVENT_DATA *kp, uint32_t ch) {
 /* the tree cursor's node to edit: its start tag (an element's), its text
  * (a text node's, or an element's with no elements in it) */
 static void edit_start(CTUI_WM_INSPECTOR_UI *ins, int kind) {
-  const CTUI_WM_DOM *d = dom(ins);
+  const CMARKUP_DOM *d = dom(ins);
   int node = ctui_wm_outline_node(&ins->ol);
   if (!d || node <= 0) {
     return;
   }
-  const CTUI_WM_DOM_NODE *x = &d->nodes[node];
+  const CMARKUP_DOM_NODE *x = &d->nodes[node];
   CTUI_BUF b = {0};
   if (kind == PROMPT_TAG) {
-    if (x->type != CTUI_WM_DOM_ELEM) {
+    if (x->type != CMARKUP_DOM_ELEM) {
       ins->hooks.status(ins->hooks.ctx, 1,
                         "e: an element's tag (T edits a text)");
       return;
     }
-    ctui_wm_dom_tag(d, node, &b);
+    cmarkup_dom_tag(d, node, &b);
   } else {
-    if (x->type == CTUI_WM_DOM_ELEM && x->nelems > 0) {
+    if (x->type == CMARKUP_DOM_ELEM && x->nelems > 0) {
       ins->hooks.status(ins->hooks.ctx, 1,
                         "it has elements in it: edit their texts one by one");
       return;
     }
-    if (ctui_wm_dom_void(d, node)) {
+    if (cmarkup_dom_void(d, node)) {
       ins->hooks.status(ins->hooks.ctx, 1, "<%s> holds no text",
-                        ctui_wm_dom_name(d, node));
+                        cmarkup_dom_name(d, node));
       return;
     }
     if (x->raw) {
       /* a script's, a style's: as written */
       for (int c = x->first; c >= 0; c = d->nodes[c].next) {
         size_t n;
-        const char *t = ctui_wm_dom_chars(d, c, &n);
+        const char *t = cmarkup_dom_chars(d, c, &n);
         ctui_buf_add(&b, t, n);
       }
     } else {
-      ctui_wm_dom_text(d, node, &b, 0);
+      cmarkup_dom_text(d, node, &b, 0);
     }
   }
-  ins->edit = ctui_wm_dom_ref(d, node);
+  ins->edit = cmarkup_dom_ref(d, node);
   ctui_entry_set(&ins->entry, b.s ? b.s : "");
   free(b.s);
   ins->prompt = kind;
@@ -420,58 +420,58 @@ static void edit_start(CTUI_WM_INSPECTOR_UI *ins, int kind) {
 /* the start tag as typed made the element's attributes: those gone
  * removed, the others set; its name stays */
 static void edit_tag(CTUI_WM_INSPECTOR_UI *ins, int node, const char *text) {
-  const CTUI_WM_DOM *d = dom(ins);
-  CTUI_WM_DOM *t = ctui_wm_dom_parse(text, strlen(text));
-  int e = t ? ctui_wm_dom_next(t, 0, 0, 0) : -1;
-  while (e >= 0 && t->nodes[e].type != CTUI_WM_DOM_ELEM) {
-    e = ctui_wm_dom_next(t, e, 0, 0);
+  const CMARKUP_DOM *d = dom(ins);
+  CMARKUP_DOM *t = cmarkup_dom_parse(text, strlen(text));
+  int e = t ? cmarkup_dom_next(t, 0, 0, 0) : -1;
+  while (e >= 0 && t->nodes[e].type != CMARKUP_DOM_ELEM) {
+    e = cmarkup_dom_next(t, e, 0, 0);
   }
   if (e < 0) {
     ins->hooks.status(ins->hooks.ctx, 1, "not a tag: %s", text);
-    ctui_wm_dom_free(t);
+    cmarkup_dom_free(t);
     return;
   }
   int n = 0;
   /* gone: the old ones the new tag hasn't (a copy of the names: the edits
    * change the attribute list under us) */
-  const CTUI_WM_DOM_NODE *x = &d->nodes[node];
+  const CMARKUP_DOM_NODE *x = &d->nodes[node];
   char gone[64][64];
   int ngone = 0;
   for (uint32_t a = x->attr; a < x->attr + x->nattr && ngone < 64; a++) {
     const char *nm = d->pool.s + d->attrs[a].name;
-    if (!ctui_wm_dom_attr(t, e, nm)) {
+    if (!cmarkup_dom_attr(t, e, nm)) {
       snprintf(gone[ngone++], sizeof gone[0], "%s", nm);
     }
   }
   for (int k = 0; k < ngone; k++) {
-    n += ctui_wm_page_edit(ins->hooks.page, CTUI_WM_MARKUP_EDIT_ATTR, node,
-                           gone[k], NULL) == 0;
+    n += ctui_wm_page_edit(ins->hooks.page, CMARKUP_EDIT_ATTR, node, gone[k],
+                           NULL) == 0;
   }
-  const CTUI_WM_DOM_NODE *y = &t->nodes[e];
+  const CMARKUP_DOM_NODE *y = &t->nodes[e];
   for (uint32_t a = y->attr; a < y->attr + y->nattr; a++) {
     const char *nm = t->pool.s + t->attrs[a].name;
     const char *v = t->pool.s + t->attrs[a].value;
-    const char *was = ctui_wm_dom_attr(d, node, nm);
+    const char *was = cmarkup_dom_attr(d, node, nm);
     if (!was || strcmp(was, v)) {
-      n += ctui_wm_page_edit(ins->hooks.page, CTUI_WM_MARKUP_EDIT_ATTR, node,
-                             nm, v) == 0;
+      n += ctui_wm_page_edit(ins->hooks.page, CMARKUP_EDIT_ATTR, node, nm, v) ==
+           0;
     }
   }
-  if (strcmp(ctui_wm_dom_name(t, e), ctui_wm_dom_name(d, node))) {
+  if (strcmp(cmarkup_dom_name(t, e), cmarkup_dom_name(d, node))) {
     ins->hooks.status(ins->hooks.ctx, 1,
                       "its name stays <%s> (only its attributes change)",
-                      ctui_wm_dom_name(d, node));
+                      cmarkup_dom_name(d, node));
   } else {
     ins->hooks.status(ins->hooks.ctx, 0,
                       n ? "%d attribute%s changed" : "no change", n,
                       n == 1 ? "" : "s");
   }
-  ctui_wm_dom_free(t);
+  cmarkup_dom_free(t);
 }
 
 /* the prompt's edit done (Enter) */
 static void edit_done(CTUI_WM_INSPECTOR_UI *ins) {
-  int node = dom(ins) ? ctui_wm_dom_deref(dom(ins), ins->edit) : -1;
+  int node = dom(ins) ? cmarkup_dom_deref(dom(ins), ins->edit) : -1;
   if (node <= 0) {
     ins->hooks.status(ins->hooks.ctx, 1, "that node is gone");
     return;
@@ -481,7 +481,7 @@ static void edit_done(CTUI_WM_INSPECTOR_UI *ins) {
     return;
   }
   /* an element's text as one text node; a text node's in place */
-  if (ctui_wm_page_edit(ins->hooks.page, CTUI_WM_MARKUP_EDIT_TEXT, node, NULL,
+  if (ctui_wm_page_edit(ins->hooks.page, CMARKUP_EDIT_TEXT, node, NULL,
                         ins->text) != 0) {
     ins->hooks.status(ins->hooks.ctx, 1, "not changed");
   }
@@ -490,13 +490,13 @@ static void edit_done(CTUI_WM_INSPECTOR_UI *ins) {
 /* the tree cursor's node taken out of the page */
 static void edit_remove(CTUI_WM_INSPECTOR_UI *ins) {
   int node = ctui_wm_outline_node(&ins->ol);
-  const CTUI_WM_DOM *d = dom(ins);
+  const CMARKUP_DOM *d = dom(ins);
   if (!d || node <= 0) {
     return;
   }
   char l[300];
   label(ins, node, l, sizeof l);
-  if (ctui_wm_page_edit(ins->hooks.page, CTUI_WM_MARKUP_EDIT_REMOVE, node, NULL,
+  if (ctui_wm_page_edit(ins->hooks.page, CMARKUP_EDIT_REMOVE, node, NULL,
                         NULL) == 0) {
     unmark(ins);
     ins->hooks.status(ins->hooks.ctx, 0, "removed %s (reload brings it back)",
@@ -543,7 +543,7 @@ static int panel_key(CTUI_WM_INSPECTOR_UI *ins,
     int node = element(ins, ctui_wm_outline_node(&ins->ol));
     if (node > 0) {
       CTUI_BUF b = {0};
-      ctui_wm_dom_path(dom(ins), node, &b);
+      cmarkup_dom_path(dom(ins), node, &b);
       if (b.s) {
         ins->hooks.copy(ins->hooks.ctx, b.s);
       }
@@ -555,7 +555,7 @@ static int panel_key(CTUI_WM_INSPECTOR_UI *ins,
     int node = element(ins, ctui_wm_outline_node(&ins->ol));
     if (node > 0) {
       CTUI_BUF b = {0};
-      ctui_wm_dom_path(dom(ins), node, &b);
+      cmarkup_dom_path(dom(ins), node, &b);
       ctui_entry_set(&ins->entry, b.s ? b.s : "");
       free(b.s);
       ins->prompt = PROMPT_SELECT;
@@ -745,17 +745,17 @@ void ctui_wm_inspector_render(CTUI_WM_INSPECTOR_UI *ins, CTUI_WIDGET *self,
     return;
   }
   const CTUI_WM_MARKUP_VIEW *v = view(ins);
-  CTUI_CELL paper = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_TEXT);
+  CTUI_CELL paper = ctui_wm_markup_view_cell(v, CMARKUP_TEXT);
   paper.attr = 0;
-  CTUI_CELL dim = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_DIM);
-  CTUI_CELL tagc = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_HEADING3);
-  CTUI_CELL hit = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_LINK);
-  CTUI_CELL sel = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_SEL);
-  CTUI_CELL code = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_CODE);
-  CTUI_CELL warn = ctui_wm_markup_view_cell(
-      v, ctui_wm_markup_hue_role(CTUI_WM_CSS_HUE_YELLOW));
+  CTUI_CELL dim = ctui_wm_markup_view_cell(v, CMARKUP_DIM);
+  CTUI_CELL tagc = ctui_wm_markup_view_cell(v, CMARKUP_HEADING3);
+  CTUI_CELL hit = ctui_wm_markup_view_cell(v, CMARKUP_LINK);
+  CTUI_CELL sel = ctui_wm_markup_view_cell(v, CMARKUP_SEL);
+  CTUI_CELL code = ctui_wm_markup_view_cell(v, CMARKUP_CODE);
+  CTUI_CELL warn =
+      ctui_wm_markup_view_cell(v, cmarkup_hue_role(CMARKUP_CSS_HUE_YELLOW));
   CTUI_CELL bad =
-      ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(CTUI_WM_CSS_HUE_RED));
+      ctui_wm_markup_view_cell(v, cmarkup_hue_role(CMARKUP_CSS_HUE_RED));
   dim.attr = hit.attr = warn.attr = bad.attr = 0;
   /* at the side a line down its left, under the page one along its top
    * with the tabs on it */
@@ -919,14 +919,13 @@ void ctui_wm_inspector_render(CTUI_WM_INSPECTOR_UI *ins, CTUI_WIDGET *self,
   } else if (ins->ol.cur >= ins->ol.top + h) {
     ins->ol.top = ins->ol.cur - h + 1;
   }
-  const CTUI_WM_DOM *d = dom(ins);
+  const CMARKUP_DOM *d = dom(ins);
   for (int r = 0; r < h && d && ins->ol.top + r < ins->ol.nrows; r++) {
     int row = ins->ol.top + r;
     int node = ins->ol.rows[row];
     int cur = row == ins->ol.cur;
     int from, to;
-    int shown =
-        ctui_wm_markup_node_spans(v->doc, element(ins, node), &from, &to);
+    int shown = cmarkup_node_spans(v->doc, element(ins, node), &from, &to);
     CTUI_CELL base = shown ? paper : dim;
     CTUI_CELL t = shown ? tagc : dim;
     CTUI_CELL rest = dim;
@@ -953,12 +952,12 @@ void ctui_wm_inspector_render(CTUI_WM_INSPECTOR_UI *ins, CTUI_WIDGET *self,
     char l[300];
     label(ins, node, l, sizeof l);
     size_t name =
-        d->nodes[node].type == CTUI_WM_DOM_TEXT ? 0 : strcspn(l, "#.");
+        d->nodes[node].type == CMARKUP_DOM_TEXT ? 0 : strcspn(l, "#.");
     if (name) {
       put(self, comp, r + 1, &at, w, l, name, &t);
     }
     put(self, comp, r + 1, &at, w, l + name, strlen(l + name),
-        d->nodes[node].type == CTUI_WM_DOM_TEXT ? &base : &rest);
+        d->nodes[node].type == CMARKUP_DOM_TEXT ? &base : &rest);
   }
 }
 
@@ -989,7 +988,7 @@ void ctui_wm_inspector_prompt(CTUI_WM_INSPECTOR_UI *ins, CTUI_WIDGET *self,
   if (w <= pw + 1) {
     return;
   }
-  CTUI_CELL c = ctui_wm_markup_view_cell(view(ins), CTUI_WM_MARKUP_TEXT);
+  CTUI_CELL c = ctui_wm_markup_view_cell(view(ins), CMARKUP_TEXT);
   c.attr = CTUI_ATTR_BOLD;
   ctui_widget_puts_cell(self, comp, 0, col, p, (size_t)pw, &c);
   ins->entry.style = ins->hooks.style;

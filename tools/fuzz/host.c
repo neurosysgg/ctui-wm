@@ -232,9 +232,9 @@ static void g_unput(void *c, unsigned id, unsigned pid) {
 }
 static void g_flush(void *c) { (void)c; }
 
-static const CTUI_GFX_SINK GFX = {g_display, g_begin, g_commit, g_id,
-                                  g_id,      g_file,  g_rgba,   g_px,
-                                  g_wipe,    g_put,   g_unput,  g_flush};
+static const CTUI_GFX_SINK GFX = {g_display, g_begin, g_commit, g_id,   g_id,
+                                  g_file,    g_rgba,  g_px,     g_wipe, g_put,
+                                  g_unput,   g_flush, NULL,     NULL};
 
 static void sink_default(void *ctx, uint32_t fg, uint32_t bg) {
   (void)ctx;

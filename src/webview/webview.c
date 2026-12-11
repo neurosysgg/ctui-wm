@@ -80,9 +80,9 @@ static unsigned picture(void *ctx, int img, int cols, int rows) {
   for (const unsigned char *s = (const unsigned char *)c->url; *s; s++) {
     key = (key ^ *s) * 0x100000001b3ULL;
   }
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int n = pp->view.doc ? ctui_wm_markup_images(pp->view.doc, &im) : 0;
-  int fit = img >= 0 && img < n ? im[img].fit : CTUI_WM_CSS_FIT_FILL;
+  const CMARKUP_IMAGE *im;
+  int n = pp->view.doc ? cmarkup_images(pp->view.doc, &im) : 0;
+  int fit = img >= 0 && img < n ? im[img].fit : CMARKUP_CSS_FIT_FILL;
   unsigned id =
       ctui_wm_pagectl_animation(&all->pics, c->rgba, c->w, c->h, c->gap0,
                                 c->more, c->nmore, fit, key, cols, rows);
@@ -163,7 +163,7 @@ void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows) {
   w->vp_cols = w->vp_want_cols = cols;
   w->vp_rows = w->vp_want_rows = rows;
   w->vp_dark = !w->look || luma < 128;
-  ctui_wm_markup_set_viewport(cols, rows, w->vp_dark);
+  cmarkup_set_viewport(cols, rows, w->vp_dark);
   if (ctui_drawn_on()) {
     /* pictures where the look draws: their decoders only then */
     char err[256];
@@ -214,7 +214,7 @@ static int resize_settled(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   w->vp_cols = w->vp_want_cols;
   w->vp_rows = w->vp_want_rows;
-  ctui_wm_markup_set_viewport(w->vp_cols, w->vp_rows, w->vp_dark);
+  cmarkup_set_viewport(w->vp_cols, w->vp_rows, w->vp_dark);
   ctui_wm_page_restyle(&w->page);
   if (framed(w)) {
     ctui_wm_panes_restyle(&w->panes);
@@ -334,7 +334,7 @@ int ctui_wm_webview_layout(CTUI_WM_WEBVIEW *w) {
       (cw != w->cw || ch != w->ch)) {
     w->cw = cw;
     w->ch = ch;
-    ctui_wm_markup_set_cell(cw, ch);
+    cmarkup_set_cell(cw, ch);
     ctui_wm_markup_view_relayout(&w->page.view);
     return 1;
   }

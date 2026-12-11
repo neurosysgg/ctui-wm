@@ -316,15 +316,15 @@ static int source_has_scripts(const char *b, size_t n) {
 /* p's document has scripts (a <script>, an on...= attribute): in the tree
  * shown, else in its bytes (reader mode shows a part without them) */
 static int has_scripts(const CTUI_WM_PAGE *p) {
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
-  for (int e = 0; d && (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
-    if (d->nodes[e].type != CTUI_WM_DOM_ELEM) {
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
+  for (int e = 0; d && (e = cmarkup_dom_next(d, e, 0, 0)) >= 0;) {
+    if (d->nodes[e].type != CMARKUP_DOM_ELEM) {
       continue;
     }
-    if (!strcmp(ctui_wm_dom_name(d, e), "script")) {
+    if (!strcmp(cmarkup_dom_name(d, e), "script")) {
       return 1;
     }
-    const CTUI_WM_DOM_NODE *x = &d->nodes[e];
+    const CMARKUP_DOM_NODE *x = &d->nodes[e];
     for (uint32_t a = x->attr; a < x->attr + x->nattr; a++) {
       if (!strncmp(d->pool.s + d->attrs[a].name, "on", 2)) {
         return 1;

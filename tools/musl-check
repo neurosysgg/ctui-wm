@@ -12,7 +12,7 @@
 #
 # MUSL_ROOT=DIR another root; MUSL_FRESH=1 makes it anew; MUSL_UDSP=DIR
 # c-µdsp from a checkout (`make UDSP_DIR=` there); MUSL_SERVE=DIR c-serve
-# from one (`make SERVE_DIR=`).
+# from one (`make SERVE_DIR=`), MUSL_MARKUP=DIR c-markup (`make MARKUP_DIR=`).
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -61,6 +61,11 @@ if [ -n "${MUSL_SERVE:-}" ]; then
   rm -rf "$root/serve"
   copy_tree "$(cd "$MUSL_SERVE" && pwd)" "$root/serve"
   set -- SERVE_DIR=/serve "$@"
+fi
+if [ -n "${MUSL_MARKUP:-}" ]; then
+  rm -rf "$root/markup"
+  copy_tree "$(cd "$MUSL_MARKUP" && pwd)" "$root/markup"
+  set -- MARKUP_DIR=/markup "$@"
 fi
 musl=$(in_root "$root" sh -c 'ldd --version 2>&1 | head -1' || true)
 log "building ($musl)"

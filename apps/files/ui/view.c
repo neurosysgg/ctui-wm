@@ -253,8 +253,8 @@ void ctui_wm_files_ui_preview_update(FILES_UI *ui) {
     int kind = markup_kind(f->name, ui->pv.type);
     if (kind) {
       ctui_wm_markup_view_set(
-          &ui->md, kind == 1 ? ctui_wm_markup_md(ui->pv.body, ui->pv.len)
-                             : ctui_wm_markup_html(ui->pv.body, ui->pv.len));
+          &ui->md, kind == 1 ? cmarkup_md(ui->pv.body, ui->pv.len)
+                             : cmarkup_html(ui->pv.body, ui->pv.len));
     }
     if (ui->md.doc == NULL) {
       ctui_textview_set(&ui->text, ui->pv.body, ui->pv.len);

@@ -308,13 +308,13 @@ static void menus_changed(WEB_UI *ui) {
  * chrome is drawn: 1 if it has one */
 int ctui_wm_web_br_page_menu(WEB_UI *ui, int link) {
   CTUI_WM_PAGE *p = ctui_wm_web_br_pg(ui);
-  const CTUI_WM_MARKUP_MENU *mn =
-      p->view.doc ? ctui_wm_markup_menu_of(p->view.doc, link) : NULL;
+  const CMARKUP_MENU *mn =
+      p->view.doc ? cmarkup_menu_of(p->view.doc, link) : NULL;
   int row, col;
   if (!mn || ctui_wm_markup_view_link_cell(&p->view, link, &row, &col)) {
     return 0;
   }
-  const char *labels[CTUI_WM_MARKUP_MENU_ITEMS] = {0};
+  const char *labels[CMARKUP_MENU_ITEMS] = {0};
   for (int i = 0; i < mn->nitems; i++) {
     labels[i] = mn->items[i].label;
   }
@@ -353,7 +353,7 @@ void ctui_wm_web_br_context_menu(WEB_UI *ui, int link, int row, int col) {
       link >= 0 ? ctui_wm_markup_view_link_url(&p->view, link) : NULL;
   /* a link that goes somewhere: not a form control, "#", javascript: */
   int is_link = u && *u && u[0] != '#' && strncasecmp(u, "javascript:", 11) &&
-                ctui_wm_markup_control(p->view.doc, link) < 0;
+                cmarkup_control(p->view.doc, link) < 0;
   if (is_link) {
     p->view.sel = link;
   }
@@ -505,9 +505,9 @@ void ctui_wm_web_br_menu_act(WEB_UI *ui, int act, int arg) {
       break;
     }
     CTUI_WM_PAGE *p = ctui_wm_web_br_pg(ui);
-    const CTUI_WM_MARKUP_MENU *mn =
-        p->view.doc ? ctui_wm_markup_menu_of(p->view.doc, ui->pm_link) : NULL;
-    if (mn && ctui_wm_markup_control(p->view.doc, ui->pm_link) >= 0) {
+    const CMARKUP_MENU *mn =
+        p->view.doc ? cmarkup_menu_of(p->view.doc, ui->pm_link) : NULL;
+    if (mn && cmarkup_control(p->view.doc, ui->pm_link) >= 0) {
       /* a select's option */
       ctui_wm_web_br_did(ui, ctui_wm_page_pick(p, ui->pm_link, arg));
     } else if (mn && arg >= 0 && arg < mn->nitems && mn->items[arg].href) {

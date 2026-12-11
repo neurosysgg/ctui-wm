@@ -4,9 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc) {
-  ctui_wm_markup_lines_free(&v->lines);
-  ctui_wm_markup_free(v->doc);
+void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CMARKUP_MARKUP *doc) {
+  cmarkup_lines_free(&v->lines);
+  cmarkup_free(v->doc);
   v->doc = doc;
   v->top = 0;
   v->sel = -1;
@@ -46,19 +46,19 @@ static const int *tabs(CTUI_WM_MARKUP_VIEW *v) {
   v->tabs = NULL;
   v->ntabs = v->lines.nlinks;
   v->tabs_up = 0;
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(v->doc);
+  const CMARKUP_DOM *d = cmarkup_dom(v->doc);
   int any = 0;
-  for (int e = 0; d && !any && (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
-    any = d->nodes[e].type == CTUI_WM_DOM_ELEM &&
-          ctui_wm_dom_attr(d, e, "tabindex") != NULL;
+  for (int e = 0; d && !any && (e = cmarkup_dom_next(d, e, 0, 0)) >= 0;) {
+    any = d->nodes[e].type == CMARKUP_DOM_ELEM &&
+          cmarkup_dom_attr(d, e, "tabindex") != NULL;
   }
   if (!any || v->lines.nlinks == 0 ||
       !(v->tabs = calloc((size_t)v->lines.nlinks, sizeof *v->tabs))) {
     return NULL;
   }
   for (int i = 0; i < v->lines.nlinks; i++) {
-    int e = ctui_wm_markup_link_node(v->doc, &v->lines, i);
-    const char *t = e > 0 ? ctui_wm_dom_attr(d, e, "tabindex") : NULL;
+    int e = cmarkup_link_node(v->doc, &v->lines, i);
+    const char *t = e > 0 ? cmarkup_dom_attr(d, e, "tabindex") : NULL;
     char *end;
     long n = t ? strtol(t, &end, 10) : 0;
     n = t && end != t ? n : 0;
@@ -94,8 +94,8 @@ void ctui_wm_markup_view_free(CTUI_WM_MARKUP_VIEW *v) {
   free(v->ctls);
   v->ctls = NULL;
   v->nctls = v->ctls_cap = 0;
-  ctui_wm_markup_lines_free(&v->lines);
-  ctui_wm_markup_free(v->doc);
+  cmarkup_lines_free(&v->lines);
+  cmarkup_free(v->doc);
   v->doc = NULL;
 }
 
@@ -114,7 +114,7 @@ int ctui_wm_markup_view_anchor(CTUI_WM_MARKUP_VIEW *v, const char *id) {
     v->goto_top = 0;
     return 1;
   }
-  int li = ctui_wm_markup_anchor_line(&v->lines, id);
+  int li = cmarkup_anchor_line(&v->lines, id);
   if (li < 0) {
     return 0;
   }
@@ -129,7 +129,7 @@ int ctui_wm_markup_view_focus(CTUI_WM_MARKUP_VIEW *v, int node) {
   }
   for (int l = 0; l < v->lines.nlinks; l++) {
     int li = v->lines.link_line[l];
-    if (li >= 0 && ctui_wm_markup_link_node(v->doc, &v->lines, l) == node) {
+    if (li >= 0 && cmarkup_link_node(v->doc, &v->lines, l) == node) {
       v->sel = l;
       if (v->page > 0 && (li < v->top || li >= v->top + v->page)) {
         scroll_to(v, li - 1);
@@ -154,15 +154,14 @@ void ctui_wm_markup_view_place(CTUI_WM_MARKUP_VIEW *v, int top, int sel) {
 
 int ctui_wm_markup_view_node(CTUI_WM_MARKUP_VIEW *v, int node) {
   int from, to;
-  if (!ctui_wm_markup_node_spans(v->doc, node, &from, &to)) {
+  if (!cmarkup_node_spans(v->doc, node, &from, &to)) {
     v->mark_from = v->mark_to = 0;
     return 0;
   }
   v->mark_from = from;
   v->mark_to = to;
   int first, last;
-  if (v->width &&
-      ctui_wm_markup_node_lines(v->doc, &v->lines, node, &first, &last)) {
+  if (v->width && cmarkup_node_lines(v->doc, &v->lines, node, &first, &last)) {
     if (first < v->top || last >= v->top + v->page) {
       /* all of it if it fits, else its start; a line of what's before */
       int fits = last - first + 1 <= v->page - 1;
@@ -209,7 +208,7 @@ static int select_ordered(CTUI_WM_MARKUP_VIEW *v, int dir) {
 }
 
 int ctui_wm_markup_view_select(CTUI_WM_MARKUP_VIEW *v, int dir) {
-  const CTUI_WM_MARKUP_LINES *l = &v->lines;
+  const CMARKUP_LINES *l = &v->lines;
   const int *ti = tabs(v);
   if (ti && v->tabs_up) {
     int best = select_ordered(v, dir);
@@ -334,10 +333,10 @@ int ctui_wm_markup_view_link_at(const CTUI_WM_MARKUP_VIEW *v,
   if (li < 0 || li >= v->lines.nlines) {
     return -1;
   }
-  const CTUI_WM_MARKUP_LINE *line = &v->lines.lines[li];
+  const CMARKUP_LINE *line = &v->lines.lines[li];
   int at = 0, want = col - self->x;
   for (uint32_t r = line->run; r < line->run + line->nrun; r++) {
-    const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[r];
+    const CMARKUP_RUN *x = &v->lines.runs[r];
     int w = width_n(v->lines.text + x->off, x->len);
     if (want >= at && want < at + w && x->link >= 0) {
       return x->link;
@@ -361,10 +360,10 @@ int ctui_wm_markup_view_link_cell(const CTUI_WM_MARKUP_VIEW *v, int link,
   if (li < v->top || li >= v->top + v->page || li >= v->lines.nlines) {
     return -1;
   }
-  const CTUI_WM_MARKUP_LINE *l = &v->lines.lines[li];
+  const CMARKUP_LINE *l = &v->lines.lines[li];
   int c = 0;
   for (uint32_t i = l->run; i < l->run + l->nrun; i++) {
-    const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
+    const CMARKUP_RUN *x = &v->lines.runs[i];
     if (x->link == link) {
       *row = li - v->top;
       *col = c;
@@ -384,12 +383,12 @@ int ctui_wm_markup_view_link_box(const CTUI_WM_MARKUP_VIEW *v, int link,
   if (li < v->top || li >= v->top + v->page || li >= v->lines.nlines) {
     return -1;
   }
-  const CTUI_WM_MARKUP_LINE *l = &v->lines.lines[li];
+  const CMARKUP_LINE *l = &v->lines.lines[li];
   int c = 0, from = -1, to = -1;
   for (uint32_t i = l->run; i < l->run + l->nrun; i++) {
-    const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
+    const CMARKUP_RUN *x = &v->lines.runs[i];
     int w = width_n(v->lines.text + x->off, x->len);
-    if (x->link == link && !(x->ctl & CTUI_WM_MARKUP_CTL_EDGE)) {
+    if (x->link == link && !(x->ctl & CMARKUP_CTL_EDGE)) {
       from = from < 0 ? c : from;
       to = c + w;
     } else if (from >= 0 && x->link != link) {
@@ -432,67 +431,67 @@ CTUI_CELL ctui_wm_markup_view_cell(const CTUI_WM_MARKUP_VIEW *v, int role) {
   const CTUI_STYLE *st = ctui_style_of(v->style);
   CTUI_CELL c = {.fg = st->fg, .bg = st->bg};
   switch (role) {
-  case CTUI_WM_MARKUP_HEADING:
-  case CTUI_WM_MARKUP_HEADING3:
+  case CMARKUP_HEADING:
+  case CMARKUP_HEADING3:
     c.fg = st->title_fg;
     break;
-  case CTUI_WM_MARKUP_CODE:
+  case CMARKUP_CODE:
     /* a grey panel: 256 colours, what every terminal ctui runs in has */
     c = (CTUI_CELL){.fg = 252, .bg = 236, .color_mode = CTUI_COLOR_MODE_256};
     break;
-  case CTUI_WM_MARKUP_LINK:
+  case CMARKUP_LINK:
     c.fg = CTUI_COLOR_BLUE;
     c.attr = CTUI_ATTR_UNDERLINE;
     break;
-  case CTUI_WM_MARKUP_VISITED:
+  case CMARKUP_VISITED:
     c.fg = CTUI_COLOR_MAGENTA;
     c.attr = CTUI_ATTR_UNDERLINE;
     break;
-  case CTUI_WM_MARKUP_MARK:
-  case CTUI_WM_MARKUP_DIM:
+  case CMARKUP_MARK:
+  case CMARKUP_DIM:
     c.fg = st->dim_fg;
     break;
-  case CTUI_WM_MARKUP_NOTE:
+  case CMARKUP_NOTE:
     c.fg = CTUI_COLOR_BLUE;
     break;
-  case CTUI_WM_MARKUP_TIP:
+  case CMARKUP_TIP:
     c.fg = CTUI_COLOR_GREEN;
     break;
-  case CTUI_WM_MARKUP_IMPORTANT:
+  case CMARKUP_IMPORTANT:
     c.fg = CTUI_COLOR_MAGENTA;
     break;
-  case CTUI_WM_MARKUP_WARNING:
+  case CMARKUP_WARNING:
     c.fg = CTUI_COLOR_YELLOW;
     break;
-  case CTUI_WM_MARKUP_CAUTION:
+  case CMARKUP_CAUTION:
     c.fg = CTUI_COLOR_RED;
     break;
-  case CTUI_WM_MARKUP_QUOTE1:
+  case CMARKUP_QUOTE1:
     c.fg = CTUI_COLOR_CYAN;
     break;
-  case CTUI_WM_MARKUP_QUOTE2:
+  case CMARKUP_QUOTE2:
     c.fg = CTUI_COLOR_GREEN;
     break;
-  case CTUI_WM_MARKUP_QUOTE3:
-  case CTUI_WM_MARKUP_MAGENTA:
+  case CMARKUP_QUOTE3:
+  case CMARKUP_MAGENTA:
     c.fg = CTUI_COLOR_MAGENTA;
     break;
-  case CTUI_WM_MARKUP_RED:
+  case CMARKUP_RED:
     c.fg = CTUI_COLOR_RED;
     break;
-  case CTUI_WM_MARKUP_YELLOW:
+  case CMARKUP_YELLOW:
     c.fg = CTUI_COLOR_YELLOW;
     break;
-  case CTUI_WM_MARKUP_GREEN:
+  case CMARKUP_GREEN:
     c.fg = CTUI_COLOR_GREEN;
     break;
-  case CTUI_WM_MARKUP_CYAN:
+  case CMARKUP_CYAN:
     c.fg = CTUI_COLOR_CYAN;
     break;
-  case CTUI_WM_MARKUP_BLUE:
+  case CMARKUP_BLUE:
     c.fg = CTUI_COLOR_BLUE;
     break;
-  case CTUI_WM_MARKUP_SEL:
+  case CMARKUP_SEL:
     c.fg = st->sel_fg;
     c.bg = st->sel_bg;
     break;
@@ -545,7 +544,7 @@ static int draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
 }
 
 /* x is the selected link's, or in the marked element */
-static int selected(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
+static int selected(const CTUI_WM_MARKUP_VIEW *v, const CMARKUP_RUN *x) {
   return (x->link >= 0 && x->link == v->sel) ||
          (x->span >= v->mark_from && x->span < v->mark_to);
 }
@@ -564,15 +563,14 @@ static void paint_bg(CTUI_CELL *c, uint32_t rgb) {
 }
 
 /* x's role: a link's VISITED when it was followed */
-static int link_role(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
-  return x->role == CTUI_WM_MARKUP_LINK && visited(v, x->link)
-             ? CTUI_WM_MARKUP_VISITED
-             : x->role;
+static int link_role(CTUI_WM_MARKUP_VIEW *v, const CMARKUP_RUN *x) {
+  return x->role == CMARKUP_LINK && visited(v, x->link) ? CMARKUP_VISITED
+                                                        : x->role;
 }
 
 /* x is the selected link's and gets a focus rectangle (controls drawn,
  * not in a marked element) instead of the SEL colours */
-static int focused(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
+static int focused(const CTUI_WM_MARKUP_VIEW *v, const CMARKUP_RUN *x) {
   return v->controls && x->link >= 0 && x->link == v->sel &&
          !(x->span >= v->mark_from && x->span < v->mark_to);
 }
@@ -609,34 +607,34 @@ static void focus_at(CTUI_WM_MARKUP_VIEW *v, int row, int col, int end,
     return;
   }
   CTUI_WM_MARKUP_VIEW_CTL *last = v->nctls ? &v->ctls[v->nctls - 1] : NULL;
-  if (last && last->ctl == CTUI_WM_MARKUP_CTL_FOCUS && last->row == row &&
+  if (last && last->ctl == CMARKUP_CTL_FOCUS && last->row == row &&
       last->col + last->cols == col) {
     last->cols = end - last->col;
     return;
   }
   CTUI_WM_MARKUP_VIEW_CTL *c = ctl_new(v);
   if (c) {
-    *c = (CTUI_WM_MARKUP_VIEW_CTL){
-        row, col, end - col, CTUI_WM_MARKUP_CTL_FOCUS, ink, ground};
+    *c = (CTUI_WM_MARKUP_VIEW_CTL){row, col,   end - col, CMARKUP_CTL_FOCUS,
+                                   ink, ground};
   }
 }
 
 /* x's attributes onto cell: the markup's own (blink) left out; an
  * underline's style (CSS's text-decoration-style) and its own colour (its
  * hue's role's, text-decoration-color) */
-static void run_attr(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x,
+static void run_attr(CTUI_WM_MARKUP_VIEW *v, const CMARKUP_RUN *x,
                      CTUI_CELL *cell) {
-  cell->attr |= (unsigned char)(x->attr & 0xffu & ~CTUI_WM_MARKUP_ATTR_BLINK);
+  cell->attr |= (unsigned char)(x->attr & 0xffu & ~CMARKUP_ATTR_BLINK);
   if (!(cell->attr & CTUI_ATTR_UNDERLINE)) {
     return;
   }
   cell->attr = (unsigned char)((cell->attr & ~CTUI_ATTR_UL_MASK) |
-                               CTUI_ATTR_UL(CTUI_WM_CSS_UL_STYLE(x->attr)));
-  unsigned hue = CTUI_WM_CSS_UL_HUE(x->attr);
+                               CTUI_ATTR_UL(CMARKUP_CSS_UL_STYLE(x->attr)));
+  unsigned hue = CMARKUP_CSS_UL_HUE(x->attr);
   if (!hue) {
     return;
   }
-  CTUI_CELL h = ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role((int)hue));
+  CTUI_CELL h = ctui_wm_markup_view_cell(v, cmarkup_hue_role((int)hue));
   if (h.color_mode == CTUI_COLOR_MODE_RGB ||
       h.color_mode == CTUI_COLOR_MODE_RGB_FG) {
     cell->ul_mode = CTUI_COLOR_MODE_RGB;
@@ -652,17 +650,16 @@ static void run_attr(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x,
 
 /* the cell x is drawn in: its role's, its hue's colour, selected; its
  * background where controls are drawn */
-static CTUI_CELL run_cell(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
+static CTUI_CELL run_cell(CTUI_WM_MARKUP_VIEW *v, const CMARKUP_RUN *x) {
   CTUI_CELL cell = ctui_wm_markup_view_cell(v, link_role(v, x));
   run_attr(v, x, &cell);
-  if (x->hue &&
-      (x->role == CTUI_WM_MARKUP_TEXT || x->role == CTUI_WM_MARKUP_CODE)) {
-    hue_fg(&cell, ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(x->hue)));
+  if (x->hue && (x->role == CMARKUP_TEXT || x->role == CMARKUP_CODE)) {
+    hue_fg(&cell, ctui_wm_markup_view_cell(v, cmarkup_hue_role(x->hue)));
   }
   if (selected(v, x)) {
-    cell = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_SEL);
+    cell = ctui_wm_markup_view_cell(v, CMARKUP_SEL);
     run_attr(v, x, &cell);
-  } else if (v->controls && x->bg && x->bg < CTUI_WM_CSS_PANELS) {
+  } else if (v->controls && x->bg && x->bg < CMARKUP_CSS_PANELS) {
     paint_bg(&cell, v->panels[x->bg]);
   }
   return cell;
@@ -670,26 +667,26 @@ static CTUI_CELL run_cell(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
 
 /* a control's run drawn from col to end on row: its place in ctls, the
  * one before it grown when it's the same control's */
-static void ctl_at(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x,
-                   const CTUI_WM_MARKUP_RUN *prev, int row, int col, int end) {
+static void ctl_at(CTUI_WM_MARKUP_VIEW *v, const CMARKUP_RUN *x,
+                   const CMARKUP_RUN *prev, int row, int col, int end) {
   if (end <= col) {
     return;
   }
   CTUI_WM_MARKUP_VIEW_CTL *last = v->nctls ? &v->ctls[v->nctls - 1] : NULL;
-  if (last && last->ctl == CTUI_WM_MARKUP_CTL_FOCUS && v->nctls > 1) {
+  if (last && last->ctl == CMARKUP_CTL_FOCUS && v->nctls > 1) {
     /* a selected control's focus over its label: the control goes on */
     last = &v->ctls[v->nctls - 2];
   }
   if (last && prev && prev->ctl && prev->ctl_id == x->ctl_id &&
-      ((prev->ctl ^ x->ctl) & CTUI_WM_MARKUP_CTL_KIND) == 0 &&
-      last->row == row && last->col + last->cols == col) {
+      ((prev->ctl ^ x->ctl) & CMARKUP_CTL_KIND) == 0 && last->row == row &&
+      last->col + last->cols == col) {
     last->cols = end - last->col;
     return;
   }
   CTUI_WM_MARKUP_VIEW_CTL *c = ctl_new(v);
   if (c) {
     *c = (CTUI_WM_MARKUP_VIEW_CTL){
-        row, col, end - col, x->ctl & ~CTUI_WM_MARKUP_CTL_EDGE, 0, 0};
+        row, col, end - col, x->ctl & ~CMARKUP_CTL_EDGE, 0, 0};
   }
 }
 
@@ -717,10 +714,8 @@ static int blank(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
  * roughly */
 static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
   double at = v->lines.nlines ? (double)v->top / v->lines.nlines : 0;
-  int flags = v->controls
-                  ? CTUI_WM_MARKUP_LAYOUT_CHIPS | CTUI_WM_MARKUP_LAYOUT_FRAMES
-                  : 0;
-  if (ctui_wm_markup_layout_as(v->doc, w, flags, &v->lines) < 0) {
+  int flags = v->controls ? CMARKUP_LAYOUT_CHIPS | CMARKUP_LAYOUT_FRAMES : 0;
+  if (cmarkup_layout_as(v->doc, w, flags, &v->lines) < 0) {
     return -1;
   }
   v->width = w;
@@ -738,7 +733,7 @@ static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
   }
   v->keep_span = 0;
   if (v->goto_anchor[0]) {
-    int li = ctui_wm_markup_anchor_line(&v->lines, v->goto_anchor);
+    int li = cmarkup_anchor_line(&v->lines, v->goto_anchor);
     v->top = li >= 0 ? li : v->top;
   } else if (v->goto_top > 0) {
     v->top = v->goto_top - 1;
@@ -760,8 +755,7 @@ static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
  * it paints instead) */
 static int on_paper(const CTUI_WM_MARKUP_VIEW *v, const CTUI_CELL *c) {
   for (int k = 0; k < 2; k++) {
-    CTUI_CELL p = ctui_wm_markup_view_cell(v, k ? CTUI_WM_MARKUP_CODE
-                                                : CTUI_WM_MARKUP_TEXT);
+    CTUI_CELL p = ctui_wm_markup_view_cell(v, k ? CMARKUP_CODE : CMARKUP_TEXT);
     if (c->color_mode == CTUI_COLOR_MODE_RGB &&
         p.color_mode == CTUI_COLOR_MODE_RGB) {
       if (c->bg_r == p.bg_r && c->bg_g == p.bg_g && c->bg_b == p.bg_b) {
@@ -780,7 +774,7 @@ static int on_paper(const CTUI_WM_MARKUP_VIEW *v, const CTUI_CELL *c) {
 static void bare_frames(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
                         CTUI_COMPOSITOR *comp, int w) {
   for (int i = 0; i < v->lines.nframes; i++) {
-    const CTUI_WM_MARKUP_FRAME *f = &v->lines.frames[i];
+    const CMARKUP_FRAME *f = &v->lines.frames[i];
     if (f->first >= v->top + self->h) {
       break; /* by their first line */
     }
@@ -801,13 +795,13 @@ static void bare_frames(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
     }
   }
   /* a legend over its box's top edge: its cells hide the edge again */
-  CTUI_CELL paper = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_TEXT);
+  CTUI_CELL paper = ctui_wm_markup_view_cell(v, CMARKUP_TEXT);
   uint32_t on = paper.color_mode == CTUI_COLOR_MODE_RGB
                     ? 0x1000000u | (uint32_t)paper.bg_r << 16 |
                           (uint32_t)paper.bg_g << 8 | paper.bg_b
                     : 0;
   for (int i = 0; i < v->lines.nframes; i++) {
-    const CTUI_WM_MARKUP_FRAME *f = &v->lines.frames[i];
+    const CMARKUP_FRAME *f = &v->lines.frames[i];
     int y = self->y + f->first - v->top;
     if (f->first >= v->top + self->h) {
       break;
@@ -815,7 +809,7 @@ static void bare_frames(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
     if (f->gap_cols < 1 || f->first < v->top || y < 0 || y >= comp->rows) {
       continue;
     }
-    uint32_t rgb = f->fill && f->fill < CTUI_WM_CSS_PANELS && v->panels[f->fill]
+    uint32_t rgb = f->fill && f->fill < CMARKUP_CSS_PANELS && v->panels[f->fill]
                        ? v->panels[f->fill]
                        : on;
     for (int c = f->col + f->gap; c < f->col + f->gap + f->gap_cols && c < w;
@@ -829,8 +823,8 @@ static void bare_frames(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
 }
 
 unsigned ctui_wm_markup_view_picture(const CTUI_WM_MARKUP_VIEW *v,
-                                     const CTUI_WM_MARKUP_FRAME *f) {
-  return v->picture && f->style == CTUI_WM_MARKUP_FRAME_IMAGE
+                                     const CMARKUP_FRAME *f) {
+  return v->picture && f->style == CMARKUP_FRAME_IMAGE
              ? v->picture(v->picture_ctx, f->img, f->cols,
                           f->last - f->first + 1)
              : 0;
@@ -842,11 +836,11 @@ unsigned ctui_wm_markup_view_picture(const CTUI_WM_MARKUP_VIEW *v,
 static void pictures(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
                      CTUI_COMPOSITOR *comp, int w) {
   for (int i = 0; i < v->lines.nframes; i++) {
-    const CTUI_WM_MARKUP_FRAME *f = &v->lines.frames[i];
+    const CMARKUP_FRAME *f = &v->lines.frames[i];
     if (f->first >= v->top + self->h) {
       break;
     }
-    if (f->style != CTUI_WM_MARKUP_FRAME_IMAGE || f->last < v->top ||
+    if (f->style != CMARKUP_FRAME_IMAGE || f->last < v->top ||
         f->col + f->cols > w) {
       continue;
     }
@@ -856,7 +850,7 @@ static void pictures(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
     }
     /* its clear pixels show the cell's background: the paper (bared
      * for frames), a panel */
-    CTUI_CELL paper = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_TEXT);
+    CTUI_CELL paper = ctui_wm_markup_view_cell(v, CMARKUP_TEXT);
     for (int li = f->first > v->top ? f->first : v->top;
          li <= f->last && li < v->top + self->h; li++) {
       int y = self->y + li - v->top;
@@ -893,8 +887,8 @@ static void pictures(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
 #define MARQUEE_MS 125
 
 /* x blinks and is off now */
-static int blinked_off(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
-  if (!(x->attr & CTUI_WM_MARKUP_ATTR_BLINK) || !v->clock_ms) {
+static int blinked_off(CTUI_WM_MARKUP_VIEW *v, const CMARKUP_RUN *x) {
+  if (!(x->attr & CMARKUP_ATTR_BLINK) || !v->clock_ms) {
     return 0;
   }
   v->moving = 1;
@@ -903,32 +897,32 @@ static int blinked_off(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
 
 /* where a marquee's text starts in its window now (columns from its left
  * edge; negative: partly out on the left) */
-static int marquee_shift(const CTUI_WM_MARKUP_LINE *l, long long clock_ms) {
+static int marquee_shift(const CMARKUP_LINE *l, long long clock_ms) {
   long long t = clock_ms / MARQUEE_MS;
   int win = l->mq_w, len = l->mq_len;
   int room = win - len;
-  if (l->marquee == CTUI_WM_MARKUP_MARQUEE_ALTERNATE && room > 0) {
+  if (l->marquee == CMARKUP_MARQUEE_ALTERNATE && room > 0) {
     /* back and forth inside the window */
     long long p = t % (2 * room);
     return (int)(p < room ? p : 2 * room - p);
   }
   long long span = (long long)win + len;
   int k = (int)(t % (span > 0 ? span : 1));
-  return l->marquee == CTUI_WM_MARKUP_MARQUEE_RIGHT ? k - len : win - k;
+  return l->marquee == CMARKUP_MARQUEE_RIGHT ? k - len : win - k;
 }
 
 /* a marquee line: its text through its window, shifted by the clock, the
  * rest of the line where it would be had the text the window's width */
 static void marquee_line(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
-                         CTUI_COMPOSITOR *comp, int r,
-                         const CTUI_WM_MARKUP_LINE *line, int w) {
+                         CTUI_COMPOSITOR *comp, int r, const CMARKUP_LINE *line,
+                         int w) {
   v->moving = 1;
   int shift = marquee_shift(line, v->clock_ms);
   int from = line->mq_col, to = line->mq_col + line->mq_len;
   int win_to = from + line->mq_w;
   int col = 0;
   for (uint32_t i = line->run; i < line->run + line->nrun; i++) {
-    const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
+    const CMARKUP_RUN *x = &v->lines.runs[i];
     CTUI_CELL cell = run_cell(v, x);
     int off = blinked_off(v, x);
     const char *s = v->lines.text + x->off;
@@ -997,7 +991,7 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
   v->page = self->h;
   scroll_to(v, v->top);
   if (v->roles) {
-    CTUI_CELL paper = v->roles[CTUI_WM_MARKUP_TEXT];
+    CTUI_CELL paper = v->roles[CMARKUP_TEXT];
     paper.attr = 0;
     for (int r = 0; r < self->h; r++) {
       for (int c = 0; c < w; c++) {
@@ -1008,17 +1002,16 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
   v->nctls = 0;
   v->moving = 0;
   for (int r = 0; r < self->h && v->top + r < v->lines.nlines; r++) {
-    const CTUI_WM_MARKUP_LINE *line = &v->lines.lines[v->top + r];
+    const CMARKUP_LINE *line = &v->lines.lines[v->top + r];
     int col = 0;
     if (line->marquee && v->clock_ms) {
       marquee_line(v, self, comp, r, line, w);
       continue;
     }
     for (uint32_t i = line->run; i < line->run + line->nrun; i++) {
-      const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
-      if (v->controls &&
-          (x->ctl & CTUI_WM_MARKUP_CTL_KIND) == CTUI_WM_MARKUP_CTL_CHIP &&
-          !(x->ctl & CTUI_WM_MARKUP_CTL_EDGE)) {
+      const CMARKUP_RUN *x = &v->lines.runs[i];
+      if (v->controls && (x->ctl & CMARKUP_CTL_KIND) == CMARKUP_CTL_CHIP &&
+          !(x->ctl & CMARKUP_CTL_EDGE)) {
         /* a chip's text as it is, over the frame (a selected link's
          * highlight over it) */
         CTUI_CELL cell = run_cell(v, x);
@@ -1032,27 +1025,24 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
         continue;
       }
       if (v->controls && x->ctl) {
-        int off =
-            x->role == CTUI_WM_MARKUP_DIM || (x->ctl & CTUI_WM_MARKUP_CTL_OFF);
-        CTUI_CELL cell = ctui_wm_markup_view_cell(
-            v, off ? CTUI_WM_MARKUP_DIM : CTUI_WM_MARKUP_CONTROL);
+        int off = x->role == CMARKUP_DIM || (x->ctl & CMARKUP_CTL_OFF);
+        CTUI_CELL cell =
+            ctui_wm_markup_view_cell(v, off ? CMARKUP_DIM : CMARKUP_CONTROL);
         run_attr(v, x, &cell);
         bare(&cell);
         const char *s = v->lines.text + x->off;
-        int end = x->ctl & CTUI_WM_MARKUP_CTL_EDGE
+        int end = x->ctl & CMARKUP_CTL_EDGE
                       ? blank(self, comp, r, col, w, s, x->len, &cell)
                       : draw(self, comp, r, col, w, s, x->len, &cell);
         ctl_at(v, x, i > line->run ? x - 1 : NULL, r, col, end);
-        int kind = x->ctl & CTUI_WM_MARKUP_CTL_KIND;
-        int box = kind == CTUI_WM_MARKUP_CTL_CHECK ||
-                  kind == CTUI_WM_MARKUP_CTL_RADIO;
-        const CTUI_WM_MARKUP_RUN *nx =
-            i + 1 < line->run + line->nrun ? x + 1 : NULL;
+        int kind = x->ctl & CMARKUP_CTL_KIND;
+        int box = kind == CMARKUP_CTL_CHECK || kind == CMARKUP_CTL_RADIO;
+        const CMARKUP_RUN *nx = i + 1 < line->run + line->nrun ? x + 1 : NULL;
         if (focused(v, x) && box && v->nctls &&
             !(nx && nx->link == x->link && !nx->ctl)) {
           /* a box without its label after it: the focus is its own */
-          v->ctls[v->nctls - 1].ctl |= CTUI_WM_MARKUP_CTL_SEL;
-        } else if (focused(v, x) && !(x->ctl & CTUI_WM_MARKUP_CTL_EDGE)) {
+          v->ctls[v->nctls - 1].ctl |= CMARKUP_CTL_SEL;
+        } else if (focused(v, x) && !(x->ctl & CMARKUP_CTL_EDGE)) {
           /* the selected control (form.c's links): 95's focus rectangle
            * round its label */
           focus_at(v, r, col, end, cell_fg(&cell), 0);
@@ -1065,7 +1055,7 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
         CTUI_CELL cell = ctui_wm_markup_view_cell(v, link_role(v, x));
         run_attr(v, x, &cell);
         uint32_t ground =
-            x->bg && x->bg < CTUI_WM_CSS_PANELS ? v->panels[x->bg] : 0;
+            x->bg && x->bg < CMARKUP_CSS_PANELS ? v->panels[x->bg] : 0;
         uint32_t ink = cell_fg(&cell);
         bare(&cell);
         int end =

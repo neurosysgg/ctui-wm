@@ -182,34 +182,34 @@ static const char *kept_get(void *ctx, const char *from, const char *href,
 
 void ctui_wm_page_computed_free(CTUI_WM_PAGE *p) {
   if (p->computed) {
-    ctui_wm_css_styles_free(p->computed);
+    cmarkup_css_styles_free(p->computed);
     free(p->computed);
     p->computed = NULL;
   }
 }
 
 int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_BUF *out) {
-  const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
+  const CMARKUP_DOM *d = p->view.doc ? cmarkup_dom(p->view.doc) : NULL;
   if (!d || node <= 0 || node >= d->nnodes ||
-      d->nodes[node].type != CTUI_WM_DOM_ELEM) {
+      d->nodes[node].type != CMARKUP_DOM_ELEM) {
     return -1;
   }
   if (!p->computed || p->computed_tree != p->trees ||
       p->computed_version != d->version) {
     ctui_wm_page_computed_free(p);
-    CTUI_WM_MARKUP_PAGE info = {0};
+    CMARKUP_PAGE info = {0};
     LINKED l = {.p = p, .info = &info};
-    CTUI_WM_CSS_LINKED linked = {
+    CMARKUP_CSS_LINKED linked = {
         .get = kept_get, .ctx = &l, .user = ctui_wm_page_user_css};
-    CTUI_WM_CSS_MEDIA media = ctui_wm_markup_media();
-    CTUI_WM_CSS_SHEET **sheets = NULL;
-    int n = ctui_wm_css_page_sheets(d, &media, &linked, &sheets);
+    CMARKUP_CSS_MEDIA media = cmarkup_media();
+    CMARKUP_CSS_SHEET **sheets = NULL;
+    int n = cmarkup_css_page_sheets(d, &media, &linked, &sheets);
     p->computed = n >= 0 ? calloc(1, sizeof *p->computed) : NULL;
     int rc = p->computed
-                 ? ctui_wm_css_cascade(d, sheets, n, &media, p->computed)
+                 ? cmarkup_css_cascade(d, sheets, n, &media, p->computed)
                  : -1;
     if (n >= 0) {
-      ctui_wm_css_sheets_free(sheets, n);
+      cmarkup_css_sheets_free(sheets, n);
     }
     if (rc != 0) {
       free(p->computed);
@@ -222,11 +222,11 @@ int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_BUF *out) {
   if (node >= p->computed->n) {
     return -1;
   }
-  const CTUI_WM_CSS_STYLE *st = &p->computed->el[node];
+  const CMARKUP_CSS_STYLE *st = &p->computed->el[node];
   static const char *const DISPLAY[] = {"inline",     "block",    "list-item",
                                         "table-cell", "contents", "none"};
   const char *disp = st->display < 6 ? DISPLAY[st->display] : "block";
-  if (st->atomic && st->display == CTUI_WM_CSS_INLINE) {
+  if (st->atomic && st->display == CMARKUP_CSS_INLINE) {
     disp = "inline-block";
   }
   static const char *const WS[] = {"normal", "nowrap", "pre", "pre-line"};
@@ -248,21 +248,21 @@ int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_BUF *out) {
 }
 
 int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_BUF *out) {
-  const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
+  const CMARKUP_DOM *d = p->view.doc ? cmarkup_dom(p->view.doc) : NULL;
   if (!d) {
     return -1;
   }
-  CTUI_WM_MARKUP_PAGE info = {0};
+  CMARKUP_PAGE info = {0};
   LINKED l = {.p = p, .info = &info};
-  CTUI_WM_CSS_LINKED linked = {
+  CMARKUP_CSS_LINKED linked = {
       .get = kept_get, .ctx = &l, .user = ctui_wm_page_user_css};
-  CTUI_WM_CSS_MEDIA media = ctui_wm_markup_media();
-  CTUI_WM_CSS_SHEET **sheets = NULL;
-  int n = ctui_wm_css_page_sheets(d, &media, &linked, &sheets);
+  CMARKUP_CSS_MEDIA media = cmarkup_media();
+  CMARKUP_CSS_SHEET **sheets = NULL;
+  int n = cmarkup_css_page_sheets(d, &media, &linked, &sheets);
   if (n < 0) {
     return -1;
   }
-  int rc = ctui_wm_css_explain(d, sheets, n, &media, node, out);
-  ctui_wm_css_sheets_free(sheets, n);
+  int rc = cmarkup_css_explain(d, sheets, n, &media, node, out);
+  cmarkup_css_sheets_free(sheets, n);
   return rc;
 }

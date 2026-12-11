@@ -7,13 +7,13 @@
 
 /* --- the outline --- */
 
-static int blank(const CTUI_WM_DOM *d, int node) {
-  const CTUI_WM_DOM_NODE *n = &d->nodes[node];
-  if (n->type != CTUI_WM_DOM_TEXT) {
+static int blank(const CMARKUP_DOM *d, int node) {
+  const CMARKUP_DOM_NODE *n = &d->nodes[node];
+  if (n->type != CMARKUP_DOM_TEXT) {
     return 0;
   }
   size_t len;
-  const char *s = ctui_wm_dom_chars(d, node, &len);
+  const char *s = cmarkup_dom_chars(d, node, &len);
   for (size_t i = 0; i < len; i++) {
     char c = s[i];
     if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\f') {
@@ -57,7 +57,7 @@ static void build(CTUI_WM_OUTLINE *o) {
   if (!o->d) {
     return;
   }
-  const CTUI_WM_DOM *d = o->d;
+  const CMARKUP_DOM *d = o->d;
   int depth = 0;
   int n = d->nodes[0].first;
   while (n >= 0) {
@@ -92,7 +92,7 @@ void ctui_wm_outline_free(CTUI_WM_OUTLINE *o) {
   memset(o, 0, sizeof *o);
 }
 
-void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CTUI_WM_DOM *d) {
+void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CMARKUP_DOM *d) {
   ctui_wm_outline_free(o);
   o->d = d;
   if (!d || !(o->open = calloc((size_t)d->nnodes, 1))) {
@@ -102,13 +102,13 @@ void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CTUI_WM_DOM *d) {
   o->nopen = d->nnodes;
   /* the top, html's head and body, and down while there's one child */
   for (int c = d->nodes[0].first; c >= 0; c = d->nodes[c].next) {
-    if (d->nodes[c].type != CTUI_WM_DOM_ELEM || d->nodes[c].raw ||
-        !strcmp(ctui_wm_dom_name(d, c), "head")) {
+    if (d->nodes[c].type != CMARKUP_DOM_ELEM || d->nodes[c].raw ||
+        !strcmp(cmarkup_dom_name(d, c), "head")) {
       continue;
     }
     o->open[c] = 1;
     for (int k = d->nodes[c].first; k >= 0; k = d->nodes[k].next) {
-      if (!strcmp(ctui_wm_dom_name(d, k), "body")) {
+      if (!strcmp(cmarkup_dom_name(d, k), "body")) {
         o->open[k] = 1;
         int e = k;
         for (int depth = 0; depth < 8; depth++) {
@@ -119,7 +119,7 @@ void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CTUI_WM_DOM *d) {
               count++;
             }
           }
-          if (count != 1 || d->nodes[only].type != CTUI_WM_DOM_ELEM) {
+          if (count != 1 || d->nodes[only].type != CMARKUP_DOM_ELEM) {
             break;
           }
           o->open[only] = 1;
@@ -148,7 +148,7 @@ void ctui_wm_outline_refresh(CTUI_WM_OUTLINE *o) {
   }
   int row = o->cur, keep = ctui_wm_outline_node(o);
   /* a removed node's row is gone: build() can't keep it */
-  if (keep >= 0 && !ctui_wm_dom_attached(o->d, keep)) {
+  if (keep >= 0 && !cmarkup_dom_attached(o->d, keep)) {
     keep = -1;
   }
   build(o);
@@ -216,22 +216,22 @@ int ctui_wm_outline_move(CTUI_WM_OUTLINE *o, int n) {
   return moved;
 }
 
-void ctui_wm_inspect_label(const CTUI_WM_DOM *d, int node, size_t max,
+void ctui_wm_inspect_label(const CMARKUP_DOM *d, int node, size_t max,
                            CTUI_BUF *b) {
   size_t start = b->len;
-  if (d->nodes[node].type == CTUI_WM_DOM_TEXT) {
+  if (d->nodes[node].type == CMARKUP_DOM_TEXT) {
     CTUI_BUF t = {0};
-    ctui_wm_dom_text(d, node, &t, max);
+    cmarkup_dom_text(d, node, &t, max);
     ctui_buf_printf(b, "\"%s%s\"", t.s ? t.s : "", t.len >= max ? "…" : "");
     free(t.s);
     return;
   }
-  ctui_buf_printf(b, "%s", ctui_wm_dom_name(d, node));
-  const char *id = ctui_wm_dom_attr(d, node, "id");
+  ctui_buf_printf(b, "%s", cmarkup_dom_name(d, node));
+  const char *id = cmarkup_dom_attr(d, node, "id");
   if (id && *id) {
     ctui_buf_printf(b, "#%s", id);
   }
-  const char *cls = ctui_wm_dom_attr(d, node, "class");
+  const char *cls = cmarkup_dom_attr(d, node, "class");
   const char *c = cls ? cls : "";
   while (*c && b->len - start < max) {
     while (*c == ' ' || *c == '\t' || *c == '\n' || *c == '\r' || *c == '\f') {
@@ -256,7 +256,7 @@ void ctui_wm_inspect_label(const CTUI_WM_DOM *d, int node, size_t max,
 
 /* --- queries --- */
 
-static void tree(const CTUI_WM_DOM *d, int root, CTUI_BUF *out) {
+static void tree(const CMARKUP_DOM *d, int root, CTUI_BUF *out) {
   int depth = 0;
   for (int n = root; n >= 0;) {
     if (!blank(d, n)) {
@@ -277,44 +277,44 @@ static void tree(const CTUI_WM_DOM *d, int root, CTUI_BUF *out) {
   }
 }
 
-int ctui_wm_inspect_query(const CTUI_WM_DOM *d, const char *sel, int how,
+int ctui_wm_inspect_query(const CMARKUP_DOM *d, const char *sel, int how,
                           const char *attr, CTUI_BUF *out, char *err,
                           size_t cap) {
-  CTUI_WM_CSS_SEL *s = ctui_wm_css_sel_parse(sel, err, cap);
+  CMARKUP_CSS_SEL *s = cmarkup_css_sel_parse(sel, err, cap);
   if (!s) {
     return -1;
   }
   int *m;
-  int n = ctui_wm_css_select(s, d, 0, &m);
-  ctui_wm_css_sel_free(s);
+  int n = cmarkup_css_select(s, d, 0, &m);
+  cmarkup_css_sel_free(s);
   if (n < 0) {
     snprintf(err, cap, "out of memory");
     return -1;
   }
   ctui_buf_add(out, "", 0);
   for (int i = 0; i < n; i++) {
-    const CTUI_WM_DOM_NODE *x = &d->nodes[m[i]];
+    const CMARKUP_DOM_NODE *x = &d->nodes[m[i]];
     switch (how) {
     case CTUI_WM_QUERY_HTML:
       ctui_buf_add(out, d->src + x->off, x->len);
       ctui_buf_add(out, "\n", 1);
       break;
     case CTUI_WM_QUERY_ATTR: {
-      const char *v = ctui_wm_dom_attr(d, m[i], attr);
+      const char *v = cmarkup_dom_attr(d, m[i], attr);
       if (v) {
         ctui_buf_printf(out, "%s\n", v);
       }
       break;
     }
     case CTUI_WM_QUERY_PATH:
-      ctui_wm_dom_path(d, m[i], out);
+      cmarkup_dom_path(d, m[i], out);
       ctui_buf_add(out, "\n", 1);
       break;
     case CTUI_WM_QUERY_TREE:
       tree(d, m[i], out);
       break;
     default:
-      ctui_wm_dom_text(d, m[i], out, 0);
+      cmarkup_dom_text(d, m[i], out, 0);
       ctui_buf_add(out, "\n", 1);
     }
   }

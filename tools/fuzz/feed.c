@@ -57,7 +57,7 @@ static void xml(const uint8_t *data, size_t size) {
   memcpy(buf, data, size);
   CTUI_XML x;
   ctui_xml_init(&x, buf, size);
-  x.entity = ctui_wm_markup_entity;
+  x.entity = cmarkup_entity;
   size_t last = 0;
   int k = 0;
   for (int t; (t = ctui_xml_next(&x)) != CTUI_XML_END;) {

@@ -72,19 +72,19 @@ static char *message_text(MAIL_UI *ui) {
   if (b.len || !html) {
     return b.s ? b.s : strdup("");
   }
-  CTUI_WM_MARKUP *doc = ctui_wm_markup_html(html, strlen(html));
-  CTUI_WM_MARKUP_LINES l = {0};
-  if (doc && ctui_wm_markup_layout(doc, 76, &l) == 0) {
+  CMARKUP_MARKUP *doc = cmarkup_html(html, strlen(html));
+  CMARKUP_LINES l = {0};
+  if (doc && cmarkup_layout(doc, 76, &l) == 0) {
     for (int i = 0; i < l.nlines; i++) {
-      const CTUI_WM_MARKUP_LINE *ln = &l.lines[i];
+      const CMARKUP_LINE *ln = &l.lines[i];
       for (uint32_t r = ln->run; r < ln->run + ln->nrun; r++) {
         ctui_buf_add(&b, l.text + l.runs[r].off, l.runs[r].len);
       }
       ctui_buf_add(&b, "\n", 1);
     }
-    ctui_wm_markup_lines_free(&l);
+    cmarkup_lines_free(&l);
   }
-  ctui_wm_markup_free(doc);
+  cmarkup_free(doc);
   return b.s ? b.s : strdup("");
 }
 

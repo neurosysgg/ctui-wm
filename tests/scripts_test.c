@@ -125,7 +125,7 @@ static void show(CTUI_WM_PAGE *p) {
 }
 
 static int has_line(const CTUI_WM_PAGE *p, const char *s) {
-  const CTUI_WM_MARKUP_LINES *l = &p->view.lines;
+  const CMARKUP_LINES *l = &p->view.lines;
   for (int i = 0; i < l->nlines; i++) {
     char buf[512];
     size_t k = 0;
@@ -207,10 +207,10 @@ static CTUI_WM_SCRIPTS *page(CTUI_WM_PAGE *p, const char *html) {
 
 /* the link written as url, or the control named name, selected */
 static int select_named(CTUI_WM_PAGE *p, const char *name) {
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
   for (int l = 0; d && l < p->view.lines.nlinks; l++) {
-    int e = ctui_wm_markup_link_node(p->view.doc, &p->view.lines, l);
-    const char *id = e > 0 ? ctui_wm_dom_attr(d, e, "id") : NULL;
+    int e = cmarkup_link_node(p->view.doc, &p->view.lines, l);
+    const char *id = e > 0 ? cmarkup_dom_attr(d, e, "id") : NULL;
     if (id && !strcmp(id, name)) {
       p->view.sel = l;
       return 1;
@@ -234,15 +234,15 @@ static void test_tree(CTUI_WM_PAGE *p) {
          "d.appendChild(m);"
          "d.querySelector('i').remove();"
          "</script>");
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
   CTUI_TEST_ASSERT(s && has_line(p, "new text") && !has_line(p, "old text"),
                    "textContent written, shown after the restyle");
   int a = -1;
-  for (int e = 0; d && (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0 && a < 0;) {
-    const char *id = ctui_wm_dom_attr(d, e, "id");
+  for (int e = 0; d && (e = cmarkup_dom_next(d, e, 0, 0)) >= 0 && a < 0;) {
+    const char *id = cmarkup_dom_attr(d, e, "id");
     a = id && !strcmp(id, "a") ? e : -1;
   }
-  const char *n = a > 0 ? ctui_wm_dom_attr(d, a, "data-n") : NULL;
+  const char *n = a > 0 ? cmarkup_dom_attr(d, a, "data-n") : NULL;
   CTUI_TEST_ASSERT(n && !strcmp(n, "2"),
                    "querySelectorAll, classList, dataset: %s", n ? n : "-");
   CTUI_TEST_ASSERT(has_line(p, "bold and") && has_line(p, "made 2") &&
@@ -267,7 +267,7 @@ static void test_password(CTUI_WM_PAGE *p) {
   CTUI_TEST_ASSERT(s && !has_line(p, "hidden file"), "the part hidden");
   /* typed in, then the button */
   CTUI_TEST_ASSERT(select_named(p, "pw"), "the field");
-  p->field = ctui_wm_markup_control(p->view.doc, p->view.sel);
+  p->field = cmarkup_control(p->view.doc, p->view.sel);
   ctui_wm_page_field_typed(p, "nope", 1);
   show(p);
   CTUI_TEST_ASSERT(select_named(p, "go"), "the button");
@@ -277,7 +277,7 @@ static void test_password(CTUI_WM_PAGE *p) {
                        !has_line(p, "hidden file"),
                    "a wrong one: an alert (%s)", g_alerts);
   select_named(p, "pw");
-  p->field = ctui_wm_markup_control(p->view.doc, p->view.sel);
+  p->field = cmarkup_control(p->view.doc, p->view.sel);
   ctui_wm_page_field_typed(p, "scp173", 1);
   show(p);
   select_named(p, "go");
@@ -409,12 +409,11 @@ static void test_made_links(CTUI_WM_PAGE *p) {
 
 /* the selected link's element's id, "" none */
 static const char *sel_id(const CTUI_WM_PAGE *p) {
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
-  int e =
-      p->view.sel >= 0
-          ? ctui_wm_markup_link_node(p->view.doc, &p->view.lines, p->view.sel)
-          : -1;
-  const char *id = d && e > 0 ? ctui_wm_dom_attr(d, e, "id") : NULL;
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
+  int e = p->view.sel >= 0
+              ? cmarkup_link_node(p->view.doc, &p->view.lines, p->view.sel)
+              : -1;
+  const char *id = d && e > 0 ? cmarkup_dom_attr(d, e, "id") : NULL;
   return id ? id : "";
 }
 
@@ -633,10 +632,10 @@ static void test_linked(CTUI_WM_PAGE *p) {
 }
 
 /* the element with id, -1 none */
-static int by_id(const CTUI_WM_DOM *d, const char *id) {
-  for (int e = 0; d && (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
-    const char *v = d->nodes[e].type == CTUI_WM_DOM_ELEM
-                        ? ctui_wm_dom_attr(d, e, "id")
+static int by_id(const CMARKUP_DOM *d, const char *id) {
+  for (int e = 0; d && (e = cmarkup_dom_next(d, e, 0, 0)) >= 0;) {
+    const char *v = d->nodes[e].type == CMARKUP_DOM_ELEM
+                        ? cmarkup_dom_attr(d, e, "id")
                         : NULL;
     if (v && !strcmp(v, id)) {
       return e;
@@ -657,7 +656,7 @@ static void test_write(CTUI_WM_PAGE *p) {
               " ' ' + (document.currentScript.previousElementSibling.id);"
               "addEventListener('load', () => document.write('<p>late</p>'));"
               "</script>");
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  const CMARKUP_DOM *d = cmarkup_dom(p->view.doc);
   int one = by_id(d, "one"), w = by_id(d, "w");
   CTUI_TEST_ASSERT(s && has_line(p, "one w") && has_line(p, "two") &&
                        one >= 0 && w >= 0 && d->nodes[w].next == one,

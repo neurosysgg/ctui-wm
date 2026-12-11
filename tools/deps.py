@@ -42,7 +42,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCES = ['src/*.[ch]', 'src/*/*.[ch]', 'apps/*/*.[ch]', 'apps/*/ui/*.[ch]',
            'plugins/*/*.[ch]', 'tests/*.[ch]', 'tools/*.c', 'tools/fuzz/*.c',
            'tools/screens/*.[ch]']
-OUTSIDE = {'ctui', 'c-udsp', 'c-serve', 'quickjs', 'gen'}
+OUTSIDE = {'ctui', 'c-udsp', 'c-serve', 'c-markup', 'quickjs', 'gen'}
 EXEMPT = {'tests', 'tools'}
 # headers of other repos found through -I, which may not be there at all
 # (ctui-rs: optional, ../ctui-rs; the Makefile's CTUI_RS_DIR)
@@ -126,7 +126,7 @@ def module(path):
 
 
 def search_dirs():
-    return (['src', 'ctui/src', 'gen', 'c-udsp/src', 'c-serve/src',
+    return (['src', 'ctui/src', 'gen', 'c-udsp/src', 'c-serve/src', 'c-markup',
              'quickjs', 'apps', 'ctui/tools'] +
             sorted(glob.glob('plugins/*/')) + sorted(glob.glob('apps/*/')))
 
@@ -210,7 +210,7 @@ def shadowed():
     out = []
     for f in ours:
         rel = os.path.relpath(f, 'src')
-        for other in ('ctui/src', 'c-udsp/src', 'c-serve/src'):
+        for other in ('ctui/src', 'c-udsp/src', 'c-serve/src', 'c-markup'):
             if os.path.isfile(os.path.join(other, rel)):
                 out.append(f'{f} and {other}/{rel} are both "{rel}"')
     return out

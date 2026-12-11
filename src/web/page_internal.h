@@ -43,7 +43,7 @@
 /* what the markup asks for a sheet by: the page shown and what it says */
 typedef struct {
   CTUI_WM_PAGE *p;
-  const CTUI_WM_MARKUP_PAGE *info;
+  const CMARKUP_PAGE *info;
 } LINKED;
 
 /* --- page.c --- */
@@ -72,11 +72,11 @@ void ctui_wm_page_req_done(CTUI_WM_PAGE *p, const CTUI_WM_FETCHED *r);
 
 /* --- page_sheets.c --- */
 void ctui_wm_page_sheets_trim(CTUI_WM_PAGE *p);
-/* CTUI_WM_CSS_LINKED's hide for the shown page (ctx a LINKED): the
+/* CMARKUP_CSS_LINKED's hide for the shown page (ctx a LINKED): the
  * filter lists' element hiding for its address and tree (kept in
  * p->hide_css, counted in p->hidden), NULL none */
-const char *ctui_wm_page_hide_css(void *ctx, const CTUI_WM_DOM *d, size_t *len);
-/* CTUI_WM_CSS_LINKED's user for the shown page (ctx a LINKED): the user's
+const char *ctui_wm_page_hide_css(void *ctx, const CMARKUP_DOM *d, size_t *len);
+/* CMARKUP_CSS_LINKED's user for the shown page (ctx a LINKED): the user's
  * own sheets (web/userstyles.h; the folder looked at again with the
  * first), judged on its address */
 const char *ctui_wm_page_user_css(void *ctx, int i, size_t *len,
