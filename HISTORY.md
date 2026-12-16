@@ -1914,6 +1914,28 @@ Estimate: a session each.
 
 ## Session log
 
+Session 361 (2026-12-16): **the login's black gap was nvidia 620's
+content-protection lock cycle**, not river's init. The journal's 71
+boots: no flip timeouts on 47 boots of 615.x (river + greetd throughout),
+0, 2 or 4 at login (and more at river's exit) on every boot since the
+2026-11-13 upgrade (615.78.08 -> 620.70.06, kernel 7.2.15 -> 7.3.4).
+Each bad commit times out on head 0 then head 1, 3 s each, and every
+commit holds both heads, so the 2026-12-02 one-output-at-a-time
+init could not help; the late flip event landed 55 us after the second
+timeout (blocked, not lost). In `kernel-open/nvidia-drm` (open source)
+620 moved the HDCP update into `content_protection_event_work`, which
+holds `mode_config.mutex` while it waits for `connection_mutex`; a
+blocking commit holds that while waiting for flip events, and the
+NVKMS event thread that delivers them takes `mode_config.mutex` in its
+display handlers. The fix (copy the pending state under
+`mode_config.mutex`, drop it, then `connection_mutex` alone; the commit
+path's wrong WARN_ON dropped) is packaged as nvidia-open-dkms
+620.85.02-1.1 in `~/Projects/nvidia-open-cplock` (PKGBUILD after
+Arch's). The user installed it: 3 of 3 boots clean. Upstream already
+had the same chain (#1361, NVIDIA bug 7126445) and PR #1572, a fuller
+fix; NVIDIA merges no GitHub PRs, fixes come in its releases. The user
+posts a data point on #1572 themselves.
+
 Session 360 (2026-12-11): **c-serve's address check; the markup split
 out as c-markup** (notes/markup-split.md, for local-llm's web search).
 c-serve: `CSERVE_HTTP_REQ.addr` judges each address a name resolves to

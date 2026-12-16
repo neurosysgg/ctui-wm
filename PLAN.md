@@ -2527,8 +2527,10 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 - **Screen modes watched by the supervisor** (the user, 2026-12-02:
   "not important but definitely could prove useful eventually"). The
-  login's black gap was nvidia-drm's "Flip event timeout" (3 s a head)
-  on river init's one-commit `wlr-randr` switch; init (outside the repo,
+  login's black gap was nvidia-drm's "Flip event timeout" (3 s a head),
+  found in session 361 to be nvidia 620's content-protection lock cycle
+  (bug 7126445, PR #1572), fixed by a patched nvidia-open-dkms
+  (`~/Projects/nvidia-open-cplock`, outside the repo); init (outside the repo,
   `~/.config/river/init`) now switches one output at a time, checks the
   modes it ended up with, counts the flip timeouts, stamps
   `~/.local/state/ctui-wm/startup.log` and sends a notification once
@@ -2540,6 +2542,10 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## Waiting on the user (their call, no hurry)
 
+- Session 361: the next nvidia driver release replaces the patched
+  nvidia-open-dkms; if it lacks the fix (the init's flip-timeout
+  notification says so), rebase `~/Projects/nvidia-open-cplock`'s
+  patch or take PR #1572's.
 - Session 64: try ctui-files' drag and drop both ways.
 - The tested-by comment on NVIDIA's egl-wayland2 PR #56 (session 53's
   draft; add that the packaged fork was verified too, session 54).
