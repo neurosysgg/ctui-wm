@@ -12,7 +12,7 @@ their own packages' licenses and aren't listed here.
 | `c-serve/` (submodule) | c-serve, the HTTP/1.1 + TLS client and server | MIT (`c-serve/LICENSE`) | `plugins/net.so`, the apps that fetch (mail, feeds, git, web, qobuz), ctui-remote, `tools/mailsink`, the tests |
 | `remote/phpanta/` (submodule) | phpanta, the PHP framework under ctui-remote's pages | MIT (`remote/phpanta/LICENSE`) | `remote/` (run by php-cgi, not compiled in) |
 | `protocols/*.xml` | Wayland protocol descriptions (river's, wlroots', virtual-keyboard) | each file's own notice at its top (MIT-style) | generated glue in every binary that speaks them |
-| `quickjs/` (submodule, quickjs-ng v0.17.0) | the JavaScript engine (web v2 set 4) | MIT (`quickjs/LICENSE`); its Unicode tables (`libunicode-table.h`) under the Unicode License V3 | `plugins/qjs.so` only |
+| `quickjs/` (submodule, quickjs-ng v0.18.0) | the JavaScript engine (web v2 set 4) | MIT (`quickjs/LICENSE`); its Unicode tables (`libunicode-table.h`) under the Unicode License V3 | `plugins/qjs.so` only |
 
 Both quickjs-ng licenses are permissive and ask for one thing: their
 copyright and permission notices go with every copy, source or binary.

@@ -689,8 +689,8 @@ static const JSCFunctionListEntry HOST[] = {
 
 /* --- running code --- */
 
-static int interrupt(JSRuntime *rt, void *opaque) {
-  (void)rt;
+static int interrupt(JSContext *cx, void *opaque) {
+  (void)cx;
   CTUI_WM_SCRIPT *s = opaque;
   if (s->deadline && now_ms() > s->deadline) {
     s->stopped = 1;
