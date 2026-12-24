@@ -615,8 +615,8 @@ can get it at all:
 | s1 | fine scroll events (`wl_seat` v8, `axis_value120`, the link) | ctui | built (356, ctui 48ec7c5) |
 | s2 | line by line: ctui-term, ctui's lists | ctui-term, ctui | built (357) |
 | s3 | scroll layers in the vk renderer + the link | ctui (`src/vk/`, core, link) | built + measured (358) |
-| s4 | ctui-term's history on a layer | apps/term | built (358), seen headless; live check by the user |
-| s5 | widgets on layers | ctui | built (358), seen headless; live check by the user |
+| s4 | ctui-term's history on a layer | apps/term | built (358), confirmed live (359) |
+| s5 | widgets on layers | ctui | built (358), confirmed live (359) |
 | s6 | ctui-web; ctui-daw's arrangement | apps/web; ctui-daw | a session each |
 | s7 | the other apps' lists; ctui-mus onto the link first | apps/*, ctui-mus | per app, small |
 
