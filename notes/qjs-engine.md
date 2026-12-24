@@ -46,7 +46,7 @@ a narrow built-in might match them. The learning is the point.
 ## Where it sits today
 
 - `quickjs/`: submodule of quickjs-ng (github.com/quickjs-ng/quickjs),
-  **v0.18.0** (d7215b0, 2026-11-01). Only `plugins/qjs.so` links it
+  **v0.19.0** (1be9d97, 2026-12-23). Only `plugins/qjs.so` links it
   (ctui-web's page scripts, `plugins/qjs/jsdom.c` the DOM on it).
 - Built by our Makefile from four files (`quickjs.c libregexp.c
   libunicode.c dtoa.c`), `-std=gnu11 -w`, our `-O2`; `-march` only
